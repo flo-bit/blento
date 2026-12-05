@@ -33,9 +33,7 @@
 		`<a target="_blank" rel="noopener noreferrer" href="${resolveHref(linkHref)}" title="${title ?? ''}">${text}</a>`;
 
 	function renderContent(content: string): string {
-		return sanitize(marked.parse(content, { renderer, breaks: true, gfm: true }) as string, {
-			ADD_ATTR: ['target', 'rel']
-		});
+		return sanitize(marked.parse(content, { renderer, breaks: true, gfm: true }) as string);
 	}
 
 	const additional = getAdditionalUserData();

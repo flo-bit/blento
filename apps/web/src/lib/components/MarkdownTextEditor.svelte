@@ -82,7 +82,8 @@
 				StarterKit.configure({
 					heading: false,
 					bulletList: false,
-					codeBlock: false
+					codeBlock: false,
+					link: false
 				}),
 				Image.configure(),
 				RichTextLink.configure({
@@ -98,7 +99,8 @@
 				heading: false,
 				bulletList: false,
 				codeBlock: false,
-				dropcursor: false
+				dropcursor: false,
+				link: false
 			}),
 			Image.configure(),
 			Link.configure({

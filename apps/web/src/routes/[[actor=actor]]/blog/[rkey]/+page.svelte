@@ -157,9 +157,7 @@
 			<article
 				class="prose dark:prose-invert prose-base prose-neutral prose-a:text-accent-600 dark:prose-a:text-accent-400 prose-img:rounded-xl max-w-none"
 			>
-				{@html sanitize(marked.parse(content.value, { renderer }) as string, {
-					ADD_ATTR: ['target']
-				})}
+				{@html sanitize(marked.parse(content.value, { renderer }) as string)}
 			</article>
 		{:else}
 			<div class="py-4">

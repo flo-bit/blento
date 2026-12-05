@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { siGithub } from 'simple-icons';
 	import { getAdditionalUserData } from '$lib/website/data/context';
@@ -78,7 +79,7 @@
 
 {#if (item.cardData.href || item.cardData.user) && !isEditing}
 	<a
-		href={item.cardData.href || githubUrl}
+		href={safeLinkHref(item.cardData.href || githubUrl)}
 		class="absolute inset-0 h-full w-full"
 		target="_blank"
 		rel="noopener noreferrer"

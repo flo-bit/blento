@@ -7,8 +7,8 @@
  * is to either pull `rsvp.atmo.*` lexicons into blento's `lex.config.js` or
  * publish them as a shared package.
  */
-import type { FlatEventRecord, HostProfile, AttendeeInfo } from '@atmo-dev/events-ui';
-import { RSVP_GOING, RSVP_INTERESTED, getProfileUrl } from '@atmo-dev/events-ui';
+import type { FlatEventRecord, HostProfile, AttendeeInfo } from '@atmo-dev/kit/events-data';
+import { RSVP_GOING, RSVP_INTERESTED, getProfileUrl } from '@atmo-dev/kit/events-data';
 
 const ATMO_APPVIEW = 'https://atmo.rsvp';
 export const RSVP_HYDRATE_LIMIT = 20;

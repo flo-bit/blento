@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { goto } from '$app/navigation';
 	import { user } from '$lib/atproto';
 	import { getHandleOrDid } from '$lib/atproto/methods';
@@ -82,7 +83,7 @@
 					</button>
 				{:else}
 					<a
-						href={d.buttonHref || '#'}
+						href={safeLinkHref(d.buttonHref || '#')}
 						target={d.buttonHref ? '_blank' : undefined}
 						rel="noopener noreferrer"
 						class={cn(buttonClass, 'pointer-events-auto')}

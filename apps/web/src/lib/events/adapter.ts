@@ -8,7 +8,7 @@ import {
 	resolveHandle
 } from '$lib/atproto/methods';
 import { atProtoLoginModalState } from '$lib/atproto/LoginModal.svelte';
-import type { EditorAdapter, EditorBlobRef, EditorViewer } from '@atmo-dev/events-ui';
+import type { EditorAdapter, EditorBlobRef, EditorViewer } from '@atmo-dev/kit/events-data';
 
 export type { EditorAdapter, EditorBlobRef, EditorViewer };
 
@@ -23,7 +23,7 @@ function handleOrDid(viewer: EditorViewer): string {
 export function createBlentoEditorAdapter(opts: { viewer: EditorViewer }): EditorAdapter {
 	const { viewer } = opts;
 	return {
-		features: { delete: true, recurring: true, privateMode: false },
+		features: { delete: true, recurring: true },
 		async putRecord({ collection, rkey, record }) {
 			const result = await putRecord({
 				collection: collection as Parameters<typeof putRecord>[0]['collection'],

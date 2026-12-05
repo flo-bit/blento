@@ -1,6 +1,17 @@
 import { error } from '@sveltejs/kit';
 import { parseSafeUrl } from '$lib/helpers/ssrf';
 
+const RASTER_TYPES = new Map([
+	['image/png', 'png'],
+	['image/jpeg', 'jpg'],
+	['image/gif', 'gif'],
+	['image/webp', 'webp'],
+	['image/avif', 'avif'],
+	['image/bmp', 'bmp']
+]);
+const IMAGE_CSP =
+	"default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+
 export async function GET({ url, locals }) {
 	if (!locals.did) {
 		throw error(401, 'Not authenticated');
@@ -19,16 +30,20 @@ export async function GET({ url, locals }) {
 	}
 
 	try {
-		const response = await fetch(target, { redirect: 'follow' });
+		// Never fetch a redirect destination that has not passed our SSRF policy.
+		const response = await fetch(target, { redirect: 'manual' });
+		if (response.status >= 300 && response.status < 400) {
+			throw error(400, 'Image redirects are not allowed');
+		}
 
 		if (!response.ok) {
 			throw error(response.status, 'Failed to fetch image');
 		}
 
-		const contentType = response.headers.get('content-type');
-
-		if (!contentType?.startsWith('image/')) {
-			throw error(400, 'URL does not point to an image');
+		const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+		const extension = contentType && RASTER_TYPES.get(contentType);
+		if (!contentType || !extension) {
+			throw error(400, 'Only raster images are allowed');
 		}
 
 		const blob = await response.blob();
@@ -36,7 +51,10 @@ export async function GET({ url, locals }) {
 		return new Response(blob, {
 			headers: {
 				'Content-Type': contentType,
-				'Cache-Control': 'public, max-age=86400'
+				'Content-Disposition': `attachment; filename="image.${extension}"`,
+				'X-Content-Type-Options': 'nosniff',
+				'Content-Security-Policy': IMAGE_CSP,
+				'Cache-Control': 'private, no-store'
 			}
 		});
 	} catch (err) {

@@ -85,8 +85,7 @@
 				{@html sanitize(
 					marked.parse(getDescription(data), {
 						renderer
-					}) as string,
-					{ ADD_ATTR: ['target'] }
+					}) as string
 				)}
 			</div>
 		</div>

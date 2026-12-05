@@ -20,9 +20,5 @@
 		textSizeClasses[(item.cardData.textSize ?? 0) as number]
 	)}
 >
-	<span
-		>{@html sanitize(marked.parse(item.cardData.text ?? '', { renderer }) as string, {
-			ADD_ATTR: ['target']
-		})}</span
-	>
+	<span>{@html sanitize(marked.parse(item.cardData.text ?? '', { renderer }) as string)}</span>
 </div>

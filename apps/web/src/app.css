@@ -6,8 +6,15 @@
 @plugin 'tailwindcss-animate';
 
 @source '../node_modules/@foxui';
-@source '../node_modules/@atmo-dev/events-ui/dist';
+@import '@atmo-dev/kit/theme.css';
 @import '@foxui/core/theme.css';
+
+/* Keep Kit's light-dark() tokens in sync with Blento's explicit theme, not the OS setting. */
+@layer base {
+	:root:not(.dark):not([data-theme='dark']) {
+		color-scheme: light;
+	}
+}
 
 /* Blento semantic design tokens. Each Tailwind theme value reads an overridable `--blento-*` CSS
    variable with a default that matches today's look, so components use normal utilities (e.g.

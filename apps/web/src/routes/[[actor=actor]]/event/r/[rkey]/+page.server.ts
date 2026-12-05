@@ -11,6 +11,7 @@ import {
 	vodFromAtUri
 } from '$lib/events/atmo-appview';
 import type { ActorIdentifier } from '@atcute/lexicons';
+import { parseRichText } from '@atmo-dev/kit/richtext';
 
 export async function load({ params, request, platform, locals, url }) {
 	if (!params.rkey) error(404, 'Event URL missing rkey');
@@ -63,6 +64,14 @@ export async function load({ params, request, platform, locals, url }) {
 	return {
 		ogImage: `https://atmo.rsvp/p/${params.actor || did}/e/${params.rkey}/og.png`,
 		eventData: event.flat,
+		// Parsed here so EventView renders Markdown without shipping the parser to the client.
+		description: event.flat.description?.trim()
+			? parseRichText(event.flat.description, {
+					facets: event.flat.facets,
+					markdown: true,
+					detectLinks: true
+				})
+			: null,
 		actorDid: did,
 		rkey: params.rkey,
 		hostProfile: getHostProfile(did, event.raw.profiles) ?? null,

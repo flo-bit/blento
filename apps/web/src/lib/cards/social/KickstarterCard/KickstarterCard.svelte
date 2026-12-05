@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import type { ContentComponentProps } from '../../types';
 
 	let { item, isEditing }: ContentComponentProps = $props();
@@ -18,7 +19,7 @@
 ></iframe>
 
 {#if !isVideo && !isEditing}
-	<a href={projectUrl} target="_blank" rel="noopener noreferrer">
+	<a href={safeHttpUrl(projectUrl)} target="_blank" rel="noopener noreferrer">
 		<div class="absolute inset-0 z-50"></div>
 		<span class="sr-only">Open Kickstarter project</span>
 	</a>

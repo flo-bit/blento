@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { getAdditionalUserData, getCanEdit } from '$lib/website/data/context';
 	import type { ContentComponentProps } from '../../types';
 	import DateTime from '../StandardSiteDocumentListCard/DateTime.svelte';
@@ -80,7 +81,7 @@
 						</div>
 						<div class="max-w-xl">
 							<div class="text-base-900 dark:text-base-50 mt-3 text-lg leading-6 font-semibold">
-								<a href={entry.href} target="_blank">
+								<a href={safeHttpUrl(entry.href)} target="_blank">
 									<span class="absolute inset-0"></span>
 									{entry.title}
 								</a>

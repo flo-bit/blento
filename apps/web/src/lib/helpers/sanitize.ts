@@ -1,30 +1,36 @@
-import { browser } from '$app/environment';
+import xss from 'xss';
 
-// Lightweight regex-based sanitizer for SSR in Cloudflare Workers
-// where DOMPurify is not available. Strips common XSS vectors.
-function regexSanitize(html: string): string {
-	return html
-		.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script\s*>/gi, '')
-		.replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe\s*>/gi, '')
-		.replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object\s*>/gi, '')
-		.replace(/<embed\b[^>]*\/?>/gi, '')
-		.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style\s*>/gi, '')
-		.replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-		.replace(/href\s*=\s*["']?\s*javascript\s*:/gi, 'href="')
-		.replace(/src\s*=\s*["']?\s*javascript\s*:/gi, 'src="');
-}
+// The CommonJS default includes the named API, but the package types declare only the function.
+// Destructure it instead of using named imports, which native Node SSR cannot resolve.
+const { FilterXSS, getDefaultWhiteList, safeAttrValue } = xss as unknown as typeof import('xss');
 
-let _purify: ((html: string, config?: { ADD_ATTR?: string[] }) => string) | null = null;
+// Allowlist sanitizer for user HTML (rendered Markdown, post text). It runs the same way during
+// SSR and in the browser, so pages are sanitized before they reach the client and hydrate unchanged.
+const whiteList = getDefaultWhiteList();
+whiteList.a = ['href', 'title', 'target', 'rel'];
+whiteList.code = ['class'];
+whiteList.pre = ['class'];
+whiteList.span = ['class'];
+whiteList.ol = ['start'];
+whiteList.input = ['type', 'checked', 'disabled'];
 
-if (browser) {
-	import('dompurify').then((mod) => {
-		_purify = (html, config) => mod.default.sanitize(html, config) as string;
-	});
-}
+// Only syntax-highlighting classes, so content can't pick up the app's layout utilities.
+const HIGHLIGHT_CLASS = /^(hljs[\w-]*|language-[\w+#.-]+)$/;
 
-export function sanitize(dirty: string, config?: { ADD_ATTR?: string[] }): string {
-	if (_purify) {
-		return _purify(dirty, config);
+const filter = new FilterXSS({
+	whiteList,
+	stripIgnoreTag: true,
+	stripIgnoreTagBody: ['script', 'style'],
+	safeAttrValue(tag, name, value, cssFilter) {
+		if (name === 'class') {
+			const classes = value.split(/\s+/).filter(Boolean);
+			return classes.every((c) => HIGHLIGHT_CLASS.test(c)) ? classes.join(' ') : '';
+		}
+		if (tag === 'input' && name === 'type') return value === 'checkbox' ? value : '';
+		return safeAttrValue(tag, name, value, cssFilter);
 	}
-	return regexSanitize(dirty);
+});
+
+export function sanitize(dirty: string): string {
+	return filter.process(dirty);
 }

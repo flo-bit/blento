@@ -1,10 +1,16 @@
 packages:
-  - "apps/*"
-  - "packages/*"
+  - 'apps/*'
+  - 'packages/*'
 allowBuilds:
   core-js: true
   esbuild: true
+  plyr: false
   sharp: true
   workerd: true
 minimumReleaseAgeExclude:
-  - '@atmo-dev/events-ui@0.1.0'
+  - '@atmo-dev/kit@0.8.0'
+# FoxUI still uses DOMPurify internally; keep its sanitizer above the known XSS fixes.
+overrides:
+  dompurify: '^3.4.17'
+patchedDependencies:
+  '@atmo-dev/kit@0.8.0': patches/@atmo-dev__kit@0.8.0.patch

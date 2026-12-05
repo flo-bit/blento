@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 	import {
@@ -83,7 +84,7 @@
 					{/if}
 				</div>
 
-				<a href={latestLivestream?.href} target="_blank" rel="noopener noreferrer">
+				<a href={safeHttpUrl(latestLivestream?.href)} target="_blank" rel="noopener noreferrer">
 					<div
 						class="text-accent-700 dark:text-accent-300 accent:text-accent-950 hover:accent:text-accent-900 hover:text-accent-600 dark:hover:text-accent-400 text-xl font-semibold transition-colors duration-150"
 					>
@@ -93,7 +94,7 @@
 			</div>
 
 			{#if browser && latestLivestream?.thumb}
-				<a href={latestLivestream?.href} target="_blank" rel="noopener noreferrer">
+				<a href={safeHttpUrl(latestLivestream?.href)} target="_blank" rel="noopener noreferrer">
 					<img
 						class="livestream-thumb my-4 max-h-32 w-full rounded-xl object-cover"
 						src={latestLivestream?.thumb}
