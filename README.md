@@ -26,6 +26,9 @@ See [docs/CustomCards](./docs/CustomCards.md)
 
 Contributions are very welcome, see [docs/Contributing](./docs/Contributing.md) for more info.
 
+For automated checks and isolated browser tests, see [docs/Testing](./docs/Testing.md).
+For the Kit/rich-text security update, integration checks and remaining dependency advisories, see [docs/DependencySecurity](./docs/DependencySecurity.md).
+
 ## Idea for a card?
 
 Open an issue, see [here](https://github.com/flo-bit/blento/issues/93) for card ideas that are already planned.

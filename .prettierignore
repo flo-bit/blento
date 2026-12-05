@@ -3,5 +3,9 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 
+# Generated browser reports and traces
+**/playwright-report/
+**/test-results/
+
 # Unrelated sub-project
 inlay

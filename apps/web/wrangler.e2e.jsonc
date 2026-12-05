@@ -1,0 +1,7 @@
+// No production bindings, secrets, D1, or scheduled ingestion. Public reads use the test PDS.
+{
+	"name": "blento-e2e",
+	"compatibility_date": "2025-12-25",
+	"compatibility_flags": ["nodejs_als", "nodejs_compat"],
+	"vars": {}
+}

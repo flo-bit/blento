@@ -30,6 +30,7 @@
 		"@atmo-dev/contrail-lexicons": "^0.4.5",
 		"@eslint/compat": "^2.0.3",
 		"@eslint/js": "^10.0.1",
+		"@playwright/test": "^1.65.0",
 		"@sveltejs/adapter-cloudflare": "^7.2.8",
 		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^7.0.0",

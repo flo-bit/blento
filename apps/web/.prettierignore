@@ -2,3 +2,7 @@ node_modules
 .svelte-kit
 lexicons/generated
 src/lexicon-types
+
+# Generated browser reports and traces
+playwright-report/
+test-results/

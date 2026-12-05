@@ -2,7 +2,12 @@ import adapter from '@sveltejs/adapter-cloudflare';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { disableAdapterCache } from './scripts/disable-adapter-cache.mjs';
 
-const cloudflare = adapter();
+const cloudflare = adapter({
+	// An isolated local config can omit D1 and read directly from the selected network's PDS.
+	platformProxy: process.env.DEV_WRANGLER_CONFIG
+		? { configPath: process.env.DEV_WRANGLER_CONFIG }
+		: undefined
+});
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
@@ -27,7 +32,7 @@ const config = {
 	},
 
 	vitePlugin: {
-		inspector: true
+		inspector: process.env.DEV_INSPECTOR !== 'false'
 	},
 	compilerOptions: {
 		experimental: {
