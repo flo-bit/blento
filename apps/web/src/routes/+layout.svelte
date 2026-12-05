@@ -2,7 +2,9 @@
 	import '../app.css';
 
 	import { Tooltip } from 'bits-ui';
-	import { ThemeToggle, Toaster, toast } from '@foxui/core';
+	import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
+	import Toaster from '#lib/components/ui/Toaster.svelte';
+	import { toast } from '#lib/components/ui/toast.ts';
 	import YoutubeVideoPlayer, { videoPlayer } from '#lib/components/YoutubeVideoPlayer.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';

@@ -5,7 +5,8 @@
 	import { getImage } from '#lib/helpers/images.ts';
 	import { getName } from '#lib/helpers/website.ts';
 	import type { WebsiteData } from '#lib/types.ts';
-	import { Avatar, Button, Popover, Toggle } from '@foxui/core';
+	import { Avatar, Button, Popover } from '@atmo-dev/kit';
+	import Toggle from '#lib/components/ui/Toggle.svelte';
 	import { settingsOverlayState } from '../settings/SettingsOverlay.svelte';
 
 	let {
@@ -58,9 +59,9 @@
 				bind:open={settingsPopoverOpen}
 				class="bg-base-100 dark:bg-base-800 m-0 p-1"
 			>
-				{#snippet child({ props })}
+				{#snippet trigger({ props })}
 					<button {...props} class="cursor-pointer" aria-label="Account menu">
-						<Avatar src={avatarUrl} alt={name} class="size-8" />
+						<Avatar name={name ?? 'Account'} src={avatarUrl} size={32} />
 					</button>
 				{/snippet}
 

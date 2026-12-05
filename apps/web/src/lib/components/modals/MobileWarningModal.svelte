@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
 	import Modal from '../modal/Modal.svelte';
 
 	let { showMobileWarning = $bindable(false) } = $props();

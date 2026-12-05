@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { deleteRecord, listRecords, parseUri } from '#lib/atproto/methods.ts';
 	import { user, logout } from '#lib/atproto/index.ts';
-	import { Button } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
 	import type { Did } from '@atcute/lexicons';
 	import { settingsOverlayState } from '../SettingsOverlay.svelte';
 

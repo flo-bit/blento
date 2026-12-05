@@ -2,7 +2,7 @@
 	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { uploadBlob, createTID, putRecord } from '#lib/atproto/methods.ts';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
-	import { Badge, Button } from '@foxui/core';
+	import { Badge, Button } from '@atmo-dev/kit';
 	import { goto } from '$app/navigation';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';

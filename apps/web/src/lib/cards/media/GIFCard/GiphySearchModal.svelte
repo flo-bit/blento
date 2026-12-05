@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Button, Input, Subheading } from '@foxui/core';
+	import { Button, Subheading } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import { PUBLIC_GIPHY_API_TOKEN } from '$app/env/public';
 	import PoweredByGiphy from './PoweredByGiphy.gif';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../../types';
-	import { Label } from '@foxui/core';
+	import { Label } from '@atmo-dev/kit';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 

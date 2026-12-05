@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { CreationModalComponentProps } from '../../types';
-	import { Button, Input, Subheading } from '@foxui/core';
+	import { Button, Subheading } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();

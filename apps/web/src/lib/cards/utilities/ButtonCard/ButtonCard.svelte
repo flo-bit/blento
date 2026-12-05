@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { user } from '#lib/atproto/index.ts';
 	import { getHandleOrDid } from '#lib/atproto/methods.ts';
-	import { cn } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 

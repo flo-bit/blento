@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { WebsiteData, PronounSet } from '#lib/types.ts';
-	import { Badge, Button, Input, Switch, Label } from '@foxui/core';
+	import { Checkbox, Label } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Badge from '#lib/components/site/Badge.svelte';
+	import Button from '#lib/components/site/Button.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 
 	let {
@@ -121,8 +124,6 @@
 							value={set.forms.join('/')}
 							oninput={(e) => updateSetInput(i, e.currentTarget.value)}
 							placeholder="e.g. she/her"
-							variant="secondary"
-							sizeVariant="sm"
 							class="grow"
 						/>
 						{#if editSets.length > 1}
@@ -146,11 +147,13 @@
 
 			{#if editSets.length > 1}
 				<div class="flex items-center gap-1.5">
-					<Switch
+					<Checkbox
 						id="pronouns-display-mode"
 						checked={editDisplayMode === 'firstOnly'}
-						onCheckedChange={(checked) => {
-							editDisplayMode = checked ? 'firstOnly' : 'all';
+						onchange={(event: Event) => {
+							editDisplayMode = (event.currentTarget as HTMLInputElement).checked
+								? 'firstOnly'
+								: 'all';
 						}}
 					/>
 					<Label for="pronouns-display-mode">show first only</Label>

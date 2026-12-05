@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Input, toast } from '@foxui/core';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { toast } from '#lib/components/ui/toast.ts';
 	import { matcher } from '.';
 	import { SettingsSection, SettingsField, SettingsToggle } from '../../_settings';
 

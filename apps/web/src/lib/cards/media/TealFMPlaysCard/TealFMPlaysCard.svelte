@@ -9,7 +9,7 @@
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import AlbumArt from './AlbumArt.svelte';
-	import { RelativeTime } from '@foxui/time';
+	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 
 	interface Artist {
 		artistName: string;

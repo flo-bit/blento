@@ -5,7 +5,7 @@
 	import { getCDNImageBlobUrl, parseUri } from '#lib/atproto/index.ts';
 	import { loadGrainGalleryData } from './helpers';
 
-	import { ImageMasonry } from '@foxui/visual';
+	import ImageMasonry from '#lib/components/site/ImageMasonry.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 
 	interface PhotoItem {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Label } from '@foxui/core';
+	import { Label } from '@atmo-dev/kit';
 	import type { SectionSettingsProps } from '../types';
 
 	// items is bindable so the sidebar can bind uniformly across all section

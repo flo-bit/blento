@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ImageMasonry } from '@foxui/visual';
+	import ImageMasonry from '#lib/components/site/ImageMasonry.svelte';
 	import { getDidContext } from '#lib/website/data/context.ts';
 	import { getImage } from '#lib/helpers/images.ts';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';

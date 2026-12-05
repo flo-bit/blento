@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
+	import { Button, Subheading } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { detectPlatform, platformsData } from '.';

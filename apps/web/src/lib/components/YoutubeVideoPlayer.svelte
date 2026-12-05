@@ -18,7 +18,7 @@
 </script>
 
 <script lang="ts">
-	import { cn } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
 	import { onDestroy, onMount } from 'svelte';
 
 	// Minimal Plyr interface for what we use

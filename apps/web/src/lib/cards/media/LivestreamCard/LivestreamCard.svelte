@@ -8,8 +8,8 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
-	import { RelativeTime } from '@foxui/time';
-	import { Badge } from '@foxui/core';
+	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
+	import Badge from '#lib/components/site/Badge.svelte';
 	import { CardDefinitionsByType } from '../..';
 	import { browser } from '$app/env';
 

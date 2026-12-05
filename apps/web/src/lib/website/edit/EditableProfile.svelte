@@ -4,7 +4,7 @@
 	import { getProfilePosition } from '#lib/helpers/website.ts';
 	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 	import MarkdownTextEditor from '#lib/components/MarkdownTextEditor.svelte';
-	import { Avatar } from '@foxui/core';
+	import Avatar from '#lib/components/site/Avatar.svelte';
 	import MadeWithBlento from '../view/MadeWithBlento.svelte';
 	import Pronouns from '../../components/Pronouns.svelte';
 

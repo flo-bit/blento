@@ -9,7 +9,7 @@
 	import { CardDefinitionsByType } from '../..';
 	import type { ContentComponentProps } from '../../types';
 	import BlogEntry from './BlogEntry.svelte';
-	import { Button } from '@foxui/core';
+	import Button from '#lib/components/site/Button.svelte';
 
 	let { item }: ContentComponentProps = $props();
 

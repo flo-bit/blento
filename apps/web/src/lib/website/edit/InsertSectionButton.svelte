@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Popover } from '@foxui/core';
+	import { Button, Popover } from '@atmo-dev/kit';
 	import { AllSectionDefinitions } from '#lib/sections/index.ts';
 
 	let { onadd }: { onadd: (sectionType: string) => void } = $props();
@@ -9,7 +9,7 @@
 
 <div class="pointer-events-auto relative flex w-full items-center justify-center py-1">
 	<Popover bind:open>
-		{#snippet child({ props })}
+		{#snippet trigger({ props })}
 			<button
 				{...props}
 				type="button"

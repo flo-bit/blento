@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
 	import { validateLink } from '#lib/helpers/links.ts';
-	import { Button, Input, toast } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { toast } from '#lib/components/ui/toast.ts';
 	import {
 		SettingsSection,
 		SettingsField,

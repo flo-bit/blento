@@ -5,7 +5,8 @@
 	import { decryptBlob } from './crypto';
 	import type { ContentComponentProps } from '../../types';
 	import Modal from '#lib/components/modal/Modal.svelte';
-	import { Button, Input, Subheading } from '@foxui/core';
+	import { Button, Subheading } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 
 	let { item = $bindable(), isEditing }: ContentComponentProps = $props();

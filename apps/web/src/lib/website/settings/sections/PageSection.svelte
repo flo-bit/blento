@@ -2,7 +2,7 @@
 	import type { WebsiteData } from '#lib/types.ts';
 	import { getHideProfileSection, getProfilePosition } from '#lib/helpers/website.ts';
 	import SelectTheme from '#lib/components/select-theme/SelectTheme.svelte';
-	import { Checkbox, Label } from '@foxui/core';
+	import { Checkbox, Label } from '@atmo-dev/kit';
 
 	let { data = $bindable() }: { data: WebsiteData } = $props();
 
@@ -35,9 +35,10 @@
 	<Checkbox
 		id="show-profile"
 		checked={!hideProfile}
-		onCheckedChange={(checked) => {
+		onchange={(event: Event) => {
 			data.publication.preferences ??= {};
-			data.publication.preferences.hideProfileSection = !checked;
+			data.publication.preferences.hideProfileSection = !(event.currentTarget as HTMLInputElement)
+				.checked;
 			data = { ...data };
 		}}
 	/>

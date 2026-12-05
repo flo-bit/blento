@@ -15,8 +15,8 @@ tokenizer. Event descriptions are parsed in the server loader and passed to
 
 The app runs on SvelteKit 3 (configuration in `vite.config.ts`, `#lib` imports, declared
 environment variables in `src/env.ts`, Cloudflare bindings through `cloudflare:workers` in
-`src/lib/server/platform.ts`). FoxUI still uses DOMPurify internally, so a workspace override
-requires DOMPurify 3.4.17 or newer.
+`src/lib/server/platform.ts`). FoxUI is gone, and with it DOMPurify and
+its version override: nothing in the dependency tree uses DOMPurify now.
 
 Blento's own Markdown/post rendering previously used a regex sanitizer during SSR
 and until DOMPurify loaded in the browser. That fallback allowed entity-obfuscated
@@ -58,8 +58,7 @@ also remain until their old lifetime expires.
   relative URL beside the bundled map module.
 - Kit's semantic colours follow Blento's explicit light/dark theme, including the
   initial light HTML when JavaScript is disabled.
-- bits-ui, internationalized/date and tiptap versions are aligned across Kit,
-  FoxUI and the app.
+- bits-ui, internationalized/date and tiptap versions are aligned across Kit and the app.
 - `maplibre-gl` is held at 6.18: `svelte-maplibre-gl` 2.2.1 (also used by Kit's event map) reads
   `map._camera.transform`, which MapLibre 6.19 removed, and map cards then fail to render.
 - The Cloudflare adapter pre-bundles server dependencies in dev. `vite.config.ts` scans the whole

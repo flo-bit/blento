@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Item } from '#lib/types.ts';
-	import { Button, Input, Label } from '@foxui/core';
+	import { Button, Label } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import type { TimerCardData, TimerMode } from './index';
 	import { onMount } from 'svelte';
 

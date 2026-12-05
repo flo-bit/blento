@@ -2,7 +2,7 @@
 	import { dev } from '$app/env';
 	import { user } from '#lib/atproto/index.ts';
 	import type { WebsiteData } from '#lib/types.ts';
-	import { Button, Navbar } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
 
 	let {
 		data,
@@ -19,14 +19,13 @@
 
 {#if visible && (dev || (user.isLoggedIn && user.profile?.did === data.did))}
 	<div class="fixed bottom-4 left-4 z-50">
-		<Navbar
-			class="dark:bg-base-950 bg-base-100 relative top-auto mt-0 h-11 w-auto rounded-full px-2"
+		<div
+			class="border-base-300 dark:border-base-800 bg-base-50 dark:bg-base-900 flex h-11 items-center rounded-full border px-1 shadow-lg"
 		>
 			<div class="flex items-center gap-0.5">
 				<Button
 					size="icon"
 					variant="ghost"
-					class="backdrop-blur-none"
 					aria-label="Open card settings"
 					onclick={onopensettings}
 				>
@@ -50,13 +49,7 @@
 						></path>
 					</svg>
 				</Button>
-				<Button
-					size="icon"
-					variant="ghost"
-					class="backdrop-blur-none"
-					aria-label="Deselect card"
-					onclick={ondeselect}
-				>
+				<Button size="icon" variant="ghost" aria-label="Deselect card" onclick={ondeselect}>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						fill="none"
@@ -69,6 +62,6 @@
 					</svg>
 				</Button>
 			</div>
-		</Navbar>
+		</div>
 	</div>
 {/if}

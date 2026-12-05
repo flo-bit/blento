@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Badge, Button } from '@foxui/core';
+	import Badge from '#lib/components/site/Badge.svelte';
+	import Button from '#lib/components/site/Button.svelte';
 	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { CardDefinitionsByType } from '../..';

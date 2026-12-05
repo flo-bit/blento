@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Popover } from '@foxui/core';
+	import { Button, Popover } from '@atmo-dev/kit';
 	import type { Item, SectionRecord, WebsiteData } from '#lib/types.ts';
 	import { AllSectionDefinitions, SectionDefinitionsByType } from '#lib/sections/index.ts';
 	import { getHideProfileSection, getProfilePosition } from '#lib/helpers/website.ts';
@@ -223,7 +223,7 @@
 
 	<!-- Add section -->
 	<Popover bind:open={addOpen}>
-		{#snippet child({ props })}
+		{#snippet trigger({ props })}
 			<button
 				{...props}
 				type="button"

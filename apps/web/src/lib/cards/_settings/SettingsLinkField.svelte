@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Input } from '@foxui/core';
+	import Input from '#lib/components/ui/Input.svelte';
 	import SettingsToggle from './SettingsToggle.svelte';
 	import SettingsField from './SettingsField.svelte';
 

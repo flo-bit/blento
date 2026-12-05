@@ -2,8 +2,9 @@
 	import { getClient, putRecord } from '#lib/atproto/methods.ts';
 	import { user } from '#lib/atproto/index.ts';
 	import type { WebsiteData } from '#lib/types.ts';
-	import { Button, Input } from '@foxui/core';
-	import { launchConfetti } from '@foxui/visual';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { launchConfetti } from '@atmo-dev/kit';
 	import { untrack } from 'svelte';
 	import { settingsOverlayState } from '../SettingsOverlay.svelte';
 

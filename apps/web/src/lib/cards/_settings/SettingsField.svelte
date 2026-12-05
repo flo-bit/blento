@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Label } from '@foxui/core';
+	import { Label } from '@atmo-dev/kit';
 
 	let {
 		label,

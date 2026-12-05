@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Button } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
 	import type { ClockCardData } from './index';
 	import { onMount } from 'svelte';
 	import { SettingsSection, SettingsField } from '../../_settings';

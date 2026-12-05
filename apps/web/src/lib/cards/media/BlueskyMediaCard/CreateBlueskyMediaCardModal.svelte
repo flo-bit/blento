@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@foxui/core';
+	import { Button, Subheading } from '@atmo-dev/kit';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { onMount } from 'svelte';

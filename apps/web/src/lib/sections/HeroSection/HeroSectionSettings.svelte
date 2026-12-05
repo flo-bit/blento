@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Button, Checkbox, Input, Label, ToggleGroup, ToggleGroupItem } from '@foxui/core';
+	import { Button, Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import type { SectionSettingsProps } from '../types';
 	import { DEFAULT_DECORATION_SLOTS, getSlotAssignments, getSlotItem } from './shared';
@@ -48,7 +49,6 @@
 		<Checkbox
 			bind:checked={() => d.showBadge !== false, (val) => update('showBadge', val)}
 			id="hero-show-badge"
-			variant="secondary"
 		/>
 		<Label for="hero-show-badge" class="text-sm leading-none">Badge</Label>
 	</div>
@@ -56,7 +56,6 @@
 		<Checkbox
 			bind:checked={() => d.showSubtitle !== false, (val) => update('showSubtitle', val)}
 			id="hero-show-subtitle"
-			variant="secondary"
 		/>
 		<Label for="hero-show-subtitle" class="text-sm leading-none">Subtitle</Label>
 	</div>
@@ -64,7 +63,6 @@
 		<Checkbox
 			bind:checked={() => d.showButton !== false, (val) => update('showButton', val)}
 			id="hero-show-button"
-			variant="secondary"
 		/>
 		<Label for="hero-show-button" class="text-sm leading-none">Button</Label>
 	</div>

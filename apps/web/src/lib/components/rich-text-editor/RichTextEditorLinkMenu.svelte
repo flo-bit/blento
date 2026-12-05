@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Button, Input } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import type { Editor } from '@tiptap/core';
 
 	let {
@@ -27,7 +28,6 @@
 	<div class="flex items-center gap-1">
 		<Input
 			bind:ref={linkInput}
-			sizeVariant="sm"
 			bind:value={link}
 			placeholder="Enter link"
 			onblur={() => {
@@ -58,7 +58,8 @@
 			}}
 		/>
 		<Button
-			size="iconSm"
+			size="icon"
+			class="size-8"
 			onclick={() => {
 				if (link === '') {
 					editor?.chain().focus().extendMarkRange('link').unsetLink().run();
@@ -86,7 +87,8 @@
 			<span class="sr-only">save link</span>
 		</Button>
 		<Button
-			size="iconSm"
+			size="icon"
+			class="size-8"
 			onclick={() => {
 				editor?.chain().focus().extendMarkRange('link').unsetLink().run();
 			}}
@@ -98,6 +100,7 @@
 				viewBox="0 0 24 24"
 				stroke-width="1.5"
 				stroke="currentColor"
+				class="size-4"
 			>
 				<path
 					stroke-linecap="round"

@@ -1,14 +1,15 @@
 <script lang="ts">
 	import Embed from './embeds/Embed.svelte';
 	import { sanitize } from '#lib/helpers/sanitize.ts';
-	import { cn, Prose } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
+	import Prose from '#lib/components/site/Prose.svelte';
 	import type { WithChildren, WithElementRef } from 'bits-ui';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import type { PostData } from '.';
 	import PostAction from './PostAction.svelte';
 	import type { Snippet } from 'svelte';
 	import { numberToHumanReadable } from '..';
-	import { RelativeTime } from '@foxui/time';
+	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 	import PostEmbed from './PostEmbed.svelte';
 
 	let {

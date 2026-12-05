@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { recentListens } from './listens.remote';
-	import { RelativeTime } from '@foxui/time';
+	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 	import CoverArt from '../CoverArt.svelte';
 
 	const { item }: ContentComponentProps = $props();

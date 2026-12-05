@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Input } from '@foxui/core';
+	import Input from '#lib/components/ui/Input.svelte';
 	import type { CountdownCardData } from './index';
 	import { SettingsSection, SettingsField } from '../../_settings';
 

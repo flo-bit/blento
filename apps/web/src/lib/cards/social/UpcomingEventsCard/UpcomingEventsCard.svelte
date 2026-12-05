@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Badge } from '@foxui/core';
+	import Badge from '#lib/components/site/Badge.svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,

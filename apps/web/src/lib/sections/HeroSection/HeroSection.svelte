@@ -3,7 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { user } from '#lib/atproto/index.ts';
 	import { getHandleOrDid } from '#lib/atproto/methods.ts';
-	import { Badge, cn } from '@foxui/core';
+	import Badge from '#lib/components/site/Badge.svelte';
+	import { cn } from '#lib/cn.ts';
 	import type { SectionContentProps } from '../types';
 	import {
 		DEFAULT_DECORATION_SLOTS,

@@ -6,7 +6,7 @@
 	import type { ContentComponentProps } from '../../types';
 	import type { GithubProfileLoadedData } from '.';
 	import GithubContributionsGraph from './GithubContributionsGraph.svelte';
-	import { Button } from '@foxui/core';
+	import Button from '#lib/components/site/Button.svelte';
 	import { browser } from '$app/env';
 	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 	import { fetchGitHubContributions } from './api.remote';

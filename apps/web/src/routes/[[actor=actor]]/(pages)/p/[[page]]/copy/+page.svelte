@@ -9,7 +9,7 @@
 	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { goto } from '$app/navigation';
 	import * as TID from '@atcute/tid';
-	import { Button } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 
 	let { data } = $props();

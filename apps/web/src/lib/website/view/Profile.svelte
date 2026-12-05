@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 	import MadeWithBlento from './MadeWithBlento.svelte';
-	import { Avatar } from '@foxui/core';
+	import Avatar from '#lib/components/site/Avatar.svelte';
 	import Pronouns from '../../components/Pronouns.svelte';
 
 	let {

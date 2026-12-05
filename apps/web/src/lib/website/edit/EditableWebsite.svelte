@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Button, Modal, toast, Toaster } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import { toast } from '#lib/components/ui/toast.ts';
+	import Toaster from '#lib/components/ui/Toaster.svelte';
 	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
 	import { createEmptyCard, scrollToItem } from '#lib/helpers/items.ts';
 	import { getHideProfileSection, getProfilePosition, getName } from '#lib/helpers/website.ts';
@@ -34,7 +36,7 @@
 	import SaveModal from './SaveModal.svelte';
 	import { user } from '#lib/atproto/index.ts';
 	import * as TID from '@atcute/tid';
-	import { launchConfetti } from '@foxui/visual';
+	import { launchConfetti } from '@atmo-dev/kit';
 
 	import { createImageCard, createVideoCard } from '../data/file-processing';
 	import CardCommand from '#lib/components/card-command/CardCommand.svelte';

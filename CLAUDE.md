@@ -30,7 +30,8 @@ Before submitting changes:
 - **Framework**: SvelteKit 3 with Svelte 5 (using runes: `$state`, `$derived`, `$props`)
 - **Styling**: Tailwind CSS 4 with container queries (`@container`)
 - **Deployment**: Cloudflare Workers via `@sveltejs/adapter-cloudflare`
-- **UI Components**: `@foxui/core`, `@foxui/social` (custom component libraries)
+- **UI Components**: `@atmo-dev/kit` for the editor, dialogs and app pages. Published-site content (cards, profile, blog) keeps its own look through `src/lib/components/site/` (Button, Badge, Avatar, Prose, RelativeTime, ImageMasonry); use those in anything a visitor sees inside the grid. `src/lib/components/ui/` holds the few controls Kit lacks (Alert, Toggle, ColorSelect, EmojiPicker, ThemeToggle, toast) and `Input`/`Textarea` wrappers that accept an `undefined` record field.
+- **Theme**: Kit's `theme.css` supplies the palette mechanism (an accent and a base colour class on `<html>`); `src/app.css` keeps Blento's typeface (Geist) and the `--blento-*` tokens
 
 ### Grid System
 

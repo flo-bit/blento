@@ -9,7 +9,7 @@
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import Rating from './Rating.svelte';
-	import { Button } from '@foxui/core';
+	import Button from '#lib/components/site/Button.svelte';
 
 	let { item }: { item: Item } = $props();
 

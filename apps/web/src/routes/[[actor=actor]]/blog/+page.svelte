@@ -2,7 +2,8 @@
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { getCDNImageBlobUrl } from '#lib/atproto/index.ts';
 	import { user } from '#lib/atproto/auth.svelte.ts';
-	import { Avatar as FoxAvatar, Button } from '@foxui/core';
+	import FoxAvatar from '#lib/components/site/Avatar.svelte';
+	import Button from '#lib/components/site/Button.svelte';
 
 	let { data } = $props();
 

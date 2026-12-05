@@ -11,6 +11,3 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@atmo-dev/*'
   - '@svelte-atproto/*'
-# FoxUI still uses DOMPurify internally; keep its sanitizer above the known XSS fixes.
-overrides:
-  dompurify: '^3.4.17'

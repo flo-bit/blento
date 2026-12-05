@@ -3,7 +3,7 @@
 	import { CardDefinitionsByType, getColor } from '#lib/cards/index.ts';
 	import type { Item, SectionRecord, WebsiteData } from '#lib/types.ts';
 	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
-	import { ColorSelect } from '@foxui/colors';
+	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
 	import { dev } from '$app/env';
 	import LayoutPanel from './LayoutPanel.svelte';
 	import SectionPanel from './SectionPanel.svelte';
@@ -343,6 +343,7 @@
 						</div>
 						{#if colorMode === 'custom'}
 							<ColorSelect
+								label="Card color"
 								selected={selectedCustomColor}
 								colors={allColorChoices}
 								onselected={(color) => {

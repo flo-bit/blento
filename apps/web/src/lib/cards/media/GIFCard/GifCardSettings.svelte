@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Button, Input } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
 	import { SettingsSection, SettingsField } from '../../_settings';
 	import GiphySearchModal from './GiphySearchModal.svelte';
 
