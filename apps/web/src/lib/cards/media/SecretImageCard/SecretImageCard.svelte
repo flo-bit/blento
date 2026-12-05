@@ -5,7 +5,8 @@
 	import { decryptBlob } from './crypto';
 	import type { ContentComponentProps } from '../../types';
 	import Modal from '#lib/components/modal/Modal.svelte';
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
+	import Alert from '#lib/components/ui/Alert.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 
@@ -152,12 +153,18 @@
 	</button>
 {/if}
 
-<Modal bind:open={showPasswordModal}>
+<Modal bind:open={showPasswordModal} title="Enter password" class="max-w-sm">
 	<form onsubmit={handleSubmit} class="flex flex-col gap-3">
-		<Subheading>Enter password</Subheading>
-		<Input type="password" bind:value={passwordInput} placeholder="Password" />
+		<Input
+			type="password"
+			bind:value={passwordInput}
+			placeholder="Password"
+			aria-label="Password"
+			aria-invalid={wrongPassword}
+			data-autofocus
+		/>
 		{#if wrongPassword}
-			<p class="text-sm text-red-500">Wrong password</p>
+			<Alert>Wrong password</Alert>
 		{/if}
 		<div class="flex justify-end">
 			<Button type="submit" disabled={decrypting}>

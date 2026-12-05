@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
@@ -64,9 +64,7 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Paste Kickstarter URL or Embed Code</Subheading>
-
+<Modal title="Paste Kickstarter URL or Embed Code" onclose={oncancel}>
 	<textarea
 		bind:value={embedCode}
 		placeholder="https://www.kickstarter.com/projects/..."

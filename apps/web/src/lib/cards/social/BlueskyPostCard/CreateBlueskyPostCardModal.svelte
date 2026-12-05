@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
@@ -42,15 +42,15 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Bluesky post URL" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await validateAndCreate()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Bluesky post URL</Subheading>
 		<Input
+			data-autofocus
 			bind:value={postUrl}
 			placeholder="https://bsky.app/profile/handle/post/..."
 			class="mt-4"

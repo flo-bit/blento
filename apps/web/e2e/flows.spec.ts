@@ -9,7 +9,7 @@ test('OAuth login survives reload; logout removes editor access', async ({ page,
 	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 	// The editor avatar opens the account menu.
 	await page.getByRole('button', { name: 'Account menu', exact: true }).click();
-	await page.getByRole('button', { name: 'Logout', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await page.waitForURL('/');
 	await page.goto(`/${person.handle}/edit`);
 	await expect(page).toHaveURL(/\/login$/);

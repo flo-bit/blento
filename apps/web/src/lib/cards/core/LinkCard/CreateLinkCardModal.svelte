@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
@@ -12,7 +12,7 @@
 	let errorMessage = $state('');
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a link" onclose={oncancel}>
 	<form
 		onsubmit={() => {
 			if (!item.cardData.href.trim()) return;
@@ -31,8 +31,7 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a link</Subheading>
-		<Input bind:value={item.cardData.href} class="mt-4" />
+		<Input data-autofocus bind:value={item.cardData.href} class="mt-4" />
 
 		{#if errorMessage}
 			<p class="mt-2 text-sm text-red-600">{errorMessage}</p>

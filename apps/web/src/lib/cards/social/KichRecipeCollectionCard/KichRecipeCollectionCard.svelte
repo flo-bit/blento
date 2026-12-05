@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CDN_URL } from '#lib/atproto/settings.ts';
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { parseUri } from '#lib/atproto/index.ts';
@@ -38,7 +39,7 @@
 
 	let imageUrl = $derived.by(() => {
 		if (!parsedUri?.repo || !collection?.image?.ref?.$link) return undefined;
-		return `https://cdn.bsky.app/img/feed_thumbnail/plain/${parsedUri.repo}/${collection.image.ref.$link}@jpeg`;
+		return `${CDN_URL}/img/feed_thumbnail/plain/${parsedUri.repo}/${collection.image.ref.$link}@jpeg`;
 	});
 
 	let metaItems = $derived.by(() => {

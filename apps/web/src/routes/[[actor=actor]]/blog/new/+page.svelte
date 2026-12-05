@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CDN_URL } from '#lib/atproto/settings.ts';
 	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { uploadBlob, createTID, putRecord } from '#lib/atproto/methods.ts';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
@@ -275,7 +276,7 @@
 					const blobRef = await uploadBlob({ blob: compressed.blob });
 					if (blobRef) {
 						imageBlobs.push(blobRef);
-						const cdnUrl = `https://cdn.bsky.app/img/feed_fullsize/plain/${user.did}/${blobRef.ref.$link}@jpeg`;
+						const cdnUrl = `${CDN_URL}/img/feed_fullsize/plain/${user.did}/${blobRef.ref.$link}@jpeg`;
 						markdown = markdown.replaceAll(blobUrl, cdnUrl);
 					}
 				} catch (e) {

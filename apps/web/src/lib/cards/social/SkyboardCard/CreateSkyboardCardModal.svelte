@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
@@ -10,7 +10,7 @@
 	let errorMessage = $state('');
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Skyboard board URL" onclose={oncancel}>
 	<form
 		onsubmit={() => {
 			const input = item.cardData.href?.trim();
@@ -35,8 +35,8 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Skyboard board URL</Subheading>
 		<Input
+			data-autofocus
 			bind:value={item.cardData.href}
 			placeholder="https://skyboard.dev/board/did:plc:.../rkey"
 			class="mt-4"

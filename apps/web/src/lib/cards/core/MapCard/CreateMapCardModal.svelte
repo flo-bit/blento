@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
@@ -43,15 +43,14 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a address or city" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await fetchLocation()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a address or city</Subheading>
-		<Input bind:value={search} class="mt-4" />
+		<Input data-autofocus bind:value={search} class="mt-4" />
 
 		{#if errorMessage}
 			<Alert type="error" title="Failed to create map card"><span>{errorMessage}</span></Alert>

@@ -3,6 +3,8 @@
 	import { CardDefinitionsByType, getColor } from '#lib/cards/index.ts';
 	import type { Item, SectionRecord, WebsiteData } from '#lib/types.ts';
 	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
+	import { Icon, IconButton } from '@atmo-dev/kit';
+	import X from '@sketchyicons/svelte/icons/x';
 	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
 	import { dev } from '$app/env';
 	import LayoutPanel from './LayoutPanel.svelte';
@@ -221,23 +223,9 @@
 			{:else}
 				<h2 class="text-base-900 dark:text-base-100 text-sm font-semibold">Card settings</h2>
 			{/if}
-			<button
-				type="button"
-				class="text-base-500 hover:text-base-700 dark:text-base-400 dark:hover:text-base-200 shrink-0 cursor-pointer rounded-lg p-1"
-				onclick={onclose}
-				aria-label="Close settings"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke-width="2"
-					stroke="currentColor"
-					class="size-4"
-				>
-					<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"></path>
-				</svg>
-			</button>
+			<IconButton label="Close settings" size="sm" class="-mr-1.5" onclick={onclose}>
+				<Icon img={X} size={17} />
+			</IconButton>
 		</div>
 		{#if level === 'card' && tabs.length > 1}
 			<nav class="-mb-px flex gap-1 pt-3">

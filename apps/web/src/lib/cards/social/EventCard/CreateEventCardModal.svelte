@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
@@ -112,10 +112,13 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false} class="flex max-h-[85vh] flex-col overflow-hidden">
+<Modal
+	title="Choose an event"
+	onclose={oncancel}
+	class="flex max-h-[85vh] flex-col overflow-hidden"
+>
 	<div class="flex min-h-0 flex-1 flex-col gap-3">
-		<div class="flex items-center justify-between gap-2">
-			<Subheading>Choose an event or create a new one</Subheading>
+		<div class="flex items-center justify-end gap-2">
 			<div class="flex items-center gap-1">
 				<button
 					type="button"

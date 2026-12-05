@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { WebsiteData, PronounSet } from '#lib/types.ts';
-	import { Checkbox, Label } from '@atmo-dev/kit';
+	import { Button as KitButton, Checkbox, Icon, IconButton, Label } from '@atmo-dev/kit';
+	import X from '@sketchyicons/svelte/icons/x';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Badge from '#lib/components/site/Badge.svelte';
 	import Button from '#lib/components/site/Button.svelte';
@@ -113,36 +114,37 @@
 {/if}
 
 {#if editing}
-	<Modal open={modalOpen} onOpenChange={(v) => (modalOpen = v)} closeButton>
+	<Modal bind:open={modalOpen} title="Edit pronouns" class="max-w-sm">
 		<div class="flex flex-col gap-4">
-			<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Edit pronouns</h3>
-
 			<div class="flex flex-col gap-2">
 				{#each editSets as set, i (i)}
 					<div class="flex items-center gap-2">
 						<Input
+							data-autofocus
 							value={set.forms.join('/')}
 							oninput={(e) => updateSetInput(i, e.currentTarget.value)}
 							placeholder="e.g. she/her"
 							class="grow"
 						/>
 						{#if editSets.length > 1}
-							<Button size="iconSm" variant="ghost" onclick={() => removeSet(i)}>&times;</Button>
+							<IconButton label="Remove" size="sm" onclick={() => removeSet(i)}>
+								<Icon img={X} size={16} />
+							</IconButton>
 						{/if}
 					</div>
 				{/each}
 			</div>
 
 			{#if editSets.length < 10}
-				<Button
+				<KitButton
 					size="sm"
 					variant="secondary"
 					onclick={addSet}
 					disabled={!editSets.at(-1)?.forms.some((f) => f.length > 0)}
 					class="w-fit"
 				>
-					+ add more pronouns
-				</Button>
+					Add another
+				</KitButton>
 			{/if}
 
 			{#if editSets.length > 1}
@@ -156,13 +158,13 @@
 								: 'all';
 						}}
 					/>
-					<Label for="pronouns-display-mode">show first only</Label>
+					<Label for="pronouns-display-mode">Show the first only</Label>
 				</div>
 			{/if}
 
 			<div class="flex justify-end gap-2">
-				<Button variant="secondary" onclick={() => (modalOpen = false)}>Cancel</Button>
-				<Button onclick={save}>Save</Button>
+				<KitButton variant="ghost" onclick={() => (modalOpen = false)}>Cancel</KitButton>
+				<KitButton onclick={save}>Save</KitButton>
 			</div>
 		</div>
 	</Modal>

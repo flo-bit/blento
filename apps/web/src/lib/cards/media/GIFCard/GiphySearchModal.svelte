@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import { PUBLIC_GIPHY_API_TOKEN } from '$app/env/public';
@@ -122,13 +122,12 @@
 
 <Modal
 	bind:open
-	onOpenChange={(isOpen) => !isOpen && handleCancel()}
-	closeButton={true}
+	title={searchQuery.trim() ? 'Search GIPHY' : 'Trending GIFs'}
+	onclose={handleCancel}
 	class="flex h-[80dvh] max-w-4xl flex-col"
 >
-	<Subheading>{searchQuery.trim() ? 'Search GIPHY' : 'Trending GIFs'}</Subheading>
-
 	<Input
+		data-autofocus
 		bind:value={searchQuery}
 		oninput={handleSearchInput}
 		placeholder="Search for GIFs..."

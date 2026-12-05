@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CDN_URL } from '#lib/atproto/settings.ts';
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { parseUri } from '#lib/atproto/index.ts';
@@ -35,7 +36,7 @@
 
 		const firstImage = recipe.images?.[0];
 		if (firstImage?.ref?.$link) {
-			return `https://cdn.bsky.app/img/feed_thumbnail/plain/${parsedUri.repo}/${firstImage.ref.$link}@jpeg`;
+			return `${CDN_URL}/img/feed_thumbnail/plain/${parsedUri.repo}/${firstImage.ref.$link}@jpeg`;
 		}
 		return recipe.imageUrl;
 	});

@@ -6,10 +6,11 @@ import {
 	WebDidDocumentResolver
 } from '@atcute/identity-resolver';
 import type { Did } from '@atcute/lexicons';
+import { PLC_URL } from './settings';
 
 const didResolver = new CompositeDidDocumentResolver({
 	methods: {
-		plc: new PlcDidDocumentResolver(),
+		plc: new PlcDidDocumentResolver({ apiUrl: PLC_URL }),
 		web: new WebDidDocumentResolver()
 	}
 });

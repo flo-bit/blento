@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CDN_URL } from '#lib/atproto/settings.ts';
 	import { onMount } from 'svelte';
 	import Badge from '#lib/components/site/Badge.svelte';
 	import Button from '#lib/components/site/Button.svelte';
@@ -103,7 +104,7 @@
 		const header = eventData.media.find((m) => m.role === 'header');
 		if (!header?.content?.ref?.$link) return null;
 		return {
-			url: `https://cdn.bsky.app/img/feed_thumbnail/plain/${parsedUri.repo}/${header.content.ref.$link}@jpeg`,
+			url: `${CDN_URL}/img/feed_thumbnail/plain/${parsedUri.repo}/${header.content.ref.$link}@jpeg`,
 			alt: header.alt || eventData.name
 		};
 	});

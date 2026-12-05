@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Subheading } from '@atmo-dev/kit';
 	import { getMyAnalytics } from '#lib/website/analytics/analytics.remote.ts';
 
 	const query = getMyAnalytics();
@@ -32,7 +33,7 @@
 	] as const;
 </script>
 
-<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Analytics</h3>
+<Subheading level={3}>Analytics</Subheading>
 <p class="text-base-500 dark:text-base-400 mt-1 text-sm">
 	Page views across your whole site. Only you can see these numbers.
 </p>

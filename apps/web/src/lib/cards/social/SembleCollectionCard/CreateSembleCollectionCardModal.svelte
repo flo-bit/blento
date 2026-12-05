@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
@@ -25,9 +25,12 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Enter a Semble collection URL</Subheading>
-	<Input bind:value={url} placeholder="https://semble.so/profile/.../collections/..." />
+<Modal title="Enter a Semble collection URL" onclose={oncancel}>
+	<Input
+		data-autofocus
+		bind:value={url}
+		placeholder="https://semble.so/profile/.../collections/..."
+	/>
 
 	{#if errorMessage}
 		<Alert type="error" title="Invalid URL"><span>{errorMessage}</span></Alert>

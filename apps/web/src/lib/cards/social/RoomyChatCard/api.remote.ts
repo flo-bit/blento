@@ -1,3 +1,4 @@
+import { CDN_URL } from '#lib/atproto/settings.ts';
 import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
 import { createCache } from '#lib/helpers/cache.ts';
@@ -23,7 +24,7 @@ function cdnImageUrl(
 		if (!split || split.length !== 2) return undefined;
 		const [did, cid] = split;
 		const variant = opts?.size === 'thumbnail' ? 'feed_thumbnail' : 'feed_fullsize';
-		return `https://cdn.bsky.app/img/${variant}/plain/${did}/${cid}`;
+		return `${CDN_URL}/img/${variant}/plain/${did}/${cid}`;
 	}
 	return uri;
 }

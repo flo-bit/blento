@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import type { Did, Handle } from '@atcute/lexicons';
@@ -83,15 +83,15 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Kich recipe URL or AT URI" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await validateAndCreate()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Kich recipe URL or AT URI</Subheading>
 		<Input
+			data-autofocus
 			bind:value={recipeUri}
 			placeholder="https://kich.io/profile/hipstersmoothie.com/recipe/..."
 			class="mt-4"

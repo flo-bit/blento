@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
@@ -24,13 +24,12 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Paste your Baserow form link</Subheading>
+<Modal title="Paste your Baserow form link" onclose={oncancel}>
 	<p class="text-base-500 dark:text-base-400 text-sm">
 		In Baserow, open your table's Form view, click <strong>Share form</strong>, and copy the public
 		link.
 	</p>
-	<Input bind:value={url} placeholder="https://baserow.io/form/…" />
+	<Input data-autofocus bind:value={url} placeholder="https://baserow.io/form/…" />
 
 	{#if errorMessage}
 		<Alert type="error" title="Failed to create form card"><span>{errorMessage}</span></Alert>

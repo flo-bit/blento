@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
@@ -29,9 +29,9 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Enter an Apple Music album or playlist URL</Subheading>
+<Modal title="Enter an Apple Music album or playlist URL" onclose={oncancel}>
 	<Input
+		data-autofocus
 		bind:value={item.cardData.href}
 		placeholder="https://music.apple.com/us/album/..."
 		onkeydown={(e) => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Subheading } from '@atmo-dev/kit';
+	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
@@ -100,7 +100,7 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Guestbook" onclose={oncancel}>
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
@@ -108,8 +108,6 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Guestbook</Subheading>
-
 		<div class="flex gap-2">
 			<Button
 				size="sm"
@@ -144,7 +142,11 @@
 				Paste a Bluesky post URL to use as your guestbook. Replies to that post will appear on your
 				card.
 			</p>
-			<Input bind:value={postUrl} placeholder="https://bsky.app/profile/handle/post/..." />
+			<Input
+				data-autofocus
+				bind:value={postUrl}
+				placeholder="https://bsky.app/profile/handle/post/..."
+			/>
 		{/if}
 
 		{#if errorMessage}
