@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { getAdditionalUserData } from '$lib/website/data/context';
 	import type { ContentComponentProps } from '../../types';
@@ -11,7 +12,7 @@
 	const rkey = $derived(item.cardData.rkey as string | undefined);
 	const key = $derived(did && rkey ? `${did}/${rkey}` : undefined);
 	const href = $derived(
-		(item.cardData.href as string | undefined) ??
+		safeHttpUrl(item.cardData.href) ??
 			(did && rkey ? `https://skyboard.dev/board/${did}/${rkey}` : 'https://skyboard.dev')
 	);
 

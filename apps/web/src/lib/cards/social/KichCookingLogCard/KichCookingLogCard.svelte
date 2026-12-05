@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { CardDefinitionsByType } from '../..';
 	import {
@@ -66,7 +67,7 @@
 		<div class="logs-list">
 			{#each logs as entry, index (`log-${index}`)}
 				<a
-					href={getRecipeUrl(entry)}
+					href={safeHttpUrl(getRecipeUrl(entry))}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="log-card relative block aspect-video shrink-0 overflow-hidden rounded-xl"

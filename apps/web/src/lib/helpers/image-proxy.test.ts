@@ -25,6 +25,12 @@ describe('image proxy', () => {
 		'http://127.0.0.1/x.png',
 		'http://169.254.169.254/x',
 		'http://localhost/x',
+		'http://localhost./x',
+		'http://metadata.google.internal./x',
+		'http://100.64.0.1/x',
+		'http://100.127.255.254/x',
+		'http://198.18.0.1/x',
+		'http://198.19.255.254/x',
 		'file:///etc/passwd'
 	])('rejects blocked initial targets: %s', async (url) => {
 		await expect(GET(request(url))).rejects.toMatchObject({ status: 400 });
@@ -38,9 +44,10 @@ describe('image proxy', () => {
 			})
 		);
 		await expect(GET(request())).rejects.toMatchObject({ status: 400 });
-		expect(upstream).toHaveBeenCalledExactlyOnceWith(new URL('https://images.example/photo'), {
-			redirect: 'manual'
-		});
+		expect(upstream).toHaveBeenCalledExactlyOnceWith(
+			new URL('https://images.example/photo'),
+			expect.objectContaining({ redirect: 'manual', signal: expect.any(AbortSignal) })
+		);
 	});
 	it.each([
 		'image/svg+xml',
@@ -73,6 +80,22 @@ describe('image proxy', () => {
 			expect(await response.text()).toBe('image bytes');
 		}
 	);
+	it('rejects bodies above the size limit', async () => {
+		upstream.mockResolvedValue(
+			new Response(new Uint8Array(10 * 1024 * 1024 + 1), {
+				headers: { 'Content-Type': 'image/png' }
+			})
+		);
+		await expect(GET(request())).rejects.toMatchObject({ status: 413 });
+	});
+	it('rejects an oversized declared Content-Length without reading the body', async () => {
+		upstream.mockResolvedValue(
+			new Response('small', {
+				headers: { 'Content-Type': 'image/png', 'Content-Length': String(50 * 1024 * 1024) }
+			})
+		);
+		await expect(GET(request())).rejects.toMatchObject({ status: 413 });
+	});
 	it('normalizes a permitted MIME type instead of reflecting upstream parameters', async () => {
 		upstream.mockResolvedValue(
 			new Response('image bytes', { headers: { 'Content-Type': 'Image/PNG; charset=utf-8' } })

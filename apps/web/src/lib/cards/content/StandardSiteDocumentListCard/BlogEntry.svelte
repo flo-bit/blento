@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import DateTime from './DateTime.svelte';
 
 	let { title, date, description, href }: BlogItem = $props();
@@ -21,7 +22,7 @@
 	</div>
 	<div class="max-w-xl">
 		<div class="text-base-900 dark:text-base-50 mt-3 text-lg leading-6 font-semibold">
-			<a {href} target="_blank">
+			<a href={safeHttpUrl(href)} target="_blank" rel="noopener noreferrer">
 				<span class="absolute inset-0"></span>
 				{title}
 			</a>

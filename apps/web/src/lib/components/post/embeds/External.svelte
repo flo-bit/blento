@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import type { PostEmbedExternal } from '..';
 
 	const { data }: { data: PostEmbedExternal } = $props();
@@ -32,7 +33,7 @@
 	<h3
 		class="dark:text-base-50 text-base-900 group-hover:text-accent-600 dark:group-hover:text-accent-400 mt-1 text-lg/6 font-semibold transition-colors duration-200"
 	>
-		<a href={data.external.href} target="_blank" rel="noopener noreferrer nofollow">
+		<a href={safeHttpUrl(data.external.href)} target="_blank" rel="noopener noreferrer nofollow">
 			<span class="absolute inset-0"></span>
 			{data.external.title}
 		</a>

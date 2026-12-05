@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { getCDNImageBlobUrl } from '$lib/atproto';
 	import { Avatar as FoxAvatar } from '@foxui/core';
 	import { marked } from 'marked';
@@ -33,7 +34,7 @@
 	let post = $derived(data.post as Record<string, unknown>);
 	let did: string = $derived(data.did);
 	let hostProfile = $derived(data.hostProfile);
-	let externalUrl = $derived(data.externalUrl as string | null);
+	let externalUrl = $derived(safeHttpUrl(data.externalUrl));
 
 	let title = $derived((post.title as string) || '');
 	let description = $derived((post.description as string) || '');
@@ -41,7 +42,7 @@
 
 	let hostName = $derived(hostProfile?.displayName || hostProfile?.handle || did);
 	let hostUrl = $derived(
-		hostProfile?.url ?? `https://bsky.app/profile/${hostProfile?.handle || did}`
+		safeHttpUrl(hostProfile?.url) ?? `https://bsky.app/profile/${hostProfile?.handle || did}`
 	);
 
 	let actorPrefix = $derived(hostProfile?.handle ? `/${hostProfile.handle}` : `/${did}`);

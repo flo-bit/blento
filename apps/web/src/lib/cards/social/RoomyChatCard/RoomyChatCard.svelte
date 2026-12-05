@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount, tick } from 'svelte';
 	import { marked } from 'marked';
 	import { sanitize } from '$lib/helpers/sanitize';
@@ -13,7 +14,7 @@
 	const spaceId = $derived(item.cardData.spaceId as string | undefined);
 
 	const href = $derived(
-		(item.cardData.href as string | undefined) ??
+		safeHttpUrl(item.cardData.href) ??
 			(spaceId && roomId ? `https://lite.roomy.space/${spaceId}/${roomId}` : 'https://roomy.space')
 	);
 
