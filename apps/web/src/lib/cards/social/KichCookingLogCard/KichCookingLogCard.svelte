@@ -6,7 +6,7 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import type { KichCookingLogEntry } from '.';
 

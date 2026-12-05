@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import type { WebsiteData } from '$lib/types';
+	import type { WebsiteData } from '#lib/types.ts';
 	import PageSection from './sections/PageSection.svelte';
 	import LayoutSection from './sections/LayoutSection.svelte';
 	import CustomDomainSection from './sections/CustomDomainSection.svelte';

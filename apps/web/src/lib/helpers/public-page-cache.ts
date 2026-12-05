@@ -12,7 +12,7 @@ export function effectiveDomain(request: Request): string | undefined {
 	return domain.toLowerCase();
 }
 
-export function pageCacheKey(event: RequestEvent): Request | undefined {
+export function pageCacheKey(event: RequestEvent, platform?: App.Platform): Request | undefined {
 	const { request, url, route } = event;
 	const accept = request.headers.get('accept')?.trim() ?? '*/*';
 	if (
@@ -40,7 +40,7 @@ export function pageCacheKey(event: RequestEvent): Request | undefined {
 	key.searchParams.set('path', url.pathname);
 	key.searchParams.set('representation', 'html');
 	// Do not serve old HTML referencing obsolete asset hashes after a code deployment.
-	key.searchParams.set('version', event.platform?.env?.WORKER_VERSION?.id ?? 'local');
+	key.searchParams.set('version', platform?.env?.WORKER_VERSION?.id ?? 'local');
 	return new Request(key);
 }
 
@@ -60,10 +60,11 @@ export function canStorePage(response: Response): boolean {
 /** Only caches cookie-less public HTML. Auth, data requests and all interactive routes bypass. */
 export async function resolvePublicPage(
 	event: RequestEvent,
-	resolve: () => Promise<Response>
+	resolve: () => Promise<Response>,
+	platform?: App.Platform
 ): Promise<Response> {
-	const key = pageCacheKey(event);
-	const cache = event.platform?.caches?.default;
+	const key = pageCacheKey(event, platform);
+	const cache = platform?.caches?.default;
 	if (!key || !cache) {
 		const response = await resolve();
 		if (

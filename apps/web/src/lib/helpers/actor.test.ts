@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DidNotFoundError } from '@atcute/identity-resolver';
 
 const { resolveHandle } = vi.hoisted(() => ({ resolveHandle: vi.fn() }));
-vi.mock('$lib/atproto', () => ({ resolveHandle }));
+vi.mock('#lib/atproto/index.ts', () => ({ resolveHandle }));
 vi.mock('./moderation', () => ({ isDidBlocked: () => false }));
-vi.mock('$env/dynamic/public', () => ({ env: { PUBLIC_HANDLE: 'blento.app' } }));
+vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE: 'blento.app' }));
 
 beforeEach(() => {
 	vi.resetModules();
@@ -26,6 +25,8 @@ describe('bounded actor resolution caching', () => {
 	});
 	it('briefly caches definitive nonexistent handles', async () => {
 		const { getActor } = await import('./actor');
+		// Same module instance as actor.ts after resetModules, so its instanceof check holds.
+		const { DidNotFoundError } = await import('@atcute/identity-resolver');
 		resolveHandle.mockRejectedValue(new DidNotFoundError('missing.test'));
 		for (let i = 0; i < 2; i++)
 			expect(

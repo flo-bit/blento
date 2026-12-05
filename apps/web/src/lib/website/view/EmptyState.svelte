@@ -1,7 +1,7 @@
 <script lang="ts">
-	import GridBaseCard from '$lib/cards/_base/BaseCard/GridBaseCard.svelte';
-	import Card from '$lib/cards/_base/Card/Card.svelte';
-	import type { Item, WebsiteData } from '$lib/types';
+	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
+	import Card from '#lib/cards/_base/Card/Card.svelte';
+	import type { Item, WebsiteData } from '#lib/types.ts';
 
 	let { data }: { data: WebsiteData } = $props();
 

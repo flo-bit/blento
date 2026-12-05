@@ -3,13 +3,13 @@
 
 	import { Tooltip } from 'bits-ui';
 	import { ThemeToggle, Toaster, toast } from '@foxui/core';
-	import YoutubeVideoPlayer, { videoPlayer } from '$lib/components/YoutubeVideoPlayer.svelte';
+	import YoutubeVideoPlayer, { videoPlayer } from '#lib/components/YoutubeVideoPlayer.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { AtprotoLoginModal } from '@foxui/social';
-	import { login, signup } from '$lib/atproto';
+	import { login, signup } from '#lib/atproto/index.ts';
 	import type { ActorIdentifier } from '@atcute/lexicons';
-	import LoginModal from '$lib/atproto/LoginModal.svelte';
+	import LoginModal from '#lib/atproto/LoginModal.svelte';
 
 	let { children, data } = $props();
 	let showThemeToggle = $derived(

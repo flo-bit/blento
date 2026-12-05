@@ -1,4 +1,4 @@
-import { getVideoUploadToken } from '$lib/atproto/server/video.remote';
+import { getVideoUploadToken } from '#lib/atproto/video.remote.ts';
 
 export const VIDEO_SERVICE = 'https://video.bsky.app';
 
@@ -140,8 +140,7 @@ export async function uploadVideoToBsky(
 	// genuinely isn't one.
 	let blob = findBlob(upload.data);
 	const jobId = (job.jobId ?? (job.jobStatus as Record<string, unknown>)?.jobId) as
-		| string
-		| undefined;
+		string | undefined;
 
 	if (!blob && !jobId) {
 		console.warn('[video] no blob or jobId in upload response', upload.status, upload.data);

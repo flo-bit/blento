@@ -6,3 +6,4 @@ src/lexicon-types
 # Generated browser reports and traces
 playwright-report/
 test-results/
+.wrangler

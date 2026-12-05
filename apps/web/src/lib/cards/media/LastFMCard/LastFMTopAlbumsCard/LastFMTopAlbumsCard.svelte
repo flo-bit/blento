@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { ContentComponentProps } from '../../../types';
-	import { getAdditionalUserData } from '$lib/website/data/context';
-	import ImageGrid from '$lib/components/ImageGrid.svelte';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
+	import ImageGrid from '#lib/components/ImageGrid.svelte';
 	import { fetchLastFM } from '../api.remote';
 
 	interface Album {

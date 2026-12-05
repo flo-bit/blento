@@ -2,7 +2,7 @@ import type { ActorIdentifier, Did, Handle } from '@atcute/lexicons';
 import { DidNotFoundError } from '@atcute/identity-resolver';
 import { SingleFlight } from './single-flight';
 import type { CacheService } from './cache';
-import { env as publicEnv } from '$env/dynamic/public';
+import { PUBLIC_HANDLE } from '$app/env/public';
 import { resolveHandle } from '../atproto';
 import { isHandle } from '@atcute/lexicons/syntax';
 import { isDidBlocked } from './moderation';
@@ -54,7 +54,7 @@ export async function getActor({
 				console.error('failed to get custom domain kv', error);
 			}
 		} else {
-			actor = (publicEnv.PUBLIC_HANDLE || 'blento.app') as ActorIdentifier;
+			actor = (PUBLIC_HANDLE || 'blento.app') as ActorIdentifier;
 		}
 	} else if (customDomain && paramActor && blockBoth) {
 		actor = undefined;

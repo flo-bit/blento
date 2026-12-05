@@ -3,7 +3,7 @@
 	import type { SettingsComponentProps } from '../../types';
 	import { AtprotoHandlePopup } from '@foxui/social';
 	import { Avatar } from '@foxui/core';
-	import { getBlentoOrBskyProfile } from '$lib/atproto/methods';
+	import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
 	import type { Did } from '@atcute/lexicons';
 	import type { FriendsProfile } from '.';
 	import { SettingsSection } from '../../_settings';

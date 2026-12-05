@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Modal } from '@foxui/core';
-	import QRCodeDisplay from '$lib/components/qr/QRCodeDisplay.svelte';
+	import QRCodeDisplay from '#lib/components/qr/QRCodeDisplay.svelte';
 	import type { ContentComponentProps } from '../../types';
 	import { parseVCardName, parseVCardOrg } from '.';
 
@@ -17,7 +17,8 @@
 <button
 	class="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-3 p-3"
 	onclick={() => (showQR = true)}
-	><div
+>
+	<div
 		class="text-base-500 dark:text-base-400 accent:text-base-700 text-[12px] font-medium tracking-wide uppercase"
 	>
 		vCard

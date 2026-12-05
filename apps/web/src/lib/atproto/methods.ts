@@ -25,9 +25,11 @@ import * as TID from '@atcute/tid';
  * @returns An object containing the repo, collection, and rkey or undefined if not an AT uri
  */
 export function parseUri(uri: string) {
-	const parts = parseResourceUri(uri);
-	if (!parts.ok) return;
-	return parts.value;
+	try {
+		return parseResourceUri(uri);
+	} catch {
+		return;
+	}
 }
 
 /**
@@ -250,7 +252,7 @@ export async function putRecord({
 	rkey?: string;
 	record: Record<string, unknown>;
 }) {
-	const { putRecord: serverPutRecord } = await import('./server/repo.remote');
+	const { putRecord: serverPutRecord } = await import('./repo.remote');
 	return serverPutRecord({ collection, rkey, record });
 }
 
@@ -264,7 +266,7 @@ export async function deleteRecord({
 	collection: AllowedCollection;
 	rkey: string;
 }) {
-	const { deleteRecord: serverDeleteRecord } = await import('./server/repo.remote');
+	const { deleteRecord: serverDeleteRecord } = await import('./repo.remote');
 	const result = await serverDeleteRecord({ collection, rkey });
 	return result.ok;
 }
@@ -273,7 +275,7 @@ export async function deleteRecord({
  * Uploads a blob to the current user's PDS via server-side proxy.
  */
 export async function uploadBlob({ blob }: { blob: Blob }) {
-	const { uploadBlob: serverUploadBlob } = await import('./server/repo.remote');
+	const { uploadBlob: serverUploadBlob } = await import('./repo.remote');
 	const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
 	return serverUploadBlob({ bytes, mimeType: blob.type });
 }
@@ -476,6 +478,6 @@ export async function createPost({
 		record.facets = facets;
 	}
 
-	const { createRecord } = await import('./server/repo.remote');
+	const { createRecord } = await import('./repo.remote');
 	return createRecord({ collection: 'app.bsky.feed.post', record });
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import BaseCard from '$lib/cards/_base/BaseCard/BaseCard.svelte';
-	import Card from '$lib/cards/_base/Card/Card.svelte';
+	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
+	import Card from '#lib/cards/_base/Card/Card.svelte';
 	import type { SectionContentProps } from '../types';
 	import { singleCardAspectStyle } from './shared';
 

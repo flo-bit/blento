@@ -1,8 +1,10 @@
-import { getRecord } from '$lib/atproto/methods.js';
+import { getPlatform } from '#lib/server/platform.ts';
+import { getRecord } from '#lib/atproto/methods.js';
 import type { Did } from '@atcute/lexicons';
-import { getActor } from '$lib/helpers/actor.js';
+import { getActor } from '#lib/helpers/actor.js';
 
-export async function load({ params, platform, request }) {
+export async function load({ params, request }) {
+	const platform = getPlatform();
 	const did = await getActor({ request, paramActor: params.actor, platform });
 
 	if (!did) return { accentColor: undefined, baseColor: undefined };
@@ -22,8 +24,7 @@ export async function load({ params, platform, request }) {
 		);
 
 		const preferences = publication?.value?.preferences as
-			| { accentColor?: string; baseColor?: string }
-			| undefined;
+			{ accentColor?: string; baseColor?: string } | undefined;
 
 		return {
 			accentColor: preferences?.accentColor,

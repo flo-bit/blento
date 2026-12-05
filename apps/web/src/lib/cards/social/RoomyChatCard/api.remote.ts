@@ -1,5 +1,6 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 import type { RoomyMessage, RoomyRoomData } from './types';
 
 const API_URL = 'https://api.roomy.space/xrpc';
@@ -34,7 +35,7 @@ function cdnImageUrl(
 export const fetchRoomyRoom = query(
 	'unchecked',
 	async ({ roomId }: { roomId: string }): Promise<RoomyRoomData | undefined> => {
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const cache = createCache(platform);
 
 		const cached = await cache?.getJSON<RoomyRoomData>('roomy', roomId);

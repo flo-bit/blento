@@ -43,8 +43,10 @@
 				stroke="currentColor"
 				stroke-width="3"
 				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M21 5H3" /><path d="M15 12H3" /><path d="M17 19H3" /></svg
+				stroke-linejoin="round"
 			>
+				<path d="M21 5H3" /><path d="M15 12H3" /><path d="M17 19H3" />
+			</svg>
 		</ToggleGroupItem>
 		<ToggleGroupItem size="sm" value="center" class={toggleClasses}>
 			<svg
@@ -54,8 +56,10 @@
 				stroke="currentColor"
 				stroke-width="3"
 				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M21 5H3" /><path d="M17 12H7" /><path d="M19 19H5" /></svg
+				stroke-linejoin="round"
 			>
+				<path d="M21 5H3" /><path d="M17 12H7" /><path d="M19 19H5" />
+			</svg>
 		</ToggleGroupItem>
 		<ToggleGroupItem size="sm" value="right" class={toggleClasses}>
 			<svg
@@ -65,8 +69,10 @@
 				stroke="currentColor"
 				stroke-width="3"
 				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M21 5H3" /><path d="M21 12H9" /><path d="M21 19H7" /></svg
+				stroke-linejoin="round"
 			>
+				<path d="M21 5H3" /><path d="M21 12H9" /><path d="M21 19H7" />
+			</svg>
 		</ToggleGroupItem>
 	</ToggleGroup>
 </section>

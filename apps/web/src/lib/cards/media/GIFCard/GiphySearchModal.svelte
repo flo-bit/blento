@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
-	import { env } from '$env/dynamic/public';
+	import Modal from '#lib/components/modal/Modal.svelte';
+	import { PUBLIC_GIPHY_API_TOKEN } from '$app/env/public';
 	import PoweredByGiphy from './PoweredByGiphy.gif';
 
 	type GiphyGif = {
@@ -47,7 +47,7 @@
 		isLoading = true;
 		try {
 			const url = new URL('https://api.giphy.com/v1/gifs/trending');
-			url.searchParams.set('api_key', env.PUBLIC_GIPHY_API_TOKEN ?? '');
+			url.searchParams.set('api_key', PUBLIC_GIPHY_API_TOKEN ?? '');
 			url.searchParams.set('limit', '24');
 			url.searchParams.set('rating', 'g');
 
@@ -72,7 +72,7 @@
 		isLoading = true;
 		try {
 			const url = new URL('https://api.giphy.com/v1/gifs/search');
-			url.searchParams.set('api_key', env.PUBLIC_GIPHY_API_TOKEN ?? '');
+			url.searchParams.set('api_key', PUBLIC_GIPHY_API_TOKEN ?? '');
 			url.searchParams.set('q', query);
 			url.searchParams.set('limit', '24');
 			url.searchParams.set('rating', 'g');

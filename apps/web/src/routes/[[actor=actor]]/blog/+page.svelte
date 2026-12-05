@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
-	import { getCDNImageBlobUrl } from '$lib/atproto';
-	import { user } from '$lib/atproto/auth.svelte';
+	import { getCDNImageBlobUrl } from '#lib/atproto/index.ts';
+	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { Avatar as FoxAvatar, Button } from '@foxui/core';
 
 	let { data } = $props();

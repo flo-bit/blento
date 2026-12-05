@@ -7,7 +7,7 @@
     "start": "tsx backup.ts"
   },
   "devDependencies": {
-    "@types/node": "^25.9.1",
-    "tsx": "^4.21.0"
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15"
   }
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { cn } from '@foxui/core';
-	import MarkdownTextEditor from '$lib/components/MarkdownTextEditor.svelte';
+	import MarkdownTextEditor from '#lib/components/MarkdownTextEditor.svelte';
 	import type { EditingSectionContentProps } from '../types';
 	import { textAlignClasses, textSizeClasses } from './shared';
 	import SectionChrome from '../SectionChrome.svelte';

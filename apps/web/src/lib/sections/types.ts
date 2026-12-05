@@ -1,6 +1,6 @@
 import type { Component } from 'svelte';
-import type { Item, SectionRecord } from '$lib/types';
-import type { CardDefinition } from '$lib/cards/types';
+import type { Item, SectionRecord } from '#lib/types.ts';
+import type { CardDefinition } from '#lib/cards/types.ts';
 
 export type SectionContentProps = {
 	section: SectionRecord;

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 
 const { additional } = vi.hoisted(() => ({ additional: {} as Record<string, unknown> }));
-vi.mock('$lib/website/data/context', () => ({
+vi.mock('#lib/website/data/context.ts', () => ({
 	getCanEdit: () => () => false,
 	getAdditionalUserData: () => additional,
 	getDidContext: () => 'did:plc:owner',
@@ -13,7 +13,7 @@ vi.mock('$lib/website/data/context', () => ({
 vi.mock('$app/state', () => ({
 	page: { data: {}, url: new URL('https://blento.app/owner.test/blog'), params: {} }
 }));
-vi.mock('$lib/cards', () => ({ CardDefinitionsByType: {} }));
+vi.mock('#lib/cards/index.ts', () => ({ CardDefinitionsByType: {} }));
 vi.mock('./social/SkyboardCard/api.remote', () => ({ fetchSkyboardBoard: vi.fn() }));
 vi.mock('./social/RoomyChatCard/api.remote', () => ({ fetchRoomyRoom: vi.fn() }));
 
@@ -29,7 +29,7 @@ import KichRecipeCollectionCard from './social/KichRecipeCollectionCard/KichReci
 import KichCookingLogCard from './social/KichCookingLogCard/KichCookingLogCard.svelte';
 import GermDMCard from './social/GermDMCard/GermDMCard.svelte';
 import BlogEntry from './content/StandardSiteDocumentListCard/BlogEntry.svelte';
-import External from '$lib/components/post/embeds/External.svelte';
+import External from '#lib/components/post/embeds/External.svelte';
 import BlogListPage from '../../routes/[[actor=actor]]/blog/+page.svelte';
 import BlogPostPage from '../../routes/[[actor=actor]]/blog/[rkey]/+page.svelte';
 

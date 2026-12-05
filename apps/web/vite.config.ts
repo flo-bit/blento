@@ -1,26 +1,94 @@
+import adapter from '@sveltejs/adapter-cloudflare';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 import { sveltekitOG } from '@ethercorps/sveltekit-og/plugin';
 
+const cloudflare = adapter({
+	// An isolated local config can omit D1 and read directly from the selected network's PDS.
+	platformProxy: process.env.DEV_WRANGLER_CONFIG
+		? { configPath: process.env.DEV_WRANGLER_CONFIG }
+		: undefined
+});
+
+// Kit's event map imports MapLibre's worker with `?url`, which dependency optimization can't load.
+// Explicitly optimize date too: excluded Kit sources must use the same Time class as bits-ui.
+const optimizeDeps = {
+	include: ['@internationalized/date'],
+	exclude: ['@atmo-dev/kit', '@atmo-dev/kit/events', '@atmo-dev/kit/events-data']
+};
+
+// Kit's editor imports these. Kit itself is excluded above, and the extensions that are not
+// dependencies of this app would then load unbundled, each with its own copy of ProseMirror.
+const kitEditorDeps = [
+	'@tiptap/core',
+	'@tiptap/pm/history',
+	'@tiptap/pm/model',
+	'@tiptap/pm/state',
+	'@tiptap/pm/view',
+	'@tiptap/starter-kit',
+	'@tiptap/suggestion',
+	'@tiptap/extension-document',
+	'@tiptap/extension-link',
+	'@tiptap/extension-paragraph',
+	'@tiptap/extension-placeholder',
+	'@tiptap/extension-text',
+	...['blockquote', 'code', 'code-block', 'hard-break', 'history', 'list', 'mention', 'table'].map(
+		(name) => `@atmo-dev/kit > @tiptap/extension-${name}`
+	)
+];
+
 export default defineConfig({
-	plugins: [sveltekit(), tailwindcss(), sveltekitOG()],
+	plugins: [
+		sveltekit({
+			preprocess: vitePreprocess(),
+			compilerOptions: { experimental: { async: true } },
+			adapter: cloudflare,
+			experimental: { remoteFunctions: true }
+		}),
+		tailwindcss(),
+		sveltekitOG()
+	],
 	// Keep a single copy of these shared deps. @atmo-dev/kit and blento both
 	// pull in bits-ui / @internationalized/date / svelte; without deduping, bits-ui's
 	// `instanceof Time` checks can fail across copies → "dateValue.toDate is not a
 	// function" in the time picker.
 	resolve: {
-		dedupe: ['bits-ui', '@internationalized/date', 'svelte']
+		dedupe: ['bits-ui', '@internationalized/date', 'svelte'],
+		// Vitest has no Worker runtime: bindings come from a stub there.
+		alias: process.env.VITEST
+			? {
+					'cloudflare:workers': fileURLToPath(new URL('./src/test/cloudflare.ts', import.meta.url))
+				}
+			: {}
 	},
-	// Kit's event map imports MapLibre's worker with `?url`, which dependency optimization can't load.
-	optimizeDeps: {
-		// Explicitly optimize date too: excluded Kit sources must use the same Time class as bits-ui.
-		include: ['@internationalized/date'],
-		exclude: ['@atmo-dev/kit', '@atmo-dev/kit/events', '@atmo-dev/kit/events-data']
+	optimizeDeps: { ...optimizeDeps, include: [...optimizeDeps.include, ...kitEditorDeps] },
+	// The Cloudflare adapter pre-bundles server dependencies in dev too. Scan the whole app at
+	// startup: a dependency found later reloads the server graph mid-request, and the card
+	// registry's import cycles do not survive that.
+	environments: {
+		ssr: {
+			optimizeDeps: {
+				...optimizeDeps,
+				// Imported by the (excluded) Kit sources, so the scan does not see them.
+				include: [...optimizeDeps.include, ...kitEditorDeps, 'clsx', 'tailwind-merge'],
+				entries: [
+					'src/**/*.{svelte,ts}',
+					'!src/**/*.test.ts',
+					'!src/test/**',
+					'!src/lib/atproto/scripts/**'
+				]
+			}
+		}
 	},
 	// Transform workspace TypeScript and CommonJS packages for SSR + the CF build.
 	ssr: {
-		noExternal: [/^@blento\//, 'i18n-iso-countries']
+		noExternal: [/^@blento\//, 'i18n-iso-countries', ...(process.env.VITEST ? ['plyr'] : [])]
+	},
+	test: {
+		include: ['src/**/*.test.ts']
 	},
 	server: {
 		host: '127.0.0.1',

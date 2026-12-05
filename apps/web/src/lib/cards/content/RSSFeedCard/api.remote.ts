@@ -1,6 +1,7 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
 import { XMLParser } from 'fast-xml-parser';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 import type { RssFeedItem } from './types';
 import { normalizeFeedUrl } from './util';
 
@@ -123,7 +124,7 @@ function parseFeedItems(feedUrl: string, xml: string): RssFeedItem[] {
 }
 
 async function loadFeed(feedUrl: string): Promise<RssFeedItem[]> {
-	const { platform } = getRequestEvent();
+	const platform = getPlatform();
 	const cache = createCache(platform);
 
 	const cached = await cache?.getJSON<RssFeedItem[]>('rss', feedUrl);

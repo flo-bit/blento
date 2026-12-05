@@ -1,10 +1,12 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { error } from '@sveltejs/kit';
-import { getBlentoOrBskyProfile, getRecord, parseUri } from '$lib/atproto/methods.js';
-import { createCache, type CachedProfile } from '$lib/helpers/cache';
+import { getBlentoOrBskyProfile, getRecord, parseUri } from '#lib/atproto/methods.js';
+import { createCache, type CachedProfile } from '#lib/helpers/cache.ts';
 import type { Did } from '@atcute/lexicons';
-import { getActor } from '$lib/helpers/actor';
+import { getActor } from '#lib/helpers/actor.ts';
 
-export async function load({ params, platform, request }) {
+export async function load({ params, request }) {
+	const platform = getPlatform();
 	const { rkey } = params;
 
 	const cache = createCache(platform);
@@ -25,16 +27,14 @@ export async function load({ params, platform, request }) {
 			cache
 				? cache.getProfile(did as Did).catch(() => null)
 				: getBlentoOrBskyProfile({ did: did as Did })
-						.then(
-							(p): CachedProfile => ({
-								did: p.did as string,
-								handle: p.handle as string,
-								displayName: p.displayName as string | undefined,
-								avatar: p.avatar as string | undefined,
-								hasBlento: p.hasBlento,
-								url: p.url
-							})
-						)
+						.then((p): CachedProfile => ({
+							did: p.did as string,
+							handle: p.handle as string,
+							displayName: p.displayName as string | undefined,
+							avatar: p.avatar as string | undefined,
+							hasBlento: p.hasBlento,
+							url: p.url
+						}))
 						.catch(() => null)
 		]);
 

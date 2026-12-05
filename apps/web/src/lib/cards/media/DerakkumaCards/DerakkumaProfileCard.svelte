@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import { blobUrl, type DerakkumaProfileValue, type RepoRecord } from './shared';
 
@@ -19,8 +19,7 @@
 	onMount(async () => {
 		if (profile) return;
 		profile = (await CardDefinitionsByType[item.cardType]?.loadData?.([], { did, handle })) as
-			| RepoRecord<DerakkumaProfileValue>
-			| undefined;
+			RepoRecord<DerakkumaProfileValue> | undefined;
 		data[item.cardType] = profile;
 	});
 

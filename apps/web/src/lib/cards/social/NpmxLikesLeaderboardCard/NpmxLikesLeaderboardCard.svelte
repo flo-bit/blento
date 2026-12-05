@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { NpmxLikesLeaderboardCardDefinition } from '.';
 
 	interface LeaderboardEntry {

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getCanEdit,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import Rating from './Rating.svelte';
 	import { Button } from '@foxui/core';

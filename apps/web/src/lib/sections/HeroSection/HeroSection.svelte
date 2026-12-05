@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { goto } from '$app/navigation';
-	import { user } from '$lib/atproto';
-	import { getHandleOrDid } from '$lib/atproto/methods';
+	import { user } from '#lib/atproto/index.ts';
+	import { getHandleOrDid } from '#lib/atproto/methods.ts';
 	import { Badge, cn } from '@foxui/core';
 	import type { SectionContentProps } from '../types';
 	import {
@@ -13,7 +13,7 @@
 		heroVerticalAlignClasses
 	} from './shared';
 	import Decoration from './Decoration.svelte';
-	import { atProtoLoginModalState } from '$lib/atproto/LoginModal.svelte';
+	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 
 	let { section, items }: SectionContentProps = $props();
 

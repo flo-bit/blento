@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { parseGrainGalleryUrl } from './helpers';
-	import { resolveHandle } from '$lib/atproto';
+	import { resolveHandle } from '#lib/atproto/index.ts';
 	import type { Handle } from '@atcute/lexicons';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();

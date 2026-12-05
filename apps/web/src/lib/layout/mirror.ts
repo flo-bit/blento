@@ -1,8 +1,8 @@
-import { COLUMNS } from '$lib';
-import { CardDefinitionsByType } from '$lib/cards';
-import { clamp } from '$lib/helpers/utils';
+import { COLUMNS } from '#lib';
+import { CardDefinitionsByType } from '#lib/cards/index.ts';
+import { clamp } from '#lib/helpers/utils.ts';
 import { findValidPosition } from './algorithms';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 
 export type LayoutMode = 'desktop-leads' | 'mobile-leads' | 'independent';
 

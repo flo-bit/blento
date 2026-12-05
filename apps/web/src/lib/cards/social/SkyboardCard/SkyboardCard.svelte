@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
-	import { getAdditionalUserData } from '$lib/website/data/context';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import type { SkyboardBoardData, SkyboardLabel, SkyboardLoadedData } from './types';
 	import { fetchSkyboardBoard } from './api.remote';

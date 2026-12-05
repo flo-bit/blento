@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Alert, Button, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { uploadVideoToBsky, type UploadProgress } from './upload';
 

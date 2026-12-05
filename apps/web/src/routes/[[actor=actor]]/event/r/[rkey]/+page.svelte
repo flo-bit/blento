@@ -2,8 +2,8 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { EventView } from '@atmo-dev/kit/events';
-	import { user } from '$lib/atproto';
-	import { createBlentoEditorAdapter } from '$lib/events/adapter';
+	import { user } from '#lib/atproto/index.ts';
+	import { createBlentoEditorAdapter } from '#lib/events/adapter.ts';
 
 	let { data } = $props();
 
@@ -36,4 +36,10 @@
 	<meta name="twitter:image" content={data.ogImage} />
 </svelte:head>
 
-<EventView {data} {adapter} {viewer} pageUrl={page.url} shareUrlOverride={data.shareUrl} />
+<EventView
+	{data}
+	{adapter}
+	{viewer}
+	pageUrl={new URL(page.url.href)}
+	shareUrlOverride={data.shareUrl}
+/>

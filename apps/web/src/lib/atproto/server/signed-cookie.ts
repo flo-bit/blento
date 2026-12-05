@@ -2,13 +2,13 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import type { Cookies } from '@sveltejs/kit';
 
-import { env } from '$env/dynamic/private';
-import { dev } from '$app/environment';
+import { COOKIE_SECRET } from '$app/env/private';
+import { dev } from '$app/env';
 
 const SEPARATOR = '.';
 
 function getSecret(): string {
-	const secret = env.COOKIE_SECRET;
+	const secret = COOKIE_SECRET;
 	if (secret) return secret;
 	if (dev) return 'dev-cookie-secret-not-for-production';
 	throw new Error('COOKIE_SECRET is not set');

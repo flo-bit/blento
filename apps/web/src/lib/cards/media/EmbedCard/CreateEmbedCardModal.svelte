@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -35,7 +35,7 @@
 				if (await checkUrl()) oncreate();
 			}}
 		>
-			Create</Button
-		>
+			Create
+		</Button>
 	</div>
 </Modal>

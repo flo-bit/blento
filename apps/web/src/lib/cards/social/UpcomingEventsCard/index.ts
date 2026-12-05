@@ -18,7 +18,7 @@ export const UpcomingEventsCardDefinition = {
 	minH: 3,
 
 	loadData: async (_items, { did }) => {
-		const { listRecords } = await import('$lib/atproto/methods');
+		const { listRecords } = await import('#lib/atproto/methods.ts');
 		const records = await listRecords({
 			did: did as Did,
 			collection: EVENT_COLLECTION,

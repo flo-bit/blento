@@ -1,4 +1,4 @@
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 import { convertCSSToHex, hex_to_okhsv } from '@foxui/colors';
 
 export function getCSSVar(variable: string) {

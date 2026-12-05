@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { textAlignClasses, textSizeClasses, verticalAlignClasses } from './styles';
 	import type { ContentComponentProps } from '../../types';
-	import PlainTextEditor from '$lib/components/PlainTextEditor.svelte';
+	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 
 	let { item = $bindable<Item>() }: ContentComponentProps = $props();
 </script>

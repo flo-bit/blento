@@ -1,15 +1,16 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 
 	let {
 		accentColor = 'pink',
 		baseColor = 'stone',
 		tokens = {}
+
+		/** Page-level design tokens, applied as `--blento-<key>` CSS vars on <html>. e.g.
+		 * { 'radius-card': '2rem' }. Empty = every token uses its default (identical to today). */
 	}: {
 		accentColor?: string;
 		baseColor?: string;
-		/** Page-level design tokens, applied as `--blento-<key>` CSS vars on <html>. e.g.
-		 * { 'radius-card': '2rem' }. Empty = every token uses its default (identical to today). */
 		tokens?: Record<string, string>;
 	} = $props();
 
@@ -42,6 +43,7 @@
 		const setProps = Object.entries(tokens)
 			.map(([k, v]) => `e.style.setProperty(${safeJson('--blento-' + k)},${safeJson(v)});`)
 			.join('');
+
 		return (
 			`<script>(function(){var e=document.documentElement;e.classList.add(${safeJson(accentColor)},${safeJson(baseColor)});${setProps}})();<` +
 			'/script>'

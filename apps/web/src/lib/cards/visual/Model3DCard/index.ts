@@ -1,4 +1,4 @@
-import { uploadBlob } from '$lib/atproto';
+import { uploadBlob } from '#lib/atproto/index.ts';
 import type { CardDefinition } from '../../types';
 import CreateModel3DCardModal from './CreateModel3DCardModal.svelte';
 import Model3DCard from './Model3DCard.svelte';

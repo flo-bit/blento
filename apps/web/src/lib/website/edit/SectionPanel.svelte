@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { Item, SectionRecord } from '$lib/types';
-	import { SectionDefinitionsByType } from '$lib/sections';
-	import { CardDefinitionsByType } from '$lib/cards';
+	import type { Item, SectionRecord } from '#lib/types.ts';
+	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
+	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 
 	let {
 		section,
@@ -35,8 +35,10 @@
 	<section class="flex flex-col gap-1">
 		<label
 			for="section-name"
-			class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase">Name</label
+			class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase"
 		>
+			Name
+		</label>
 		<input
 			id="section-name"
 			type="text"
@@ -69,9 +71,9 @@
 						onclick={() => onselectcard(item.id)}
 					>
 						{#if cardDef?.icon}
-							<span class="text-base-400 dark:text-base-500 shrink-0 [&>svg]:size-4"
-								>{@html cardDef.icon}</span
-							>
+							<span class="text-base-400 dark:text-base-500 shrink-0 [&>svg]:size-4">
+								{@html cardDef.icon}
+							</span>
 						{/if}
 						<span class="text-base-700 dark:text-base-300 flex-1 truncate text-sm">
 							{item.cardData?.label || cardDef?.name || item.cardType}
@@ -84,8 +86,10 @@
 							stroke-width="2"
 							stroke-linecap="round"
 							stroke-linejoin="round"
-							class="text-base-400 size-3.5 shrink-0"><path d="m9 18 6-6-6-6" /></svg
+							class="text-base-400 size-3.5 shrink-0"
 						>
+							<path d="m9 18 6-6-6-6" />
+						</svg>
 					</button>
 				{/each}
 			</div>

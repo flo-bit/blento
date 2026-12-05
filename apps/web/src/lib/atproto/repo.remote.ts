@@ -1,8 +1,9 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { error } from '@sveltejs/kit';
 import { command, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
-import { writableCollections } from '../settings';
-import { contrail, ensureInit } from '$lib/contrail';
+import { writableCollections } from './settings';
+import { contrail, ensureInit } from '#lib/contrail/index.ts';
 
 // Validate collection format and check against allowed list
 const collectionSchema = v.pipe(
@@ -53,7 +54,7 @@ export const putRecord = command(
 		}
 
 		// Immediately index in contrail
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const db = platform?.env?.DB;
 		if (db) {
 			await ensureInit(db);
@@ -70,7 +71,8 @@ export const deleteRecord = command(
 		rkey: rkeySchema
 	}),
 	async (input) => {
-		const { locals, platform } = getRequestEvent();
+		const { locals } = getRequestEvent();
+		const platform = getPlatform();
 		if (!locals.client || !locals.did) error(401, 'Not authenticated');
 
 		const rkey = input.rkey || 'self';
@@ -141,7 +143,7 @@ export const createRecord = command(
 		if (!response.ok) error(500, 'Failed to create record');
 
 		// Immediately index in contrail
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const db = platform?.env?.DB;
 		if (db) {
 			await ensureInit(db);

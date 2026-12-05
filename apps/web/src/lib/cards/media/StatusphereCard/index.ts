@@ -2,7 +2,7 @@
 // https://googlefonts.github.io/noto-emoji-animation/
 
 import type { CardDefinition } from '../../types';
-import { listRecords, putRecord } from '$lib/atproto';
+import { listRecords, putRecord } from '#lib/atproto/index.ts';
 import StatusphereCard from './StatusphereCard.svelte';
 import EditStatusphereCard from './EditStatusphereCard.svelte';
 import SettingsStatusphereCard from './SettingsStatusphereCard.svelte';

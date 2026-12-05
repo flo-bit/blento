@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { getZoomLevel } from '.';
 
@@ -59,21 +59,25 @@
 			Geocoding by <a
 				href="https://nominatim.openstreetmap.org/"
 				class="text-accent-800 dark:text-accent-300"
-				target="_blank">Nominatim</a
+				target="_blank"
 			>
+				Nominatim
+			</a>
 			/ ©
 			<a
 				href="https://www.openstreetmap.org/copyright"
 				class="text-accent-800 dark:text-accent-300"
-				target="_blank">OpenStreetMap contributors</a
+				target="_blank"
 			>
+				OpenStreetMap contributors
+			</a>
 		</p>
 
 		<div class="mt-4 flex justify-end gap-2">
 			<Button onclick={oncancel} variant="ghost">Cancel</Button>
-			<Button type="submit" disabled={isFetchingLocation}
-				>{isFetchingLocation ? 'Creating...' : 'Create'}</Button
-			>
+			<Button type="submit" disabled={isFetchingLocation}>
+				{isFetchingLocation ? 'Creating...' : 'Create'}
+			</Button>
 		</div>
 	</form>
 </Modal>

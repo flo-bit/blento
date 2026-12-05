@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { safeEmbedSrc } from '$lib/helpers/embeds';
+	import { safeEmbedSrc } from '#lib/helpers/embeds.ts';
 	import type { ContentComponentProps } from '../../types';
 
 	let { item, isEditing }: ContentComponentProps = $props();

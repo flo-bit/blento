@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/private';
+import { PUBLIC_DOMAIN } from '$app/env/public';
 import { json } from '@sveltejs/kit';
 
 export async function GET({ url, locals }) {
@@ -19,7 +19,7 @@ export async function GET({ url, locals }) {
 		const data = await fetch(nomUrl, {
 			headers: {
 				'User-Agent': 'blento.app/0.1 (contact: flobit.dev@gmail.com)',
-				Referer: env.PUBLIC_DOMAIN || 'https://blento.app'
+				Referer: PUBLIC_DOMAIN || 'https://blento.app'
 			}
 		});
 		console.error(data.status, data.statusText);

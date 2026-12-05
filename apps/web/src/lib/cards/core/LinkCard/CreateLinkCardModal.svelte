@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
-	import { validateLink } from '$lib/helpers/links';
+	import { validateLink } from '#lib/helpers/links.ts';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
 

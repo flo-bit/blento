@@ -1,9 +1,16 @@
 import { defineLexiconConfig } from '@atcute/lex-cli';
 
 export default defineLexiconConfig({
-	files: ['lexicons/custom/**/*.json', 'lexicons/pulled/**/*.json', 'lexicons/generated/**/*.json'],
-	outdir: 'src/lexicon-types/',
-	imports: ['@atcute/atproto'],
+	generate: {
+		files: [
+			'lexicons/custom/**/*.json',
+			'lexicons/pulled/**/*.json',
+			'lexicons/generated/**/*.json'
+		],
+		outdir: 'src/lexicon-types/',
+		imports: ['@atcute/atproto'],
+		clean: true
+	},
 	pull: {
 		outdir: 'lexicons/pulled/',
 		sources: [

@@ -1,6 +1,6 @@
 import type { CardDefinition } from '../../types';
 import UpcomingRsvpsCard from './UpcomingRsvpsCard.svelte';
-import type { ResolvedRsvp } from '$lib/events/fetch-attendees';
+import type { ResolvedRsvp } from '#lib/events/fetch-attendees.ts';
 
 export type { ResolvedRsvp };
 
@@ -17,7 +17,7 @@ export const UpcomingRsvpsCardDefinition = {
 	minH: 3,
 
 	loadData: async (_items, { did, cache }) => {
-		const { fetchUserRsvps } = await import('$lib/events/fetch-attendees');
+		const { fetchUserRsvps } = await import('#lib/events/fetch-attendees.ts');
 		const rsvps = await fetchUserRsvps(did, cache);
 
 		const now = new Date();

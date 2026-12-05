@@ -2,7 +2,7 @@ import type { CardDefinition } from '../../types';
 import BlueskyPostCard from './BlueskyPostCard.svelte';
 import CreateBlueskyPostCardModal from './CreateBlueskyPostCardModal.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
-import { getPosts } from '$lib/atproto/methods';
+import { getPosts } from '#lib/atproto/methods.ts';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 import { parseBlueskyPostUrl, resolveUri } from './utils';
 

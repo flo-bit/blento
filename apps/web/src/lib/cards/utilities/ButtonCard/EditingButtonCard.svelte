@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ContentComponentProps } from '../../types';
-	import PlainTextEditor from '$lib/components/PlainTextEditor.svelte';
+	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 	import { cn } from '@foxui/core';
 
 	let { item = $bindable() }: ContentComponentProps = $props();

@@ -12,12 +12,12 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.4"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@atcute/tid": "^1.1.2",
-    "fractional-indexing": "^3.2.0",
-    "valibot": "^1.3.1"
+    "@atcute/tid": "^1.1.4",
+    "fractional-indexing": "^4.0.0",
+    "valibot": "^1.6.0"
   }
 }

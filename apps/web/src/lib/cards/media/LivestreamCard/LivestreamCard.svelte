@@ -6,12 +6,12 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { RelativeTime } from '@foxui/time';
 	import { Badge } from '@foxui/core';
 	import { CardDefinitionsByType } from '../..';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 
 	let { item = $bindable() }: ContentComponentProps = $props();
 
@@ -72,11 +72,11 @@
 					{#if latestLivestream.online === true}
 						<Badge size="sm">
 							<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-								<circle cx="50" cy="50" r="30" fill="currentColor" />
+								<circle cx="50" cy="50" r="30" fill="currentColor"></circle>
 							</svg>
 
-							<span class="accent:text-base-900">live</span></Badge
-						>
+							<span class="accent:text-base-900">live</span>
+						</Badge>
 					{:else if latestLivestream.online === false}
 						<Badge size="sm" class="accent:text-base-900">ended</Badge>
 					{:else}

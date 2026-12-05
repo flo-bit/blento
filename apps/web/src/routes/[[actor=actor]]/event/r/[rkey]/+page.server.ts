@@ -1,5 +1,6 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { error } from '@sveltejs/kit';
-import { getActor } from '$lib/helpers/actor';
+import { getActor } from '#lib/helpers/actor.ts';
 import {
 	fetchAtmoEvent,
 	fetchAtmoEventAttendees,
@@ -9,11 +10,12 @@ import {
 	getProfileBlobUrl,
 	getRsvpStatus,
 	vodFromAtUri
-} from '$lib/events/atmo-appview';
+} from '#lib/events/atmo-appview.ts';
 import type { ActorIdentifier } from '@atcute/lexicons';
 import { parseRichText } from '@atmo-dev/kit/richtext';
 
-export async function load({ params, request, platform, locals, url }) {
+export async function load({ params, request, locals, url }) {
+	const platform = getPlatform();
 	if (!params.rkey) error(404, 'Event URL missing rkey');
 
 	const did = await getActor({

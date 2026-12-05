@@ -1,5 +1,5 @@
 import * as TID from '@atcute/tid';
-import type { Item, SectionRecord } from '$lib/types';
+import type { Item, SectionRecord } from '#lib/types.ts';
 
 export function ensureSections(
 	storedSections: SectionRecord[],

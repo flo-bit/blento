@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { COLUMNS } from '$lib';
-	import { CardDefinitionsByType, getColor } from '$lib/cards';
-	import type { Item, SectionRecord, WebsiteData } from '$lib/types';
-	import { SectionDefinitionsByType } from '$lib/sections';
+	import { COLUMNS } from '#lib';
+	import { CardDefinitionsByType, getColor } from '#lib/cards/index.ts';
+	import type { Item, SectionRecord, WebsiteData } from '#lib/types.ts';
+	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
 	import { ColorSelect } from '@foxui/colors';
-	import { dev } from '$app/environment';
+	import { dev } from '$app/env';
 	import LayoutPanel from './LayoutPanel.svelte';
 	import SectionPanel from './SectionPanel.svelte';
 
@@ -235,7 +235,7 @@
 					stroke="currentColor"
 					class="size-4"
 				>
-					<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+					<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"></path>
 				</svg>
 			</button>
 		</div>

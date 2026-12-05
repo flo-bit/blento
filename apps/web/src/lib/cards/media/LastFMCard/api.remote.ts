@@ -1,6 +1,7 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
-import { env } from '$env/dynamic/private';
-import { createCache } from '$lib/helpers/cache';
+import { LASTFM_API_KEY } from '$app/env/private';
+import { createCache } from '#lib/helpers/cache.ts';
 
 const LASTFM_API_URL = 'https://ws.audioscrobbler.com/2.0/';
 
@@ -24,10 +25,11 @@ export const fetchLastFM = query(
 		period?: string;
 		limit?: string;
 	}) => {
-		const apiKey = env?.LASTFM_API_KEY;
+		const apiKey = LASTFM_API_KEY;
+
 		if (!apiKey) return undefined;
 
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const cache = createCache(platform);
 
 		const cacheKey = `${method}:${user}:${period}:${limit}`;

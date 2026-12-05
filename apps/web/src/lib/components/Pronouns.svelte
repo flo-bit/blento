@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { WebsiteData, PronounSet } from '$lib/types';
+	import type { WebsiteData, PronounSet } from '#lib/types.ts';
 	import { Badge, Button, Input, Switch, Label } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 
 	let {
 		data = $bindable(),

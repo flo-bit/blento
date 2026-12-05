@@ -1,9 +1,14 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import type { EditingSectionContentProps } from '../types';
-	import { EditableGrid, fixCollisions, compactItems, setPositionOfNewItem } from '$lib/layout';
-	import GridBaseEditingCard from '$lib/cards/_base/BaseCard/GridBaseEditingCard.svelte';
-	import EditingCard from '$lib/cards/_base/Card/EditingCard.svelte';
+	import {
+		EditableGrid,
+		fixCollisions,
+		compactItems,
+		setPositionOfNewItem
+	} from '#lib/layout/index.ts';
+	import GridBaseEditingCard from '#lib/cards/_base/BaseCard/GridBaseEditingCard.svelte';
+	import EditingCard from '#lib/cards/_base/Card/EditingCard.svelte';
 	import SectionChrome from '../SectionChrome.svelte';
 	import { GRID_SECTION_ICON, GRID_SECTION_NAME } from './shared';
 	import { positionItemAtGridPos } from './add-item';
@@ -109,8 +114,10 @@
 					stroke-width="2"
 					stroke-linecap="round"
 					stroke-linejoin="round"
-					class="size-4"><path d="M12 5v14" /><path d="M5 12h14" /></svg
+					class="size-4"
 				>
+					<path d="M12 5v14" /><path d="M5 12h14" />
+				</svg>
 				Add a card
 			</button>
 		</div>

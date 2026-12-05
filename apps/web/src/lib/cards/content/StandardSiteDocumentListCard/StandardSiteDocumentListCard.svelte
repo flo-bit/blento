@@ -4,7 +4,7 @@
 		getCanEdit,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { onMount } from 'svelte';
 	import { CardDefinitionsByType } from '../..';
 	import type { ContentComponentProps } from '../../types';
@@ -49,12 +49,14 @@
 						href="https://leaflet.pub"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="">Leaflet</Button
+						class=""
 					>
+						Leaflet
+					</Button>
 					or
-					<Button href="https://pckt.blog" target="_blank" rel="noopener noreferrer" class=""
-						>Pckt</Button
-					>
+					<Button href="https://pckt.blog" target="_blank" rel="noopener noreferrer" class="">
+						Pckt
+					</Button>
 				</span>
 			{/if}
 		</div>

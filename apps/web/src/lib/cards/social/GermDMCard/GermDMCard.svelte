@@ -5,10 +5,10 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { CardDefinitionsByType } from '../..';
-	import { user } from '$lib/atproto/auth.svelte';
+	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { platformsData } from '../BigSocialCard';
 
 	let { item = $bindable(), isEditing }: ContentComponentProps = $props();

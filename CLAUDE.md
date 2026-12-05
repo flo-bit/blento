@@ -27,7 +27,7 @@ Before submitting changes:
 
 ### Tech Stack
 
-- **Framework**: SvelteKit 2 with Svelte 5 (using runes: `$state`, `$derived`, `$props`)
+- **Framework**: SvelteKit 3 with Svelte 5 (using runes: `$state`, `$derived`, `$props`)
 - **Styling**: Tailwind CSS 4 with container queries (`@container`)
 - **Deployment**: Cloudflare Workers via `@sveltejs/adapter-cloudflare`
 - **UI Components**: `@foxui/core`, `@foxui/social` (custom component libraries)

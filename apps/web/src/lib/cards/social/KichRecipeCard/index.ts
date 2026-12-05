@@ -1,4 +1,4 @@
-import { getRecord, parseUri, resolveHandle } from '$lib/atproto';
+import { getRecord, parseUri, resolveHandle } from '#lib/atproto/index.ts';
 import type { Did, Handle } from '@atcute/lexicons';
 import type { CardDefinition } from '../../types';
 import CreateKichRecipeCardModal from './CreateKichRecipeCardModal.svelte';

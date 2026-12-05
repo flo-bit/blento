@@ -1,6 +1,6 @@
 import type { Did } from '@atcute/lexicons';
 import type { KVNamespace } from '@cloudflare/workers-types';
-import { getBlentoOrBskyProfile } from '$lib/atproto/methods';
+import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
 import { SingleFlight } from './single-flight';
 
 // CacheService instances are request-local; coalescing must be shared per KV binding.

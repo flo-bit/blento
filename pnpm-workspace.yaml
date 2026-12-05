@@ -7,10 +7,10 @@ allowBuilds:
   plyr: false
   sharp: true
   workerd: true
+# First-party packages, exempt from the release-age cooldown.
 minimumReleaseAgeExclude:
-  - '@atmo-dev/kit@0.8.0'
+  - '@atmo-dev/*'
+  - '@svelte-atproto/*'
 # FoxUI still uses DOMPurify internally; keep its sanitizer above the known XSS fixes.
 overrides:
   dompurify: '^3.4.17'
-patchedDependencies:
-  '@atmo-dev/kit@0.8.0': patches/@atmo-dev__kit@0.8.0.patch

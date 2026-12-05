@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { AtprotoLogin } from '@foxui/social';
-	import { login, signup } from '$lib/atproto';
-	import { BSKY_API_URL } from '$lib/atproto/settings';
+	import { login, signup } from '#lib/atproto/index.ts';
+	import { BSKY_API_URL } from '#lib/atproto/settings.ts';
 	import type { ActorIdentifier } from '@atcute/lexicons';
-	import MadeWithBlento from '$lib/website/view/MadeWithBlento.svelte';
+	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 </script>
 
 <svelte:head>

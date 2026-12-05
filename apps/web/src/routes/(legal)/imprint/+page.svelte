@@ -32,9 +32,9 @@
 <h2>EU Dispute Resolution</h2>
 <p>
 	The European Commission provides a platform for online dispute resolution (OS):
-	<a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener"
-		>https://ec.europa.eu/consumers/odr</a
-	>. We are not obliged and not willing to participate in dispute resolution proceedings before a
+	<a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener">
+		https://ec.europa.eu/consumers/odr
+	</a>. We are not obliged and not willing to participate in dispute resolution proceedings before a
 	consumer arbitration board (&sect; 36 VSBG).
 </p>
 
@@ -98,7 +98,7 @@
 </p>
 <p>
 	The source code of blento is licensed separately under the MIT License and is available at
-	<a href="https://github.com/flo-bit/blento" target="_blank" rel="noopener"
-		>github.com/flo-bit/blento</a
-	>.
+	<a href="https://github.com/flo-bit/blento" target="_blank" rel="noopener">
+		github.com/flo-bit/blento
+	</a>.
 </p>

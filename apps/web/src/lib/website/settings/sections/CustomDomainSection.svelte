@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { getClient, putRecord } from '$lib/atproto/methods';
-	import { user } from '$lib/atproto';
-	import type { WebsiteData } from '$lib/types';
+	import { getClient, putRecord } from '#lib/atproto/methods.ts';
+	import { user } from '#lib/atproto/index.ts';
+	import type { WebsiteData } from '#lib/types.ts';
 	import { Button, Input } from '@foxui/core';
 	import { launchConfetti } from '@foxui/visual';
 	import { untrack } from 'svelte';
@@ -333,7 +333,9 @@
 				? loadCurrentDomain
 				: failedAction === 'remove'
 					? removeDomain
-					: verify}>Retry</Button
+					: verify}
 		>
+			Retry
+		</Button>
 	</div>
 {/if}

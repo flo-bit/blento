@@ -21,10 +21,10 @@
 		"deploy": "pnpm --filter @blento/web deploy"
 	},
 	"devDependencies": {
-		"@openmeet/snowglobe": "^0.6.0",
-		"prettier": "^3.8.1",
-		"prettier-plugin-svelte": "^3.5.1",
-		"prettier-plugin-tailwindcss": "^0.7.2",
-		"turbo": "^2.5.0"
+		"@openmeet/snowglobe": "~0.6.0",
+		"prettier": "^3.10.2",
+		"prettier-plugin-svelte": "^4.2.0",
+		"prettier-plugin-tailwindcss": "^0.8.1",
+		"turbo": "^2.11.13"
 	}
 }

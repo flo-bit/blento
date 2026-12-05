@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
-	import { getCanEdit } from '$lib/website/data/context';
+	import { getCanEdit } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 
 	let { item }: ContentComponentProps = $props();

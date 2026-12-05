@@ -1,4 +1,4 @@
-import { user } from '$lib/atproto/auth.svelte';
+import { user } from '#lib/atproto/auth.svelte.ts';
 import type { CardDefinition } from '../../types';
 import VCardCard from './VCardCard.svelte';
 import VCardCardSettings from './VCardCardSettings.svelte';

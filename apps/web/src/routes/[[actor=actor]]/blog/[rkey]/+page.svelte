@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
-	import { getCDNImageBlobUrl } from '$lib/atproto';
+	import { getCDNImageBlobUrl } from '#lib/atproto/index.ts';
 	import { Avatar as FoxAvatar } from '@foxui/core';
 	import { marked } from 'marked';
-	import { sanitize } from '$lib/helpers/sanitize';
+	import { sanitize } from '#lib/helpers/sanitize.ts';
 	import { all, createLowlight } from 'lowlight';
 
 	const lowlight = createLowlight(all);

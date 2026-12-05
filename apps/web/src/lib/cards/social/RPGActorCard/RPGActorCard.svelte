@@ -4,7 +4,7 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import { onMount } from 'svelte';
 	import type { RpgActorData } from '.';

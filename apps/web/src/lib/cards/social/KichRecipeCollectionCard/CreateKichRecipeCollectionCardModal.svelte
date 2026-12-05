@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Alert, Button, Input, Subheading } from '@foxui/core';
 	import type { Did, Handle } from '@atcute/lexicons';
-	import { getRecord, parseUri, resolveHandle } from '$lib/atproto';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { getRecord, parseUri, resolveHandle } from '#lib/atproto/index.ts';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	const KICH_RECIPE_COLLECTION_COLLECTION = 'io.kich.recipe.collection';
@@ -99,9 +99,9 @@
 		/>
 
 		{#if errorMessage}
-			<Alert type="error" title="Failed to create collection card"
-				><span>{errorMessage}</span></Alert
-			>
+			<Alert type="error" title="Failed to create collection card">
+				<span>{errorMessage}</span>
+			</Alert>
 		{/if}
 
 		<p class="text-base-500 dark:text-base-400 mt-2 text-xs">
@@ -110,9 +110,9 @@
 
 		<div class="mt-4 flex justify-end gap-2">
 			<Button onclick={oncancel} variant="ghost">Cancel</Button>
-			<Button type="submit" disabled={isValidating || !collectionUri.trim()}
-				>{isValidating ? 'Creating...' : 'Create'}</Button
-			>
+			<Button type="submit" disabled={isValidating || !collectionUri.trim()}>
+				{isValidating ? 'Creating...' : 'Create'}
+			</Button>
 		</div>
 	</form>
 </Modal>

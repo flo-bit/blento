@@ -1,5 +1,5 @@
-import { createEmptyCard } from '$lib/helpers/items';
-import type { Item } from '$lib/types';
+import { createEmptyCard } from '#lib/helpers/items.ts';
+import type { Item } from '#lib/types.ts';
 
 export function getImageDimensions(src: string): Promise<{ width: number; height: number }> {
 	return new Promise((resolve) => {

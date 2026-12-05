@@ -23,8 +23,6 @@ apps:
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true'
       DEV_WRANGLER_CONFIG: wrangler.e2e.jsonc
       DEV_OAUTH_PORT: '5187'
-      # Svelte's dev inspector injects document access into MapLibre's worker.
-      DEV_INSPECTOR: 'false'
       PUBLIC_DOMAIN: http://127.0.0.1:5187
       PUBLIC_IS_SELFHOSTED: ''
       PUBLIC_ENABLE_NODE_MIGRATION: 'false'

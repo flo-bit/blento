@@ -3,7 +3,7 @@
 	import type { ContentComponentProps } from '../../types';
 	import type { ClockCardData } from './index';
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -35,9 +35,11 @@
 	let clockHours = $derived(
 		clockParts ? parseInt(clockParts.find((p) => p.type === 'hour')?.value || '0') : 0
 	);
+
 	let clockMinutes = $derived(
 		clockParts ? parseInt(clockParts.find((p) => p.type === 'minute')?.value || '0') : 0
 	);
+
 	let clockSeconds = $derived(
 		clockParts ? parseInt(clockParts.find((p) => p.type === 'second')?.value || '0') : 0
 	);
@@ -65,7 +67,9 @@
 				style="font-variant-numeric: tabular-nums;"
 			>
 				<NumberFlow value={clockHours} format={{ minimumIntegerDigits: 2 }} />
+
 				<span class="text-base-400 dark:text-base-500 accent:text-accent-950 mx-0.5">:</span>
+
 				<NumberFlow
 					value={clockMinutes}
 					format={{ minimumIntegerDigits: 2 }}

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { Button, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { onMount } from 'svelte';
-	import { getDidContext } from '$lib/website/data/context';
-	import { getAuthorFeed } from '$lib/atproto/methods';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { getAuthorFeed } from '#lib/atproto/methods.ts';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
 
@@ -106,9 +106,9 @@
 		{#if isLoading}
 			<span class="col-span-full p-4 text-lg italic">Loading your media...</span>
 		{:else if mediaList.length === 0}
-			<span class="col-span-full p-4 text-lg italic"
-				>No media found, upload an image or video to bluesky to see it here.</span
-			>
+			<span class="col-span-full p-4 text-lg italic">
+				No media found, upload an image or video to bluesky to see it here.
+			</span>
 		{/if}
 	</div>
 
@@ -117,7 +117,9 @@
 			onclick={() => {
 				oncancel();
 			}}
-			variant="ghost">Cancel</Button
+			variant="ghost"
 		>
+			Cancel
+		</Button>
 	</div>
 </Modal>

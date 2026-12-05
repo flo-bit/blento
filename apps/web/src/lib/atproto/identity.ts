@@ -4,13 +4,13 @@ import {
 	WellKnownHandleResolver,
 	XrpcHandleResolver
 } from '@atcute/identity-resolver';
-import { env } from '$env/dynamic/public';
+import { PUBLIC_HANDLE_RESOLVER_URL } from '$app/env/public';
 import { DOH_RESOLVER } from './settings';
 
 /** OAuth and public reads must resolve identities on the same network. */
 export function createHandleResolver() {
-	if (env.PUBLIC_HANDLE_RESOLVER_URL) {
-		return new XrpcHandleResolver({ serviceUrl: env.PUBLIC_HANDLE_RESOLVER_URL });
+	if (PUBLIC_HANDLE_RESOLVER_URL) {
+		return new XrpcHandleResolver({ serviceUrl: PUBLIC_HANDLE_RESOLVER_URL });
 	}
 	return new CompositeHandleResolver({
 		methods: {

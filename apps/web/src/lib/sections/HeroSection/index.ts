@@ -1,4 +1,4 @@
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 import type { SectionDefinition } from '../types';
 import EditingHeroSection from './EditingHeroSection.svelte';
 import HeroSection from './HeroSection.svelte';

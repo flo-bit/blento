@@ -36,8 +36,8 @@ declare global {
 				COOKIE_SECRET: string;
 				CRON_SECRET: string;
 			};
-			context: ExecutionContext;
-			caches: CacheStorage & { default: Cache };
+			ctx: Pick<ExecutionContext, 'waitUntil'>;
+			caches?: CacheStorage & { default: Cache };
 		}
 	}
 }

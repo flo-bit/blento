@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { MapLibre, Projection, Marker } from 'svelte-maplibre-gl';
 	import { setWorkerUrl, type Map as MapLibreMap } from 'maplibre-gl';
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -87,23 +87,29 @@
 			target="_blank"
 			rel="noopener noreferrer"
 			class="text-black/75 no-underline hover:underline"
-			onclick={(e) => e.stopPropagation()}>OpenFreeMap</a
+			onclick={(e) => e.stopPropagation()}
 		>
+			OpenFreeMap
+		</a>
 		<a
 			href="https://openmaptiles.org"
 			target="_blank"
 			rel="noopener noreferrer"
 			class="text-black/75 no-underline hover:underline"
-			onclick={(e) => e.stopPropagation()}>© OpenMapTiles</a
+			onclick={(e) => e.stopPropagation()}
 		>
+			© OpenMapTiles
+		</a>
 		Data from
 		<a
 			href="https://www.openstreetmap.org/copyright"
 			target="_blank"
 			rel="noopener noreferrer"
 			class="text-black/75 no-underline hover:underline"
-			onclick={(e) => e.stopPropagation()}>OpenStreetMap</a
+			onclick={(e) => e.stopPropagation()}
 		>
+			OpenStreetMap
+		</a>
 	{/snippet}
 
 	{#if showAttribution}

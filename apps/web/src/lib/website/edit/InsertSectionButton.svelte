@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Popover } from '@foxui/core';
-	import { AllSectionDefinitions } from '$lib/sections';
+	import { AllSectionDefinitions } from '#lib/sections/index.ts';
 
 	let { onadd }: { onadd: (sectionType: string) => void } = $props();
 

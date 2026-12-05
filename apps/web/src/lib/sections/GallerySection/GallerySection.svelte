@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { ImageMasonry } from '@foxui/visual';
-	import { getDidContext } from '$lib/website/data/context';
-	import { getImage } from '$lib/helpers/images';
-	import { openImageViewer } from '$lib/components/image-viewer/imageViewer.svelte';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { getImage } from '#lib/helpers/images.ts';
+	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 	import type { SectionContentProps } from '../types';
 
 	let { section, items }: SectionContentProps = $props();

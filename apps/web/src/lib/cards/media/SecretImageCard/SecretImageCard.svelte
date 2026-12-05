@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getDidContext } from '$lib/website/data/context';
-	import { getBlobURL } from '$lib/atproto';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { getBlobURL } from '#lib/atproto/index.ts';
 	import { decryptBlob } from './crypto';
 	import type { ContentComponentProps } from '../../types';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import { Button, Input, Subheading } from '@foxui/core';
-	import { openImageViewer } from '$lib/components/image-viewer/imageViewer.svelte';
+	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 
 	let { item = $bindable(), isEditing }: ContentComponentProps = $props();
 

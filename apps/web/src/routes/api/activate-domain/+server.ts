@@ -1,12 +1,14 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { json } from '@sveltejs/kit';
 import { isDid } from '@atcute/lexicons/syntax';
-import { getRecord } from '$lib/atproto/methods';
-import { verifyDomainDns } from '$lib/helpers/dns';
+import { getRecord } from '#lib/atproto/methods.ts';
+import { verifyDomainDns } from '#lib/helpers/dns.ts';
 import type { Did } from '@atcute/lexicons';
 
 const EXPECTED_TARGET = 'blento-proxy.fly.dev';
 
-export async function DELETE({ request, platform, locals }) {
+export async function DELETE({ request, locals }) {
+	const platform = getPlatform();
 	if (!locals.did) return json({ error: 'Not authenticated' }, { status: 401 });
 
 	let domain: string;
@@ -38,7 +40,8 @@ export async function DELETE({ request, platform, locals }) {
 	}
 }
 
-export async function POST({ request, platform, locals }) {
+export async function POST({ request, locals }) {
+	const platform = getPlatform();
 	if (!locals.did) {
 		return json({ error: 'Not authenticated' }, { status: 401 });
 	}

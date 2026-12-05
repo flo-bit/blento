@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Get a single app.blento.node record by AT URI",
+      "description": "Get a app.blento.node record by AT URI",
       "parameters": {
         "type": "params",
         "required": [
@@ -18,7 +18,7 @@
           },
           "profiles": {
             "type": "boolean",
-            "description": "Include profile + identity info keyed by DID"
+            "description": "Include indexed profile and identity information"
           }
         }
       },
@@ -61,6 +61,15 @@
             "time_us": {
               "type": "integer"
             },
+            "selfLabels": {
+              "type": "array",
+              "maxLength": 10,
+              "description": "Author declarations on this record version, not trusted labeler claims",
+              "items": {
+                "type": "ref",
+                "ref": "com.atproto.label.defs#selfLabel"
+              }
+            },
             "profiles": {
               "type": "array",
               "items": {
@@ -94,7 +103,8 @@
           "format": "cid"
         },
         "value": {
-          "type": "unknown"
+          "type": "ref",
+          "ref": "app.blento.page#main"
         },
         "collection": {
           "type": "string",
@@ -102,6 +112,15 @@
         },
         "rkey": {
           "type": "string"
+        },
+        "selfLabels": {
+          "type": "array",
+          "maxLength": 10,
+          "description": "Author declarations on this record version, not trusted labeler claims",
+          "items": {
+            "type": "ref",
+            "ref": "com.atproto.label.defs#selfLabel"
+          }
         }
       }
     }

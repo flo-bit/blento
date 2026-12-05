@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount, tick } from 'svelte';
 	import type { ContentComponentProps } from '../../types';
 	import FluidTextCard from './FluidTextCard.svelte';

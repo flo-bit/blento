@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { getGridPosition, pixelToGrid, type DragState, type GridPosition } from './grid';
 	import { fixCollisions } from './algorithms';
 

@@ -1,7 +1,7 @@
 import type { CardDefinition } from '../../types';
 import UpdatedBlentosCard from './UpdatedBlentosCard.svelte';
-import { getCDNImageBlobUrl } from '$lib/atproto/methods';
-import { getServerClient } from '$lib/contrail';
+import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
+import { getServerClient } from '#lib/contrail/index.ts';
 import type { Did } from '@atcute/lexicons';
 
 type ProfileWithBlentoFlag = {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { WebsiteData } from '$lib/types';
+	import type { WebsiteData } from '#lib/types.ts';
 
 	let { data = $bindable() }: { data: WebsiteData } = $props();
 

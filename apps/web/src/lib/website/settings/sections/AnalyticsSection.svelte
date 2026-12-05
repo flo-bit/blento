@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getMyAnalytics } from '$lib/website/analytics/analytics.remote';
+	import { getMyAnalytics } from '#lib/website/analytics/analytics.remote.ts';
 
 	const query = getMyAnalytics();
 
@@ -8,7 +8,7 @@
 	}
 
 	// Breakdowns (top pages / referrers / countries) are commented out for now.
-	// import { type AnalyticsBreakdownEntry } from '$lib/website/analytics/analytics.remote';
+	// import { type AnalyticsBreakdownEntry } from '#lib/website/analytics/analytics.remote.ts';
 	//
 	// function pageLabel(label: string): string {
 	// 	return label === 'self' ? 'Home' : label;

@@ -1,0 +1,22 @@
+import { defineEnvVars } from '@sveltejs/kit/env';
+
+// @migration-task Review dynamic environment variables. They accept missing values (`undefined`), add stricter validation where a value is required.
+export const variables = defineEnvVars({
+	PUBLIC_DOMAIN: { public: true, schema: (input) => input },
+	CLOUDFLARE_ACCOUNT_ID: { schema: (input) => input },
+	CLOUDFLARE_API_TOKEN: { schema: (input) => input },
+	PUBLIC_IS_SELFHOSTED: { public: true, schema: (input) => input },
+	PUBLIC_SECTIONS_ENABLED: { public: true, schema: (input) => input },
+	PUBLIC_HANDLE: { public: true, schema: (input) => input },
+	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
+	LASTFM_API_KEY: { schema: (input) => input },
+	PUBLIC_GIPHY_API_TOKEN: { public: true, schema: (input) => input },
+	PUBLIC_HANDLE_RESOLVER_URL: { public: true, schema: (input) => input },
+	PUBLIC_SIGNUP_PDS_URL: { public: true, schema: (input) => input },
+	PUBLIC_PLC_URL: { public: true, schema: (input) => input },
+	PUBLIC_BSKY_API_URL: { public: true, schema: (input) => input },
+	PUBLIC_CDN_URL: { public: true, schema: (input) => input },
+	PUBLIC_DOH_URL: { public: true, schema: (input) => input },
+	DEV_OAUTH_PORT: { schema: (input) => input },
+	COOKIE_SECRET: { schema: (input) => input }
+});

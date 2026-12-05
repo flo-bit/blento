@@ -1,12 +1,14 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { json } from '@sveltejs/kit';
-import { contrail, ensureInit } from '$lib/contrail';
-import { listRecords } from '$lib/atproto/methods';
-import { collections } from '$lib/atproto/settings';
-import { getActor } from '$lib/helpers/actor';
+import { contrail, ensureInit } from '#lib/contrail/index.ts';
+import { listRecords } from '#lib/atproto/methods.ts';
+import { collections } from '#lib/atproto/settings.ts';
+import { getActor } from '#lib/helpers/actor.ts';
 import type { Did } from '@atcute/lexicons';
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 
-export async function GET({ params, platform, locals, request }) {
+export async function GET({ params, locals, request }) {
+	const platform = getPlatform();
 	if (!locals.did) {
 		return json({ error: 'Not authenticated' }, { status: 401 });
 	}

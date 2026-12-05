@@ -17,11 +17,11 @@ import {
 import { KVStore } from './kv-store';
 import { PLC_URL, REDIRECT_PATH, SITE } from '../settings';
 import { createHandleResolver } from '../identity';
-import { env as privateEnv } from '$env/dynamic/private';
+import { DEV_OAUTH_PORT } from '$app/env/private';
 import { scopes } from './scopes';
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 
-const DEV_PORT = Number(privateEnv.DEV_OAUTH_PORT || 5179);
+const DEV_PORT = Number(DEV_OAUTH_PORT || 5179);
 
 function createActorResolver() {
 	return new LocalActorResolver({

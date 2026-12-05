@@ -1,5 +1,6 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { timingSafeEqual } from 'node:crypto';
-import { contrail, ensureInit } from '$lib/contrail';
+import { contrail, ensureInit } from '#lib/contrail/index.ts';
 import type { RequestHandler } from './$types';
 
 function safeEqual(a: string, b: string): boolean {
@@ -9,7 +10,8 @@ function safeEqual(a: string, b: string): boolean {
 	return timingSafeEqual(aBuf, bBuf);
 }
 
-export const POST: RequestHandler = async ({ request, platform }) => {
+export const POST: RequestHandler = async ({ request }) => {
+	const platform = getPlatform();
 	const secret = request.headers.get('X-Cron-Secret') ?? '';
 	const expected = platform!.env.CRON_SECRET ?? '';
 	if (!expected || !safeEqual(secret, expected)) {

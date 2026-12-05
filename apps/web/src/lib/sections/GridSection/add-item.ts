@@ -1,11 +1,11 @@
-import { COLUMNS } from '$lib';
+import { COLUMNS } from '#lib';
 import {
 	setPositionOfNewItem,
 	fixCollisions,
 	compactItems,
 	getViewportCenterGridY
-} from '$lib/layout';
-import type { Item } from '$lib/types';
+} from '#lib/layout/index.ts';
+import type { Item } from '#lib/types.ts';
 import type { AddItemOptions } from '../types';
 
 export function addItemToGridSection(

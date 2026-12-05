@@ -1,4 +1,4 @@
-import { uploadBlob } from '$lib/atproto/methods';
+import { uploadBlob } from '#lib/atproto/methods.ts';
 import type { CardDefinition } from '../../types';
 import { createPixelatedPreview, encryptBlob } from './crypto';
 import EditingSecretImageCard from './EditingSecretImageCard.svelte';

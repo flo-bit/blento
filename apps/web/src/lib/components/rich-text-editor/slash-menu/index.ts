@@ -2,13 +2,17 @@ import { Extension } from '@tiptap/core';
 import Suggestion from '@tiptap/suggestion';
 import type { Editor, Range } from '@tiptap/core';
 import { PluginKey } from '@tiptap/pm/state';
-import type { SuggestionKeyDownProps, SuggestionProps } from '@tiptap/suggestion';
+import type {
+	SuggestionKeyDownProps,
+	SuggestionOptions,
+	SuggestionProps
+} from '@tiptap/suggestion';
 import SuggestionSelect from './SuggestionSelect.svelte';
 import { mount, unmount } from 'svelte';
 import { computePosition, flip, shift, offset } from '@floating-ui/dom';
 import type { RichTextTypes } from '..';
 
-export default Extension.create({
+export default Extension.create<{ suggestion: Partial<Omit<SuggestionOptions, 'editor'>> }>({
 	name: 'slash',
 
 	addOptions() {

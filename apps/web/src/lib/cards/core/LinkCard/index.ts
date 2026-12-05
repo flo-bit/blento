@@ -1,5 +1,5 @@
-import { checkAndUploadImage } from '$lib/helpers/images';
-import { validateLink } from '$lib/helpers/links';
+import { checkAndUploadImage } from '#lib/helpers/images.ts';
+import { validateLink } from '#lib/helpers/links.ts';
 import type { CardDefinition } from '../../types';
 import CreateLinkCardModal from './CreateLinkCardModal.svelte';
 import EditingLinkCard from './EditingLinkCard.svelte';

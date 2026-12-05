@@ -157,9 +157,9 @@
 								trend={1}
 								class="text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 							/>
-							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs"
-								>{elapsedYears === 1 ? 'year' : 'years'}</span
-							>
+							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs">
+								{elapsedYears === 1 ? 'year' : 'years'}
+							</span>
 						</div>
 					{/if}
 					{#if elapsedYears > 0 || elapsedDays > 0}
@@ -169,9 +169,9 @@
 								trend={1}
 								class="text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 							/>
-							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs"
-								>{elapsedDays === 1 ? 'day' : 'days'}</span
-							>
+							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs">
+								{elapsedDays === 1 ? 'day' : 'days'}
+							</span>
 						</div>
 					{/if}
 					<div class="flex flex-col items-center">
@@ -219,9 +219,9 @@
 								trend={-1}
 								class="text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 							/>
-							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs"
-								>{eventDays === 1 ? 'day' : 'days'}</span
-							>
+							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs">
+								{eventDays === 1 ? 'day' : 'days'}
+							</span>
 						</div>
 					{/if}
 					<div class="flex flex-col items-center">

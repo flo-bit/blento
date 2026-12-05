@@ -6,8 +6,8 @@ import {
 	uploadBlob,
 	getRecord,
 	resolveHandle
-} from '$lib/atproto/methods';
-import { atProtoLoginModalState } from '$lib/atproto/LoginModal.svelte';
+} from '#lib/atproto/methods.ts';
+import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 import type { EditorAdapter, EditorBlobRef, EditorViewer } from '@atmo-dev/kit/events-data';
 
 export type { EditorAdapter, EditorBlobRef, EditorViewer };

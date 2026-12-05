@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { WebsiteData } from '$lib/types';
-	import { getImage, compressImage } from '$lib/helpers/images';
-	import { getProfilePosition } from '$lib/helpers/website';
-	import PlainTextEditor from '$lib/components/PlainTextEditor.svelte';
-	import MarkdownTextEditor from '$lib/components/MarkdownTextEditor.svelte';
+	import type { WebsiteData } from '#lib/types.ts';
+	import { getImage, compressImage } from '#lib/helpers/images.ts';
+	import { getProfilePosition } from '#lib/helpers/website.ts';
+	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
+	import MarkdownTextEditor from '#lib/components/MarkdownTextEditor.svelte';
 	import { Avatar } from '@foxui/core';
 	import MadeWithBlento from '../view/MadeWithBlento.svelte';
 	import Pronouns from '../../components/Pronouns.svelte';

@@ -1,14 +1,13 @@
-import { loadData } from '$lib/website/data/load';
-import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
+import { getPlatform } from '#lib/server/platform.ts';
+import { loadData } from '#lib/website/data/load.ts';
+import { PUBLIC_DOMAIN } from '$app/env/public';
 import { error, redirect } from '@sveltejs/kit';
-import { createCache } from '$lib/helpers/cache';
-import { getActor } from '$lib/helpers/actor.js';
-import { logPageview } from '$lib/helpers/analytics';
+import { createCache } from '#lib/helpers/cache.ts';
+import { getActor } from '#lib/helpers/actor.js';
+import { logPageview } from '#lib/helpers/analytics.ts';
 
-export async function load({ params, platform, request, locals, route, setHeaders }) {
-	if (env.PUBLIC_IS_SELFHOSTED) error(404);
-
+export async function load({ params, request, locals, route, setHeaders }) {
+	const platform = getPlatform();
 	const cache = createCache(platform);
 
 	const actor = await getActor({ request, paramActor: params.actor, platform });
@@ -17,7 +16,7 @@ export async function load({ params, platform, request, locals, route, setHeader
 		throw error(404, 'Page not found');
 	}
 
-	const data = await loadData(actor, cache, params.page, env, platform);
+	const data = await loadData(actor, cache, params.page, platform);
 
 	const isEditRoute = route.id?.endsWith('/edit') || false;
 	const isInteractiveRoute = isEditRoute || route.id?.endsWith('/copy') || false;
@@ -25,7 +24,7 @@ export async function load({ params, platform, request, locals, route, setHeader
 
 	if (isEditRoute && locals.did !== data.did) {
 		const customDomain = request.headers.get('X-Custom-Domain');
-		const canonical = publicEnv.PUBLIC_DOMAIN || 'https://blento.app';
+		const canonical = PUBLIC_DOMAIN || 'https://blento.app';
 		redirect(303, customDomain ? `${canonical}/login` : '/login');
 	}
 

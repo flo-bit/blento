@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { Button, Input, Label } from '@foxui/core';
 	import type { TimerCardData, TimerMode } from './index';
 	import { onMount } from 'svelte';

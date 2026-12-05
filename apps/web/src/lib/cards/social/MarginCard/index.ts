@@ -1,5 +1,5 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '$lib/atproto';
+import { listRecords } from '#lib/atproto/index.ts';
 import MarginCard from './MarginCard.svelte';
 import MarginCardSettings from './MarginCardSettings.svelte';
 

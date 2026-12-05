@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Query app.blento.node records with filters",
+      "description": "Query app.blento.node records",
       "parameters": {
         "type": "params",
         "properties": {
@@ -20,11 +20,11 @@
           "actor": {
             "type": "string",
             "format": "at-identifier",
-            "description": "Filter by DID or handle (triggers on-demand backfill)"
+            "description": "Filter by DID or handle"
           },
           "profiles": {
             "type": "boolean",
-            "description": "Include profile + identity info keyed by DID"
+            "description": "Include indexed profile and identity information"
           },
           "page": {
             "type": "string",
@@ -48,7 +48,7 @@
               "asc",
               "desc"
             ],
-            "description": "Sort direction (default: desc for dates/numbers/counts, asc for strings)"
+            "description": "Sort direction"
           }
         }
       },
@@ -118,6 +118,15 @@
         },
         "time_us": {
           "type": "integer"
+        },
+        "selfLabels": {
+          "type": "array",
+          "maxLength": 10,
+          "description": "Author declarations on this record version, not trusted labeler claims",
+          "items": {
+            "type": "ref",
+            "ref": "com.atproto.label.defs#selfLabel"
+          }
         }
       }
     },
@@ -143,7 +152,8 @@
           "format": "cid"
         },
         "value": {
-          "type": "unknown"
+          "type": "ref",
+          "ref": "app.blento.page#main"
         },
         "collection": {
           "type": "string",
@@ -151,6 +161,15 @@
         },
         "rkey": {
           "type": "string"
+        },
+        "selfLabels": {
+          "type": "array",
+          "maxLength": 10,
+          "description": "Author declarations on this record version, not trusted labeler claims",
+          "items": {
+            "type": "ref",
+            "ref": "com.atproto.label.defs#selfLabel"
+          }
         }
       }
     }

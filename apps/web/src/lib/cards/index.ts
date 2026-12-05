@@ -1,4 +1,4 @@
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 import { ATProtoCollectionsCardDefinition } from './social/ATProtoCollectionsCard';
 import { BigSocialCardDefinition } from './social/BigSocialCard';
 import { BlueskyMediaCardDefinition } from './media/BlueskyMediaCard';

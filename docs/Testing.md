@@ -59,8 +59,7 @@ secrets. Public page reads use the test PDS directly and OAuth uses development 
 Thus this suite does not cover Contrail ingestion/index freshness, distributed session storage,
 production OAuth metadata/keysets, or the built Cloudflare Worker's asset delivery.
 Keep the production-build/manual checks in [DependencySecurity.md](DependencySecurity.md).
-The test server disables Svelte's development inspector (`DEV_INSPECTOR=false`) because its
-injected UI references `document` inside MapLibre workers. Application page errors still fail tests.
+Application page errors fail tests.
 
 The app's normal network defaults remain unchanged. Network settings for local/self-hosted setups:
 

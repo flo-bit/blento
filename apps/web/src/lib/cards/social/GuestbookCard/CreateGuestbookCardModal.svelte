@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
-	import { createPost } from '$lib/atproto/methods';
-	import { user } from '$lib/atproto/auth.svelte';
+	import { createPost } from '#lib/atproto/methods.ts';
+	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { parseBlueskyPostUrl } from '../BlueskyPostCard/utils';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ContentComponentProps } from '$lib/cards/types';
+	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { nowPlaying } from './nowplaying.remote';
 	import type { Listen } from '../types.ts';
 

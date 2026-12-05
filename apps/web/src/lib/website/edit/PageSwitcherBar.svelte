@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { dev } from '$app/environment';
-	import { user } from '$lib/atproto';
-	import type { WebsiteData } from '$lib/types';
+	import { dev } from '$app/env';
+	import { user } from '#lib/atproto/index.ts';
+	import type { WebsiteData } from '#lib/types.ts';
 
 	let { data }: { data: WebsiteData } = $props();
 </script>
@@ -29,7 +29,7 @@
 				stroke="currentColor"
 				class="size-3.5"
 			>
-				<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+				<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
 			</svg>
 			Add page
 		</button>

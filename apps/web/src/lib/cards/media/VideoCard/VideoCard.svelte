@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import Hls from 'hls.js';
-	import { getDidContext } from '$lib/website/data/context';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { videoPlaylistUrl, videoThumbnailUrl } from './upload';
 

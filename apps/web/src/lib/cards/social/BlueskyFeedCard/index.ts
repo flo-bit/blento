@@ -1,7 +1,7 @@
 import type { CardDefinition } from '../../types';
 import BlueskyFeedCard from './BlueskyFeedCard.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
-import { getAuthorFeed, resolveHandle } from '$lib/atproto/methods';
+import { getAuthorFeed, resolveHandle } from '#lib/atproto/methods.ts';
 import type { Did, Handle } from '@atcute/lexicons';
 import { isDid } from '@atcute/lexicons/syntax';
 

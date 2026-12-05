@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getDidContext } from '$lib/website/data/context';
-	import { getBlobURL } from '$lib/atproto';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { getBlobURL } from '#lib/atproto/index.ts';
 	import { decryptBlob } from './crypto';
 	import type { ContentComponentProps } from '../../types';
-	import { compressImage } from '$lib/atproto/image-helper';
+	import { compressImage } from '#lib/atproto/image-helper.ts';
 
 	let { item = $bindable() }: ContentComponentProps = $props();
 

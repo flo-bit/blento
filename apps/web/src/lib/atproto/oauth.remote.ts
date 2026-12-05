@@ -1,10 +1,11 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import * as v from 'valibot';
 import { error } from '@sveltejs/kit';
 import { command, getRequestEvent } from '$app/server';
-import { createOAuthClient } from './oauth';
-import { getSignedCookie } from './signed-cookie';
-import { signUpPDS } from '../settings';
-import { scopes } from './scopes';
+import { createOAuthClient } from './server/oauth';
+import { getSignedCookie } from './server/signed-cookie';
+import { signUpPDS } from './settings';
+import { scopes } from './server/scopes';
 import type { ActorIdentifier, Did } from '@atcute/lexicons';
 
 function getDomain(): string | undefined {
@@ -18,7 +19,7 @@ export const oauthLogin = command(
 		signup: v.optional(v.boolean())
 	}),
 	async (input) => {
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 
 		try {
 			const oauth = createOAuthClient(platform?.env, getDomain());
@@ -43,7 +44,8 @@ export const oauthLogin = command(
 );
 
 export const oauthLogout = command(async () => {
-	const { cookies, platform } = getRequestEvent();
+	const { cookies } = getRequestEvent();
+	const platform = getPlatform();
 	const did = getSignedCookie(cookies, 'did') as Did | null;
 
 	if (did) {

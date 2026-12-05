@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { ContentComponentProps } from '$lib/cards/types';
-	import { getAdditionalUserData } from '$lib/website/data/context';
+	import type { ContentComponentProps } from '#lib/cards/types.ts';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { AppBskyActorDefs } from '@atcute/bluesky';
 	import { Avatar } from '@foxui/core';
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';

@@ -4,7 +4,7 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { onMount } from 'svelte';
 	import { BufoStatusCardDefinition, type BufoStatusData } from '.';
 
@@ -76,6 +76,7 @@
 		target="_blank"
 		rel="noopener noreferrer"
 		class="absolute right-2 bottom-1.5 text-[10px] opacity-30 hover:opacity-60"
-		>powered by status.zzstoatzz.io</a
 	>
+		powered by status.zzstoatzz.io
+	</a>
 </div>

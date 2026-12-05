@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { user } from '$lib/atproto/auth.svelte';
-	import { uploadBlob, createTID, putRecord } from '$lib/atproto/methods';
-	import { compressImage } from '$lib/atproto/image-helper';
+	import { user } from '#lib/atproto/auth.svelte.ts';
+	import { uploadBlob, createTID, putRecord } from '#lib/atproto/methods.ts';
+	import { compressImage } from '#lib/atproto/image-helper.ts';
 	import { Badge, Button } from '@foxui/core';
 	import { goto } from '$app/navigation';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { RichTextEditor } from '$lib/components/rich-text-editor';
-	import { putImage, getImage, clearImages } from '$lib/components/image-store';
+	import { RichTextEditor } from '#lib/components/rich-text-editor/index.ts';
+	import { putImage, getImage, clearImages } from '#lib/components/image-store.ts';
 	import type { Editor, Content } from '@tiptap/core';
-	import { atProtoLoginModalState } from '$lib/atproto/LoginModal.svelte';
+	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 
 	const DRAFT_KEY = 'blog-draft';
 

@@ -67,7 +67,7 @@ export const user: {
 };
 
 export async function login(handle: ActorIdentifier) {
-	const { oauthLogin } = await import('./server/oauth.remote');
+	const { oauthLogin } = await import('./oauth.remote');
 
 	if (handle.startsWith('did:')) {
 		if (handle.length < 6) throw new Error('DID must be at least 6 characters');
@@ -85,14 +85,14 @@ export async function login(handle: ActorIdentifier) {
 }
 
 export async function signup() {
-	const { oauthLogin } = await import('./server/oauth.remote');
+	const { oauthLogin } = await import('./oauth.remote');
 
 	const { url } = await oauthLogin({ signup: true });
 	window.location.assign(url);
 }
 
 export async function logout() {
-	const { oauthLogout } = await import('./server/oauth.remote');
+	const { oauthLogout } = await import('./oauth.remote');
 	await oauthLogout();
 	window.location.href = '/';
 }

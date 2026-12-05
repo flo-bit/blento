@@ -1,5 +1,5 @@
-import { parseUri } from '$lib/atproto';
-import { listRecords } from '$lib/atproto/methods';
+import { parseUri } from '#lib/atproto/index.ts';
+import { listRecords } from '#lib/atproto/methods.ts';
 import type { Did } from '@atcute/lexicons';
 import type { CardDefinition } from '../../types';
 import CreateEventCardModal from './CreateEventCardModal.svelte';

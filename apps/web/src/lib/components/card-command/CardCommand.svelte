@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { AllCardDefinitions } from '$lib/cards';
-	import type { CardDefinition } from '$lib/cards/types';
+	import { AllCardDefinitions } from '#lib/cards/index.ts';
+	import type { CardDefinition } from '#lib/cards/types.ts';
 	import { Command, Dialog } from 'bits-ui';
-	import { isTyping } from '$lib/helpers/utils';
-	import { describeRepo, user } from '$lib/atproto';
+	import { isTyping } from '#lib/helpers/utils.ts';
+	import { describeRepo, user } from '#lib/atproto/index.ts';
 
 	let {
 		open = $bindable(false),

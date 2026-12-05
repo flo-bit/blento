@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { ContentComponentProps } from '../../types';
-	import { getAdditionalUserData, getCanEdit } from '$lib/website/data/context';
+	import { getAdditionalUserData, getCanEdit } from '#lib/website/data/context.ts';
 	import type { GitHubContributor, GitHubContributorsLoadedData } from '.';
-	import ImageGrid from '$lib/components/ImageGrid.svelte';
+	import ImageGrid from '#lib/components/ImageGrid.svelte';
 	import { fetchGitHubContributors } from './api.remote';
 
 	let { item }: ContentComponentProps = $props();

@@ -2,11 +2,11 @@
 	import type { WithElementRef } from 'bits-ui';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import BaseCard from './BaseCard.svelte';
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { Button, cn, Label, Popover } from '@foxui/core';
 	import { ColorSelect } from '@foxui/colors';
 	import { AllCardDefinitions, CardDefinitionsByType, getColor } from '../..';
-	import { COLUMNS } from '$lib';
+	import { COLUMNS } from '#lib';
 	import {
 		getCanEdit,
 		getIsCoarse,
@@ -15,8 +15,8 @@
 		getSelectedCardId,
 		getSelectCard,
 		getToggleCardSettings
-	} from '$lib/website/data/context';
-	import PlainTextEditor from '$lib/components/PlainTextEditor.svelte';
+	} from '#lib/website/data/context.ts';
+	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 
 	const customColorChoices = [
 		{ class: 'text-red-500', label: 'red' },

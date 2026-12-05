@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { ImageMasonry } from '@foxui/visual';
 	import { Button } from '@foxui/core';
-	import { getDidContext, getSelectCard } from '$lib/website/data/context';
-	import { getImage } from '$lib/helpers/images';
+	import { getDidContext, getSelectCard } from '#lib/website/data/context.ts';
+	import { getImage } from '#lib/helpers/images.ts';
 	import type { EditingSectionContentProps } from '../types';
 	import SectionChrome from '../SectionChrome.svelte';
 

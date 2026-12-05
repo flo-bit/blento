@@ -1,14 +1,16 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { redirect } from '@sveltejs/kit';
-import { createOAuthClient } from '$lib/atproto/server/oauth';
-import { setSignedCookie } from '$lib/atproto/server/signed-cookie';
-import { scopes } from '$lib/atproto/server/scopes';
-import { getDetailedProfile } from '$lib/atproto/methods';
-import { dev } from '$app/environment';
-import { env as publicEnv } from '$env/dynamic/public';
+import { createOAuthClient } from '#lib/atproto/server/oauth.ts';
+import { setSignedCookie } from '#lib/atproto/server/signed-cookie.ts';
+import { scopes } from '#lib/atproto/server/scopes.ts';
+import { getDetailedProfile } from '#lib/atproto/methods.ts';
+import { dev } from '$app/env';
+import { PUBLIC_DOMAIN } from '$app/env/public';
 import type { Did } from '@atcute/lexicons';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ url, platform, cookies, request }) => {
+export const GET: RequestHandler = async ({ url, cookies, request }) => {
+	const platform = getPlatform();
 	const customDomain = request.headers.get('X-Custom-Domain')?.toLowerCase() || undefined;
 	const oauth = createOAuthClient(platform?.env, customDomain);
 
@@ -34,6 +36,6 @@ export const GET: RequestHandler = async ({ url, platform, cookies, request }) =
 
 	const profile = await getDetailedProfile({ did }).catch(() => undefined);
 	const actor = profile?.handle && profile.handle !== 'handle.invalid' ? profile.handle : did;
-	const canonical = publicEnv.PUBLIC_DOMAIN || 'https://blento.app';
+	const canonical = PUBLIC_DOMAIN || 'https://blento.app';
 	redirect(303, customDomain ? `${canonical}/${actor}/edit` : `/${actor}/edit`);
 };

@@ -1,7 +1,15 @@
-import { dev } from '$app/environment';
-import { env } from '$env/dynamic/public';
+import { dev } from '$app/env';
 
-export const SITE = env.PUBLIC_DOMAIN;
+import {
+	PUBLIC_DOMAIN,
+	PUBLIC_SIGNUP_PDS_URL,
+	PUBLIC_PLC_URL,
+	PUBLIC_BSKY_API_URL,
+	PUBLIC_CDN_URL,
+	PUBLIC_DOH_URL
+} from '$app/env/public';
+
+export const SITE = PUBLIC_DOMAIN;
 
 export const collections = [
 	'app.blento.card',
@@ -30,14 +38,15 @@ export const writableCollections = [...collections, 'app.bsky.feed.post'] as con
 // which PDS to use for signup
 const devPDS = 'https://pds.rip/';
 const prodPDS = 'https://selfhosted.social/';
-export const signUpPDS = env.PUBLIC_SIGNUP_PDS_URL || (dev ? devPDS : prodPDS);
+export const signUpPDS = PUBLIC_SIGNUP_PDS_URL || (dev ? devPDS : prodPDS);
 
 // Override these together when running against an isolated AT Protocol network.
-export const PLC_URL = env.PUBLIC_PLC_URL || 'https://plc.directory';
-export const BSKY_API_URL = env.PUBLIC_BSKY_API_URL || 'https://public.api.bsky.app';
-export const CDN_URL = env.PUBLIC_CDN_URL || 'https://cdn.bsky.app';
+export const PLC_URL = PUBLIC_PLC_URL || 'https://plc.directory';
+
+export const BSKY_API_URL = PUBLIC_BSKY_API_URL || 'https://public.api.bsky.app';
+export const CDN_URL = PUBLIC_CDN_URL || 'https://cdn.bsky.app';
 
 // where to redirect after oauth login/signup
 export const REDIRECT_PATH = '/oauth/callback';
 
-export const DOH_RESOLVER = env.PUBLIC_DOH_URL || 'https://mozilla.cloudflare-dns.com/dns-query';
+export const DOH_RESOLVER = PUBLIC_DOH_URL || 'https://mozilla.cloudflare-dns.com/dns-query';

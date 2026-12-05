@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import type { Editor } from '@tiptap/core';
 	import { textAlignClasses, textSizeClasses, verticalAlignClasses } from './styles';
 	import type { ContentComponentProps } from '../../types';
-	import MarkdownTextEditor from '$lib/components/MarkdownTextEditor.svelte';
+	import MarkdownTextEditor from '#lib/components/MarkdownTextEditor.svelte';
 	import { cn } from '@foxui/core';
 
 	let { item = $bindable<Item>() }: ContentComponentProps = $props();

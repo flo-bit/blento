@@ -1,5 +1,6 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 import type { SkyboardBoardData } from './types';
 
 const APPVIEW_URL = 'https://appview.skyboard.dev';
@@ -11,7 +12,7 @@ const APPVIEW_URL = 'https://appview.skyboard.dev';
 export const fetchSkyboardBoard = query(
 	'unchecked',
 	async ({ did, rkey }: { did: string; rkey: string }): Promise<SkyboardBoardData | undefined> => {
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const cache = createCache(platform);
 
 		const cacheKey = `${did}/${rkey}`;
