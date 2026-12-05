@@ -1,0 +1,41 @@
+# Isolated browser-test network, based on RSVP's Snowglobe setup. No shared/prod accounts.
+globe: blentoe2e
+
+pds:
+  - name: main
+    image: ghcr.io/bluesky-social/pds:0.4.5037
+
+services:
+  jetstream: false
+  slingshot: false
+  pdsls: false
+
+lexicons:
+  authority: main
+  publish: apps/web/e2e/lexicons
+
+accounts:
+  - blentohome@main
+
+apps:
+  - name: blento
+    env:
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true'
+      DEV_WRANGLER_CONFIG: wrangler.e2e.jsonc
+      DEV_OAUTH_PORT: '5187'
+      # Svelte's dev inspector injects document access into MapLibre's worker.
+      DEV_INSPECTOR: 'false'
+      PUBLIC_DOMAIN: http://127.0.0.1:5187
+      PUBLIC_IS_SELFHOSTED: ''
+      PUBLIC_ENABLE_NODE_MIGRATION: 'false'
+      PUBLIC_HANDLE: ${accounts.blentohome.handle}
+      PUBLIC_PLC_URL: ${services.plc.url}
+      PUBLIC_HANDLE_RESOLVER_URL: ${pds.main.url}
+      PUBLIC_SIGNUP_PDS_URL: ${pds.main.url}
+      # Snowglobe has no Bluesky AppView. The PDS returns an unsupported-method response;
+      # Blento's normal describeRepo fallback supplies the account's handle.
+      PUBLIC_BSKY_API_URL: ${pds.main.url}
+      PUBLIC_CDN_URL: ${pds.main.url}
+  - name: e2e
+    env:
+      E2E_PDS: ${pds.main.url}

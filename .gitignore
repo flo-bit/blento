@@ -11,6 +11,10 @@ build
 /diff-snapshots*/
 backups/
 
+# Browser-test artifacts (can contain test-network sessions)
+playwright-report/
+test-results/
+
 # OS
 .DS_Store
 Thumbs.db

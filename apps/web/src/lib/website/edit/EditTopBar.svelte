@@ -59,7 +59,7 @@
 				class="bg-base-100 dark:bg-base-800 m-0 p-1"
 			>
 				{#snippet child({ props })}
-					<button {...props} class="cursor-pointer">
+					<button {...props} class="cursor-pointer" aria-label="Account menu">
 						<Avatar src={avatarUrl} alt={name} class="size-8" />
 					</button>
 				{/snippet}

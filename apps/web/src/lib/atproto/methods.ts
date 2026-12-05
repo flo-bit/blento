@@ -6,14 +6,12 @@ import {
 	type ResourceUri
 } from '@atcute/lexicons';
 import { user } from './auth.svelte';
-import type { AllowedCollection } from './settings';
+import { BSKY_API_URL, CDN_URL, PLC_URL, type AllowedCollection } from './settings';
+import { createHandleResolver } from './identity';
 import {
 	CompositeDidDocumentResolver,
-	CompositeHandleResolver,
-	DohJsonHandleResolver,
 	PlcDidDocumentResolver,
-	WebDidDocumentResolver,
-	WellKnownHandleResolver
+	WebDidDocumentResolver
 } from '@atcute/identity-resolver';
 import { Client, simpleFetchHandler } from '@atcute/client';
 import { type AppBskyActorDefs } from '@atcute/bluesky';
@@ -38,12 +36,7 @@ export function parseUri(uri: string) {
  * @returns The DID associated with the handle
  */
 export async function resolveHandle({ handle }: { handle: Handle }) {
-	const handleResolver = new CompositeHandleResolver({
-		methods: {
-			dns: new DohJsonHandleResolver({ dohUrl: 'https://mozilla.cloudflare-dns.com/dns-query' }),
-			http: new WellKnownHandleResolver()
-		}
-	});
+	const handleResolver = createHandleResolver();
 
 	const data = await handleResolver.resolve(handle);
 	return data;
@@ -51,7 +44,7 @@ export async function resolveHandle({ handle }: { handle: Handle }) {
 
 const didResolver = new CompositeDidDocumentResolver({
 	methods: {
-		plc: new PlcDidDocumentResolver(),
+		plc: new PlcDidDocumentResolver({ apiUrl: PLC_URL }),
 		web: new WebDidDocumentResolver()
 	}
 });
@@ -79,7 +72,7 @@ export async function getDetailedProfile(data?: { did?: Did; client?: Client }) 
 	if (!data.did) throw new Error('Error getting detailed profile: no did');
 
 	data.client ??= new Client({
-		handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' })
+		handler: simpleFetchHandler({ service: BSKY_API_URL })
 	});
 
 	const response = await data.client.get('app.bsky.actor.getProfile', {
@@ -344,7 +337,7 @@ export function getCDNImageBlobUrl({
 	if (!blob || !did) return;
 	did ??= user.did;
 
-	return `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${blob.ref.$link}@${type}`;
+	return `${CDN_URL}/img/feed_thumbnail/plain/${did}/${blob.ref.$link}@${type}`;
 }
 
 /**
@@ -355,7 +348,7 @@ export async function searchActorsTypeahead(
 	limit: number = 10,
 	host?: string
 ): Promise<{ actors: AppBskyActorDefs.ProfileViewBasic[]; q: string }> {
-	host ??= 'https://public.api.bsky.app';
+	host ??= BSKY_API_URL;
 
 	const client = new Client({
 		handler: simpleFetchHandler({ service: host })
@@ -393,7 +386,7 @@ export async function getAuthorFeed(data?: {
 	if (!data.did) throw new Error('Error getting detailed profile: no did');
 
 	data.client ??= new Client({
-		handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' })
+		handler: simpleFetchHandler({ service: BSKY_API_URL })
 	});
 
 	const response = await data.client.get('app.bsky.feed.getAuthorFeed', {
@@ -415,7 +408,7 @@ export async function getAuthorFeed(data?: {
  */
 export async function getPosts(data: { uris: string[]; client?: Client }) {
 	data.client ??= new Client({
-		handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' })
+		handler: simpleFetchHandler({ service: BSKY_API_URL })
 	});
 
 	const response = await data.client.get('app.bsky.feed.getPosts', {
@@ -448,7 +441,7 @@ export async function getPostThread({
 	client?: Client;
 }) {
 	client ??= new Client({
-		handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' })
+		handler: simpleFetchHandler({ service: BSKY_API_URL })
 	});
 
 	const response = await client.get('app.bsky.feed.getPostThread', {

@@ -15,9 +15,13 @@
 		"lint": "turbo run lint",
 		"format": "prettier --write .",
 		"test": "turbo run test",
+		"test:e2e": "snowglobe up && snowglobe run --app e2e -- pnpm --filter @blento/web exec playwright test",
+		"e2e:dev": "snowglobe up && snowglobe run --app blento -- pnpm --filter @blento/web dev --port 5187 --strictPort",
+		"e2e:down": "snowglobe down",
 		"deploy": "pnpm --filter @blento/web deploy"
 	},
 	"devDependencies": {
+		"@openmeet/snowglobe": "^0.6.0",
 		"prettier": "^3.8.1",
 		"prettier-plugin-svelte": "^3.5.1",
 		"prettier-plugin-tailwindcss": "^0.7.2",
