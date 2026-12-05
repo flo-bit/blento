@@ -1,0 +1,19 @@
+{
+	"lexicon": 1,
+	"id": "site.standard.authFull",
+	"defs": {
+		"main": {
+			"type": "permission-set",
+			"title": "Manage publications and documents",
+			"detail": "Local test-network permission set for Blento's standard.site integration.",
+			"permissions": [
+				{
+					"type": "permission",
+					"resource": "repo",
+					"collection": ["site.standard.publication", "site.standard.document"],
+					"action": ["create", "update", "delete"]
+				}
+			]
+		}
+	}
+}

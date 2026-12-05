@@ -2,6 +2,7 @@ import { type AppBskyActorDefs } from '@atcute/bluesky';
 import type { ActorIdentifier, Did } from '@atcute/lexicons';
 import { page } from '$app/state';
 import { saveRecentLogin } from '@foxui/social';
+import { BSKY_API_URL } from './settings';
 
 let cachedProfile = $state<AppBskyActorDefs.ProfileViewDetailed | null>(null);
 let cachedDid = $state<Did | null>(null);
@@ -35,7 +36,7 @@ $effect.root(() => {
 		// Otherwise fetch it client-side
 		import('@atcute/client').then(({ Client, simpleFetchHandler }) => {
 			const client = new Client({
-				handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' })
+				handler: simpleFetchHandler({ service: BSKY_API_URL })
 			});
 			client
 				.get('app.bsky.actor.getProfile', { params: { actor: did } })

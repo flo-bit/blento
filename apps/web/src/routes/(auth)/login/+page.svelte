@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { AtprotoLogin } from '@foxui/social';
 	import { login, signup } from '$lib/atproto';
+	import { BSKY_API_URL } from '$lib/atproto/settings';
 	import type { ActorIdentifier } from '@atcute/lexicons';
 	import MadeWithBlento from '$lib/website/view/MadeWithBlento.svelte';
 </script>
@@ -25,6 +26,7 @@
 			class="bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 rounded-2xl border p-6 shadow-sm sm:p-8"
 		>
 			<AtprotoLogin
+				host={BSKY_API_URL}
 				login={async (handle) => {
 					await login(handle as ActorIdentifier);
 					return true;

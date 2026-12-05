@@ -10,31 +10,25 @@ import {
 import type { Did } from '@atcute/lexicons';
 import {
 	CompositeDidDocumentResolver,
-	CompositeHandleResolver,
-	DohJsonHandleResolver,
 	LocalActorResolver,
 	PlcDidDocumentResolver,
-	WebDidDocumentResolver,
-	WellKnownHandleResolver
+	WebDidDocumentResolver
 } from '@atcute/identity-resolver';
 import { KVStore } from './kv-store';
-import { DOH_RESOLVER, REDIRECT_PATH, SITE } from '../settings';
+import { PLC_URL, REDIRECT_PATH, SITE } from '../settings';
+import { createHandleResolver } from '../identity';
+import { env as privateEnv } from '$env/dynamic/private';
 import { scopes } from './scopes';
 import { dev } from '$app/environment';
 
-const DEV_PORT = 5179;
+const DEV_PORT = Number(privateEnv.DEV_OAUTH_PORT || 5179);
 
 function createActorResolver() {
 	return new LocalActorResolver({
-		handleResolver: new CompositeHandleResolver({
-			methods: {
-				dns: new DohJsonHandleResolver({ dohUrl: DOH_RESOLVER }),
-				http: new WellKnownHandleResolver()
-			}
-		}),
+		handleResolver: createHandleResolver(),
 		didDocumentResolver: new CompositeDidDocumentResolver({
 			methods: {
-				plc: new PlcDidDocumentResolver(),
+				plc: new PlcDidDocumentResolver({ apiUrl: PLC_URL }),
 				web: new WebDidDocumentResolver()
 			}
 		})
