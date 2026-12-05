@@ -103,11 +103,8 @@ export async function seedPage(person: Person) {
 export async function signIn(page: Page, person: Person) {
 	// Wait for the client-only login handler to hydrate before submitting the SSR form.
 	await page.goto('/login', { waitUntil: 'networkidle' });
-	await page.locator('input[name=atproto-handle]').fill(person.handle);
-	await page
-		.getByRole('button', { name: /^login$/i })
-		.last()
-		.click();
+	await page.getByPlaceholder('Handle').fill(person.handle);
+	await page.getByRole('button', { name: 'Log in', exact: true }).click();
 	await page.waitForURL((url) => url.origin === PDS);
 	await page.locator('input[name=password]').fill(person.password);
 	await page.locator('button[type=submit]').last().click();

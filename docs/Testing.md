@@ -54,10 +54,11 @@ Every test gets a fresh account and browser context. The write helper refuses an
 Snowglobe's CA through `NODE_EXTRA_CA_CERTS` (`snowglobe run`). Only the disposable Chromium
 contexts ignore HTTPS certificate errors. Never use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 
-`wrangler.e2e.jsonc` deliberately has **no** production bindings, D1, scheduled ingestion or
-secrets. Public page reads use the test PDS directly and OAuth uses development memory stores.
-Thus this suite does not cover Contrail ingestion/index freshness, distributed session storage,
-production OAuth metadata/keysets, or the built Cloudflare Worker's asset delivery.
+`wrangler.e2e.jsonc` deliberately has **no** production bindings, app database, scheduled
+ingestion or secrets. Public page reads use the test PDS directly. OAuth sessions use a local D1
+database (`OAUTH_DB`), the same store as production; login state is kept in memory.
+Thus this suite does not cover Contrail ingestion/index freshness, the confidential OAuth client
+(production metadata/keyset), or the built Cloudflare Worker's asset delivery.
 Keep the production-build/manual checks in [DependencySecurity.md](DependencySecurity.md).
 Application page errors fail tests.
 

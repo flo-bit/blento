@@ -1,6 +1,6 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 
-// @migration-task Review dynamic environment variables. They accept missing values (`undefined`), add stricter validation where a value is required.
+// Every variable is optional: the code that reads one supplies its default.
 export const variables = defineEnvVars({
 	PUBLIC_DOMAIN: { public: true, schema: (input) => input },
 	CLOUDFLARE_ACCOUNT_ID: { schema: (input) => input },
@@ -17,6 +17,5 @@ export const variables = defineEnvVars({
 	PUBLIC_BSKY_API_URL: { public: true, schema: (input) => input },
 	PUBLIC_CDN_URL: { public: true, schema: (input) => input },
 	PUBLIC_DOH_URL: { public: true, schema: (input) => input },
-	DEV_OAUTH_PORT: { schema: (input) => input },
-	COOKIE_SECRET: { schema: (input) => input }
+	DEV_OAUTH_PORT: { schema: (input) => input }
 });

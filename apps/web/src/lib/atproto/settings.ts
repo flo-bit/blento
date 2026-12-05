@@ -17,8 +17,6 @@ export const collections = [
 	'app.blento.section',
 	'app.blento.node',
 	'app.blento.settings',
-	'app.blento.comment',
-	'app.blento.guestbook.entry',
 	'site.standard.publication',
 	'site.standard.document',
 	'xyz.statusphere.status',
@@ -29,10 +27,20 @@ export const collections = [
 
 export type AllowedCollection = (typeof collections)[number];
 
-// Collections the server will accept in putRecord/createRecord/deleteRecord.
-// Superset of `collections` — includes collections we can write via the OAuth
-// scope granted by the PDS but don't need to list explicitly in our scope
-// request (e.g. app.bsky.feed.post for cross-posting).
+// What every sign-in asks for. Plain strings, so the login UI can share them with the server.
+export const scopes = [
+	'atproto',
+	`repo?${collections.map((collection) => `collection=${collection}`).join('&')}`,
+	'blob?accept=*/*',
+	// A service-auth token for the Bluesky video service: it uploads the transcoded blob to the
+	// user's PDS with `com.atproto.repo.uploadBlob`. aud is '*' because each PDS has its own DID.
+	'rpc?aud=*&lxm=com.atproto.repo.uploadBlob',
+	// Guestbook posts, blog cross-posts and event shares.
+	'include:app.bsky.authCreatePosts'
+];
+
+// Collections the server will accept in putRecord/createRecord/deleteRecord: `collections` plus
+// app.bsky.feed.post, which the authCreatePosts permission set covers.
 export const writableCollections = [...collections, 'app.bsky.feed.post'] as const;
 
 // which PDS to use for signup
@@ -45,8 +53,5 @@ export const PLC_URL = PUBLIC_PLC_URL || 'https://plc.directory';
 
 export const BSKY_API_URL = PUBLIC_BSKY_API_URL || 'https://public.api.bsky.app';
 export const CDN_URL = PUBLIC_CDN_URL || 'https://cdn.bsky.app';
-
-// where to redirect after oauth login/signup
-export const REDIRECT_PATH = '/oauth/callback';
 
 export const DOH_RESOLVER = PUBLIC_DOH_URL || 'https://mozilla.cloudflare-dns.com/dns-query';

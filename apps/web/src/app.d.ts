@@ -6,9 +6,7 @@ import type {
 	AnalyticsEngineDataset,
 	R2Bucket
 } from '@cloudflare/workers-types';
-import type { OAuthSession } from '@atcute/oauth-node-client';
-import type { Client } from '@atcute/client';
-import type { Did } from '@atcute/lexicons';
+import type { OAuthSession, Client, Did } from '@svelte-atproto/oauth/server';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
@@ -30,6 +28,8 @@ declare global {
 				CUSTOM_DOMAINS: KVNamespace;
 				OAUTH_SESSIONS: KVNamespace;
 				OAUTH_STATES: KVNamespace;
+				/** OAuth sessions, in a database of their own. KV (above) is used without it. */
+				OAUTH_DB?: D1Database;
 				DB: D1Database;
 				ANALYTICS: AnalyticsEngineDataset;
 				CLIENT_ASSERTION_KEY: string;

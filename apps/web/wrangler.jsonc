@@ -73,6 +73,18 @@
 			"database_id": "83e7be08-8503-4b54-9f73-0bac105761b5",
 			"remote": false
 		}
+		/**
+		 * OAuth sessions, in a database that holds nothing else (docs/Selfhosting.md, "Sign-in").
+		 * Until this binding exists, sessions stay in the OAUTH_SESSIONS KV namespace.
+		 *   wrangler d1 create blento-oauth
+		 *   wrangler d1 migrations apply blento-oauth --remote
+		 */
+		// {
+		// 	"binding": "OAUTH_DB",
+		// 	"database_name": "blento-oauth",
+		// 	"database_id": "<id from wrangler d1 create>",
+		// 	"migrations_dir": "migrations/oauth"
+		// }
 	],
 	"analytics_engine_datasets": [
 		{

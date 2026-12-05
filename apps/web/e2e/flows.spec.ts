@@ -15,6 +15,23 @@ test('OAuth login survives reload; logout removes editor access', async ({ page,
 	await expect(page).toHaveURL(/\/login$/);
 });
 
+test('a session cookie from the previous sign-in is dropped and explained once', async ({
+	page,
+	context,
+	person
+}) => {
+	// The old cookie held a bare signed DID; the new library never accepts one.
+	await context.addCookies([
+		{ name: 'did', value: `${person.did}.not-a-valid-signature`, url: 'http://127.0.0.1:5187' }
+	]);
+	await page.goto(`/${person.handle}/edit`);
+	await expect(page).toHaveURL(/\/login$/);
+	await expect(page.getByText('We updated how sign-in works. Please log in again.')).toBeVisible();
+	expect((await context.cookies()).some((cookie) => cookie.name === 'did')).toBe(false);
+	await page.reload();
+	await expect(page.getByText('We updated how sign-in works.')).toHaveCount(0);
+});
+
 test('editing a card saves to the PDS and survives a fresh page load', async ({ page, person }) => {
 	await signIn(page, person);
 	const editor = page
