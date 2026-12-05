@@ -1,14 +1,19 @@
 <script lang="ts">
+	import { safeEmbedSrc } from '$lib/helpers/embeds';
 	import type { ContentComponentProps } from '../../types';
 
 	let { item, isEditing }: ContentComponentProps = $props();
+
+	const src = $derived(
+		safeEmbedSrc(item.cardData?.href, { hosts: ['plyr.fm'], pathPrefix: '/embed/' })
+	);
 </script>
 
-{#if item.cardData?.href}
+{#if src}
 	<div class="absolute inset-0 p-2">
 		<iframe
 			class={['h-full w-full rounded-2xl', isEditing && 'pointer-events-none']}
-			src={item.cardData.href}
+			{src}
 			frameborder="0"
 			allow="autoplay; encrypted-media"
 			loading="lazy"

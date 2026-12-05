@@ -6,6 +6,7 @@
 	import type { FriendsProfile } from '.';
 	import type { Did } from '@atcute/lexicons';
 	import { Avatar } from '@foxui/core';
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -56,8 +57,9 @@
 	}
 
 	function getLink(profile: FriendsProfile): string {
-		if (profile.hasBlento && profile.url) {
-			return profile.url;
+		const url = profile.hasBlento && safeHttpUrl(profile.url);
+		if (url) {
+			return url;
 		}
 		if (profile.handle && profile.handle !== 'handle.invalid') {
 			return `https://bsky.app/profile/${profile.handle}`;

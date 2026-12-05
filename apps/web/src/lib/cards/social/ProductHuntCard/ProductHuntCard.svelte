@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { getCanEdit } from '$lib/website/data/context';
 	import type { ContentComponentProps } from '../../types';
 
@@ -16,7 +17,7 @@
 </script>
 
 <a
-	href={linkHref}
+	href={safeHttpUrl(linkHref)}
 	target="_blank"
 	rel="noopener noreferrer"
 	class={[

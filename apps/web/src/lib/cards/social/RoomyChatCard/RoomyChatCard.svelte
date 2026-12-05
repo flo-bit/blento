@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount, tick } from 'svelte';
 	import { marked } from 'marked';
 	import { sanitize } from '$lib/helpers/sanitize';
@@ -13,7 +14,7 @@
 	const spaceId = $derived(item.cardData.spaceId as string | undefined);
 
 	const href = $derived(
-		(item.cardData.href as string | undefined) ??
+		safeHttpUrl(item.cardData.href) ??
 			(spaceId && roomId ? `https://lite.roomy.space/${spaceId}/${roomId}` : 'https://roomy.space')
 	);
 
@@ -33,9 +34,7 @@
 		`<a target="_blank" rel="noopener noreferrer" href="${resolveHref(linkHref)}" title="${title ?? ''}">${text}</a>`;
 
 	function renderContent(content: string): string {
-		return sanitize(marked.parse(content, { renderer, breaks: true, gfm: true }) as string, {
-			ADD_ATTR: ['target', 'rel']
-		});
+		return sanitize(marked.parse(content, { renderer, breaks: true, gfm: true }) as string);
 	}
 
 	const additional = getAdditionalUserData();

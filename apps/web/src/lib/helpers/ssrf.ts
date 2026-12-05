@@ -8,12 +8,16 @@ function isPrivateIpv4(host: string): boolean {
 	if (a === 169 && b === 254) return true;
 	if (a === 172 && b >= 16 && b <= 31) return true;
 	if (a === 192 && b === 168) return true;
+	if (a === 100 && b >= 64 && b <= 127) return true; // carrier-grade NAT
+	if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
 	if (a >= 224) return true;
 	return false;
 }
 
 function isBlockedHost(host: string): boolean {
 	const h = host.toLowerCase();
+	// A trailing dot names the same host but would slip past the suffix checks below.
+	if (h.endsWith('.')) return true;
 	if (h === 'localhost' || h.endsWith('.localhost')) return true;
 	if (h.endsWith('.local') || h.endsWith('.internal')) return true;
 	if (h.includes(':')) return true;

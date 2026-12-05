@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
@@ -64,7 +65,7 @@
 <div class="flex h-full flex-col overflow-hidden p-4">
 	{#if item.cardData.href}
 		<div class="mb-2 flex justify-end">
-			<a href={item.cardData.href} target="_blank" rel="noopener noreferrer">
+			<a href={safeLinkHref(item.cardData.href)} target="_blank" rel="noopener noreferrer">
 				<Button size="sm">Add a comment on Bluesky</Button>
 			</a>
 		</div>

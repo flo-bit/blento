@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { parseUri } from '$lib/atproto';
 	import type { Did } from '@atcute/lexicons';
@@ -77,7 +78,7 @@
 <div class="flex h-full flex-col overflow-hidden">
 	{#if cardData}
 		<a
-			href={collectionUrl}
+			href={safeHttpUrl(collectionUrl)}
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="Open collection on Kich"

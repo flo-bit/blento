@@ -29,7 +29,7 @@
 		</div>
 		{#if record.htmlContent}
 			<div class="text-base-800 dark:text-base-200 accent:text-base-900 mt-1.5 line-clamp-3">
-				{@html sanitize(record.htmlContent, { ADD_ATTR: ['target'] })}
+				{@html sanitize(record.htmlContent)}
 			</div>
 		{/if}
 	</div>

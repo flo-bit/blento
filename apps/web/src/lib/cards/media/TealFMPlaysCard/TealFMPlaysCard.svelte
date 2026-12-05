@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import type { Item } from '$lib/types';
 	import { onMount } from 'svelte';
 	import {
@@ -93,7 +94,12 @@
 	{#if feed && feed.length > 0}
 		{#each feed as play (play.uri)}
 			{#if play.value.originUrl}
-				<a href={play.value.originUrl} target="_blank" rel="noopener noreferrer" class="w-full">
+				<a
+					href={safeHttpUrl(play.value.originUrl)}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="w-full"
+				>
 					{@render musicItem(play)}
 				</a>
 			{:else}

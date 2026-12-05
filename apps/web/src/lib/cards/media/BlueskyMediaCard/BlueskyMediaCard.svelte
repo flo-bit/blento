@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import type { ContentComponentProps } from '../../types';
 	import Video from './Video.svelte';
 
@@ -19,7 +20,7 @@
 {/if}
 {#if item.cardData.href}
 	<a
-		href={item.cardData.href}
+		href={safeLinkHref(item.cardData.href)}
 		class="absolute inset-0 z-10 h-full w-full"
 		target="_blank"
 		rel="noopener noreferrer"

@@ -1,7 +1,12 @@
 <script lang="ts">
 	import type { Item } from '$lib/types';
 	import { MapLibre, Projection, Marker } from 'svelte-maplibre-gl';
-	import type maplibregl from 'maplibre-gl';
+	import { setWorkerUrl, type Map as MapLibreMap } from 'maplibre-gl';
+	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+
+	// Bundling moves MapLibre's module; emit the worker through Vite's worker pipeline.
+	// Set it per instance so another map component's module-level default can't override it.
+	setWorkerUrl(workerUrl);
 
 	let { item = $bindable(), isEditing = false }: { item: Item; isEditing?: boolean } = $props();
 
@@ -10,7 +15,7 @@
 		lat: parseFloat(item.cardData.lat)
 	});
 	let showAttribution = $state(false);
-	let map: maplibregl.Map | undefined = $state();
+	let map: MapLibreMap | undefined = $state();
 
 	// Move the map when the location/zoom changes (e.g. edited in the settings sidebar).
 	$effect(() => {

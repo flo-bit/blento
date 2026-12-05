@@ -22,6 +22,6 @@
 			textSizeClasses[(d.textSize ?? 1) as number]
 		)}
 	>
-		{@html sanitize(marked.parse(d.text ?? '', { renderer }) as string, { ADD_ATTR: ['target'] })}
+		{@html sanitize(marked.parse(d.text ?? '', { renderer }) as string)}
 	</div>
 </div>

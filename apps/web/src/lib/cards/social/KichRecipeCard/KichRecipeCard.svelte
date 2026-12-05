@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { parseUri } from '$lib/atproto';
 	import type { Did } from '@atcute/lexicons';
@@ -138,7 +139,7 @@
 					{/if}
 				</div>
 				<a
-					href={prepareUrl}
+					href={safeHttpUrl(prepareUrl)}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="recipe-image-hit-area absolute inset-0 z-20"
@@ -156,7 +157,7 @@
 						{title}
 					</h3>
 					<a
-						href={prepareUrl}
+						href={safeHttpUrl(prepareUrl)}
 						target="_blank"
 						rel="noopener noreferrer"
 						class="kich-wordmark kich-prepare-btn bg-accent-500 hover:bg-accent-600 text-base-50 rounded-xl px-2 py-1 font-medium"

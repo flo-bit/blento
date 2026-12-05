@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import type { Item } from '$lib/types';
 	import { onMount } from 'svelte';
 	import {
@@ -74,7 +75,7 @@
 				{#each collectionData.cards as card (card.uri)}
 					{#if card.type === 'URL' && card.url}
 						<a
-							href={card.url}
+							href={safeHttpUrl(card.url)}
 							target="_blank"
 							rel="noopener noreferrer"
 							class="bg-base-100 dark:bg-base-800 accent:bg-black/10 hover:bg-base-200 dark:hover:bg-base-700 accent:hover:bg-black/15 flex flex-col gap-1.5 rounded-xl px-5 py-3 transition-colors"

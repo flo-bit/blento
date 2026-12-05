@@ -195,7 +195,7 @@
 				class="accent:prose-a:text-accent-950 accent:text-base-900 accent:prose-p:text-base-900 accent:prose-a:underline"
 			>
 				{#if data.htmlContent}
-					{@html sanitize(data.htmlContent, { ADD_ATTR: ['target'] })}
+					{@html sanitize(data.htmlContent)}
 				{:else}
 					{@render children?.()}
 				{/if}

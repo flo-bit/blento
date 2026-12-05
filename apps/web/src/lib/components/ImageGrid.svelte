@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { Tooltip } from 'bits-ui';
 
 	export type ImageGridItem = {
@@ -142,7 +143,7 @@
 								<Tooltip.Root>
 									<Tooltip.Trigger>
 										<a
-											href={item.link}
+											href={safeHttpUrl(item.link)}
 											target="_blank"
 											rel="noopener noreferrer"
 											class="accent:ring-accent-500 block {shapeClass} ring-2 ring-white transition-transform hover:scale-110 dark:ring-neutral-900"
@@ -162,7 +163,7 @@
 								</Tooltip.Root>
 							{:else}
 								<a
-									href={item.link}
+									href={safeHttpUrl(item.link)}
 									target="_blank"
 									rel="noopener noreferrer"
 									class="accent:ring-accent-500 block {shapeClass} ring-2 ring-white transition-transform hover:scale-110 dark:ring-neutral-900"

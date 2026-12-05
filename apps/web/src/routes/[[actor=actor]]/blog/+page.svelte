@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { getCDNImageBlobUrl } from '$lib/atproto';
 	import { user } from '$lib/atproto/auth.svelte';
 	import { Avatar as FoxAvatar, Button } from '@foxui/core';
@@ -11,7 +12,7 @@
 
 	let hostName = $derived(hostProfile?.displayName || hostProfile?.handle || did);
 	let hostUrl = $derived(
-		hostProfile?.url ?? `https://bsky.app/profile/${hostProfile?.handle || did}`
+		safeHttpUrl(hostProfile?.url) ?? `https://bsky.app/profile/${hostProfile?.handle || did}`
 	);
 
 	function formatDate(dateStr: string): string {
@@ -76,9 +77,9 @@
 				{#each posts as post (post.rkey)}
 					{@const coverUrl = getCoverUrl(post.coverImage)}
 					<a
-						href={post.href}
-						target={post.href.startsWith('./') ? undefined : '_blank'}
-						rel={post.href.startsWith('./') ? undefined : 'noopener noreferrer'}
+						href={post.href.startsWith('./blog/') ? post.href : safeHttpUrl(post.href)}
+						target={post.href.startsWith('./blog/') ? undefined : '_blank'}
+						rel={post.href.startsWith('./blog/') ? undefined : 'noopener noreferrer'}
 						class="group flex items-start gap-4 py-6"
 					>
 						<div class="min-w-0 flex-1">

@@ -3,6 +3,7 @@
 	import { getAdditionalUserData } from '$lib/website/data/context';
 	import type { AppBskyActorDefs } from '@atcute/bluesky';
 	import { Avatar } from '@foxui/core';
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -13,8 +14,9 @@
 	const profiles = data[item.cardType] as ProfileWithUrl[];
 
 	function getLink(profile: ProfileWithUrl): string {
-		if (profile.url && !profile.url.startsWith('https://blento.app')) {
-			return profile.url;
+		const url = safeHttpUrl(profile.url);
+		if (url && new URL(url).origin !== 'https://blento.app') {
+			return url;
 		} else if (profile.handle && profile.handle !== 'handle.invalid') {
 			return `/${profile.handle}`;
 		} else {

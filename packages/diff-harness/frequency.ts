@@ -3,6 +3,8 @@
  * `app.blento.card.listRecords` and tallies `cardType`, so we port the ~10 types that cover most
  * content rather than all 67. Also reports how many sites use each type.
  */
+export {};
+
 const origin = process.env.DIFF_LIVE_ORIGIN ?? 'https://blento.app';
 const maxRequests = process.env.MAX_REQUESTS ? Number(process.env.MAX_REQUESTS) : 80;
 
@@ -43,7 +45,9 @@ for (let req = 0; req < maxRequests; req++) {
 const ported = new Set(['grid', 'link', 'text', 'image']);
 const ranked = [...cardCount.entries()].sort((a, b) => b[1] - a[1]);
 
-console.log(`sampled ${total} cards across ${new Set([...siteSet.values()].flatMap((s) => [...s])).size} sites\n`);
+console.log(
+	`sampled ${total} cards across ${new Set([...siteSet.values()].flatMap((s) => [...s])).size} sites\n`
+);
 console.log('rank  cards  sites  type');
 ranked.forEach(([type, n], i) => {
 	const mark = ported.has(type) ? '✓' : ' ';

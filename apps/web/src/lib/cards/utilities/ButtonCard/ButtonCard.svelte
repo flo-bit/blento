@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { goto } from '$app/navigation';
 	import { user } from '$lib/atproto';
 	import { getHandleOrDid } from '$lib/atproto/methods';
@@ -40,7 +41,7 @@
 	</button>
 {:else}
 	<a
-		href={item.cardData.href || '#'}
+		href={safeLinkHref(item.cardData.href || '#')}
 		target="_blank"
 		rel="noopener noreferrer"
 		class={[

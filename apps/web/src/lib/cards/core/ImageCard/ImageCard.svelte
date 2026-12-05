@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { getDidContext } from '$lib/website/data/context';
 	import type { ContentComponentProps } from '../../types';
 	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
@@ -40,7 +41,7 @@
 {/key}
 {#if item.cardData.href && !isEditing}
 	<a
-		href={item.cardData.href}
+		href={safeLinkHref(item.cardData.href)}
 		class="absolute inset-0 z-50 h-full w-full"
 		target="_blank"
 		rel="noopener noreferrer"

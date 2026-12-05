@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { getCanEdit } from '$lib/website/data/context';
 	import type { ContentComponentProps } from '../../types';
+	import { parseBaserowFormUrl } from './baserow';
 
 	let { item }: ContentComponentProps = $props();
 
 	let isEditing = getCanEdit();
 
-	const href = $derived((item.cardData.href as string | undefined) ?? '');
+	const href = $derived(
+		typeof item.cardData.href === 'string' ? parseBaserowFormUrl(item.cardData.href) : null
+	);
 </script>
 
 {#if href}

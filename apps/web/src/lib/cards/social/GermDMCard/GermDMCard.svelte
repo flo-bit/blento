@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
@@ -57,7 +58,7 @@
 	</div>
 
 	{#if !isEditing}
-		<a href={dmUrl} target="_blank" rel="noopener noreferrer">
+		<a href={safeHttpUrl(dmUrl)} target="_blank" rel="noopener noreferrer">
 			<div class="absolute inset-0 z-50"></div>
 			<span class="sr-only">Message me on Germ</span>
 		</a>

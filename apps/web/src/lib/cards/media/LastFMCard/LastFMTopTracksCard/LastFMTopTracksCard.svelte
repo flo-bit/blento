@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { getAdditionalUserData } from '$lib/website/data/context';
 	import type { ContentComponentProps } from '../../../types';
@@ -67,7 +68,7 @@
 	{#if tracks && tracks.length > 0}
 		{#each tracks as track, i (track.url)}
 			<a
-				href={track.url}
+				href={safeHttpUrl(track.url)}
 				target="_blank"
 				rel="noopener noreferrer"
 				class="flex w-full items-center gap-3"

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as TID from '@atcute/tid';
-	import { EventEditor } from '@atmo-dev/events-ui';
+	import { EventEditor } from '@atmo-dev/kit/events';
 	import { user } from '$lib/atproto';
 	import { createBlentoEditorAdapter } from '$lib/events/adapter';
 

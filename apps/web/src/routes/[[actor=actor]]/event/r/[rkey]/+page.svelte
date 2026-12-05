@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { EventView } from '@atmo-dev/events-ui';
+	import { EventView } from '@atmo-dev/kit/events';
 	import { user } from '$lib/atproto';
 	import { createBlentoEditorAdapter } from '$lib/events/adapter';
 
