@@ -44,6 +44,7 @@ describe('subdomain hosts', () => {
 		expect(subdomainOfHost('flo-bit.blento.app')).toBeUndefined();
 		expect(subdomainOfHost('evilatmo.page')).toBeUndefined();
 		expect(isUnderSubdomainRoot('atmo.page')).toBe(false);
+		expect(isUnderSubdomainRoot('one.atmo.page.')).toBe(true);
 		env.PUBLIC_SUBDOMAINS = '';
 		expect(subdomainOfHost('flo-bit.atmo.page')).toBeUndefined();
 		expect(isUnderSubdomainRoot('flo-bit.atmo.page')).toBe(false);
@@ -57,6 +58,9 @@ describe('subdomain hosts', () => {
 		);
 		expect(await getActor({ request: req('https://two.atmo.page/'), platform: p })).toBe(
 			'did:plc:two'
+		);
+		expect(await getActor({ request: req('https://one.atmo.page./'), platform: p })).toBe(
+			'did:plc:one'
 		);
 		const forged = req('https://one.atmo.page/', { 'X-Custom-Domain': 'custom.example' });
 		expect(await getActor({ request: forged, platform: p })).toBe('did:plc:one');
@@ -107,6 +111,9 @@ describe('subdomain hosts', () => {
 		expect(one).not.toBe(key('https://two.atmo.page/'));
 		expect(one).not.toBe(key('https://atmo.page/'));
 		expect(new URL(one).searchParams.get('domain')).toBe('one.atmo.page');
+		expect(new URL(key('https://one.atmo.page./')).searchParams.get('domain')).toBe(
+			'one.atmo.page'
+		);
 		// A header cannot move a subdomain request into another site's cache entry.
 		expect(key('https://one.atmo.page/', { 'X-Custom-Domain': 'two.atmo.page' })).toBe(one);
 	});

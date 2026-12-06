@@ -84,6 +84,10 @@ describe('subdomain claims', () => {
 		expect(await claimSubdomain(db, bob, 'spam')).toEqual({ ok: false, reason: 'unavailable' });
 		expect((await claimSubdomain(db, alice, 'other')).ok).toBe(true);
 
+		// Writing around the app (UPDATE in place) cannot bypass the hold either.
+		expect(() => sqlite.exec(`UPDATE subdomains SET name = 'spam' WHERE name = 'other'`)).toThrow(
+			/subdomain unavailable/
+		);
 		await revokeSubdomain(db, 'other', true);
 		expect(await claimSubdomain(db, alice, 'third')).toEqual({ ok: false, reason: 'unavailable' });
 		expect((await claimSubdomain(db, bob, 'third')).ok).toBe(true);

@@ -35,3 +35,16 @@ WHEN EXISTS (
 BEGIN
   SELECT RAISE(ABORT, 'subdomain unavailable');
 END;
+
+-- The same for renames in place (the app only inserts, but a manual UPDATE must not bypass it).
+CREATE TRIGGER IF NOT EXISTS subdomains_guard_update BEFORE UPDATE OF name, did ON subdomains
+WHEN EXISTS (
+    SELECT 1 FROM subdomain_holds h
+    WHERE h.name = NEW.name
+      AND (h.did IS NULL OR h.did <> NEW.did)
+      AND (h.until IS NULL OR h.until > unixepoch())
+  )
+  OR EXISTS (SELECT 1 FROM subdomain_bans b WHERE b.did = NEW.did)
+BEGIN
+  SELECT RAISE(ABORT, 'subdomain unavailable');
+END;

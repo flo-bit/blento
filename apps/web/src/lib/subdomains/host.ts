@@ -9,11 +9,15 @@ export const subdomainRoot = () => (PUBLIC_SUBDOMAIN_ROOT || 'atmo.page').toLowe
 
 export const subdomainUrl = (name: string) => `https://${name}.${subdomainRoot()}`;
 
+/** Lowercase, without the trailing dot of a fully qualified name (`one.atmo.page.`). */
+export const normalizeHost = (hostname: string) => hostname.toLowerCase().replace(/\.$/, '');
+export const siteHostname = (url: URL) => normalizeHost(url.hostname);
+
 /** The claimed name for a host like `flo-bit.atmo.page`; undefined for any other host. */
 export function subdomainOfHost(hostname: string): string | undefined {
 	if (!subdomainsEnabled()) return;
 	const suffix = `.${subdomainRoot()}`;
-	const host = hostname.toLowerCase().replace(/\.$/, '');
+	const host = normalizeHost(hostname);
 	if (!host.endsWith(suffix)) return;
 	const name = host.slice(0, -suffix.length);
 	// One level only (Universal SSL covers one); reserved names (www, api, …) are not sites.
@@ -22,7 +26,7 @@ export function subdomainOfHost(hostname: string): string | undefined {
 
 /** True for every host under the subdomain root, valid name or not. */
 export function isUnderSubdomainRoot(hostname: string): boolean {
-	return subdomainsEnabled() && hostname.toLowerCase().endsWith(`.${subdomainRoot()}`);
+	return subdomainsEnabled() && normalizeHost(hostname).endsWith(`.${subdomainRoot()}`);
 }
 
 export type SiteHost = { host: string; kind: 'custom' | 'subdomain'; name?: string };
@@ -37,8 +41,19 @@ export function siteHost(request: Request): SiteHost | undefined {
 	if (isUnderSubdomainRoot(hostname)) {
 		const name = subdomainOfHost(hostname);
 		// Any other host under the root (www, a.b, an invalid label) maps to nothing.
-		return { host: hostname.toLowerCase(), kind: 'subdomain', name };
+		return { host: normalizeHost(hostname), kind: 'subdomain', name };
 	}
 	const custom = request.headers.get('X-Custom-Domain')?.toLowerCase();
 	if (custom) return { host: custom, kind: 'custom' };
+}
+
+/**
+ * The same path on the canonical origin. Never `new URL(path, base)`: a path like
+ * `//evil.example/x` would be read as protocol-relative and leave the origin (open redirect).
+ */
+export function onCanonical(canonical: string, pathname: string, search = ''): URL {
+	const target = new URL(canonical);
+	target.pathname = pathname;
+	target.search = search;
+	return target;
 }

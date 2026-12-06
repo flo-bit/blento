@@ -5,7 +5,12 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isProbePath } from '#lib/helpers/probe-paths.ts';
 import { resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
-import { isUnderSubdomainRoot, subdomainRoot } from '#lib/subdomains/host.ts';
+import {
+	isUnderSubdomainRoot,
+	onCanonical,
+	siteHostname,
+	subdomainRoot
+} from '#lib/subdomains/host.ts';
 import { SITE } from '#lib/atproto/settings.ts';
 
 /** Paths that belong to the canonical site only; a free subdomain sends them there. */
@@ -37,10 +42,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// set there: sign-in, cookies and the editor stay on the canonical origin (host-only cookies).
 	if (isUnderSubdomainRoot(event.url.hostname)) {
 		const canonical = SITE || `https://${subdomainRoot()}`;
-		if (event.url.hostname.toLowerCase() === `www.${subdomainRoot()}`) {
-			return redirect(new URL(event.url.pathname + event.url.search, canonical));
+		if (siteHostname(event.url) === `www.${subdomainRoot()}`) {
+			return redirect(onCanonical(canonical, event.url.pathname, event.url.search));
 		}
-		if (CANONICAL_ONLY.test(event.url.pathname)) return redirect(new URL('/login', canonical));
+		if (CANONICAL_ONLY.test(event.url.pathname)) {
+			return redirect(onCanonical(canonical, '/login'));
+		}
 		event.locals.did = event.locals.session = event.locals.client = null;
 		return respond(event);
 	}
