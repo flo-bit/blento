@@ -412,15 +412,96 @@ describe('card mapping', () => {
 			uri: 'https://example.com/a.png'
 		});
 		expect((link.content as { image?: unknown }).image).toBeUndefined();
-		expect(raw.content).toMatchObject({
-			$type: 'page.atmo.content#image',
-			image: { mimeType: 'image/svg+xml' }
-		});
+		// No blob until the write step has uploaded changed bytes under a new CID.
+		expect(JSON.stringify(raw)).not.toContain('bafkrei');
+		expect(raw.content).toMatchObject({ $type: 'page.atmo.content#text' });
 		expect(result.todo.map((todo) => [todo.kind, 'field' in todo && todo.field])).toEqual([
 			['uploadImage', 'content.image'],
 			['uploadImage', 'content.image'],
-			['reuploadBlob', 'content.image']
+			['reuploadBlob', 'content']
 		]);
+		expect(result.todo[2]).toMatchObject({
+			cid: blob().ref.$link,
+			mimeType: 'application/xml'
+		});
+	});
+
+	it('never lets unsafe schemes through to links, embeds, fallbacks or uploads', () => {
+		const unsafe = [
+			'javascript:alert(1)',
+			' JavaScript:alert(1)',
+			'data:text/html,<script>alert(1)</script>',
+			'vbscript:msgbox(1)',
+			'file:///etc/passwd',
+			'data:image/svg+xml,',
+			'data:,',
+			'data:;'
+		];
+		const cards = unsafe.flatMap((uri) => [
+			card('link', { href: uri, title: 'x', image: uri, favicon: uri }),
+			card('link', { href: 'https://example.com', image: uri, favicon: uri }),
+			card('image', { image: uri, href: uri }),
+			card('image', { image: 'https://example.com/a.png', href: uri }),
+			card('button', { href: uri, text: 'x' }),
+			card('embed', { href: uri }),
+			card('youtubeVideo', { href: uri }),
+			card('rssFeed', { href: uri }),
+			card('blueskyPost', { uri: 'at://did:plc:x/app.bsky.feed.post/1', href: uri })
+		]);
+		const result = run({ cards });
+		const text = JSON.stringify(result.pages);
+		for (const scheme of ['javascript:', 'vbscript:', 'file:', 'data:']) {
+			expect(text.toLowerCase()).not.toContain(scheme);
+		}
+		for (const task of result.todo) {
+			if (task.kind === 'uploadImage') expect(task.url).toMatch(/^https:/);
+		}
+		expect(result.todo.filter((task) => task.kind === 'uploadImage')).toHaveLength(unsafe.length);
+	});
+
+	it('uploads only http(s) and non-empty data:image URLs', () => {
+		const png = 'data:image/png;base64,iVBORw0KGgo=';
+		const result = run({
+			cards: [
+				card('link', { href: 'https://example.com', image: png, favicon: 'data:;' }),
+				card('link', { href: 'https://example.com', favicon: 'http://example.com/f.ico' }),
+				card('link', { href: 'https://example.com', favicon: 'data:image/x-icon;base64,AA' }),
+				card('link', { href: 'https://example.com', image: 'https://127.0.0.1/a.png' })
+			]
+		});
+		expect(
+			result.todo.map((task) => task.kind === 'uploadImage' && [task.field, task.url])
+		).toEqual([
+			['content.image', png],
+			['content.icon', 'http://example.com/f.ico'],
+			// Loopback and private addresses are left to the write step's guarded image proxy.
+			['content.image', 'https://127.0.0.1/a.png']
+		]);
+	});
+
+	it('keeps the image presentation of a link whose background image is still to upload', () => {
+		const result = run({
+			cards: [
+				card('link', {
+					href: 'https://example.com',
+					image: 'https://example.com/b.png',
+					showBackgroundImage: true
+				})
+			]
+		});
+		expect(only(result).presentation).toEqual({ $type: 'page.atmo.presentation#image' });
+	});
+
+	it("copies only the owner's own Bluesky videos", () => {
+		const video = (author: string) => ({
+			video: {
+				playlist: `https://video.bsky.app/watch/${encodeURIComponent(author)}/bafkreiabc/playlist.m3u8`
+			}
+		});
+		const result = run({
+			cards: [card('blueskyMedia', video(did)), card('blueskyMedia', video('did:plc:other'))]
+		});
+		expect(result.todo).toEqual([expect.objectContaining({ kind: 'copyVideo', did })]);
 	});
 
 	it('flags handle AT URIs for resolution', () => {

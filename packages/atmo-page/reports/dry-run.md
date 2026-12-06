@@ -23,7 +23,7 @@ Mapping `src/migrate.ts` over every repository in the 8 Nov 2026 snapshot. Nothi
 
 ## Left for the write step
 
-- `uploadImage`: 815
+- `uploadImage`: 812
 - `resolveHandle`: 154
 - `uploadDrawing`: 71
 - `reuploadBlob`: 52
@@ -34,8 +34,8 @@ Mapping `src/migrate.ts` over every repository in the 8 Nov 2026 snapshot. Nothi
 - 63 × removed card type lastfmRecentTracks; kept as a link card
 - 37 × button without a link; kept as text with the button presentation
 - 34 × secret image dropped (decision 55)
+- 27 × no usable link kept as text
 - 26 × retired card type; kept as a link card
-- 25 × no usable link kept as text
 - 21 × RSS card without a feed URL dropped
 - 20 × removed card type lastfmProfile; kept as a link card
 - 20 × removed card type lastfmTopAlbums; kept as a link card
@@ -95,10 +95,10 @@ become visible). Card records keep their record key as node id.
 
 | Content                              | Nodes |
 | ------------------------------------ | ----: |
-| `page.atmo.content#link`             |  4855 |
-| `page.atmo.content#text`             |  3062 |
+| `page.atmo.content#link`             |  4853 |
+| `page.atmo.content#text`             |  3065 |
 | `(container: page.atmo.layout#grid)` |  1838 |
-| `page.atmo.content#image`            |  1663 |
+| `page.atmo.content#image`            |  1662 |
 | `page.atmo.content#profile`          |  1661 |
 | `(container: page.atmo.layout#flow)` |  1340 |
 | `page.atmo.content#embed`            |   656 |
@@ -119,7 +119,7 @@ become visible). Card records keep their record key as node id.
 | blento.app                 | 83 cards, 2 sections, 0 nodes, 3 pages   | 5 page(s), 9 sections, 92 nodes, largest 17.2 kB, 5 to do   | hero section dropped (decision 56); its cards kept in a grid; retired card type; kept as a link card; button without a link; kept as text with the button presentation; cards on a page without a page record |
 | flo-bit.dev                | 22 cards, 4 sections, 0 nodes, 2 pages   | 3 page(s), 6 sections, 31 nodes, largest 7.6 kB, 0 to do    | hero section dropped (decision 56); its cards kept in a grid; cards on a page without a page record                                                                                                           |
 | bracket.isageek.net        | 671 cards, 0 sections, 0 nodes, 0 pages  | 1 page(s), 2 sections, 673 nodes, largest 179.6 kB, 0 to do | –                                                                                                                                                                                                             |
-| jyc.dev                    | 54 cards, 0 sections, 0 nodes, 3 pages   | 4 page(s), 6 sections, 60 nodes, largest 9.9 kB, 3 to do    | –                                                                                                                                                                                                             |
+| jyc.dev                    | 54 cards, 0 sections, 0 nodes, 3 pages   | 4 page(s), 6 sections, 60 nodes, largest 9.7 kB, 3 to do    | –                                                                                                                                                                                                             |
 | davidterterian.bsky.social | 72 cards, 0 sections, 0 nodes, 2 pages   | 3 page(s), 5 sections, 77 nodes, largest 17.7 kB, 2 to do   | button without a link; kept as text with the button presentation                                                                                                                                              |
 | polijn.org                 | 8 cards, 2 sections, 0 nodes, 1 pages    | 3 page(s), 4 sections, 12 nodes, largest 1.9 kB, 0 to do    | cards on a page without a page record                                                                                                                                                                         |
 | testdrive2.haiku.garden    | 0 cards, 0 sections, 7 nodes, 1 pages    | 1 page(s), 2 sections, 8 nodes, largest 3.3 kB, 0 to do     | retired card type; kept as a link card                                                                                                                                                                        |

@@ -43,17 +43,49 @@ export interface LegacyRepo {
 	publications?: LegacyRecord[];
 }
 
+/**
+ * What a write step still has to do before the records are stored. `field` is a dotted path from
+ * the node; the write step stores a `page.atmo.defs#image` (`{ image: blob }`, keeping `alt` and
+ * `aspectRatio` if the task or node has them) there, or, for `content`, replaces the node's content
+ * with a `page.atmo.content#image`.
+ */
 export type Todo =
-	/** Download the image, upload it as a blob and store it at `field` of the node. */
+	/**
+	 * Get the image, upload it as a blob and store it at `field` of the node. `url` is either an
+	 * `https:`/`http:` URL or a `data:image/(png|jpeg|gif|webp|svg+xml)` URL with a non-empty
+	 * payload; nothing else is ever emitted. The write step decodes `data:` URLs locally and fetches
+	 * `http(s)` URLs only through an SSRF-guarded image proxy: no private, loopback or link-local
+	 * addresses (after DNS resolution and on every redirect), a size cap (10 MB, the lexicon's
+	 * `maxSize`) and an `image/*` content type check. A URL that fails any check is skipped.
+	 */
 	| { kind: 'uploadImage'; page: string; node: string; field: string; url: string }
-	/** Upload the same bytes again with an `image/*` type, then store a `page.atmo.content#image`. */
-	| { kind: 'reuploadBlob'; page: string; node: string; field: string; mimeType: string }
+	/**
+	 * A blob in the owner's repository (`cid`) stored with a non-image type (`mimeType`, in practice
+	 * `application/xml` for SVGs). Uploading the same bytes again keeps the CID, and a PDS keeps the
+	 * old type for a CID it already has, so the write step fetches the blob, changes the bytes so
+	 * they get a new CID (for an SVG, append a trailing newline), uploads them with the right
+	 * `Content-Type` (`image/svg+xml` for SVG) and stores the returned blob ref at `field`. The
+	 * migrated node does not hold a blob there until then. `alt` and `aspectRatio` go with it.
+	 */
+	| {
+			kind: 'reuploadBlob';
+			page: string;
+			node: string;
+			field: string;
+			cid: string;
+			mimeType: string;
+			alt?: string;
+			aspectRatio?: { width: number; height: number };
+	  }
 	/** Replace the handle in this AT URI with the account's DID. */
 	| { kind: 'resolveHandle'; page: string; node: string; field: string; uri: string }
-	/** Upload this SVG, rendered from a drawing's strokes. The node already holds its blob reference
-	 * (the CID of exactly these bytes), so nothing else changes. */
+	/** Upload this SVG, rendered from a drawing's strokes, with `Content-Type: image/svg+xml` (a
+	 * PDS cannot detect SVG from the bytes and takes the type from the header; with any other type
+	 * the pre-filled blob ref fails verification). The node already holds its blob reference (the
+	 * CID of exactly these bytes), so nothing else changes. */
 	| { kind: 'uploadDrawing'; page: string; node: string; field: string; cid: string; svg: string }
-	/** Copy a video blob from a Bluesky post into a `page.atmo.card#video` on this node. */
+	/** Copy a video blob from a Bluesky post into a `page.atmo.card#video` on this node. `did` is
+	 * always the page owner: videos from other accounts are never copied. */
 	| { kind: 'copyVideo'; page: string; node: string; did: string; cid: string; mimeType: string };
 
 export interface Note {
@@ -122,7 +154,16 @@ function truncate(value: string | undefined, graphemes: number): string | undefi
 	return chars.length > graphemes ? chars.slice(0, graphemes - 1).join('') + '…' : value;
 }
 
-/** An absolute URI that passes Lexicon `uri` validation, or undefined. */
+/**
+ * The schemes a migrated link, embed or fallback may hold. `data:text/vcard` is added only by the
+ * vCard mapper. See "Safe link schemes" in the README.
+ */
+const LINK_SCHEMES = new Set(['https:', 'http:', 'mailto:', 'tel:']);
+
+/**
+ * An absolute `https:`, `http:`, `mailto:` or `tel:` URI that passes Lexicon `uri` validation, or
+ * undefined. Every other scheme (`javascript:`, `data:`, `file:`, app schemes, …) is undefined.
+ */
 export function toUri(value: unknown): string | undefined {
 	let text = str(value)?.trim();
 	if (!text) return undefined;
@@ -132,11 +173,27 @@ export function toUri(value: unknown): string | undefined {
 	}
 	try {
 		const url = new URL(text);
+		if (!LINK_SCHEMES.has(url.protocol)) return undefined;
 		if (/^https?:$/.test(url.protocol) && !url.hostname.includes('.')) return undefined;
 		return /\s/.test(text) || text.length > 8000 ? url.href : text;
 	} catch {
 		return undefined;
 	}
+}
+
+/** An `https:` or `http:` URL, or undefined. */
+const webUrl = (value: unknown): string | undefined => {
+	const uri = toUri(value);
+	return uri && /^https?:/i.test(uri) ? uri : undefined;
+};
+
+const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp|svg\+xml)(;[^,]*)?,\S/i;
+
+/** A URL a write step may turn into an image blob (see `Todo`), or undefined. */
+export function imageSource(value: unknown): string | undefined {
+	const text = str(value)?.trim();
+	if (text && /^data:/i.test(text)) return DATA_IMAGE.test(text) ? text : undefined;
+	return webUrl(text);
 }
 
 interface Blob {
@@ -234,11 +291,15 @@ type Parts = Pick<
 	'content' | 'presentation' | 'fallback' | 'inputs' | 'generatedChildren' | 'children' | 'layout'
 > & { style?: NodeStyle; preset?: string; kind?: 'container' };
 
+/** The lexicon's bounds for `page.atmo.placement#cell`. */
+const CELL_MAX = { x: 47, y: 10000, width: 48, height: 1000 };
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
 const cell = (x: unknown, y: unknown, width: unknown, height: unknown, scale: number) => ({
-	x: Math.max(0, (int(x) ?? 0) * scale),
-	y: Math.max(0, (int(y) ?? 0) * scale),
-	width: Math.max(1, (int(width) ?? 1) * scale),
-	height: Math.max(1, (int(height) ?? 1) * scale)
+	x: clamp((int(x) ?? 0) * scale, 0, CELL_MAX.x),
+	y: clamp((int(y) ?? 0) * scale, 0, CELL_MAX.y),
+	width: clamp((int(width) ?? 1) * scale, 1, CELL_MAX.width),
+	height: clamp((int(height) ?? 1) * scale, 1, CELL_MAX.height)
 });
 
 function cardFromRecord(record: LegacyRecord, order: number): Card {
@@ -381,24 +442,25 @@ function preview(card: Card, content: Data, ctx: Context): void {
 			content[field] = compact({ image: source, aspectRatio: aspectRatio(data.aspectRatio) });
 			if (field === 'icon') delete (content[field] as Data).aspectRatio;
 		} else if (isBlob(source)) {
-			ctx.todo.push({
-				kind: 'reuploadBlob',
-				page: ctx.page,
-				node: card.id,
-				field: `content.${field}`,
-				mimeType: source.mimeType
-			});
-			// SVG stored as XML: the same bytes uploaded again keep their CID.
-			if (source.mimeType === 'application/xml') {
-				content[field] = { image: { ...source, mimeType: 'image/svg+xml' } };
-			}
-		} else if (toUri(source)) {
+			// The field stays empty until the write step has uploaded the bytes under a new CID.
+			ctx.todo.push(
+				compact({
+					kind: 'reuploadBlob' as const,
+					page: ctx.page,
+					node: card.id,
+					field: `content.${field}`,
+					cid: source.ref.$link,
+					mimeType: source.mimeType,
+					aspectRatio: field === 'image' ? aspectRatio(data.aspectRatio) : undefined
+				})
+			);
+		} else if (imageSource(source)) {
 			ctx.todo.push({
 				kind: 'uploadImage',
 				page: ctx.page,
 				node: card.id,
 				field: `content.${field}`,
-				url: toUri(source)!
+				url: imageSource(source)!
 			});
 		}
 	}
@@ -418,7 +480,7 @@ function textStyle(data: Data, sizes: string[], fallbackSize?: number): NodeStyl
 }
 
 function embed(card: Card, uriValue: unknown, provider: string | undefined, ctx: Context): Parts {
-	const uri = toUri(uriValue);
+	const uri = webUrl(uriValue);
 	if (!uri) return link(card, uriValue, str(card.data.title), ctx);
 	return {
 		content: compact({
@@ -496,7 +558,11 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		const parts = link(card, card.data.href, str(card.data.title), ctx);
 		if ((parts.content as Data).$type !== 'page.atmo.content#link') return parts;
 		preview(card, parts.content as Data, ctx);
-		if (card.data.showBackgroundImage && (parts.content as Data).image) {
+		// An image still to upload counts: the write step fills `content.image` in later.
+		const pending = ctx.todo.some(
+			(task) => 'field' in task && task.node === card.id && task.field === 'content.image'
+		);
+		if (card.data.showBackgroundImage && ((parts.content as Data).image || pending)) {
 			parts.presentation = { $type: 'page.atmo.presentation#image' };
 		}
 		return parts;
@@ -521,31 +587,45 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 			};
 		}
 		if (isBlob(data.image)) {
-			ctx.todo.push({
-				kind: 'reuploadBlob',
-				page: ctx.page,
-				node: card.id,
-				field: 'content.image',
-				mimeType: data.image.mimeType
-			});
-			// Same bytes, so the same CID once uploaded again with an image type (SVG stored as XML).
-			const image = compact({
-				image: { ...data.image, mimeType: 'image/svg+xml' },
-				alt,
-				aspectRatio: ratio
-			});
-			if (!href) return { content: { $type: 'page.atmo.content#image', ...image } } as Parts;
+			// A blob with a non-image type (SVG stored as XML). The write step uploads changed bytes
+			// under a new CID; until then the node holds no blob.
+			ctx.todo.push(
+				compact({
+					kind: 'reuploadBlob' as const,
+					page: ctx.page,
+					node: card.id,
+					field: href ? 'content.image' : 'content',
+					cid: data.image.ref.$link,
+					mimeType: data.image.mimeType,
+					alt,
+					aspectRatio: ratio
+				})
+			);
+			const title = truncate(str(data.title) ?? alt, 300);
+			if (!href) {
+				// Replaced as a whole by a `content#image` once uploaded.
+				return { content: { $type: 'page.atmo.content#text', text: title ?? 'Image' } };
+			}
 			return {
 				content: compact({
 					$type: 'page.atmo.content#link' as const,
 					uri: href as GenericUri,
-					title: truncate(str(data.title), 300),
-					image
+					title
 				}),
 				presentation: { $type: 'page.atmo.presentation#image' }
-			} as Parts;
+			};
 		}
-		const url = toUri(data.image);
+		const url = imageSource(data.image);
+		if (url && !href && !/^https?:/i.test(url)) {
+			// An embedded image without a link: the link target would be a data: URL.
+			ctx.notes.push({
+				page: ctx.page,
+				node: card.id,
+				cardType: card.type,
+				message: 'embedded data: image without a link; dropped'
+			});
+			return null;
+		}
 		if (url) {
 			// An external image stays a link until a write step uploads it.
 			ctx.todo.push({
@@ -749,7 +829,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		const image = card.data.image as Data | undefined;
 		const video = card.data.video as Data | undefined;
 		const href = toUri(card.data.href) ?? `https://bsky.app/profile/${ctx.did}`;
-		const imageUrl = toUri(image?.fullsize) ?? toUri(image?.thumb);
+		const imageUrl = webUrl(image?.fullsize) ?? webUrl(image?.thumb);
 		if (imageUrl) {
 			ctx.todo.push({
 				kind: 'uploadImage',
@@ -768,14 +848,23 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 			};
 		}
 		const playlist = /watch\/(did%3A[^/]+)\/([a-z0-9]+)\//.exec(str(video?.playlist) ?? '');
-		if (playlist) {
+		const author = playlist && decodeURIComponent(playlist[1]);
+		if (playlist && author === ctx.did) {
 			ctx.todo.push({
 				kind: 'copyVideo',
 				page: ctx.page,
 				node: card.id,
-				did: decodeURIComponent(playlist[1]),
+				did: author,
 				cid: playlist[2],
 				mimeType: 'video/mp4'
+			});
+		} else if (playlist) {
+			// Only the owner's own videos are copied into their repository.
+			ctx.notes.push({
+				page: ctx.page,
+				node: card.id,
+				cardType: card.type,
+				message: "another account's video; kept as a link"
 			});
 		}
 		return link(card, href, str(video?.alt) ?? 'Video on Bluesky', ctx);
@@ -960,7 +1049,14 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		const text = str(card.data.vcard);
 		const title = str(card.data.displayName) ?? 'Contact';
 		if (!text) return { content: { $type: 'page.atmo.content#text', text: title } };
-		return link(card, `data:text/vcard;charset=utf-8,${encodeURIComponent(text)}`, title, ctx);
+		// The only data: URI the mapping writes; built here, since `toUri` refuses data: URIs.
+		return {
+			content: {
+				$type: 'page.atmo.content#link',
+				uri: `data:text/vcard;charset=utf-8,${encodeURIComponent(text)}` as GenericUri,
+				title: truncate(title, 300)
+			}
+		};
 	},
 	video(card, ctx) {
 		const nested = card.data.video as { video?: unknown; aspectRatio?: unknown } | undefined;
@@ -1025,7 +1121,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		);
 	},
 	rssFeed(card, ctx) {
-		const url = toUri(card.data.href);
+		const url = webUrl(card.data.href);
 		if (!url) {
 			ctx.notes.push({
 				page: ctx.page,
@@ -1416,7 +1512,7 @@ export function migrate(repo: LegacyRepo): Migration | null {
 			: undefined;
 	if (isImageBlob(main?.value.icon)) site.icon = { image: main.value.icon };
 	// Blento's own address is the host's URL, not the author's choice; only a custom domain is kept.
-	const url = toUri(main?.value.url);
+	const url = webUrl(main?.value.url);
 	if (url && !/^https?:\/\/([^/]*\.)?blento\.app(\/|$)/.test(url)) {
 		site.canonicalUrl = url.replace(/\/+$/, '') as GenericUri;
 	}

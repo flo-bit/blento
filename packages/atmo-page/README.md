@@ -100,6 +100,14 @@ Every NSID has exactly three segments, `page.atmo.<name>`, so the whole format h
 
 Editors keep everything they do not understand.
 
+### Safe link schemes
+
+Renderers navigate only to `https:`, `http:`, `mailto:`, `tel:` and `data:text/vcard` (a contact
+card), plus `page.atmo.page` AT URIs where a field allows them. This holds for every link-like URI:
+`content#link.uri`, `content#embed.uri`, `fallback.uri` and `navItem.uri`. Anything else is shown
+as text, never as a link, a frame or an image source. Frames are built only from a renderer's own
+provider allowlist, sandboxed and without a referrer.
+
 ## Migration
 
 `migrate(repo)` reads `app.blento.card`, `.section`, `.node`, `.page` and the
@@ -108,11 +116,18 @@ unmapped }`. A writer stores the pages first and `site/self` last.
 
 - Record keys and node ids are stable: pages get a TID derived from the DID and the legacy page key,
   cards and sections keep their record key as node id, synthesised nodes are `profile` and `grid`.
-- `todo` lists what a write step still has to do: upload an external image (`uploadImage`), upload a
-  blob again with an image type (`reuploadBlob`; SVGs stored as XML already carry `image/svg+xml`
-  and keep their CID), replace a handle in an AT URI (`resolveHandle`), upload the SVG rendered from
-  a drawing (`uploadDrawing`; the node already holds its CID), and copy a Bluesky video into a
-  `card#video` (`copyVideo`).
+- `todo` lists what a write step still has to do (details on the `Todo` type):
+  - `uploadImage`: an `http(s)` URL, fetched only through an SSRF-guarded image proxy, or a
+    non-empty `data:image/(png|jpeg|gif|webp|svg+xml)` URL, decoded locally;
+  - `reuploadBlob`: a blob stored with a non-image type (SVGs stored as `application/xml`); the
+    bytes are changed so they get a new CID, and the returned blob ref is stored (the node holds no
+    blob until then);
+  - `resolveHandle`: replace a handle in an AT URI;
+  - `uploadDrawing`: upload the SVG rendered from a drawing with `Content-Type: image/svg+xml`; the
+    node already holds its CID;
+  - `copyVideo`: copy the owner's own Bluesky video into a `card#video`.
+- Links, embeds and fallbacks only ever get `https:`, `http:`, `mailto:` or `tel:` URIs (and the
+  vCard's `data:text/vcard`). A card whose link has any other scheme is kept as text with a note.
 - `notes` lists everything that was not carried over exactly. `unmapped` must be empty.
 - Editor-only preferences (`layoutMode`, `editedOn`) and stale link-preview leftovers on non-link
   cards are not carried over.
