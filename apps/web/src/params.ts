@@ -6,6 +6,5 @@ const matchActor = (param: string) => {
 };
 
 export const params = defineParams({
-	actor: (param) => (matchActor(param) ? param : undefined),
-	concept: (param) => (['a', 'b', 'c'].includes(param) ? param : undefined)
+	actor: (param) => (matchActor(param) ? param : undefined)
 });

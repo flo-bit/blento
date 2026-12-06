@@ -176,7 +176,7 @@ test('the homepage: signed out it invites, signed in it leads to your own page',
 	person
 }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your own page on the web.');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Make a page. Or a whole site.');
 	await expect(page.getByRole('button', { name: 'Make your page' })).toBeVisible();
 
 	await signIn(page, person);

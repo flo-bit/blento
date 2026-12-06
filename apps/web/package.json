@@ -72,6 +72,8 @@
 		"@floating-ui/dom": "^1.8.0",
 		"@fontsource-variable/geist": "^5.2.8",
 		"@fontsource-variable/geist-mono": "^5.2.7",
+		"@fontsource-variable/nunito": "^5.3.0",
+		"@fontsource-variable/source-serif-4": "^5.3.1",
 		"@internationalized/date": "^3.12.4",
 		"@number-flow/svelte": "^0.4.2",
 		"@sketchyicons/svelte": "^0.5.0",
