@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { dev } from '$app/env';
+import { building, dev } from '$app/env';
 import { DEV_OAUTH_PORT } from '$app/env/private';
 import { createAtprotoAuth, type AtprotoAuth } from '@svelte-atproto/oauth/server';
 import { cloudflareD1Sessions, cloudflareKV } from '@svelte-atproto/oauth/server/stores/cloudflare';
@@ -15,10 +15,15 @@ export const OAUTH_DB = 'OAUTH_DB';
 
 const bindings = env as Partial<App.Platform['env']>;
 const d1Sessions = cloudflareD1Sessions(OAUTH_DB);
-// Last resort for a deployment without any store binding (a minimal self-hosted Worker, dev):
-// sessions then live in one isolate's memory and end when it does.
+// In dev only, without any store binding: sessions then live in one isolate's memory.
 const memorySessions = memory();
 const memoryStates = memory({ ttl: 600_000 });
+
+/** Outside dev, a missing store binding is a deployment error: fail instead of using memory. */
+function devOnly<T>(store: T, binding: string): T {
+	if (dev || building) return store;
+	throw new Error(`Sign-in needs the ${binding} binding (see docs/Selfhosting.md, "Sign-in").`);
+}
 
 let auth: AtprotoAuth | undefined;
 
@@ -44,10 +49,13 @@ export function getAuth(): AtprotoAuth {
 		// lock in the same row. Without that binding they stay in KV, where a token refresh in one
 		// location can be invisible to another for a while.
 		sessions: () => {
-			if (bindings.OAUTH_DB) return d1Sessions() ?? memorySessions;
-			return bindings.OAUTH_SESSIONS ? cloudflareKV(bindings.OAUTH_SESSIONS) : memorySessions;
+			if (bindings.OAUTH_DB) return d1Sessions() ?? devOnly(memorySessions, OAUTH_DB);
+			if (bindings.OAUTH_SESSIONS) return cloudflareKV(bindings.OAUTH_SESSIONS);
+			return devOnly(memorySessions, `${OAUTH_DB} or OAUTH_SESSIONS`);
 		},
 		states: () =>
-			bindings.OAUTH_STATES ? cloudflareKV(bindings.OAUTH_STATES, { ttl: 600 }) : memoryStates
+			bindings.OAUTH_STATES
+				? cloudflareKV(bindings.OAUTH_STATES, { ttl: 600 })
+				: devOnly(memoryStates, 'OAUTH_STATES')
 	}));
 }
