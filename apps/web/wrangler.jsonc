@@ -46,7 +46,10 @@
 		"PUBLIC_HANDLE": "blento.app",
 		"PUBLIC_IS_SELFHOSTED": "",
 		"PUBLIC_DOMAIN": "https://blento.app",
-		"PUBLIC_GIPHY_API_TOKEN": "ltXijv1bkNPrEgnpJ0tIdLWXjnAeE7bL"
+		"PUBLIC_GIPHY_API_TOKEN": "ltXijv1bkNPrEgnpJ0tIdLWXjnAeE7bL",
+		// Free <name>.atmo.page subdomains: off for blento.app. The atmo-page environment turns
+		// them on, with the *.atmo.page/* route and the SUBDOMAINS_DB binding (docs/Subdomains.md).
+		"PUBLIC_SUBDOMAINS": ""
 	},
 	"kv_namespaces": [
 		{

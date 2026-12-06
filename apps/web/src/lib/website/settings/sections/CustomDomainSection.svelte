@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { getClient, putRecord } from '#lib/atproto/methods.ts';
+	import { setHomeUrl as storeHomeUrl } from '../home-url.ts';
+	import { subdomainRoot, subdomainsEnabled } from '#lib/subdomains/host.ts';
+	import type { Did } from '@atcute/lexicons';
 	import { user } from '#lib/atproto/index.ts';
 	import type { WebsiteData } from '#lib/types.ts';
 	import { Button, Subheading } from '@atmo-dev/kit';
@@ -32,6 +34,8 @@
 	function domainOf(url: string | undefined) {
 		try {
 			const { protocol, hostname } = new URL(url ?? '');
+			// A free subdomain is not a custom domain (it has its own section).
+			if (subdomainsEnabled() && hostname.endsWith(`.${subdomainRoot()}`)) return '';
 			return protocol === 'https:' && hostname !== 'blento.app' ? hostname : '';
 		} catch {
 			return '';
@@ -44,33 +48,8 @@
 		step = currentDomain ? 'current' : 'input';
 	}
 
-	// Read the stored home record rather than the editor state, so unsaved edits (and un-uploaded
-	// icons) are not written along with the url. Home pages not re-saved since the move to
-	// app.blento.page still only have the legacy record.
-	async function getHomePageRecord(): Promise<Record<string, unknown>> {
-		const did = user.did!;
-		const client = await getClient({ did });
-		for (const collection of ['app.blento.page', 'site.standard.publication'] as const) {
-			const res = await client.get('com.atproto.repo.getRecord', {
-				params: { repo: did, collection, rkey: 'blento.self' }
-			});
-			if (res.ok) return { ...(res.data.value as Record<string, unknown>) };
-			// Only a missing record means "try the next one": on any other failure, writing
-			// { url } on top of an empty record would wipe the home page's metadata.
-			if (res.data.error !== 'RecordNotFound') {
-				throw new Error(res.data.message ?? 'Failed to load your home page record.');
-			}
-		}
-		return {};
-	}
-
 	async function setHomeUrl(url: string) {
-		const record = await getHomePageRecord();
-		await putRecord({
-			collection: 'app.blento.page',
-			rkey: 'blento.self',
-			record: { ...record, url }
-		});
+		await storeHomeUrl(user.did as Did, url);
 		homeUrl = url;
 		if (data.publication) data.publication.url = url;
 	}

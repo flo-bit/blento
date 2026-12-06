@@ -6,6 +6,8 @@ import { PUBLIC_HANDLE } from '$app/env/public';
 import { resolveHandle } from '../atproto';
 import { isHandle } from '@atcute/lexicons/syntax';
 import { isDidBlocked } from './moderation';
+import { siteHost } from '../subdomains/host';
+import { resolveSubdomain } from '../subdomains/resolve';
 
 const handles = new Map<string, { did: Did | undefined; expires: number }>();
 const handleFlight = new SingleFlight();
@@ -39,13 +41,21 @@ export async function getActor({
 	platform: Readonly<App.Platform> | undefined;
 	blockBoth?: boolean;
 }): Promise<Did | undefined> {
-	const customDomain = request.headers.get('X-Custom-Domain')?.toLowerCase();
+	const site = siteHost(request);
+	const customDomain = site?.kind === 'custom' ? site.host : undefined;
 	let actor = paramActor;
 
 	if (!actor) {
 		const kv = platform?.env?.CUSTOM_DOMAINS;
 
-		if (kv && customDomain) {
+		if (site?.kind === 'subdomain') {
+			// A free subdomain (<name>.atmo.page); hosts without a valid name serve nothing.
+			try {
+				if (site.name) actor = (await resolveSubdomain(platform, site.name)) as ActorIdentifier;
+			} catch (error) {
+				console.error('failed to resolve subdomain', error);
+			}
+		} else if (kv && customDomain) {
 			try {
 				const did = await kv.get(customDomain);
 
@@ -56,7 +66,7 @@ export async function getActor({
 		} else {
 			actor = (PUBLIC_HANDLE || 'blento.app') as ActorIdentifier;
 		}
-	} else if (customDomain && paramActor && blockBoth) {
+	} else if (site && paramActor && blockBoth) {
 		actor = undefined;
 	}
 

@@ -14,6 +14,8 @@
 	import PageSection from './sections/PageSection.svelte';
 	import LayoutSection from './sections/LayoutSection.svelte';
 	import CustomDomainSection from './sections/CustomDomainSection.svelte';
+	import SubdomainSection from './sections/SubdomainSection.svelte';
+	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
 	import AccountSection from './sections/AccountSection.svelte';
 	import AnalyticsSection from './sections/AnalyticsSection.svelte';
 
@@ -31,7 +33,7 @@
 	const tabs = [
 		{ value: 'page', label: 'Page' },
 		{ value: 'layout', label: 'Layout' },
-		{ value: 'domain', label: 'Custom domain' },
+		{ value: 'domain', label: subdomainsEnabled() ? 'Domain' : 'Custom domain' },
 		{ value: 'analytics', label: 'Analytics' },
 		{ value: 'account', label: 'Account' }
 	];
@@ -67,6 +69,9 @@
 					{:else if section === 'layout'}
 						<LayoutSection bind:data />
 					{:else if section === 'domain'}
+						{#if subdomainsEnabled()}
+							<SubdomainSection bind:data />
+						{/if}
 						<CustomDomainSection bind:data />
 					{:else if section === 'analytics'}
 						<AnalyticsSection />

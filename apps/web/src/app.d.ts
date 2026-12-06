@@ -31,6 +31,8 @@ declare global {
 				/** OAuth sessions, in a database of their own. KV (above) is used without it. */
 				OAUTH_DB?: D1Database;
 				DB: D1Database;
+				/** Free subdomain claims (migrations/subdomains). Only where PUBLIC_SUBDOMAINS is on. */
+				SUBDOMAINS_DB?: D1Database;
 				ANALYTICS: AnalyticsEngineDataset;
 				CLIENT_ASSERTION_KEY: string;
 				COOKIE_SECRET: string;

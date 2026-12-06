@@ -66,6 +66,7 @@
 	accentColor={data.publication?.preferences?.accentColor}
 	baseColor={data.publication?.preferences?.baseColor}
 	tokens={getStyleTokens(data)}
+	url={page.data.canonicalUrl}
 />
 
 <ContextProvider {data}>
