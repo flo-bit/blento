@@ -355,10 +355,28 @@ function countdown(content: any): HTMLElement | null {
 // --- Content ---------------------------------------------------------------------------------
 
 /** Embeds are built here from the stored page URL; providers not on this list become links. */
+/** A third-party frame: sandboxed, no referrer, nothing beyond what the provider's player needs. */
+const iframe = (attributes: Record<string, string | undefined>) =>
+	h('iframe', {
+		loading: 'lazy',
+		referrerpolicy: 'no-referrer',
+		sandbox: 'allow-scripts allow-same-origin allow-popups allow-presentation',
+		...attributes
+	});
+
+/** A stored URI as a URL, or undefined when it does not parse. */
+function parseUrl(uri: unknown): URL | undefined {
+	try {
+		return typeof uri === 'string' ? new URL(uri) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 function embedFrame(uri: string): HTMLElement | undefined {
-	const url = new URL(uri);
-	const frame = (src: string) =>
-		h('iframe', { src, loading: 'lazy', allowfullscreen: '', title: 'Embedded content' });
+	const url = parseUrl(uri);
+	if (!url || url.protocol !== 'https:') return undefined;
+	const frame = (src: string) => iframe({ src, allowfullscreen: '', title: 'Embedded content' });
 	if (/(^|\.)youtube\.com$/.test(url.hostname) && url.searchParams.get('v')) {
 		return frame(
 			`https://www.youtube-nocookie.com/embed/${encodeURIComponent(url.searchParams.get('v')!)}`
@@ -427,7 +445,7 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 		}
 		case 'page.atmo.content#link': {
 			const target = await href(ctx, content.uri);
-			const title = content.title ?? content.uri.replace(/^https?:\/\//, '');
+			const title = content.title ?? String(content.uri).replace(/^https?:\/\//, '');
 			const image = imageUrl(ctx, content.image);
 			if (presentation === 'page.atmo.presentation#button')
 				return h('a', { class: 'button', href: target }, title);
@@ -482,11 +500,16 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 		case 'page.atmo.content#embed':
 			return (
 				embedFrame(content.uri) ??
-				linkCard(safeHref(content.uri), content.title ?? new URL(content.uri).hostname)
+				linkCard(
+					safeHref(content.uri),
+					content.title ?? parseUrl(content.uri)?.hostname ?? String(content.uri)
+				)
 			);
 		case 'page.atmo.content#location': {
 			const [lat, lon] = [Number(content.latitude), Number(content.longitude)];
-			const span = 360 / 2 ** (content.zoom ?? 12);
+			if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+			const zoom = int(content.zoom, 0, 22) ?? 12;
+			const span = 360 / 2 ** zoom;
 			const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 			const box = [
 				clamp(lon - span, 180),
@@ -494,9 +517,8 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 				clamp(lon + span, 180),
 				clamp(lat + span / 2, 85)
 			].join(',');
-			return h('iframe', {
+			return iframe({
 				class: 'map',
-				loading: 'lazy',
 				title: content.name ?? 'Map',
 				src: `https://www.openstreetmap.org/export/embed.html?bbox=${box}&marker=${lat},${lon}`
 			});
@@ -531,13 +553,31 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 
 // --- Nodes -----------------------------------------------------------------------------------
 
-const span = (cell: any) =>
-	cell
-		? `${Number.isInteger(cell.x) ? cell.x + 1 : 'auto'} / span ${cell.width ?? 1}; ${Number.isInteger(cell.y) ? cell.y + 1 : 'auto'} / span ${cell.height ?? 1}`
+/** An integer within bounds, or undefined. Records are not validated before rendering, so every
+ * number that reaches CSS goes through here. */
+function int(value: unknown, min: number, max: number): number | undefined {
+	return Number.isInteger(value) && (value as number) >= min && (value as number) <= max
+		? (value as number)
 		: undefined;
+}
+
+/** Bounds of `page.atmo.placement#cell` and `page.atmo.layout#gridMode`. */
+const span = (cell: any) => {
+	if (!cell || typeof cell !== 'object') return undefined;
+	const x = int(cell.x, 0, 47);
+	const y = int(cell.y, 0, 10000);
+	const width = int(cell.width, 1, 48) ?? 1;
+	const height = int(cell.height, 1, 1000) ?? 1;
+	return `${x === undefined ? 'auto' : x + 1} / span ${width}; ${y === undefined ? 'auto' : y + 1} / span ${height}`;
+};
+
+/** DOM ids from records are prefixed so they cannot clobber globals or the reader's own ids. */
+const domId = (id: unknown) =>
+	typeof id === 'string' ? `node-${id.replace(/[^A-Za-z0-9_-]/g, '_')}` : undefined;
 
 function decorate(element: HTMLElement, node: any): HTMLElement {
-	element.id = node.id;
+	const id = domId(node.id);
+	if (id) element.id = id;
 	const style = node.style ?? {};
 	element.dataset.surface = ['base', 'accent', 'transparent'].includes(style.surface)
 		? style.surface
@@ -558,25 +598,47 @@ function decorate(element: HTMLElement, node: any): HTMLElement {
 	return element;
 }
 
+/** The stored fallback as a plain link or text card. */
+function renderFallback(ctx: Context, fallback: any): HTMLElement | null {
+	if (!fallback || typeof fallback.title !== 'string') return null;
+	const { title, uri, description, image } = fallback;
+	const body = uri
+		? linkCard(safeHref(uri), title, description, imageUrl(ctx, image))
+		: h(
+				'div',
+				{ class: 'link' },
+				h('strong', {}, title),
+				description ? h('span', { class: 'muted' }, description) : null
+			);
+	body.dataset.fallback = '';
+	return body;
+}
+
+/** One node. A node that fails to render shows its fallback, so one bad node never takes down the
+ * page. */
 export async function renderNode(
 	ctx: Context,
 	node: any,
 	top = false
 ): Promise<HTMLElement | null> {
+	try {
+		return await renderNodeUnsafe(ctx, node, top);
+	} catch (error) {
+		console.warn('node failed to render', node?.id, error);
+		const body = renderFallback(ctx, node?.fallback);
+		return body ? h(top ? 'section' : 'div', { class: 'node leaf' }, body) : null;
+	}
+}
+
+async function renderNodeUnsafe(
+	ctx: Context,
+	node: any,
+	top: boolean
+): Promise<HTMLElement | null> {
+	if (!node || typeof node !== 'object') return null;
 	let body = await renderContent(ctx, node);
 	// Unknown content: the stored fallback as a plain link or text card, else nothing.
-	if (!body && node.content && node.fallback) {
-		const { title, uri, description, image } = node.fallback;
-		body = uri
-			? linkCard(safeHref(uri), title, description, imageUrl(ctx, image))
-			: h(
-					'div',
-					{ class: 'link' },
-					h('strong', {}, title),
-					description ? h('span', { class: 'muted' }, description) : null
-				);
-		body.dataset.fallback = '';
-	}
+	if (!body && node.content) body = renderFallback(ctx, node.fallback);
 	const isContainer =
 		node.kind === 'container' || (node.kind !== 'leaf' && Array.isArray(node.children));
 	if (!isContainer) {
@@ -602,13 +664,13 @@ export async function renderNode(
 	const layout = node.layout ?? {};
 	let inner: HTMLElement;
 	if (layout.$type === 'page.atmo.layout#grid') {
-		const columns = layout.default?.columns ?? 4;
+		const columns = int(layout.default?.columns, 1, 48) ?? 4;
 		inner = h(
 			'div',
 			{ class: 'grid', 'data-rows': layout.rows === 'square' ? 'square' : 'auto' },
 			...children
 		);
-		inner.style.cssText = `--cols:${columns};--cols-wide:${layout.wide?.columns ?? columns}`;
+		inner.style.cssText = `--cols:${columns};--cols-wide:${int(layout.wide?.columns, 1, 48) ?? columns}`;
 		inner = h('div', { class: 'grid-wrap' }, inner);
 	} else {
 		// `#flow`, and the default for any layout this reader does not know.
