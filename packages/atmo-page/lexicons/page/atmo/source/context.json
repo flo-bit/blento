@@ -1,0 +1,40 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.source.context",
+	"defs": {
+		"ownerDid": {
+			"type": "object",
+			"description": "The DID of the repository that holds the page.",
+			"properties": {}
+		},
+		"routeRecord": {
+			"type": "object",
+			"description": "The record named by the current route of an item page, for example the document at `/blog/:rkey`.",
+			"required": ["collection"],
+			"properties": {
+				"param": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "Name of the path parameter that holds the record key. Default `rkey`."
+				},
+				"collection": { "type": "string", "format": "nsid" },
+				"repo": {
+					"type": "string",
+					"format": "did",
+					"description": "Absent: the repository that holds the page."
+				},
+				"filter": {
+					"type": "union",
+					"refs": ["#documentFilter"],
+					"description": "A record that does not pass is treated as not found. Unknown types: not found."
+				}
+			}
+		},
+		"documentFilter": {
+			"type": "object",
+			"description": "For `site.standard.document`: only documents of one publication.",
+			"required": ["publication"],
+			"properties": { "publication": { "type": "string", "format": "at-uri" } }
+		}
+	}
+}

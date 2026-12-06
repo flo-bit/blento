@@ -1,0 +1,22 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.binding",
+	"defs": {
+		"records": {
+			"type": "object",
+			"description": "Each record of a `#repoRecords` input becomes a child showing that record (as `page.atmo.content#recordRef` would), in source order. Collections without a renderer degrade to plain record links.",
+			"properties": {}
+		},
+		"documents": {
+			"type": "object",
+			"description": "`site.standard.document` records as a list of posts, newest `publishedAt` first. Each item links to the site's item page for the collection (a page whose path has a parameter and whose node binds `page.atmo.source.context#routeRecord` to it), or else to the document's own URL.",
+			"properties": {
+				"publication": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "Only documents whose `site` is this publication."
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,29 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.githubContributors",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "The contributors of a GitHub repository. Loaded by Blento itself from a non-Atmosphere API.",
+			"properties": {
+				"owner": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"repo": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"layout": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"shape": {
+					"type": "string",
+					"maxLength": 300000
+				}
+			}
+		}
+	}
+}

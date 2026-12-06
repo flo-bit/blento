@@ -1,0 +1,18 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.clock",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "The current time in a time zone.",
+			"properties": {
+				"timezone": {
+					"type": "string",
+					"maxLength": 300000,
+					"description": "IANA time zone name. Absent: the visitor’s own."
+				}
+			}
+		}
+	}
+}

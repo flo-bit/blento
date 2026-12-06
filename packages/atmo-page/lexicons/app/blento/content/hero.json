@@ -1,0 +1,42 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.hero",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "Content of a hero section: headline, subtitle, badge and button.",
+			"properties": {
+				"title": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"subtitle": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"badge": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"buttonText": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"buttonUri": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"showBadge": {
+					"type": "boolean"
+				},
+				"showSubtitle": {
+					"type": "boolean"
+				},
+				"showButton": {
+					"type": "boolean"
+				}
+			}
+		}
+	}
+}

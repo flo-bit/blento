@@ -1,0 +1,17 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.lastfmRecentTracks",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "Recently played tracks from Last.fm. Loaded by Blento itself from a non-Atmosphere API.",
+			"properties": {
+				"username": {
+					"type": "string",
+					"maxLength": 300000
+				}
+			}
+		}
+	}
+}

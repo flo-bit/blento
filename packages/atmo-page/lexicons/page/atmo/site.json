@@ -1,0 +1,58 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.site",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "A website. The record with the key `self` is the account's primary site; other keys are additional, independent sites. Identity fields that are absent fall back to the owner's `app.bsky.actor.profile/self`, read live.",
+			"record": {
+				"type": "object",
+				"required": ["home"],
+				"properties": {
+					"home": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The `page.atmo.page` record, in the same repository, that is served at `/`."
+					},
+					"name": {
+						"type": "string",
+						"maxLength": 1280,
+						"maxGraphemes": 128,
+						"description": "Site name. Absent: the owner's Bluesky display name, then the handle."
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 30000,
+						"maxGraphemes": 3000,
+						"description": "Plain-text description. Absent: the owner's Bluesky description. An empty string means no description."
+					},
+					"icon": {
+						"type": "ref",
+						"ref": "page.atmo.defs#image",
+						"description": "Site icon. Absent: the owner's Bluesky avatar."
+					},
+					"openGraphImage": { "type": "ref", "ref": "page.atmo.defs#image" },
+					"canonicalUrl": {
+						"type": "string",
+						"format": "uri",
+						"description": "Author-chosen public origin, without a trailing slash. Never set by a host on its own."
+					},
+					"publication": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "Optional `site.standard.publication` this site publishes as. Never needed to render the site."
+					},
+					"theme": { "type": "ref", "ref": "page.atmo.theme#inline" },
+					"navigation": {
+						"type": "array",
+						"maxLength": 32,
+						"items": { "type": "ref", "ref": "page.atmo.defs#navItem" },
+						"description": "Ordered header navigation. A header is shown if and only if this array is non-empty."
+					},
+					"updatedAt": { "type": "string", "format": "datetime" }
+				}
+			}
+		}
+	}
+}

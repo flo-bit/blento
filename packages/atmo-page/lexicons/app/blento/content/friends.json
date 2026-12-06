@@ -1,0 +1,21 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.friends",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "A hand-picked list of accounts. The data is declared in the node’s `inputs`.",
+			"properties": {
+				"friends": {
+					"type": "array",
+					"maxLength": 500,
+					"items": {
+						"type": "string",
+						"format": "at-identifier"
+					}
+				}
+			}
+		}
+	}
+}

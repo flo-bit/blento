@@ -1,0 +1,55 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.layout",
+	"defs": {
+		"grid": {
+			"type": "object",
+			"description": "A grid. Children with a `page.atmo.placement#gridCell` sit at their coordinates; the others are auto-placed in array order.",
+			"properties": {
+				"default": {
+					"type": "ref",
+					"ref": "#gridMode",
+					"description": "The narrow arrangement. Absent: 4 columns."
+				},
+				"wide": {
+					"type": "ref",
+					"ref": "#gridMode",
+					"description": "Used when the renderer has enough width. Absent: same as `default`."
+				},
+				"rows": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["square", "auto"],
+					"description": "`square`: a row is as tall as a column is wide (bento). `auto`: rows follow their content. Default `auto`."
+				}
+			}
+		},
+		"gridMode": {
+			"type": "object",
+			"required": ["columns"],
+			"properties": { "columns": { "type": "integer", "minimum": 1, "maximum": 48 } }
+		},
+		"flow": {
+			"type": "object",
+			"description": "Children one after another in array order.",
+			"properties": {
+				"direction": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["vertical", "horizontal"],
+					"description": "Default `vertical`."
+				},
+				"wrap": {
+					"type": "boolean",
+					"description": "Whether a horizontal flow wraps. Default false."
+				},
+				"align": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["start", "center", "end", "stretch"],
+					"description": "Cross-axis alignment. Default `stretch`."
+				}
+			}
+		}
+	}
+}

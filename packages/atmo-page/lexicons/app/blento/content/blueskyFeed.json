@@ -1,0 +1,18 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.blueskyFeed",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "Recent Bluesky posts of an account. The data is declared in the node’s `inputs`.",
+			"properties": {
+				"handle": {
+					"type": "string",
+					"maxLength": 300000,
+					"description": "Absent: the page owner."
+				}
+			}
+		}
+	}
+}

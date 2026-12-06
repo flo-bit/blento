@@ -1,0 +1,26 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.rawImage",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "An image blob whose stored type is not `image/*` (for example an SVG uploaded as XML). A writer re-uploads it with the right type and stores a `page.atmo.content#image` instead.",
+			"properties": {
+				"image": {
+					"type": "blob",
+					"accept": ["*/*"],
+					"maxSize": 100000000
+				},
+				"alt": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "page.atmo.defs#aspectRatio"
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,26 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.video",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "A video stored as a blob in the page’s repository.",
+			"properties": {
+				"video": {
+					"type": "blob",
+					"accept": ["*/*"],
+					"maxSize": 100000000
+				},
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "page.atmo.defs#aspectRatio"
+				},
+				"alt": {
+					"type": "string",
+					"maxLength": 300000
+				}
+			}
+		}
+	}
+}

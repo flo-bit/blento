@@ -1,0 +1,28 @@
+{
+	"lexicon": 1,
+	"id": "app.blento.content.drawing",
+	"description": "Blento-specific page content. Not part of the portable `page.atmo` vocabulary: other renderers show the node’s `fallback` or omit it.",
+	"defs": {
+		"main": {
+			"type": "object",
+			"description": "A freehand drawing.",
+			"properties": {
+				"strokes": {
+					"type": "string",
+					"maxLength": 300000,
+					"description": "JSON array of strokes, each `{ points: [x, y, pressure][], size }`."
+				},
+				"viewBox": {
+					"type": "string",
+					"maxLength": 300000
+				},
+				"strokeWidth": {
+					"type": "integer"
+				},
+				"locked": {
+					"type": "boolean"
+				}
+			}
+		}
+	}
+}
