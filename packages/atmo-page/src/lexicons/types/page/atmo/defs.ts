@@ -1,11 +1,12 @@
 import type {} from '@atcute/lexicons';
 import * as v from '@atcute/lexicons/validations';
 import * as PageAtmoBinding from './binding.js';
+import * as PageAtmoCard from './card.js';
 import * as PageAtmoContent from './content.js';
 import * as PageAtmoLayout from './layout.js';
 import * as PageAtmoPlacement from './placement.js';
 import * as PageAtmoPresentation from './presentation.js';
-import * as PageAtmoSourceAtproto from './source/atproto.js';
+import * as PageAtmoSource from './source.js';
 import * as PageAtmoTheme from './theme.js';
 
 const _aspectRatioSchema = /*#__PURE__*/ v.object({
@@ -60,6 +61,7 @@ const _generatedChildrenSchema = /*#__PURE__*/ v.object({
 	get binding() {
 		return /*#__PURE__*/ v.variant([
 			PageAtmoBinding.documentsSchema,
+			PageAtmoBinding.itemsSchema,
 			PageAtmoBinding.recordsSchema
 		]);
 	},
@@ -116,10 +118,7 @@ const _inputSchema = /*#__PURE__*/ v.object({
 	 * Unknown types: the input is unavailable; the node's static content still renders.
 	 */
 	get source() {
-		return /*#__PURE__*/ v.variant([
-			PageAtmoSourceAtproto.querySchema,
-			PageAtmoSourceAtproto.repoRecordsSchema
-		]);
+		return /*#__PURE__*/ v.variant([PageAtmoSource.querySchema, PageAtmoSource.repoRecordsSchema]);
 	}
 });
 const _navItemSchema = /*#__PURE__*/ v.object({
@@ -148,13 +147,19 @@ const _nodeSchema = /*#__PURE__*/ v.object({
 	get content() {
 		return /*#__PURE__*/ v.optional(
 			/*#__PURE__*/ v.variant([
+				PageAtmoCard.clockSchema,
+				PageAtmoCard.collectionsSchema,
+				PageAtmoCard.countdownSchema,
+				PageAtmoCard.videoSchema,
 				PageAtmoContent.embedSchema,
 				PageAtmoContent.imageSchema,
 				PageAtmoContent.linkSchema,
 				PageAtmoContent.locationSchema,
 				PageAtmoContent.profileSchema,
 				PageAtmoContent.recordRefSchema,
-				PageAtmoContent.textSchema
+				PageAtmoContent.textSchema,
+				PageAtmoContent.tileSchema,
+				PageAtmoContent.viewSchema
 			])
 		);
 	},
@@ -189,7 +194,7 @@ const _nodeSchema = /*#__PURE__*/ v.object({
 		/*#__PURE__*/ v.stringLength(0, 32)
 	]),
 	/**
-	 * Optional short caption shown with the node, whatever its content.
+	 * Optional short caption shown with the node, whatever its content (a card label). For a container: its heading.
 	 * @maxLength 3000
 	 * @maxGraphemes 300
 	 */

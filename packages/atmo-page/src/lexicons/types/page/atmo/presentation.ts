@@ -39,6 +39,7 @@ const _iconSchema = /*#__PURE__*/ v.object({
 				| 'bluesky'
 				| 'discord'
 				| 'facebook'
+				| 'germ'
 				| 'github'
 				| 'instagram'
 				| 'kofi'
@@ -65,7 +66,11 @@ const _iconSchema = /*#__PURE__*/ v.object({
 	)
 });
 const _imageSchema = /*#__PURE__*/ v.object({
-	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.presentation#image'))
+	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.presentation#image')),
+	/**
+	 * Invert the image's colours when the page shows a dark scheme, for example a black-on-white drawing. Renderers may ignore it. Default false.
+	 */
+	invertInDark: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean())
 });
 const _profileSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.presentation#profile')),

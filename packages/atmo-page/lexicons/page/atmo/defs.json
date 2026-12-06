@@ -29,7 +29,7 @@
 					"type": "string",
 					"maxLength": 3000,
 					"maxGraphemes": 300,
-					"description": "Optional short caption shown with the node, whatever its content."
+					"description": "Optional short caption shown with the node, whatever its content (a card label). For a container: its heading."
 				},
 				"content": {
 					"type": "union",
@@ -40,7 +40,13 @@
 						"page.atmo.content#embed",
 						"page.atmo.content#location",
 						"page.atmo.content#recordRef",
-						"page.atmo.content#profile"
+						"page.atmo.content#profile",
+						"page.atmo.content#tile",
+						"page.atmo.content#view",
+						"page.atmo.card#clock",
+						"page.atmo.card#countdown",
+						"page.atmo.card#video",
+						"page.atmo.card#collections"
 					],
 					"description": "Unknown types: show `fallback` if present, otherwise the node may be omitted (its children still render)."
 				},
@@ -66,16 +72,34 @@
 					],
 					"description": "Optional display intent. Unknown types: ignored, the content renders plainly."
 				},
-				"style": { "type": "ref", "ref": "#nodeStyle" },
-				"fallback": { "type": "ref", "ref": "#fallback" },
+				"style": {
+					"type": "ref",
+					"ref": "#nodeStyle"
+				},
+				"fallback": {
+					"type": "ref",
+					"ref": "#fallback"
+				},
 				"inputs": {
 					"type": "array",
 					"maxLength": 8,
-					"items": { "type": "ref", "ref": "#input" },
+					"items": {
+						"type": "ref",
+						"ref": "#input"
+					},
 					"description": "Named, independent data inputs resolved before rendering. Names are unique within the node."
 				},
-				"generatedChildren": { "type": "ref", "ref": "#generatedChildren" },
-				"children": { "type": "array", "items": { "type": "ref", "ref": "#node" } }
+				"generatedChildren": {
+					"type": "ref",
+					"ref": "#generatedChildren"
+				},
+				"children": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "#node"
+					}
+				}
 			}
 		},
 		"nodeStyle": {
@@ -130,10 +154,24 @@
 			"description": "Static, author-level stand-in for a node whose content type a renderer does not know. Shown as a plain link or text card. Never holds cached source output.",
 			"required": ["title"],
 			"properties": {
-				"title": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
-				"uri": { "type": "string", "format": "uri" },
-				"description": { "type": "string", "maxLength": 30000, "maxGraphemes": 3000 },
-				"image": { "type": "ref", "ref": "#image" }
+				"title": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"uri": {
+					"type": "string",
+					"format": "uri"
+				},
+				"description": {
+					"type": "string",
+					"maxLength": 30000,
+					"maxGraphemes": 3000
+				},
+				"image": {
+					"type": "ref",
+					"ref": "#image"
+				}
 			}
 		},
 		"image": {
@@ -141,14 +179,21 @@
 			"description": "An image stored as a blob in the repository that holds the record.",
 			"required": ["image"],
 			"properties": {
-				"image": { "type": "blob", "accept": ["image/*"], "maxSize": 10000000 },
+				"image": {
+					"type": "blob",
+					"accept": ["image/*"],
+					"maxSize": 10000000
+				},
 				"alt": {
 					"type": "string",
 					"maxLength": 10000,
 					"maxGraphemes": 1000,
 					"description": "Alternative text. An empty string marks a decorative image; absent means none was provided."
 				},
-				"aspectRatio": { "type": "ref", "ref": "#aspectRatio" }
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "#aspectRatio"
+				}
 			}
 		},
 		"aspectRatio": {
@@ -156,15 +201,25 @@
 			"description": "Intrinsic proportions, not a rendered size.",
 			"required": ["width", "height"],
 			"properties": {
-				"width": { "type": "integer", "minimum": 1 },
-				"height": { "type": "integer", "minimum": 1 }
+				"width": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"height": {
+					"type": "integer",
+					"minimum": 1
+				}
 			}
 		},
 		"navItem": {
 			"type": "object",
 			"required": ["label", "uri"],
 			"properties": {
-				"label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+				"label": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64
+				},
 				"uri": {
 					"type": "string",
 					"format": "uri",
@@ -184,10 +239,13 @@
 				},
 				"source": {
 					"type": "union",
-					"refs": ["page.atmo.source.atproto#repoRecords", "page.atmo.source.atproto#query"],
+					"refs": ["page.atmo.source#repoRecords", "page.atmo.source#query"],
 					"description": "Unknown types: the input is unavailable; the node's static content still renders."
 				},
-				"freshness": { "type": "ref", "ref": "#freshness" }
+				"freshness": {
+					"type": "ref",
+					"ref": "#freshness"
+				}
 			}
 		},
 		"freshness": {
@@ -212,10 +270,18 @@
 				},
 				"binding": {
 					"type": "union",
-					"refs": ["page.atmo.binding#records", "page.atmo.binding#documents"],
+					"refs": [
+						"page.atmo.binding#records",
+						"page.atmo.binding#documents",
+						"page.atmo.binding#items"
+					],
 					"description": "Unknown types: no children are generated."
 				},
-				"maxItems": { "type": "integer", "minimum": 1, "maximum": 1000 }
+				"maxItems": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 1000
+				}
 			}
 		}
 	}

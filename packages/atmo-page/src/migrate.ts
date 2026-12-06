@@ -10,7 +10,7 @@
  *   external image, re-upload a blob, resolve a handle) is returned in `todo`.
  */
 import type { GenericUri, Nsid, ResourceUri } from '@atcute/lexicons';
-import { extensionType, type ExtensionName } from './extensions.ts';
+import { drawingBlob } from './drawing.ts';
 import { toColor } from './palette.ts';
 import {
 	PAGE,
@@ -49,7 +49,12 @@ export type Todo =
 	/** Upload the same bytes again with an `image/*` type, then store a `page.atmo.content#image`. */
 	| { kind: 'reuploadBlob'; page: string; node: string; field: string; mimeType: string }
 	/** Replace the handle in this AT URI with the account's DID. */
-	| { kind: 'resolveHandle'; page: string; node: string; field: string; uri: string };
+	| { kind: 'resolveHandle'; page: string; node: string; field: string; uri: string }
+	/** Upload this SVG, rendered from a drawing's strokes. The node already holds its blob reference
+	 * (the CID of exactly these bytes), so nothing else changes. */
+	| { kind: 'uploadDrawing'; page: string; node: string; field: string; cid: string; svg: string }
+	/** Copy a video blob from a Bluesky post into a `page.atmo.card#video` on this node. */
+	| { kind: 'copyVideo'; page: string; node: string; did: string; cid: string; mimeType: string };
 
 export interface Note {
 	page: string;
@@ -80,6 +85,16 @@ const GRID_COLUMNS = 8;
 const DEFAULT_ACCENT = 'pink';
 const DEFAULT_BASE = 'stone';
 const BSKY_APPVIEW = 'https://public.api.bsky.app';
+/** The `tools.atmo` XRPC service (decision 55). Placeholder host until it is deployed. */
+export const TOOLS_ATMO = 'https://tools.atmo.dev';
+/**
+ * The dino game and tetris as DASL web tiles (decision 55). They are not published yet; these
+ * record URIs are placeholders to replace with the real `ing.dasl.masl` records before any write.
+ */
+export const TILES = {
+	dino: 'at://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/dino',
+	tetris: 'at://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/tetris'
+} as const;
 const IMAGE_MAX_BYTES = 10_000_000;
 
 type Data = Record<string, unknown>;
@@ -264,31 +279,74 @@ function cardFromNode(record: LegacyRecord, order: number): Card {
 	};
 }
 
-const ext = (name: ExtensionName, fields: Data = {}) =>
-	compact({ $type: extensionType(name), ...fields }) as unknown as Node['content'];
-
 const repoRecords = (collection: string, limit?: number, name = 'main') => ({
 	name,
 	source: compact({
-		$type: 'page.atmo.source.atproto#repoRecords' as const,
+		$type: 'page.atmo.source#repoRecords' as const,
 		collection: collection as Nsid,
 		limit
 	})
 });
 
-const OWNER = { $type: 'page.atmo.source.context#ownerDid' };
+const OWNER = { $type: 'page.atmo.source#ownerDid' };
 
-const authorFeed = (actor: unknown, limit: number) => ({
-	name: 'main',
+/** A public XRPC query, at the Bluesky AppView unless another origin is given. */
+const query = (method: string, params: Data, origin = BSKY_APPVIEW, name = 'main') => ({
+	name,
 	source: {
-		$type: 'page.atmo.source.atproto#query' as const,
-		target: {
-			$type: 'page.atmo.source.atproto#endpoint' as const,
-			uri: BSKY_APPVIEW as GenericUri
-		},
-		method: 'app.bsky.feed.getAuthorFeed' as const,
-		params: { actor, filter: 'posts_no_replies', limit }
+		$type: 'page.atmo.source#query' as const,
+		target: { $type: 'page.atmo.source#endpoint' as const, uri: origin as GenericUri },
+		method: method as Nsid,
+		params: compact(params)
 	}
+});
+
+const authorFeed = (actor: unknown, limit: number, filter = 'posts_no_replies') =>
+	query('app.bsky.feed.getAuthorFeed', { actor, filter, limit });
+
+/** A list section: one input turned into generated children (decision 55: plain lists with an
+ * item rendering hint, no per-card view types). */
+function list(
+	input: ReturnType<typeof query> | ReturnType<typeof repoRecords>,
+	binding: Data,
+	maxItems?: number,
+	fallbackNode?: Node['fallback']
+): Parts {
+	return {
+		kind: 'container',
+		preset: 'list',
+		layout: { $type: 'page.atmo.layout#flow' },
+		inputs: [input as Node['inputs'] extends (infer T)[] | undefined ? T : never],
+		generatedChildren: compact({
+			input: input.name,
+			binding: compact(binding),
+			maxItems
+		}) as Node['generatedChildren'],
+		fallback: fallbackNode
+	};
+}
+
+const items = (path: string, view?: string) => ({
+	$type: 'page.atmo.binding#items' as const,
+	path,
+	view
+});
+const records = (view?: string) => ({ $type: 'page.atmo.binding#records' as const, view });
+
+/** One object from an input, for example a profile returned by a `tools.atmo` query. */
+const view = (input: ReturnType<typeof query>, fallbackNode?: Node['fallback']): Parts => ({
+	content: { $type: 'page.atmo.content#view', input: input.name },
+	inputs: [input as never],
+	fallback: fallbackNode
+});
+
+/** The newest record of a collection in the page owner's repository. */
+const latestRecord = (collection: string, fallbackNode?: Node['fallback']): Parts => ({
+	content: {
+		$type: 'page.atmo.content#recordRef',
+		context: { $type: 'page.atmo.source#latestRecord', collection: collection as Nsid }
+	},
+	fallback: fallbackNode
 });
 
 function link(card: Card, uriValue: unknown, title: string | undefined, ctx: Context): Parts {
@@ -330,6 +388,10 @@ function preview(card: Card, content: Data, ctx: Context): void {
 				field: `content.${field}`,
 				mimeType: source.mimeType
 			});
+			// SVG stored as XML: the same bytes uploaded again keep their CID.
+			if (source.mimeType === 'application/xml') {
+				content[field] = { image: { ...source, mimeType: 'image/svg+xml' } };
+			}
 		} else if (toUri(source)) {
 			ctx.todo.push({
 				kind: 'uploadImage',
@@ -466,10 +528,22 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 				field: 'content.image',
 				mimeType: data.image.mimeType
 			});
+			// Same bytes, so the same CID once uploaded again with an image type (SVG stored as XML).
+			const image = compact({
+				image: { ...data.image, mimeType: 'image/svg+xml' },
+				alt,
+				aspectRatio: ratio
+			});
+			if (!href) return { content: { $type: 'page.atmo.content#image', ...image } } as Parts;
 			return {
-				content: ext('rawImage', { image: data.image, alt, aspectRatio: ratio }),
-				fallback: href ? fallback(str(data.title) ?? str(data.label) ?? 'Image', href) : undefined
-			};
+				content: compact({
+					$type: 'page.atmo.content#link' as const,
+					uri: href as GenericUri,
+					title: truncate(str(data.title), 300),
+					image
+				}),
+				presentation: { $type: 'page.atmo.presentation#image' }
+			} as Parts;
 		}
 		const url = toUri(data.image);
 		if (url) {
@@ -648,182 +722,250 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	blueskyFeedGenerator: (card, ctx) =>
 		recordRef(card, card.data.feed, 'Bluesky feed', card.data.href, ctx),
 
-	// --- Atmosphere data: lists and Blento's own views ----------------------------------------
-	publicationList: () => ({
-		kind: 'container',
-		preset: 'list',
-		layout: { $type: 'page.atmo.layout#flow' },
-		inputs: [repoRecords('site.standard.document')],
-		generatedChildren: { input: 'main', binding: { $type: 'page.atmo.binding#documents' } }
-	}),
-	latestPost: (card, ctx) => ({
-		content: ext('latestPost'),
-		inputs: [authorFeed(OWNER, 2)],
-		fallback: fallback(
-			str(card.data.label) ?? 'Latest Bluesky post',
-			`https://bsky.app/profile/${ctx.did}`
-		)
-	}),
+	// --- Atmosphere data: lists and exact records (decision 55) -------------------------------
+	publicationList: () =>
+		list(repoRecords('site.standard.document'), { $type: 'page.atmo.binding#documents' }),
+	latestPost: (card, ctx) =>
+		list(
+			authorFeed(OWNER, 2),
+			items('feed', 'post'),
+			1,
+			fallback(str(card.data.label) ?? 'Latest Bluesky post', `https://bsky.app/profile/${ctx.did}`)
+		),
 	blueskyFeed(card, ctx) {
 		const handle = str(card.data.handle);
-		return {
-			content: ext('blueskyFeed', { handle }),
-			inputs: [authorFeed(handle ?? OWNER, 20)],
-			fallback: fallback(
+		return list(
+			authorFeed(handle ?? OWNER, 20),
+			items('feed', 'post'),
+			undefined,
+			fallback(
 				str(card.data.label) ?? 'Bluesky posts',
 				`https://bsky.app/profile/${handle ?? ctx.did}`
 			)
-		};
+		);
 	},
-	blueskyMedia: (card) => ({
-		content: ext('blueskyMedia', {
-			uri: toUri(card.data.href),
-			image: card.data.image && typeof card.data.image === 'object' ? card.data.image : undefined,
-			video: card.data.video && typeof card.data.video === 'object' ? card.data.video : undefined
-		}),
-		fallback: toUri(card.data.href)
-			? fallback(str(card.data.label) ?? 'Bluesky post', card.data.href)
-			: undefined
-	}),
-	atprotocollections: () => ({
-		content: ext('atprotoCollections'),
+	blueskyMedia(card, ctx) {
+		// One media item the author picked from a post: static content, not a live list.
+		const image = card.data.image as Data | undefined;
+		const video = card.data.video as Data | undefined;
+		const href = toUri(card.data.href) ?? `https://bsky.app/profile/${ctx.did}`;
+		const imageUrl = toUri(image?.fullsize) ?? toUri(image?.thumb);
+		if (imageUrl) {
+			ctx.todo.push({
+				kind: 'uploadImage',
+				page: ctx.page,
+				node: card.id,
+				field: 'content.image',
+				url: imageUrl
+			});
+			return {
+				content: compact({
+					$type: 'page.atmo.content#link' as const,
+					uri: href as GenericUri,
+					title: truncate(str(image?.alt), 300)
+				}),
+				presentation: { $type: 'page.atmo.presentation#image' }
+			};
+		}
+		const playlist = /watch\/(did%3A[^/]+)\/([a-z0-9]+)\//.exec(str(video?.playlist) ?? '');
+		if (playlist) {
+			ctx.todo.push({
+				kind: 'copyVideo',
+				page: ctx.page,
+				node: card.id,
+				did: decodeURIComponent(playlist[1]),
+				cid: playlist[2],
+				mimeType: 'video/mp4'
+			});
+		}
+		return link(card, href, str(video?.alt) ?? 'Video on Bluesky', ctx);
+	},
+	atprotocollections: (card, ctx) => ({
+		content: { $type: 'page.atmo.card#collections' },
 		inputs: [
 			{
 				name: 'main',
 				source: {
-					$type: 'page.atmo.source.atproto#query',
-					target: { $type: 'page.atmo.source.atproto#pds' },
+					$type: 'page.atmo.source#query',
+					target: { $type: 'page.atmo.source#pds' },
 					method: 'com.atproto.repo.describeRepo',
 					params: { repo: OWNER }
 				}
 			}
-		]
+		],
+		fallback: fallback('Atmosphere apps', `https://pdsls.dev/at://${ctx.did}`)
 	}),
-	statusphere: (card) => ({
-		content: ext('statusphere', { emoji: str(card.data.emoji) }),
-		inputs:
-			card.data.mode === 'statusphere' ? [repoRecords('xyz.statusphere.status', 1)] : undefined
+	statusphere: (card) =>
+		card.data.mode === 'statusphere'
+			? latestRecord('xyz.statusphere.status')
+			: {
+					content: {
+						$type: 'page.atmo.content#text',
+						text: str(card.data.emoji) ?? '🙂',
+						format: 'plain'
+					},
+					style: { align: 'center', verticalAlign: 'center', textSize: '5xl' }
+				},
+	bufoStatus: () => latestRecord('io.zzstoatzz.status.record'),
+	recentPopfeedReviews: (card, ctx) =>
+		list(
+			repoRecords('social.popfeed.feed.review', 20),
+			records('cover'),
+			undefined,
+			fallback('Reviews on Popfeed', `https://popfeed.social/profile/${ctx.did}`)
+		),
+	rpgActor: (card, ctx) => ({
+		content: {
+			$type: 'page.atmo.content#recordRef',
+			uri: `at://${ctx.did}/actor.rpg.sprite/self` as ResourceUri
+		}
 	}),
-	bufoStatus: () => ({
-		content: ext('bufoStatus'),
-		inputs: [repoRecords('io.zzstoatzz.status.record', 1)]
-	}),
-	recentPopfeedReviews: () => ({
-		content: ext('popfeedReviews'),
-		inputs: [repoRecords('social.popfeed.feed.review')]
-	}),
-	rpgActor: () => ({ content: ext('rpgActor'), inputs: [repoRecords('actor.rpg.sprite', 1)] }),
-	friends: (card) => ({
-		content: ext('friends', {
-			friends: Array.isArray(card.data.friends)
-				? card.data.friends.filter(
-						(friend) =>
-							typeof friend === 'string' && /^(did:[a-z]+:\S+|[^\s:/]+\.[^\s:/]+)$/.test(friend)
-					)
-				: undefined
-		})
-	}),
-	recentTealFMPlays: () => ({
-		content: ext('tealfmPlays'),
-		inputs: [repoRecords('fm.teal.alpha.feed.play')]
-	}),
-	recentRockskyPlays: () => ({
-		content: ext('rockskyPlays'),
-		inputs: [repoRecords('app.rocksky.scrobble')]
-	}),
-	upcomingEvents: () => ({
-		content: ext('upcomingEvents'),
-		inputs: [repoRecords('community.lexicon.calendar.event')]
-	}),
-	upcomingRsvps: () => ({
-		content: ext('upcomingRsvps'),
-		inputs: [repoRecords('community.lexicon.calendar.rsvp')]
-	}),
-	margin: (card) => ({
-		content: ext('margin', {
-			showBookmarks: bool(card.data.showBookmarks),
-			showAnnotations: bool(card.data.showAnnotations),
-			showHighlights: bool(card.data.showHighlights)
-		}),
-		inputs: [
-			repoRecords('at.margin.bookmark', undefined, 'bookmarks'),
-			repoRecords('at.margin.annotation', undefined, 'annotations'),
-			repoRecords('at.margin.highlight', undefined, 'highlights')
-		]
-	}),
-	sembleCollection: (card) => ({
-		content: ext('sembleCollection', {
-			handle: str(card.data.handle),
-			rkey: str(card.data.collectionRkey)
-		}),
-		fallback: toUri(card.data.href)
-			? fallback(str(card.data.label) ?? 'Semble collection', card.data.href)
-			: undefined
-	}),
-	latestLivestream: (card) => ({
-		content: ext('latestLivestream'),
-		inputs: [repoRecords('place.stream.livestream', 3)],
-		fallback: toUri(card.data.href) ? fallback('Livestream', card.data.href) : undefined
-	}),
-	germDM: () => ({
-		content: ext('germDM'),
-		inputs: [repoRecords('com.germnetwork.declaration', 1)]
-	}),
-	npmxLikes: () => ({ content: ext('npmxLikes'), inputs: [repoRecords('dev.npmx.feed.like')] }),
-	'roomy-chat': (card) => ({
-		content: ext('roomyChat', { spaceId: str(card.data.spaceId), roomId: str(card.data.roomId) }),
-		fallback: toUri(card.data.href) ? fallback('Roomy chat', card.data.href) : undefined
-	}),
-
-	// --- Blento-only: toys and widgets --------------------------------------------------------
-	'dino-game': () => ({ content: ext('dinoGame') }),
-	tetris: () => ({ content: ext('tetris') }),
-	clock: (card) => ({ content: ext('clock', { timezone: str(card.data.timezone) }) }),
-	countdown: (card) => ({
-		content: ext('countdown', { targetDate: datetime(card.data.targetDate) })
-	}),
-	// Retired; an event timer is a countdown, every other mode a clock.
-	timer: (card) =>
-		datetime(card.data.targetDate)
-			? { content: ext('countdown', { targetDate: datetime(card.data.targetDate) }) }
-			: { content: ext('clock', { timezone: str(card.data.timezone) }) },
-	draw: (card) => ({
-		content: ext('drawing', {
-			strokes: str(card.data.strokesJson),
-			viewBox: str(card.data.viewBox),
-			strokeWidth: int(card.data.strokeWidth),
-			locked: bool(card.data.locked)
-		})
-	}),
-	vcard: (card) => ({
-		content: ext('vcard', { vcard: str(card.data.vcard), displayName: str(card.data.displayName) })
-	}),
-	secretImage(card, ctx) {
-		if (card.data.password !== undefined) {
+	friends(card, ctx) {
+		const actors = (Array.isArray(card.data.friends) ? card.data.friends : []).filter(
+			(friend): friend is string =>
+				typeof friend === 'string' && /^(did:[a-z]+:\S+|[^\s:/]+\.[^\s:/]+)$/.test(friend)
+		);
+		if (actors.length > 25) {
 			ctx.notes.push({
 				page: ctx.page,
 				node: card.id,
 				cardType: card.type,
-				message: 'plain-text password of an unfinished secret image not copied'
+				message: 'more than 25 friends; only the first 25 kept (getProfiles limit)'
 			});
 		}
+		if (!actors.length) {
+			ctx.notes.push({
+				page: ctx.page,
+				node: card.id,
+				cardType: card.type,
+				message: 'friends card without accounts; dropped'
+			});
+			return null;
+		}
+		return list(
+			query('app.bsky.actor.getProfiles', { actors: actors.slice(0, 25) }),
+			items('profiles', 'profile')
+		);
+	},
+	recentTealFMPlays: () => list(repoRecords('fm.teal.alpha.feed.play', 20), records('compact')),
+	recentRockskyPlays: () => list(repoRecords('app.rocksky.scrobble', 20), records('compact')),
+	upcomingEvents: () =>
+		list(repoRecords('community.lexicon.calendar.event', 100), records('upcoming')),
+	upcomingRsvps: () =>
+		list(repoRecords('community.lexicon.calendar.rsvp', 100), records('upcoming')),
+	margin(card) {
+		// Three collections: one small list each, for the kinds the card showed.
+		const kinds = (['bookmark', 'annotation', 'highlight'] as const).filter(
+			(kind) => card.data[`show${kind[0].toUpperCase()}${kind.slice(1)}s`] !== false
+		);
 		return {
-			content: ext('secretImage', {
-				image: isBlob(card.data.encryptedImage) ? card.data.encryptedImage : undefined,
-				preview: str(card.data.preview)
-			})
+			kind: 'container',
+			layout: { $type: 'page.atmo.layout#flow' },
+			children: kinds.map((kind) => ({
+				id: `${card.id}-${kind}s`,
+				kind: 'container',
+				...list(repoRecords(`at.margin.${kind}`, 20), records('compact'))
+			})) as Node[]
 		};
 	},
-	guestbook: (card, ctx) => ({
-		content: ext('guestbook', { post: atUri(card, card.data.uri, 'content.post', ctx) }),
-		fallback: toUri(card.data.href)
-			? fallback(str(card.data.label) ?? 'Guestbook', card.data.href)
-			: undefined
+	sembleCollection(card, ctx) {
+		const handle = str(card.data.handle);
+		const rkey = str(card.data.collectionRkey);
+		const uri = handle && rkey ? `at://${handle}/network.cosmik.collection/${rkey}` : undefined;
+		return recordRef(card, uri, 'Semble collection', card.data.href, ctx);
+	},
+	latestLivestream: (card) =>
+		latestRecord(
+			'place.stream.livestream',
+			toUri(card.data.href) ? fallback('Livestream', card.data.href) : undefined
+		),
+	germDM(card, ctx) {
+		// A link with the social-icon presentation; the card's label is its text.
+		const title = str(card.data.label) ?? 'Message me on Germ';
+		card.data = { ...card.data, label: undefined };
+		const parts = link(card, `https://landing.ger.mx/newUser/web#${ctx.did}`, title, ctx);
+		parts.presentation = { $type: 'page.atmo.presentation#icon', platform: 'germ' };
+		return parts;
+	},
+	npmxLikes: () => list(repoRecords('dev.npmx.feed.like', 20), records('compact')),
+	guestbook(card, ctx) {
+		const uri = atUri(card, card.data.uri, 'inputs.0.source.params.uri', ctx);
+		if (!uri) return link(card, card.data.href, str(card.data.label) ?? 'Guestbook', ctx);
+		return list(
+			query('app.bsky.feed.getPostThread', { uri, depth: 1 }),
+			items('thread.replies', 'post'),
+			undefined,
+			toUri(card.data.href)
+				? fallback(str(card.data.label) ?? 'Guestbook', card.data.href)
+				: undefined
+		);
+	},
+
+	// --- Removed (decisions 55–57) ------------------------------------------------------------
+	'roomy-chat': (card, ctx) => removed(card, card.data.href, 'Roomy chat', ctx),
+	secretImage(card, ctx) {
+		// Dropped: the image must never become visible (decision 55).
+		ctx.notes.push({
+			page: ctx.page,
+			node: card.id,
+			cardType: card.type,
+			message: 'secret image dropped (decision 55)'
+		});
+		return null;
+	},
+	lastfmProfile: (card, ctx) => lastfm(card, 'Last.fm profile', ctx),
+	lastfmRecentTracks: (card, ctx) => lastfm(card, 'Recently played on Last.fm', ctx),
+	lastfmTopAlbums: (card, ctx) => lastfm(card, 'Top albums on Last.fm', ctx),
+	lastfmTopTracks: (card, ctx) => lastfm(card, 'Top tracks on Last.fm', ctx),
+
+	// --- Tiles and atmo.page cards ------------------------------------------------------------
+	'dino-game': () => tile(TILES.dino, 'Dino game'),
+	tetris: () => tile(TILES.tetris, 'Tetris'),
+	clock: (card) => ({
+		content: compact({ $type: 'page.atmo.card#clock' as const, timezone: str(card.data.timezone) })
 	}),
+	countdown: (card) => ({
+		content: compact({
+			$type: 'page.atmo.card#countdown' as const,
+			target: datetime(card.data.targetDate) as `${string}`
+		}) as Node['content']
+	}),
+	// Retired; an event timer is a countdown, every other mode a clock.
+	timer: (card, ctx) =>
+		datetime(card.data.targetDate)
+			? cardMappers.countdown(card, ctx)
+			: cardMappers.clock(card, ctx),
+	draw(card, ctx) {
+		// An image now (decision 56): rendered once from the strokes, uploaded by the write step.
+		const {
+			svg,
+			blob,
+			aspectRatio: ratio
+		} = drawingBlob(str(card.data.strokesJson), str(card.data.viewBox));
+		ctx.todo.push({
+			kind: 'uploadDrawing',
+			page: ctx.page,
+			node: card.id,
+			field: 'content.image',
+			cid: blob.ref.$link,
+			svg
+		});
+		return {
+			content: { $type: 'page.atmo.content#image', image: blob, aspectRatio: ratio },
+			presentation: { $type: 'page.atmo.presentation#image', invertInDark: true }
+		} as Parts;
+	},
+	vcard(card, ctx) {
+		// A core link (decision 56): the contact card travels in the link itself.
+		const text = str(card.data.vcard);
+		const title = str(card.data.displayName) ?? 'Contact';
+		if (!text) return { content: { $type: 'page.atmo.content#text', text: title } };
+		return link(card, `data:text/vcard;charset=utf-8,${encodeURIComponent(text)}`, title, ctx);
+	},
 	video(card, ctx) {
 		const nested = card.data.video as { video?: unknown; aspectRatio?: unknown } | undefined;
 		const blob = isBlob(card.data.video) ? card.data.video : nested?.video;
-		if (!isBlob(blob)) {
+		if (!isBlob(blob) || !blob.mimeType.startsWith('video/')) {
 			ctx.notes.push({
 				page: ctx.page,
 				node: card.id,
@@ -833,55 +975,73 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 			return null;
 		}
 		return {
-			content: ext('video', {
+			content: compact({
+				$type: 'page.atmo.card#video' as const,
 				video: blob,
 				aspectRatio: aspectRatio(card.data.aspectRatio) ?? aspectRatio(nested?.aspectRatio)
-			})
+			}) as Node['content']
 		};
 	},
 
-	// --- Blento-only: cards that read non-Atmosphere APIs -------------------------------------
-	githubProfile(card) {
+	// --- Non-Atmosphere APIs through tools.atmo (decision 55) ---------------------------------
+	githubProfile(card, ctx) {
 		const user = str(card.data.user);
-		return {
-			content: ext('githubProfile', { user }),
-			fallback: fallback(user ? `${user} on GitHub` : 'GitHub', card.data.href)
-		};
+		if (!user) return link(card, card.data.href, 'GitHub', ctx);
+		return view(
+			query('tools.atmo.api.getGithubProfile', { user }, TOOLS_ATMO),
+			fallback(`${user} on GitHub`, card.data.href ?? `https://github.com/${user}`)
+		);
 	},
-	githubContributors(card) {
-		const { owner, repo } = card.data;
-		return {
-			content: ext('githubContributors', {
-				owner: str(owner),
-				repo: str(repo),
-				layout: str(card.data.layout),
-				shape: str(card.data.shape)
-			}),
-			fallback: fallback(
+	githubContributors(card, ctx) {
+		const owner = str(card.data.owner);
+		const repo = str(card.data.repo);
+		if (!owner || !repo) return link(card, card.data.href, 'GitHub contributors', ctx);
+		return list(
+			query('tools.atmo.api.getGithubContributors', { owner, repo }, TOOLS_ATMO),
+			items('contributors', card.data.layout === 'cinema' ? 'cinema' : 'profile'),
+			undefined,
+			fallback(
 				`${owner}/${repo} contributors`,
 				card.data.href ?? `https://github.com/${owner}/${repo}`
 			)
-		};
+		);
 	},
-	lastfmProfile: (card) => lastfm('lastfmProfile', 'Last.fm profile', card),
-	lastfmRecentTracks: (card) => lastfm('lastfmRecentTracks', 'Recently played on Last.fm', card),
-	lastfmTopAlbums: (card) => lastfm('lastfmTopAlbums', 'Top albums on Last.fm', card),
-	lastfmTopTracks: (card) => lastfm('lastfmTopTracks', 'Top tracks on Last.fm', card),
-	listenbrainzNowPlaying: (card) => listenbrainz('listenbrainzNowPlaying', 'Now playing', card),
-	listenbrainzRecentListens: (card) =>
-		listenbrainz('listenbrainzRecentListens', 'Recent listens', card),
-	rssFeed(card) {
-		const feedUrl = toUri(card.data.href);
-		const title = str(card.data.title);
-		return {
-			content: ext('rssFeed', {
-				feedUrl,
-				title,
-				itemCount: int(card.data.itemCount),
-				showDescription: bool(card.data.showDescription)
-			}),
-			fallback: feedUrl ? fallback(title ?? 'RSS feed', feedUrl) : undefined
-		};
+	listenbrainzNowPlaying(card, ctx) {
+		const user = listenbrainzUser(card);
+		if (!user) return link(card, card.data.href, 'Now playing', ctx);
+		return view(
+			query('tools.atmo.api.getListenbrainzNowPlaying', { user }, TOOLS_ATMO),
+			fallback('Now playing', card.data.href ?? `https://listenbrainz.org/user/${user}`)
+		);
+	},
+	listenbrainzRecentListens(card, ctx) {
+		const user = listenbrainzUser(card);
+		if (!user) return link(card, card.data.href, 'Recent listens', ctx);
+		return list(
+			query('tools.atmo.api.getListenbrainzRecentListens', { user, limit: 10 }, TOOLS_ATMO),
+			items('listens', 'compact'),
+			undefined,
+			fallback('Recent listens', card.data.href ?? `https://listenbrainz.org/user/${user}`)
+		);
+	},
+	rssFeed(card, ctx) {
+		const url = toUri(card.data.href);
+		if (!url) {
+			ctx.notes.push({
+				page: ctx.page,
+				node: card.id,
+				cardType: card.type,
+				message: 'RSS card without a feed URL (unfinished); dropped'
+			});
+			return null;
+		}
+		const limit = Math.min(Math.max(int(card.data.itemCount) ?? 5, 1), 50);
+		return list(
+			query('tools.atmo.api.getRssFeed', { url, limit }, TOOLS_ATMO),
+			items('items', card.data.showDescription === false ? 'compact' : 'card'),
+			limit,
+			fallback(str(card.data.title) ?? 'RSS feed', url)
+		);
 	},
 
 	// --- Unregistered types still in storage --------------------------------------------------
@@ -932,29 +1092,33 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	updatedBlentos: (card, ctx) => retired(card, 'https://blento.app', 'Recently updated sites', ctx)
 };
 
-function lastfm(name: ExtensionName, title: string, card: Card): Parts {
-	const username = str(card.data.lastfmUsername);
-	return {
-		content: ext(name, {
-			username,
-			period: str(card.data.period),
-			layout: name === 'lastfmTopAlbums' ? str(card.data.layout) : undefined
-		}),
-		fallback: fallback(
-			title,
-			card.data.href ?? (username && `https://www.last.fm/user/${username}`)
-		)
-	};
+/** Removed card types keep a plain link card (decisions 55 and 57). */
+function removed(card: Card, uriValue: unknown, title: string, ctx: Context): Parts {
+	ctx.notes.push({
+		page: ctx.page,
+		node: card.id,
+		cardType: card.type,
+		message: `removed card type ${card.type}; kept as a link card`
+	});
+	return link(card, uriValue, str(card.data.label) ?? title, ctx);
 }
 
-function listenbrainz(name: ExtensionName, title: string, card: Card): Parts {
-	const username = str(card.data.username) ?? str(card.data.listenbrainzUsername);
+/** Last.fm locked its API (decision 57): a link to the profile. */
+function lastfm(card: Card, title: string, ctx: Context): Parts {
+	const user = str(card.data.lastfmUsername);
+	return removed(card, card.data.href ?? (user && `https://www.last.fm/user/${user}`), title, ctx);
+}
+
+function listenbrainzUser(card: Card): string | undefined {
+	return str(card.data.username) ?? str(card.data.listenbrainzUsername);
+}
+
+/** A DASL web tile (decision 55). The fallback links to the tile's page on atmo apps. */
+function tile(uri: string, title: string): Parts {
+	const [, did, , rkey] = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(uri)!;
 	return {
-		content: ext(name, { username }),
-		fallback: fallback(
-			title,
-			card.data.href ?? (username && `https://listenbrainz.org/user/${username}`)
-		)
+		content: { $type: 'page.atmo.content#tile', uri: uri as ResourceUri },
+		fallback: fallback(title, `https://apps.atmo.tools/app/${did}/${rkey}`)
 	};
 }
 
@@ -1025,31 +1189,6 @@ function gridSection(id: string, label: string | undefined, children: Node[]): N
 			wide: { columns: GRID_COLUMNS },
 			rows: 'square'
 		},
-		children
-	}) as Node;
-}
-
-function heroSection(id: string, data: Data, children: Node[]): Node {
-	const title = str(data.title);
-	return compact({
-		id,
-		kind: 'container',
-		content: ext('hero', {
-			title,
-			subtitle: str(data.subtitle),
-			badge: str(data.badge),
-			buttonText: str(data.buttonText),
-			buttonUri: str(data.buttonHref),
-			showBadge: bool(data.showBadge),
-			showSubtitle: bool(data.showSubtitle),
-			showButton: bool(data.showButton)
-		}),
-		fallback: title ? fallback(title, data.buttonHref) : undefined,
-		layout: { $type: 'page.atmo.layout#flow' },
-		style: compact({
-			align: { left: 'start', center: 'center', right: 'end' }[str(data.textAlign) ?? ''],
-			verticalAlign: str(data.verticalAlign)
-		}),
 		children
 	}) as Node;
 }
@@ -1132,7 +1271,13 @@ function buildSections(
 		if (container.type === 'grid') {
 			sections.push(gridSection(container.id, container.label, children));
 		} else if (container.type === 'hero') {
-			sections.push(heroSection(container.id, container.data, children));
+			// Dropped (decision 56); its cards stay, in a grid of their own.
+			ctx.notes.push({
+				page: ctx.page,
+				node: container.id,
+				message: 'hero section dropped (decision 56); its cards kept in a grid'
+			});
+			if (children.length) sections.push(gridSection(container.id, container.label, children));
 		} else {
 			// A section type this mapping does not know keeps its cards in a plain stack.
 			ctx.notes.push({

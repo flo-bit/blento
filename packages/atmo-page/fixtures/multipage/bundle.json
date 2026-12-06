@@ -158,7 +158,7 @@
 									{
 										"name": "main",
 										"source": {
-											"$type": "page.atmo.source.atproto#repoRecords",
+											"$type": "page.atmo.source#repoRecords",
 											"collection": "site.standard.document"
 										}
 									}
@@ -167,7 +167,8 @@
 									"input": "main",
 									"binding": {
 										"$type": "page.atmo.binding#documents",
-										"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a"
+										"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+										"itemPage": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2d"
 									},
 									"maxItems": 2
 								},
@@ -324,6 +325,131 @@
 										"height": 1
 									}
 								}
+							},
+							{
+								"id": "clock",
+								"kind": "leaf",
+								"label": "Leipzig",
+								"content": {
+									"$type": "page.atmo.card#clock",
+									"timezone": "Europe/Berlin"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 2,
+										"y": 11,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 6,
+										"y": 5,
+										"width": 2,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "countdown",
+								"kind": "leaf",
+								"label": "Until the conference",
+								"content": {
+									"$type": "page.atmo.card#countdown",
+									"target": "2027-03-20T09:00:00.000Z"
+								},
+								"fallback": {
+									"title": "Conference on 20 March 2027"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 12,
+										"width": 4,
+										"height": 1
+									},
+									"wide": {
+										"x": 0,
+										"y": 6,
+										"width": 4,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "game",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#tile",
+									"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nbvmmxj22k"
+								},
+								"fallback": {
+									"title": "Paper Aces",
+									"uri": "https://apps.atmo.tools/app/did:plc:257wekqxg4hyapkq6k47igmp/3n3nbvmmxj22k",
+									"description": "A small game. Play it in a tile-capable reader."
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 13,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 4,
+										"y": 6,
+										"width": 2,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "github-profile",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#view",
+									"input": "main"
+								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#query",
+											"target": {
+												"$type": "page.atmo.source#endpoint",
+												"uri": "https://tools.atmo.dev"
+											},
+											"method": "tools.atmo.api.getGithubProfile",
+											"params": {
+												"user": "jonas-example"
+											}
+										},
+										"freshness": {
+											"maxAge": 3600
+										}
+									}
+								],
+								"fallback": {
+									"title": "jonas-example on GitHub",
+									"uri": "https://github.com/jonas-example"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 2,
+										"y": 13,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 6,
+										"y": 6,
+										"width": 2,
+										"height": 1
+									}
+								}
 							}
 						]
 					}
@@ -395,7 +521,7 @@
 							{
 								"name": "main",
 								"source": {
-									"$type": "page.atmo.source.atproto#repoRecords",
+									"$type": "page.atmo.source#repoRecords",
 									"collection": "site.standard.document"
 								}
 							}
@@ -404,7 +530,8 @@
 							"input": "main",
 							"binding": {
 								"$type": "page.atmo.binding#documents",
-								"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a"
+								"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+								"itemPage": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2d"
 							}
 						},
 						"style": {
@@ -431,11 +558,11 @@
 						"content": {
 							"$type": "page.atmo.content#recordRef",
 							"context": {
-								"$type": "page.atmo.source.context#routeRecord",
+								"$type": "page.atmo.source#routeRecord",
 								"param": "rkey",
 								"collection": "site.standard.document",
 								"filter": {
-									"$type": "page.atmo.source.context#documentFilter",
+									"$type": "page.atmo.source#documentFilter",
 									"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a"
 								}
 							}

@@ -82,17 +82,11 @@ async function documentUrl(ctx: Context, value: any): Promise<string | undefined
 	return publication?.url ? publication.url.replace(/\/$/, '') + (value.path ?? '') : undefined;
 }
 
-/** The site's item page for a collection, as a path pattern such as `/blog/:rkey`. */
-async function itemRoute(ctx: Context, collection: string, publication?: string) {
-	for (const page of await ctx.pages()) {
-		if (!hasParam(page.value.path)) continue;
-		const bound = JSON.stringify(page.value.sections ?? []).includes(
-			`"collection":"${collection}"`
-		);
-		const filter = /"publication":"([^"]+)"/.exec(JSON.stringify(page.value.sections ?? []))?.[1];
-		if (bound && (!filter || !publication || filter === publication))
-			return page.value.path as string;
-	}
+/** Where a list item links: the binding's `itemPage` with the record key, else nowhere. */
+async function itemRoute(ctx: Context, itemPage: unknown): Promise<string | undefined> {
+	if (typeof itemPage !== 'string') return undefined;
+	const page = (await ctx.pages()).find((entry) => entry.uri === itemPage);
+	return hasParam(page?.value.path) ? page!.value.path : undefined;
 }
 
 /** The one built-in item rendering: a `site.standard.document` with Markdown or plain text. */
@@ -134,12 +128,13 @@ async function renderRecord(
 	ctx: Context,
 	uri: string,
 	value: any,
-	full = false
+	full = false,
+	itemPage?: unknown
 ): Promise<HTMLElement | null> {
 	const { did, collection, rkey } = parseAtUri(uri);
 	if (collection === 'site.standard.document') {
 		if (full) return renderDocument(ctx, value);
-		const route = await itemRoute(ctx, collection, value.site);
+		const route = await itemRoute(ctx, itemPage);
 		const target = route
 			? `#${route.replace(/:[A-Za-z0-9]+/, rkey)}`
 			: safeHref(await documentUrl(ctx, value));
@@ -157,43 +152,204 @@ async function renderRecord(
 			value.description ? h('span', {}, value.description) : null
 		);
 	}
-	if (collection === 'app.bsky.feed.post') {
+	if (collection === 'app.bsky.feed.post') return post(did, rkey, value);
+	if (collection === 'xyz.statusphere.status' && typeof value.status === 'string') {
+		return h('p', { class: 'status' }, value.status);
+	}
+	return null;
+}
+
+const date = (value: unknown) =>
+	typeof value === 'string' && !Number.isNaN(Date.parse(value))
+		? h('time', {}, new Date(value).toLocaleDateString('en', { dateStyle: 'medium' }))
+		: null;
+
+function post(did: string, rkey: string, value: any, author?: any, images: string[] = []) {
+	return h(
+		'a',
+		{ class: 'post', href: `https://bsky.app/profile/${did}/post/${rkey}` },
+		author ? h('strong', {}, author.displayName || author.handle) : null,
+		h('p', {}, value?.text ?? ''),
+		...images.slice(0, 4).map((src) => h('img', { class: 'cover', src, alt: '', loading: 'lazy' })),
+		date(value?.createdAt)
+	);
+}
+
+/** One item of a `#query` result, by its shape. Unknown shapes: a link if it has one. */
+function renderItem(item: any, view?: string): HTMLElement | null {
+	const postView = item?.post ?? (item?.$type === 'app.bsky.feed.defs#postView' ? item : undefined);
+	if (postView?.uri && postView.record) {
+		const { did, rkey } = parseAtUri(postView.uri);
+		const images = (postView.embed?.images ?? postView.embed?.media?.images ?? []).map(
+			(image: any) => image.thumb
+		);
+		if (view === 'media' && !images.length) return null;
+		return post(did, rkey, postView.record, postView.author, images);
+	}
+	if (typeof item?.did === 'string' && typeof item.handle === 'string') {
 		return h(
 			'a',
-			{ class: 'post', href: `https://bsky.app/profile/${did}/post/${rkey}` },
-			h('p', {}, value.text ?? ''),
-			h('time', {}, new Date(value.createdAt).toLocaleDateString('en', { dateStyle: 'medium' }))
+			{ class: 'item row', href: `https://bsky.app/profile/${item.did}` },
+			item.avatar ? h('img', { class: 'favicon', src: item.avatar, alt: '' }) : null,
+			h('strong', {}, item.displayName || item.handle)
+		);
+	}
+	const target = safeHref(item?.url ?? item?.link);
+	const title = item?.title ?? item?.name ?? item?.login;
+	if (target !== '#' && typeof title === 'string') {
+		return h(
+			'a',
+			{ class: 'item', href: target },
+			h('strong', {}, title),
+			date(item.publishedAt ?? item.date),
+			view !== 'compact' && typeof item.summary === 'string' ? h('span', {}, item.summary) : null
 		);
 	}
 	return null;
 }
 
-/** `inputs` + `generatedChildren`: runtime children of a list. Only `#repoRecords` is resolved. */
+/** Context values in query parameters are replaced as a whole before the call. */
+function resolveParams(ctx: Context, params: any): URLSearchParams {
+	const search = new URLSearchParams();
+	for (const [key, raw] of Object.entries(params ?? {})) {
+		const value = (raw as any)?.$type === 'page.atmo.source#ownerDid' ? ctx.repo.did : raw;
+		for (const entry of Array.isArray(value) ? value : [value]) {
+			if (['string', 'number', 'boolean'].includes(typeof entry)) search.append(key, String(entry));
+		}
+	}
+	return search;
+}
+
+/** A public XRPC query against a fixed origin. Other targets are not resolved by this reader. */
+async function runQuery(ctx: Context, source: any): Promise<any | undefined> {
+	if (source.target?.$type !== 'page.atmo.source#endpoint') return undefined;
+	const origin = String(source.target.uri).replace(/\/$/, '');
+	if (!/^https:/.test(origin)) return undefined;
+	try {
+		const response = await fetch(
+			`${origin}/xrpc/${source.method}?${resolveParams(ctx, source.params)}`
+		);
+		return response.ok ? await response.json() : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+const at = (value: any, path: string) =>
+	path.split('.').reduce((node, key) => (node == null ? undefined : node[key]), value);
+
+/** `inputs` + `generatedChildren`: runtime children of a list. */
 async function generatedChildren(ctx: Context, node: any): Promise<HTMLElement[]> {
 	const generated = node.generatedChildren;
 	const input = node.inputs?.find((entry: any) => entry.name === generated?.input);
-	const binding = generated?.binding?.$type;
-	if (input?.source?.$type !== 'page.atmo.source.atproto#repoRecords') return [];
-	if (binding !== 'page.atmo.binding#documents' && binding !== 'page.atmo.binding#records')
+	const binding = generated?.binding;
+	if (!input || !binding) return [];
+	const max = generated.maxItems ?? input.source.limit ?? 50;
+	const out: HTMLElement[] = [];
+
+	if (
+		binding.$type === 'page.atmo.binding#items' &&
+		input.source.$type === 'page.atmo.source#query'
+	) {
+		const result = await runQuery(ctx, input.source);
+		if (!result) return [];
+		const list = at(result, binding.path);
+		for (const item of Array.isArray(list) ? list : []) {
+			if (out.length >= max) break;
+			const element = renderItem(item, binding.view);
+			if (element) out.push(element);
+		}
+		return out.length ? out : [h('p', { class: 'muted' }, 'Nothing here yet.')];
+	}
+
+	if (input.source.$type !== 'page.atmo.source#repoRecords') return [];
+	if (
+		binding.$type !== 'page.atmo.binding#documents' &&
+		binding.$type !== 'page.atmo.binding#records'
+	)
 		return [];
 	let records = await ctx.repo.listRecords(
 		input.source.repo ?? ctx.repo.did,
 		input.source.collection
 	);
-	if (binding === 'page.atmo.binding#documents') {
-		const publication = generated.binding.publication;
+	if (binding.$type === 'page.atmo.binding#documents') {
+		const publication = binding.publication;
 		records = records
 			.filter((record) => !publication || record.value.site === publication)
 			.sort((a, b) => String(b.value.publishedAt).localeCompare(String(a.value.publishedAt)));
 	}
-	const out: HTMLElement[] = [];
-	for (const record of records.slice(0, generated.maxItems ?? input.source.limit ?? 50)) {
+	for (const record of records.slice(0, max)) {
 		const element =
-			(await renderRecord(ctx, record.uri, record.value)) ??
-			h('a', { class: 'item', href: '#' }, record.uri);
+			(await renderRecord(ctx, record.uri, record.value, false, binding.itemPage)) ??
+			// No renderer for the collection: a plain record link.
+			h(
+				'a',
+				{ class: 'item', href: `https://pdsls.dev/${record.uri}` },
+				parseAtUri(record.uri).collection
+			);
 		out.push(element);
 	}
 	return out.length ? out : [h('p', { class: 'muted' }, 'Nothing here yet.')];
+}
+
+// --- atmo.page cards -------------------------------------------------------------------------
+
+function validZone(zone: unknown): string | undefined {
+	try {
+		return typeof zone === 'string'
+			? (new Intl.DateTimeFormat('en', { timeZone: zone }), zone)
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function clock(content: any): HTMLElement {
+	const zone = validZone(content.timezone);
+	const element = h('div', { class: 'clock' });
+	const tick = () => {
+		// Stops once the element has been shown and is gone again.
+		if (element.dataset.shown !== undefined && !element.isConnected) return;
+		if (element.isConnected) element.dataset.shown = '';
+		element.textContent = new Date().toLocaleTimeString('en-GB', {
+			timeZone: zone,
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+		setTimeout(tick, 1000);
+	};
+	tick();
+	const label = zone?.split('/').pop()?.replace(/_/g, ' ');
+	return h(
+		'div',
+		{ class: 'widget' },
+		element,
+		label ? h('span', { class: 'muted' }, label) : null
+	);
+}
+
+function countdown(content: any): HTMLElement | null {
+	const target = Date.parse(content.target);
+	if (Number.isNaN(target)) return null;
+	const element = h('div', { class: 'clock' });
+	const tick = () => {
+		// Stops once the element has been shown and is gone again.
+		if (element.dataset.shown !== undefined && !element.isConnected) return;
+		if (element.isConnected) element.dataset.shown = '';
+		let left = Math.abs(target - Date.now()) / 1000;
+		const days = Math.floor(left / 86400);
+		left -= days * 86400;
+		const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+		element.textContent = `${days}d ${pad(left / 3600)}:${pad((left % 3600) / 60)}:${pad(left % 60)}`;
+		setTimeout(tick, 1000);
+	};
+	tick();
+	return h(
+		'div',
+		{ class: 'widget' },
+		element,
+		h('span', { class: 'muted' }, target > Date.now() ? 'to go' : 'ago')
+	);
 }
 
 // --- Content ---------------------------------------------------------------------------------
@@ -297,8 +453,32 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 				class: 'image',
 				src: imageUrl(ctx, content),
 				alt: content.alt ?? '',
-				loading: 'lazy'
+				loading: 'lazy',
+				'data-invert':
+					presentation === 'page.atmo.presentation#image' && node.presentation.invertInDark
+						? ''
+						: undefined
 			});
+		case 'page.atmo.card#clock':
+			return clock(content);
+		case 'page.atmo.card#countdown':
+			return countdown(content);
+		case 'page.atmo.card#video': {
+			const src = blobCid(content.video) && ctx.repo.blobUrl(ctx.repo.did, blobCid(content.video)!);
+			return src
+				? h('video', {
+						class: 'image',
+						src,
+						muted: '',
+						loop: '',
+						autoplay: '',
+						playsinline: '',
+						'aria-label': content.alt
+					})
+				: null;
+		}
+		// `#tile`, `#view` and `card#collections`: this reader runs no tiles and does not call the
+		// tools.atmo service, so it shows the fallback.
 		case 'page.atmo.content#embed':
 			return (
 				embedFrame(content.uri) ??
@@ -325,7 +505,12 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 			// Either a stored URI, or the record named by the route of an item page.
 			let uri: string | undefined = content.uri;
 			const route = content.context;
-			if (route?.$type === 'page.atmo.source.context#routeRecord') {
+			if (route?.$type === 'page.atmo.source#latestRecord') {
+				const records = await ctx.repo.listRecords(route.repo ?? ctx.repo.did, route.collection);
+				const newest = [...records].sort((a, b) => (a.uri < b.uri ? 1 : -1))[0];
+				return newest ? renderRecord(ctx, newest.uri, newest.value) : null;
+			}
+			if (route?.$type === 'page.atmo.source#routeRecord') {
 				const rkey = ctx.params[route.param ?? 'rkey'];
 				uri = rkey && `at://${route.repo ?? ctx.repo.did}/${route.collection}/${rkey}`;
 			}
@@ -333,8 +518,7 @@ async function renderContent(ctx: Context, node: any): Promise<HTMLElement | nul
 			const filter = route?.filter;
 			const passes =
 				!filter ||
-				(filter.$type === 'page.atmo.source.context#documentFilter' &&
-					value?.site === filter.publication);
+				(filter.$type === 'page.atmo.source#documentFilter' && value?.site === filter.publication);
 			if (route)
 				return value && passes
 					? renderRecord(ctx, uri!, value, true)

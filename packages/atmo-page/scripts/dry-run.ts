@@ -44,6 +44,8 @@ let overBudget = 0;
 let scanned = 0;
 let legacyRecords = 0;
 let nonDeterministic = 0;
+/** Records dropped on purpose (decisions 55–56), listed one by one. */
+const dropped: { what: string; uri: string; handle?: string }[] = [];
 
 function tally(nodes: NonNullable<Migration['pages'][number]['value']['sections']>): void {
 	for (const node of nodes) {
@@ -75,10 +77,16 @@ for (const did of dids) {
 	for (const entry of result.unmapped) count(unmapped, entry.cardType);
 	for (const entry of result.todo) count(todoKinds, entry.kind);
 	for (const note of result.notes) {
+		const what = /^(secret image|hero section) dropped/.exec(note.message)?.[1];
+		if (!what) continue;
+		const collection = what === 'hero section' ? 'app.blento.section' : 'app.blento.card';
+		dropped.push({ what, uri: `at://${did}/${collection}/${note.node}`, handle: handleOf(did) });
+	}
+	for (const note of result.notes) {
 		count(
 			noteKinds,
 			note.message
-				.replace(/\(.*?\); /, '')
+				.replace(/\((?!decision)[^)]*\); /, '')
 				.replace(/unknown section type \S+/, 'unknown section type')
 		);
 	}
@@ -100,7 +108,9 @@ for (const did of dids) {
 		sections += page.value.sections?.length ?? 0;
 		tally(page.value.sections ?? []);
 	}
-	const notes = [...new Set(result.notes.map((note) => note.message.replace(/ \(.*?\)/, '')))];
+	const notes = [
+		...new Set(result.notes.map((note) => note.message.replace(/ \((?!decision)[^)]*\)/, '')))
+	];
 	results.push({
 		did,
 		handle: handleOf(did),
@@ -148,6 +158,7 @@ const summary = {
 	},
 	pagesOverBudget: overBudget,
 	todo: Object.fromEntries(todoKinds),
+	dropped: dropped.length,
 	notes: Object.fromEntries(top(noteKinds)),
 	contentTypes: Object.fromEntries(top(contentTypes)),
 	tricky
@@ -192,6 +203,15 @@ const lines = [
 	'## Not carried over exactly',
 	'',
 	...top(noteKinds).map(([message, n]) => `- ${n} × ${message}`),
+	'',
+	'## Dropped (decisions 55–56)',
+	'',
+	'Hero sections (their cards stay, in a grid of their own) and secret images (the image must not',
+	'become visible). Card records keep their record key as node id.',
+	'',
+	...dropped
+		.sort((a, b) => a.what.localeCompare(b.what) || a.uri.localeCompare(b.uri))
+		.map((entry) => `- ${entry.what}: ${entry.handle ?? '–'}, \`${entry.uri}\``),
 	'',
 	'## Content written',
 	'',

@@ -2,13 +2,10 @@
  * Validation for `page.atmo.site` and `page.atmo.page` records. Runs in Node and in the browser.
  *
  * 1. Lexicon validation with the schemas generated from `lexicons/` (atcute).
- * 2. The same for every known `app.blento.content.*` value, which the open content union lets
- *    through unchecked.
- * 3. The rules a Lexicon cannot express: unique node ids, leaf/container shape, path grammar.
+ * 2. The rules a Lexicon cannot express: unique node ids, leaf/container shape, path grammar.
  */
 import * as v from '@atcute/lexicons/validations';
 import * as lexicons from './lexicons/index.js';
-import { extensions, extensionType, type ExtensionName } from './extensions.ts';
 import type { Node } from './types.ts';
 
 export interface Issue {
@@ -20,19 +17,6 @@ const recordSchemas: Record<string, v.BaseSchema> = {
 	'page.atmo.site': lexicons.PageAtmoSite.mainSchema,
 	'page.atmo.page': lexicons.PageAtmoPage.mainSchema
 };
-
-/** `$type` → schema for the Blento-only content types (`app.blento.content.*`). */
-const extensionSchemas: Record<string, v.BaseSchema> = {};
-for (const name of Object.keys(extensions) as ExtensionName[]) {
-	const exportName = `AppBlentoContent${name[0].toUpperCase()}${name.slice(1)}`;
-	const module = (lexicons as Record<string, { mainSchema?: v.BaseSchema }>)[exportName];
-	if (module?.mainSchema) extensionSchemas[extensionType(name)] = module.mainSchema;
-}
-
-/** Whether this package ships a definition for an `app.blento.content.*` type. */
-export function isKnownExtension(type: unknown): boolean {
-	return typeof type === 'string' && type in extensionSchemas;
-}
 
 function lexiconIssues(schema: v.BaseSchema, value: unknown, prefix: string): Issue[] {
 	const result = v.safeParse(schema, value);
@@ -83,11 +67,13 @@ function semanticIssues(page: { path?: string; sections?: Node[] }): Issue[] {
 				issues.push({ path, message: 'recordRef needs exactly one of uri and context' });
 			}
 		}
-		// Open unions accept any `$type`; check the ones this package defines.
-		if (content?.$type && extensionSchemas[content.$type]) {
-			issues.push(...lexiconIssues(extensionSchemas[content.$type], content, `${path}.content`));
-		}
 		const names = (node.inputs ?? []).map((input) => input.name);
+		if (
+			content?.$type === 'page.atmo.content#view' &&
+			!names.includes((content as { input?: string }).input ?? '')
+		) {
+			issues.push({ path, message: 'view.input names no input of this node' });
+		}
 		if (new Set(names).size !== names.length) {
 			issues.push({ path, message: 'input names must be unique within a node' });
 		}

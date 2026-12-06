@@ -156,6 +156,15 @@
 								}
 							},
 							{
+								"id": "contact",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "data:text/vcard;charset=utf-8,BEGIN%3AVCARD%0AVERSION%3A4.0%0AFN%3AMira%20Okafor%0AEMAIL%3Amira%40example.com%0AEND%3AVCARD",
+									"title": "Save my contact"
+								}
+							},
+							{
 								"id": "socials",
 								"kind": "container",
 								"layout": {
@@ -215,6 +224,19 @@
 										"presentation": {
 											"$type": "page.atmo.presentation#icon",
 											"platform": "mail"
+										}
+									},
+									{
+										"id": "germ",
+										"kind": "leaf",
+										"content": {
+											"$type": "page.atmo.content#link",
+											"uri": "https://landing.ger.mx/newUser/web#did:plc:linktreefixture2345abcde",
+											"title": "germ"
+										},
+										"presentation": {
+											"$type": "page.atmo.presentation#icon",
+											"platform": "germ"
 										}
 									}
 								]

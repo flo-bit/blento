@@ -9,6 +9,13 @@ const page = (extra: object): unknown => ({ $type: 'page.atmo.page', site, ...ex
 const leaf = (id: string, extra: object = {}): Node =>
 	({ id, kind: 'leaf', content: { $type: 'page.atmo.content#text', text: 'x' }, ...extra }) as Node;
 
+const blobOf = (mimeType: string) => ({
+	$type: 'blob',
+	ref: { $link: 'bafkreiaz4cfhhojq5hhj3qs7uochs3jqjsbg6gznqrrqq7t6pnofznezqq' },
+	mimeType,
+	size: 10
+});
+
 describe('validateRecord', () => {
 	it('accepts the smallest records', () => {
 		expect(
@@ -45,8 +52,10 @@ describe('validateRecord', () => {
 				leaf('a', { content: { $type: 'page.atmo.content#location', latitude: 1, longitude: 2 } })
 			)
 		).toBe(true);
-		expect(bad(leaf('a', { content: { $type: 'app.blento.content.clock', timezone: 5 } }))).toBe(
-			true
+		expect(bad(leaf('a', { content: { $type: 'page.atmo.card#clock', timezone: 5 } }))).toBe(true);
+		expect(bad(leaf('a', { content: { $type: 'page.atmo.content#tile', uri: 'x' } }))).toBe(true);
+		expect(bad(leaf('a', { content: { $type: 'page.atmo.card#video', video: blobOf('x') } }))).toBe(
+			false // blob `accept` is only checked in atcute's strict mode; a writer checks the type
 		);
 		expect(bad(leaf('a', { style: { rotation: 720 } }))).toBe(true);
 		expect(bad({ kind: 'leaf', content: { $type: 'page.atmo.content#text', text: 'x' } })).toBe(
@@ -67,6 +76,11 @@ describe('validateRecord', () => {
 		expect(
 			messages({ sections: [leaf('a', { content: { $type: 'page.atmo.content#recordRef' } })] })
 		).toEqual(['recordRef needs exactly one of uri and context']);
+		expect(
+			messages({
+				sections: [leaf('a', { content: { $type: 'page.atmo.content#view', input: 'main' } })]
+			})
+		).toEqual(['view.input names no input of this node']);
 		expect(messages({ path: 'blog' })).toHaveLength(1);
 	});
 
@@ -120,6 +134,12 @@ describe('fixtures', () => {
 		const legacy = JSON.parse(readFileSync(new URL('bento/legacy.json', root), 'utf8'));
 		const result = migrate(legacy)!;
 		const bundle = load('bento');
+		// The fixture adds two nodes from another app at the end of the grid; nothing else differs.
+		const grid = bundle.records[1].value.sections.find((s: Node) => s.preset === 'grid');
+		expect(grid.children.splice(-2).map((node: Node) => node.id)).toEqual([
+			'other-app-1',
+			'other-app-2'
+		]);
 		expect(bundle.records.slice(0, 2)).toEqual(
 			JSON.parse(
 				JSON.stringify([result.site, { uri: result.pages[0].uri, value: result.pages[0].value }])

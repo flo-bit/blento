@@ -8,7 +8,7 @@
 		"./lexicons/*": "./lexicons/*"
 	},
 	"scripts": {
-		"generate": "tsx scripts/build-extension-lexicons.ts && lex-cli generate && prettier --write lexicons src/lexicons",
+		"generate": "lex-cli generate && prettier --write lexicons src/lexicons",
 		"check": "tsc --noEmit",
 		"test": "vitest run",
 		"lint": "prettier --check .",
@@ -19,7 +19,9 @@
 		"screenshots": "pnpm reader:build && tsx scripts/screenshots.ts"
 	},
 	"dependencies": {
-		"@atcute/lexicons": "^2.1.1"
+		"@atcute/lexicons": "^2.1.1",
+		"@noble/hashes": "^1.8.0",
+		"perfect-freehand": "^1.2.3"
 	},
 	"devDependencies": {
 		"@atcute/lex-cli": "^3.3.0",

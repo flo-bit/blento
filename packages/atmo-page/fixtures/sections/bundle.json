@@ -262,6 +262,52 @@
 						]
 					},
 					{
+						"id": "bluesky",
+						"kind": "container",
+						"preset": "list",
+						"label": "On Bluesky",
+						"layout": {
+							"$type": "page.atmo.layout#flow"
+						},
+						"style": {
+							"width": "narrow"
+						},
+						"inputs": [
+							{
+								"name": "main",
+								"source": {
+									"$type": "page.atmo.source#query",
+									"target": {
+										"$type": "page.atmo.source#endpoint",
+										"uri": "https://public.api.bsky.app"
+									},
+									"method": "app.bsky.feed.getAuthorFeed",
+									"params": {
+										"actor": "did:plc:z72i7hdynmk6r22z27h6tvur",
+										"filter": "posts_no_replies",
+										"limit": 3
+									}
+								},
+								"freshness": {
+									"maxAge": 300
+								}
+							}
+						],
+						"generatedChildren": {
+							"input": "main",
+							"binding": {
+								"$type": "page.atmo.binding#items",
+								"path": "feed",
+								"view": "post"
+							},
+							"maxItems": 3
+						},
+						"fallback": {
+							"title": "Bluesky on Bluesky",
+							"uri": "https://bsky.app/profile/bsky.app"
+						}
+					},
+					{
 						"id": "posts",
 						"kind": "container",
 						"preset": "list",
@@ -276,7 +322,7 @@
 							{
 								"name": "main",
 								"source": {
-									"$type": "page.atmo.source.atproto#repoRecords",
+									"$type": "page.atmo.source#repoRecords",
 									"collection": "site.standard.document"
 								},
 								"freshness": {

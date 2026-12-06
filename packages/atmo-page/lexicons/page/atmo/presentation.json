@@ -13,7 +13,11 @@
 				}
 			}
 		},
-		"button": { "type": "object", "description": "A link shown as a button.", "properties": {} },
+		"button": {
+			"type": "object",
+			"description": "A link shown as a button.",
+			"properties": {}
+		},
 		"icon": {
 			"type": "object",
 			"description": "A link shown as an icon, for example a social profile.",
@@ -43,7 +47,8 @@
 						"signal",
 						"patreon",
 						"pinterest",
-						"soundcloud"
+						"soundcloud",
+						"germ"
 					],
 					"description": "Which icon to show. Unknown or absent: the link's own icon, or a generic one."
 				}
@@ -51,8 +56,13 @@
 		},
 		"image": {
 			"type": "object",
-			"description": "A link shown as its preview image, filling the node.",
-			"properties": {}
+			"description": "Image content, or a link shown as its preview image, filling the node.",
+			"properties": {
+				"invertInDark": {
+					"type": "boolean",
+					"description": "Invert the image's colours when the page shows a dark scheme, for example a black-on-white drawing. Renderers may ignore it. Default false."
+				}
+			}
 		},
 		"heading": {
 			"type": "object",

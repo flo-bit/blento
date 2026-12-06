@@ -14,5 +14,7 @@ export function h(
 
 /** Only links a visitor can safely follow; anything else goes nowhere. */
 export function safeHref(uri: unknown): string {
-	return typeof uri === 'string' && /^(https?:|mailto:|tel:|#)/i.test(uri) ? uri : '#';
+	return typeof uri === 'string' && /^(https?:|mailto:|tel:|#|data:text\/vcard[;,])/i.test(uri)
+		? uri
+		: '#';
 }

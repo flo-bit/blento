@@ -177,6 +177,28 @@ function bento(): void {
 	const result = migrate(repo)!;
 	const profiles = readCollection(did, 'app.bsky.actor.profile');
 	const pds = JSON.parse(readFileSync(`${SNAPSHOT}/repos/${did}/app.blento.card.json`, 'utf8')).pds;
+	// The migration writes no unknown content types any more (decision 55). Two nodes from another
+	// app are appended to the grid, after the migrated cards, to exercise the fallback rules.
+	const grid = result.pages[0].value.sections!.find((section) => section.preset === 'grid')!;
+	const bottom = Math.max(
+		...grid.children!.map((node) => {
+			const wide = (node.placement as { wide?: { y: number; height: number } }).wide;
+			return wide ? wide.y + wide.height : 0;
+		})
+	);
+	const narrowBottom = Math.max(
+		...grid.children!.map((node) => {
+			const narrow = (node.placement as { default?: { y: number; height: number } }).default;
+			return narrow ? narrow.y + narrow.height : 0;
+		})
+	);
+	grid.children!.push(
+		unknownWithFallback('other-app-1', place(cell(0, bottom, 4, 2), cell(0, narrowBottom, 8, 2))),
+		unknownWithoutFallback(
+			'other-app-2',
+			place(cell(4, bottom, 4, 2), cell(0, narrowBottom + 2, 8, 2))
+		)
+	);
 	write(
 		'bento',
 		{
@@ -249,6 +271,12 @@ function linktree(): void {
 					}),
 					unknownWithFallback('signup'),
 					unknownWithoutFallback('confetti'),
+					// A vCard is a core link (decision 56).
+					link(
+						'contact',
+						`data:text/vcard;charset=utf-8,${encodeURIComponent('BEGIN:VCARD\nVERSION:4.0\nFN:Mira Okafor\nEMAIL:mira@example.com\nEND:VCARD')}`,
+						'Save my contact'
+					),
 					{
 						id: 'socials',
 						kind: 'container',
@@ -262,7 +290,8 @@ function linktree(): void {
 							icon('bluesky', 'bluesky', 'https://bsky.app/profile/mira.example.com'),
 							icon('instagram', 'instagram', 'https://instagram.com/mira.example'),
 							icon('youtube', 'youtube', 'https://youtube.com/@mira.example'),
-							icon('mail', 'mail', 'mailto:mira@example.com')
+							icon('mail', 'mail', 'mailto:mira@example.com'),
+							icon('germ', 'germ', `https://landing.ger.mx/newUser/web#${did}`)
 						]
 					}
 				]
@@ -458,6 +487,44 @@ function sectionsPage(): void {
 				]
 			},
 			{
+				// A list of Bluesky posts, read live from the public AppView (Bluesky's own account,
+				// since the fixture account does not exist).
+				id: 'bluesky',
+				kind: 'container',
+				preset: 'list',
+				label: 'On Bluesky',
+				layout: { $type: 'page.atmo.layout#flow' },
+				style: { width: 'narrow' },
+				inputs: [
+					{
+						name: 'main',
+						source: {
+							$type: 'page.atmo.source#query',
+							target: {
+								$type: 'page.atmo.source#endpoint',
+								uri: uri<Uri>('https://public.api.bsky.app')
+							},
+							method: 'app.bsky.feed.getAuthorFeed',
+							params: {
+								actor: 'did:plc:z72i7hdynmk6r22z27h6tvur',
+								filter: 'posts_no_replies',
+								limit: 3
+							}
+						},
+						freshness: { maxAge: 300 }
+					}
+				],
+				generatedChildren: {
+					input: 'main',
+					binding: { $type: 'page.atmo.binding#items', path: 'feed', view: 'post' },
+					maxItems: 3
+				},
+				fallback: {
+					title: 'Bluesky on Bluesky',
+					uri: uri<Uri>('https://bsky.app/profile/bsky.app')
+				}
+			},
+			{
 				id: 'posts',
 				kind: 'container',
 				preset: 'list',
@@ -468,7 +535,7 @@ function sectionsPage(): void {
 					{
 						name: 'main',
 						source: {
-							$type: 'page.atmo.source.atproto#repoRecords',
+							$type: 'page.atmo.source#repoRecords',
 							collection: 'site.standard.document'
 						},
 						freshness: { maxAge: 300 }
@@ -522,7 +589,7 @@ function multipage(): void {
 			{
 				name: 'main',
 				source: {
-					$type: 'page.atmo.source.atproto#repoRecords',
+					$type: 'page.atmo.source#repoRecords',
 					collection: 'site.standard.document'
 				}
 			}
@@ -531,7 +598,8 @@ function multipage(): void {
 			input: 'main',
 			binding: {
 				$type: 'page.atmo.binding#documents' as const,
-				publication: uri<AtUri>(publication)
+				publication: uri<AtUri>(publication),
+				itemPage: uri<AtUri>(post)
 			},
 			maxItems
 		}),
@@ -628,7 +696,65 @@ function multipage(): void {
 							style: { surface: 'accent' },
 							...place(cell(0, 5, 4, 1), cell(0, 10, 4, 1))
 						}),
-						unknownWithoutFallback('confetti', place(cell(4, 5, 2, 1), cell(0, 11, 2, 1)))
+						unknownWithoutFallback('confetti', place(cell(4, 5, 2, 1), cell(0, 11, 2, 1))),
+						{
+							id: 'clock',
+							kind: 'leaf',
+							label: 'Leipzig',
+							content: { $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' },
+							...place(cell(6, 5, 2, 1), cell(2, 11, 2, 1))
+						},
+						{
+							id: 'countdown',
+							kind: 'leaf',
+							label: 'Until the conference',
+							content: { $type: 'page.atmo.card#countdown', target: '2027-03-20T09:00:00.000Z' },
+							fallback: { title: 'Conference on 20 March 2027' },
+							...place(cell(0, 6, 4, 1), cell(0, 12, 4, 1))
+						},
+						{
+							// A DASL web tile: this reader runs no tiles and shows the fallback.
+							id: 'game',
+							kind: 'leaf',
+							content: {
+								$type: 'page.atmo.content#tile',
+								uri: uri<AtUri>('at://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nbvmmxj22k')
+							},
+							fallback: {
+								title: 'Paper Aces',
+								uri: uri<Uri>(
+									'https://apps.atmo.tools/app/did:plc:257wekqxg4hyapkq6k47igmp/3n3nbvmmxj22k'
+								),
+								description: 'A small game. Play it in a tile-capable reader.'
+							},
+							...place(cell(4, 6, 2, 1), cell(0, 13, 2, 1))
+						},
+						{
+							// A non-Atmosphere API through tools.atmo (decision 55).
+							id: 'github-profile',
+							kind: 'leaf',
+							content: { $type: 'page.atmo.content#view', input: 'main' },
+							inputs: [
+								{
+									name: 'main',
+									source: {
+										$type: 'page.atmo.source#query',
+										target: {
+											$type: 'page.atmo.source#endpoint',
+											uri: uri<Uri>('https://tools.atmo.dev')
+										},
+										method: 'tools.atmo.api.getGithubProfile',
+										params: { user: 'jonas-example' }
+									},
+									freshness: { maxAge: 3600 }
+								}
+							],
+							fallback: {
+								title: 'jonas-example on GitHub',
+								uri: uri<Uri>('https://github.com/jonas-example')
+							},
+							...place(cell(6, 6, 2, 1), cell(2, 13, 2, 1))
+						}
 					]
 				}
 			]
@@ -674,11 +800,11 @@ function multipage(): void {
 					content: {
 						$type: 'page.atmo.content#recordRef',
 						context: {
-							$type: 'page.atmo.source.context#routeRecord',
+							$type: 'page.atmo.source#routeRecord',
 							param: 'rkey',
 							collection: 'site.standard.document',
 							filter: {
-								$type: 'page.atmo.source.context#documentFilter',
+								$type: 'page.atmo.source#documentFilter',
 								publication: uri<AtUri>(publication)
 							}
 						}

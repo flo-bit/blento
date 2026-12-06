@@ -389,3 +389,42 @@ article time {
 	color: var(--fg);
 	font: inherit;
 }
+
+/* atmo.page cards */
+.widget {
+	padding-top: 16px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	gap: 4px;
+}
+.clock {
+	font-size: 2rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+.status {
+	margin: 0;
+	font-size: 4rem;
+	text-align: center;
+}
+.post .cover {
+	width: 100%;
+	max-height: 180px;
+	object-fit: cover;
+	border-radius: calc(var(--card-radius) / 2);
+}
+img.image[src$='.svg'],
+img.image[data-invert] {
+	object-fit: contain;
+}
+:root[data-scheme='dark'] img[data-invert] {
+	filter: invert(1);
+}
+@media (prefers-color-scheme: dark) {
+	:root[data-scheme='auto'] img[data-invert] {
+		filter: invert(1);
+	}
+}

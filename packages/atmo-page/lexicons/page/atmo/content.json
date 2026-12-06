@@ -6,7 +6,11 @@
 			"type": "object",
 			"required": ["text"],
 			"properties": {
-				"text": { "type": "string", "maxLength": 300000, "maxGraphemes": 100000 },
+				"text": {
+					"type": "string",
+					"maxLength": 300000,
+					"maxGraphemes": 100000
+				},
 				"format": {
 					"type": "string",
 					"maxLength": 32,
@@ -16,7 +20,10 @@
 				"langs": {
 					"type": "array",
 					"maxLength": 3,
-					"items": { "type": "string", "format": "language" }
+					"items": {
+						"type": "string",
+						"format": "language"
+					}
 				}
 			}
 		},
@@ -30,24 +37,45 @@
 					"format": "uri",
 					"description": "A `page.atmo.page` AT URI resolves to that page's path. Renderers only navigate to safe schemes."
 				},
-				"title": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
-				"description": { "type": "string", "maxLength": 30000, "maxGraphemes": 3000 },
-				"image": { "type": "ref", "ref": "page.atmo.defs#image" },
-				"icon": { "type": "ref", "ref": "page.atmo.defs#image" }
+				"title": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"description": {
+					"type": "string",
+					"maxLength": 30000,
+					"maxGraphemes": 3000
+				},
+				"image": {
+					"type": "ref",
+					"ref": "page.atmo.defs#image"
+				},
+				"icon": {
+					"type": "ref",
+					"ref": "page.atmo.defs#image"
+				}
 			}
 		},
 		"image": {
 			"type": "object",
 			"required": ["image"],
 			"properties": {
-				"image": { "type": "blob", "accept": ["image/*"], "maxSize": 10000000 },
+				"image": {
+					"type": "blob",
+					"accept": ["image/*"],
+					"maxSize": 10000000
+				},
 				"alt": {
 					"type": "string",
 					"maxLength": 10000,
 					"maxGraphemes": 1000,
 					"description": "An empty string marks a decorative image; absent means none was provided."
 				},
-				"aspectRatio": { "type": "ref", "ref": "page.atmo.defs#aspectRatio" }
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "page.atmo.defs#aspectRatio"
+				}
 			}
 		},
 		"embed": {
@@ -55,7 +83,10 @@
 			"description": "Third-party content shown inline. Stores the provider's normal page URL, never an iframe `src`; each renderer builds the frame from its own allowlist and otherwise shows a link.",
 			"required": ["uri"],
 			"properties": {
-				"uri": { "type": "string", "format": "uri" },
+				"uri": {
+					"type": "string",
+					"format": "uri"
+				},
 				"provider": {
 					"type": "string",
 					"maxLength": 64,
@@ -71,8 +102,15 @@
 					],
 					"description": "Hint only; the renderer checks the URL itself."
 				},
-				"title": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
-				"aspectRatio": { "type": "ref", "ref": "page.atmo.defs#aspectRatio" }
+				"title": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "page.atmo.defs#aspectRatio"
+				}
 			}
 		},
 		"location": {
@@ -80,10 +118,24 @@
 			"description": "A place on a map. Coordinates are decimal strings, as in `community.lexicon.location.geo`.",
 			"required": ["latitude", "longitude"],
 			"properties": {
-				"latitude": { "type": "string", "maxLength": 32 },
-				"longitude": { "type": "string", "maxLength": 32 },
-				"name": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
-				"zoom": { "type": "integer", "minimum": 0, "maximum": 22 }
+				"latitude": {
+					"type": "string",
+					"maxLength": 32
+				},
+				"longitude": {
+					"type": "string",
+					"maxLength": 32
+				},
+				"name": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"zoom": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 22
+				}
 			}
 		},
 		"recordRef": {
@@ -97,8 +149,8 @@
 				},
 				"context": {
 					"type": "union",
-					"refs": ["page.atmo.source.context#routeRecord"],
-					"description": "The record is taken from the page's route instead of a stored URI (item pages)."
+					"refs": ["page.atmo.source#routeRecord", "page.atmo.source#latestRecord"],
+					"description": "The record is named by context instead of a stored URI: the page's route (item pages) or the newest record of a collection."
 				}
 			}
 		},
@@ -106,6 +158,41 @@
 			"type": "object",
 			"description": "The site's identity: icon, name and description from the site record, each falling back to the owner's Bluesky profile.",
 			"properties": {}
+		},
+		"tile": {
+			"type": "object",
+			"description": "A DASL web tile (a small sandboxed web app) published as an `ing.dasl.masl` record. Renderers that can run tiles run it; others show the node's `fallback`.",
+			"required": ["uri"],
+			"properties": {
+				"uri": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "The tile's `ing.dasl.masl` record."
+				},
+				"cid": {
+					"type": "string",
+					"format": "cid",
+					"description": "Pins one version of the tile. Absent: the record's current version."
+				}
+			}
+		},
+		"view": {
+			"type": "object",
+			"description": "Shows the result of one of the node's `inputs` as a single object, for example a profile returned by an XRPC query. Renderers choose how by the result's type: the method NSID of a `#query` source, or the collection of a `#repoRecords` source. A renderer that does not know the type, or cannot load the input, shows the node's `fallback`.",
+			"required": ["input"],
+			"properties": {
+				"input": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "Name of one of this node's inputs."
+				},
+				"hint": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": ["card", "compact"],
+					"description": "Rendering hint. Unknown or absent: the renderer's default."
+				}
+			}
 		}
 	}
 }

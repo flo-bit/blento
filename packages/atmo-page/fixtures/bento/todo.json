@@ -1,4 +1,11 @@
 {
 	"todo": [],
-	"notes": []
+	"notes": [
+		{
+			"page": "blento.self",
+			"node": "3mjkesjlfdk5n",
+			"cardType": "lastfmRecentTracks",
+			"message": "removed card type lastfmRecentTracks; kept as a link card"
+		}
+	]
 }

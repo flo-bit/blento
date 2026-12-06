@@ -172,13 +172,28 @@ describe('card mapping', () => {
 		expect(REGISTERED.length).toBe(77);
 	});
 
-	it.each([...REGISTERED, ...UNREGISTERED])('%s maps to a valid node', (type) => {
-		const result = run({ cards: [card(type, { label: 'A label', ...SAMPLES[type] })] });
-		expect(result.unmapped).toEqual([]);
-		const node = only(result);
-		expect(node, type).toBeDefined();
-		expect(node.placement).toMatchObject({ $type: 'page.atmo.placement#gridCell' });
-		expect(node.label).toBe('A label');
+	/** Dropped on purpose (decision 55), or the label becomes the link text. */
+	const DROPPED = new Set(['secretImage']);
+	const LABEL_AS_TITLE = new Set(['germDM']);
+
+	it.each([...REGISTERED, ...UNREGISTERED].filter((type) => !DROPPED.has(type)))(
+		'%s maps to a valid node',
+		(type) => {
+			const result = run({ cards: [card(type, { label: 'A label', ...SAMPLES[type] })] });
+			expect(result.unmapped).toEqual([]);
+			const node = only(result);
+			expect(node, type).toBeDefined();
+			expect(node.placement).toMatchObject({ $type: 'page.atmo.placement#gridCell' });
+			expect(node.label).toBe(LABEL_AS_TITLE.has(type) ? undefined : 'A label');
+		}
+	);
+
+	it('drops secret images and says so', () => {
+		const result = run({ cards: [card('secretImage', SAMPLES.secretImage)] });
+		expect(nodesOf(result)).toEqual([]);
+		expect(result.notes.map((note) => note.message)).toEqual([
+			'secret image dropped (decision 55)'
+		]);
 	});
 
 	it('maps even an empty card of every type without failing validation', () => {
@@ -231,11 +246,139 @@ describe('card mapping', () => {
 		expect(result.notes).toHaveLength(2);
 	});
 
-	it('gives Blento-only cards an app.blento content type and a fallback where a link makes sense', () => {
+	it('writes no app.blento content types', () => {
+		for (const type of [...REGISTERED, ...UNREGISTERED]) {
+			const json = JSON.stringify(run({ cards: [card(type, SAMPLES[type])] }).pages);
+			expect(json, type).not.toContain('app.blento.content');
+		}
+	});
+
+	it('reads non-Atmosphere APIs through tools.atmo queries', () => {
 		const github = only(run({ cards: [card('githubProfile', SAMPLES.githubProfile)] }));
-		expect(github.content).toEqual({ $type: 'app.blento.content.githubProfile', user: 'ada' });
+		expect(github.content).toEqual({ $type: 'page.atmo.content#view', input: 'main' });
+		expect(github.inputs?.[0].source).toMatchObject({
+			$type: 'page.atmo.source#query',
+			method: 'tools.atmo.api.getGithubProfile',
+			params: { user: 'ada' }
+		});
 		expect(github.fallback).toEqual({ title: 'ada on GitHub', uri: 'https://github.com/ada' });
-		expect(only(run({ cards: [card('tetris')] })).fallback).toBeUndefined();
+		const rss = only(run({ cards: [card('rssFeed', SAMPLES.rssFeed)] }));
+		expect(rss.inputs?.[0].source).toMatchObject({
+			method: 'tools.atmo.api.getRssFeed',
+			params: { url: 'https://example.com/feed.xml', limit: 5 }
+		});
+		expect(rss.generatedChildren?.binding).toEqual({
+			$type: 'page.atmo.binding#items',
+			path: 'items',
+			view: 'card'
+		});
+	});
+
+	it('turns Last.fm cards into links to the profile (decision 57)', () => {
+		const result = run({ cards: [card('lastfmTopAlbums', { lastfmUsername: 'ada' })] });
+		expect(only(result).content).toEqual({
+			$type: 'page.atmo.content#link',
+			uri: 'https://www.last.fm/user/ada',
+			title: 'Top albums on Last.fm'
+		});
+		expect(JSON.stringify(result)).not.toContain('tools.atmo');
+	});
+
+	it('maps games to tiles and widgets to atmo.page cards', () => {
+		const tile = only(run({ cards: [card('tetris')] }));
+		expect(tile.content?.$type).toBe('page.atmo.content#tile');
+		expect(tile.fallback?.title).toBe('Tetris');
+		const content = (type: string) => only(run({ cards: [card(type, SAMPLES[type])] })).content;
+		expect(content('clock')).toEqual({ $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' });
+		expect(content('countdown')).toEqual({
+			$type: 'page.atmo.card#countdown',
+			target: '2026-08-18T11:00:00.000Z'
+		});
+		expect(content('timer')?.$type).toBe('page.atmo.card#countdown');
+		expect(content('video')?.$type).toBe('page.atmo.card#video');
+		expect(content('atprotocollections')?.$type).toBe('page.atmo.card#collections');
+	});
+
+	it('renders drawings into an SVG image and leaves the upload to the write step', () => {
+		const strokes = JSON.stringify([
+			{
+				points: [
+					[10, 10, 0.5],
+					[50, 60, 0.5]
+				],
+				size: 8
+			}
+		]);
+		const result = run({ cards: [card('draw', { strokesJson: strokes, viewBox: '0 0 192 192' })] });
+		const node = only(result);
+		expect(node.content).toMatchObject({
+			$type: 'page.atmo.content#image',
+			image: { mimeType: 'image/svg+xml' },
+			aspectRatio: { width: 192, height: 192 }
+		});
+		expect(node.presentation).toEqual({
+			$type: 'page.atmo.presentation#image',
+			invertInDark: true
+		});
+		const [todo] = result.todo;
+		expect(todo).toMatchObject({ kind: 'uploadDrawing', field: 'content.image' });
+		if (todo.kind !== 'uploadDrawing') throw new Error();
+		expect(todo.svg).toMatch(/^<svg [^>]*viewBox="0 0 192 192"[^>]*><path d="M /);
+		expect((node.content as { image: { ref: { $link: string } } }).image.ref.$link).toBe(todo.cid);
+	});
+
+	it('turns vCards into a link and Germ DM into an icon link', () => {
+		const vcard = only(run({ cards: [card('vcard', SAMPLES.vcard)] }));
+		expect(vcard.content).toEqual({
+			$type: 'page.atmo.content#link',
+			uri: 'data:text/vcard;charset=utf-8,BEGIN%3AVCARD%0AEND%3AVCARD',
+			title: 'Ada'
+		});
+		const germ = only(run({ cards: [card('germDM', { label: 'Say hi' })] }));
+		expect(germ.content).toEqual({
+			$type: 'page.atmo.content#link',
+			uri: `https://landing.ger.mx/newUser/web#${did}`,
+			title: 'Say hi'
+		});
+		expect(germ.presentation).toEqual({ $type: 'page.atmo.presentation#icon', platform: 'germ' });
+	});
+
+	it('maps Atmosphere-data cards to lists with item hints or to record references', () => {
+		const feed = only(run({ cards: [card('blueskyFeed', { handle: 'ada.example.com' })] }));
+		expect(feed).toMatchObject({
+			kind: 'container',
+			preset: 'list',
+			inputs: [{ source: { method: 'app.bsky.feed.getAuthorFeed' } }],
+			generatedChildren: {
+				input: 'main',
+				binding: { $type: 'page.atmo.binding#items', path: 'feed', view: 'post' }
+			}
+		});
+		const guestbook = only(run({ cards: [card('guestbook', SAMPLES.guestbook)] }));
+		expect(guestbook.inputs?.[0].source).toMatchObject({
+			method: 'app.bsky.feed.getPostThread',
+			params: { uri: (SAMPLES.guestbook as { uri: string }).uri, depth: 1 }
+		});
+		expect(guestbook.generatedChildren?.binding).toMatchObject({ path: 'thread.replies' });
+		const status = only(run({ cards: [card('bufoStatus')] }));
+		expect(status.content).toEqual({
+			$type: 'page.atmo.content#recordRef',
+			context: { $type: 'page.atmo.source#latestRecord', collection: 'io.zzstoatzz.status.record' }
+		});
+		const semble = only(run({ cards: [card('sembleCollection', SAMPLES.sembleCollection)] }));
+		expect(semble.content).toEqual({
+			$type: 'page.atmo.content#recordRef',
+			uri: 'at://ada.example.com/network.cosmik.collection/3msb7euzfe62l'
+		});
+	});
+
+	it('keeps roomy chats as a link to the room', () => {
+		const result = run({ cards: [card('roomy-chat', SAMPLES['roomy-chat'])] });
+		expect(only(result).content).toMatchObject({
+			$type: 'page.atmo.content#link',
+			uri: 'https://lite.roomy.space/x'
+		});
+		expect(result.notes[0].message).toContain('removed card type');
 	});
 
 	it('declares Atmosphere data as inputs', () => {
@@ -244,8 +387,9 @@ describe('card mapping', () => {
 			{
 				name: 'main',
 				source: {
-					$type: 'page.atmo.source.atproto#repoRecords',
-					collection: 'fm.teal.alpha.feed.play'
+					$type: 'page.atmo.source#repoRecords',
+					collection: 'fm.teal.alpha.feed.play',
+					limit: 20
 				}
 			}
 		]);
@@ -268,8 +412,11 @@ describe('card mapping', () => {
 			uri: 'https://example.com/a.png'
 		});
 		expect((link.content as { image?: unknown }).image).toBeUndefined();
-		expect(raw.content?.$type).toBe('app.blento.content.rawImage');
-		expect(result.todo.map((todo) => [todo.kind, todo.field])).toEqual([
+		expect(raw.content).toMatchObject({
+			$type: 'page.atmo.content#image',
+			image: { mimeType: 'image/svg+xml' }
+		});
+		expect(result.todo.map((todo) => [todo.kind, 'field' in todo && todo.field])).toEqual([
 			['uploadImage', 'content.image'],
 			['uploadImage', 'content.image'],
 			['reuploadBlob', 'content.image']
@@ -448,7 +595,7 @@ describe('site and pages', () => {
 		expect(nodesOf(result).map((n) => (n.content as { text: string }).text)).toEqual(['kept']);
 	});
 
-	it('keeps a hero section as an extension container with a fallback', () => {
+	it('drops a hero section, keeps its cards and lists it', () => {
 		const hero: LegacyRecord = {
 			uri: `at://${did}/app.blento.section/3mhero2222222`,
 			value: {
@@ -458,11 +605,15 @@ describe('site and pages', () => {
 				sectionData: { title: 'Hi', buttonHref: 'https://example.com' }
 			}
 		};
-		const section = run({ sections: [hero] }).pages[0].value.sections![1];
-		expect(section).toMatchObject({
-			kind: 'container',
-			content: { $type: 'app.blento.content.hero', title: 'Hi' },
-			fallback: { title: 'Hi', uri: 'https://example.com' }
+		const result = run({
+			sections: [hero],
+			cards: [card('text', { text: 'x' }, { sectionId: '3mhero2222222' })]
 		});
+		const section = result.pages[0].value.sections![1];
+		expect(section).toMatchObject({ id: '3mhero2222222', preset: 'grid' });
+		expect(section.content).toBeUndefined();
+		expect(result.notes.map((note) => note.message)).toContain(
+			'hero section dropped (decision 56); its cards kept in a grid'
+		);
 	});
 });

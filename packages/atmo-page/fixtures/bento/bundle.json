@@ -185,12 +185,9 @@
 								"kind": "leaf",
 								"label": "🎶  🎧",
 								"content": {
-									"$type": "app.blento.content.lastfmRecentTracks",
-									"username": "jdhartley"
-								},
-								"fallback": {
-									"title": "Recently played on Last.fm",
-									"uri": "https://www.last.fm/user/jdhartley"
+									"$type": "page.atmo.content#link",
+									"uri": "https://www.last.fm/user/jdhartley",
+									"title": "🎶  🎧"
 								},
 								"placement": {
 									"$type": "page.atmo.placement#gridCell",
@@ -212,9 +209,25 @@
 								"id": "3mjkexfs5ccll",
 								"kind": "leaf",
 								"content": {
-									"$type": "app.blento.content.githubProfile",
-									"user": "jdhartley"
+									"$type": "page.atmo.content#view",
+									"input": "main"
 								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#query",
+											"target": {
+												"$type": "page.atmo.source#endpoint",
+												"uri": "https://tools.atmo.dev"
+											},
+											"method": "tools.atmo.api.getGithubProfile",
+											"params": {
+												"user": "jdhartley"
+											}
+										}
+									}
+								],
 								"fallback": {
 									"title": "jdhartley on GitHub",
 									"uri": "https://github.com/jdhartley"
@@ -396,18 +409,42 @@
 							},
 							{
 								"id": "3mjkgdwbdfsgk",
-								"kind": "leaf",
+								"kind": "container",
 								"label": "#business",
-								"content": {
-									"$type": "app.blento.content.friends",
-									"friends": [
-										"did:plc:srhnkgdqsbtap3e5c5xwonux",
-										"did:plc:5au7vnusu4omrne7yrmdzatt",
-										"did:plc:lunpf3widm5yvyc6zrzidgfp",
-										"did:plc:wrtksdm5jg5jcs45fyia4746",
-										"did:plc:nwcvxecqt5rxtcrxo2z5ivlm",
-										"did:plc:mrqsymuhcjz6kl2ir7fey6dw"
-									]
+								"preset": "list",
+								"layout": {
+									"$type": "page.atmo.layout#flow"
+								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#query",
+											"target": {
+												"$type": "page.atmo.source#endpoint",
+												"uri": "https://public.api.bsky.app"
+											},
+											"method": "app.bsky.actor.getProfiles",
+											"params": {
+												"actors": [
+													"did:plc:srhnkgdqsbtap3e5c5xwonux",
+													"did:plc:5au7vnusu4omrne7yrmdzatt",
+													"did:plc:lunpf3widm5yvyc6zrzidgfp",
+													"did:plc:wrtksdm5jg5jcs45fyia4746",
+													"did:plc:nwcvxecqt5rxtcrxo2z5ivlm",
+													"did:plc:mrqsymuhcjz6kl2ir7fey6dw"
+												]
+											}
+										}
+									}
+								],
+								"generatedChildren": {
+									"input": "main",
+									"binding": {
+										"$type": "page.atmo.binding#items",
+										"path": "profiles",
+										"view": "profile"
+									}
 								},
 								"placement": {
 									"$type": "page.atmo.placement#gridCell",
@@ -488,6 +525,57 @@
 										"g": 127,
 										"b": 255,
 										"name": "blue"
+									}
+								}
+							},
+							{
+								"id": "other-app-1",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.newsletter#signup",
+									"list": "weekly"
+								},
+								"fallback": {
+									"title": "Subscribe to the newsletter",
+									"uri": "https://example.com/newsletter",
+									"description": "One short email a week."
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 40,
+										"width": 8,
+										"height": 2
+									},
+									"wide": {
+										"x": 0,
+										"y": 12,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "other-app-2",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.widget#confetti",
+									"amount": 40
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 42,
+										"width": 8,
+										"height": 2
+									},
+									"wide": {
+										"x": 4,
+										"y": 12,
+										"width": 4,
+										"height": 2
 									}
 								}
 							}

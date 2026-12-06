@@ -1,7 +1,7 @@
 import type {} from '@atcute/lexicons';
 import * as v from '@atcute/lexicons/validations';
 import * as PageAtmoDefs from './defs.js';
-import * as PageAtmoSourceContext from './source/context.js';
+import * as PageAtmoSource from './source.js';
 
 const _embedSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.content#embed')),
@@ -136,11 +136,11 @@ const _profileSchema = /*#__PURE__*/ v.object({
 const _recordRefSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.content#recordRef')),
 	/**
-	 * The record is taken from the page's route instead of a stored URI (item pages).
+	 * The record is named by context instead of a stored URI: the page's route (item pages) or the newest record of a collection.
 	 */
 	get context() {
 		return /*#__PURE__*/ v.optional(
-			/*#__PURE__*/ v.variant([PageAtmoSourceContext.routeRecordSchema])
+			/*#__PURE__*/ v.variant([PageAtmoSource.latestRecordSchema, PageAtmoSource.routeRecordSchema])
 		);
 	},
 	/**
@@ -176,6 +176,34 @@ const _textSchema = /*#__PURE__*/ v.object({
 		/*#__PURE__*/ v.stringGraphemes(0, 100000)
 	])
 });
+const _tileSchema = /*#__PURE__*/ v.object({
+	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.content#tile')),
+	/**
+	 * Pins one version of the tile. Absent: the record's current version.
+	 */
+	cid: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.cidString()),
+	/**
+	 * The tile's `ing.dasl.masl` record.
+	 */
+	uri: /*#__PURE__*/ v.resourceUriString()
+});
+const _viewSchema = /*#__PURE__*/ v.object({
+	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.content#view')),
+	/**
+	 * Rendering hint. Unknown or absent: the renderer's default.
+	 * @maxLength 64
+	 */
+	hint: /*#__PURE__*/ v.optional(
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string<'card' | 'compact' | (string & {})>(), [
+			/*#__PURE__*/ v.stringLength(0, 64)
+		])
+	),
+	/**
+	 * Name of one of this node's inputs.
+	 * @maxLength 64
+	 */
+	input: /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [/*#__PURE__*/ v.stringLength(0, 64)])
+});
 type embed$schematype = typeof _embedSchema;
 type image$schematype = typeof _imageSchema;
 type link$schematype = typeof _linkSchema;
@@ -183,6 +211,8 @@ type location$schematype = typeof _locationSchema;
 type profile$schematype = typeof _profileSchema;
 type recordRef$schematype = typeof _recordRefSchema;
 type text$schematype = typeof _textSchema;
+type tile$schematype = typeof _tileSchema;
+type view$schematype = typeof _viewSchema;
 
 export interface embedSchema extends embed$schematype {}
 
@@ -197,6 +227,10 @@ export interface profileSchema extends profile$schematype {}
 export interface recordRefSchema extends recordRef$schematype {}
 
 export interface textSchema extends text$schematype {}
+
+export interface tileSchema extends tile$schematype {}
+
+export interface viewSchema extends view$schematype {}
 export const embedSchema = _embedSchema as embedSchema;
 export const imageSchema = _imageSchema as imageSchema;
 export const linkSchema = _linkSchema as linkSchema;
@@ -204,6 +238,8 @@ export const locationSchema = _locationSchema as locationSchema;
 export const profileSchema = _profileSchema as profileSchema;
 export const recordRefSchema = _recordRefSchema as recordRefSchema;
 export const textSchema = _textSchema as textSchema;
+export const tileSchema = _tileSchema as tileSchema;
+export const viewSchema = _viewSchema as viewSchema;
 
 export interface Embed extends v.InferInput<typeof embedSchema> {}
 
@@ -218,3 +254,7 @@ export interface Profile extends v.InferInput<typeof profileSchema> {}
 export interface RecordRef extends v.InferInput<typeof recordRefSchema> {}
 
 export interface Text extends v.InferInput<typeof textSchema> {}
+
+export interface Tile extends v.InferInput<typeof tileSchema> {}
+
+export interface View extends v.InferInput<typeof viewSchema> {}
