@@ -1,0 +1,259 @@
+{
+	"snapshot": "/Users/florian/1-projects/11-atproto/01-blento/planning/card-usage/snapshot",
+	"repositoriesScanned": 1974,
+	"legacyRecords": 14294,
+	"repositoriesConverted": 1786,
+	"pages": 1803,
+	"nodes": 16415,
+	"validationFailures": 0,
+	"unmappedCardTypes": {},
+	"nonDeterministic": 0,
+	"largestPageByBytes": {
+		"did": "did:plc:s722v6a3fqiqrrjmor3lduvh",
+		"uri": "at://did:plc:s722v6a3fqiqrrjmor3lduvh/page.atmo.page/3mbdxxeqlwbnq",
+		"bytes": 179565,
+		"nodes": 673
+	},
+	"largestPageByNodes": {
+		"did": "did:plc:s722v6a3fqiqrrjmor3lduvh",
+		"uri": "at://did:plc:s722v6a3fqiqrrjmor3lduvh/page.atmo.page/3mbdxxeqlwbnq",
+		"bytes": 179565,
+		"nodes": 673
+	},
+	"pageBytes": {
+		"median": 2478,
+		"p99": 22032
+	},
+	"pagesOver": {
+		"50 kB": 3,
+		"100 kB": 1,
+		"150 kB": 1,
+		"1 MB": 0
+	},
+	"pagesOverBudget": 0,
+	"todo": {
+		"uploadDrawing": 71,
+		"uploadImage": 812,
+		"resolveHandle": 154,
+		"copyVideo": 48,
+		"reuploadBlob": 52
+	},
+	"dropped": 36,
+	"notes": {
+		"removed card type lastfmRecentTracks; kept as a link card": 63,
+		"button without a link; kept as text with the button presentation": 37,
+		"secret image dropped (decision 55)": 34,
+		"no usable link kept as text": 27,
+		"retired card type; kept as a link card": 26,
+		"RSS card without a feed URL dropped": 21,
+		"removed card type lastfmProfile; kept as a link card": 20,
+		"removed card type lastfmTopAlbums; kept as a link card": 20,
+		"removed card type lastfmTopTracks; kept as a link card": 19,
+		"friends card without accounts; dropped": 7,
+		"removed card type roomy-chat; kept as a link card": 6,
+		"cards on a page without a page record": 4,
+		"hero section dropped (decision 56); its cards kept in a grid": 2,
+		"GIF card without a Giphy URL dropped": 2,
+		"`hideOnMobile` has no equivalent; the card shows in both arrangements": 1,
+		"more than 25 friends; only the first 25 kept (getProfiles limit)": 1,
+		"image card without an image; dropped": 1
+	},
+	"contentTypes": {
+		"page.atmo.content#link": 4853,
+		"page.atmo.content#text": 3065,
+		"(container: page.atmo.layout#grid)": 1838,
+		"page.atmo.content#image": 1662,
+		"page.atmo.content#profile": 1661,
+		"(container: page.atmo.layout#flow)": 1340,
+		"page.atmo.content#embed": 656,
+		"page.atmo.content#recordRef": 322,
+		"page.atmo.content#tile": 274,
+		"page.atmo.content#view": 207,
+		"page.atmo.content#location": 197,
+		"page.atmo.card#collections": 137,
+		"page.atmo.card#clock": 132,
+		"page.atmo.card#countdown": 51,
+		"page.atmo.card#video": 20
+	},
+	"tricky": [
+		{
+			"did": "did:plc:4fujedm756z5akpjavmv5xek",
+			"handle": "japan.selfhosted.social",
+			"pages": 1,
+			"nodes": 123,
+			"bytes": 48033,
+			"sections": 29,
+			"legacy": {
+				"cards": 113,
+				"sections": 28,
+				"nodes": 0,
+				"pages": 0
+			},
+			"todo": 4,
+			"notes": ["secret image dropped (decision 55)"],
+			"score": 61
+		},
+		{
+			"did": "did:plc:4fdwezqvlw4mu2qwn7wqsmej",
+			"handle": "blento.app",
+			"pages": 5,
+			"nodes": 92,
+			"bytes": 17159,
+			"sections": 9,
+			"legacy": {
+				"cards": 83,
+				"sections": 2,
+				"nodes": 0,
+				"pages": 3
+			},
+			"todo": 5,
+			"notes": [
+				"hero section dropped (decision 56); its cards kept in a grid",
+				"retired card type; kept as a link card",
+				"button without a link; kept as text with the button presentation",
+				"cards on a page without a page record"
+			],
+			"score": 34
+		},
+		{
+			"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"handle": "flo-bit.dev",
+			"pages": 3,
+			"nodes": 31,
+			"bytes": 7558,
+			"sections": 6,
+			"legacy": {
+				"cards": 22,
+				"sections": 4,
+				"nodes": 0,
+				"pages": 2
+			},
+			"todo": 0,
+			"notes": [
+				"hero section dropped (decision 56); its cards kept in a grid",
+				"cards on a page without a page record"
+			],
+			"score": 17
+		},
+		{
+			"did": "did:plc:s722v6a3fqiqrrjmor3lduvh",
+			"handle": "bracket.isageek.net",
+			"pages": 1,
+			"nodes": 673,
+			"bytes": 179565,
+			"sections": 2,
+			"legacy": {
+				"cards": 671,
+				"sections": 0,
+				"nodes": 0,
+				"pages": 0
+			},
+			"todo": 0,
+			"notes": [],
+			"score": 17
+		},
+		{
+			"did": "did:plc:dacfxuonkf2qtqft22sc23tu",
+			"handle": "jyc.dev",
+			"pages": 4,
+			"nodes": 60,
+			"bytes": 9704,
+			"sections": 6,
+			"legacy": {
+				"cards": 54,
+				"sections": 0,
+				"nodes": 0,
+				"pages": 3
+			},
+			"todo": 3,
+			"notes": [],
+			"score": 16
+		},
+		{
+			"did": "did:plc:kzkhnw36haiyqnkbvczjyera",
+			"handle": "davidterterian.bsky.social",
+			"pages": 3,
+			"nodes": 77,
+			"bytes": 17656,
+			"sections": 5,
+			"legacy": {
+				"cards": 72,
+				"sections": 0,
+				"nodes": 0,
+				"pages": 2
+			},
+			"todo": 2,
+			"notes": ["button without a link; kept as text with the button presentation"],
+			"score": 15
+		},
+		{
+			"did": "did:plc:nw5n44qarl4gpoks2bw5doqr",
+			"handle": "polijn.org",
+			"pages": 3,
+			"nodes": 12,
+			"bytes": 1852,
+			"sections": 4,
+			"legacy": {
+				"cards": 8,
+				"sections": 2,
+				"nodes": 0,
+				"pages": 1
+			},
+			"todo": 0,
+			"notes": ["cards on a page without a page record"],
+			"score": 14
+		},
+		{
+			"did": "did:plc:442sh5thegynj3sh3v2r44xy",
+			"handle": "testdrive2.haiku.garden",
+			"pages": 1,
+			"nodes": 8,
+			"bytes": 3322,
+			"sections": 2,
+			"legacy": {
+				"cards": 0,
+				"sections": 0,
+				"nodes": 7,
+				"pages": 1
+			},
+			"todo": 0,
+			"notes": ["retired card type; kept as a link card"],
+			"score": 11
+		},
+		{
+			"did": "did:plc:cifwupnan6gc57njcc3ousds",
+			"handle": "testdrive1.haiku.garden",
+			"pages": 1,
+			"nodes": 7,
+			"bytes": 2596,
+			"sections": 2,
+			"legacy": {
+				"cards": 0,
+				"sections": 0,
+				"nodes": 6,
+				"pages": 1
+			},
+			"todo": 0,
+			"notes": ["retired card type; kept as a link card"],
+			"score": 11
+		},
+		{
+			"did": "did:plc:mtn72mv7gr4yhhepgobrocrx",
+			"handle": "openguitar.haiku.garden",
+			"pages": 1,
+			"nodes": 8,
+			"bytes": 3282,
+			"sections": 2,
+			"legacy": {
+				"cards": 0,
+				"sections": 0,
+				"nodes": 7,
+				"pages": 1
+			},
+			"todo": 0,
+			"notes": ["retired card type; kept as a link card"],
+			"score": 11
+		}
+	],
+	"failures": []
+}

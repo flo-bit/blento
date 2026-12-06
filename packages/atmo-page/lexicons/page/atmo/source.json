@@ -1,0 +1,149 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.source",
+	"description": "Where a node's data comes from: record reads and public XRPC queries (`#repoRecords`, `#query` and its targets), and values taken from the page's context (`#ownerDid`, `#routeRecord`, `#latestRecord`).",
+	"defs": {
+		"repoRecords": {
+			"type": "object",
+			"description": "Records of one collection, read straight from a repository with `com.atproto.repo.listRecords`.",
+			"required": ["collection"],
+			"properties": {
+				"repo": {
+					"type": "string",
+					"format": "did",
+					"description": "Absent: the repository that holds the page."
+				},
+				"collection": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 100,
+					"description": "Total number of records wanted; the resolver follows cursors. Default 50."
+				},
+				"order": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["rkeyDesc", "rkeyAsc"],
+					"description": "Default `rkeyDesc`."
+				}
+			}
+		},
+		"query": {
+			"type": "object",
+			"description": "A public, unauthenticated XRPC query. The method's lexicon defines parameters and output.",
+			"required": ["target", "method"],
+			"properties": {
+				"target": {
+					"type": "union",
+					"refs": ["#endpoint", "#didService", "#pds"]
+				},
+				"method": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"params": {
+					"type": "unknown",
+					"description": "Literal parameter values. A value of the form `{ $type: 'page.atmo.source#…' }` is replaced as a whole before the call."
+				}
+			}
+		},
+		"endpoint": {
+			"type": "object",
+			"required": ["uri"],
+			"properties": {
+				"uri": {
+					"type": "string",
+					"format": "uri",
+					"description": "HTTPS origin of the service."
+				}
+			}
+		},
+		"didService": {
+			"type": "object",
+			"required": ["did", "id"],
+			"properties": {
+				"did": {
+					"type": "string",
+					"format": "did"
+				},
+				"id": {
+					"type": "string",
+					"maxLength": 128,
+					"description": "Service id in the DID document, for example `#bsky_appview`."
+				}
+			}
+		},
+		"pds": {
+			"type": "object",
+			"description": "The PDS of a repository.",
+			"properties": {
+				"repo": {
+					"type": "string",
+					"format": "did",
+					"description": "Absent: the repository that holds the page."
+				}
+			}
+		},
+		"ownerDid": {
+			"type": "object",
+			"description": "The DID of the repository that holds the page.",
+			"properties": {}
+		},
+		"routeRecord": {
+			"type": "object",
+			"description": "The record named by the current route of an item page, for example the document at `/blog/:rkey`.",
+			"required": ["collection"],
+			"properties": {
+				"param": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "Name of the path parameter that holds the record key. Default `rkey`."
+				},
+				"collection": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"repo": {
+					"type": "string",
+					"format": "did",
+					"description": "Absent: the repository that holds the page."
+				},
+				"filter": {
+					"type": "union",
+					"refs": ["#documentFilter"],
+					"description": "A record that does not pass is treated as not found. Unknown types: not found."
+				}
+			}
+		},
+		"documentFilter": {
+			"type": "object",
+			"description": "For `site.standard.document`: only documents of one publication.",
+			"required": ["publication"],
+			"properties": {
+				"publication": {
+					"type": "string",
+					"format": "at-uri"
+				}
+			}
+		},
+		"latestRecord": {
+			"type": "object",
+			"description": "The newest record (highest record key) of one collection, for example the owner's current status.",
+			"required": ["collection"],
+			"properties": {
+				"collection": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"repo": {
+					"type": "string",
+					"format": "did",
+					"description": "Absent: the repository that holds the page."
+				}
+			}
+		}
+	}
+}

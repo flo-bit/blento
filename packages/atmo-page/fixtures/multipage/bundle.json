@@ -1,0 +1,657 @@
+{
+	"did": "did:plc:multipagefixture345abcde",
+	"handle": "jonas.example.com",
+	"blobs": {},
+	"records": [
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2a",
+				"canonicalUrl": "https://jonas.example.com",
+				"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+				"navigation": [
+					{
+						"label": "Home",
+						"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2a"
+					},
+					{
+						"label": "About",
+						"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2b"
+					},
+					{
+						"label": "Blog",
+						"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2c"
+					},
+					{
+						"label": "GitHub",
+						"uri": "https://github.com/jonas-example"
+					}
+				],
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 254,
+						"g": 154,
+						"b": 0,
+						"name": "amber"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2a",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:multipagefixture345abcde/page.atmo.site/self",
+				"path": "/",
+				"preset": "bento",
+				"sections": [
+					{
+						"id": "profile",
+						"kind": "leaf",
+						"preset": "profile",
+						"content": {
+							"$type": "page.atmo.content#profile"
+						},
+						"presentation": {
+							"$type": "page.atmo.presentation#profile",
+							"position": "side"
+						}
+					},
+					{
+						"id": "grid",
+						"kind": "container",
+						"preset": "grid",
+						"layout": {
+							"$type": "page.atmo.layout#grid",
+							"default": {
+								"columns": 4
+							},
+							"wide": {
+								"columns": 8
+							},
+							"rows": "square"
+						},
+						"children": [
+							{
+								"id": "hello",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#text",
+									"text": "I build small tools for the open social web and write about what I learn.",
+									"format": "markdown"
+								},
+								"style": {
+									"textSize": "xl",
+									"verticalAlign": "center"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 0,
+										"width": 4,
+										"height": 2
+									},
+									"wide": {
+										"x": 0,
+										"y": 0,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "post",
+								"kind": "leaf",
+								"label": "Pinned post",
+								"content": {
+									"$type": "page.atmo.content#recordRef",
+									"uri": "at://did:plc:multipagefixture345abcde/app.bsky.feed.post/3mfxpost2222a"
+								},
+								"fallback": {
+									"title": "Pinned post on Bluesky",
+									"uri": "https://bsky.app/profile/jonas.example.com/post/3mfxpost2222a"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 2,
+										"width": 4,
+										"height": 2
+									},
+									"wide": {
+										"x": 4,
+										"y": 0,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "latest",
+								"kind": "container",
+								"preset": "list",
+								"layout": {
+									"$type": "page.atmo.layout#flow"
+								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#repoRecords",
+											"collection": "site.standard.document"
+										}
+									}
+								],
+								"generatedChildren": {
+									"input": "main",
+									"binding": {
+										"$type": "page.atmo.binding#documents",
+										"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+										"itemPage": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2d"
+									},
+									"maxItems": 2
+								},
+								"label": "Latest posts",
+								"style": {
+									"surface": "base"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 4,
+										"width": 4,
+										"height": 3
+									},
+									"wide": {
+										"x": 0,
+										"y": 2,
+										"width": 4,
+										"height": 3
+									}
+								}
+							},
+							{
+								"id": "about-link",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2b",
+									"title": "About me"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#button"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 7,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 4,
+										"y": 2,
+										"width": 2,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "github",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://github.com/jonas-example",
+									"title": "github"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#icon",
+									"platform": "github"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 2,
+										"y": 7,
+										"width": 1,
+										"height": 1
+									},
+									"wide": {
+										"x": 6,
+										"y": 2,
+										"width": 1,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "talk",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#embed",
+									"uri": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+									"provider": "youtube",
+									"title": "Big Buck Bunny"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 8,
+										"width": 4,
+										"height": 2
+									},
+									"wide": {
+										"x": 4,
+										"y": 3,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "signup",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.newsletter#signup",
+									"list": "weekly"
+								},
+								"fallback": {
+									"title": "Subscribe to the newsletter",
+									"uri": "https://example.com/newsletter",
+									"description": "One short email a week."
+								},
+								"style": {
+									"surface": "accent"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 10,
+										"width": 4,
+										"height": 1
+									},
+									"wide": {
+										"x": 0,
+										"y": 5,
+										"width": 4,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "confetti",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.widget#confetti",
+									"amount": 40
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 11,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 4,
+										"y": 5,
+										"width": 2,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "clock",
+								"kind": "leaf",
+								"label": "Leipzig",
+								"content": {
+									"$type": "page.atmo.card#clock",
+									"timezone": "Europe/Berlin"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 2,
+										"y": 11,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 6,
+										"y": 5,
+										"width": 2,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "countdown",
+								"kind": "leaf",
+								"label": "Until the conference",
+								"content": {
+									"$type": "page.atmo.card#countdown",
+									"target": "2027-03-20T09:00:00.000Z"
+								},
+								"fallback": {
+									"title": "Conference on 20 March 2027"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 12,
+										"width": 4,
+										"height": 1
+									},
+									"wide": {
+										"x": 0,
+										"y": 6,
+										"width": 4,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "game",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#tile",
+									"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nbvmmxj22k"
+								},
+								"fallback": {
+									"title": "Paper Aces",
+									"uri": "https://apps.atmo.tools/app/did:plc:257wekqxg4hyapkq6k47igmp/3n3nbvmmxj22k",
+									"description": "A small game. Play it in a tile-capable reader."
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 13,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 4,
+										"y": 6,
+										"width": 2,
+										"height": 1
+									}
+								}
+							},
+							{
+								"id": "github-profile",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#view",
+									"input": "main"
+								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#query",
+											"target": {
+												"$type": "page.atmo.source#endpoint",
+												"uri": "https://api.atmo.tools"
+											},
+											"method": "tools.atmo.api.getGithubProfile",
+											"params": {
+												"user": "jonas-example"
+											}
+										},
+										"freshness": {
+											"maxAge": 3600
+										}
+									}
+								],
+								"fallback": {
+									"title": "jonas-example on GitHub",
+									"uri": "https://github.com/jonas-example"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 2,
+										"y": 13,
+										"width": 2,
+										"height": 1
+									},
+									"wide": {
+										"x": 6,
+										"y": 6,
+										"width": 2,
+										"height": 1
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2b",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:multipagefixture345abcde/page.atmo.site/self",
+				"path": "/about",
+				"title": "About",
+				"preset": "sections",
+				"theme": {
+					"accent": {
+						"r": 255,
+						"g": 32,
+						"b": 86,
+						"name": "rose"
+					}
+				},
+				"sections": [
+					{
+						"id": "about",
+						"kind": "leaf",
+						"content": {
+							"$type": "page.atmo.content#text",
+							"text": "# About\n\nI am Jonas, a developer in Leipzig. I worked on payment systems for eight years and now build **small, boring, reliable** tools.\n\nThis site is three records in my own repository: a site, a few pages, and the posts they list. If the app I made it with disappears, the site does not.\n\n- Email: [jonas@example.com](mailto:jonas@example.com)\n- Code: [github.com/jonas-example](https://github.com/jonas-example)",
+							"format": "markdown"
+						},
+						"preset": "text",
+						"style": {
+							"width": "narrow"
+						}
+					}
+				]
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2c",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:multipagefixture345abcde/page.atmo.site/self",
+				"path": "/blog",
+				"title": "Blog",
+				"preset": "sections",
+				"sections": [
+					{
+						"id": "blog-title",
+						"kind": "leaf",
+						"content": {
+							"$type": "page.atmo.content#text",
+							"text": "# Blog",
+							"format": "markdown"
+						},
+						"style": {
+							"width": "narrow"
+						}
+					},
+					{
+						"id": "posts",
+						"kind": "container",
+						"preset": "list",
+						"layout": {
+							"$type": "page.atmo.layout#flow"
+						},
+						"inputs": [
+							{
+								"name": "main",
+								"source": {
+									"$type": "page.atmo.source#repoRecords",
+									"collection": "site.standard.document"
+								}
+							}
+						],
+						"generatedChildren": {
+							"input": "main",
+							"binding": {
+								"$type": "page.atmo.binding#documents",
+								"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+								"itemPage": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2d"
+							}
+						},
+						"style": {
+							"width": "narrow"
+						}
+					}
+				]
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/page.atmo.page/3mfx2cccccc2d",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:multipagefixture345abcde/page.atmo.site/self",
+				"path": "/blog/:rkey",
+				"preset": "sections",
+				"sections": [
+					{
+						"id": "document",
+						"kind": "leaf",
+						"style": {
+							"width": "narrow"
+						},
+						"content": {
+							"$type": "page.atmo.content#recordRef",
+							"context": {
+								"$type": "page.atmo.source#routeRecord",
+								"param": "rkey",
+								"collection": "site.standard.document",
+								"filter": {
+									"$type": "page.atmo.source#documentFilter",
+									"publication": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a"
+								}
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/app.bsky.actor.profile/self",
+			"value": {
+				"$type": "app.bsky.actor.profile",
+				"displayName": "Jonas Weber",
+				"description": "Small tools for the open social web. Leipzig."
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/app.bsky.feed.post/3mfxpost2222a",
+			"value": {
+				"$type": "app.bsky.feed.post",
+				"text": "Moved my whole site into my repository this weekend. Two reads and it renders.",
+				"createdAt": "2026-11-22T18:04:00.000Z"
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+			"value": {
+				"$type": "site.standard.publication",
+				"url": "https://jonas.example.com",
+				"name": "Field notes"
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/site.standard.document/3mfxdoc22222a",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+				"title": "Why I moved my site into my own repository",
+				"publishedAt": "2026-11-20T09:00:00.000Z",
+				"path": "/blog/3mfxdoc22222a",
+				"description": "Owning the data turned out to be the easy part.",
+				"textContent": "For years my site lived in a database I could not see.",
+				"content": {
+					"$type": "at.markpub.markdown",
+					"flavor": "gfm",
+					"text": {
+						"$type": "at.markpub.text",
+						"markdown": "For years my site lived in a database I could not see.\n\n## What changed\n\nThe pages are now **records in my own repository**. Any reader can show them:\n\n- the hosted editor\n- a static page like this one\n- something I have not thought of yet\n\nThe format is small on purpose. Read more in the [workbook](https://example.com/workbook).\n\n```\nsite/self -> page\n```\n"
+					}
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/site.standard.document/3mfxdoc22223b",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+				"title": "A week with the bento grid",
+				"publishedAt": "2026-10-02T15:30:00.000Z",
+				"path": "/blog/3mfxdoc22223b",
+				"description": "Notes on arranging a page out of cards.",
+				"textContent": "A grid of cards looks simple.\n\nIt took a week to find out which cards I actually wanted on the page, and which were only there because they were available."
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/site.standard.document/3mfxdoc22224c",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22222a",
+				"title": "Sketchbook, September",
+				"publishedAt": "2026-09-12T08:00:00.000Z",
+				"path": "/blog/3mfxdoc22224c",
+				"description": "Written in an editor this reader does not know.",
+				"content": {
+					"$type": "com.example.blocks#document",
+					"blocks": []
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:multipagefixture345abcde/site.standard.document/3mfxdoc22225d",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:multipagefixture345abcde/site.standard.publication/3mfxpub22223b",
+				"title": "Changelog for an unrelated project",
+				"publishedAt": "2026-11-25T12:00:00.000Z",
+				"path": "/changelog",
+				"textContent": "Not part of the blog."
+			}
+		}
+	]
+}

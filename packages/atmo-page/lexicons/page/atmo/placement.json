@@ -1,0 +1,29 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.placement",
+	"defs": {
+		"gridCell": {
+			"type": "object",
+			"description": "Position in the parent's grid. Stores modes, not devices: the renderer decides when it is wide enough for `wide`.",
+			"required": ["default"],
+			"properties": {
+				"default": {
+					"type": "ref",
+					"ref": "#cell",
+					"description": "The narrow, always-available arrangement."
+				},
+				"wide": { "type": "ref", "ref": "#cell" }
+			}
+		},
+		"cell": {
+			"type": "object",
+			"description": "Zero-based column `x` and row `y`, spans in grid units. Without `x` and `y` the node is auto-placed with the given span. Cells outside the column count are clamped.",
+			"properties": {
+				"x": { "type": "integer", "minimum": 0, "maximum": 47 },
+				"y": { "type": "integer", "minimum": 0, "maximum": 10000 },
+				"width": { "type": "integer", "minimum": 1, "maximum": 48, "description": "Default 1." },
+				"height": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 1." }
+			}
+		}
+	}
+}

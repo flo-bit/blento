@@ -1,0 +1,290 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.defs",
+	"defs": {
+		"node": {
+			"type": "object",
+			"description": "A node of a page tree. A leaf shows `content`; a container arranges `children` with `layout` and may also carry content. Order is array order. Unknown fields and unknown union members must be preserved by editors.",
+			"required": ["id", "kind"],
+			"properties": {
+				"id": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64,
+					"description": "Stable id, unique within the page. Used for selection, deep links and overrides."
+				},
+				"kind": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["container", "leaf"],
+					"description": "Unknown values: treat as `container` if the node has children, otherwise as `leaf`."
+				},
+				"preset": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": ["grid", "links", "list", "profile", "text"],
+					"description": "Editor hint for a top-level node (the section kind it was created as). Renderers never depend on it."
+				},
+				"label": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300,
+					"description": "Optional short caption shown with the node, whatever its content (a card label). For a container: its heading."
+				},
+				"content": {
+					"type": "union",
+					"refs": [
+						"page.atmo.content#text",
+						"page.atmo.content#link",
+						"page.atmo.content#image",
+						"page.atmo.content#embed",
+						"page.atmo.content#location",
+						"page.atmo.content#recordRef",
+						"page.atmo.content#profile",
+						"page.atmo.content#tile",
+						"page.atmo.content#view",
+						"page.atmo.card#clock",
+						"page.atmo.card#countdown",
+						"page.atmo.card#video",
+						"page.atmo.card#collections"
+					],
+					"description": "Unknown types: show `fallback` if present, otherwise the node may be omitted (its children still render)."
+				},
+				"layout": {
+					"type": "union",
+					"refs": ["page.atmo.layout#grid", "page.atmo.layout#flow"],
+					"description": "How a container arranges its children. Unknown types: a vertical flow in array order."
+				},
+				"placement": {
+					"type": "union",
+					"refs": ["page.atmo.placement#gridCell"],
+					"description": "Where the parent's layout puts this node. Unknown types: ignored, the parent places the node in array order."
+				},
+				"presentation": {
+					"type": "union",
+					"refs": [
+						"page.atmo.presentation#profile",
+						"page.atmo.presentation#button",
+						"page.atmo.presentation#icon",
+						"page.atmo.presentation#image",
+						"page.atmo.presentation#heading",
+						"page.atmo.presentation#effect"
+					],
+					"description": "Optional display intent. Unknown types: ignored, the content renders plainly."
+				},
+				"style": {
+					"type": "ref",
+					"ref": "#nodeStyle"
+				},
+				"fallback": {
+					"type": "ref",
+					"ref": "#fallback"
+				},
+				"inputs": {
+					"type": "array",
+					"maxLength": 8,
+					"items": {
+						"type": "ref",
+						"ref": "#input"
+					},
+					"description": "Named, independent data inputs resolved before rendering. Names are unique within the node."
+				},
+				"generatedChildren": {
+					"type": "ref",
+					"ref": "#generatedChildren"
+				},
+				"children": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "#node"
+					}
+				}
+			}
+		},
+		"nodeStyle": {
+			"type": "object",
+			"description": "Semantic appearance of one node. Every unknown string value falls back to the stated default.",
+			"properties": {
+				"surface": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["default", "base", "accent", "transparent"],
+					"description": "Colour role of the node's surface. Default `default`."
+				},
+				"color": {
+					"type": "ref",
+					"ref": "page.atmo.theme#color",
+					"description": "Optional palette colour used as this node's accent."
+				},
+				"width": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["narrow", "normal", "full"],
+					"description": "Width of a top-level node within the page. Default `normal`."
+				},
+				"align": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["start", "center", "end"],
+					"description": "Horizontal alignment of the content. Default `start`."
+				},
+				"verticalAlign": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["top", "center", "bottom"],
+					"description": "Default `top`."
+				},
+				"textSize": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["sm", "md", "lg", "xl", "2xl", "3xl", "4xl", "5xl"],
+					"description": "Default `md`."
+				},
+				"rotation": {
+					"type": "integer",
+					"minimum": -180,
+					"maximum": 180,
+					"description": "Clockwise rotation in degrees. Default 0."
+				}
+			}
+		},
+		"fallback": {
+			"type": "object",
+			"description": "Static, author-level stand-in for a node whose content type a renderer does not know. Shown as a plain link or text card. Never holds cached source output.",
+			"required": ["title"],
+			"properties": {
+				"title": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"uri": {
+					"type": "string",
+					"format": "uri",
+					"description": "Safe link schemes, for every link-like URI in this format (`fallback.uri`, `navItem.uri`, `content#link.uri`, `content#embed.uri`): renderers navigate only to `https:`, `http:`, `mailto:`, `tel:` and `data:text/vcard` (a contact card, offered as a download), plus `page.atmo.page` AT URIs where a field allows them. Any other scheme is shown as plain text, never as a link, frame or image source."
+				},
+				"description": {
+					"type": "string",
+					"maxLength": 30000,
+					"maxGraphemes": 3000
+				},
+				"image": {
+					"type": "ref",
+					"ref": "#image"
+				}
+			}
+		},
+		"image": {
+			"type": "object",
+			"description": "An image stored as a blob in the repository that holds the record.",
+			"required": ["image"],
+			"properties": {
+				"image": {
+					"type": "blob",
+					"accept": ["image/*"],
+					"maxSize": 10000000
+				},
+				"alt": {
+					"type": "string",
+					"maxLength": 10000,
+					"maxGraphemes": 1000,
+					"description": "Alternative text. An empty string marks a decorative image; absent means none was provided."
+				},
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "#aspectRatio"
+				}
+			}
+		},
+		"aspectRatio": {
+			"type": "object",
+			"description": "Intrinsic proportions, not a rendered size.",
+			"required": ["width", "height"],
+			"properties": {
+				"width": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"height": {
+					"type": "integer",
+					"minimum": 1
+				}
+			}
+		},
+		"navItem": {
+			"type": "object",
+			"required": ["label", "uri"],
+			"properties": {
+				"label": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64
+				},
+				"uri": {
+					"type": "string",
+					"format": "uri",
+					"description": "A `page.atmo.page` AT URI resolves to that page's path; any other URI is an external link. Renderers navigate only to safe link schemes (`https:`, `http:`, `mailto:`, `tel:`, `data:text/vcard`; see `page.atmo.defs#fallback`)."
+				}
+			}
+		},
+		"input": {
+			"type": "object",
+			"required": ["name", "source"],
+			"properties": {
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64,
+					"description": "Lower camel case. `main` by convention for a single input."
+				},
+				"source": {
+					"type": "union",
+					"refs": ["page.atmo.source#repoRecords", "page.atmo.source#query"],
+					"description": "Unknown types: the input is unavailable; the node's static content still renders."
+				},
+				"freshness": {
+					"type": "ref",
+					"ref": "#freshness"
+				}
+			}
+		},
+		"freshness": {
+			"type": "object",
+			"properties": {
+				"maxAge": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 86400,
+					"description": "Seconds after which a refresh should be attempted."
+				}
+			}
+		},
+		"generatedChildren": {
+			"type": "object",
+			"description": "Turns one list-like input into runtime-only children of this container, appended after its stored children in source order. Never written back to the record.",
+			"required": ["input", "binding"],
+			"properties": {
+				"input": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "Name of one of this node's inputs."
+				},
+				"binding": {
+					"type": "union",
+					"refs": [
+						"page.atmo.binding#records",
+						"page.atmo.binding#documents",
+						"page.atmo.binding#items"
+					],
+					"description": "Unknown types: no children are generated."
+				},
+				"maxItems": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 1000
+				}
+			}
+		}
+	}
+}

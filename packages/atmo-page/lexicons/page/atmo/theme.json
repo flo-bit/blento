@@ -1,0 +1,84 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.theme",
+	"defs": {
+		"inline": {
+			"type": "object",
+			"description": "A theme stored inline on a site or page. The stored values are the theme; `preset` is only a hint for what these fields cannot express. Every unknown string value falls back to the stated default.",
+			"properties": {
+				"preset": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": ["classic-1", "minimal-1", "playful-1", "mono-1"],
+					"description": "Versioned preset id. A renderer that does not know it uses the stored values alone."
+				},
+				"scheme": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["auto", "light", "dark"],
+					"description": "Default `auto`."
+				},
+				"accent": { "type": "ref", "ref": "#color" },
+				"base": {
+					"type": "ref",
+					"ref": "#color",
+					"description": "The neutral tint that backgrounds, surfaces and text are derived from."
+				},
+				"bodyFont": { "type": "ref", "ref": "#font" },
+				"headingFont": { "type": "ref", "ref": "#font" },
+				"cardRadius": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["none", "sm", "md", "lg", "xl", "full"],
+					"description": "Default `lg`."
+				},
+				"buttonRadius": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["none", "sm", "md", "lg", "xl", "full"],
+					"description": "Default `lg`."
+				},
+				"surface": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["flat", "bordered", "elevated"],
+					"description": "Card surface style. Default `flat`."
+				},
+				"density": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["compact", "normal", "spacious"],
+					"description": "Default `normal`."
+				}
+			}
+		},
+		"color": {
+			"type": "object",
+			"description": "A seed colour, the same shape as `site.standard.theme.color#rgb`, with an optional palette name. A renderer that knows the name uses its exact ramp; any other derives a ramp from the RGB value.",
+			"required": ["r", "g", "b"],
+			"properties": {
+				"r": { "type": "integer", "minimum": 0, "maximum": 255 },
+				"g": { "type": "integer", "minimum": 0, "maximum": 255 },
+				"b": { "type": "integer", "minimum": 0, "maximum": 255 },
+				"name": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "Palette name hint, for example `pink` or `stone`."
+				}
+			}
+		},
+		"font": {
+			"type": "object",
+			"description": "A font from the renderer's own set. An unknown family degrades to the generic one.",
+			"properties": {
+				"family": { "type": "string", "maxLength": 128 },
+				"generic": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["sans", "serif", "mono", "rounded"],
+					"description": "Default `sans`."
+				}
+			}
+		}
+	}
+}

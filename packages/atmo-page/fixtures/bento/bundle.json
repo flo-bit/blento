@@ -1,0 +1,613 @@
+{
+	"did": "did:plc:rhtpge6t4ctpmunosreikizw",
+	"handle": "jdhr.tl",
+	"pds": "https://lionsmane.us-east.host.bsky.network",
+	"records": [
+		{
+			"uri": "at://did:plc:rhtpge6t4ctpmunosreikizw/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:rhtpge6t4ctpmunosreikizw/page.atmo.page/3mbdrdqu7fsrp",
+				"name": "jd hartley",
+				"description": "mssng a fw vwls • web dev, cto, startup idiot • chicago  \n[jdhartley.me](http://jdhartley.me)",
+				"canonicalUrl": "https://jdhr.tl",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 0,
+						"g": 166,
+						"b": 244,
+						"name": "sky"
+					},
+					"base": {
+						"r": 113,
+						"g": 113,
+						"b": 123,
+						"name": "zinc"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:rhtpge6t4ctpmunosreikizw/page.atmo.page/3mbdrdqu7fsrp",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:rhtpge6t4ctpmunosreikizw/page.atmo.site/self",
+				"path": "/",
+				"preset": "bento",
+				"sections": [
+					{
+						"id": "profile",
+						"kind": "leaf",
+						"preset": "profile",
+						"content": {
+							"$type": "page.atmo.content#profile"
+						},
+						"presentation": {
+							"$type": "page.atmo.presentation#profile",
+							"position": "side"
+						}
+					},
+					{
+						"id": "3mjukt723dk6m",
+						"kind": "container",
+						"preset": "grid",
+						"layout": {
+							"$type": "page.atmo.layout#grid",
+							"default": {
+								"columns": 8
+							},
+							"wide": {
+								"columns": 8
+							},
+							"rows": "square"
+						},
+						"children": [
+							{
+								"id": "3mjkdtkciy24k",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#text",
+									"text": "hi, i'm jd!",
+									"format": "plain"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#heading"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 0,
+										"width": 8,
+										"height": 2
+									},
+									"wide": {
+										"x": 0,
+										"y": 0,
+										"width": 8,
+										"height": 1
+									}
+								},
+								"style": {
+									"surface": "transparent",
+									"verticalAlign": "bottom",
+									"textSize": "2xl"
+								}
+							},
+							{
+								"id": "3mjke2harys5f",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://jd.pens.dev/",
+									"title": "@jd.pens",
+									"image": {
+										"image": {
+											"ref": {
+												"$link": "bafkreia4bfhwxpqcfxpbbgixudq2qwivtwnkdw5utfibtihfy6ltafs7mi"
+											},
+											"size": 14236,
+											"$type": "blob",
+											"mimeType": "image/webp"
+										}
+									},
+									"icon": {
+										"image": {
+											"ref": {
+												"$link": "bafkreicxwimfe2r2qrnd7hhh6rjxuamsgdovd4ktht4j7iiisnwpej7ao4"
+											},
+											"size": 15406,
+											"$type": "blob",
+											"mimeType": "image/x-icon"
+										}
+									}
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#image"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 2,
+										"width": 4,
+										"height": 4
+									},
+									"wide": {
+										"x": 0,
+										"y": 1,
+										"width": 2,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkdwu2tskwc",
+								"kind": "leaf",
+								"label": "Chicago",
+								"content": {
+									"$type": "page.atmo.content#location",
+									"latitude": "41.8755616",
+									"longitude": "-87.6244212",
+									"name": "Chicago",
+									"zoom": 1
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 4,
+										"y": 2,
+										"width": 4,
+										"height": 4
+									},
+									"wide": {
+										"x": 2,
+										"y": 1,
+										"width": 2,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkesjlfdk5n",
+								"kind": "leaf",
+								"label": "🎶  🎧",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://www.last.fm/user/jdhartley",
+									"title": "🎶  🎧"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 6,
+										"width": 8,
+										"height": 4
+									},
+									"wide": {
+										"x": 4,
+										"y": 1,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkexfs5ccll",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#view",
+									"input": "main"
+								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#query",
+											"target": {
+												"$type": "page.atmo.source#endpoint",
+												"uri": "https://api.atmo.tools"
+											},
+											"method": "tools.atmo.api.getGithubProfile",
+											"params": {
+												"user": "jdhartley"
+											}
+										}
+									}
+								],
+								"fallback": {
+									"title": "jdhartley on GitHub",
+									"uri": "https://github.com/jdhartley"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 10,
+										"width": 4,
+										"height": 4
+									},
+									"wide": {
+										"x": 0,
+										"y": 3,
+										"width": 2,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkglvqsnck3",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://racertrash.com/",
+									"image": {
+										"image": {
+											"ref": {
+												"$link": "bafkreib6or36hrenvzpkrvkbwmge42zn4t46fnmjdvsr7vz4esenfsb354"
+											},
+											"size": 134643,
+											"$type": "blob",
+											"mimeType": "image/jpeg"
+										}
+									}
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#image"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 14,
+										"width": 8,
+										"height": 4
+									},
+									"wide": {
+										"x": 2,
+										"y": 3,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkey5ljkkiu",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#embed",
+									"uri": "https://giphy.com/gifs/xT9DPhyw4ZWGGP3deg",
+									"provider": "giphy",
+									"title": "GIF by Josni B. "
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 4,
+										"y": 10,
+										"width": 4,
+										"height": 4
+									},
+									"wide": {
+										"x": 6,
+										"y": 3,
+										"width": 2,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkgmi6ui2zk",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://starwa.rs/",
+									"image": {
+										"image": {
+											"ref": {
+												"$link": "bafkreifpklstspyoskx7bf7zr263f5m3ge4kllm4lox4piluarecqerxtm"
+											},
+											"size": 6601,
+											"$type": "blob",
+											"mimeType": "image/png"
+										}
+									}
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#image"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 18,
+										"width": 8,
+										"height": 4
+									},
+									"wide": {
+										"x": 0,
+										"y": 5,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkgi3h4ec6k",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#embed",
+									"uri": "https://giphy.com/gifs/3owzWgnMr5vS37fBsc",
+									"provider": "giphy",
+									"title": "now this is podracing the phantom menace GIF by Star Wars"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 22,
+										"width": 8,
+										"height": 4
+									},
+									"wide": {
+										"x": 4,
+										"y": 5,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkg7qtybc6j",
+								"kind": "leaf",
+								"label": "@jdhartley",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://instagram.com/jdhartley"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#icon",
+									"platform": "instagram"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 26,
+										"width": 4,
+										"height": 4
+									},
+									"wide": {
+										"x": 0,
+										"y": 7,
+										"width": 2,
+										"height": 2
+									}
+								},
+								"style": {
+									"surface": "accent",
+									"color": {
+										"r": 246,
+										"g": 51,
+										"b": 154,
+										"name": "pink"
+									}
+								}
+							},
+							{
+								"id": "3mjkgdwbdfsgk",
+								"kind": "container",
+								"label": "#business",
+								"preset": "list",
+								"layout": {
+									"$type": "page.atmo.layout#flow"
+								},
+								"inputs": [
+									{
+										"name": "main",
+										"source": {
+											"$type": "page.atmo.source#query",
+											"target": {
+												"$type": "page.atmo.source#endpoint",
+												"uri": "https://public.api.bsky.app"
+											},
+											"method": "app.bsky.actor.getProfiles",
+											"params": {
+												"actors": [
+													"did:plc:srhnkgdqsbtap3e5c5xwonux",
+													"did:plc:5au7vnusu4omrne7yrmdzatt",
+													"did:plc:lunpf3widm5yvyc6zrzidgfp",
+													"did:plc:wrtksdm5jg5jcs45fyia4746",
+													"did:plc:nwcvxecqt5rxtcrxo2z5ivlm",
+													"did:plc:mrqsymuhcjz6kl2ir7fey6dw"
+												]
+											}
+										}
+									}
+								],
+								"generatedChildren": {
+									"input": "main",
+									"binding": {
+										"$type": "page.atmo.binding#items",
+										"path": "profiles",
+										"view": "profile"
+									}
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 30,
+										"width": 8,
+										"height": 4
+									},
+									"wide": {
+										"x": 2,
+										"y": 7,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkgoioqgco2",
+								"kind": "leaf",
+								"label": "@jdhr.tl",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://bsky.app/profile/jdhr.tl"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#icon",
+									"platform": "bluesky"
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 4,
+										"y": 26,
+										"width": 4,
+										"height": 4
+									},
+									"wide": {
+										"x": 6,
+										"y": 7,
+										"width": 2,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "3mjkh2cl3isub",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#text",
+									"text": "jd❤︎ley",
+									"format": "plain"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#effect",
+									"effect": "fluid",
+									"scale": 22
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 34,
+										"width": 8,
+										"height": 6
+									},
+									"wide": {
+										"x": 0,
+										"y": 9,
+										"width": 8,
+										"height": 3
+									}
+								},
+								"style": {
+									"surface": "accent",
+									"color": {
+										"r": 43,
+										"g": 127,
+										"b": 255,
+										"name": "blue"
+									}
+								}
+							},
+							{
+								"id": "other-app-1",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.newsletter#signup",
+									"list": "weekly"
+								},
+								"fallback": {
+									"title": "Subscribe to the newsletter",
+									"uri": "https://example.com/newsletter",
+									"description": "One short email a week."
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 40,
+										"width": 8,
+										"height": 2
+									},
+									"wide": {
+										"x": 0,
+										"y": 12,
+										"width": 4,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "other-app-2",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.widget#confetti",
+									"amount": 40
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"x": 0,
+										"y": 42,
+										"width": 8,
+										"height": 2
+									},
+									"wide": {
+										"x": 4,
+										"y": 12,
+										"width": 4,
+										"height": 2
+									}
+								}
+							}
+						]
+					}
+				],
+				"updatedAt": "2026-04-19T18:17:43.392Z"
+			}
+		},
+		{
+			"uri": "at://did:plc:rhtpge6t4ctpmunosreikizw/app.bsky.actor.profile/self",
+			"value": {
+				"$type": "app.bsky.actor.profile",
+				"avatar": {
+					"ref": {
+						"$link": "bafkreigfotjavqaftnv5xl4jlaf2k5yxn2bgj53qm7iudxnkyrsbj25gda"
+					},
+					"size": 985766,
+					"$type": "blob",
+					"mimeType": "image/jpeg"
+				},
+				"banner": {
+					"ref": {
+						"$link": "bafkreigmspchce5em5w4rs2p56shqvaik55yodha6lcgrlsrkahezpuss4"
+					},
+					"size": 610229,
+					"$type": "blob",
+					"mimeType": "image/jpeg"
+				},
+				"description": "mssng a fw vwls • web dev, cto, startup idiot • chicago\n\njdhartley.me",
+				"displayName": "jd hartley"
+			}
+		}
+	]
+}

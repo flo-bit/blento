@@ -1,0 +1,250 @@
+{
+	"did": "did:plc:linktreefixture2345abcde",
+	"handle": "mira.example.com",
+	"blobs": {
+		"bafkreie44kr65ashqgqus4yrss2i7ecutatyqxrgermsmj45hh3syammay": "blobs/bafkreie44kr65ashqgqus4yrss2i7ecutatyqxrgermsmj45hh3syammay.png"
+	},
+	"records": [
+		{
+			"uri": "at://did:plc:linktreefixture2345abcde/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:linktreefixture2345abcde/page.atmo.page/3mfx2aaaaaa2a",
+				"name": "Mira Okafor",
+				"description": "Illustrator and print maker in Rotterdam. New work every Friday.",
+				"icon": {
+					"image": {
+						"$type": "blob",
+						"ref": {
+							"$link": "bafkreie44kr65ashqgqus4yrss2i7ecutatyqxrgermsmj45hh3syammay"
+						},
+						"mimeType": "image/png",
+						"size": 3370
+					},
+					"alt": "",
+					"aspectRatio": {
+						"width": 256,
+						"height": 256
+					}
+				},
+				"theme": {
+					"preset": "soft-1",
+					"scheme": "light",
+					"accent": {
+						"r": 142,
+						"g": 81,
+						"b": 255,
+						"name": "violet"
+					},
+					"base": {
+						"r": 113,
+						"g": 113,
+						"b": 123,
+						"name": "zinc"
+					},
+					"bodyFont": {
+						"family": "Nunito",
+						"generic": "rounded"
+					},
+					"headingFont": {
+						"family": "Nunito",
+						"generic": "rounded"
+					},
+					"cardRadius": "lg",
+					"buttonRadius": "full",
+					"surface": "glass",
+					"density": "spacious"
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:linktreefixture2345abcde/page.atmo.page/3mfx2aaaaaa2a",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:linktreefixture2345abcde/page.atmo.site/self",
+				"path": "/",
+				"preset": "links",
+				"sections": [
+					{
+						"id": "profile",
+						"kind": "leaf",
+						"preset": "profile",
+						"content": {
+							"$type": "page.atmo.content#profile"
+						},
+						"presentation": {
+							"$type": "page.atmo.presentation#profile",
+							"position": "top"
+						}
+					},
+					{
+						"id": "links",
+						"kind": "container",
+						"preset": "links",
+						"layout": {
+							"$type": "page.atmo.layout#flow"
+						},
+						"style": {
+							"width": "narrow"
+						},
+						"children": [
+							{
+								"id": "shop",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://example.com/shop",
+									"title": "Print shop"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#button"
+								}
+							},
+							{
+								"id": "commissions",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://example.com/commissions",
+									"title": "Commissions are open"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#button"
+								}
+							},
+							{
+								"id": "newsletter",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://example.com/newsletter",
+									"title": "Monthly newsletter"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#button"
+								}
+							},
+							{
+								"id": "press",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://example.com/press",
+									"title": "Press kit",
+									"description": "Bio, portraits and logos for editors."
+								}
+							},
+							{
+								"id": "signup",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.newsletter#signup",
+									"list": "weekly"
+								},
+								"fallback": {
+									"title": "Subscribe to the newsletter",
+									"uri": "https://example.com/newsletter",
+									"description": "One short email a week."
+								}
+							},
+							{
+								"id": "confetti",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.widget#confetti",
+									"amount": 40
+								}
+							},
+							{
+								"id": "contact",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "data:text/vcard;charset=utf-8,BEGIN%3AVCARD%0AVERSION%3A4.0%0AFN%3AMira%20Okafor%0AEMAIL%3Amira%40example.com%0AEND%3AVCARD",
+									"title": "Save my contact"
+								}
+							},
+							{
+								"id": "socials",
+								"kind": "container",
+								"layout": {
+									"$type": "page.atmo.layout#flow",
+									"direction": "horizontal",
+									"wrap": true,
+									"align": "center"
+								},
+								"children": [
+									{
+										"id": "bluesky",
+										"kind": "leaf",
+										"content": {
+											"$type": "page.atmo.content#link",
+											"uri": "https://bsky.app/profile/mira.example.com",
+											"title": "bluesky"
+										},
+										"presentation": {
+											"$type": "page.atmo.presentation#icon",
+											"platform": "bluesky"
+										}
+									},
+									{
+										"id": "instagram",
+										"kind": "leaf",
+										"content": {
+											"$type": "page.atmo.content#link",
+											"uri": "https://instagram.com/mira.example",
+											"title": "instagram"
+										},
+										"presentation": {
+											"$type": "page.atmo.presentation#icon",
+											"platform": "instagram"
+										}
+									},
+									{
+										"id": "youtube",
+										"kind": "leaf",
+										"content": {
+											"$type": "page.atmo.content#link",
+											"uri": "https://youtube.com/@mira.example",
+											"title": "youtube"
+										},
+										"presentation": {
+											"$type": "page.atmo.presentation#icon",
+											"platform": "youtube"
+										}
+									},
+									{
+										"id": "mail",
+										"kind": "leaf",
+										"content": {
+											"$type": "page.atmo.content#link",
+											"uri": "mailto:mira@example.com",
+											"title": "mail"
+										},
+										"presentation": {
+											"$type": "page.atmo.presentation#icon",
+											"platform": "mail"
+										}
+									},
+									{
+										"id": "germ",
+										"kind": "leaf",
+										"content": {
+											"$type": "page.atmo.content#link",
+											"uri": "https://landing.ger.mx/newUser/web#did:plc:linktreefixture2345abcde",
+											"title": "germ"
+										},
+										"presentation": {
+											"$type": "page.atmo.presentation#icon",
+											"platform": "germ"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		}
+	]
+}
