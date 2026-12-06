@@ -82,13 +82,14 @@
 		onlink?.(url, cardDef);
 	}
 
+	// The list is sorted by this score: a match in the name comes before one in the keywords.
 	function commandFilter(value: string, search: string, keywords?: string[]): number {
 		if (value.startsWith('url:')) return 1;
-		const s = search.toLowerCase();
-		for (const t of [value, ...(keywords ?? [])]) {
-			if (t.toLowerCase().includes(s)) return 1;
-		}
-		return 0;
+		const s = search.trim().toLowerCase();
+		const name = value.toLowerCase();
+		if (name.startsWith(s)) return 1;
+		if (name.includes(s)) return 0.8;
+		return keywords?.some((keyword) => keyword.toLowerCase().includes(s)) ? 0.4 : 0;
 	}
 
 	// Arrow keys move through the tiles as a grid, so the column count has to match the layout.
