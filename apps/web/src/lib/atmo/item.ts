@@ -229,6 +229,13 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 			});
 		}
 		const task = pending('content.image');
+		if (task && /^https:\/\/cdn\.bsky\.app\//.test(task.url)) {
+			// A picture picked from a Bluesky post, shown as that card shows it until it is uploaded.
+			return card('blueskyMedia', {
+				image: { fullsize: task.url, alt: task.alt ?? '' },
+				href: standIn ? undefined : uri
+			});
+		}
 		return card('image', {
 			image,
 			alt: str(obj(content.image).alt) ?? task?.alt ?? reupload?.task.alt ?? '',

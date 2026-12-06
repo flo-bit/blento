@@ -30,8 +30,14 @@ reader: `site.home` at `/`, static paths before parameterised ones, lowest recor
 Pages cannot shadow app routes on a custom domain: app routes win, and the editor warns
 (PR 6).
 
-During phase 2 the old routes stay: `/<handle>` redirects to `/p/<handle>`, `/<handle>/edit` is
-the editor.
+During phase 2 the old routes stay: `/<handle>` redirects to `/p/<handle>` (307, query kept, so
+OG screenshots and old links work), `/<handle>/edit` is the editor. `/` on the canonical host shows
+the site of `PUBLIC_HANDLE`. The redirect of old subpage links (`/<handle>/p/<page>`, #362) is
+gone: on atmo.page those pages exist again, at `/p/<handle>/<slug>`.
+
+Code: `src/lib/atmo/` (`view.server.ts` loads and routes, `item.ts` maps a node to an existing
+card component, `view/` renders), routes `src/routes/p/[actor=actor]/[...path]` and
+`src/routes/[...path]`.
 
 ## Order of work
 
@@ -172,8 +178,12 @@ Workers Builds for `atmo-page`: branch `main`, build `pnpm --filter @blento/web 
 `pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Routes: `atmo.page` and
 `*.atmo.page`. `OAUTH_SESSIONS` (KV) is not bound: sessions live in `OAUTH_DB` only.
 
-Open before the first deploy: what `<name>.atmo.page` maps to. This PR resolves the host through
-`CUSTOM_DOMAINS` first and then as a handle.
+Free subdomains come from the subdomains PR (`docs/Subdomains.md` there). The environment already
+carries what it specifies: the `*.atmo.page/*` route, `PUBLIC_SUBDOMAINS`, `PUBLIC_SUBDOMAIN_ROOT`
+and the `SUBDOMAINS_DB` binding (`wrangler d1 create atmo-page-subdomains`, then
+`wrangler d1 migrations apply atmo-page-subdomains --remote --env atmo-page`). When both PRs are
+merged, `servesSiteAtRoot()` in `src/lib/atmo/host.ts` must use that PR's `siteHost()`, so a
+subdomain serves its site at `/` like a custom domain does.
 
 ## What A and B must provide
 
