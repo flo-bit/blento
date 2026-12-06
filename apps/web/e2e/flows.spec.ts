@@ -39,7 +39,7 @@ test('editing a card saves to the PDS and survives a fresh page load', async ({ 
 		.filter({ hasText: 'Original browser text' });
 	await editor.fill('Saved through the browser');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText('Website Saved', { exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible();
 	await expect
 		.poll(async () => {
 			const card = (await records(person, 'app.blento.card')).find((record) =>
