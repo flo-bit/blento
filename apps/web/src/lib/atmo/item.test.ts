@@ -144,6 +144,21 @@ describe('migrate() and back', () => {
 		});
 	});
 
+	it('shows a blob stored with a non-image type by its CID until it is uploaded again', () => {
+		const xml = { ...blob, mimeType: 'application/xml' };
+		expect(back('image', { image: xml, alt: 'Logo' })!.item).toMatchObject({
+			cardType: 'image',
+			cardData: { image: { $type: 'blob', ref: { $link: 'bafkrei' } }, alt: 'Logo', href: '' }
+		});
+		const clickable = back('image', { image: xml, href: 'https://example.com/' })!;
+		expect(clickable.item).toMatchObject({
+			cardType: 'image',
+			cardData: { image: { ref: { $link: 'bafkrei' } }, href: 'https://example.com/' }
+		});
+		const link = back('link', { href: 'https://example.com/', title: 'T', favicon: xml })!;
+		expect(link.item.cardData.favicon).toMatchObject({ ref: { $link: 'bafkrei' } });
+	});
+
 	it('rebuilds embeds from the stored page URL', () => {
 		const youtube = back('youtubeVideo', { youtubeId: 'dQw4w9WgXcQ', showInline: true })!;
 		expect(youtube.item.cardData).toMatchObject({
@@ -166,14 +181,25 @@ describe('migrate() and back', () => {
 		expect(drawing.body).toMatchObject({ kind: 'image', invertInDark: true });
 		expect((drawing.body as { src: string }).src).toMatch(/^data:image\/svg\+xml,/);
 		const video = back('blueskyMedia', {
-			video: { playlist: 'https://video.bsky.app/watch/did%3Aplc%3Abob/bafyvid/playlist.m3u8' },
+			video: { playlist: 'https://video.bsky.app/watch/did%3Aplc%3Aalice/bafyvid/playlist.m3u8' },
 			href: 'https://bsky.app/x'
 		})!;
 		expect(video.item).toMatchObject({
 			cardType: 'blueskyMedia',
 			cardData: {
-				video: { playlist: 'https://video.bsky.app/watch/did%3Aplc%3Abob/bafyvid/playlist.m3u8' }
+				video: { playlist: 'https://video.bsky.app/watch/did%3Aplc%3Aalice/bafyvid/playlist.m3u8' }
 			}
+		});
+	});
+
+	it("keeps another account's video as a link", () => {
+		const video = back('blueskyMedia', {
+			video: { playlist: 'https://video.bsky.app/watch/did%3Aplc%3Abob/bafyvid/playlist.m3u8' },
+			href: 'https://bsky.app/x'
+		})!;
+		expect(video.item).toMatchObject({
+			cardType: 'link',
+			cardData: { href: 'https://bsky.app/x' }
 		});
 	});
 

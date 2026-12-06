@@ -52,6 +52,22 @@ function textData(node: AnyNode, sizes: string[]): Data {
 
 const blobOf = (image: unknown): unknown => obj(image).image;
 
+/**
+ * A blob that the write step will upload again with an image type (`reuploadBlob`): until then
+ * it is shown from where it is, by its CID.
+ */
+function pendingBlob(ctx: ItemContext, node: string, field: string) {
+	const task = ctx.todo.find(
+		(entry) => entry.kind === 'reuploadBlob' && entry.node === node && entry.field === field
+	) as Extract<Todo, { kind: 'reuploadBlob' }> | undefined;
+	return (
+		task && {
+			task,
+			blob: { $type: 'blob', ref: { $link: task.cid }, mimeType: task.mimeType, size: 0 }
+		}
+	);
+}
+
 function hostname(uri: string): string {
 	try {
 		return new URL(uri).hostname;
@@ -167,7 +183,8 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 		ctx.todo.find(
 			(task) => task.kind === 'uploadImage' && task.node === node.id && task.field === field
 		) as Extract<Todo, { kind: 'uploadImage' }> | undefined;
-	const image = blobOf(content.image) ?? pending('content.image')?.url;
+	const reupload = pendingBlob(ctx, node.id, 'content.image');
+	const image = blobOf(content.image) ?? reupload?.blob ?? pending('content.image')?.url;
 	// The migration's stand-in link for media from a post that had no link of its own.
 	const standIn = uri === `https://bsky.app/profile/${ctx.did}`;
 
@@ -214,7 +231,7 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 		const task = pending('content.image');
 		return card('image', {
 			image,
-			alt: str(obj(content.image).alt) ?? task?.alt ?? '',
+			alt: str(obj(content.image).alt) ?? task?.alt ?? reupload?.task.alt ?? '',
 			// An external image without a link of its own points at itself.
 			href: task && (task.url === uri || standIn) ? '' : uri
 		});
@@ -239,7 +256,10 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 		description: str(content.description),
 		domain: hostname(uri),
 		image,
-		favicon: blobOf(content.icon) ?? pending('content.icon')?.url
+		favicon:
+			blobOf(content.icon) ??
+			pendingBlob(ctx, node.id, 'content.icon')?.blob ??
+			pending('content.icon')?.url
 	});
 }
 
@@ -390,6 +410,9 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 	const value = obj(node.content);
 	const presentation = typeOf(node.presentation);
 	if (node.generatedChildren) return list(node);
+	// An image whose blob is still to be uploaded again: the node holds a placeholder until then.
+	const whole = pendingBlob(ctx, node.id, 'content');
+	if (whole) return card('image', { image: whole.blob, alt: whole.task.alt ?? '', href: '' });
 	switch (typeOf(value)) {
 		case `${CONTENT}text`: {
 			const text = str(value.text) ?? '';
