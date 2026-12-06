@@ -1,7 +1,15 @@
 /** `themeToCss`: a resolved theme → CSS custom properties, light and dark. */
 import { palettes } from './palettes.ts';
 import type { ColorTokens } from './presets.ts';
-import { STEPS, rampFor, type Ramp, type Role, type ThemeColor } from './ramp.ts';
+import {
+	STEPS,
+	cleanColor,
+	namedRamp,
+	rampFor,
+	type Ramp,
+	type Role,
+	type ThemeColor
+} from './ramp.ts';
 import { parseColorRef, type ResolvedTheme } from './theme.ts';
 
 /** Attribute for an element that sets its own ramp (a card with its own colour). */
@@ -74,7 +82,11 @@ export function themeToVars(theme: ResolvedTheme): ThemeVars {
 }
 
 const DARK = ":where(.dark, [data-theme='dark'])";
+const LIGHT = ":where(.light, [data-theme='light'])";
 const NOT_FORCED = ":not(:where(.light, .dark, [data-theme='light'], [data-theme='dark']))";
+/** As NOT_FORCED, and no ancestor forces a scheme either. */
+const NOT_FORCED_INSIDE =
+	":not(:where(.light, .light *, .dark, .dark *, [data-theme='light'], [data-theme='light'] *, [data-theme='dark'], [data-theme='dark'] *))";
 
 /**
  * A stylesheet that sets the theme's variables on `selector`.
@@ -89,7 +101,8 @@ const NOT_FORCED = ":not(:where(.light, .dark, [data-theme='light'], [data-theme
  * overrides the accent ramp (`nodeColorVars`) gets the roles recomputed from its own ramp.
  *
  * Scheme `light` or `dark` emits that one set. `auto` emits both; `options.dark` says what
- * switches. The output contains only values from fixed tables and numbers, never stored strings.
+ * switches. With a `selector` other than `:root`, a `.dark`/`.light` class (or `data-theme`) on an
+ * ancestor such as `<html>` counts too, and one on the element itself wins. The output contains only values from fixed tables and numbers, never stored strings.
  */
 export function themeToCss(theme: ResolvedTheme, options: CssOptions = {}): string {
 	const { selector = ':root', dark = 'both', newline = '\n' } = options;
@@ -101,7 +114,14 @@ export function themeToCss(theme: ResolvedTheme, options: CssOptions = {}): stri
 			...Object.entries(declarations).map(([name, value]) => `${indent}\t${name}: ${value};`),
 			`${indent}}`
 		].join(newline);
-	const both = (prefix: string) => [prefix, `${prefix} ${scope}`];
+	const both = (...prefixes: string[]) =>
+		prefixes.flatMap((prefix) => [prefix, `${prefix} ${scope}`]);
+	// With a selector other than the root, the class may sit on an ancestor: mode-watcher and Kit
+	// set `.dark` on <html> while the variables are on a wrapper. The wrapper's own `.light` wins.
+	const nested = selector !== ':root';
+	const darkClass = nested
+		? [`${selector}${DARK}`, `${DARK} ${selector}:not(${LIGHT})`]
+		: [`${selector}${DARK}`];
 
 	const fixed = theme.scheme === 'auto' ? undefined : theme.scheme;
 	const rules = [
@@ -109,15 +129,16 @@ export function themeToCss(theme: ResolvedTheme, options: CssOptions = {}): stri
 		block(both(selector), fixed === 'dark' ? vars.dark : vars.light)
 	];
 	if (!fixed) {
-		const darkRules = (prefix: string, indent = '') => [
-			block([prefix], { 'color-scheme': 'dark' }, indent),
-			block(both(prefix), vars.dark, indent)
+		const darkRules = (prefixes: string[], indent = '') => [
+			block(prefixes, { 'color-scheme': 'dark' }, indent),
+			block(both(...prefixes), vars.dark, indent)
 		];
-		if (dark !== 'media') rules.push(...darkRules(`${selector}${DARK}`));
+		if (dark !== 'media') rules.push(...darkRules(darkClass));
 		if (dark !== 'class') {
-			const prefix = dark === 'both' ? `${selector}${NOT_FORCED}` : selector;
+			const prefix =
+				dark === 'both' ? `${selector}${nested ? NOT_FORCED_INSIDE : NOT_FORCED}` : selector;
 			rules.push(
-				['@media (prefers-color-scheme: dark) {', ...darkRules(prefix, '\t'), '}'].join(newline)
+				['@media (prefers-color-scheme: dark) {', ...darkRules([prefix], '\t'), '}'].join(newline)
 			);
 		}
 	}
@@ -127,9 +148,19 @@ export function themeToCss(theme: ResolvedTheme, options: CssOptions = {}): stri
 /**
  * Variables for an element with its own colour (a node's `style.color`): its accent ramp. Set
  * them as the element's inline style and add the `data-theme-scope` attribute.
+ *
+ * Takes the stored value as it is. A known palette name gives that palette; otherwise the ramp is
+ * derived from the channels. Anything else (null, a string, a channel that is not a finite
+ * number) gives `{}`: the element keeps the site's accent.
  */
-export function nodeColorVars(color: ThemeColor): Record<string, string> {
-	return rampVars(rampFor(color, 'accent').ramp, 'accent');
+export function nodeColorVars(color: ThemeColor | null | undefined): Record<string, string> {
+	const named =
+		typeof color === 'object' && color !== null
+			? namedRamp((color as { name?: unknown }).name)
+			: undefined;
+	if (named) return rampVars(named, 'accent');
+	const clean = cleanColor(color);
+	return clean ? rampVars(rampFor(clean, 'accent').ramp, 'accent') : {};
 }
 
 /**

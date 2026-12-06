@@ -31,11 +31,13 @@ values from fixed tables and numbers, never a stored string, so it is safe to in
 Scheme `light` or `dark` emits one set. `auto` emits both; `themeToCss(theme, { dark })` says what
 switches: `'both'` (default: the browser preference unless `<html>` has `.light`/`.dark` or
 `data-theme`, the same rule as Kit's `dark:` variant), `'class'` (Blento today: mode-watcher sets
-`.dark`), or `'media'`.
+`.dark`), or `'media'`. With a `selector` other than `:root`, the class may sit on an ancestor such
+as `<html>`; a class on the element itself wins.
 
 A card with its own colour (`node.style.color`) gets its own accent ramp:
 `style={nodeColorVars(color)}` plus the `data-theme-scope` attribute. The colour roles are set
-again on that element, so `--theme-card-accent-bg` follows the card's ramp.
+again on that element, so `--theme-card-accent-bg` follows the card's ramp. `nodeColorVars` takes
+the stored value as it is and returns `{}` for anything that is not a colour.
 
 ## Resolution
 

@@ -47,6 +47,7 @@ export {
 	namedRamp,
 	deriveRamp,
 	rampFor,
+	cleanColor,
 	seedOf,
 	oklchTo8bit
 } from './ramp.ts';

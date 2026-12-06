@@ -28,6 +28,7 @@ import {
 import { palettes } from './palettes.ts';
 import {
 	STEPS,
+	cleanColor,
 	oklchTo8bit,
 	paletteName,
 	rampFor,
@@ -114,16 +115,10 @@ function pick<T extends string>(value: unknown, known: readonly T[], fallback: T
 }
 
 function resolveColor(value: unknown, role: Role, fallback: PaletteName): ResolvedColor {
-	const channel = (v: unknown) =>
-		typeof v === 'number' && Number.isFinite(v) ? Math.min(255, Math.max(0, Math.round(v))) : null;
-	const input = isObject(value) ? value : {};
-	const [r, g, b] = [channel(input.r), channel(input.g), channel(input.b)];
-	const color: ThemeColor =
-		r === null || g === null || b === null
-			? { ...seedOf(fallback), name: typeof input.name === 'string' ? input.name : fallback }
-			: { r, g, b, name: typeof input.name === 'string' ? input.name : undefined };
-	const { ramp, name } = rampFor(color, role);
-	return { r: color.r, g: color.g, b: color.b, ...(name ? { name } : {}), ramp };
+	const name = isObject(value) && typeof value.name === 'string' ? value.name : fallback;
+	const color: ThemeColor = cleanColor(value) ?? { ...seedOf(fallback), name };
+	const { ramp, name: known } = rampFor(color, role);
+	return { r: color.r, g: color.g, b: color.b, ...(known ? { name: known } : {}), ramp };
 }
 
 function applyLook(target: ResolvedTheme['tokens'], look: Look | undefined): void {

@@ -195,6 +195,21 @@ export function deriveRamp(seed: Rgb, role: Role): Ramp {
 	return Object.fromEntries(STEPS.map((step) => [step, formatOklch(steps[step])])) as Ramp;
 }
 
+/**
+ * A stored colour, checked: channels rounded and kept within 0 to 255. Undefined when the value is
+ * not an object or a channel is not a finite number.
+ */
+export function cleanColor(value: unknown): ThemeColor | undefined {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+	const input = value as Record<string, unknown>;
+	const channels = [input.r, input.g, input.b].map((v) =>
+		typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v), 0, 255) : null
+	);
+	const [r, g, b] = channels;
+	if (r === null || g === null || b === null) return undefined;
+	return { r, g, b, ...(typeof input.name === 'string' ? { name: input.name } : {}) };
+}
+
 /** The ramp for a stored colour: by name when the name is a known palette, else derived. */
 export function rampFor(color: ThemeColor, role: Role): { ramp: Ramp; name?: PaletteName } {
 	const name = paletteName(color.name);

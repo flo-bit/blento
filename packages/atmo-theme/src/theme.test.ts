@@ -405,6 +405,60 @@ describe('themeToCss', () => {
 		expect(Object.keys(nodeColorVars({ r: 10, g: 200, b: 90 }))).toHaveLength(11);
 	});
 
+	it("a node's colour is taken as stored: garbage gives no variables, never NaN or a throw", () => {
+		const garbage = [
+			...[null, undefined, 'pink', 7, true, [], {}, { r: 1, g: 2 }],
+			...[
+				{ r: NaN, g: 0, b: 0 },
+				{ r: Infinity, g: 0, b: 0 },
+				{ r: '1', g: 2, b: 3 }
+			],
+			...[{ r: 1, g: 2, b: {} }, { r: 1, g: 2, b: 3n }, { name: 'nope' }, { name: 5 }]
+		];
+		for (const value of garbage) {
+			expect(nodeColorVars(value as never), JSON.stringify(String(value))).toEqual({});
+		}
+		// Out-of-range and fractional channels are clamped and rounded; a name works on its own.
+		expect(nodeColorVars({ r: 1e308, g: -4, b: 0.4 })).toEqual(
+			nodeColorVars({ r: 255, g: 0, b: 0 })
+		);
+		expect(nodeColorVars({ name: 'rose' } as never)).toEqual(nodeColorVars(color('rose')));
+		expect(nodeColorVars({ r: NaN, g: 0, b: 0, name: 'rose' })['--accent-500']).toBe(
+			palettes.rose[500]
+		);
+		const attack = { r: 1, g: 2, b: 3, name: '}</style><script>' };
+		for (const value of [...garbage, attack, { r: 1e308, g: -4, b: 0.4 }]) {
+			const css = JSON.stringify(nodeColorVars(value as never));
+			expect(css).not.toMatch(/NaN|undefined|Infinity|script/);
+		}
+		expect(Object.keys(nodeColorVars(attack))).toHaveLength(11);
+	});
+
+	it('on a wrapper, the dark class may sit on <html>', () => {
+		const dark = '--theme-page-bg: var(--base-900);';
+		const css = themeToCss(resolveTheme(), { selector: '.site', dark: 'class' });
+		// On the wrapper itself, and on any ancestor unless the wrapper says light.
+		expect(css).toContain(".site:where(.dark, [data-theme='dark']),");
+		expect(css).toContain(
+			":where(.dark, [data-theme='dark']) .site:not(:where(.light, [data-theme='light'])),"
+		);
+		expect(css).toContain(
+			":where(.dark, [data-theme='dark']) .site:not(:where(.light, [data-theme='light'])) [data-theme-scope] {"
+		);
+		expect(css.split(dark)).toHaveLength(2);
+		expect(css).not.toContain('@media');
+		// The default mode: the class rules the same way, and the browser preference only where
+		// neither the wrapper nor an ancestor forces a scheme.
+		const both = themeToCss(resolveTheme(), { selector: '.site' });
+		expect(both).toContain(":where(.dark, [data-theme='dark']) .site:not(");
+		expect(both).toContain('\t.site:not(:where(.light, .light *, .dark, .dark *,');
+		// The root needs no ancestor rule, and a fixed scheme has no switch at all.
+		expect(themeToCss(resolveTheme(), { dark: 'class' })).not.toContain(') :root');
+		expect(themeToCss(resolveTheme({ scheme: 'light' }), { selector: '.site' })).not.toContain(
+			'.dark'
+		);
+	});
+
 	it('is the same output for the same input', () => {
 		for (const id of presetIds) {
 			const stored = presetTheme(id, { accent: 'violet', base: 'mauve' });
