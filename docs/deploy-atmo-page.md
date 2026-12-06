@@ -107,6 +107,30 @@ here; `blento_pageviews` when unset).
 5. `pnpm check`, `pnpm test`, `pnpm lint`, `pnpm build`, then
    `wrangler deploy --env atmo-page --dry-run`: every binding shows a real id.
 
+## Deploy sequence (from `flo-bit/atmo-page-deploy`)
+
+```sh
+cd apps/web
+git status --short                                   # clean, at the approved commit
+wrangler d1 execute atmo-page --remote --env atmo-page \
+  --command "SELECT datetime(time_us/1000000,'unixepoch') FROM cursor"   # < ~20 h old
+wrangler d1 migrations apply atmo-page-oauth --remote --env atmo-page        # nothing pending
+wrangler d1 migrations apply atmo-page-subdomains --remote --env atmo-page   # 0002 update guard
+pnpm build
+wrangler deploy --env atmo-page \
+  --secrets-file /Users/florian/1-projects/11-atproto/01-blento/.secrets/atmo-page.secrets.json
+CLOUDFLARE_WORKER_NAME=atmo-page node scripts/redact-worker-logs.mjs
+cf dns records create -z atmo.page \
+  --body '{"type":"AAAA","name":"*","content":"100::","proxied":true,"comment":"atmo-page subdomains"}'
+cf zones settings edit browser_cache_ttl -z atmo.page --body '{"value":0}'
+cf rulesets entrypoint get http_request_firewall_custom -z blento.app \
+  | jq '[.rules[] | select(.description != "block inbox") | {action,description,enabled,expression}]' \
+  > /tmp/atmo-page-waf.json
+cf rulesets entrypoint update http_request_firewall_custom -z atmo.page --rules @/tmp/atmo-page-waf.json
+```
+
+Then the smoke checks below.
+
 ## First deploy
 
 ```sh
