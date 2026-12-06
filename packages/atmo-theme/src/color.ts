@@ -65,11 +65,15 @@ export function fitGamut(color: Oklch): Oklch {
 	return { ...color, c: low };
 }
 
-/** Parses the `oklch(63.7% 0.237 25.331)` form used by the palettes. */
+/** Parses the `oklch(63.7% 0.237 25.331)` form used by the palettes (`none` is a hue of 0). */
 export function parseOklch(css: string): Oklch {
-	const match = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(css);
+	const match = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+|none)\s*\)$/.exec(css);
 	if (!match) throw new Error(`Not an oklch() colour: ${css}`);
-	return { l: Number(match[1]) / (match[2] ? 100 : 1), c: Number(match[3]), h: Number(match[4]) };
+	return {
+		l: Number(match[1]) / (match[2] ? 100 : 1),
+		c: Number(match[3]),
+		h: match[4] === 'none' ? 0 : Number(match[4])
+	};
 }
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));

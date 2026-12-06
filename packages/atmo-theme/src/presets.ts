@@ -4,7 +4,8 @@
  * uses in light and in dark, shadows, weights.
  *
  * Colour values are references into the ramps: `base-200`, `accent-400`, with an optional opacity
- * in percent (`base-200/50`), or `white`, `black`, `transparent`.
+ * in percent (`base-200/50`), or `white`, `black`, `transparent`. A fixed palette shade is written
+ * with the palette's name (`neutral-700`): it does not follow the site's colours.
  */
 import type { Generic } from './fonts.ts';
 
@@ -28,25 +29,43 @@ export interface ColorTokens {
 	textMuted: string;
 	/** Links in running text on the page. */
 	link: string;
-	/** Dividers and input borders. */
+	/** Dividers and input borders on the page. */
 	border: string;
-	/** Card with the `default`/`base` surface. */
+
+	/** Card with the `default`/`base` surface. A `transparent` card uses the same text colours. */
 	cardBg: string;
+	/** Titles and plain text. */
 	cardText: string;
+	/** Headings and bold text inside rich text. */
+	cardHeading: string;
+	/** Paragraphs of rich text. */
+	cardBody: string;
 	cardTextMuted: string;
-	/** Small accent-coloured text in a card (a link's host name). */
+	/** Links in rich text, and small accent-coloured text (a link's host name). */
 	cardLink: string;
 	cardBorder: string;
-	/** Card with the `accent` surface (also a card with its own colour). */
+	/** A box inside a card (the tile behind a link's icon). */
+	cardInsetBg: string;
+	cardInsetBorder: string;
+
+	/** Card with the `accent` surface, also a card with its own colour. Same roles. */
 	cardAccentBg: string;
 	cardAccentText: string;
+	cardAccentHeading: string;
+	cardAccentBody: string;
+	cardAccentTextMuted: string;
 	cardAccentLink: string;
 	cardAccentBorder: string;
-	/** Text on a `transparent` card: it sits on the page. */
-	cardTransparentText: string;
-	/** The label chip on a card (over an image). */
+	cardAccentInsetBg: string;
+	cardAccentInsetBorder: string;
+
+	/** The label chip on a card (often over an image). */
 	labelBg: string;
 	labelText: string;
+	cardAccentLabelBg: string;
+	cardAccentLabelText: string;
+	/** The fade behind a title that sits on a picture. The title uses the card's text colour. */
+	overlayBg: string;
 	buttonBg: string;
 	buttonText: string;
 	buttonBorder: string;
@@ -60,6 +79,9 @@ export interface SharedTokens {
 	fontBody: string;
 	fontHeading: string;
 	fontMono: string;
+	/** Profile name and card titles. */
+	titleWeight: string;
+	/** Section headings and buttons. */
 	headingWeight: string;
 	cardRadius: string;
 	buttonRadius: string;
@@ -148,16 +170,28 @@ export const genericLook: Look = {
 		border: 'base-300',
 		cardBg: 'base-200/50',
 		cardText: 'base-900',
+		// Blento's rich text uses Tailwind Typography's fixed `neutral` greys, whatever the base.
+		cardHeading: 'neutral-900',
+		cardBody: 'neutral-700',
 		cardTextMuted: 'base-500',
 		cardLink: 'accent-600',
 		cardBorder: 'base-300',
+		cardInsetBg: 'base-100',
+		cardInsetBorder: 'base-300',
 		cardAccentBg: 'accent-400',
 		cardAccentText: 'base-900',
+		cardAccentHeading: 'neutral-900',
+		cardAccentBody: 'base-900',
+		cardAccentTextMuted: 'base-800',
 		cardAccentLink: 'accent-950',
 		cardAccentBorder: 'accent-500',
-		cardTransparentText: 'base-900',
+		cardAccentInsetBg: 'accent-100/50',
+		cardAccentInsetBorder: 'accent-200',
 		labelBg: 'base-200/50',
 		labelText: 'base-900',
+		cardAccentLabelBg: 'base-200/50',
+		cardAccentLabelText: 'base-900',
+		overlayBg: 'base-50/90',
 		buttonBg: 'accent-400',
 		buttonText: 'base-950',
 		buttonBorder: 'accent-500',
@@ -172,16 +206,28 @@ export const genericLook: Look = {
 		border: 'base-700',
 		cardBg: 'base-950/50',
 		cardText: 'base-50',
+		cardHeading: 'white',
+		cardBody: 'neutral-300',
 		cardTextMuted: 'base-400',
 		cardLink: 'accent-400',
 		cardBorder: 'base-700',
+		cardInsetBg: 'base-900',
+		cardInsetBorder: 'base-800',
+		// An accent card looks the same in both schemes, one step stronger in dark.
 		cardAccentBg: 'accent-500',
 		cardAccentText: 'base-900',
+		cardAccentHeading: 'neutral-900',
+		cardAccentBody: 'base-900',
+		cardAccentTextMuted: 'base-800',
 		cardAccentLink: 'accent-950',
 		cardAccentBorder: 'accent-400',
-		cardTransparentText: 'base-50',
+		cardAccentInsetBg: 'accent-100/50',
+		cardAccentInsetBorder: 'accent-200',
 		labelBg: 'base-900/50',
 		labelText: 'base-50',
+		cardAccentLabelBg: 'base-200/50',
+		cardAccentLabelText: 'base-900',
+		overlayBg: 'base-950/90',
 		buttonBg: 'accent-500',
 		buttonText: 'base-950',
 		buttonBorder: 'accent-400',
@@ -189,7 +235,8 @@ export const genericLook: Look = {
 		cardShadow: NO_SHADOW
 	},
 	shared: {
-		headingWeight: '700',
+		titleWeight: '700',
+		headingWeight: '600',
 		avatarRadius: '9999px',
 		cardBorderWidth: '0px',
 		buttonBorderWidth: '0px'
@@ -247,13 +294,25 @@ const minimal: Preset = {
 	look: {
 		light: {
 			pageBg: 'white',
-			textMuted: 'base-600',
 			link: 'accent-700',
+			cardHeading: 'base-950',
+			cardBody: 'base-700',
 			cardTextMuted: 'base-600',
+			cardLink: 'accent-700',
+			cardInsetBg: 'base-100',
+			cardInsetBorder: 'base-200',
 			cardAccentBg: 'accent-100',
 			cardAccentText: 'accent-950',
+			cardAccentHeading: 'accent-950',
+			cardAccentBody: 'accent-950',
+			cardAccentTextMuted: 'accent-900',
+			cardAccentLink: 'accent-900',
 			cardAccentBorder: 'accent-300',
+			cardAccentInsetBg: 'white/60',
+			cardAccentInsetBorder: 'accent-200',
 			labelBg: 'white/80',
+			cardAccentLabelBg: 'white/80',
+			cardAccentLabelText: 'base-950',
 			buttonBg: 'base-900',
 			buttonText: 'base-50',
 			buttonBorder: 'base-900',
@@ -262,24 +321,38 @@ const minimal: Preset = {
 		dark: {
 			pageBg: 'base-950',
 			link: 'accent-300',
+			cardHeading: 'base-50',
+			cardBody: 'base-300',
+			cardLink: 'accent-300',
+			cardInsetBg: 'base-900',
+			cardInsetBorder: 'base-800',
 			cardAccentBg: 'accent-950',
 			cardAccentText: 'accent-100',
+			cardAccentHeading: 'accent-50',
+			cardAccentBody: 'accent-100',
+			cardAccentTextMuted: 'accent-200',
+			cardAccentLink: 'accent-200',
 			cardAccentBorder: 'accent-800',
+			cardAccentInsetBg: 'black/30',
+			cardAccentInsetBorder: 'accent-900',
 			labelBg: 'base-950/80',
+			cardAccentLabelBg: 'base-950/80',
+			cardAccentLabelText: 'base-50',
 			buttonBg: 'base-100',
 			buttonText: 'base-950',
 			buttonBorder: 'base-100',
 			avatarBorder: 'base-800'
 		},
-		shared: { headingWeight: '600' }
+		shared: { titleWeight: '600', headingWeight: '600' }
 	},
 	surfaces: {
 		flat: { light: { cardBg: 'transparent' }, dark: { cardBg: 'transparent' } },
-		bordered: { light: { cardBorder: 'base-200' }, dark: { cardBorder: 'base-800' } }
+		bordered: { light: { cardBorder: 'base-200' }, dark: { cardBorder: 'base-800' } },
+		elevated: { light: { pageBg: 'base-50' }, dark: { cardBg: 'base-900' } }
 	}
 };
 
-/** Rounded type, very round corners, cards in the accent colour with a solid offset shadow. */
+/** Rounded type, very round corners, cards tinted with the accent on a solid offset shadow. */
 const playful: Preset = {
 	id: 'playful-1',
 	name: 'Playful',
@@ -295,17 +368,30 @@ const playful: Preset = {
 		light: {
 			pageBg: 'accent-50',
 			textMuted: 'base-700',
-			link: 'accent-700',
+			link: 'accent-800',
 			border: 'accent-300',
 			cardBg: 'accent-100',
 			cardText: 'base-950',
+			cardHeading: 'base-950',
+			cardBody: 'base-800',
 			cardTextMuted: 'base-700',
+			cardLink: 'accent-800',
 			cardBorder: 'accent-300',
+			cardInsetBg: 'white/70',
+			cardInsetBorder: 'accent-200',
 			cardAccentBg: 'accent-300',
 			cardAccentText: 'base-950',
+			cardAccentHeading: 'base-950',
+			cardAccentBody: 'base-950',
+			cardAccentTextMuted: 'base-900',
+			cardAccentLink: 'accent-950',
 			cardAccentBorder: 'accent-500',
+			cardAccentInsetBg: 'white/50',
+			cardAccentInsetBorder: 'accent-400',
 			labelBg: 'white/80',
 			labelText: 'base-950',
+			cardAccentLabelBg: 'white/80',
+			cardAccentLabelText: 'base-950',
 			buttonBg: 'accent-300',
 			buttonText: 'base-950',
 			buttonBorder: 'accent-500',
@@ -318,18 +404,31 @@ const playful: Preset = {
 			border: 'accent-800',
 			cardBg: 'accent-950',
 			cardText: 'base-50',
+			cardHeading: 'white',
+			cardBody: 'base-200',
 			cardTextMuted: 'base-300',
+			cardLink: 'accent-300',
 			cardBorder: 'accent-800',
+			cardInsetBg: 'black/30',
+			cardInsetBorder: 'accent-900',
 			cardAccentBg: 'accent-300',
 			cardAccentText: 'base-950',
+			cardAccentHeading: 'base-950',
+			cardAccentBody: 'base-950',
+			cardAccentTextMuted: 'base-900',
+			cardAccentLink: 'accent-950',
 			cardAccentBorder: 'accent-500',
+			cardAccentInsetBg: 'white/50',
+			cardAccentInsetBorder: 'accent-400',
 			labelBg: 'base-950/80',
+			cardAccentLabelBg: 'white/80',
+			cardAccentLabelText: 'base-950',
 			buttonBg: 'accent-300',
 			buttonText: 'base-950',
 			buttonBorder: 'accent-500',
 			avatarBorder: 'accent-700'
 		},
-		shared: { headingWeight: '800' }
+		shared: { titleWeight: '800', headingWeight: '800' }
 	},
 	surfaces: {
 		elevated: {
@@ -354,18 +453,28 @@ const mono: Preset = {
 	},
 	look: {
 		light: {
-			pageBg: 'base-50',
-			textMuted: 'base-600',
 			link: 'accent-700',
 			border: 'base-900',
 			cardText: 'base-950',
+			cardHeading: 'base-950',
+			cardBody: 'base-800',
 			cardTextMuted: 'base-600',
+			cardLink: 'accent-800',
 			cardBorder: 'base-900',
+			cardInsetBg: 'base-50',
+			cardInsetBorder: 'base-900',
 			cardAccentBg: 'accent-300',
 			cardAccentText: 'base-950',
+			cardAccentHeading: 'base-950',
+			cardAccentBody: 'base-950',
+			cardAccentTextMuted: 'base-900',
 			cardAccentBorder: 'base-900',
+			cardAccentInsetBg: 'accent-100',
+			cardAccentInsetBorder: 'base-900',
 			labelBg: 'base-50',
 			labelText: 'base-950',
+			cardAccentLabelBg: 'base-50',
+			cardAccentLabelText: 'base-950',
 			buttonBg: 'base-950',
 			buttonText: 'base-50',
 			buttonBorder: 'base-950',
@@ -375,20 +484,37 @@ const mono: Preset = {
 			pageBg: 'base-950',
 			link: 'accent-300',
 			border: 'base-300',
+			cardHeading: 'base-50',
+			cardBody: 'base-200',
+			cardLink: 'accent-300',
 			cardBorder: 'base-300',
+			cardInsetBg: 'base-950',
+			cardInsetBorder: 'base-300',
 			cardAccentBg: 'accent-300',
 			cardAccentText: 'base-950',
+			cardAccentHeading: 'base-950',
+			cardAccentBody: 'base-950',
+			cardAccentTextMuted: 'base-900',
 			cardAccentBorder: 'base-300',
+			cardAccentInsetBg: 'accent-100',
+			cardAccentInsetBorder: 'base-900',
 			labelBg: 'base-950',
+			cardAccentLabelBg: 'base-50',
+			cardAccentLabelText: 'base-950',
 			buttonBg: 'base-50',
 			buttonText: 'base-950',
 			buttonBorder: 'base-50',
 			avatarBorder: 'base-300'
 		},
-		shared: { headingWeight: '600', avatarRadius: '0px', buttonBorderWidth: '1px' }
+		shared: {
+			titleWeight: '600',
+			headingWeight: '600',
+			avatarRadius: '0px',
+			buttonBorderWidth: '1px'
+		}
 	},
 	surfaces: {
-		flat: { light: { cardBg: 'base-200' }, dark: { cardBg: 'base-900' } },
+		flat: { light: { cardBg: 'base-100' }, dark: { cardBg: 'base-900' } },
 		elevated: {
 			light: { pageBg: 'base-50', cardBg: 'base-50', cardShadow: '4px 4px 0 0 {base-900}' },
 			dark: { pageBg: 'base-950', cardBg: 'base-950', cardShadow: '4px 4px 0 0 {base-300}' },

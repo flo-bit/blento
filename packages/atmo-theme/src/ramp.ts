@@ -131,26 +131,44 @@ const BASE_C: Ramp_<number> = {
 	950: 0.48
 };
 
-/** An accent's 500 step keeps the seed's lightness within this band (Tailwind's 500s: 0.585 to 0.795). */
-export const ACCENT_500_LIGHTNESS = [0.58, 0.8] as const;
+/**
+ * The lightness range of the 17 named accents at each step. A derived accent stays inside it, so
+ * a text colour that is readable on every named palette is readable on a derived one too. Step
+ * 700 stops at 0.515 instead of the named maximum 0.555: it is the link colour on light pages, and
+ * a pure green at 0.555 is too light for that.
+ */
+export const ACCENT_LIGHTNESS: Record<Step, readonly [number, number]> = {
+	50: [0.962, 0.987],
+	100: [0.93, 0.973],
+	200: [0.87, 0.945],
+	300: [0.785, 0.905],
+	400: [0.673, 0.852],
+	500: [0.585, 0.795],
+	600: [0.511, 0.681],
+	700: [0.457, 0.515],
+	800: [0.398, 0.476],
+	900: [0.359, 0.421],
+	950: [0.257, 0.302]
+};
 /** A base is a tint: the seed gives hue and chroma (at most this much), never lightness. */
 export const BASE_MAX_CHROMA = 0.05;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
- * A ramp from a seed colour.
+ * A ramp from a seed colour, in OKLCH.
  *
- * `accent`: the seed is step 500. Its hue is kept on every step. If its lightness is outside
- * {@link ACCENT_500_LIGHTNESS} it is moved to the nearest edge, so that the text colours a preset
- * puts on accent surfaces stay readable; inside the band, step 500 is the seed exactly. Lighter
- * steps move towards white and darker ones towards black along the reference lightness curve,
- * chroma follows the reference chroma curve scaled to the seed, then every step is brought into
- * sRGB by lowering chroma only.
+ * `accent`: the seed is step 500 and its hue is kept on every step.
+ * 1. Lightness of step 500 is the seed's, moved into the range of the named palettes at 500
+ *    (0.585 to 0.795) when outside. Inside the range, step 500 is the seed exactly.
+ * 2. Lighter steps move towards white and darker ones towards black in the proportions of the
+ *    reference lightness curve; each is then kept inside {@link ACCENT_LIGHTNESS} for its step.
+ * 3. Chroma is the seed's times the reference chroma curve.
+ * 4. A step outside sRGB is brought in by lowering chroma only (lightness and hue kept).
  *
- * `base`: lightness is the reference neutral curve for every seed; the seed gives the hue and a
- * chroma of at most {@link BASE_MAX_CHROMA}, scaled per step. Black, white and grey seeds give the
- * `neutral` look.
+ * `base`: lightness is the reference neutral curve for every seed. The seed gives the hue and a
+ * chroma of at most {@link BASE_MAX_CHROMA}, scaled per step. Black, white and grey seeds give a
+ * pure grey ramp, close to `neutral`.
  */
 export function deriveRamp(seed: Rgb, role: Role): Ramp {
 	const { l, c, h } = rgbToOklch(seed);
@@ -161,13 +179,17 @@ export function deriveRamp(seed: Rgb, role: Role): Ramp {
 			steps[step] = fitGamut({ l: BASE_L[step], c: chroma * BASE_C[step], h });
 		}
 	} else {
-		const mid = clamp(l, ...ACCENT_500_LIGHTNESS);
+		const mid = clamp(l, ...ACCENT_LIGHTNESS[500]);
 		for (const step of STEPS) {
 			const lightness =
 				step <= 500
 					? mid + ((1 - mid) * (ACCENT_L[step] - ACCENT_L[500])) / (1 - ACCENT_L[500])
 					: (mid * ACCENT_L[step]) / ACCENT_L[500];
-			steps[step] = fitGamut({ l: lightness, c: c * ACCENT_C[step], h });
+			steps[step] = fitGamut({
+				l: clamp(lightness, ...ACCENT_LIGHTNESS[step]),
+				c: c * ACCENT_C[step],
+				h
+			});
 		}
 	}
 	return Object.fromEntries(STEPS.map((step) => [step, formatOklch(steps[step])])) as Ramp;

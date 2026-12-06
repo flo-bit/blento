@@ -12,7 +12,10 @@
 		"check": "tsc --noEmit",
 		"test": "vitest run",
 		"lint": "prettier --check .",
-		"palettes": "tsx scripts/generate-palettes.ts && prettier --write src/palettes.ts"
+		"palettes": "tsx scripts/generate-palettes.ts && prettier --write src/palettes.ts",
+		"compare": "tsx compare/compare.ts",
+		"screenshots": "tsx scripts/screenshots.ts",
+		"demo": "tsx demo/serve.ts"
 	},
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.2.8",
@@ -24,6 +27,7 @@
 		"@blento/atmo-page": "workspace:*",
 		"@types/node": "^26.6.11",
 		"esbuild": "^0.28.2",
+		"marked": "^18.4.0",
 		"playwright": "^1.65.2",
 		"tailwindcss": "^4.3.5",
 		"tsx": "^4.23.15",

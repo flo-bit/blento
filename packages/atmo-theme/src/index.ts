@@ -56,3 +56,5 @@ export type { FontId, FontDefinition, Generic, ResolvedFont } from './fonts.ts';
 export { contrast, luminance, composite, rgbToOklch, oklchToRgb, parseOklch } from './color.ts';
 export type { Rgb, Oklch } from './color.ts';
 export { palettes, TAILWIND_VERSION } from './palettes.ts';
+export { contrastPairs, AA } from './contrast.ts';
+export type { ContrastPair } from './contrast.ts';

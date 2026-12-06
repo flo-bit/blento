@@ -25,9 +25,11 @@ import {
 	type SharedTokens,
 	type Surface
 } from './presets.ts';
+import { palettes } from './palettes.ts';
 import {
 	STEPS,
 	oklchTo8bit,
+	paletteName,
 	rampFor,
 	seedOf,
 	type PaletteName,
@@ -224,22 +226,29 @@ export function presetTheme(
 }
 
 export interface ColorRef {
-	source: 'accent' | 'base' | 'white' | 'black' | 'transparent';
+	/** `accent` and `base` follow the site; a palette name is that palette, always. */
+	source: 'accent' | 'base' | 'white' | 'black' | 'transparent' | PaletteName;
 	step?: Step;
 	/** 0–1. */
 	alpha: number;
 }
 
-/** Parses a colour reference of a preset: `base-200`, `accent-400/50`, `white/80`, `transparent`. */
+/**
+ * Parses a colour reference of a preset: `base-200`, `accent-400/50`, `neutral-700`, `white/80`,
+ * `transparent`.
+ */
 export function parseColorRef(ref: string): ColorRef {
-	const match = /^(?:(accent|base)-(\d+)|(white|black|transparent))(?:\/(\d+(?:\.\d+)?))?$/.exec(
-		ref
-	);
+	const match = /^(?:([a-z]+)-(\d+)|(white|black|transparent))(?:\/(\d+(?:\.\d+)?))?$/.exec(ref);
 	const step = match?.[2] ? (Number(match[2]) as Step) : undefined;
-	if (!match || (step !== undefined && !STEPS.includes(step))) {
+	const ramp = match?.[1];
+	if (
+		!match ||
+		(step !== undefined && !STEPS.includes(step)) ||
+		(ramp !== undefined && ramp !== 'accent' && ramp !== 'base' && paletteName(ramp) !== ramp)
+	) {
 		throw new Error(`Not a colour reference: ${ref}`);
 	}
-	const source = (match[1] ?? match[3]) as ColorRef['source'];
+	const source = (ramp ?? match[3]) as ColorRef['source'];
 	const alpha = source === 'transparent' ? 0 : match[4] ? Number(match[4]) / 100 : 1;
 	return { source, ...(step === undefined ? {} : { step }), alpha };
 }
@@ -247,11 +256,12 @@ export function parseColorRef(ref: string): ColorRef {
 /** A colour reference as 8-bit sRGB plus alpha. */
 export function refColor(theme: ResolvedTheme, ref: string): Rgb & { a: number } {
 	const { source, step, alpha } = parseColorRef(ref);
-	if (source === 'accent' || source === 'base') {
-		return { ...oklchTo8bit(theme[source].ramp[step!]), a: alpha };
+	if (source === 'white' || source === 'black' || source === 'transparent') {
+		const v = source === 'white' ? 255 : 0;
+		return { r: v, g: v, b: v, a: alpha };
 	}
-	const v = source === 'white' ? 255 : 0;
-	return { r: v, g: v, b: v, a: alpha };
+	const ramp = source === 'accent' || source === 'base' ? theme[source].ramp : palettes[source];
+	return { ...oklchTo8bit(ramp[step!]), a: alpha };
 }
 
 /** The colour of one role in one scheme, as 8-bit sRGB plus alpha. Not for `cardShadow`. */

@@ -1,4 +1,5 @@
 /** `themeToCss`: a resolved theme → CSS custom properties, light and dark. */
+import { palettes } from './palettes.ts';
 import type { ColorTokens } from './presets.ts';
 import { STEPS, rampFor, type Ramp, type Role, type ThemeColor } from './ramp.ts';
 import { parseColorRef, type ResolvedTheme } from './theme.ts';
@@ -31,7 +32,8 @@ export function refToCss(ref: string): string {
 		const v = source === 'white' ? 255 : 0;
 		return alpha === 1 ? source : `rgb(${v} ${v} ${v} / ${alpha})`;
 	}
-	const variable = `var(--${source}-${step})`;
+	const variable =
+		source === 'accent' || source === 'base' ? `var(--${source}-${step})` : palettes[source][step!];
 	// The same expression Tailwind compiles `bg-base-200/50` to.
 	return alpha === 1 ? variable : `color-mix(in oklab, ${variable} ${alpha * 100}%, transparent)`;
 }
@@ -81,7 +83,7 @@ const NOT_FORCED = ":not(:where(.light, .dark, [data-theme='light'], [data-theme
  *   Tailwind utilities such as `bg-base-200` keep working).
  * - `--theme-*`: one variable per role (`--theme-page-bg`, `--theme-card-radius`, …). Colour roles
  *   have a light and a dark value; the right one is active.
- * - `color-scheme`.
+ * - `color-scheme`: `light` or `dark`, whichever is active.
  *
  * Colour roles are also set on any element with `data-theme-scope`, so that an element which
  * overrides the accent ramp (`nodeColorVars`) gets the roles recomputed from its own ramp.
@@ -103,29 +105,19 @@ export function themeToCss(theme: ResolvedTheme, options: CssOptions = {}): stri
 
 	const fixed = theme.scheme === 'auto' ? undefined : theme.scheme;
 	const rules = [
-		block([selector], {
-			...vars.shared,
-			'color-scheme': fixed ?? (dark === 'class' ? 'light' : 'light dark')
-		}),
+		block([selector], { ...vars.shared, 'color-scheme': fixed ?? 'light' }),
 		block(both(selector), fixed === 'dark' ? vars.dark : vars.light)
 	];
 	if (!fixed) {
-		const darkVars = { ...vars.dark };
-		if (dark !== 'media') {
-			rules.push(block([`${selector}${DARK}`], { 'color-scheme': 'dark' }));
-			rules.push(block(both(`${selector}${DARK}`), darkVars));
-		}
+		const darkRules = (prefix: string, indent = '') => [
+			block([prefix], { 'color-scheme': 'dark' }, indent),
+			block(both(prefix), vars.dark, indent)
+		];
+		if (dark !== 'media') rules.push(...darkRules(`${selector}${DARK}`));
 		if (dark !== 'class') {
 			const prefix = dark === 'both' ? `${selector}${NOT_FORCED}` : selector;
 			rules.push(
-				['@media (prefers-color-scheme: dark) {', block(both(prefix), darkVars, '\t'), '}'].join(
-					newline
-				)
-			);
-		}
-		if (dark === 'both') {
-			rules.push(
-				block([`${selector}:where(.light, [data-theme='light'])`], { 'color-scheme': 'light' })
+				['@media (prefers-color-scheme: dark) {', ...darkRules(prefix, '\t'), '}'].join(newline)
 			);
 		}
 	}

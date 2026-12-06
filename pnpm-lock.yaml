@@ -368,6 +368,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      marked:
+        specifier: ^18.4.0
+        version: 18.4.0
       playwright:
         specifier: ^1.65.2
         version: 1.65.2
