@@ -679,14 +679,15 @@
 		multiple
 	/>
 
-	<!-- An empty page already offers its first cards in place. -->
-	{#if items.length > 0 && (dev || (user.isLoggedIn && user.profile?.did === data.did))}
+	{#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
 		<button
 			type="button"
 			onclick={() => requestAddCard()}
 			class={[
 				'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
-				cardSettingsOpen && 'max-sm:hidden'
+				cardSettingsOpen && 'max-sm:hidden',
+				// An empty page offers its first cards in place; on a phone those start below the fold.
+				items.length === 0 && 'sm:hidden'
 			]}
 			aria-label="Add card"
 		>

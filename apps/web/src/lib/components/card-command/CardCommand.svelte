@@ -134,7 +134,7 @@
 			<Command.Root
 				filter={commandFilter}
 				{columns}
-				class="rounded-t-panel sm:rounded-panel border-base-300 dark:border-base-800 bg-base-50 dark:bg-base-900 text-base-950 dark:text-base-50 flex w-full flex-col overflow-hidden border max-sm:border-b-0"
+				class="sm:rounded-panel border-base-300 dark:border-base-800 bg-base-50 dark:bg-base-900 text-base-950 dark:text-base-50 flex w-full flex-col overflow-hidden rounded-t-2xl border max-sm:border-b-0"
 			>
 				<div class="border-base-300 dark:border-base-800 flex items-center border-b pr-2">
 					<Command.Input

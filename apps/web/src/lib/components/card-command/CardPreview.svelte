@@ -65,18 +65,26 @@
 		</div>
 	{:else if preview.kind === 'social'}
 		<div class="flex items-center gap-1.5">
-			<div class="grid size-9 place-items-center rounded-xl bg-[#0a7aff]">
-				<svg viewBox="0 0 24 24" class="size-5 fill-white">
+			<div
+				class="grid size-7 place-items-center rounded-[10px] bg-[#0a7aff] sm:size-9 sm:rounded-xl"
+			>
+				<svg viewBox="0 0 24 24" class="size-4 fill-white sm:size-5">
 					<path d={siBluesky.path} />
 				</svg>
 			</div>
-			<div class="bg-base-900 dark:bg-base-100 grid size-9 place-items-center rounded-xl">
-				<svg viewBox="0 0 24 24" class="fill-base-50 dark:fill-base-900 size-5">
+			<div
+				class="bg-base-900 dark:bg-base-100 grid size-7 place-items-center rounded-[10px] sm:size-9 sm:rounded-xl"
+			>
+				<svg viewBox="0 0 24 24" class="fill-base-50 dark:fill-base-900 size-4 sm:size-5">
 					<path d={siGithub.path} />
 				</svg>
 			</div>
-			<div class="bg-accent-500 grid size-9 place-items-center rounded-xl">
-				<svg viewBox="0 0 24 24" class="size-5 fill-white"><path d={siInstagram.path} /></svg>
+			<div
+				class="bg-accent-500 grid size-7 place-items-center rounded-[10px] sm:size-9 sm:rounded-xl"
+			>
+				<svg viewBox="0 0 24 24" class="size-4 fill-white sm:size-5">
+					<path d={siInstagram.path} />
+				</svg>
 			</div>
 		</div>
 	{:else if preview.kind === 'button'}
