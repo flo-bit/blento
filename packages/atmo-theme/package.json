@@ -1,0 +1,37 @@
+{
+	"name": "@blento/atmo-theme",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./fonts.css": "./fonts/all.css",
+		"./fonts/*.css": "./fonts/*.css"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "vitest run",
+		"lint": "prettier --check .",
+		"palettes": "tsx scripts/generate-palettes.ts && prettier --write src/palettes.ts",
+		"compare": "tsx compare/compare.ts",
+		"screenshots": "tsx scripts/screenshots.ts",
+		"demo": "tsx demo/serve.ts"
+	},
+	"dependencies": {
+		"@fontsource-variable/geist": "^5.2.8",
+		"@fontsource-variable/geist-mono": "^5.2.7",
+		"@fontsource-variable/nunito": "^5.3.0",
+		"@fontsource-variable/source-serif-4": "^5.3.1"
+	},
+	"devDependencies": {
+		"@blento/atmo-page": "workspace:*",
+		"@types/node": "^26.6.11",
+		"esbuild": "^0.28.2",
+		"marked": "^18.4.0",
+		"playwright": "^1.65.2",
+		"tailwindcss": "^4.3.5",
+		"tsx": "^4.23.15",
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2"
+	}
+}

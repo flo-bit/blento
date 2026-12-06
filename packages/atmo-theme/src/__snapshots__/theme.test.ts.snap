@@ -1,0 +1,160 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`themeToCss > is the same output for the same input 1`] = `
+":root {
+	--accent-50: oklch(97.1% 0.014 343.198);
+	--accent-100: oklch(94.8% 0.028 342.258);
+	--accent-200: oklch(89.9% 0.061 343.231);
+	--accent-300: oklch(82.3% 0.12 346.018);
+	--accent-400: oklch(71.8% 0.202 349.761);
+	--accent-500: oklch(65.6% 0.241 354.308);
+	--accent-600: oklch(59.2% 0.249 0.584);
+	--accent-700: oklch(52.5% 0.223 3.958);
+	--accent-800: oklch(45.9% 0.187 3.815);
+	--accent-900: oklch(40.8% 0.153 2.432);
+	--accent-950: oklch(28.4% 0.109 3.907);
+	--base-50: oklch(98.5% 0.001 106.423);
+	--base-100: oklch(97% 0.001 106.424);
+	--base-200: oklch(92.3% 0.003 48.717);
+	--base-300: oklch(86.9% 0.005 56.366);
+	--base-400: oklch(70.9% 0.01 56.259);
+	--base-500: oklch(55.3% 0.013 58.071);
+	--base-600: oklch(44.4% 0.011 73.639);
+	--base-700: oklch(37.4% 0.01 67.558);
+	--base-800: oklch(26.8% 0.007 34.298);
+	--base-900: oklch(21.6% 0.006 56.043);
+	--base-950: oklch(14.7% 0.004 49.25);
+	--theme-font-body: 'Nunito Variable', ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Quicksand, 'Arial Rounded MT Bold', system-ui, sans-serif;
+	--theme-font-heading: 'Nunito Variable', ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Quicksand, 'Arial Rounded MT Bold', system-ui, sans-serif;
+	--theme-font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	--theme-card-radius: 2.5rem;
+	--theme-button-radius: 9999px;
+	--theme-label-radius: 1.25rem;
+	--theme-card-margin: 12px;
+	--theme-card-margin-wide: 16px;
+	--theme-card-padding: 1rem;
+	--theme-title-weight: 800;
+	--theme-heading-weight: 800;
+	--theme-avatar-radius: 9999px;
+	--theme-card-border-width: 0px;
+	--theme-button-border-width: 0px;
+	color-scheme: light;
+}
+:root,
+:root [data-theme-scope] {
+	--theme-page-bg: var(--accent-50);
+	--theme-text: var(--base-950);
+	--theme-text-muted: var(--base-700);
+	--theme-link: var(--accent-800);
+	--theme-border: var(--accent-300);
+	--theme-card-bg: var(--accent-100);
+	--theme-card-text: var(--base-950);
+	--theme-card-heading: var(--base-950);
+	--theme-card-body: var(--base-800);
+	--theme-card-text-muted: var(--base-700);
+	--theme-card-link: var(--accent-800);
+	--theme-card-border: var(--accent-300);
+	--theme-card-inset-bg: rgb(255 255 255 / 0.7);
+	--theme-card-inset-border: var(--accent-200);
+	--theme-card-accent-bg: var(--accent-300);
+	--theme-card-accent-text: var(--base-950);
+	--theme-card-accent-heading: var(--base-950);
+	--theme-card-accent-body: var(--base-950);
+	--theme-card-accent-text-muted: var(--base-900);
+	--theme-card-accent-link: var(--accent-950);
+	--theme-card-accent-border: var(--accent-500);
+	--theme-card-accent-inset-bg: rgb(255 255 255 / 0.5);
+	--theme-card-accent-inset-border: var(--accent-400);
+	--theme-label-bg: rgb(255 255 255 / 0.8);
+	--theme-label-text: var(--base-950);
+	--theme-card-accent-label-bg: rgb(255 255 255 / 0.8);
+	--theme-card-accent-label-text: var(--base-950);
+	--theme-overlay-bg: color-mix(in oklab, var(--base-50) 90%, transparent);
+	--theme-button-bg: var(--accent-300);
+	--theme-button-text: var(--base-950);
+	--theme-button-border: var(--accent-500);
+	--theme-avatar-border: var(--accent-300);
+	--theme-card-shadow: 0 5px 0 0 var(--accent-300);
+}
+:root:where(.dark, [data-theme='dark']) {
+	color-scheme: dark;
+}
+:root:where(.dark, [data-theme='dark']),
+:root:where(.dark, [data-theme='dark']) [data-theme-scope] {
+	--theme-page-bg: var(--base-950);
+	--theme-text: var(--base-50);
+	--theme-text-muted: var(--base-300);
+	--theme-link: var(--accent-300);
+	--theme-border: var(--accent-800);
+	--theme-card-bg: var(--accent-950);
+	--theme-card-text: var(--base-50);
+	--theme-card-heading: white;
+	--theme-card-body: var(--base-200);
+	--theme-card-text-muted: var(--base-300);
+	--theme-card-link: var(--accent-300);
+	--theme-card-border: var(--accent-800);
+	--theme-card-inset-bg: rgb(0 0 0 / 0.3);
+	--theme-card-inset-border: var(--accent-900);
+	--theme-card-accent-bg: var(--accent-300);
+	--theme-card-accent-text: var(--base-950);
+	--theme-card-accent-heading: var(--base-950);
+	--theme-card-accent-body: var(--base-950);
+	--theme-card-accent-text-muted: var(--base-900);
+	--theme-card-accent-link: var(--accent-950);
+	--theme-card-accent-border: var(--accent-500);
+	--theme-card-accent-inset-bg: rgb(255 255 255 / 0.5);
+	--theme-card-accent-inset-border: var(--accent-400);
+	--theme-label-bg: color-mix(in oklab, var(--base-950) 80%, transparent);
+	--theme-label-text: var(--base-50);
+	--theme-card-accent-label-bg: rgb(255 255 255 / 0.8);
+	--theme-card-accent-label-text: var(--base-950);
+	--theme-overlay-bg: color-mix(in oklab, var(--base-950) 90%, transparent);
+	--theme-button-bg: var(--accent-300);
+	--theme-button-text: var(--base-950);
+	--theme-button-border: var(--accent-500);
+	--theme-avatar-border: var(--accent-700);
+	--theme-card-shadow: 0 5px 0 0 var(--accent-800);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not(:where(.light, .dark, [data-theme='light'], [data-theme='dark'])) {
+		color-scheme: dark;
+	}
+	:root:not(:where(.light, .dark, [data-theme='light'], [data-theme='dark'])),
+	:root:not(:where(.light, .dark, [data-theme='light'], [data-theme='dark'])) [data-theme-scope] {
+		--theme-page-bg: var(--base-950);
+		--theme-text: var(--base-50);
+		--theme-text-muted: var(--base-300);
+		--theme-link: var(--accent-300);
+		--theme-border: var(--accent-800);
+		--theme-card-bg: var(--accent-950);
+		--theme-card-text: var(--base-50);
+		--theme-card-heading: white;
+		--theme-card-body: var(--base-200);
+		--theme-card-text-muted: var(--base-300);
+		--theme-card-link: var(--accent-300);
+		--theme-card-border: var(--accent-800);
+		--theme-card-inset-bg: rgb(0 0 0 / 0.3);
+		--theme-card-inset-border: var(--accent-900);
+		--theme-card-accent-bg: var(--accent-300);
+		--theme-card-accent-text: var(--base-950);
+		--theme-card-accent-heading: var(--base-950);
+		--theme-card-accent-body: var(--base-950);
+		--theme-card-accent-text-muted: var(--base-900);
+		--theme-card-accent-link: var(--accent-950);
+		--theme-card-accent-border: var(--accent-500);
+		--theme-card-accent-inset-bg: rgb(255 255 255 / 0.5);
+		--theme-card-accent-inset-border: var(--accent-400);
+		--theme-label-bg: color-mix(in oklab, var(--base-950) 80%, transparent);
+		--theme-label-text: var(--base-50);
+		--theme-card-accent-label-bg: rgb(255 255 255 / 0.8);
+		--theme-card-accent-label-text: var(--base-950);
+		--theme-overlay-bg: color-mix(in oklab, var(--base-950) 90%, transparent);
+		--theme-button-bg: var(--accent-300);
+		--theme-button-text: var(--base-950);
+		--theme-button-border: var(--accent-500);
+		--theme-avatar-border: var(--accent-700);
+		--theme-card-shadow: 0 5px 0 0 var(--accent-800);
+	}
+}
+"
+`;

@@ -1,0 +1,5 @@
+/* Every font of the set. Browsers download a file only when text on the page uses it. */
+@import './geist.css';
+@import './geist-mono.css';
+@import './nunito.css';
+@import './source-serif-4.css';
