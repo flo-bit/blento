@@ -1,0 +1,240 @@
+# Deploying the `atmo-page` Worker
+
+Runbook for the first deploy of `atmo.page` (plan: `docs/phase-2.md`, "The atmo-page Worker").
+All commands run from `apps/web` unless noted. `wrangler` means `pnpm exec wrangler`.
+
+## What exists (created 2026-12-06)
+
+Account `242f122ad08028a25d5429e2b81dbe18`. Nothing is shared with `blento`.
+
+| Binding           | Kind             | Name                        | Id                                                 |
+| ----------------- | ---------------- | --------------------------- | -------------------------------------------------- |
+| `DB`              | D1 (WEUR)        | `atmo-page`                 | `d2697f66-30c5-458a-aee0-a56ccb9ae0b5`             |
+| `OAUTH_DB`        | D1 (WEUR)        | `atmo-page-oauth`           | `36c877ce-d5ca-42be-958b-bda4fc1ae7e9`             |
+| `SUBDOMAINS_DB`   | D1 (WEUR)        | `atmo-page-subdomains`      | `48bdc504-c0b1-4654-86a3-ca3941c7e9d3`             |
+| `USER_DATA_CACHE` | KV               | `atmo-page-USER_DATA_CACHE` | `092d968376d7483ca5437bb132c0b685`                 |
+| `CUSTOM_DOMAINS`  | KV               | `atmo-page-CUSTOM_DOMAINS`  | `7ec18281c8c74638910b0a0808180313`                 |
+| `OAUTH_STATES`    | KV               | `atmo-page-OAUTH_STATES`    | `f6f894ba64664258bfa1606f676de53b`                 |
+| `OG_IMAGES`       | R2 (Standard)    | `atmo-page-og-images`       | lifecycle from `docs/cloudflare-og-lifecycle.json` |
+| `ANALYTICS`       | Analytics Engine | `atmo_page_pageviews`       | created on first write                             |
+
+Applied:
+
+- `atmo-page-oauth`: `migrations/oauth/0001_oauth_sessions.sql`.
+- `atmo-page-subdomains`: `0001_subdomains.sql` from #367 (`flo-bit/subdomains`), recorded in
+  `d1_migrations`, so `migrations apply` after #367 merges is a no-op.
+- `atmo-page`: `scripts/cost-guardrails.sql` (screenshot budget tables) and the Contrail index from
+  Alluvium (below).
+
+Not bound on purpose: `OAUTH_SESSIONS` (sessions live in `OAUTH_DB`; Wrangler warns, intended).
+No Durable Objects, rate-limit bindings, queues or services exist in `blento` either.
+
+Same as `blento` through inheritance (checked with Wrangler's config reader): `workers_dev` and
+`preview_urls` off, `limits.cpu_ms` 5000, observability (10 % logs, no traces), compatibility
+date and flags, assets. Set in the env: `version_metadata`, `triggers.crons` (`*/5 * * * *`),
+routes, vars.
+
+### Index
+
+`contrail backfill --alluvium --remote --env atmo-page`, Alluvium snapshot `137839665`
+(built 2026-12-06T22:08Z), live cursor `1796594529324741` (22:02:09Z, five minutes before the
+snapshot).
+
+| Collection                                                                 | Index  | Alluvium `/collections` | `blento-v3` (for reference) |
+| -------------------------------------------------------------------------- | ------ | ----------------------- | --------------------------- |
+| `app.blento.card`                                                          | 13,138 | 13,138                  | 13,431                      |
+| `app.blento.section`                                                       | 1,331  | 1,331                   | 1,373                       |
+| `app.blento.page`                                                          | 307    | 307                     | 320                         |
+| `app.blento.node`                                                          | 27     | 27                      | 41                          |
+| profiles (`app.bsky.actor.profile`, `site.standard.publication`, pronouns) | 0      | not loaded              | 7,596 / 3,148 / 671         |
+
+Profiles and identities are not part of an Alluvium bootstrap. Contrail fetches them on the first
+query that needs them (`resolveProfiles`), so the first view of each site is slower once.
+The index matches Alluvium exactly. `blento-v3` holds 2–3 % more records; the difference was not
+investigated (likely PDS backfills and records Alluvium does not export).
+
+**The index goes stale until the Worker runs.** The first cron continues from the live cursor via
+Jetstream, which keeps about a day of history. If the first deploy is more than ~20 hours after
+the backfill, rebuild the index right before deploying:
+
+```sh
+wrangler d1 create atmo-page-g<yyyymmdd> --location weur   # put the id into env.atmo-page DB
+wrangler d1 execute atmo-page-g<yyyymmdd> --remote --env atmo-page --file scripts/cost-guardrails.sql
+pnpm exec contrail backfill --alluvium --remote --env atmo-page
+```
+
+(Rerunning the backfill on a loaded database does nothing: "already loaded".)
+
+### Secrets
+
+Generated for the client `https://atmo.page`, not blento's:
+`/Users/florian/1-projects/11-atproto/01-blento/.secrets/atmo-page.env` and
+`atmo-page.secrets.json` (mode 600, outside the repo): `COOKIE_SECRET` (`atproto-oauth secret`),
+`CLIENT_ASSERTION_KEY` (`atproto-oauth keygen`, ES256, kid `main-key`), `CRON_SECRET`
+(`openssl rand -hex 32`). Not set: `wrangler secret put` on a missing Worker creates it.
+
+Values only Florian has (the `blento` Worker has them; reuse or create new ones):
+
+| Secret                  | Used by                                                       | Without it                 |
+| ----------------------- | ------------------------------------------------------------- | -------------------------- |
+| `CLOUDFLARE_ACCOUNT_ID` | OG screenshots (Browser Rendering), analytics query           | No new OG images; no stats |
+| `CLOUDFLARE_API_TOKEN`  | same (Browser Rendering + Analytics Engine read)              | same                       |
+| `LASTFM_API_KEY`        | Last.fm card                                                  | Card shows nothing         |
+| `GITHUB_TOKEN`          | set on `blento`, read by no code on `main` or `blento-stable` | nothing                    |
+| `PUBLIC_MAPBOX_TOKEN`   | set on `blento`, read by no code (maps use OpenFreeMap)       | nothing                    |
+
+Code gap: `src/lib/website/analytics/analytics.remote.ts` queries the dataset `blento_pageviews`
+by name, so the stats panel on atmo.page would show blento.app's numbers (or none) instead of
+`atmo_page_pageviews`. Fix before the first deploy (make the dataset name a var).
+
+## Before the first deploy
+
+1. **Merge order.** #371 (render, this environment) and #367 (subdomains) both target `main` and
+   conflict in `src/routes/[[actor=actor]]/(pages)/+layout.server.ts`. Merge #371, then rebase
+   #367 on it; in that rebase `servesSiteAtRoot()` (`src/lib/atmo/host.ts`) must use #367's
+   `siteHost()` so `<name>.atmo.page` serves its site at `/`. This branch (real ids) goes into
+   #371 or on top of it. #370 (homepage) is independent, see the open decisions.
+2. **Scopes.** Sign-in is on from the first deploy, so add `page.atmo.site` and `page.atmo.page`
+   to `collections` in `src/lib/atproto/settings.ts` first (phase 2, "Scopes"); otherwise everyone
+   consents twice.
+3. **Analytics dataset** (above).
+4. **Index fresh** (above), if more than ~20 hours passed.
+5. `pnpm check`, `pnpm test`, `pnpm lint`, `pnpm build`, then
+   `wrangler deploy --env atmo-page --dry-run`: every binding shows a real id.
+
+## First deploy
+
+```sh
+cd apps/web
+pnpm build
+# Creates the Worker and sets the three secrets in one version.
+wrangler deploy --env atmo-page \
+  --secrets-file /Users/florian/1-projects/11-atproto/01-blento/.secrets/atmo-page.secrets.json
+# Secrets only Florian has (each prompts for the value):
+wrangler secret put CLOUDFLARE_ACCOUNT_ID --env atmo-page
+wrangler secret put CLOUDFLARE_API_TOKEN --env atmo-page
+wrangler secret put LASTFM_API_KEY --env atmo-page
+# Query-string redaction in logs (not in the Wrangler schema yet):
+CLOUDFLARE_WORKER_NAME=atmo-page node scripts/redact-worker-logs.mjs
+```
+
+Or, separately after a deploy: `wrangler secret bulk <secrets.json> --env atmo-page`, or one by
+one with `wrangler secret put COOKIE_SECRET --env atmo-page` (and `CLIENT_ASSERTION_KEY`,
+`CRON_SECRET`).
+
+The deploy also creates the routes in `wrangler.jsonc`: the custom domain `atmo.page` (Cloudflare
+adds its DNS record and certificate) and the route `*.atmo.page/*`.
+
+## DNS and zone settings (not applied)
+
+The `atmo.page` zone has no records. Wildcard for subdomains (needed for `*.atmo.page/*` to
+receive traffic; checked with `--dry-run`):
+
+```sh
+cf dns records create -z atmo.page \
+  --body '{"type":"AAAA","name":"*","content":"100::","proxied":true,"comment":"atmo-page subdomains"}'
+```
+
+Then check SSL/TLS → Edge Certificates lists `*.atmo.page`.
+
+Lexicon authority (only when publishing the `page.atmo.*` lexicons; checked with `--dry-run`):
+
+```sh
+cf dns records create -z atmo.page \
+  --body '{"type":"TXT","name":"_lexicon","content":"\"did=did:plc:4fdwezqvlw4mu2qwn7wqsmej\"","ttl":1,"comment":"page.atmo lexicon authority"}'
+```
+
+Zone guardrails that `blento.app` has and `atmo.page` lacks (`docs/cloudflare-cost-guardrails.md`):
+
+```sh
+# Browser Cache TTL: respect origin headers (blento.app: 0; atmo.page now: 14400).
+cf zones settings edit browser_cache_ttl -z atmo.page --body '{"value":0}'
+# WAF custom rules: copy blento.app's two probe rules (not its blento-only "/inbox" rule).
+cf rulesets entrypoint get http_request_firewall_custom -z blento.app \
+  | jq '[.rules[] | select(.description != "block inbox") | {action,description,enabled,expression}]' \
+  > /tmp/atmo-page-waf.json
+cf rulesets entrypoint update http_request_firewall_custom -z atmo.page --rules @/tmp/atmo-page-waf.json
+```
+
+URL normalization is already the same on both zones (incoming, cloudflare).
+
+## Smoke checks
+
+```sh
+curl -sI https://atmo.page/healthz                       # 200
+curl -s  https://atmo.page/oauth-client-metadata.json    # client_id https://atmo.page/…
+curl -s  https://atmo.page/oauth/jwks.json               # one key, kid main-key, no "d"
+curl -sI https://atmo.page/p/flo-bit.dev                 # 200, then X-Blento-Cache MISS → HIT
+curl -sI https://atmo.page/flo-bit.dev                   # 307 → /p/flo-bit.dev
+curl -sI https://atmo.page/.env                          # 403 (WAF) or 404
+curl -sI https://www.atmo.page/                          # 303 → https://atmo.page/ (after #367)
+curl -sI https://nobody-claimed-this.atmo.page/          # 404 (after #367)
+wrangler tail atmo-page --format pretty                  # first cron: POST /api/cron 200
+wrangler d1 execute atmo-page --remote --env atmo-page \
+  --command "SELECT * FROM cursor"                      # cursor moves after each cron
+```
+
+Sign in once with a test account, open the editor, sign out. Check `X-Blento-Cache` and no
+`Set-Cookie` on a claimed subdomain (docs/Subdomains.md).
+
+## Workers Builds (after the first deploy)
+
+Builds attach to the Worker's script tag, which exists only after the first deploy. Mirror the
+`blento` config (repo `flo-bit/blento`, root `/apps/web`, same build token):
+
+```sh
+TAG=$(cf workers scripts search --name atmo-page | jq -r '.[0].id')
+cf builds workers create "$TAG" \
+  --git-repository-provider-type github \
+  --git-repository-provider-account-id 45694132 --git-repository-provider-account-name flo-bit \
+  --git-repository-repo-id 1123454450 --git-repository-repo-name blento \
+  --git-repository-branch main \
+  --production-settings-root-directory /apps/web \
+  --production-settings-build-command 'pnpm run build' \
+  --production-settings-deploy-command 'npx wrangler deploy --env atmo-page' \
+  --production-settings-build-token-uuid 6b3e3edc-f914-4280-9611-63b081ff9edf \
+  --previews-enabled=false
+```
+
+The request body was checked with `--dry-run`. The build token must be allowed to deploy
+`atmo-page`. Like `blento`, builds do not run `redact-worker-logs.mjs`; the setting persists
+across versions, so running it once after the first deploy is enough.
+
+## Later: `page.atmo.*` in the index (phase 2, PR 4)
+
+Adding `page.atmo.site` and `page.atmo.page` to `src/lib/contrail.config.ts` changes the
+collection set and the schema (new `records_*` tables and indexes, new XRPC lexicons via
+`pnpm generate`). The schema upgrades itself on the next `ensureInit`, but new collections have no
+history: run a new generation, as for a stale index (new D1 `atmo-page-g<date>`,
+`cost-guardrails.sql`, `contrail backfill --alluvium --remote --env atmo-page`, switch the id,
+deploy). Alluvium must export `page.atmo.*`; today it lists none (no records exist yet), and
+its `excludes` do not block them. Rerunning on the current database fails: a bootstrap is pinned
+to its collection set.
+
+## Rollback
+
+- Bad version: `wrangler rollback --env atmo-page` (or Workers → atmo-page → Deployments). Views
+  write nothing; data stays.
+- Take atmo.page offline: remove the routes in the dashboard or delete the Worker
+  (`wrangler delete --env atmo-page`). blento.app is not affected by anything here.
+- Resources can be deleted by name (`wrangler d1 delete`, `wrangler kv namespace delete`,
+  `wrangler r2 bucket delete`); nothing else uses them.
+
+## Open decisions
+
+1. **What `/` on atmo.page shows at the first deploy.** `PUBLIC_HANDLE` is `atmo.page`; no
+   account has that handle (`_atproto.atmo.page` does not resolve), so `/` returns 404 (and
+   `/.well-known/atproto-did` too). Options: set `PUBLIC_HANDLE` to the Blento DID
+   (`did:plc:4fdwezqvlw4mu2qwn7wqsmej`) for now, ship the homepage (#370) first, or accept 404.
+2. **Moving `@blento.app` to `@atmo.page`.** Checked in `blento-stable`: `/` on blento.app
+   resolves `PUBLIC_HANDLE=blento.app` with a one-way lookup (DNS `_atproto.blento.app`, then
+   `/.well-known/atproto-did`, no check against the DID document; `getActor` then hands the DID
+   to the loader, so Contrail never resolves the handle). The TXT
+   record `_atproto.blento.app` stays after a handle change, so `/` keeps working. What breaks:
+   - `Website.svelte` decides the "make your own" button on the front page with
+     `data.handle === 'blento.app'`; `data.handle` comes from the profile, so after the change it
+     reads `atmo.page` and the button disappears for signed-out visitors.
+   - Relying on a stale TXT record is fragile (someone cleans up DNS, `/` goes 404).
+     So switch `blento-stable` to `PUBLIC_HANDLE=did:plc:4fdwezqvlw4mu2qwn7wqsmej` (accepted by
+     `getActor`: a DID passes through) and make the `isBlento` check compare the DID, before the
+     handle changes. Keep `_atproto.blento.app` either way.

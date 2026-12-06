@@ -109,8 +109,7 @@
 		 * atmo.page: the Worker that `main` deploys to (docs/phase-2.md, "The atmo-page Worker").
 		 *   deploy: pnpm --filter @blento/web exec wrangler deploy --env atmo-page
 		 *
-		 * Shares nothing with `blento`. Every id below is a PLACEHOLDER: create the resources with
-		 * the commands in docs/phase-2.md and put the real ids in before the first deploy.
+		 * Shares nothing with `blento`. Resources created 2026-12-06; see docs/deploy-atmo-page.md.
 		 */
 		"atmo-page": {
 			"name": "atmo-page",
@@ -132,27 +131,28 @@
 			"r2_buckets": [{ "binding": "OG_IMAGES", "bucket_name": "atmo-page-og-images" }],
 			// No OAUTH_SESSIONS: sessions live in OAUTH_DB only (Wrangler warns about it; intended).
 			"kv_namespaces": [
-				{ "binding": "USER_DATA_CACHE", "id": "00000000000000000000000000000001" },
-				{ "binding": "CUSTOM_DOMAINS", "id": "00000000000000000000000000000002" },
-				{ "binding": "OAUTH_STATES", "id": "00000000000000000000000000000003" }
+				{ "binding": "USER_DATA_CACHE", "id": "092d968376d7483ca5437bb132c0b685" },
+				{ "binding": "CUSTOM_DOMAINS", "id": "7ec18281c8c74638910b0a0808180313" },
+				{ "binding": "OAUTH_STATES", "id": "f6f894ba64664258bfa1606f676de53b" }
 			],
 			"d1_databases": [
 				{
 					"binding": "DB",
 					"database_name": "atmo-page",
-					"database_id": "00000000-0000-4000-8000-000000000001"
+					"database_id": "d2697f66-30c5-458a-aee0-a56ccb9ae0b5"
 				},
 				{
 					"binding": "OAUTH_DB",
 					"database_name": "atmo-page-oauth",
-					"database_id": "00000000-0000-4000-8000-000000000002",
+					"database_id": "36c877ce-d5ca-42be-958b-bda4fc1ae7e9",
 					"migrations_dir": "migrations/oauth"
 				},
-				// Subdomain names (docs/Subdomains.md); its migrations arrive with the subdomains PR.
+				// Subdomain names (docs/Subdomains.md); its migrations arrive with the subdomains PR
+				// (0001 already applied to this database).
 				{
 					"binding": "SUBDOMAINS_DB",
 					"database_name": "atmo-page-subdomains",
-					"database_id": "00000000-0000-4000-8000-000000000003",
+					"database_id": "48bdc504-c0b1-4654-86a3-ca3941c7e9d3",
 					"migrations_dir": "migrations/subdomains"
 				}
 			],

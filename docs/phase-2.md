@@ -156,8 +156,9 @@ There is no render flag: on `atmo-page` the new renderer is the renderer.
 
 ## The `atmo-page` Worker
 
-`apps/web/wrangler.jsonc` has an `atmo-page` environment with placeholder ids. Create the
-resources once (not done by this PR), then put the ids in:
+`apps/web/wrangler.jsonc` has an `atmo-page` environment. The resources below were created on
+2026-12-06 and their ids are in; status and the steps to the first deploy are in
+`docs/deploy-atmo-page.md`. The commands, for reference:
 
 ```sh
 cd apps/web
