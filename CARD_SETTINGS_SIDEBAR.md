@@ -16,9 +16,10 @@ polished look using a shared set of reusable building blocks.
 
 ## Architecture notes
 
-- The sidebar already renders `cardDef.settingsComponent` in a **Content** tab; the
-  **Design** tab handles background color + size. Settings components receive
-  `{ item, onclose }` (`SettingsComponentProps`).
+- The sidebar is one panel, named after the card: `cardDef.settingsComponent` first, then the
+  label (for `canHaveLabel` cards), colour, size and "Delete card". On a phone it is a sheet
+  from the bottom. Settings components receive `{ item, onclose }` (`SettingsComponentProps`)
+  and are remounted per card, so a draft (a URL being typed) never carries over to another card.
 - `EditBar.svelte` still has a redundant settings popover → remove once the sidebar covers everything.
 - Settings components today are stylistically inconsistent (raw `<select>`, ad-hoc button
   groups, mixed foxui usage). The reusable components below fix that.
@@ -27,7 +28,7 @@ polished look using a shared set of reusable building blocks.
 
 ## Reusable settings components (`src/lib/cards/_settings/`)
 
-- [x] `SettingsSection.svelte` — titled section (uppercase xs header) matching the Design tab
+- [x] `SettingsSection.svelte` — titled group, for panels that really have several groups; most panels are a flat list of `SettingsField`s
 - [x] `SettingsField.svelte` — label + optional description + slot for the control
 - [x] `SettingsToggle.svelte` — checkbox row (label + optional description), bindable `checked` + `onCheckedChange`
 - [x] `SettingsSegmented.svelte` — segmented button group (options + bindable `value`); replaces raw button groups (Friends, LastFM period, Margin, Statusphere mode)
@@ -40,11 +41,11 @@ polished look using a shared set of reusable building blocks.
 
 ---
 
-## Common controls (already in the Design tab — keep/refine)
+## Common controls (below every card's own settings)
 
 - [x] Background color (modes + custom swatch)
 - [x] Size presets
-- [ ] Label / caption field for `canHaveLabel` cards (move into sidebar)
+- [x] Label field for `canHaveLabel` cards
 
 ---
 

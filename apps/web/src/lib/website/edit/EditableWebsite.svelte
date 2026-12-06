@@ -31,14 +31,16 @@
 	import EditTopBar from './EditTopBar.svelte';
 	import MobileSelectionBar from './MobileSelectionBar.svelte';
 	import SaveModal from './SaveModal.svelte';
+	import StartHere from './StartHere.svelte';
 	import { user } from '#lib/atproto/index.ts';
 	import { launchConfetti } from '@atmo-dev/kit';
+	import * as TID from '@atcute/tid';
 
 	import { createImageCard, createVideoCard } from '../data/file-processing';
 	import CardCommand from '#lib/components/card-command/CardCommand.svelte';
 	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { shouldMirror, mirrorLayout, fixCollisions } from '#lib/layout/index.ts';
+	import { shouldMirror, mirrorLayout, fixCollisions, compactItems } from '#lib/layout/index.ts';
 	import { SectionComponents } from '#lib/sections/index.ts';
 	import EditingGridSection from '#lib/sections/GridSection/EditingGridSection.svelte';
 	import { addItemToGridSection } from '#lib/sections/GridSection/add-item.ts';
@@ -71,6 +73,19 @@
 	let items: Item[] = $state(data.cards);
 	// svelte-ignore state_referenced_locally
 	const sections: SectionRecord[] = data.sections.toSorted((a, b) => a.index - b.index);
+	// Cards can only live in a grid. A page without one (only a hero) gets one after its last
+	// section, so that a new card has somewhere to go; it is stored with the next save.
+	if (!sections.some((s) => s.sectionType === 'grid')) {
+		sections.push({
+			id: TID.now(),
+			sectionType: 'grid',
+			// svelte-ignore state_referenced_locally
+			page: data.page,
+			index: (sections.at(-1)?.index ?? -1) + 1,
+			sectionData: {},
+			version: 1
+		});
+	}
 	const gridSectionIds = sections.filter((s) => s.sectionType === 'grid').map((s) => s.id);
 
 	// svelte-ignore state_referenced_locally
@@ -158,6 +173,17 @@
 		}
 	});
 
+	// On a phone the settings are a sheet over the lower part of the screen: bring the card
+	// being edited into the part that stays visible.
+	$effect(() => {
+		if (!cardSettingsOpen || !selectedCardId || !isRealMobile) return;
+		const id = selectedCardId;
+		tick().then(() => {
+			const rect = document.getElementById(id)?.getBoundingClientRect();
+			if (rect) window.scrollTo({ top: window.scrollY + rect.top - 68, behavior: 'smooth' });
+		});
+	});
+
 	// Close the sidebar entirely and clear any selection.
 	function deselect() {
 		selectedCardId = null;
@@ -179,6 +205,17 @@
 			card,
 			isMobile
 		);
+		onLayoutChanged();
+	}
+
+	function deleteSelectedCard() {
+		const card = selectedCard;
+		if (!card) return;
+		items = items.filter((it) => it !== card);
+		const rest = items.filter((it) => it.sectionId === card.sectionId);
+		compactItems(rest, false);
+		compactItems(rest, true);
+		deselect();
 		onLayoutChanged();
 	}
 
@@ -250,6 +287,8 @@
 		const ref = addItem(item);
 
 		newItem = {};
+		// Select the new card: its controls show, and a text card can be typed into at once.
+		selectedCardId = item.id;
 
 		await tick();
 		cleanupDialogArtifacts();
@@ -343,6 +382,34 @@
 	}
 
 	let showCardCommand = $state(false);
+
+	function addCardOfType(cardDef: CardDefinition) {
+		if (cardDef.type === 'image' || cardDef.type === 'video') {
+			const input = document.getElementById('file-input') as HTMLInputElement;
+			if (input) {
+				input.click();
+				return;
+			}
+		}
+		newCard(cardDef.type);
+	}
+
+	// A first page in one click: a link to the person's Bluesky profile and their latest post.
+	function addStarterCards() {
+		const actor = data.handle && data.handle !== 'handle.invalid' ? data.handle : data.did;
+		const social = createEmptyCard(data.page, activeSectionId);
+		const socialDef = CardDefinitionsByType['bigsocial'];
+		socialDef?.createNew?.(social);
+		if (socialDef?.onUrlHandler?.(`https://bsky.app/profile/${actor}`, social)) {
+			social.cardType = socialDef.type;
+			addItem(social);
+		}
+
+		const post = createEmptyCard(data.page, activeSectionId);
+		post.cardType = 'latestPost';
+		CardDefinitionsByType['latestPost']?.createNew?.(post);
+		addItem(post);
+	}
 </script>
 
 <svelte:window
@@ -356,9 +423,7 @@
 
 <svelte:body
 	onkeydown={(e) => {
-		if (e.key === 'Escape' && selectedCardId) {
-			selectedCardId = null;
-		}
+		if (e.key === 'Escape' && selectedCardId) deselect();
 	}}
 	onpaste={(event) => {
 		if (isTyping()) return;
@@ -379,6 +444,10 @@
 	baseColor={data.publication?.preferences?.baseColor}
 />
 
+{#snippet startHere()}
+	<StartHere onadd={addCardOfType} onmore={requestAddCard} onstarter={addStarterCards} />
+{/snippet}
+
 <EditTopBar {data} bind:showingMobileView bind:isSaving {hasUnsavedChanges} {save} />
 
 <SettingsOverlay bind:data />
@@ -387,16 +456,7 @@
 	<ImageViewerProvider />
 	<CardCommand
 		bind:open={showCardCommand}
-		onselect={(cardDef: CardDefinition) => {
-			if (cardDef.type === 'image' || cardDef.type === 'video') {
-				const input = document.getElementById('file-input') as HTMLInputElement;
-				if (input) {
-					input.click();
-					return;
-				}
-			}
-			newCard(cardDef.type);
-		}}
+		onselect={addCardOfType}
 		onlink={(url, cardDef) => {
 			addLink(url, cardDef);
 		}}
@@ -434,6 +494,7 @@
 		item={selectedCard}
 		{isMobile}
 		onResize={resizeSelectedCard}
+		ondelete={deleteSelectedCard}
 		onclose={deselect}
 	/>
 
@@ -441,6 +502,7 @@
 		{data}
 		visible={isRealMobile && selectedCard !== null && !cardSettingsOpen}
 		onopensettings={() => (cardSettingsOpen = true)}
+		ondelete={deleteSelectedCard}
 		ondeselect={deselect}
 	/>
 
@@ -588,6 +650,7 @@
 							onactivate={() => {
 								activeSectionId = section.id;
 							}}
+							empty={items.length === 0 ? startHere : undefined}
 						/>
 					{:else if SectionComponents[section.sectionType]}
 						{@const Section = SectionComponents[section.sectionType]}
@@ -601,7 +664,8 @@
 						</div>
 					{/if}
 				{/each}
-				<div class="h-20"></div>
+				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
+				<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
 			</div>
 		</div>
 	</div>
@@ -619,7 +683,12 @@
 		<button
 			type="button"
 			onclick={() => requestAddCard()}
-			class="bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-40 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+			class={[
+				'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
+				cardSettingsOpen && 'max-lg:hidden',
+				// An empty page offers its first cards in place; on a phone those start below the fold.
+				items.length === 0 && 'sm:hidden'
+			]}
 			aria-label="Add card"
 		>
 			<svg

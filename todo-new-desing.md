@@ -1,16 +1,10 @@
-- better card adding modal thing (show previews)
-
-## onboarding
-
-- allow selecting what layout you wanna work in (both in onboarding and in settings), for the start: either basic bento (one grid section only, default to that for existing pages too) or "expert" layout (with multiple sections, section options, etc)
-
 ## card settings
 
-- improve card settings for all cards, now that those are in the sidebar
+- the less used cards still have their old settings layout (section titles, three or more groups): Buttondown, vCard, Last.fm, Secret Image, Bluesky Media, RSS, Margin, GitHub Contributors
+- countdown: Kit's date and time picker instead of the browser's
 
-## sections
+## add-card dialog
 
-- make sections use that card settings sidebar
-- show section settings (add button under section for that)
+- cards without a drawing of their own show their icon (`components/card-command/catalog.ts`)
 
 ## themes

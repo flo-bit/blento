@@ -22,7 +22,8 @@
 		onrequestaddcard,
 		oncreatefilecards,
 		onactivate,
-		onrefchange
+		onrefchange,
+		empty
 	}: EditingGridSectionProps = $props();
 
 	let gridRef: HTMLDivElement | undefined = $state();
@@ -75,7 +76,9 @@
 	{ondeselect}
 	onfiledrop={handleFileDrop}
 >
-	{#if sectionItems.length === 0}
+	{#if sectionItems.length === 0 && empty}
+		{@render empty()}
+	{:else if sectionItems.length === 0}
 		<div
 			class="border-base-300/50 dark:border-base-700/50 rounded-card pointer-events-auto relative flex min-h-32 items-center justify-center border-2 border-dashed"
 		>

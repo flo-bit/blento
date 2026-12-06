@@ -2,8 +2,11 @@
 	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
 	import Card from '#lib/cards/_base/Card/Card.svelte';
 	import type { Item, WebsiteData } from '#lib/types.ts';
+	import { user } from '#lib/atproto/index.ts';
 
 	let { data }: { data: WebsiteData } = $props();
+
+	let isOwner = $derived(user.isLoggedIn && user.profile?.did === data.did);
 
 	let cards = $derived.by((): Item[] => {
 		const items: Item[] = [];
@@ -60,7 +63,9 @@
 			cardType: 'text',
 			color: 'transparent',
 			cardData: {
-				text: `Is this your account? Login to start creating your blento!`,
+				text: isOwner
+					? `This is your page. Add your first card.`
+					: `Is this you? Log in to make your page.`,
 				textAlign: 'center',
 				verticalAlign: 'bottom'
 			}
@@ -80,7 +85,7 @@
 			color: 'transparent',
 			cardData: {
 				href: '#login',
-				text: `Login`
+				text: isOwner ? `Start editing` : `Log in`
 			}
 		});
 

@@ -229,6 +229,7 @@
 <BaseCard
 	{item}
 	isEditing={true}
+	data-card-type={item.cardType}
 	bind:ref
 	showOutline={isResizing || isSelected}
 	class={[
@@ -529,7 +530,11 @@
 				<div
 					role="separator"
 					onpointerdown={handleResizeStart}
-					class="bg-base-300/70 dark:bg-base-900/70 pointer-events-auto absolute right-2 bottom-2 hidden cursor-se-resize rounded-md rounded-br-2xl p-1.5 lg:group-hover/card:block"
+					class={[
+						'bg-base-300/70 dark:bg-base-900/70 pointer-events-auto absolute right-2 bottom-2 z-40 cursor-se-resize touch-none rounded-md rounded-br-2xl p-1.5 lg:group-hover/card:block',
+						// Touch has no hover: the selected card shows its handle, a little larger.
+						isSelected && isCoarse() ? 'block p-2.5' : 'hidden'
+					]}
 				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"

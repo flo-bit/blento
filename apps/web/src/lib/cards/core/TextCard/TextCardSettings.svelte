@@ -2,22 +2,17 @@
 	import type { SettingsComponentProps } from '../../types';
 	import Textarea from '#lib/components/ui/Textarea.svelte';
 	import { textSizeClasses } from './styles';
-	import {
-		SettingsSection,
-		SettingsField,
-		SettingsAlignToggle,
-		SettingsTextSize
-	} from '../../_settings';
+	import { SettingsField, SettingsAlignToggle, SettingsTextSize } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 </script>
 
-<div class="flex flex-col gap-6">
-	<SettingsSection title="Content" description="Also editable directly on the card.">
+<div class="flex flex-col gap-4">
+	<SettingsField label="Text" description="Markdown works. You can also type on the card.">
 		<Textarea rows={4} bind:value={item.cardData.text} placeholder="Write something…" />
-	</SettingsSection>
+	</SettingsField>
 
-	<SettingsSection title="Alignment">
+	<div class="grid grid-cols-2 gap-3">
 		<SettingsField label="Vertical">
 			<SettingsAlignToggle
 				type="vertical"
@@ -28,14 +23,14 @@
 		<SettingsField label="Horizontal">
 			<SettingsAlignToggle type="horizontal" fallback="left" bind:value={item.cardData.textAlign} />
 		</SettingsField>
-	</SettingsSection>
+	</div>
 
-	<SettingsSection title="Text size">
+	<SettingsField label="Text size">
 		<SettingsTextSize
 			min={0}
 			max={textSizeClasses.length - 1}
 			fallback={0}
 			bind:value={item.cardData.textSize}
 		/>
-	</SettingsSection>
+	</SettingsField>
 </div>

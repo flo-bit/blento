@@ -3,7 +3,7 @@
 	import Input from '#lib/components/ui/Input.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
 	import { matcher } from '.';
-	import { SettingsSection, SettingsField, SettingsToggle } from '../../_settings';
+	import { SettingsField, SettingsToggle } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
@@ -23,31 +23,27 @@
 	}
 </script>
 
-<div class="flex flex-col gap-6">
-	<SettingsSection title="Video">
-		<SettingsField label="YouTube URL">
-			<Input
-				type="url"
-				spellcheck={false}
-				bind:value={urlInput}
-				placeholder="youtube.com/watch?v=…"
-				onblur={applyUrl}
-				onkeydown={(event) => {
-					if (event.code === 'Enter') {
-						event.preventDefault();
-						applyUrl();
-					}
-				}}
-			/>
-		</SettingsField>
-	</SettingsSection>
-
-	<SettingsSection title="Playback">
-		<SettingsToggle
-			checked={!item.cardData.showInline}
-			onCheckedChange={(value) => (item.cardData.showInline = !value)}
-			label="Open fullscreen"
-			description="Play in a fullscreen overlay instead of inside the card."
+<div class="flex flex-col gap-4">
+	<SettingsField label="YouTube link">
+		<Input
+			type="url"
+			spellcheck={false}
+			bind:value={urlInput}
+			placeholder="youtube.com/watch?v=…"
+			onblur={applyUrl}
+			onkeydown={(event) => {
+				if (event.code === 'Enter') {
+					event.preventDefault();
+					applyUrl();
+				}
+			}}
 		/>
-	</SettingsSection>
+	</SettingsField>
+
+	<SettingsToggle
+		checked={!item.cardData.showInline}
+		onCheckedChange={(value) => (item.cardData.showInline = !value)}
+		label="Play fullscreen"
+		description="Instead of inside the card."
+	/>
 </div>

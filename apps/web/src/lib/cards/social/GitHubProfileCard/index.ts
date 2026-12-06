@@ -70,7 +70,7 @@ export const GithubProfileCardDefitition = {
 
 		return item;
 	},
-	name: 'Github Profile',
+	name: 'GitHub Profile',
 
 	keywords: ['developer', 'code', 'repos', 'contributions'],
 	groups: ['Social'],

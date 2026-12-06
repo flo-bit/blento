@@ -135,20 +135,6 @@ function loadProfilesFromContrail(actor: ActorIdentifier, db: D1Database) {
 	});
 }
 
-/**
- * Fetch a single card from contrail by DID + rkey.
- */
-function loadCardFromContrail(did: Did, rkey: string, db: D1Database) {
-	return tryContrail('card.getRecord', async () => {
-		const uri = `at://${did}/app.blento.card/${rkey}` as const;
-		const res = await getServerClient(db).get('app.blento.card.getRecord', {
-			params: { uri }
-		});
-		if (!res.ok) return null;
-		return { ...(res.data.value as object) } as Item;
-	});
-}
-
 /** The only page Blento renders. Records on other pages (old subpages) are ignored. */
 const MAIN_PAGE = 'blento.self';
 
@@ -383,111 +369,6 @@ export async function loadData(
 	result.nodes = nodes;
 	result.migratedStorage = nodesFromRecords.length > 0;
 	return result;
-}
-
-export async function loadCardData(
-	handle: ActorIdentifier,
-	rkey: string,
-	cache: CacheService | undefined,
-	platform?: App.Platform
-): Promise<WebsiteData> {
-	if (!handle) throw error(404);
-	if (handle === 'favicon.ico') throw error(404);
-
-	const did = await resolveDid(handle);
-	if (!did) throw error(404);
-
-	const db = platform?.env?.DB;
-
-	let cardValue: Item | undefined;
-	let profile: WebsiteData['profile'] | undefined;
-	let publication: WebsiteData['publication'] | undefined;
-	let pronounsRecord: PronounsRecord | undefined;
-
-	if (db) {
-		const [card, profiles] = await Promise.all([
-			loadCardFromContrail(did, rkey, db),
-			loadProfilesFromContrail(handle, db)
-		]);
-
-		if (!card) throw error(404, 'Card not found');
-		cardValue = card;
-
-		if (profiles) {
-			const hasBskyProfile = profiles.some(
-				(p) => p.did === did && p.collection === 'app.bsky.actor.profile'
-			);
-			if (hasBskyProfile) {
-				const extracted = extractProfileData(did, profiles);
-				profile = extracted.profile;
-				publication = extracted.publication;
-				pronounsRecord = extracted.pronounsRecord;
-			} else {
-				// Contrail didn't return bsky profile — fetch from PDS
-				const [prof, mainPub, pronouns] = await Promise.all([
-					getDetailedProfile({ did }),
-					getSelfPublicationFromPDS(did),
-					getPronounsFromPDS(did)
-				]);
-				profile = prof;
-				publication = mainPub?.value as WebsiteData['publication'] | undefined;
-				pronounsRecord = pronouns;
-
-				const extracted = extractProfileData(did, profiles);
-				if (!publication) publication = extracted.publication;
-				if (!pronounsRecord) pronounsRecord = extracted.pronounsRecord;
-			}
-		}
-	}
-
-	if (!cardValue) {
-		// Fallback: no D1 (e.g. vite dev) — fetch from PDS
-		const [cardRecord, prof, pronouns] = await Promise.all([
-			getRecord({ did, collection: 'app.blento.card', rkey }).catch(() => undefined),
-			getDetailedProfile({ did }),
-			getPronounsFromPDS(did)
-		]);
-
-		if (!cardRecord?.value) throw error(404, 'Card not found');
-		cardValue = cardRecord.value as Item;
-		profile = prof;
-		pronounsRecord = pronouns;
-	}
-
-	if (!profile) throw error(404);
-
-	const card = migrateCard(structuredClone(cardValue));
-	if ((card.page ?? MAIN_PAGE) !== MAIN_PAGE) throw error(404, 'Card not found');
-	const page = MAIN_PAGE;
-
-	// Page metadata lives in app.blento.page; retain a fallback for old home pages.
-	const pubRecord = await getSelfPublicationFromPDS(did);
-	if (pubRecord?.value) publication = pubRecord.value as WebsiteData['publication'];
-
-	const cards = [card];
-	const resolvedHandle = profile?.handle || (isHandle(handle) ? handle : did);
-
-	const additionalData = await loadAdditionalData(cards, {
-		did,
-		handle: resolvedHandle,
-		cache,
-		platform
-	});
-
-	return {
-		page,
-		handle: resolvedHandle,
-		did,
-		cards,
-		sections: [],
-		publication: publication ?? defaultPublication(profile),
-		additionalData,
-		profile,
-		pronouns: formatPronouns(pronounsRecord, profile),
-		pronounsRecord,
-		updatedAt: Date.now(),
-		version: 1
-	};
 }
 
 export async function loadCardTypeData(

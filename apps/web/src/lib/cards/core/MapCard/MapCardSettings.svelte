@@ -4,7 +4,7 @@
 	import Input from '#lib/components/ui/Input.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
 	import { getZoomLevel } from '.';
-	import { SettingsSection, SettingsField, SettingsToggle } from '../../_settings';
+	import { SettingsField, SettingsToggle } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
@@ -34,40 +34,30 @@
 	}
 </script>
 
-<div class="flex flex-col gap-6">
-	<SettingsSection
-		title="Location"
-		description={item.cardData.name ? `Currently showing ${item.cardData.name}` : undefined}
-	>
-		<SettingsField label="Search address or city">
-			<Input
-				bind:value={search}
-				class="w-full"
-				placeholder="Paris, France"
-				onkeydown={(event) => {
-					if (event.code === 'Enter') {
-						event.preventDefault();
-						updateLocation();
-					}
-				}}
-			/>
-		</SettingsField>
-		<Button
-			size="sm"
-			class="self-start"
-			disabled={isFetching || !search.trim()}
-			onclick={updateLocation}
+<div class="flex flex-col gap-4">
+	<SettingsField label="Place">
+		<form
+			class="flex gap-2"
+			onsubmit={(event) => {
+				event.preventDefault();
+				updateLocation();
+			}}
 		>
-			{isFetching ? 'Updating…' : 'Update'}
-		</Button>
-	</SettingsSection>
+			<Input bind:value={search} class="min-w-0 flex-1" placeholder="Paris, France" />
+			<Button
+				type="submit"
+				variant="secondary"
+				loading={isFetching}
+				disabled={isFetching || !search.trim()}
+			>
+				Find
+			</Button>
+		</form>
+	</SettingsField>
 
-	<SettingsSection title="Options">
-		<SettingsToggle
-			checked={Boolean(item.cardData.linkToGoogleMaps)}
-			onCheckedChange={(value) => (item.cardData.linkToGoogleMaps = value)}
-			label="Link to Google Maps"
-			description="Open the location in Google Maps when the card is clicked."
-		/>
-	</SettingsSection>
+	<SettingsToggle
+		checked={Boolean(item.cardData.linkToGoogleMaps)}
+		onCheckedChange={(value) => (item.cardData.linkToGoogleMaps = value)}
+		label="Open Google Maps on click"
+	/>
 </div>

@@ -4,7 +4,6 @@
 	import Input from '#lib/components/ui/Input.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
 	import { CardDefinitionsByType } from '..';
-	import SettingsSection from './SettingsSection.svelte';
 	import SettingsField from './SettingsField.svelte';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
@@ -19,9 +18,13 @@
 		)
 	);
 
+	// Leaving the field untouched must not run the card's link handler again.
+	let applied = untrack(() => urlInput.trim());
+
 	function apply() {
 		const url = urlInput.trim();
-		if (!url) return;
+		if (!url || url === applied) return;
+		applied = url;
 
 		const def = CardDefinitionsByType[item.cardType];
 		// Parse handlers tend to reset the card size — keep the user's current size.
@@ -42,20 +45,18 @@
 	}
 </script>
 
-<SettingsSection title="Source">
-	<SettingsField label={cfg.label ?? 'URL'}>
-		<Input
-			type="url"
-			spellcheck={false}
-			bind:value={urlInput}
-			placeholder={cfg.placeholder ?? 'Paste a link'}
-			onblur={apply}
-			onkeydown={(event) => {
-				if (event.code === 'Enter') {
-					event.preventDefault();
-					apply();
-				}
-			}}
-		/>
-	</SettingsField>
-</SettingsSection>
+<SettingsField label={cfg.label ?? 'URL'}>
+	<Input
+		type="url"
+		spellcheck={false}
+		bind:value={urlInput}
+		placeholder={cfg.placeholder ?? 'Paste a link'}
+		onblur={apply}
+		onkeydown={(event) => {
+			if (event.code === 'Enter') {
+				event.preventDefault();
+				apply();
+			}
+		}}
+	/>
+</SettingsField>

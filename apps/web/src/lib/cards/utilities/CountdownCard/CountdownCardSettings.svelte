@@ -2,7 +2,7 @@
 	import type { SettingsComponentProps } from '../../types';
 	import Input from '#lib/components/ui/Input.svelte';
 	import type { CountdownCardData } from './index';
-	import { SettingsSection, SettingsField } from '../../_settings';
+	import { SettingsField } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
@@ -25,13 +25,11 @@
 	}
 </script>
 
-<SettingsSection title="Target">
-	<SettingsField label="Date & time">
-		<Input
-			type="datetime-local"
-			class="w-full"
-			value={datetimeValue}
-			onchange={(e) => updateTargetDate(e.currentTarget.value)}
-		/>
-	</SettingsField>
-</SettingsSection>
+<SettingsField label="Counts down to">
+	<Input
+		type="datetime-local"
+		class="w-full"
+		value={datetimeValue}
+		onchange={(e) => updateTargetDate(e.currentTarget.value)}
+	/>
+</SettingsField>

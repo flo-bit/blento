@@ -1,15 +1,11 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
 	import { validateLink } from '#lib/helpers/links.ts';
-	import { Button } from '@atmo-dev/kit';
+	import { Button, Icon } from '@atmo-dev/kit';
+	import RefreshCw from '@sketchyicons/svelte/icons/refresh-cw';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
-	import {
-		SettingsSection,
-		SettingsField,
-		SettingsToggle,
-		SettingsImagePicker
-	} from '../../_settings';
+	import { SettingsField, SettingsToggle, SettingsImagePicker } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
@@ -31,10 +27,12 @@
 			toast.error('Invalid link');
 			return;
 		}
+		urlInput = stripProtocol(link);
+		// Only a new link loads its title and images again: an unchanged one keeps its edits.
+		if (link === item.cardData.href) return;
 		item.cardData.href = link;
 		item.cardData.domain = new URL(link).hostname;
 		item.cardData.hasFetched = false;
-		urlInput = stripProtocol(link);
 	}
 
 	function refetch() {
@@ -43,86 +41,67 @@
 	}
 </script>
 
-<div class="flex flex-col gap-6">
-	<SettingsSection title="Link">
-		<SettingsField label="URL">
-			<Input
-				type="url"
-				spellcheck={false}
-				bind:value={urlInput}
-				placeholder="example.com"
-				onblur={applyUrl}
-				onkeydown={(event) => {
-					if (event.code === 'Enter') {
-						event.preventDefault();
-						applyUrl();
-					}
-				}}
-			/>
-		</SettingsField>
-		<Button
-			variant="secondary"
-			size="sm"
-			class="self-start"
-			disabled={!item.cardData.href}
-			onclick={refetch}
-		>
-			<svg
-				xmlns="http://www.w3.org/2000/svg"
-				fill="none"
-				viewBox="0 0 24 24"
-				stroke-width="1.5"
-				stroke="currentColor"
-				class="mr-2 size-4"
-			>
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"
-				/>
-			</svg>
-			Re-fetch info
-		</Button>
-	</SettingsSection>
-
-	<SettingsSection title="Content">
-		<SettingsField label="Title">
-			<Input bind:value={item.cardData.title} placeholder="Link title" />
-		</SettingsField>
-	</SettingsSection>
-
-	<SettingsSection title="Appearance">
-		<SettingsField label="Icon">
-			<SettingsImagePicker
-				bind:dict={item.cardData}
-				key="favicon"
-				layout="compact"
-				thumbClass="size-12"
-				rounded="rounded-lg"
-				removable
-				changeLabel="Change icon"
-				emptyLabel="Add icon"
-			/>
-		</SettingsField>
-
-		<SettingsField label="Preview image">
-			<SettingsImagePicker
-				bind:dict={item.cardData}
-				key="image"
-				layout="compact"
-				thumbClass="h-12 w-20"
-				rounded="rounded-lg"
-				removable
-				changeLabel="Change"
-				emptyLabel="Add image"
-			/>
-		</SettingsField>
-
-		<SettingsToggle
-			checked={Boolean(item.cardData.showBackgroundImage)}
-			onCheckedChange={(value) => (item.cardData.showBackgroundImage = value)}
-			label="Show as background image"
-			description="Use the preview image as a full-card background."
+<div class="flex flex-col gap-4">
+	<SettingsField label="URL">
+		<Input
+			type="url"
+			spellcheck={false}
+			bind:value={urlInput}
+			placeholder="example.com"
+			onblur={applyUrl}
+			onkeydown={(event) => {
+				if (event.code === 'Enter') {
+					event.preventDefault();
+					applyUrl();
+				}
+			}}
 		/>
-	</SettingsSection>
+	</SettingsField>
+
+	<SettingsField label="Title">
+		<Input bind:value={item.cardData.title} placeholder="Link title" />
+	</SettingsField>
+
+	<SettingsField label="Icon">
+		<SettingsImagePicker
+			bind:dict={item.cardData}
+			key="favicon"
+			layout="compact"
+			thumbClass="size-10"
+			rounded="rounded-lg"
+			removable
+			changeLabel="Change"
+			emptyLabel="Add icon"
+		/>
+	</SettingsField>
+
+	<SettingsField label="Preview image">
+		<SettingsImagePicker
+			bind:dict={item.cardData}
+			key="image"
+			layout="compact"
+			thumbClass="h-10 w-16"
+			rounded="rounded-lg"
+			removable
+			changeLabel="Change"
+			emptyLabel="Add image"
+		/>
+	</SettingsField>
+
+	<SettingsToggle
+		checked={Boolean(item.cardData.showBackgroundImage)}
+		onCheckedChange={(value) => (item.cardData.showBackgroundImage = value)}
+		label="Fill the card with the preview image"
+	/>
+
+	<Button
+		variant="secondary"
+		size="sm"
+		class="self-start"
+		disabled={!item.cardData.href}
+		onclick={refetch}
+	>
+		<Icon img={RefreshCw} size={15} />
+		Load title and images again
+	</Button>
 </div>
