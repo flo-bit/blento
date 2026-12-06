@@ -405,10 +405,34 @@ importers:
 
   packages/sources:
     dependencies:
+      '@atcute/atproto':
+        specifier: ^4.0.5
+        version: 4.0.5(@atcute/lexicons@2.1.1)
+      '@atcute/bluesky':
+        specifier: ^4.0.27
+        version: 4.0.27(@atcute/lexicons@2.1.1)
+      '@atcute/lexicons':
+        specifier: ^2.1.1
+        version: 2.1.1
+      '@atcute/standard-site':
+        specifier: ^2.0.2
+        version: 2.0.2(@atcute/lexicons@2.1.1)
+      '@blento/atmo-page':
+        specifier: workspace:*
+        version: link:../atmo-page
       '@blento/schema':
         specifier: workspace:*
         version: link:../schema
     devDependencies:
+      '@atcute/lex-cli':
+        specifier: ^3.3.0
+        version: 3.3.0(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@atcute/cid@2.5.0)(prettier@3.10.2)(typescript@6.0.3)
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       tsx:
         specifier: ^4.23.15
         version: 4.23.15

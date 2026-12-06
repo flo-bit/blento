@@ -1,0 +1,115 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=fm.teal.alpha.feed.play&limit=3&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/fm.teal.alpha.feed.play/3mr6axleuo42s",
+					"cid": "bafyreieil6heb62vexpeirpjmilrmofjqlxp54xt7s7putr3i2j55bszmy",
+					"value": {
+						"isrc": "GBAAA9700194",
+						"$type": "fm.teal.alpha.feed.play",
+						"artists": [
+							{
+								"artistMbId": "mbid:1946a82a-f927-40c2-8235-38d64f50d043",
+								"artistName": "The Chemical Brothers"
+							}
+						],
+						"duration": 328,
+						"originUrl": "https://music.apple.com/de/album/setting-sun-feat-noel-gallagher/1635966134?i=1635966800",
+						"trackName": "Setting Sun (feat. Noel Gallagher)",
+						"playedTime": "2026-07-21T16:44:03Z",
+						"releaseMbId": "mbid:9586f9fe-5f35-4df4-b515-5b343756dda7",
+						"releaseName": "Dig Your Own Hole (25th Anniversary Edition)",
+						"recordingMbId": "mbid:7a7d7fb7-075b-4fdc-8c5e-9b5e03ee00b3",
+						"submissionClientAgent": "piper/v0.0.7",
+						"musicServiceBaseDomain": "music.apple.com"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/fm.teal.alpha.feed.play/3mr6aua3pdm2s",
+					"cid": "bafyreib2atgw3jwxpuwhre7uvvao72pj2j6f23ceu4wvsgks26m6ndiwr4",
+					"value": {
+						"isrc": "GBAYE0601465",
+						"$type": "fm.teal.alpha.feed.play",
+						"artists": [
+							{
+								"artistMbId": "mbid:b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+								"artistName": "The Beatles"
+							}
+						],
+						"duration": 136,
+						"originUrl": "https://music.apple.com/de/album/help/1441164524?i=1441164536",
+						"trackName": "Help!",
+						"playedTime": "2026-07-21T16:42:10Z",
+						"releaseMbId": "mbid:ec1df36f-6abd-41a3-9254-86e3ffa75705",
+						"releaseName": "23: The Number Ones",
+						"recordingMbId": "mbid:be4ce82b-62e3-47b4-bb20-9eb74c77dd88",
+						"submissionClientAgent": "piper/v0.0.7",
+						"musicServiceBaseDomain": "music.apple.com"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/fm.teal.alpha.feed.play/3mr6albbafm2s",
+					"cid": "bafyreih23es646n4sigbkxsewgpk3v2nxkpku24yq6klavi62tgb3tgfxe",
+					"value": {
+						"isrc": "GBARL1700812",
+						"$type": "fm.teal.alpha.feed.play",
+						"artists": [
+							{
+								"artistMbId": "mbid:52074ba6-e495-4ef3-9bb4-0703888a9f68",
+								"artistName": "Arcade Fire"
+							}
+						],
+						"duration": 303,
+						"originUrl": "https://music.apple.com/de/album/everything-now/1240796998?i=1240797263",
+						"trackName": "Everything Now",
+						"playedTime": "2026-07-21T16:37:09Z",
+						"releaseMbId": "mbid:0dfd68bd-ad0c-47d5-b1fc-8cb17a76f8f5",
+						"releaseName": "Everything Now",
+						"recordingMbId": "mbid:3df8c4bf-f73f-4795-9bd2-4454ce6a5521",
+						"submissionClientAgent": "piper/v0.0.7",
+						"musicServiceBaseDomain": "music.apple.com"
+					}
+				}
+			],
+			"cursor": "3mr6albbafm2s"
+		}
+	}
+]

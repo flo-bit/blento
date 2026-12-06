@@ -7,13 +7,26 @@
 		".": "./src/index.ts"
 	},
 	"scripts": {
-		"check": "tsc --noEmit",
-		"test": "vitest run"
+		"generate": "lex-cli generate && prettier --write src/lexicons",
+		"check": "tsc --noEmit && pnpm bundle:check",
+		"test": "vitest run",
+		"record": "tsx scripts/record.ts && prettier --write test/recordings",
+		"smoke": "tsx scripts/smoke.ts",
+		"lint": "prettier --check .",
+		"bundle:check": "esbuild src/index.ts --bundle --format=esm --platform=browser --outfile=/dev/null --log-level=warning"
 	},
 	"dependencies": {
+		"@atcute/atproto": "^4.0.5",
+		"@atcute/bluesky": "^4.0.27",
+		"@atcute/lexicons": "^2.1.1",
+		"@atcute/standard-site": "^2.0.2",
+		"@blento/atmo-page": "workspace:*",
 		"@blento/schema": "workspace:*"
 	},
 	"devDependencies": {
+		"@atcute/lex-cli": "^3.3.0",
+		"@types/node": "^26.6.11",
+		"esbuild": "^0.28.2",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"

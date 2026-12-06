@@ -1,0 +1,427 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=community.lexicon.calendar.rsvp&limit=4&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.rsvp/D971JAM9KQQTW",
+					"cid": "bafyreiguqtonfplhiydg4wbgnb7yqetlkkg7w2w7lhrf7bowwovwil45sm",
+					"value": {
+						"$type": "community.lexicon.calendar.rsvp",
+						"status": "community.lexicon.calendar.rsvp#going",
+						"subject": {
+							"cid": "bafyreidctvni6y2ih5s24jxdoy6mvvis6e3ndwjhzuucckub7ty5engk7i",
+							"uri": "at://did:plc:oalsdauozmx7wgt4fsb6hzhm/community.lexicon.calendar.event/3meln3gv3i32g"
+						},
+						"createdAt": "2026-02-12T22:03:20.218Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.rsvp/3n3w4yqrq2kao",
+					"cid": "bafyreidc6plcjmm4vgbvd3kowpgpjdukmgw4mstuudjrfgp2rqdfz2ll5u",
+					"value": {
+						"$type": "community.lexicon.calendar.rsvp",
+						"status": "community.lexicon.calendar.rsvp#going",
+						"subject": {
+							"cid": "bafyreiatrjzo2kncadpsoxtaeft6i2y7pkhhzrrbgtpwtxy5ileihk5syy",
+							"uri": "at://did:plc:oalsdauozmx7wgt4fsb6hzhm/community.lexicon.calendar.event/3n3w42xgmjc4e"
+						},
+						"createdAt": "2026-12-05T10:48:58.794Z",
+						"createdWith": "https://atmo.rsvp"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.rsvp/3n3sfx7ax7sym",
+					"cid": "bafyreiaf6cnve332tdappzpguwjblkxlt62opydiba3mub43so5utisjxm",
+					"value": {
+						"$type": "community.lexicon.calendar.rsvp",
+						"status": "community.lexicon.calendar.rsvp#interested",
+						"subject": {
+							"cid": "bafyreibmdthef4vavgmnzfmxdwgcbzzf4r7zspla2km4ytqclvjgaogcd4",
+							"uri": "at://did:plc:2zmxikig2sj7gqaezl5gntae/community.lexicon.calendar.event/3n2qx4cc5vshm"
+						},
+						"createdAt": "2026-12-03T23:18:31.587Z",
+						"createdWith": "https://atmo.rsvp"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.rsvp/3n3qxupuo2sbm",
+					"cid": "bafyreidzvxcfncnk7zdonq26hq5oe6geo47yf7ewhd2a4sdmkisak5a76e",
+					"value": {
+						"$type": "community.lexicon.calendar.rsvp",
+						"status": "community.lexicon.calendar.rsvp#interested",
+						"subject": {
+							"cid": "bafyreifwvay6bghy34xre65e5ez7ukyrkjslvutl2czglkxixfk6ckfl3i",
+							"uri": "at://did:plc:lehcqqkwzcwvjvw66uthu5oq/community.lexicon.calendar.event/3n3mwg4wa5ktk"
+						},
+						"createdAt": "2026-12-03T09:33:56.224Z",
+						"createdWith": "https://atmo.rsvp"
+					}
+				}
+			],
+			"cursor": "3n3qxupuo2sbm"
+		}
+	},
+	{
+		"url": "https://plc.directory/did:plc:oalsdauozmx7wgt4fsb6hzhm",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:oalsdauozmx7wgt4fsb6hzhm",
+			"alsoKnownAs": ["at://atproto.berlin"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:oalsdauozmx7wgt4fsb6hzhm#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:oalsdauozmx7wgt4fsb6hzhm",
+					"publicKeyMultibase": "zQ3shPgYfMVgRJo9wBDBJbhWkSMJGqHWpRLoKhwvyTNdrP1a8"
+				},
+				{
+					"id": "did:plc:oalsdauozmx7wgt4fsb6hzhm#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:oalsdauozmx7wgt4fsb6hzhm",
+					"publicKeyMultibase": "zDnaeTUWPLnzTTgXPsUWf2jgj4HTNsTrigouuNt6bWmhhsiws"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://cortinarius.us-west.host.bsky.network"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://plc.directory/did:plc:2zmxikig2sj7gqaezl5gntae",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:2zmxikig2sj7gqaezl5gntae",
+			"alsoKnownAs": ["at://iame.li"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:2zmxikig2sj7gqaezl5gntae#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:2zmxikig2sj7gqaezl5gntae",
+					"publicKeyMultibase": "zQ3shhrkkF72xXydH2SZxcrb1dTPV3pRC7aUPK8sJgbBvi7om"
+				},
+				{
+					"id": "did:plc:2zmxikig2sj7gqaezl5gntae#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:2zmxikig2sj7gqaezl5gntae",
+					"publicKeyMultibase": "zDnaeUD9FMPVwZBJ6uHYSBb9jvRb1YndmgYjef5te79SqvdxE"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://streamplace.com"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://plc.directory/did:plc:lehcqqkwzcwvjvw66uthu5oq",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:lehcqqkwzcwvjvw66uthu5oq",
+			"alsoKnownAs": ["at://atmosphere.community"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:lehcqqkwzcwvjvw66uthu5oq#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:lehcqqkwzcwvjvw66uthu5oq",
+					"publicKeyMultibase": "zQ3shTw6dyMYXvktQoigFu2sAmzomfBjn6hJAHzNDMNwAkzEk"
+				},
+				{
+					"id": "did:plc:lehcqqkwzcwvjvw66uthu5oq#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:lehcqqkwzcwvjvw66uthu5oq",
+					"publicKeyMultibase": "zDnaeuJvJJtjytGzmdA8Db9cSeSoK2ggiNV9LYhN8pb4sqMAL"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://vesuvius.pyroclastic.cloud"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://cortinarius.us-west.host.bsky.network/xrpc/com.atproto.repo.getRecord?collection=community.lexicon.calendar.event&repo=did%3Aplc%3Aoalsdauozmx7wgt4fsb6hzhm&rkey=3meln3gv3i32g",
+		"status": 200,
+		"body": {
+			"uri": "at://did:plc:oalsdauozmx7wgt4fsb6hzhm/community.lexicon.calendar.event/3meln3gv3i32g",
+			"cid": "bafyreidctvni6y2ih5s24jxdoy6mvvis6e3ndwjhzuucckub7ty5engk7i",
+			"value": {
+				"mode": "community.lexicon.calendar.event#inperson",
+				"name": "ATProto Berlin Meetup",
+				"$type": "community.lexicon.calendar.event",
+				"facets": [
+					{
+						"index": {
+							"byteEnd": 674,
+							"byteStart": 629
+						},
+						"features": [
+							{
+								"uri": "https://osm.org/go/0MbE29BLh?relation=3898733",
+								"$type": "app.bsky.richtext.facet#link"
+							}
+						]
+					}
+				],
+				"status": "community.lexicon.calendar.event#scheduled",
+				"startsAt": "2026-02-24T18:00:00.000Z",
+				"createdAt": "2026-02-11T13:58:04.132Z",
+				"description": "Join us for an informal AT Protocol meetup in Berlin bringing together builders, researchers, and community members working on decentralized social infrastructure. We’ll share project updates, demos, and lessons learned from building on ATProto - from app layers and lexicons to identity, data portability, and new coordination primitives. Whether you’re already building or just curious about the ecosystem, this is a great chance to connect, exchange ideas, and explore collaboration opportunities.\n\nNote: Some pizza and drinks will be provided.\n\nLocation: \n\nBitcrowd offices\nbitcrowd GmbH\nKöpenickerstr 126\n10179 Berlin\n\nhttps://osm.org/go/0MbE29BLh?relation=3898733"
+			}
+		}
+	},
+	{
+		"url": "https://cortinarius.us-west.host.bsky.network/xrpc/com.atproto.repo.getRecord?collection=community.lexicon.calendar.event&repo=did%3Aplc%3Aoalsdauozmx7wgt4fsb6hzhm&rkey=3n3w42xgmjc4e",
+		"status": 200,
+		"body": {
+			"uri": "at://did:plc:oalsdauozmx7wgt4fsb6hzhm/community.lexicon.calendar.event/3n3w42xgmjc4e",
+			"cid": "bafyreiacl5uwzhfzn5vv6yofmfxlfhhgxtvirmh7xhbwzyjb4ksz6mnkk4",
+			"value": {
+				"mode": "community.lexicon.calendar.event#inperson",
+				"name": "ATProto Berlin Holiday Meetup",
+				"$type": "community.lexicon.calendar.event",
+				"media": [
+					{
+						"role": "thumbnail",
+						"content": {
+							"ref": {
+								"$link": "bafkreibzpbcp34xxkeu77shkzca4h7xhrstgds7sj5agq6ixdldh5arzyq"
+							},
+							"size": 55484,
+							"$type": "blob",
+							"mimeType": "image/webp"
+						},
+						"aspect_ratio": {
+							"width": 1920,
+							"height": 1920
+						}
+					}
+				],
+				"theme": {
+					"name": "minimal",
+					"baseColor": "zinc",
+					"accentColor": "pink"
+				},
+				"endsAt": "2026-12-15T21:00:00.000Z",
+				"status": "community.lexicon.calendar.event#scheduled",
+				"startsAt": "2026-12-15T18:00:00.000Z",
+				"timezone": "Europe/Berlin",
+				"createdAt": "2026-12-05T10:34:43.943Z",
+				"bskyPostRef": {
+					"cid": "bafyreieyvz3vdz52ka534roq7salp3lbhrncp5ogxjgsj3jceqnspwn7em",
+					"uri": "at://did:plc:oalsdauozmx7wgt4fsb6hzhm/app.bsky.feed.post/3n3w47yc3pz27",
+					"showComments": true
+				},
+				"createdWith": "https://atmo.rsvp",
+				"description": "When: 15th December 2026, from 7pm onwards\n\nWhere: TBC (Berlin)\n\nRemote friendly: no\n\nDescription:  It's the end of the year, hooray! Join us for a social gathering to celebrate the year as people involved in the atmosphere. Join us for a couple of drinks and a chat with builders, researchers and anyone curious about the Atmosphere. There are no talks and no agenda, just a chance to catch up, meet new people and toast the year. The venue is still to be confirmed but we'll update the event as soon as we have the venue booked. It'll be somewhere in fairly central Berlin. Both alcoholic and non-alcoholic drinks will be available to purchase at the venue.",
+				"preferences": {
+					"showInDiscovery": true
+				}
+			}
+		}
+	},
+	{
+		"url": "https://vesuvius.pyroclastic.cloud/xrpc/com.atproto.repo.getRecord?collection=community.lexicon.calendar.event&repo=did%3Aplc%3Alehcqqkwzcwvjvw66uthu5oq&rkey=3n3mwg4wa5ktk",
+		"status": 200,
+		"body": {
+			"uri": "at://did:plc:lehcqqkwzcwvjvw66uthu5oq/community.lexicon.calendar.event/3n3mwg4wa5ktk",
+			"cid": "bafyreifwvay6bghy34xre65e5ez7ukyrkjslvutl2czglkxixfk6ckfl3i",
+			"value": {
+				"$type": "community.lexicon.calendar.event",
+				"createdAt": "2026-12-01T18:57:13.894Z",
+				"createdWith": "https://atmo.rsvp",
+				"description": "Today is the first annual Spaces Day, when #atproto had a releases of the Spaces private data for the protocol.\n\n#atdev #atspaces",
+				"endsAt": "2027-12-01T23:59:00.000Z",
+				"facets": [
+					{
+						"features": [
+							{
+								"$type": "app.bsky.richtext.facet#tag",
+								"tag": "atproto"
+							}
+						],
+						"index": {
+							"byteEnd": 51,
+							"byteStart": 43
+						}
+					},
+					{
+						"features": [
+							{
+								"$type": "app.bsky.richtext.facet#tag",
+								"tag": "atdev"
+							}
+						],
+						"index": {
+							"byteEnd": 119,
+							"byteStart": 113
+						}
+					},
+					{
+						"features": [
+							{
+								"$type": "app.bsky.richtext.facet#tag",
+								"tag": "atspaces"
+							}
+						],
+						"index": {
+							"byteEnd": 129,
+							"byteStart": 120
+						}
+					}
+				],
+				"media": [
+					{
+						"aspect_ratio": {
+							"height": 800,
+							"width": 800
+						},
+						"content": {
+							"$type": "blob",
+							"mimeType": "image/webp",
+							"ref": {
+								"$link": "bafkreihn5j3ik2teiz2e7xwmrwotskjcnoun3rqktlmkxd736ymmikairi"
+							},
+							"size": 125580
+						},
+						"role": "thumbnail"
+					}
+				],
+				"mode": "community.lexicon.calendar.event#virtual",
+				"name": "Spaces Day 1st Anniversary",
+				"preferences": {
+					"showInDiscovery": true
+				},
+				"recurringEventOf": "at://did:plc:lehcqqkwzcwvjvw66uthu5oq/community.lexicon.calendar.event/3n3mwaomdxkhn",
+				"startsAt": "2027-12-01T00:01:00.000Z",
+				"status": "community.lexicon.calendar.event#scheduled",
+				"theme": {
+					"accentColor": "pink",
+					"baseColor": "zinc",
+					"name": "minimal"
+				},
+				"timezone": "UTC"
+			}
+		}
+	},
+	{
+		"url": "https://streamplace.com/xrpc/com.atproto.repo.getRecord?collection=community.lexicon.calendar.event&repo=did%3Aplc%3A2zmxikig2sj7gqaezl5gntae&rkey=3n2qx4cc5vshm",
+		"status": 200,
+		"body": {
+			"uri": "at://did:plc:2zmxikig2sj7gqaezl5gntae/community.lexicon.calendar.event/3n2qx4cc5vshm",
+			"cid": "bafyreibmdthef4vavgmnzfmxdwgcbzzf4r7zspla2km4ytqclvjgaogcd4",
+			"value": {
+				"mode": "community.lexicon.calendar.event#inperson",
+				"name": "Big Walk 12p Speedrun @ AGDQ 2027",
+				"uris": [
+					{
+						"uri": "https://www.twitch.tv/gamesdonequick",
+						"name": "Games Done Quick"
+					}
+				],
+				"$type": "community.lexicon.calendar.event",
+				"media": [
+					{
+						"role": "thumbnail",
+						"content": {
+							"ref": {
+								"$link": "bafkreiejmw5oiwdknfc4ob6n77d5daf52gfdsttmy3p5u62qjpwrto6k24"
+							},
+							"size": 468668,
+							"$type": "blob",
+							"mimeType": "image/png"
+						},
+						"aspect_ratio": {
+							"width": 564,
+							"height": 514
+						}
+					}
+				],
+				"theme": {
+					"name": "minimal",
+					"baseColor": "zinc",
+					"accentColor": "pink"
+				},
+				"endsAt": "2027-01-03T21:00:00.000Z",
+				"status": "community.lexicon.calendar.event#scheduled",
+				"startsAt": "2027-01-03T19:33:00.000Z",
+				"timezone": "America/New_York",
+				"createdAt": "2026-11-20T16:31:23.589Z",
+				"bskyPostRef": {
+					"cid": "bafyreihplhyliykpgt6t2bzhqppbjsnkc6fbbqltm2jfmaloo2db7wgjma",
+					"uri": "at://did:plc:2zmxikig2sj7gqaezl5gntae/app.bsky.feed.post/3n2qzaqa52eqg",
+					"showComments": true
+				},
+				"createdWith": "https://atmo.rsvp",
+				"description": "Our 12-player Big Walk run got accepted to AGDQ 2027! Come watch the run with the most concurrent runners in GDQ history.\n\nThe full category is Big Game 12p Glitchless No External Communication. Breaking that down:\n\n- Big Game is the achievement you get for solving all the puzzles and getting the \"true ending\" of the game.\n- Glitchless: Big Walk has glitches that let you fly. Flying means you're not going on a Big Walk. Get outta here.\n- 12p: Unmodded Big Walk caps out at 12 players on a server, and so utilizing all 12 players is the fastest way to beat the game!\n- No External Communication: Big Walk is a game about figuring out how to communicate when you can't easily talk to each other. Using Discord trivializes much of the content, so true to the spirit of the game we communicate only with the in-game proximity chat.",
+				"preferences": {
+					"showInDiscovery": true
+				}
+			}
+		}
+	}
+]

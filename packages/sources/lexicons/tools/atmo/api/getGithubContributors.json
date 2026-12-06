@@ -1,0 +1,59 @@
+{
+	"lexicon": 1,
+	"id": "tools.atmo.api.getGithubContributors",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "People who committed to a public GitHub repository, most commits first. Anonymous contributors (commits without a GitHub account) are left out.",
+			"parameters": {
+				"type": "params",
+				"required": ["owner", "repo"],
+				"properties": {
+					"owner": {
+						"type": "string",
+						"maxLength": 39,
+						"description": "A GitHub user or organisation login, without @."
+					},
+					"repo": {
+						"type": "string",
+						"maxLength": 100,
+						"description": "The repository name."
+					},
+					"limit": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 30
+					}
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"required": ["contributors"],
+					"properties": {
+						"contributors": {
+							"type": "array",
+							"maxLength": 100,
+							"items": {
+								"type": "ref",
+								"ref": "tools.atmo.api.defs#githubContributorView"
+							}
+						}
+					}
+				}
+			},
+			"errors": [
+				{
+					"name": "RepoNotFound",
+					"description": "No such public repository."
+				},
+				{
+					"name": "UpstreamError",
+					"description": "The upstream service failed, timed out or answered with something unusable. Try again later."
+				}
+			]
+		}
+	}
+}

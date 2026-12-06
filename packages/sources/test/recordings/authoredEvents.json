@@ -1,0 +1,402 @@
+[
+	{
+		"url": "https://atmo.rsvp/xrpc/rsvp.atmo.event.listAuthored?actor=did%3Aplc%3A257wekqxg4hyapkq6k47igmp&hydrateRsvps=2&limit=2&profiles=true",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n37haoqkuk2o",
+					"cid": "bafyreigupcei7kheyx5emcvlhxtykk7wgwofci2ths7q4z2uj4ux5mjana",
+					"value": {
+						"$type": "community.lexicon.calendar.event",
+						"createdAt": "2026-11-26T10:21:08.530Z",
+						"createdWith": "https://juno.mozzius.dev",
+						"description": "*hello* there",
+						"endsAt": "2026-11-27T21:00:00.000Z",
+						"juno": {
+							"emoji": "☕️",
+							"palette": 1
+						},
+						"locations": [],
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "Test event",
+						"rsvpExpected": true,
+						"startsAt": "2026-11-27T18:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled"
+					},
+					"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"collection": "community.lexicon.calendar.event",
+					"rkey": "3n37haoqkuk2o",
+					"time_us": 1795688468530000,
+					"rsvpsCount": 4,
+					"rsvpsGoingCount": 3,
+					"rsvpsInterestedCount": 1,
+					"rsvps": {
+						"going": [
+							{
+								"uri": "at://did:plc:55kx7b74stktwa7cgkth7cjp/community.lexicon.calendar.rsvp/3n3csxlhlfc3s",
+								"cid": "bafyreiek6t2m37niukazzi2phy246dakgzcrltpfcbdmzw6xuoqtmdgnfy",
+								"value": {
+									"$type": "community.lexicon.calendar.rsvp",
+									"createdAt": "2026-11-27T18:28:47.217Z",
+									"createdWith": "https://atmo.rsvp",
+									"status": "community.lexicon.calendar.rsvp#going",
+									"subject": {
+										"cid": "bafyreigupcei7kheyx5emcvlhxtykk7wgwofci2ths7q4z2uj4ux5mjana",
+										"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n37haoqkuk2o"
+									}
+								},
+								"did": "did:plc:55kx7b74stktwa7cgkth7cjp",
+								"collection": "community.lexicon.calendar.rsvp",
+								"rkey": "3n3csxlhlfc3s",
+								"time_us": 1795804127217000
+							},
+							{
+								"uri": "at://did:plc:p2cp5gopk7mgjegy6wadk3ep/community.lexicon.calendar.rsvp/3n3chdf6jj22o",
+								"cid": "bafyreidzoww6ulneciztzmsegwcsyhskymemrimrra2fefwktmty22jkde",
+								"value": {
+									"$type": "community.lexicon.calendar.rsvp",
+									"createdAt": "2026-11-27T15:03:05.163Z",
+									"createdWith": "https://juno.mozzius.dev",
+									"status": "community.lexicon.calendar.rsvp#going",
+									"subject": {
+										"cid": "bafyreigupcei7kheyx5emcvlhxtykk7wgwofci2ths7q4z2uj4ux5mjana",
+										"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n37haoqkuk2o"
+									}
+								},
+								"did": "did:plc:p2cp5gopk7mgjegy6wadk3ep",
+								"collection": "community.lexicon.calendar.rsvp",
+								"rkey": "3n3chdf6jj22o",
+								"time_us": 1795791785163000
+							}
+						],
+						"interested": [
+							{
+								"uri": "at://did:plc:fxrc5gg3ferwjaxdz2o6en4g/community.lexicon.calendar.rsvp/3n37x3mvecs2o",
+								"cid": "bafyreihhj724vhlmk6zr6y5aya4jjkw3luwoyxxlg7abnh63stynevqpkm",
+								"value": {
+									"$type": "community.lexicon.calendar.rsvp",
+									"createdAt": "2026-11-26T15:04:38.687Z",
+									"createdWith": "https://juno.mozzius.dev",
+									"status": "community.lexicon.calendar.rsvp#interested",
+									"subject": {
+										"cid": "bafyreigupcei7kheyx5emcvlhxtykk7wgwofci2ths7q4z2uj4ux5mjana",
+										"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n37haoqkuk2o"
+									}
+								},
+								"did": "did:plc:fxrc5gg3ferwjaxdz2o6en4g",
+								"collection": "community.lexicon.calendar.rsvp",
+								"rkey": "3n37x3mvecs2o",
+								"time_us": 1795705478687000
+							}
+						]
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n2c62gkvutbc",
+					"cid": "bafyreia7s63obp7biwqjt7gquhuxuvvjk67gr3hafiy5xqi6npjodvwslq",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "testing things",
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreihk2qvmt6eyhiusdpcla5ldtbygx4jqrfo3mm6xpeqakd5u2rpw4q"
+									},
+									"size": 124264,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "minimal",
+							"baseColor": "zinc",
+							"accentColor": "pink"
+						},
+						"endsAt": "2026-11-14T20:00:00.000Z",
+						"facets": [
+							{
+								"index": {
+									"byteEnd": 59,
+									"byteStart": 0
+								},
+								"features": [
+									{
+										"uri": "https://mu.social/profile/tynanpurdy.com/post/3n2c5czznm226",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 234,
+									"byteStart": 214
+								},
+								"features": [
+									{
+										"uri": "https://example.com/",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 290,
+									"byteStart": 252
+								},
+								"features": [
+									{
+										"uri": "https://github.com/flo-bit/atmo-events",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 301,
+									"byteStart": 293
+								},
+								"features": [
+									{
+										"tag": "testing",
+										"$type": "app.bsky.richtext.facet#tag"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 315,
+									"byteStart": 303
+								},
+								"features": [
+									{
+										"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+										"$type": "app.bsky.richtext.facet#mention"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 385,
+									"byteStart": 317
+								},
+								"features": [
+									{
+										"uri": "https://atmo.rsvp/p/did:plc:3xewinw4wtimo2lqfy5fm5sw/e/3mw74r4r3gsej",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 430,
+									"byteStart": 387
+								},
+								"features": [
+									{
+										"uri": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							}
+						],
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-11-14T19:00:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-11-14T18:55:36.937Z",
+						"createdWith": "https://atmo.rsvp",
+						"description": "https://mu.social/profile/tynanpurdy.com/post/3n2c5czznm226\n\n# test\n\n*hello*\n\n```js\nconsole.log('hello');\n```\n\nthis is a `test`\n\n- a list\n- with two items\n\n1. a numbered list\n2. that has\n3. three items\n\n[click me](https://example.com/)\n\nanother [link](https://github.com/flo-bit/atmo-events)\n\n#testing\n\n@flo-bit.dev\n\nhttps://atmo.rsvp/p/did:plc:3xewinw4wtimo2lqfy5fm5sw/e/3mw74r4r3gsej\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					},
+					"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"collection": "community.lexicon.calendar.event",
+					"rkey": "3n2c62gkvutbc",
+					"time_us": 1794682536937000,
+					"rsvpsCount": 1,
+					"rsvpsGoingCount": 1,
+					"rsvps": {
+						"going": [
+							{
+								"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.rsvp/3n2c6fyjsacle",
+								"cid": "bafyreifsxby6hbzjdxlxjyr2pyusuyaw3dlswzm27z767dqxov5ddlotie",
+								"value": {
+									"$type": "community.lexicon.calendar.rsvp",
+									"status": "community.lexicon.calendar.rsvp#going",
+									"subject": {
+										"cid": "bafyreia7s63obp7biwqjt7gquhuxuvvjk67gr3hafiy5xqi6npjodvwslq",
+										"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n2c62gkvutbc"
+									},
+									"createdAt": "2026-11-14T18:55:50.477Z",
+									"createdWith": "https://atmo.rsvp"
+								},
+								"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+								"collection": "community.lexicon.calendar.rsvp",
+								"rkey": "3n2c6fyjsacle",
+								"time_us": 1794682550477000
+							}
+						]
+					}
+				}
+			],
+			"cursor": "eyJ0IjoxNzk0NjgyNTM2OTM3MDAwLCJ1IjoiYXQ6Ly9kaWQ6cGxjOjI1N3dla3F4ZzRoeWFwa3E2azQ3aWdtcC9jb21tdW5pdHkubGV4aWNvbi5jYWxlbmRhci5ldmVudC8zbjJjNjJna3Z1dGJjIiwiayI6InRpbWUifQ",
+			"profiles": [
+				{
+					"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"handle": "flo-bit.dev",
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.actor.profile/self",
+					"cid": "bafyreifrl4jv2myz7rkztwazp6jkkyaxczbttyvxe2xk7x75geq5jxayzu",
+					"value": {
+						"$type": "app.bsky.actor.profile",
+						"avatar": {
+							"$type": "blob",
+							"mimeType": "image/jpeg",
+							"ref": {
+								"$link": "bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4"
+							},
+							"size": 381555
+						},
+						"banner": {
+							"$type": "blob",
+							"mimeType": "image/jpeg",
+							"ref": {
+								"$link": "bafkreigbfgv3ggq3wc2zxdzhsue7nwc7gnisipqhvovjwzeldedk2xwtdm"
+							},
+							"size": 554802
+						},
+						"createdAt": "2024-11-08T02:10:03.319Z",
+						"description": "building stuff for the web, https://flo-bit.dev\n\nCurrently building blento.app, atmo.rsvp, [redacted] & [redacted]",
+						"displayName": "flo-bit",
+						"links": [
+							{
+								"cid": "bafyreih47s7oyihnlgoft2jio5tnha6elxot2vhvskzuj724tqr6ygdb2a",
+								"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.actor.link/3myidsdpcpi25"
+							},
+							{
+								"cid": "bafyreierza7wrnr5tslckwcc2jstavxzxk6yz3k3ayrqcz46mvrwj6swde",
+								"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.actor.link/3n3tscsrdok2q"
+							}
+						],
+						"pronouns": "he/him"
+					},
+					"collection": "app.bsky.actor.profile",
+					"rkey": "self"
+				},
+				{
+					"did": "did:plc:55kx7b74stktwa7cgkth7cjp",
+					"handle": "test.grippy.dev",
+					"uri": "at://did:plc:55kx7b74stktwa7cgkth7cjp/app.bsky.actor.profile/self",
+					"cid": "bafyreidcxk7j7jcenzn7bijinedpqaoppj3icdehfmlseibvjqovvctfka",
+					"value": {
+						"$type": "app.bsky.actor.profile",
+						"avatar": {
+							"$type": "blob",
+							"mimeType": "image/jpeg",
+							"ref": {
+								"$link": "bafkreihvl447samh7mdybkjc3mgd5dpmlytwnculwojgv7b56awnyuxtnq"
+							},
+							"size": 982449
+						},
+						"description": "Testing account to ensure my custom pds functions correctly.",
+						"displayName": "Test Account"
+					},
+					"collection": "app.bsky.actor.profile",
+					"rkey": "self"
+				},
+				{
+					"did": "did:plc:p2cp5gopk7mgjegy6wadk3ep",
+					"handle": "samuel.fm",
+					"uri": "at://did:plc:p2cp5gopk7mgjegy6wadk3ep/app.bsky.actor.profile/self",
+					"cid": "bafyreibrjm4xojts2ysnz4ytpqby4hxvvud7tylanvilof42ntl6phjase",
+					"value": {
+						"$type": "app.bsky.actor.profile",
+						"avatar": {
+							"$type": "blob",
+							"mimeType": "image/jpeg",
+							"ref": {
+								"$link": "bafkreihrdgva6ebn3vmjb4qww3yqozf4eoq26mmraouegpawhr5mo5pnxu"
+							},
+							"size": 666653
+						},
+						"banner": {
+							"$type": "blob",
+							"mimeType": "image/jpeg",
+							"ref": {
+								"$link": "bafkreigthsoudm3mclrrag5oijtuhtlnsvjvwop6xljvwlsders3wbwxu4"
+							},
+							"size": 163617
+						},
+						"createdAt": "2025-02-06T14:22:07.953Z",
+						"description": "app person @ bluesky\n📍 the posting mines",
+						"displayName": "Samuel",
+						"labels": {
+							"$type": "com.atproto.label.defs#selfLabels",
+							"values": [
+								{
+									"val": "xmas2026"
+								}
+							]
+						},
+						"links": [
+							{
+								"cid": "bafyreiczstr73uqbxwg3xrjekbyd3zotimn4jsb3jrnu2g3vuywokph3pi",
+								"uri": "at://did:plc:p2cp5gopk7mgjegy6wadk3ep/app.bsky.actor.link/3mydh3u5kxl2n"
+							}
+						],
+						"pronouns": "he/him"
+					},
+					"collection": "app.bsky.actor.profile",
+					"rkey": "self",
+					"selfLabels": [
+						{
+							"val": "xmas2026"
+						}
+					]
+				},
+				{
+					"did": "did:plc:fxrc5gg3ferwjaxdz2o6en4g",
+					"handle": "0xmeow.bsky.social",
+					"uri": "at://did:plc:fxrc5gg3ferwjaxdz2o6en4g/app.bsky.actor.profile/self",
+					"cid": "bafyreih5nmlslow4xvgcuxkfisqs6hxs45zwdznj4uy2fga4i6e57wkc2y",
+					"value": {
+						"$type": "app.bsky.actor.profile",
+						"avatar": {
+							"ref": {
+								"$link": "bafkreidaungg336mnsieg3jlo275axhfhiwu6r6wvdsr7aqj245gsaqgdi"
+							},
+							"size": 89036,
+							"$type": "blob",
+							"mimeType": "image/jpeg"
+						},
+						"banner": {
+							"ref": {
+								"$link": "bafkreibebzbvywmgnim5kg7rm2j65cga6uyo4sfkporxpg3sbef6pryujq"
+							},
+							"size": 209706,
+							"$type": "blob",
+							"mimeType": "image/jpeg"
+						},
+						"createdAt": "2024-09-04T07:31:11.317Z",
+						"pinnedPost": {
+							"cid": "bafyreiaimntbh2jt2ndqelbaqfjfyfrnxt35k24m2kbnht5cpffp5mkv2a",
+							"uri": "at://did:plc:fxrc5gg3ferwjaxdz2o6en4g/app.bsky.feed.post/3mp6uunv77k2j"
+						},
+						"description": "Official spokesperson for Nintendo Pokemon",
+						"displayName": "0x_meow"
+					},
+					"collection": "app.bsky.actor.profile",
+					"rkey": "self"
+				}
+			]
+		}
+	}
+]

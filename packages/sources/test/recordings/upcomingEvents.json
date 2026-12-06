@@ -1,0 +1,602 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=community.lexicon.calendar.event&limit=10&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n37haoqkuk2o",
+					"cid": "bafyreigupcei7kheyx5emcvlhxtykk7wgwofci2ths7q4z2uj4ux5mjana",
+					"value": {
+						"juno": {
+							"emoji": "☕️",
+							"palette": 1
+						},
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "Test event",
+						"$type": "community.lexicon.calendar.event",
+						"endsAt": "2026-11-27T21:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-11-27T18:00:00.000Z",
+						"createdAt": "2026-11-26T10:21:08.530Z",
+						"locations": [],
+						"createdWith": "https://juno.mozzius.dev",
+						"description": "*hello* there",
+						"rsvpExpected": true
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3n2c62gkvutbc",
+					"cid": "bafyreia7s63obp7biwqjt7gquhuxuvvjk67gr3hafiy5xqi6npjodvwslq",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "testing things",
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreihk2qvmt6eyhiusdpcla5ldtbygx4jqrfo3mm6xpeqakd5u2rpw4q"
+									},
+									"size": 124264,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "minimal",
+							"baseColor": "zinc",
+							"accentColor": "pink"
+						},
+						"endsAt": "2026-11-14T20:00:00.000Z",
+						"facets": [
+							{
+								"index": {
+									"byteEnd": 59,
+									"byteStart": 0
+								},
+								"features": [
+									{
+										"uri": "https://mu.social/profile/tynanpurdy.com/post/3n2c5czznm226",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 234,
+									"byteStart": 214
+								},
+								"features": [
+									{
+										"uri": "https://example.com/",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 290,
+									"byteStart": 252
+								},
+								"features": [
+									{
+										"uri": "https://github.com/flo-bit/atmo-events",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 301,
+									"byteStart": 293
+								},
+								"features": [
+									{
+										"tag": "testing",
+										"$type": "app.bsky.richtext.facet#tag"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 315,
+									"byteStart": 303
+								},
+								"features": [
+									{
+										"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+										"$type": "app.bsky.richtext.facet#mention"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 385,
+									"byteStart": 317
+								},
+								"features": [
+									{
+										"uri": "https://atmo.rsvp/p/did:plc:3xewinw4wtimo2lqfy5fm5sw/e/3mw74r4r3gsej",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 430,
+									"byteStart": 387
+								},
+								"features": [
+									{
+										"uri": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							}
+						],
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-11-14T19:00:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-11-14T18:55:36.937Z",
+						"createdWith": "https://atmo.rsvp",
+						"description": "https://mu.social/profile/tynanpurdy.com/post/3n2c5czznm226\n\n# test\n\n*hello*\n\n```js\nconsole.log('hello');\n```\n\nthis is a `test`\n\n- a list\n- with two items\n\n1. a numbered list\n2. that has\n3. three items\n\n[click me](https://example.com/)\n\nanother [link](https://github.com/flo-bit/atmo-events)\n\n#testing\n\n@flo-bit.dev\n\nhttps://atmo.rsvp/p/did:plc:3xewinw4wtimo2lqfy5fm5sw/e/3mw74r4r3gsej\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3mzlm4sy4j2dk",
+					"cid": "bafyreietjgaaha5lmkqyjjw2wwj7r4y5ascrqrlorfwox6tvuomtuvdp5a",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "test events again and again",
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreidkxqxdqi6slxbibivqqjvtthzktb7csuys2iiqe54ujh4jftqiea"
+									},
+									"size": 119854,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "minimal",
+							"baseColor": "zinc",
+							"accentColor": "pink"
+						},
+						"endsAt": "2026-11-05T21:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-11-05T20:00:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-11-05T19:30:12.195Z",
+						"createdWith": "https://atmo.rsvp",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3mz4y7fueqkd2",
+					"cid": "bafyreifpljcauwvp4qnrujethjsnjajtlq3fveho75wvqbth7vahm5dscy",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "test once more",
+						"uris": [
+							{
+								"uri": "https://grain.social/profile/did:plc:oalsdauozmx7wgt4fsb6hzhm/gallery/3m5wostjzdx2w",
+								"name": "ATBerlin 2025"
+							},
+							{
+								"uri": "https://stream.place/flo-bit.dev",
+								"name": "Streamplace · flo-bit.dev"
+							}
+						],
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreib6nirj5bbi7z234xjazc7w6mmcvh5wse36kzszbaziepviuplh2e"
+									},
+									"size": 123558,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "minimal",
+							"baseColor": "zinc",
+							"accentColor": "pink"
+						},
+						"endsAt": "2026-11-11T01:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-11-11T00:00:00.000Z",
+						"timezone": "Europe/Rome",
+						"createdAt": "2026-10-30T23:56:24.765Z",
+						"createdWith": "https://atmo.rsvp",
+						"description": "hey there",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3mz2mp773psae",
+					"cid": "bafyreidjm4al4fdz567prsnkb6ph7x5hdvgpnhs7k4uhjiv7ty672ikpeq",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "test",
+						"uris": [
+							{
+								"uri": "https://semble.so/profile/did:plc:stznz7qsokto2345qtdzogjb/collections/3mabuiycpg626",
+								"name": "AT://links"
+							}
+						],
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreigz7nj7gunqqu4hfuio2lshsmb65zevi4mlf3sd5ysoib6i7ofexq"
+									},
+									"size": 125030,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "minimal",
+							"baseColor": "zinc",
+							"accentColor": "pink"
+						},
+						"endsAt": "2026-11-14T00:00:00.000Z",
+						"facets": [
+							{
+								"index": {
+									"byteEnd": 37,
+									"byteStart": 0
+								},
+								"features": [
+									{
+										"uri": "https://mu.social/profile/flo-bit.dev",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 95,
+									"byteStart": 39
+								},
+								"features": [
+									{
+										"uri": "https://mu.social/profile/flo-bit.dev/post/3mw72ykzkik2o",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							},
+							{
+								"index": {
+									"byteEnd": 166,
+									"byteStart": 98
+								},
+								"features": [
+									{
+										"uri": "https://atmo.rsvp/p/did:plc:4j5gsswdcxa6zwpyddfypesw/e/3myc7cjg7nk2o",
+										"$type": "app.bsky.richtext.facet#link"
+									}
+								]
+							}
+						],
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-11-13T23:00:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-11-13T22:57:54.144Z",
+						"createdWith": "https://atmo.rsvp",
+						"description": "https://mu.social/profile/flo-bit.dev\n\nhttps://mu.social/profile/flo-bit.dev/post/3mw72ykzkik2o\n\n\nhttps://atmo.rsvp/p/did:plc:4j5gsswdcxa6zwpyddfypesw/e/3myc7cjg7nk2o",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3myx3blf3ekd3",
+					"cid": "bafyreigia6hqwn7zntpxhj7ukba24ng7hc5xyfdpn2wk2aw7m3rfbknam4",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "test",
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreiewkcxtm4ldcibauff25wf4ktsr2os2uripavg452f3pymndnbjda"
+									},
+									"size": 125244,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "minimal",
+							"baseColor": "zinc",
+							"accentColor": "pink"
+						},
+						"endsAt": "2026-10-28T17:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-10-28T16:00:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-10-28T15:35:15.939Z",
+						"bskyPostRef": {
+							"cid": "bafyreic6ksbiha6lf64hri4p5xz6ikjbenoqkr4d3y6z7s7kpxvgrh6cwy",
+							"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3myx3bw45v32b",
+							"showComments": true
+						},
+						"createdWith": "https://atmo.rsvp",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3mlloxhxtmcxh",
+					"cid": "bafyreibdlabgd4kobeuo4r5b5smebgorsansr6pyy55hg2zxfwgjzi2sge",
+					"value": {
+						"mode": "community.lexicon.calendar.event#virtual",
+						"name": "atmosphere builders session ep1",
+						"uris": [
+							{
+								"uri": "https://stream.place/flo-bit.dev",
+								"name": "stream"
+							}
+						],
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreibv3djiie4aa7mhl2wgbnbko53u2wlqz7z7ojaldkn32bdu2aixey"
+									},
+									"size": 130420,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "warp",
+							"baseColor": "mist",
+							"accentColor": "orange"
+						},
+						"endsAt": "2026-05-13T22:00:00.000Z",
+						"facets": [
+							{
+								"index": {
+									"byteEnd": 58,
+									"byteStart": 51
+								},
+								"features": [
+									{
+										"did": "did:plc:w64dlsa4zwjv2wljlvmymldc",
+										"$type": "app.bsky.richtext.facet#mention"
+									}
+								]
+							}
+						],
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-05-13T21:00:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-05-11T16:35:21.321Z",
+						"bskyPostRef": {
+							"cid": "bafyreibzhf6nndr4y5us56ahfm6ti2cbu375s7tqkjhpjpcpiv2wl6cawe",
+							"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3mllphjvq632k",
+							"showComments": true
+						},
+						"createdWith": "https://atmo.rsvp",
+						"description": "first episode of atmosphere builders, interviewing @lou.gg whos building [colibri.social](https://colibri.social/)",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3ml4szcqz3sy7",
+					"cid": "bafyreibcz3rzufjzoze2iaf3zwpndm2clqyatzw5vh4n73ic4ttdejc6nu",
+					"value": {
+						"mode": "community.lexicon.calendar.event#virtual",
+						"name": "lets build: substack clone on atproto",
+						"uris": [
+							{
+								"uri": "https://stream.place/flo-bit.dev",
+								"name": "stream"
+							}
+						],
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreibxddmvixunepkt5cub2lg4g4ddxbwgcwd54ecdfph6cydzs3ppny"
+									},
+									"size": 124228,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 800
+								}
+							}
+						],
+						"theme": {
+							"name": "warp",
+							"baseColor": "slate",
+							"accentColor": "cyan"
+						},
+						"endsAt": "2026-05-05T21:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-05-05T19:30:00.000Z",
+						"timezone": "Europe/Berlin",
+						"createdAt": "2026-05-05T18:32:34.560Z",
+						"bskyPostRef": {
+							"cid": "bafyreia4q27ftv5hfmbq7ineolz7hn46htjf6yphsm2j32wxli4rimzbte",
+							"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3ml4t5nygdy2p",
+							"showComments": true
+						},
+						"createdWith": "https://atmo.rsvp",
+						"preferences": {
+							"showInDiscovery": true
+						}
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3mheftkll4sm5",
+					"cid": "bafyreifly3fmoremdc65n7hbi22gy5wovhp5sgmrfk6tlcbdcefu2kc77i",
+					"value": {
+						"mode": "community.lexicon.calendar.event#inperson",
+						"name": "this is just a test event, please ignore",
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreieybldnudjircjgmpvi5hbrrv5b5vybptesphf463ce4u3but37ky"
+									},
+									"size": 26344,
+									"$type": "blob",
+									"mimeType": "image/webp"
+								},
+								"aspect_ratio": {
+									"width": 800,
+									"height": 440
+								}
+							}
+						],
+						"endsAt": "2026-03-19T00:00:00.000Z",
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-03-18T23:00:00.000Z",
+						"createdAt": "2026-03-18T21:16:22.042Z",
+						"locations": [
+							{
+								"$type": "community.lexicon.location.address",
+								"street": "Platz der Republik 1",
+								"country": "Deutschland",
+								"locality": "Berlin"
+							}
+						],
+						"createdWith": "https://atmo.rsvp",
+						"description": "nothing to see here."
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/community.lexicon.calendar.event/3mcsoqzy7gm2q",
+					"cid": "bafyreidvlgh2uixm4vokmpd6mtnqd2dcxrs5m5o7zdxbfg4bq2buuz6uoa",
+					"value": {
+						"mode": "community.lexicon.calendar.event#virtual",
+						"name": "Official blento.app beta launch",
+						"$type": "community.lexicon.calendar.event",
+						"media": [
+							{
+								"role": "thumbnail",
+								"content": {
+									"ref": {
+										"$link": "bafkreih5kc4j55dnoyiweej6yvwowcvayaljxgy42tenfshxdjjzp7m4oi"
+									},
+									"size": 85010,
+									"$type": "blob",
+									"mimeType": "image/jpeg"
+								},
+								"aspect_ratio": {
+									"width": 1000,
+									"height": 563
+								}
+							}
+						],
+						"status": "community.lexicon.calendar.event#scheduled",
+						"startsAt": "2026-02-01T11:00:00.000Z",
+						"createdAt": "2026-01-19T22:26:17.688Z",
+						"description": "bring pizza, beer and your blento.app profile!"
+					}
+				}
+			],
+			"cursor": "3mcsoqzy7gm2q"
+		}
+	}
+]

@@ -1,0 +1,7 @@
+[
+	{
+		"url": "https://api.atmo.tools/xrpc/tools.atmo.api.getListenbrainzNowPlaying?user=volpit",
+		"status": 200,
+		"body": {}
+	}
+]

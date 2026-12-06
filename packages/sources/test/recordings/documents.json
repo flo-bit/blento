@@ -1,0 +1,918 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=site.standard.document&limit=4&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3n3pmtbdswkjf",
+					"cid": "bafyreib2e74aena2fdshg5liryodi4qubvm2uc55ly2v6aux5npakned34",
+					"value": {
+						"path": "/article/3n3pmtbdswkjf",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/3n3pl56j4vsn4",
+						"$type": "site.standard.document",
+						"title": "just ship it",
+						"content": {
+							"text": "i've been building a bunch of things over the last few months, but i've been so absorbed in building, that i kinda forgot to share stuff too.\n\nso this december i'm setting out to actually ship a bunch (and i'm sure i wont be the only one, i can hear the avalanche coming, lots of cool things just in the last 24 h already), starting with a project i've been working on and off for at least a few months:\n\n[atmo.blog](https://atmo.blog/)\n\nit's yet another [standard.site](https://standard.site/) platform like [Leaflet](https://leaflet.pub/), [Offprint](https://offprint.app/), [Pckt](https://pckt.blog/) but this one is mine :D\n\nwhat does it do that the other\\'s can\\'t do\\? well not much really\\, except its content type is **_markdown_** \\(fight me \\@pfrazee\\.com\\)\\! Apart from that its pretty minimalistic\\, though it does have a bunch of embeds\\, just paste in a link in a empty line to create an embed\\, like this bsky post\\:\n\nhttps://mu.social/profile/flo-bit.dev/post/3n22uv3kq4s2k\n\nand also @webtil.es (paste in an at-uri):\n\nat://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nf6yier227\n\nand of course all the other good [standard.site](https://standard.site/) stuff: subscriptions, comments, recommendations, multiple publications per account.\n\nthere is also a bit of a reader experience planned at some point (there is already a discover feed showing recent popular articles), though i'm still undecided on how exactly i want that to work (comments with suggestions welcome).\n\n==hopefully== first of a bunch of things from me this month (i'm not promising anything though :P)\n\nsidenote: with [atmo.blog](https://atmo.blog/) and [atmo.rsvp](https://atmo.rsvp/) and [atmo.tools](https://atmo.tools/) you might be starting to see a pattern here, two things:\n\n- ==i've called dibs on all atmo.\\[something] domains== and if you own one, you are contractually obliged to transfer it over to me as soon as you read this (*not an actual law,* but i won't complain)\n- you might already find some of my other (secret) projects, i do tend to buy a domain *first*, put stuff online *second* but then never get around to *third* telling people about it anywhere :P",
+							"$type": "blog.atmo.content.markdown"
+						},
+						"updatedAt": "2026-12-02T21:23:09.077Z",
+						"bskyPostRef": {
+							"cid": "bafyreigin3wci32vrihtf4hqsp7edn7peorukyxlyfkk5iczwsd6w5rbja",
+							"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3pp3nhxyb2k"
+						},
+						"description": "shipcember the first: yet another standard.site platform",
+						"publishedAt": "2026-12-02T20:43:36.538Z",
+						"textContent": "i've been building a bunch of things over the last few months, but i've been so absorbed in building, that i kinda forgot to share stuff too.\n\nso this december i'm setting out to actually ship a bunch (and i'm sure i wont be the only one, i can hear the avalanche coming, lots of cool things just in the last 24 h already), starting with a project i've been working on and off for at least a few months:\n\natmo.blog\n\nit's yet another standard.site platform like Leaflet, Offprint, Pckt but this one is mine :D\n\nwhat does it do that the other's can't do? well not much really, except its content type is markdown (fight me @pfrazee.com)! Apart from that its pretty minimalistic, though it does have a bunch of embeds, just paste in a link in a empty line to create an embed, like this bsky post:\n\nhttps://mu.social/profile/flo-bit.dev/post/3n22uv3kq4s2k\n\nand also @webtil.es (paste in an at-uri):\n\nat://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nf6yier227\n\nand of course all the other good standard.site stuff: subscriptions, comments, recommendations, multiple publications per account.\n\nthere is also a bit of a reader experience planned at some point (there is already a discover feed showing recent popular articles), though i'm still undecided on how exactly i want that to work (comments with suggestions welcome).\n\nhopefully first of a bunch of things from me this month (i'm not promising anything though :P)\n\nsidenote: with atmo.blog and atmo.rsvp and atmo.tools you might be starting to see a pattern here, two things:\n\n- i've called dibs on all atmo.[something] domains and if you own one, you are contractually obliged to transfer it over to me as soon as you read this (not an actual law, but i won't complain)\n- you might already find some of my other (secret) projects, i do tend to buy a domain first, put stuff online second but then never get around to third telling people about it anywhere :P"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mjsbbr6avp23",
+					"cid": "bafyreidtctiiz6ahj6bl2qtfamh77shbhe4injasdndsf36s42a77zl7ga",
+					"value": {
+						"path": "/a/3mjsbbr6avp23-me-my-atproto-backend-in-a-bottle-and-i",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/3mjsbb57vz62h",
+						"$type": "site.standard.document",
+						"title": "me, my atproto backend in a bottle and i",
+						"content": {
+							"$type": "app.offprint.content",
+							"items": [
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 13,
+												"byteStart": 9
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#italic"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 368,
+												"byteStart": 360
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#italic"
+												}
+											]
+										}
+									],
+									"plaintext": "i really love building things for atproto and one of the things i like most about it, is that I can basically ignore a lot of the stuff i don't want to have to deal with, like user management and storage and all that backend jazz and can just concentrate on building my nice interfaces and making fun frontend stuff (at least after i figured out atproto oauth shudders)."
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 346,
+												"byteStart": 322
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#italic"
+												}
+											]
+										}
+									],
+									"plaintext": "so i've been building stuff without any backend and that mostly worked (blento didn't have any kind of backend except for some cache up till ~800 users), but sadly some things are just not possible/easy to do if you don't have some kind of aggregating backend for records, so even though i've been loudly evangelizing the you don't need a backend approach, at some point i had to bite the bullet and build something backend-ish."
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 2,
+									"plaintext": "introducing contrail"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "contrail is what i call my backend-in-a-bottle, a little thing that i've been using whenever i kinda need a backend for some project but can't really be bothered, i wanted these things:"
+								},
+								{
+									"$type": "app.offprint.block.bulletList",
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "easy to use (just define a config and you're done)"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "typed endpoints that allow you to filter, sort, paginate and hydrate things"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "runs on serverless platforms like cloudflare workers so I don't have to pay \nfor running something all the time (though this has some drawbacks as we'll see)"
+											}
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "here's how it works in practice using events and rsvps (with the community lexicons) as an example:"
+								},
+								{
+									"$type": "app.offprint.block.orderedList",
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "you define a config with the collections you want to index and what kind of filters, hydration, etc you need."
+											}
+										}
+									]
+								},
+								{
+									"code": "export const config: ContrailConfig = {\n  namespace: \"com.example\",\n\n  collections: {\n    event: {\n      collection: \"community.lexicon.calendar.event\",\n// sort or filter by these properties\n      queryable: { \n        mode: {},\n        name: {},\n        status: {},\n        startsAt: { type: \"range\" },\n        endsAt: { type: \"range\" }\n      },\n// hydrate/count collections that link to this record\n      relations: { \n        rsvps: {\n          collection: \"rsvp\",\n          groupBy: \"status\",\n          count: true,\n          countDistinct: \"did\",\n          groups: {\n            interested: \"community.lexicon.calendar.rsvp#interested\",\n            going: \"community.lexicon.calendar.rsvp#going\",\n            notgoing: \"community.lexicon.calendar.rsvp#notgoing\",\n          },\n        },\n      },\n    },\n    rsvp: {\n      collection: \"community.lexicon.calendar.rsvp\",\n      queryable: {\n        status: {},\n        \"subject.uri\": {},\n      },\n// hydrate records this lexicon references\n      references: { \n        event: {\n          collection: \"event\",\n          field: \"subject.uri\",\n        },\n      },\n    },\n  }\n};",
+									"$type": "app.offprint.block.codeBlock",
+									"language": "ts"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 40,
+												"byteStart": 31
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 97,
+												"byteStart": 87
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 117,
+												"byteStart": 102
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 138,
+												"byteStart": 118
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 157,
+												"byteStart": 139
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 287,
+												"byteStart": 277
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										}
+									],
+									"plaintext": "the coolest bit imo is in that relations block: without writing any query code i get a rsvpsCount and rsvpsGoingCount/rsvpsInterestedCount/rsvpsNotgoingCount on every event record, so i can filter events by \"at least 5 people going\", sort by rsvp count, etc. on the rsvp side, references means I can hydrate the full event record into each rsvp in a single call. that's most of the backend work for any social-ish app we need."
+								},
+								{
+									"$type": "app.offprint.block.orderedList",
+									"start": 2,
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "a script downloads all lexicons you need for that (or you define your own) and creates a few new ones for the endpoints (so everything is typed using xrpc)"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "another script backfills those collections and puts them in a DB for you (only takes a few minutes for events currently, dont try it with bluesky records though :P)"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "it ingests new records using a filtered jetstream either continously or every minute or so (for serverless platforms)"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "you get automatic (typed) XRPC endpoints, with filter, pagination and hydration, so e.g. for my events usecase it made 4 endpoints:"
+											}
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.bulletList",
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 33,
+															"byteStart": 0
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#code"
+															}
+														]
+													}
+												],
+												"plaintext": "/xrpc/com.example.event.getRecord"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 35,
+															"byteStart": 0
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#code"
+															}
+														]
+													}
+												],
+												"plaintext": "/xrpc/com.example.event.listRecords"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 32,
+															"byteStart": 0
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#code"
+															}
+														]
+													}
+												],
+												"plaintext": "/xrpc/com.example.rsvp.getRecord"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 34,
+															"byteStart": 0
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#code"
+															}
+														]
+													}
+												],
+												"plaintext": "/xrpc/com.example.rsvp.listRecords"
+											}
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "those endpoints accept a bunch of parameters for filtering, pagination and hydration, e.g. to get all events after a certain date by one person where at least 5 people have rsvp'd as going you'd query:"
+								},
+								{
+									"code": "/xrpc/com.example.event.listRecords\n  ?actor=flo-bit.dev\n  &startsAtMin=2026-02-01\n  &rsvpsGoingCountMin=5\n  &sort=startsAt",
+									"$type": "app.offprint.block.codeBlock",
+									"language": "plaintext"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "and get back something like:"
+								},
+								{
+									"code": "{\n  \"records\": [\n    {\n      \"uri\": \"at://did:plc:abc123/community.lexicon.calendar.event/abac\",\n      \"did\": \"did:plc:abc123\",\n      \"name\": \"my cool event\",\n      \"startsAt\": \"2026-03-15T18:00:00Z\",\n      \"mode\": \"inperson\",\n      \"rsvpsCount\": 12,\n      \"rsvpsGoingCount\": 8,\n      \"rsvpsInterestedCount\": 3\n    },\n    ...\n  ]\n}",
+									"$type": "app.offprint.block.codeBlock",
+									"language": "json"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 146,
+												"byteStart": 132
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 243,
+												"byteStart": 229
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 278,
+												"byteStart": 270
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#code"
+												}
+											]
+										}
+									],
+									"plaintext": "the counts are pre-aggregated (counted at ingest, not at query time) so this query is cheap regardless of how many rsvps exist. add ?hydrate=rsvps and you get the actual rsvp records grouped by status embedded in each event. add ?profiles=true and you get an additional profiles array with every referenced user's profile record resolved, all in one roundtrip."
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 2,
+									"plaintext": "costs"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "so ive been running 4 of those for a bit on cloudflare workers and d1 though only 2 really have users currently and i'm confortably still in the 5 usd/month plan, some more detailed stats:"
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 3,
+									"plaintext": "blento"
+								},
+								{
+									"$type": "app.offprint.block.bulletList",
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "total users: ~850"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "visitors: 23k last 30 days"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "900M read queries per month"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "600k write queries per month"
+											}
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 3,
+									"plaintext": "atmo.rsvp"
+								},
+								{
+									"$type": "app.offprint.block.bulletList",
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "total users: ~900"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "visitors: 20k last 30 days"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "90M read queries per month"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "30k write queries per month"
+											}
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "where users are people with at least one of my specified collections and visitors are unique visitors according to cloudflares dashboard (note that most of those visitors are probably not real visitors but a shitload of bots instead but sadly i still do database queries for those :P)"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "cloudflare d1 pricing includes 25B read queries and 50M write queries per month in the 5 dollar plan, so extrapolating that blento could go up to 20k users and 400k visitors/month and I'd probably still be in the 5 usd plan (at least for the db, other things probably not, i'll calculate that some other time). pretty sure that at some point cloudflare stops being worth it cost-wise, but at least for a low-ish user count (and multiple separate projects) i dont think it gets that much cheaper."
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 2,
+									"plaintext": "drawbacks"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "so this is all pretty nice and easy and affordable, but of course has some drawbacks:"
+								},
+								{
+									"$type": "app.offprint.block.bulletList",
+									"children": [
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 71,
+															"byteStart": 50
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#italic"
+															}
+														]
+													},
+													{
+														"index": {
+															"byteEnd": 172,
+															"byteStart": 120
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#bold"
+															}
+														]
+													}
+												],
+												"plaintext": "we're using jetstream so can't really check using that cool crypto shit (TM) if a record was actually made by a person, we just gotta trust the person running the jetstream."
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 104,
+															"byteStart": 72
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#bold"
+															}
+														]
+													},
+													{
+														"index": {
+															"byteEnd": 306,
+															"byteStart": 300
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#code"
+															}
+														]
+													}
+												],
+												"plaintext": "for serverless where we ingest new events only every minute, that means we're up to a minute out-of-date, that's mostly fine imo, but for some things really not that cool for example if I'm creating an event i don't wanna have to wait up to a minute for it to actually appear, my solution is a small notify endpoint that we can call that immediately checks for a created/deleted records."
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"facets": [
+													{
+														"index": {
+															"byteEnd": 37,
+															"byteStart": 25
+														},
+														"features": [
+															{
+																"$type": "app.offprint.richtext.facet#bold"
+															}
+														]
+													}
+												],
+												"plaintext": "everything has to fit in one database. no sharding, no partitioning. this sounds like a future-me problem though"
+											}
+										},
+										{
+											"content": {
+												"$type": "app.offprint.block.text",
+												"plaintext": "backfilling is its own little subsystem of pain. users have a shit ton of records across lots of PDSes, and some PDSes are slow or down or rate-limiting, so there's a whole retry/cursor/failure-tracking layer just so one broken PDS doesn't fuck up the whole ingest (i spent a not-small amount of time debugging why records were occasionally going missing)"
+											}
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 2,
+									"plaintext": "blessed be the monoliths"
+								},
+								{
+									"$type": "app.offprint.block.blockquote",
+									"content": [
+										{
+											"$type": "app.offprint.block.text",
+											"facets": [
+												{
+													"index": {
+														"byteEnd": 102,
+														"byteStart": 0
+													},
+													"features": [
+														{
+															"$type": "app.offprint.richtext.facet#italic"
+														}
+													]
+												}
+											],
+											"plaintext": "(obviously this is not meant to be taken literally, it refers to any manufacturers of fullstack repos)"
+										}
+									]
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": "as contrail is just a bit of typescript and a cron trigger (for cloudflare workers), i can pretty easily add it straight into my existing (frontend) sveltekit repos for blento and atmo.rsvp. blessed be the monolithic \"fullstack\" codebase (that are not a monorepo because those are a pain)"
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 2,
+									"plaintext": "disclaimer"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 462,
+												"byteStart": 456
+											},
+											"features": [
+												{
+													"$type": "app.offprint.richtext.facet#italic"
+												}
+											]
+										}
+									],
+									"plaintext": "in case you haven't guessed by now, i'm very much not a backend person and all this is very much backend stuff. you get one guess regarding who wrote most of this code (if you guessed ai you'd be right and honestly the parts i wrote myself are probably the worst parts) and i'm too shit at this to actually review the code properly, so i don't necessarily recommend other people use this just yet. That being said i've been using this for a bit now and it mostly seems to work (any code reviews by people who actually know what they're doing would be much apresh though :P)."
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 2,
+									"plaintext": "sauces"
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 3,
+									"plaintext": "blento"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 19,
+												"byteStart": 0
+											},
+											"features": [
+												{
+													"uri": "https://blento.app/",
+													"$type": "app.offprint.richtext.facet#link"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 53,
+												"byteStart": 20
+											},
+											"features": [
+												{
+													"uri": "https://github.com/flo-bit/blento",
+													"$type": "app.offprint.richtext.facet#link"
+												}
+											]
+										}
+									],
+									"plaintext": "https://blento.app/\nhttps://github.com/flo-bit/blento"
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 3,
+									"plaintext": "atmo.rsvp"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 18,
+												"byteStart": 0
+											},
+											"features": [
+												{
+													"uri": "https://atmo.rsvp/",
+													"$type": "app.offprint.richtext.facet#link"
+												}
+											]
+										},
+										{
+											"index": {
+												"byteEnd": 57,
+												"byteStart": 19
+											},
+											"features": [
+												{
+													"uri": "https://github.com/flo-bit/atmo-events",
+													"$type": "app.offprint.richtext.facet#link"
+												}
+											]
+										}
+									],
+									"plaintext": "https://atmo.rsvp/\nhttps://github.com/flo-bit/atmo-events"
+								},
+								{
+									"$type": "app.offprint.block.heading",
+									"level": 3,
+									"plaintext": "contrail"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"facets": [
+										{
+											"index": {
+												"byteEnd": 35,
+												"byteStart": 0
+											},
+											"features": [
+												{
+													"uri": "https://github.com/flo-bit/contrail",
+													"$type": "app.offprint.richtext.facet#link"
+												}
+											]
+										}
+									],
+									"plaintext": "https://github.com/flo-bit/contrail"
+								},
+								{
+									"$type": "app.offprint.block.text",
+									"plaintext": ""
+								}
+							]
+						},
+						"publishedAt": "2026-04-18T20:39:47+00:00",
+						"textContent": "i really love building things for atproto and one of the things i like most about it, is that I can basically ignore a lot of the stuff i don't want to have to deal with, like user management and storage and all that backend jazz and can just concentrate on building my nice interfaces and making fun frontend stuff (at least after i figured out atproto oauth shudders).\nso i've been building stuff without any backend and that mostly worked (blento didn't have any kind of backend except for some cache up till ~800 users), but sadly some things are just not possible/easy to do if you don't have some kind of aggregating backend for records, so even though i've been loudly evangelizing the you don't need a backend approach, at some point i had to bite the bullet and build something backend-ish.\nintroducing contrail\ncontrail is what i call my backend-in-a-bottle, a little thing that i've been using whenever i kinda need a backend for some project but can't really be bothered, i wanted these things:\n- easy to use (just define a config and you're done)\n- typed endpoints that allow you to filter, sort, paginate and hydrate things\n- runs on serverless platforms like cloudflare workers so I don't have to pay \nfor running something all the time (though this has some drawbacks as we'll see)\n\nhere's how it works in practice using events and rsvps (with the community lexicons) as an example:\n- you define a config with the collections you want to index and what kind of filters, hydration, etc you need.\n\nexport const config: ContrailConfig = {\n  namespace: \"com.example\",\n\n  collections: {\n    event: {\n      collection: \"community.lexicon.calendar.event\",\n// sort or filter by these properties\n      queryable: { \n        mode: {},\n        name: {},\n        status: {},\n        startsAt: { type: \"range\" },\n        endsAt: { type: \"range\" }\n      },\n// hydrate/count collections that link to this record\n      relations: { \n        rsvps: {\n          collection: \"rsvp\",\n          groupBy: \"status\",\n          count: true,\n          countDistinct: \"did\",\n          groups: {\n            interested: \"community.lexicon.calendar.rsvp#interested\",\n            going: \"community.lexicon.calendar.rsvp#going\",\n            notgoing: \"community.lexicon.calendar.rsvp#notgoing\",\n          },\n        },\n      },\n    },\n    rsvp: {\n      collection: \"community.lexicon.calendar.rsvp\",\n      queryable: {\n        status: {},\n        \"subject.uri\": {},\n      },\n// hydrate records this lexicon references\n      references: { \n        event: {\n          collection: \"event\",\n          field: \"subject.uri\",\n        },\n      },\n    },\n  }\n};\nthe coolest bit imo is in that relations block: without writing any query code i get a rsvpsCount and rsvpsGoingCount/rsvpsInterestedCount/rsvpsNotgoingCount on every event record, so i can filter events by \"at least 5 people going\", sort by rsvp count, etc. on the rsvp side, references means I can hydrate the full event record into each rsvp in a single call. that's most of the backend work for any social-ish app we need.\n- a script downloads all lexicons you need for that (or you define your own) and creates a few new ones for the endpoints (so everything is typed using xrpc)\n- another script backfills those collections and puts them in a DB for you (only takes a few minutes for events currently, dont try it with bluesky records though :P)\n- it ingests new records using a filtered jetstream either continously or every minute or so (for serverless platforms)\n- you get automatic (typed) XRPC endpoints, with filter, pagination and hydration, so e.g. for my events usecase it made 4 endpoints:\n\n- /xrpc/com.example.event.getRecord\n- /xrpc/com.example.event.listRecords\n- /xrpc/com.example.rsvp.getRecord\n- /xrpc/com.example.rsvp.listRecords\n\nthose endpoints accept a bunch of parameters for filtering, pagination and hydration, e.g. to get all events after a certain date by one person where at least 5 people have rsvp'd as going you'd query:\n/xrpc/com.example.event.listRecords\n  ?actor=flo-bit.dev\n  &startsAtMin=2026-02-01\n  &rsvpsGoingCountMin=5\n  &sort=startsAt\nand get back something like:\n{\n  \"records\": [\n    {\n      \"uri\": \"at://did:plc:abc123/community.lexicon.calendar.event/abac\",\n      \"did\": \"did:plc:abc123\",\n      \"name\": \"my cool event\",\n      \"startsAt\": \"2026-03-15T18:00:00Z\",\n      \"mode\": \"inperson\",\n      \"rsvpsCount\": 12,\n      \"rsvpsGoingCount\": 8,\n      \"rsvpsInterestedCount\": 3\n    },\n    ...\n  ]\n}\nthe counts are pre-aggregated (counted at ingest, not at query time) so this query is cheap regardless of how many rsvps exist. add ?hydrate=rsvps and you get the actual rsvp records grouped by status embedded in each event. add ?profiles=true and you get an additional profiles array with every referenced user's profile record resolved, all in one roundtrip.\ncosts\nso ive been running 4 of those for a bit on cloudflare workers and d1 though only 2 really have users currently and i'm confortably still in the 5 usd/month plan, some more detailed stats:\nblento\n- total users: ~850\n- visitors: 23k last 30 days\n- 900M read queries per month\n- 600k write queries per month\n\natmo.rsvp\n- total users: ~900\n- visitors: 20k last 30 days\n- 90M read queries per month\n- 30k write queries per month\n\nwhere users are people with at least one of my specified collections and visitors are unique visitors according to cloudflares dashboard (note that most of those visitors are probably not real visitors but a shitload of bots instead but sadly i still do database queries for those :P)\ncloudflare d1 pricing includes 25B read queries and 50M write queries per month in the 5 dollar plan, so extrapolating that blento could go up to 20k users and 400k visitors/month and I'd probably still be in the 5 usd plan (at least for the db, other things probably not, i'll calculate that some other time). pretty sure that at some point cloudflare stops being worth it cost-wise, but at least for a low-ish user count (and multiple separate projects) i dont think it gets that much cheaper.\ndrawbacks\nso this is all pretty nice and easy and affordable, but of course has some drawbacks:\n- we're using jetstream so can't really check using that cool crypto shit (TM) if a record was actually made by a person, we just gotta trust the person running the jetstream.\n- for serverless where we ingest new events only every minute, that means we're up to a minute out-of-date, that's mostly fine imo, but for some things really not that cool for example if I'm creating an event i don't wanna have to wait up to a minute for it to actually appear, my solution is a small notify endpoint that we can call that immediately checks for a created/deleted records.\n- everything has to fit in one database. no sharding, no partitioning. this sounds like a future-me problem though\n- backfilling is its own little subsystem of pain. users have a shit ton of records across lots of PDSes, and some PDSes are slow or down or rate-limiting, so there's a whole retry/cursor/failure-tracking layer just so one broken PDS doesn't fuck up the whole ingest (i spent a not-small amount of time debugging why records were occasionally going missing)\n\nblessed be the monoliths\n> (obviously this is not meant to be taken literally, it refers to any manufacturers of fullstack repos)\nas contrail is just a bit of typescript and a cron trigger (for cloudflare workers), i can pretty easily add it straight into my existing (frontend) sveltekit repos for blento and atmo.rsvp. blessed be the monolithic \"fullstack\" codebase (that are not a monorepo because those are a pain)\ndisclaimer\nin case you haven't guessed by now, i'm very much not a backend person and all this is very much backend stuff. you get one guess regarding who wrote most of this code (if you guessed ai you'd be right and honestly the parts i wrote myself are probably the worst parts) and i'm too shit at this to actually review the code properly, so i don't necessarily recommend other people use this just yet. That being said i've been using this for a bit now and it mostly seems to work (any code reviews by people who actually know what they're doing would be much apresh though :P).\nsauces\nblento\nhttps://blento.app/\nhttps://github.com/flo-bit/blento\natmo.rsvp\nhttps://atmo.rsvp/\nhttps://github.com/flo-bit/atmo-events\ncontrail\nhttps://github.com/flo-bit/contrail"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mgpea6zoxckz",
+					"cid": "bafyreigasdjxtn2ygkmclgaajlwyeeyvtmohbqhcfcj5yvzxyklk7ttjb4",
+					"value": {
+						"path": "/blog/3mgpea6zoxckz",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/blento.self",
+						"$type": "site.standard.document",
+						"title": "hello there",
+						"content": {
+							"$type": "app.blento.markdown",
+							"value": "this seems to work!\n\n&nbsp;\n\nhttps://www.youtube.com/watch?v=k1BneeJTDcU\n\n\n&nbsp;\n\n&nbsp;"
+						},
+						"description": "this is a test",
+						"publishedAt": "2026-03-10T12:20:42.457Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mf3ynimehsc5",
+					"cid": "bafyreiakaolraganqmcrreeesi2ldodolitvgrmnq2rb44kunhhab2eltq",
+					"value": {
+						"path": "/blog/3mf3ynimehsc5",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/blento.self",
+						"$type": "site.standard.document",
+						"title": "title",
+						"content": {
+							"$type": "app.blento.markdown",
+							"value": "this is a text\n\n![unknown](https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibbw7jvlepb5ja67xks4g2c6nvhbrpkdqss2fijz5fnt54walazle@jpeg \"unknown\")\n\n**heres some more text**\n\n![image](https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreih4wxb4pa24a5jzsdlfr72qmipvizpblbga5bzf2fq6zf3hcr2iru@jpeg \"image\")\n\n",
+							"images": [
+								{
+									"ref": {
+										"$link": "bafkreibbw7jvlepb5ja67xks4g2c6nvhbrpkdqss2fijz5fnt54walazle"
+									},
+									"size": 421215,
+									"$type": "blob",
+									"mimeType": "image/jpeg"
+								},
+								{
+									"ref": {
+										"$link": "bafkreih4wxb4pa24a5jzsdlfr72qmipvizpblbga5bzf2fq6zf3hcr2iru"
+									},
+									"size": 76319,
+									"$type": "blob",
+									"mimeType": "image/png"
+								}
+							]
+						},
+						"description": "description",
+						"publishedAt": "2026-02-18T02:07:37.155Z"
+					}
+				}
+			],
+			"cursor": "3mf3ynimehsc5"
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=site.standard.document&cursor=3mf3ynimehsc5&limit=4&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mf3yfdmbuklq",
+					"cid": "bafyreiareqtabtdo7usy45fvpb6i6xn6j2en5xswyyrwwtiq7vi65m2r7i",
+					"value": {
+						"path": "/blog/3mf3yfdmbuklq",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/blento.self",
+						"$type": "site.standard.document",
+						"title": "title",
+						"content": {
+							"$type": "app.blento.markdown",
+							"value": "text\n\nimages:\n\n![unknown](https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreih4wxb4pa24a5jzsdlfr72qmipvizpblbga5bzf2fq6zf3hcr2iru@jpeg \"unknown\")\n\n![unknown](https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibbw7jvlepb5ja67xks4g2c6nvhbrpkdqss2fijz5fnt54walazle@jpeg \"unknown\")\n\n",
+							"images": [
+								{
+									"ref": {
+										"$link": "bafkreih4wxb4pa24a5jzsdlfr72qmipvizpblbga5bzf2fq6zf3hcr2iru"
+									},
+									"size": 76319,
+									"$type": "blob",
+									"mimeType": "image/png"
+								},
+								{
+									"ref": {
+										"$link": "bafkreibbw7jvlepb5ja67xks4g2c6nvhbrpkdqss2fijz5fnt54walazle"
+									},
+									"size": 421215,
+									"$type": "blob",
+									"mimeType": "image/jpeg"
+								}
+							]
+						},
+						"description": "description",
+						"publishedAt": "2026-02-18T02:03:03.474Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mf3wfqt5qsrm",
+					"cid": "bafyreidibajzjnaqya7fx23phu7qgrsiovt4ksvjoaj2sdwag4zbvzqska",
+					"value": {
+						"path": "/blog/3mf3wfqt5qsrm",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/blento.self",
+						"$type": "site.standard.document",
+						"title": "this a test",
+						"content": {
+							"$type": "app.blento.markdown",
+							"value": "hello there\n\n```js\nconsole.log(\"hello there\");\n```\n\nhello ***[there](https://blento.app)***"
+						},
+						"description": "hello there",
+						"publishedAt": "2026-02-18T01:27:29.847Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mf3vak47skq4",
+					"cid": "bafyreibxlrizlnf5s3uqxtlo3nk5cduythyktay3fufst62ya76olx77x4",
+					"value": {
+						"path": "/blog/3mf3vak47skq4",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/blento.self",
+						"$type": "site.standard.document",
+						"title": "test 17",
+						"content": {
+							"$type": "app.blento.markdown",
+							"value": "## hello there\n\n[https://blento.app](https://blento.app)\n\n```js\nconsole.log(\"javascript\");\n```\n\nhello\n\n![unknown](blob:http://127.0.0.1:5179/a2cd05b2-2d0e-4fb7-85a2-5c5c6699f705 \"unknown\")\n\nhello there :)"
+						},
+						"coverImage": {
+							"ref": {
+								"$link": "bafkreibbw7jvlepb5ja67xks4g2c6nvhbrpkdqss2fijz5fnt54walazle"
+							},
+							"size": 421215,
+							"$type": "blob",
+							"mimeType": "image/jpeg"
+						},
+						"description": "hello there this is a description",
+						"publishedAt": "2026-02-18T01:06:41.290Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3mf3t4scbw26l",
+					"cid": "bafyreieaiwrezyb2h57na5tat7utn2z5prfwzr7j26vdfwdn25tqakemoy",
+					"value": {
+						"path": "/blog/3mf3t4scbw26l",
+						"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/blento.self",
+						"$type": "site.standard.document",
+						"title": "test post the second",
+						"content": {
+							"$type": "app.blento.markdown",
+							"value": "yes some content here\n\n## hello\n\n# hello\n\n### hello\n\n#### hello\n\nhello?\n\n*hello*"
+						},
+						"coverImage": {
+							"ref": {
+								"$link": "bafkreiaueixvazuwgkkuzxegup4uvy5qtakdla4yq6s7kd4ohovtx4hw6y"
+							},
+							"size": 600896,
+							"$type": "blob",
+							"mimeType": "image/webp"
+						},
+						"description": "yet another test post for testing stuff",
+						"publishedAt": "2026-02-18T00:28:48.176Z"
+					}
+				}
+			],
+			"cursor": "3mf3t4scbw26l"
+		}
+	}
+]

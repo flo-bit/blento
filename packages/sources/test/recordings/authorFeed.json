@@ -1,0 +1,213 @@
+[
+	{
+		"url": "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=did%3Aplc%3A257wekqxg4hyapkq6k47igmp&filter=posts_no_replies&limit=3",
+		"status": 200,
+		"body": {
+			"feed": [
+				{
+					"post": {
+						"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg",
+						"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+						"author": {
+							"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+							"handle": "flo-bit.dev",
+							"displayName": "flo-bit",
+							"pronouns": "he/him",
+							"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+							"associated": {
+								"chat": {
+									"allowIncoming": "all",
+									"allowGroupInvites": "following"
+								},
+								"activitySubscription": {
+									"allowSubscriptions": "followers"
+								},
+								"germ": {
+									"showButtonTo": "usersIFollow",
+									"messageMeUrl": "https://landing.ger.mx/newUser"
+								}
+							},
+							"labels": [],
+							"createdAt": "2024-11-08T02:10:04.377Z"
+						},
+						"record": {
+							"$type": "app.bsky.feed.post",
+							"createdAt": "2026-12-05T21:42:57.767Z",
+							"facets": [
+								{
+									"features": [
+										{
+											"$type": "app.bsky.richtext.facet#link",
+											"uri": "https://atmo.social/profile/flo-bit.dev/live"
+										}
+									],
+									"index": {
+										"byteEnd": 119,
+										"byteStart": 75
+									}
+								}
+							],
+							"langs": ["en"],
+							"text": "gonna stream trying to do day 3-5 of advent of code starting in 5 minutes\n\nhttps://atmo.social/profile/flo-bit.dev/live"
+						},
+						"bookmarkCount": 0,
+						"replyCount": 1,
+						"repostCount": 0,
+						"likeCount": 3,
+						"quoteCount": 0,
+						"indexedAt": "2026-12-05T21:42:58.242Z",
+						"labels": []
+					}
+				},
+				{
+					"post": {
+						"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3wd62cnrcwp",
+						"cid": "bafyreih75y6bfmlk6kbk366zwftfhqwbvjx5et7zfh7newfu5lqgufamya",
+						"author": {
+							"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+							"handle": "flo-bit.dev",
+							"displayName": "flo-bit",
+							"pronouns": "he/him",
+							"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+							"associated": {
+								"chat": {
+									"allowIncoming": "all",
+									"allowGroupInvites": "following"
+								},
+								"activitySubscription": {
+									"allowSubscriptions": "followers"
+								},
+								"germ": {
+									"showButtonTo": "usersIFollow",
+									"messageMeUrl": "https://landing.ger.mx/newUser"
+								}
+							},
+							"labels": [],
+							"createdAt": "2024-11-08T02:10:04.377Z"
+						},
+						"record": {
+							"$type": "app.bsky.feed.post",
+							"createdAt": "2026-12-05T12:39:19.009Z",
+							"embed": {
+								"$type": "app.bsky.embed.video",
+								"alt": "screenrecording of atmo.social where images on the feed get turned into fake 3d images using a depth map",
+								"aspectRatio": {
+									"height": 1080,
+									"width": 1620
+								},
+								"video": {
+									"$type": "blob",
+									"ref": {
+										"$link": "bafkreiapnmdtfu2dvohuqsa5kthmcqoqy2tryvxyuynj7qumhc2mtqxp7q"
+									},
+									"mimeType": "video/mp4",
+									"size": 3554979
+								}
+							},
+							"facets": [
+								{
+									"features": [
+										{
+											"$type": "app.bsky.richtext.facet#link",
+											"uri": "https://atmo.social"
+										}
+									],
+									"index": {
+										"byteEnd": 101,
+										"byteStart": 82
+									}
+								}
+							],
+							"langs": ["en"],
+							"text": "why i made my own bluesky client? so i can add important stuff like this\n\n(try on https://atmo.social turn 3d on in settings -> content and media)"
+						},
+						"embed": {
+							"cid": "bafkreiapnmdtfu2dvohuqsa5kthmcqoqy2tryvxyuynj7qumhc2mtqxp7q",
+							"playlist": "https://video.bsky.app/watch/did%3Aplc%3A257wekqxg4hyapkq6k47igmp/bafkreiapnmdtfu2dvohuqsa5kthmcqoqy2tryvxyuynj7qumhc2mtqxp7q/playlist.m3u8",
+							"thumbnail": "https://video.bsky.app/watch/did%3Aplc%3A257wekqxg4hyapkq6k47igmp/bafkreiapnmdtfu2dvohuqsa5kthmcqoqy2tryvxyuynj7qumhc2mtqxp7q/thumbnail.jpg",
+							"alt": "screenrecording of atmo.social where images on the feed get turned into fake 3d images using a depth map",
+							"aspectRatio": {
+								"height": 1080,
+								"width": 1620
+							},
+							"$type": "app.bsky.embed.video#view"
+						},
+						"bookmarkCount": 7,
+						"replyCount": 5,
+						"repostCount": 3,
+						"likeCount": 75,
+						"quoteCount": 3,
+						"indexedAt": "2026-12-05T12:39:20.146Z",
+						"labels": []
+					}
+				},
+				{
+					"post": {
+						"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3w4zloiny2k",
+						"cid": "bafyreigv3gjued3f5af7vychkqqtndh6fmh32h5t6hqeloohmqnrc6v724",
+						"author": {
+							"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+							"handle": "flo-bit.dev",
+							"displayName": "flo-bit",
+							"pronouns": "he/him",
+							"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+							"associated": {
+								"chat": {
+									"allowIncoming": "all",
+									"allowGroupInvites": "following"
+								},
+								"activitySubscription": {
+									"allowSubscriptions": "followers"
+								},
+								"germ": {
+									"showButtonTo": "usersIFollow",
+									"messageMeUrl": "https://landing.ger.mx/newUser"
+								}
+							},
+							"labels": [],
+							"createdAt": "2024-11-08T02:10:04.377Z"
+						},
+						"record": {
+							"$type": "app.bsky.feed.post",
+							"createdAt": "2026-12-05T10:49:26.656Z",
+							"embed": {
+								"$type": "app.bsky.embed.external",
+								"external": {
+									"description": "When: 15th December 2026, from 7pm onwards\n\nWhere: TBC (Berlin)\n\nRemote friendly: no\n\nDescription:  It's the end of the year, hooray! Join us for a social gathering to celebrate the year as people involved in the atmosphere. Join us for a couple of drinks and a chat with builders, researchers and anyone curious about the Atmosphere. There are no talks and no agenda, just a chance to catch up, meet new people and toast the year. The venue is still to be confirmed but we'll update the event as soon as we have the venue booked. It'll be somewhere in fairly central Berlin. Both alcoholic and non-alcoholic drinks will be available to purchase at the venue.",
+									"thumb": {
+										"$type": "blob",
+										"ref": {
+											"$link": "bafkreieibq2sxu4ktcrgqtdkatknxp6qxvsrx74g66aovn32yhi57x6bo4"
+										},
+										"mimeType": "image/png",
+										"size": 334618
+									},
+									"title": "ATProto Berlin Holiday Meetup",
+									"uri": "https://atmo.rsvp/p/atproto.berlin/e/3n3w42xgmjc4e"
+								}
+							},
+							"text": "I'm going to \"ATProto Berlin Holiday Meetup\"."
+						},
+						"embed": {
+							"external": {
+								"uri": "https://atmo.rsvp/p/atproto.berlin/e/3n3w42xgmjc4e",
+								"title": "ATProto Berlin Holiday Meetup",
+								"description": "When: 15th December 2026, from 7pm onwards\n\nWhere: TBC (Berlin)\n\nRemote friendly: no\n\nDescription:  It's the end of the year, hooray! Join us for a social gathering to celebrate the year as people involved in the atmosphere. Join us for a couple of drinks and a chat with builders, researchers and anyone curious about the Atmosphere. There are no talks and no agenda, just a chance to catch up, meet new people and toast the year. The venue is still to be confirmed but we'll update the event as soon as we have the venue booked. It'll be somewhere in fairly central Berlin. Both alcoholic and non-alcoholic drinks will be available to purchase at the venue.",
+								"thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreieibq2sxu4ktcrgqtdkatknxp6qxvsrx74g66aovn32yhi57x6bo4"
+							},
+							"$type": "app.bsky.embed.external#view"
+						},
+						"bookmarkCount": 0,
+						"replyCount": 1,
+						"repostCount": 0,
+						"likeCount": 7,
+						"quoteCount": 0,
+						"indexedAt": "2026-12-05T10:49:28.040Z",
+						"labels": []
+					}
+				}
+			],
+			"cursor": "2026-12-05T10:49:26.656Z"
+		}
+	}
+]

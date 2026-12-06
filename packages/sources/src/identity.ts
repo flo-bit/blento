@@ -1,58 +1,63 @@
-/**
- * Identity resolution for the `#atproto` PDS path: turn a did/handle into the actor's PDS endpoint.
- * Only `com.atproto.repo.*` / `com.atproto.sync.*` queries need this; appview queries take the
- * handle/did as a plain param.
- */
+/** DID document lookups: the PDS of a repository, or another service named by its id. */
+import { getJson, publicOrigin, SourceError } from './net.ts';
+import type { ResolveContext } from './types.ts';
 
-const PLC_DIRECTORY = 'https://plc.directory';
+const DID_MAX_AGE = 3600;
 
-function pdsFromDidDoc(doc: unknown): string | undefined {
-	const services = (doc as { service?: unknown }).service;
-	if (!Array.isArray(services)) return undefined;
-	const svc = services.find((s) => (s as { id?: string }).id === '#atproto_pds') as
-		| { serviceEndpoint?: unknown }
-		| undefined;
-	return typeof svc?.serviceEndpoint === 'string' ? svc.serviceEndpoint : undefined;
+interface Service {
+	id: string;
+	endpoint: string;
 }
 
-/** Resolve a DID → PDS endpoint. Supports `did:plc` (plc.directory) and `did:web` (well-known). */
-async function resolveDidToPds(did: string, fetchImpl: typeof fetch): Promise<string> {
-	if (did.startsWith('did:plc:')) {
-		const r = await fetchImpl(`${PLC_DIRECTORY}/${did}`);
-		if (!r.ok) throw new Error(`plc.directory returned ${r.status} for ${did}`);
-		const pds = pdsFromDidDoc(await r.json());
-		if (!pds) throw new Error(`no #atproto_pds service in DID doc for ${did}`);
-		return pds;
+function documentUrl(ctx: ResolveContext, did: string): string {
+	if (/^did:plc:[a-z2-7]{24}$/.test(did)) {
+		return `${(ctx.plcDirectory ?? 'https://plc.directory').replace(/\/$/, '')}/${did}`;
 	}
 	if (did.startsWith('did:web:')) {
-		const host = did.slice('did:web:'.length).replace(/:/g, '/');
-		const r = await fetchImpl(`https://${host}/.well-known/did.json`);
-		if (!r.ok) throw new Error(`did:web doc returned ${r.status} for ${did}`);
-		const pds = pdsFromDidDoc(await r.json());
-		if (!pds) throw new Error(`no #atproto_pds service in DID doc for ${did}`);
-		return pds;
+		// Host only, or host and path segments. Ports (`%3A`) are not supported.
+		const [host, ...path] = did.slice(8).split(':');
+		if (/^[a-z0-9.-]+$/i.test(host) && path.every((part) => /^[A-Za-z0-9._-]+$/.test(part))) {
+			const origin = publicOrigin(`https://${host}`);
+			return path.length
+				? `${origin}/${path.join('/')}/did.json`
+				: `${origin}/.well-known/did.json`;
+		}
 	}
-	throw new Error(`unsupported DID method: ${did}`);
+	throw new SourceError('invalid', `Unsupported DID: ${did}`);
 }
 
+function services(did: string, json: unknown): Service[] {
+	const list = (json as { service?: unknown } | null)?.service;
+	if (!Array.isArray(list)) throw new SourceError('invalidResponse', `No services for ${did}`);
+	return list.flatMap((entry) => {
+		const { id, serviceEndpoint } = (entry ?? {}) as { id?: unknown; serviceEndpoint?: unknown };
+		if (typeof id !== 'string' || typeof serviceEndpoint !== 'string') return [];
+		return [{ id: id.startsWith('#') ? id : id.slice(id.indexOf('#')), endpoint: serviceEndpoint }];
+	});
+}
+
+/** The origin of the service `id` (for example `#atproto_pds`) in the DID document of `did`. */
+export async function serviceOrigin(ctx: ResolveContext, did: string, id: string): Promise<string> {
+	const url = documentUrl(ctx, did);
+	const { value } = await getJson(ctx, url, DID_MAX_AGE, (json) => services(did, json));
+	const wanted = id.startsWith('#') ? id : `#${id}`;
+	const service = value.find((entry) => entry.id === wanted);
+	if (!service) throw new SourceError('notFound', `${did} has no service ${wanted}`);
+	return allowedOrigin(ctx, service.endpoint, false);
+}
+
+export const pdsOrigin = (ctx: ResolveContext, did: string) =>
+	serviceOrigin(ctx, did, '#atproto_pds');
+
 /**
- * Resolve a did OR handle to the actor's PDS endpoint. A handle is first resolved to a did via the
- * given appview's `com.atproto.identity.resolveHandle`.
+ * Checks a destination. An origin the caller lists in `allowedOrigins` is taken as is (this is how
+ * a local test server is reached); anything else has to be a public HTTPS origin, and when
+ * `restricted` and a list exists, has to be on it.
  */
-export async function resolvePds(
-	identifier: string,
-	appview: string,
-	fetchImpl: typeof fetch
-): Promise<string> {
-	let did = identifier;
-	if (!identifier.startsWith('did:')) {
-		const url = new URL('/xrpc/com.atproto.identity.resolveHandle', appview);
-		url.searchParams.set('handle', identifier);
-		const r = await fetchImpl(url);
-		if (!r.ok) throw new Error(`could not resolve handle ${identifier} (${r.status})`);
-		const body = (await r.json()) as { did?: string };
-		if (!body.did) throw new Error(`no did for handle ${identifier}`);
-		did = body.did;
-	}
-	return resolveDidToPds(did, fetchImpl);
+export function allowedOrigin(ctx: ResolveContext, uri: string, restricted: boolean): string {
+	const listed = ctx.allowedOrigins?.map((origin) => origin.replace(/\/$/, ''));
+	if (listed?.includes(uri.replace(/\/$/, ''))) return uri.replace(/\/$/, '');
+	const origin = publicOrigin(uri);
+	if (restricted && listed) throw new SourceError('denied', `Origin is not allowed: ${origin}`);
+	return origin;
 }

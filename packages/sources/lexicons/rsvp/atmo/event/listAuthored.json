@@ -1,0 +1,328 @@
+{
+	"lexicon": 1,
+	"id": "rsvp.atmo.event.listAuthored",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "List authored events excluding conference talks",
+			"parameters": {
+				"type": "params",
+				"properties": {
+					"limit": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 200,
+						"default": 50
+					},
+					"cursor": {
+						"type": "string"
+					},
+					"actor": {
+						"type": "string",
+						"format": "at-identifier",
+						"description": "Filter by DID or handle"
+					},
+					"profiles": {
+						"type": "boolean",
+						"description": "Include indexed profile and identity information"
+					},
+					"search": {
+						"type": "string",
+						"description": "Full-text search across: mode, name, status, description"
+					},
+					"createdAtMin": {
+						"type": "string",
+						"description": "Minimum value for createdAt"
+					},
+					"createdAtMax": {
+						"type": "string",
+						"description": "Maximum value for createdAt"
+					},
+					"description": {
+						"type": "string",
+						"description": "Filter by description"
+					},
+					"endsAtMin": {
+						"type": "string",
+						"description": "Minimum value for endsAt"
+					},
+					"endsAtMax": {
+						"type": "string",
+						"description": "Maximum value for endsAt"
+					},
+					"mode": {
+						"type": "string",
+						"description": "Filter by mode"
+					},
+					"name": {
+						"type": "string",
+						"description": "Filter by name"
+					},
+					"preferencesShowInDiscovery": {
+						"type": "string",
+						"description": "Filter by preferences.showInDiscovery"
+					},
+					"startsAtMin": {
+						"type": "string",
+						"description": "Minimum value for startsAt"
+					},
+					"startsAtMax": {
+						"type": "string",
+						"description": "Maximum value for startsAt"
+					},
+					"status": {
+						"type": "string",
+						"description": "Filter by status"
+					},
+					"rsvpsCountMin": {
+						"type": "integer",
+						"description": "Minimum total rsvps count"
+					},
+					"rsvpsGoingCountMin": {
+						"type": "integer",
+						"description": "Minimum rsvps count where status = going"
+					},
+					"rsvpsInterestedCountMin": {
+						"type": "integer",
+						"description": "Minimum rsvps count where status = interested"
+					},
+					"rsvpsNotgoingCountMin": {
+						"type": "integer",
+						"description": "Minimum rsvps count where status = notgoing"
+					},
+					"hydrateRsvps": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 50,
+						"description": "Number of rsvps records to embed"
+					},
+					"sort": {
+						"type": "string",
+						"knownValues": [
+							"createdAt",
+							"description",
+							"endsAt",
+							"mode",
+							"name",
+							"preferencesShowInDiscovery",
+							"rsvpsCount",
+							"rsvpsGoingCount",
+							"rsvpsInterestedCount",
+							"rsvpsNotgoingCount",
+							"startsAt",
+							"status"
+						],
+						"description": "Field to sort by (default: time_us)"
+					},
+					"order": {
+						"type": "string",
+						"knownValues": ["asc", "desc"],
+						"description": "Sort direction"
+					}
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"required": ["records"],
+					"properties": {
+						"records": {
+							"type": "array",
+							"items": {
+								"type": "ref",
+								"ref": "#record"
+							}
+						},
+						"cursor": {
+							"type": "string"
+						},
+						"profiles": {
+							"type": "array",
+							"items": {
+								"type": "ref",
+								"ref": "#profileEntry"
+							}
+						}
+					}
+				}
+			}
+		},
+		"record": {
+			"type": "object",
+			"required": ["uri", "cid", "value", "did", "collection", "rkey", "time_us"],
+			"properties": {
+				"uri": {
+					"type": "string",
+					"format": "at-uri"
+				},
+				"cid": {
+					"type": "string",
+					"format": "cid"
+				},
+				"value": {
+					"type": "ref",
+					"ref": "community.lexicon.calendar.event#main"
+				},
+				"did": {
+					"type": "string",
+					"format": "did"
+				},
+				"collection": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"rkey": {
+					"type": "string"
+				},
+				"time_us": {
+					"type": "integer"
+				},
+				"selfLabels": {
+					"type": "array",
+					"maxLength": 10,
+					"description": "Author declarations on this record version, not trusted labeler claims",
+					"items": {
+						"type": "ref",
+						"ref": "com.atproto.label.defs#selfLabel"
+					}
+				},
+				"rsvpsCount": {
+					"type": "integer",
+					"description": "Total rsvps count"
+				},
+				"rsvpsGoingCount": {
+					"type": "integer",
+					"description": "rsvps count where status = going"
+				},
+				"rsvpsInterestedCount": {
+					"type": "integer",
+					"description": "rsvps count where status = interested"
+				},
+				"rsvpsNotgoingCount": {
+					"type": "integer",
+					"description": "rsvps count where status = notgoing"
+				},
+				"rsvps": {
+					"type": "ref",
+					"ref": "#hydrateRsvps"
+				}
+			}
+		},
+		"hydrateRsvpsRecord": {
+			"type": "object",
+			"required": ["uri", "value", "did", "collection", "rkey", "time_us"],
+			"properties": {
+				"uri": {
+					"type": "string",
+					"format": "at-uri"
+				},
+				"cid": {
+					"type": "string",
+					"format": "cid"
+				},
+				"value": {
+					"type": "ref",
+					"ref": "community.lexicon.calendar.rsvp#main"
+				},
+				"did": {
+					"type": "string",
+					"format": "did"
+				},
+				"collection": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"rkey": {
+					"type": "string"
+				},
+				"time_us": {
+					"type": "integer"
+				},
+				"selfLabels": {
+					"type": "array",
+					"maxLength": 10,
+					"description": "Author declarations on this record version, not trusted labeler claims",
+					"items": {
+						"type": "ref",
+						"ref": "com.atproto.label.defs#selfLabel"
+					}
+				}
+			}
+		},
+		"hydrateRsvps": {
+			"type": "object",
+			"properties": {
+				"going": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "#hydrateRsvpsRecord"
+					}
+				},
+				"interested": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "#hydrateRsvpsRecord"
+					}
+				},
+				"notgoing": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "#hydrateRsvpsRecord"
+					}
+				},
+				"other": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "#hydrateRsvpsRecord"
+					}
+				}
+			}
+		},
+		"profileEntry": {
+			"type": "object",
+			"required": ["did"],
+			"properties": {
+				"did": {
+					"type": "string",
+					"format": "did"
+				},
+				"handle": {
+					"type": "string"
+				},
+				"uri": {
+					"type": "string",
+					"format": "at-uri"
+				},
+				"cid": {
+					"type": "string",
+					"format": "cid"
+				},
+				"value": {
+					"type": "ref",
+					"ref": "app.bsky.actor.profile#main"
+				},
+				"collection": {
+					"type": "string",
+					"format": "nsid"
+				},
+				"rkey": {
+					"type": "string"
+				},
+				"selfLabels": {
+					"type": "array",
+					"maxLength": 10,
+					"description": "Author declarations on this record version, not trusted labeler claims",
+					"items": {
+						"type": "ref",
+						"ref": "com.atproto.label.defs#selfLabel"
+					}
+				}
+			}
+		}
+	}
+}
