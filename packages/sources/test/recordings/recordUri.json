@@ -1,0 +1,65 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.getRecord?collection=app.bsky.feed.post&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp&rkey=3n3xbk5y5msvg",
+		"status": 200,
+		"body": {
+			"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg",
+			"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+			"value": {
+				"text": "gonna stream trying to do day 3-5 of advent of code starting in 5 minutes\n\nhttps://atmo.social/profile/flo-bit.dev/live",
+				"$type": "app.bsky.feed.post",
+				"langs": ["en"],
+				"facets": [
+					{
+						"index": {
+							"byteEnd": 119,
+							"byteStart": 75
+						},
+						"features": [
+							{
+								"uri": "https://atmo.social/profile/flo-bit.dev/live",
+								"$type": "app.bsky.richtext.facet#link"
+							}
+						]
+					}
+				],
+				"createdAt": "2026-12-05T21:42:57.767Z"
+			}
+		}
+	}
+]

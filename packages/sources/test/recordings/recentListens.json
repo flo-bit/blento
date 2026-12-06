@@ -1,0 +1,37 @@
+[
+	{
+		"url": "https://api.atmo.tools/xrpc/tools.atmo.api.getListenbrainzRecentListens?limit=3&user=volpit",
+		"status": 200,
+		"body": {
+			"listens": [
+				{
+					"track": "I've Been In Love",
+					"artist": "Jungle",
+					"release": "Volcano",
+					"recordingMbid": "92410bbc-4f81-4611-aa78-3f08bc7b9a3e",
+					"releaseMbid": "a041661f-d1c4-4398-b23d-6bd156bf1aed",
+					"coverArt": "https://coverartarchive.org/release/14fbd2c0-0468-4cd7-9630-6aa655e11d5b/35241999771-250.jpg",
+					"playedAt": "2026-12-06T14:03:01.000Z"
+				},
+				{
+					"track": "Natural",
+					"artist": "Jungle",
+					"release": "Sunshine",
+					"recordingMbid": "d28229f0-bc1b-4a0d-9d06-8e00b5162191",
+					"releaseMbid": "64778072-506e-49e9-9c10-ba1aebe123fa",
+					"coverArt": "https://coverartarchive.org/release/c88f9195-ae1e-408b-829a-ad85d1e373c7/44685240210-250.jpg",
+					"playedAt": "2026-12-06T14:00:32.000Z"
+				},
+				{
+					"track": "Don't Speak",
+					"artist": "Loaded Honey",
+					"release": "Love Made Trees",
+					"recordingMbid": "ff92fe6e-836a-42bc-8e30-cdbef8deab53",
+					"releaseMbid": "d8fa7e5e-1f2c-4fcf-ba7d-bddc3a4ce9d2",
+					"coverArt": "https://coverartarchive.org/release/fc8232c2-19be-4b0a-8b15-672256e9a802/42806969520-250.jpg",
+					"playedAt": "2026-12-06T13:57:18.000Z"
+				}
+			]
+		}
+	}
+]

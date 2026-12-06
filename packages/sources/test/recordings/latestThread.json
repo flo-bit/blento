@@ -1,0 +1,126 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=app.bsky.feed.post&limit=1&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xglf47w2pv",
+					"cid": "bafyreibk7os62ztw7fsi2z5f5blhak3ms62hf3zy6h6siwpdbu73omreve",
+					"value": {
+						"text": "ah yeah was an old pinned message anyway, but i'll fix that",
+						"$type": "app.bsky.feed.post",
+						"langs": ["en"],
+						"reply": {
+							"root": {
+								"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+								"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg"
+							},
+							"parent": {
+								"cid": "bafyreidg4du63ylcpskznjfbdqodl3oyxlhp6kfhr6bavfvjmbpfqn5wua",
+								"uri": "at://did:plc:q7suwaz53ztc4mbiqyygbn43/app.bsky.feed.post/3n3xc73qkmeow"
+							}
+						},
+						"createdAt": "2026-12-05T23:13:07.504Z"
+					}
+				}
+			],
+			"cursor": "3n3xglf47w2pv"
+		}
+	},
+	{
+		"url": "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?depth=1&parentHeight=0&uri=at%3A%2F%2Fdid%3Aplc%3A257wekqxg4hyapkq6k47igmp%2Fapp.bsky.feed.post%2F3n3xglf47w2pv",
+		"status": 200,
+		"body": {
+			"thread": {
+				"post": {
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xglf47w2pv",
+					"cid": "bafyreibk7os62ztw7fsi2z5f5blhak3ms62hf3zy6h6siwpdbu73omreve",
+					"author": {
+						"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+						"handle": "flo-bit.dev",
+						"displayName": "flo-bit",
+						"pronouns": "he/him",
+						"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+						"associated": {
+							"chat": {
+								"allowIncoming": "all",
+								"allowGroupInvites": "following"
+							},
+							"activitySubscription": {
+								"allowSubscriptions": "followers"
+							},
+							"germ": {
+								"showButtonTo": "usersIFollow",
+								"messageMeUrl": "https://landing.ger.mx/newUser"
+							}
+						},
+						"labels": [],
+						"createdAt": "2024-11-08T02:10:04.377Z"
+					},
+					"record": {
+						"$type": "app.bsky.feed.post",
+						"createdAt": "2026-12-05T23:13:07.504Z",
+						"langs": ["en"],
+						"reply": {
+							"parent": {
+								"cid": "bafyreidg4du63ylcpskznjfbdqodl3oyxlhp6kfhr6bavfvjmbpfqn5wua",
+								"uri": "at://did:plc:q7suwaz53ztc4mbiqyygbn43/app.bsky.feed.post/3n3xc73qkmeow"
+							},
+							"root": {
+								"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+								"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg"
+							}
+						},
+						"text": "ah yeah was an old pinned message anyway, but i'll fix that"
+					},
+					"bookmarkCount": 0,
+					"replyCount": 0,
+					"repostCount": 0,
+					"likeCount": 0,
+					"quoteCount": 0,
+					"indexedAt": "2026-12-05T23:13:07.754Z",
+					"labels": []
+				},
+				"replies": [],
+				"threadContext": {},
+				"$type": "app.bsky.feed.defs#threadViewPost"
+			}
+		}
+	}
+]

@@ -1,0 +1,50 @@
+import type {} from '@atcute/lexicons';
+import * as v from '@atcute/lexicons/validations';
+import type {} from '@atcute/lexicons/ambient';
+import * as ToolsAtmoApiDefs from './defs.js';
+
+const _mainSchema = /*#__PURE__*/ v.query('tools.atmo.api.getListenbrainzRecentListens', {
+	params: /*#__PURE__*/ v.object({
+		/**
+		 * @minimum 1
+		 * @maximum 100
+		 * @default 25
+		 */
+		limit: /*#__PURE__*/ v.optional(
+			/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(1, 100)]),
+			25
+		),
+		/**
+		 * A ListenBrainz (MusicBrainz) username.
+		 * @maxLength 64
+		 */
+		user: /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [/*#__PURE__*/ v.stringLength(0, 64)])
+	}),
+	output: {
+		type: 'lex',
+		schema: /*#__PURE__*/ v.object({
+			/**
+			 * @maxLength 100
+			 */
+			get listens() {
+				return /*#__PURE__*/ v.constrain(
+					/*#__PURE__*/ v.array(ToolsAtmoApiDefs.listenbrainzListenViewSchema),
+					[/*#__PURE__*/ v.arrayLength(0, 100)]
+				);
+			}
+		})
+	}
+});
+type main$schematype = typeof _mainSchema;
+
+export interface mainSchema extends main$schematype {}
+export const mainSchema = _mainSchema as mainSchema;
+
+export interface $params extends v.InferInput<mainSchema['params']> {}
+
+export interface $output extends v.InferXRPCBodyInput<mainSchema['output']> {}
+declare module '@atcute/lexicons/ambient' {
+	interface XRPCQueries {
+		'tools.atmo.api.getListenbrainzRecentListens': mainSchema;
+	}
+}

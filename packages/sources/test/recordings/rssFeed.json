@@ -1,0 +1,30 @@
+[
+	{
+		"url": "https://api.atmo.tools/xrpc/tools.atmo.api.getRssFeed?limit=3&url=https%3A%2F%2Fj4nk.dev%2Ffeed.rss",
+		"status": 200,
+		"body": {
+			"feed": {
+				"url": "https://j4nk.dev/feed.rss",
+				"title": "j4nk.dev",
+				"link": "https://j4nk.dev/"
+			},
+			"items": [
+				{
+					"title": "Publishing to the Atmosphere",
+					"link": "https://j4nk.dev/2026-09-24/atmosphere",
+					"date": "2026-09-24T00:00:00.000Z"
+				},
+				{
+					"title": "Living on the Edge",
+					"link": "https://j4nk.dev/2026-06-03/living-on-the-edge",
+					"date": "2026-06-03T00:00:00.000Z"
+				},
+				{
+					"title": "OOP considered harmful",
+					"link": "https://j4nk.dev/2025-06-28/oop-considered-harmful",
+					"date": "2025-06-28T00:00:00.000Z"
+				}
+			]
+		}
+	}
+]

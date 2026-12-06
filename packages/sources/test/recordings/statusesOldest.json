@@ -1,0 +1,64 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=xyz.statusphere.status&limit=2&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp&reverse=true",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3lbexza6f3c2p",
+					"cid": "bafyreieq5ocll3srffgrs55d6nwk3pb3hpt2sbajvfj4r4nxtvvxm6tosm",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "👍",
+						"createdAt": "2024-11-20T12:43:16.266Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3lbey3atzls2p",
+					"cid": "bafyreiehbixcxouvnuq2lvxalh5cgi3mue65izyskuulbcunajsw7r7hze",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "👎",
+						"createdAt": "2024-11-20T12:44:24.083Z"
+					}
+				}
+			],
+			"cursor": "3lbey3atzls2p"
+		}
+	}
+]
