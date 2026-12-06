@@ -1,8 +1,11 @@
 import { query, getRequestEvent } from '$app/server';
-import { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } from '$app/env/private';
+import { ANALYTICS_DATASET, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } from '$app/env/private';
 import type { Did } from '@atcute/lexicons';
 
-const DATASET = 'blento_pageviews';
+// The dataset bound as ANALYTICS in wrangler.jsonc. Only letters, digits and `_` (it is put into SQL).
+const DATASET = /^[A-Za-z0-9_]+$/.test(ANALYTICS_DATASET ?? '')
+	? ANALYTICS_DATASET!
+	: 'blento_pageviews';
 
 export type AnalyticsBreakdownEntry = { label: string; views: number };
 
@@ -74,7 +77,7 @@ function toBreakdown(rows: SqlRow[] | null, labelKey: string): AnalyticsBreakdow
 /**
  * Returns pageview stats for the currently logged-in user's own site.
  *
- * Page views are written to the `blento_pageviews` Analytics Engine dataset
+ * Page views are written to the Analytics Engine dataset bound as ANALYTICS
  * (see `src/lib/helpers/analytics.ts`), indexed by DID. We always scope the
  * query to `locals.did`, so a user can only ever see their own numbers.
  */

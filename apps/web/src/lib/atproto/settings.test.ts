@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasCapability } from '@svelte-atproto/oauth/permissions';
-import { collections, scopes, writableCollections } from './settings';
+import { collections, consentOnlyCollections, scopes, writableCollections } from './settings';
 
 const granted = scopes.join(' ');
 
@@ -10,6 +10,13 @@ describe('sign-in scopes', () => {
 			for (const action of ['create', 'update', 'delete'] as const) {
 				expect(hasCapability(granted, { type: 'repo', collection, action })).toBe(true);
 			}
+		}
+	});
+
+	it('asks for page.atmo but does not accept writes to it yet', () => {
+		for (const collection of consentOnlyCollections) {
+			expect(hasCapability(granted, { type: 'repo', collection, action: 'create' })).toBe(true);
+			expect(writableCollections).not.toContain(collection);
 		}
 	});
 

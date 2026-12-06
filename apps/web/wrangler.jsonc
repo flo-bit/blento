@@ -120,13 +120,17 @@
 				{ "pattern": "*.atmo.page/*", "zone_name": "atmo.page" }
 			],
 			"vars": {
-				"PUBLIC_HANDLE": "atmo.page",
+				// The Blento account, by DID: no account has the handle atmo.page yet. `/` shows its
+				// site until the new homepage lands.
+				"PUBLIC_HANDLE": "did:plc:4fdwezqvlw4mu2qwn7wqsmej",
 				"PUBLIC_IS_SELFHOSTED": "",
 				"PUBLIC_DOMAIN": "https://atmo.page",
 				"PUBLIC_GIPHY_API_TOKEN": "ltXijv1bkNPrEgnpJ0tIdLWXjnAeE7bL",
 				// Read by the subdomains PR; without it these do nothing.
 				"PUBLIC_SUBDOMAINS": "true",
-				"PUBLIC_SUBDOMAIN_ROOT": "atmo.page"
+				"PUBLIC_SUBDOMAIN_ROOT": "atmo.page",
+				// Read by the stats panel; must match analytics_engine_datasets below.
+				"ANALYTICS_DATASET": "atmo_page_pageviews"
 			},
 			"r2_buckets": [{ "binding": "OG_IMAGES", "bucket_name": "atmo-page-og-images" }],
 			// No OAUTH_SESSIONS: sessions live in OAUTH_DB only (Wrangler warns about it; intended).

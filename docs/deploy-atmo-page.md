@@ -65,6 +65,13 @@ pnpm exec contrail backfill --alluvium --remote --env atmo-page
 
 (Rerunning the backfill on a loaded database does nothing: "already loaded".)
 
+Check before deploying (the live cursor is in microseconds):
+
+```sh
+wrangler d1 execute atmo-page --remote --env atmo-page \
+  --command "SELECT datetime(time_us/1000000,'unixepoch') FROM cursor"   # older than ~20 h: rebuild
+```
+
 ### Secrets
 
 Generated for the client `https://atmo.page`, not blento's:
@@ -83,9 +90,8 @@ Values only Florian has (the `blento` Worker has them; reuse or create new ones)
 | `GITHUB_TOKEN`          | set on `blento`, read by no code on `main` or `blento-stable` | nothing                    |
 | `PUBLIC_MAPBOX_TOKEN`   | set on `blento`, read by no code (maps use OpenFreeMap)       | nothing                    |
 
-Code gap: `src/lib/website/analytics/analytics.remote.ts` queries the dataset `blento_pageviews`
-by name, so the stats panel on atmo.page would show blento.app's numbers (or none) instead of
-`atmo_page_pageviews`. Fix before the first deploy (make the dataset name a var).
+The stats panel reads the dataset named by the var `ANALYTICS_DATASET` (`atmo_page_pageviews`
+here; `blento_pageviews` when unset).
 
 ## Before the first deploy
 
@@ -94,10 +100,9 @@ by name, so the stats panel on atmo.page would show blento.app's numbers (or non
    #367 on it; in that rebase `servesSiteAtRoot()` (`src/lib/atmo/host.ts`) must use #367's
    `siteHost()` so `<name>.atmo.page` serves its site at `/`. This branch (real ids) goes into
    #371 or on top of it. #370 (homepage) is independent, see the open decisions.
-2. **Scopes.** Sign-in is on from the first deploy, so add `page.atmo.site` and `page.atmo.page`
-   to `collections` in `src/lib/atproto/settings.ts` first (phase 2, "Scopes"); otherwise everyone
-   consents twice.
-3. **Analytics dataset** (above).
+2. **Scopes.** Done: `page.atmo.site` and `page.atmo.page` are requested at sign-in
+   (`consentOnlyCollections` in `src/lib/atproto/settings.ts`), not yet in `writableCollections`.
+3. **Analytics dataset:** done (`ANALYTICS_DATASET`).
 4. **Index fresh** (above), if more than ~20 hours passed.
 5. `pnpm check`, `pnpm test`, `pnpm lint`, `pnpm build`, then
    `wrangler deploy --env atmo-page --dry-run`: every binding shows a real id.
@@ -222,11 +227,10 @@ to its collection set.
 
 ## Open decisions
 
-1. **What `/` on atmo.page shows at the first deploy.** `PUBLIC_HANDLE` is `atmo.page`; no
-   account has that handle (`_atproto.atmo.page` does not resolve), so `/` returns 404 (and
-   `/.well-known/atproto-did` too). Options: set `PUBLIC_HANDLE` to the Blento DID
-   (`did:plc:4fdwezqvlw4mu2qwn7wqsmej`) for now, ship the homepage (#370) first, or accept 404.
-2. **Moving `@blento.app` to `@atmo.page`.** Checked in `blento-stable`: `/` on blento.app
+1. **What `/` on atmo.page shows.** Decided: `PUBLIC_HANDLE` is the Blento DID
+   (`did:plc:4fdwezqvlw4mu2qwn7wqsmej`) until the new homepage lands. The "make your own" button
+   compares that value with the site's DID or handle.
+2. **Moving `@blento.app` to `@atmo.page`** (decided: last step, after live testing). Checked in `blento-stable`: `/` on blento.app
    resolves `PUBLIC_HANDLE=blento.app` with a one-way lookup (DNS `_atproto.blento.app`, then
    `/.well-known/atproto-did`, no check against the DID document; `getActor` then hands the DID
    to the loader, so Contrail never resolves the handle). The TXT
