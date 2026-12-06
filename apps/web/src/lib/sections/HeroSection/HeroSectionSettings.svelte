@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Button, Checkbox, Input, Label, ToggleGroup, ToggleGroupItem } from '@foxui/core';
-	import { CardDefinitionsByType } from '$lib/cards';
+	import { Button, Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import type { SectionSettingsProps } from '../types';
 	import { DEFAULT_DECORATION_SLOTS, getSlotAssignments, getSlotItem } from './shared';
 
@@ -48,7 +49,6 @@
 		<Checkbox
 			bind:checked={() => d.showBadge !== false, (val) => update('showBadge', val)}
 			id="hero-show-badge"
-			variant="secondary"
 		/>
 		<Label for="hero-show-badge" class="text-sm leading-none">Badge</Label>
 	</div>
@@ -56,7 +56,6 @@
 		<Checkbox
 			bind:checked={() => d.showSubtitle !== false, (val) => update('showSubtitle', val)}
 			id="hero-show-subtitle"
-			variant="secondary"
 		/>
 		<Label for="hero-show-subtitle" class="text-sm leading-none">Subtitle</Label>
 	</div>
@@ -64,7 +63,6 @@
 		<Checkbox
 			bind:checked={() => d.showButton !== false, (val) => update('showButton', val)}
 			id="hero-show-button"
-			variant="secondary"
 		/>
 		<Label for="hero-show-button" class="text-sm leading-none">Button</Label>
 	</div>
@@ -73,8 +71,10 @@
 <section class="flex flex-col gap-1">
 	<Label
 		for="hero-button-href"
-		class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase">Button link</Label
+		class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase"
 	>
+		Button link
+	</Label>
 	<Input
 		id="hero-button-href"
 		value={d.buttonHref ?? ''}
@@ -109,8 +109,10 @@
 				stroke="currentColor"
 				stroke-width="3"
 				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M21 5H3" /><path d="M15 12H3" /><path d="M17 19H3" /></svg
+				stroke-linejoin="round"
 			>
+				<path d="M21 5H3" /><path d="M15 12H3" /><path d="M17 19H3" />
+			</svg>
 		</ToggleGroupItem>
 		<ToggleGroupItem size="sm" value="center" class={toggleClasses}>
 			<svg
@@ -120,8 +122,10 @@
 				stroke="currentColor"
 				stroke-width="3"
 				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M21 5H3" /><path d="M17 12H7" /><path d="M19 19H5" /></svg
+				stroke-linejoin="round"
 			>
+				<path d="M21 5H3" /><path d="M17 12H7" /><path d="M19 19H5" />
+			</svg>
 		</ToggleGroupItem>
 		<ToggleGroupItem size="sm" value="right" class={toggleClasses}>
 			<svg
@@ -131,17 +135,19 @@
 				stroke="currentColor"
 				stroke-width="3"
 				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M21 5H3" /><path d="M21 12H9" /><path d="M21 19H7" /></svg
+				stroke-linejoin="round"
 			>
+				<path d="M21 5H3" /><path d="M21 12H9" /><path d="M21 19H7" />
+			</svg>
 		</ToggleGroupItem>
 	</ToggleGroup>
 </section>
 
 {#if filledSlots.length > 0}
 	<section class="border-base-200 dark:border-base-800 flex flex-col gap-2 border-t pt-3">
-		<Label class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase"
-			>Slot cards</Label
-		>
+		<Label class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase">
+			Slot cards
+		</Label>
 		{#each filledSlots as { slot, item: slotItem } (slot.id)}
 			<div
 				class="border-base-200 dark:border-base-800 flex items-center gap-2 rounded-xl border p-2"

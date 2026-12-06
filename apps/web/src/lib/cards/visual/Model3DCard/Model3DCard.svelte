@@ -3,8 +3,8 @@
 	import { CineonToneMapping } from 'three';
 	import type { ContentComponentProps } from '../../types';
 	import Model3DScene from './Model3DScene.svelte';
-	import { getDidContext } from '$lib/website/data/context';
-	import { getBlobURL } from '$lib/atproto';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { getBlobURL } from '#lib/atproto/index.ts';
 	import type { Did } from '@atcute/lexicons';
 	import { onMount } from 'svelte';
 
@@ -50,9 +50,7 @@
 	});
 
 	let modelType = $derived(item.cardData.modelFile?.type || item.cardData.modelType || 'gltf') as
-		| 'gltf'
-		| 'stl'
-		| 'fbx';
+		'gltf' | 'stl' | 'fbx';
 </script>
 
 <div

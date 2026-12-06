@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { isBandcampUrl } from './shared';
 
@@ -22,9 +24,9 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Enter a Bandcamp album or track URL</Subheading>
+<Modal title="Enter a Bandcamp album or track URL" onclose={oncancel}>
 	<Input
+		data-autofocus
 		bind:value={item.cardData.href}
 		placeholder="https://artist.bandcamp.com/album/..."
 		onkeydown={(e) => {

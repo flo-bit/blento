@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Badge } from '@foxui/core';
+	import Badge from '#lib/components/site/Badge.svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { UpcomingRsvpsCardDefinition } from '.';
-	import type { ResolvedRsvp } from '$lib/events/fetch-attendees';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import type { ResolvedRsvp } from '#lib/events/fetch-attendees.ts';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -95,13 +95,13 @@
 						use:qrOverlay={{ context: { title: rsvp.event.name } }}
 					>
 						<div class="flex items-center gap-2">
-							<span class="text-base-900 dark:text-base-50 line-clamp-1 flex-1 text-sm font-medium"
-								>{rsvp.event.name}</span
-							>
+							<span class="text-base-900 dark:text-base-50 line-clamp-1 flex-1 text-sm font-medium">
+								{rsvp.event.name}
+							</span>
 							<Badge size="sm" color={rsvp.status === 'going' ? 'green' : 'amber'}>
-								<span class="accent:text-base-900"
-									>{rsvp.status === 'going' ? 'Going' : 'Interested'}</span
-								>
+								<span class="accent:text-base-900">
+									{rsvp.status === 'going' ? 'Going' : 'Interested'}
+								</span>
 							</Badge>
 						</div>
 						<div
@@ -141,9 +141,9 @@
 										d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
 									/>
 								</svg>
-								<span class="truncate"
-									>{rsvp.hostProfile.displayName || rsvp.hostProfile.handle}</span
-								>
+								<span class="truncate">
+									{rsvp.hostProfile.displayName || rsvp.hostProfile.handle}
+								</span>
 							</div>
 						{/if}
 					</a>

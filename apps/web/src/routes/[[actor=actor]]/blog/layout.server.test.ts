@@ -5,8 +5,8 @@ const { getRecord, getActor } = vi.hoisted(() => ({
 	getActor: vi.fn()
 }));
 
-vi.mock('$lib/atproto/methods.js', () => ({ getRecord }));
-vi.mock('$lib/helpers/actor.js', () => ({ getActor }));
+vi.mock('#lib/atproto/methods.js', () => ({ getRecord }));
+vi.mock('#lib/helpers/actor.js', () => ({ getActor }));
 
 import { load } from './+layout.server';
 

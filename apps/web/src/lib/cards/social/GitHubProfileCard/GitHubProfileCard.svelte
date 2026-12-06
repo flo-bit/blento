@@ -2,13 +2,13 @@
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { siGithub } from 'simple-icons';
-	import { getAdditionalUserData } from '$lib/website/data/context';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import type { GithubProfileLoadedData } from '.';
 	import GithubContributionsGraph from './GithubContributionsGraph.svelte';
-	import { Button } from '@foxui/core';
-	import { browser } from '$app/environment';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import Button from '#lib/components/site/Button.svelte';
+	import { browser } from '$app/env';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 	import { fetchGitHubContributions } from './api.remote';
 
 	let { item, isEditing }: ContentComponentProps = $props();
@@ -59,8 +59,10 @@
 				<Button
 					href="https://github.com/{item.cardData.user}"
 					target="_blank"
-					rel="noopener noreferrer">Follow</Button
+					rel="noopener noreferrer"
 				>
+					Follow
+				</Button>
 			</div>
 		</div>
 

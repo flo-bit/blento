@@ -1,5 +1,5 @@
 import type { CardDefinition } from '../../types';
-import { getRecord, getBlobURL } from '$lib/atproto';
+import { getRecord, getBlobURL } from '#lib/atproto/index.ts';
 import RPGActorCard from './RPGActorCard.svelte';
 import type { Did } from '@atcute/lexicons';
 

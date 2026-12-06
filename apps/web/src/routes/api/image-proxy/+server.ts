@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { parseSafeUrl } from '$lib/helpers/ssrf';
+import { parseSafeUrl } from '#lib/helpers/ssrf.ts';
 
 const RASTER_TYPES = new Map([
 	['image/png', 'png'],

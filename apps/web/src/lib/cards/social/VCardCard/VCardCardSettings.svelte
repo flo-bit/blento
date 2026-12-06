@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Alert, Input, Textarea } from '@foxui/core';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Textarea from '#lib/components/ui/Textarea.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
 	import { parseVCard, generateVCard, parseVCardName, emptyVCardFields, type VCardFields } from '.';
 	import { SettingsSection, SettingsField, SettingsSegmented } from '../../_settings';
 
@@ -74,8 +76,6 @@
 	{:else}
 		<SettingsSection title="vCard source">
 			<Textarea
-				variant="secondary"
-				sizeVariant="sm"
 				rows={8}
 				value={item.cardData.vcard || ''}
 				oninput={(e) => handleTextarea(e.currentTarget.value)}

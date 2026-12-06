@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getCanEdit } from '$lib/website/data/context';
+	import { getCanEdit } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { parseBaserowFormUrl } from './baserow';
 

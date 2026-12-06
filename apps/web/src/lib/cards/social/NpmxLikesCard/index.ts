@@ -1,5 +1,5 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '$lib/atproto';
+import { listRecords } from '#lib/atproto/index.ts';
 import NpmxLikesCard from './NpmxLikesCard.svelte';
 
 export const NpmxLikesCardDefinition = {

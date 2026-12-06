@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CDN_URL } from '#lib/atproto/settings.ts';
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import { CardDefinitionsByType } from '../..';
@@ -6,7 +7,7 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import type { KichCookingLogEntry } from '.';
 
@@ -52,7 +53,7 @@
 		if (!entry.recipeRepo || !entry.recipe) return entry.recipe?.imageUrl;
 		const first = entry.recipe.images?.[0];
 		if (!first?.ref?.$link) return entry.recipe.imageUrl;
-		return `https://cdn.bsky.app/img/feed_thumbnail/plain/${entry.recipeRepo}/${first.ref.$link}@jpeg`;
+		return `${CDN_URL}/img/feed_thumbnail/plain/${entry.recipeRepo}/${first.ref.$link}@jpeg`;
 	}
 
 	function formatDate(dateString: string): string {

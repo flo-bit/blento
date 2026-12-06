@@ -8,7 +8,9 @@
 </script>
 
 <script lang="ts">
-	import type { WebsiteData } from '$lib/types';
+	import { Icon, IconButton, Tabs } from '@atmo-dev/kit';
+	import X from '@sketchyicons/svelte/icons/x';
+	import type { WebsiteData } from '#lib/types.ts';
 	import PageSection from './sections/PageSection.svelte';
 	import LayoutSection from './sections/LayoutSection.svelte';
 	import CustomDomainSection from './sections/CustomDomainSection.svelte';
@@ -27,70 +29,52 @@
 	});
 
 	const tabs = [
-		{ id: 'page', label: 'Page' },
-		{ id: 'layout', label: 'Layout' },
-		{ id: 'domain', label: 'Custom Domain' },
-		{ id: 'analytics', label: 'Analytics' },
-		{ id: 'account', label: 'Account' }
-	] as const;
+		{ value: 'page', label: 'Page' },
+		{ value: 'layout', label: 'Layout' },
+		{ value: 'domain', label: 'Custom domain' },
+		{ value: 'analytics', label: 'Analytics' },
+		{ value: 'account', label: 'Account' }
+	];
 </script>
 
-{#if settingsOverlayState.visible}
-	<div class="bg-base-50 dark:bg-base-950 fixed inset-0 z-100 flex flex-col overflow-hidden">
-		<!-- Header with tabs and close button -->
-		<div class="border-base-200 dark:border-base-800 border-b px-6 pt-4">
-			<div class="flex items-center justify-between">
-				<h2 class="text-base-900 dark:text-base-100 text-lg font-semibold">Settings</h2>
-				<!-- Close button -->
-				<button
-					type="button"
-					class="text-base-500 hover:text-base-700 dark:text-base-400 dark:hover:text-base-200 cursor-pointer rounded-lg p-1.5"
-					onclick={() => settingsOverlayState.hide()}
-				>
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						fill="none"
-						viewBox="0 0 24 24"
-						stroke-width="1.5"
-						stroke="currentColor"
-						class="size-5"
-					>
-						<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-					</svg>
-					<span class="sr-only">Close settings</span>
-				</button>
-			</div>
-			<nav class="-mb-px flex gap-1 overflow-x-auto pt-3">
-				{#each tabs as tab (tab.id)}
-					<button
-						type="button"
-						class="cursor-pointer rounded-t-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap {settingsOverlayState.activeSection ===
-						tab.id
-							? 'bg-base-200 dark:bg-base-800 text-base-900 dark:text-base-100'
-							: 'text-base-500 dark:text-base-400 hover:text-base-700 dark:hover:text-base-300'}"
-						onclick={() => (settingsOverlayState.activeSection = tab.id)}
-					>
-						{tab.label}
-					</button>
-				{/each}
-			</nav>
-		</div>
+<svelte:window
+	onkeydown={(event) => {
+		if (event.key === 'Escape' && settingsOverlayState.visible) settingsOverlayState.hide();
+	}}
+/>
 
-		<!-- Content area -->
-		<div class="flex-1 overflow-y-auto px-6 py-8">
-			<div class="mx-auto max-w-xl">
-				{#if settingsOverlayState.activeSection === 'page'}
-					<PageSection bind:data />
-				{:else if settingsOverlayState.activeSection === 'layout'}
-					<LayoutSection bind:data />
-				{:else if settingsOverlayState.activeSection === 'domain'}
-					<CustomDomainSection bind:data />
-				{:else if settingsOverlayState.activeSection === 'analytics'}
-					<AnalyticsSection />
-				{:else if settingsOverlayState.activeSection === 'account'}
-					<AccountSection />
-				{/if}
+{#if settingsOverlayState.visible}
+	<div
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="settings-title"
+		class="bg-base-50 dark:bg-base-950 fixed inset-0 z-100 overflow-y-auto"
+	>
+		<div class="mx-auto max-w-xl px-4 py-6 sm:py-10">
+			<div class="mb-6 flex items-center justify-between gap-4">
+				<h2 id="settings-title" class="text-base-950 dark:text-base-50 text-xl font-medium">
+					Settings
+				</h2>
+				<IconButton label="Close settings" onclick={() => settingsOverlayState.hide()}>
+					<Icon img={X} size={19} />
+				</IconButton>
 			</div>
+
+			<Tabs items={tabs} bind:value={settingsOverlayState.activeSection} label="Settings">
+				{#snippet children(section)}
+					{#if section === 'page'}
+						<PageSection bind:data />
+					{:else if section === 'layout'}
+						<LayoutSection bind:data />
+					{:else if section === 'domain'}
+						<CustomDomainSection bind:data />
+					{:else if section === 'analytics'}
+						<AnalyticsSection />
+					{:else if section === 'account'}
+						<AccountSection />
+					{/if}
+				{/snippet}
+			</Tabs>
 		</div>
 	</div>
 {/if}

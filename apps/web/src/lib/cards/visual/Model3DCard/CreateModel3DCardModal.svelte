@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Alert, Button, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -45,9 +46,7 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Add a 3D Model</Subheading>
-
+<Modal title="Add a 3D Model" onclose={oncancel}>
 	<div>
 		<p class="text-base-600 dark:text-base-400 mb-2 text-sm">
 			Upload a 3D model file (.glb, .stl, .fbx, or .gltf)

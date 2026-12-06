@@ -1,4 +1,4 @@
-import { user, listRecords, getCDNImageBlobUrl } from '$lib/atproto';
+import { user, listRecords, getCDNImageBlobUrl } from '#lib/atproto/index.ts';
 import type { CardDefinition } from '../../types';
 import LivestreamCard from './LivestreamCard.svelte';
 import LivestreamEmbedCard from './LivestreamEmbedCard.svelte';

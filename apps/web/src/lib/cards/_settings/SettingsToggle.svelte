@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Checkbox, Label } from '@foxui/core';
+	import { Checkbox, Label } from '@atmo-dev/kit';
 
 	let {
 		checked = $bindable(false),
@@ -26,7 +26,6 @@
 			}
 		}
 		{id}
-		variant="secondary"
 		class="mt-0.5 shrink-0"
 	/>
 	<div class="flex flex-col gap-0.5">

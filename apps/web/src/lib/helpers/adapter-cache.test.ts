@@ -1,31 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { describe, expect, it } from 'vitest';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { disableAdapterCache } from '../../../scripts/disable-adapter-cache.mjs';
 
-let directory: string;
-let path: string;
-beforeEach(async () => {
-	directory = await mkdtemp(join(tmpdir(), 'blento-adapter-test-'));
-	path = join(directory, '_worker.js');
-});
-afterEach(async () => rm(directory, { recursive: true, force: true }));
-
+// Up to adapter-cloudflare 7 the generated Worker cached responses by URL alone, before hooks
+// ran, so a build step stripped that layer. Adapter 9 has no such cache; Blento's hook owns
+// rendered-page caching (public-page-cache.ts). Fail if an upgrade brings one back.
 describe('adapter URL-only caching guard', () => {
-	it('removes reads before hooks and writes after hooks', async () => {
-		await writeFile(
-			path,
-			'let res = !pragma.includes("no-cache") && await r2(req);\nreturn pragma && res.status < 400 ? c(req, res, ctx) : res;'
+	it('the adapter Worker serves dynamic pages without a cache of its own', async () => {
+		const source = await readFile(
+			join(process.cwd(), 'node_modules/@sveltejs/adapter-cloudflare/files/worker.js'),
+			'utf8'
 		);
-		await disableAdapterCache(path);
-		const source = await readFile(path, 'utf8');
-		expect(source).not.toContain('r2(req)');
-		expect(source).not.toContain('c(req, res, ctx)');
-	});
-	it('fails a build if an adapter upgrade changes the cache implementation', async () => {
-		await writeFile(path, 'unknown upstream implementation');
-		await expect(disableAdapterCache(path)).rejects.toThrow('implementation changed');
-		expect(await readFile(path, 'utf8')).toBe('unknown upstream implementation');
+		expect(source).toContain('server.respond(req');
+		expect(source).not.toMatch(/\bcaches\b/);
+		expect(source).not.toMatch(/cache\.(match|put)\(/);
 	});
 });

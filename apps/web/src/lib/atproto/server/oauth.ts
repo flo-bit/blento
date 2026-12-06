@@ -1,101 +1,53 @@
-import {
-	OAuthClient,
-	MemoryStore,
-	type ClientAssertionPrivateJwk,
-	type OAuthClientStores,
-	type OAuthSession,
-	type StoredSession,
-	type StoredState
-} from '@atcute/oauth-node-client';
-import type { Did } from '@atcute/lexicons';
-import {
-	CompositeDidDocumentResolver,
-	LocalActorResolver,
-	PlcDidDocumentResolver,
-	WebDidDocumentResolver
-} from '@atcute/identity-resolver';
-import { KVStore } from './kv-store';
-import { PLC_URL, REDIRECT_PATH, SITE } from '../settings';
+import { env } from 'cloudflare:workers';
+import { dev } from '$app/env';
+import { DEV_OAUTH_PORT } from '$app/env/private';
+import { createAtprotoAuth, type AtprotoAuth } from '@svelte-atproto/oauth/server';
+import { cloudflareD1Sessions, cloudflareKV } from '@svelte-atproto/oauth/server/stores/cloudflare';
+import { memory } from '@svelte-atproto/oauth/server/stores/memory';
 import { createHandleResolver } from '../identity';
-import { env as privateEnv } from '$env/dynamic/private';
-import { scopes } from './scopes';
-import { dev } from '$app/environment';
+import { PLC_URL, SITE, scopes, signUpPDS } from '../settings';
 
-const DEV_PORT = Number(privateEnv.DEV_OAUTH_PORT || 5179);
+/** Set when a session from the previous sign-in code was dropped; read once by /login. */
+export const RELOGIN_COOKIE = 'signed_out_by_update';
 
-function createActorResolver() {
-	return new LocalActorResolver({
+/** The D1 database that holds OAuth sessions and nothing else. */
+export const OAUTH_DB = 'OAUTH_DB';
+
+const bindings = env as Partial<App.Platform['env']>;
+const d1Sessions = cloudflareD1Sessions(OAUTH_DB);
+// Last resort for a deployment without any store binding (a minimal self-hosted Worker, dev):
+// sessions then live in one isolate's memory and end when it does.
+const memorySessions = memory();
+const memoryStates = memory({ ttl: 600_000 });
+
+let auth: AtprotoAuth | undefined;
+
+/**
+ * The one OAuth client, for the canonical origin. Constructed lazily: Worker bindings are not
+ * available while SvelteKit analyses the build. Custom domains have no client of their own;
+ * people sign in on the canonical origin.
+ */
+export function getAuth(): AtprotoAuth {
+	const loopback = dev && !bindings.CLIENT_ASSERTION_KEY;
+
+	return (auth ??= createAtprotoAuth({
+		// Dev without a key: loopback public client on the dev server's port.
+		origin: loopback ? undefined : SITE || 'https://blento.app',
+		devPort: Number(DEV_OAUTH_PORT || 5179),
+		cookieSecret: bindings.COOKIE_SECRET,
+		clientAssertionKey: bindings.CLIENT_ASSERTION_KEY,
+		scope: scopes,
+		signupPDS: signUpPDS,
+		plc: PLC_URL,
 		handleResolver: createHandleResolver(),
-		didDocumentResolver: new CompositeDidDocumentResolver({
-			methods: {
-				plc: new PlcDidDocumentResolver({ apiUrl: PLC_URL }),
-				web: new WebDidDocumentResolver()
-			}
-		})
-	});
-}
-
-function createStores(env?: App.Platform['env']): OAuthClientStores {
-	if (env?.OAUTH_SESSIONS && env?.OAUTH_STATES) {
-		return {
-			sessions: new KVStore<Did, StoredSession>(env.OAUTH_SESSIONS),
-			states: new KVStore<string, StoredState>(env.OAUTH_STATES, { expirationTtl: 600 })
-		};
-	}
-	// Fallback to in-memory stores (dev without wrangler)
-	return {
-		sessions: new MemoryStore<Did, StoredSession>(),
-		states: new MemoryStore<string, StoredState>({ ttl: 600_000 })
-	};
-}
-
-// Cache OAuth clients per domain to avoid re-creating them on every request
-const clientCache = new Map<string, OAuthClient>();
-
-export function createOAuthClient(env?: App.Platform['env'], domain?: string): OAuthClient {
-	const cacheKey = domain ?? '__default__';
-	const cached = clientCache.get(cacheKey);
-	if (cached) return cached;
-
-	const actorResolver = createActorResolver();
-	const stores = createStores(env);
-
-	if (dev && !env?.CLIENT_ASSERTION_KEY) {
-		// Dev without secrets: loopback public client (no keyset).
-		const client = new OAuthClient({
-			metadata: {
-				redirect_uris: [`http://127.0.0.1:${DEV_PORT}${REDIRECT_PATH}`],
-				scope: scopes
-			},
-			actorResolver,
-			stores
-		});
-		clientCache.set(cacheKey, client);
-		return client;
-	}
-
-	// Confidential client (production, or dev with secrets)
-	if (!env?.CLIENT_ASSERTION_KEY) {
-		throw new Error('CLIENT_ASSERTION_KEY secret is not set');
-	}
-
-	const site = domain ? `https://${domain}` : (SITE ?? 'https://blento.app');
-	const key: ClientAssertionPrivateJwk = JSON.parse(env.CLIENT_ASSERTION_KEY);
-
-	const client = new OAuthClient({
-		metadata: {
-			client_id: site + '/oauth-client-metadata.json',
-			redirect_uris: [site + REDIRECT_PATH],
-			scope: scopes,
-			jwks_uri: site + '/oauth/jwks.json'
+		// Sessions belong in the D1 database made for them: strongly consistent, with the refresh
+		// lock in the same row. Without that binding they stay in KV, where a token refresh in one
+		// location can be invisible to another for a while.
+		sessions: () => {
+			if (bindings.OAUTH_DB) return d1Sessions() ?? memorySessions;
+			return bindings.OAUTH_SESSIONS ? cloudflareKV(bindings.OAUTH_SESSIONS) : memorySessions;
 		},
-		keyset: [key],
-		actorResolver,
-		stores
-	});
-
-	clientCache.set(cacheKey, client);
-	return client;
+		states: () =>
+			bindings.OAUTH_STATES ? cloudflareKV(bindings.OAUTH_STATES, { ttl: 600 }) : memoryStates
+	}));
 }
-
-export type { OAuthSession };

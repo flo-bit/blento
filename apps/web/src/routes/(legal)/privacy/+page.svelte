@@ -201,9 +201,9 @@
 <p>
 	Berliner Beauftragte f&uuml;r Datenschutz und Informationsfreiheit (BlnBDI)<br />
 	Alt-Moabit 59&ndash;61, 10555 Berlin, Germany<br />
-	<a href="https://www.datenschutz-berlin.de" target="_blank" rel="noopener"
-		>www.datenschutz-berlin.de</a
-	>
+	<a href="https://www.datenschutz-berlin.de" target="_blank" rel="noopener">
+		www.datenschutz-berlin.de
+	</a>
 </p>
 <p>
 	You may also lodge a complaint with any other supervisory authority, in particular in the Member

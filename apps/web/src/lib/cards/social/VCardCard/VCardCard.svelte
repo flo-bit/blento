@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Modal } from '@foxui/core';
-	import QRCodeDisplay from '$lib/components/qr/QRCodeDisplay.svelte';
+	import { Modal } from '@atmo-dev/kit';
+	import QRCodeDisplay from '#lib/components/qr/QRCodeDisplay.svelte';
 	import type { ContentComponentProps } from '../../types';
 	import { parseVCardName, parseVCardOrg } from '.';
 
@@ -17,7 +17,8 @@
 <button
 	class="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-3 p-3"
 	onclick={() => (showQR = true)}
-	><div
+>
+	<div
 		class="text-base-500 dark:text-base-400 accent:text-base-700 text-[12px] font-medium tracking-wide uppercase"
 	>
 		vCard
@@ -50,21 +51,14 @@
 	</div>
 </button>
 
-<Modal bind:open={showQR} closeButton={true} class="max-w-[90vw]! sm:max-w-sm! md:max-w-md!">
-	<div class="flex flex-col items-center justify-center gap-4 p-4">
-		<div class="text-base-900 dark:text-base-100 text-center text-2xl font-semibold">
-			{displayName}
-		</div>
-
+<Modal bind:open={showQR} title={displayName} class="max-w-sm">
+	<div class="flex flex-col items-center justify-center gap-4">
 		<div class="flex items-center justify-center overflow-hidden rounded-2xl">
-			<QRCodeDisplay
-				url={item.cardData.vcard || ''}
-				class="size-[min(70vw,320px)] sm:size-72 md:size-80"
-			/>
+			<QRCodeDisplay url={item.cardData.vcard || ''} class="size-[min(70vw,320px)] sm:size-72" />
 		</div>
 
 		<p class="text-base-600 dark:text-base-400 text-center text-sm">
-			Scan to add contact to your phone
+			Scan to add this contact to your phone.
 		</p>
 	</div>
 </Modal>

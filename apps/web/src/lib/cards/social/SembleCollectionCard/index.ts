@@ -1,5 +1,5 @@
 import type { CardDefinition } from '../../types';
-import { listRecords, getRecord, resolveHandle } from '$lib/atproto';
+import { listRecords, getRecord, resolveHandle } from '#lib/atproto/index.ts';
 import SembleCollectionCard from './SembleCollectionCard.svelte';
 import CreateSembleCollectionCardModal from './CreateSembleCollectionCardModal.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';

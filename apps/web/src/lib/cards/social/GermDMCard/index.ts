@@ -1,4 +1,4 @@
-import { getRecord } from '$lib/atproto';
+import { getRecord } from '#lib/atproto/index.ts';
 import type { CardDefinition } from '../../types';
 import { platformsData } from '../BigSocialCard';
 import GermDMCard from './GermDMCard.svelte';

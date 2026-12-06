@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -8,7 +9,7 @@
 	let errorMessage = $state('');
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Last.fm username or profile URL" onclose={oncancel}>
 	<form
 		onsubmit={() => {
 			let input = item.cardData.href?.trim();
@@ -42,8 +43,8 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Last.fm username or profile URL</Subheading>
 		<Input
+			data-autofocus
 			bind:value={item.cardData.href}
 			placeholder="username or https://www.last.fm/user/username"
 			class="mt-4"

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button, Popover } from '@foxui/core';
-	import type { Item, SectionRecord, WebsiteData } from '$lib/types';
-	import { AllSectionDefinitions, SectionDefinitionsByType } from '$lib/sections';
-	import { getHideProfileSection, getProfilePosition } from '$lib/helpers/website';
+	import { Button, Popover } from '@atmo-dev/kit';
+	import type { Item, SectionRecord, WebsiteData } from '#lib/types.ts';
+	import { AllSectionDefinitions, SectionDefinitionsByType } from '#lib/sections/index.ts';
+	import { getHideProfileSection, getProfilePosition } from '#lib/helpers/website.ts';
 
 	let {
 		sections,
@@ -139,8 +139,9 @@
 	</div>
 
 	<!-- Sections -->
-	<span class="text-base-500 dark:text-base-400 px-1 text-xs font-semibold uppercase">Sections</span
-	>
+	<span class="text-base-500 dark:text-base-400 px-1 text-xs font-semibold uppercase">
+		Sections
+	</span>
 	{#each sortedSections as section, i (section.id)}
 		{@const def = SectionDefinitionsByType[section.sectionType]}
 		<div
@@ -157,9 +158,9 @@
 				onclick={() => onselectsection(section.id)}
 			>
 				{#if def?.icon}
-					<span class="text-base-400 dark:text-base-500 shrink-0 [&>svg]:size-4"
-						>{@html def.icon}</span
-					>
+					<span class="text-base-400 dark:text-base-500 shrink-0 [&>svg]:size-4">
+						{@html def.icon}
+					</span>
 				{/if}
 				<span class="flex flex-1 flex-col overflow-hidden">
 					<span
@@ -191,8 +192,10 @@
 						stroke-width="2.5"
 						stroke-linecap="round"
 						stroke-linejoin="round"
-						class="size-3"><path d="m18 15-6-6-6 6" /></svg
+						class="size-3"
 					>
+						<path d="m18 15-6-6-6 6" />
+					</svg>
 				</button>
 				<button
 					type="button"
@@ -209,8 +212,10 @@
 						stroke-width="2.5"
 						stroke-linecap="round"
 						stroke-linejoin="round"
-						class="size-3"><path d="m6 9 6 6 6-6" /></svg
+						class="size-3"
 					>
+						<path d="m6 9 6 6 6-6" />
+					</svg>
 				</button>
 			</div>
 		</div>
@@ -218,7 +223,7 @@
 
 	<!-- Add section -->
 	<Popover bind:open={addOpen}>
-		{#snippet child({ props })}
+		{#snippet trigger({ props })}
 			<button
 				{...props}
 				type="button"

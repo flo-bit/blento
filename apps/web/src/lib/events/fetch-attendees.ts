@@ -1,6 +1,6 @@
-import { getBlentoOrBskyProfile, getRecord, listRecords, parseUri } from '$lib/atproto/methods';
-import type { CacheService, CachedProfile } from '$lib/helpers/cache';
-import type { EventData } from '$lib/cards/social/EventCard';
+import { getBlentoOrBskyProfile, getRecord, listRecords, parseUri } from '#lib/atproto/methods.ts';
+import type { CacheService, CachedProfile } from '#lib/helpers/cache.ts';
+import type { EventData } from '#lib/cards/social/EventCard/index.ts';
 import type { Did } from '@atcute/lexicons';
 
 export type RsvpStatus = 'going' | 'interested';
@@ -166,8 +166,7 @@ export async function fetchUserRsvps(
 					hostDid: parsed.repo,
 					hostProfile,
 					status: (rsvp.status?.endsWith('#going') ? 'going' : 'interested') as
-						| 'going'
-						| 'interested',
+						'going' | 'interested',
 					eventUri: rsvp.subject.uri
 				};
 			} catch {

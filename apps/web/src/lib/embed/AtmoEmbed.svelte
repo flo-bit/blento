@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { page } from '$app/state';
-	import { user } from '$lib/atproto';
-	import { atProtoLoginModalState } from '$lib/atproto/LoginModal.svelte';
+	import { user } from '#lib/atproto/index.ts';
+	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import {
 		embedApplyWrites,
 		embedCreateRecord,

@@ -1,7 +1,8 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { listenBrainzFetch, usernameSchema } from '../shared.server';
 import { query, getRequestEvent } from '$app/server';
 import type { Recording } from '../types';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 import { error } from '@sveltejs/kit';
 
 interface ResponseData {
@@ -15,7 +16,7 @@ export const fetchListenBrainzTopSongs = query(
 	async (username): Promise<Recording[] | null> => {
 		if (!username) return null;
 
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const cache = createCache(platform);
 
 		const cacheKey = `topSongs:${username}`;

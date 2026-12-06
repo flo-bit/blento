@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Textarea } from '@foxui/core';
+	import Textarea from '#lib/components/ui/Textarea.svelte';
 	import {
 		SettingsSection,
 		SettingsField,
@@ -15,13 +15,7 @@
 	<SettingsSection title="Image">
 		<SettingsImagePicker bind:dict={item.cardData} key="image" layout="button" />
 		<SettingsField label="Alt text" description="Describes the image for screen readers.">
-			<Textarea
-				variant="secondary"
-				sizeVariant="sm"
-				rows={3}
-				bind:value={item.cardData.alt}
-				placeholder="Describe the image"
-			/>
+			<Textarea rows={3} bind:value={item.cardData.alt} placeholder="Describe the image" />
 		</SettingsField>
 	</SettingsSection>
 

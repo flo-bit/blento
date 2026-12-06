@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -9,7 +10,7 @@
 	let inputValue = $state('');
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a GitHub repository" onclose={oncancel}>
 	<form
 		onsubmit={() => {
 			let input = inputValue.trim();
@@ -58,8 +59,8 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a GitHub repository</Subheading>
 		<Input
+			data-autofocus
 			bind:value={inputValue}
 			placeholder="owner/repo or https://github.com/owner/repo"
 			class="mt-4"

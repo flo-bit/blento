@@ -27,10 +27,11 @@ Before submitting changes:
 
 ### Tech Stack
 
-- **Framework**: SvelteKit 2 with Svelte 5 (using runes: `$state`, `$derived`, `$props`)
+- **Framework**: SvelteKit 3 with Svelte 5 (using runes: `$state`, `$derived`, `$props`)
 - **Styling**: Tailwind CSS 4 with container queries (`@container`)
 - **Deployment**: Cloudflare Workers via `@sveltejs/adapter-cloudflare`
-- **UI Components**: `@foxui/core`, `@foxui/social` (custom component libraries)
+- **UI Components**: `@atmo-dev/kit` for the editor, dialogs and app pages. Published-site content (cards, profile, blog) keeps its own look through `src/lib/components/site/` (Button, Badge, Avatar, Prose, RelativeTime, ImageMasonry); use those in anything a visitor sees inside the grid. `src/lib/components/ui/` holds the few controls Kit lacks (Alert, Toggle, ColorSelect, EmojiPicker, ThemeToggle, toast) and `Input`/`Textarea` wrappers that accept an `undefined` record field.
+- **Theme**: Kit's `theme.css` supplies the palette mechanism (an accent and a base colour class on `<html>`); `src/app.css` keeps Blento's typeface (Geist) and the `--blento-*` tokens
 
 ### Grid System
 
@@ -63,11 +64,13 @@ Grid margins: 16px desktop, 12px mobile.
 
 **ATProto Integration (`src/lib/atproto/`):**
 
-- `auth.svelte.ts` - OAuth client state and login/logout flow using `@atcute/oauth-browser-client`
-- `atproto.ts` - ATProto API helpers: `resolveHandle`, `listRecords`, `getRecord`, `putRecord`, `deleteRecord`, `uploadImage`
+- Sign-in is `@svelte-atproto/oauth` (server flow). `server/oauth.ts` builds the one client (`getAuth()`); `hooks.server.ts` mounts its `handle`, which serves `/oauth/*` and `/oauth-client-metadata.json`, restores the session and fills `event.locals.{ did, session, client }`. Do not add app-local OAuth code.
+- `settings.ts` - collections, `scopes` (what every sign-in asks for) and network URLs
+- `auth.svelte.ts` - client state (`user`) and `login`/`signup`/`logout`; `LoginModal.svelte` and `/login` use Kit's login UI
+- `methods.ts` - ATProto API helpers: `resolveHandle`, `listRecords`, `getRecord`, `putRecord`, `deleteRecord`, `uploadImage`; writes go through `repo.remote.ts` with the session's client
 - Data is stored in user's PDS under collection `app.blento.card`
 - **Important**: ATProto does not allow floating point numbers in records. All numeric values must be integers.
-- Login redirect: before OAuth redirect, the current path is saved to `localStorage` (`login-redirect`) and restored after callback
+- After sign-in from the start page or `/login`, `/login` forwards to the person's editor; from any other page they return to that page. Custom domains have no sign-in of their own and send people to the canonical site.
 
 **Caching (`src/lib/cache.ts`):**
 

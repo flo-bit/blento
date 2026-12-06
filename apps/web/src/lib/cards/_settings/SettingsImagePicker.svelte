@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { compressImage, getImage } from '$lib/helpers/images';
-	import { getDidContext } from '$lib/website/data/context';
-	import { Button } from '@foxui/core';
+	import { compressImage, getImage } from '#lib/helpers/images.ts';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { Button } from '@atmo-dev/kit';
 
 	let {
 		dict = $bindable(),

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Button } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
 	import { SettingsSection, SettingsLinkField } from '../../_settings';
 	import CreateBlueskyMediaCardModal from './CreateBlueskyMediaCardModal.svelte';
 

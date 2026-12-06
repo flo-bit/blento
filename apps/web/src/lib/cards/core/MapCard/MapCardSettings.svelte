@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Button, Input, toast } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { toast } from '#lib/components/ui/toast.ts';
 	import { getZoomLevel } from '.';
 	import { SettingsSection, SettingsField, SettingsToggle } from '../../_settings';
 

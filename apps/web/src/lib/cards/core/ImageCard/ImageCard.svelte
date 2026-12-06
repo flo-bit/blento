@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
-	import { getDidContext } from '$lib/website/data/context';
+	import { getDidContext } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
-	import { getImage } from '$lib/helpers/images';
-	import { openImageViewer } from '$lib/components/image-viewer/imageViewer.svelte';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
+	import { getImage } from '#lib/helpers/images.ts';
+	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 
 	let { item = $bindable(), isEditing }: ContentComponentProps = $props();
 

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { SettingsComponentProps } from '../types';
-	import { Input, toast } from '@foxui/core';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { toast } from '#lib/components/ui/toast.ts';
 	import { CardDefinitionsByType } from '..';
 	import SettingsSection from './SettingsSection.svelte';
 	import SettingsField from './SettingsField.svelte';

@@ -1,16 +1,15 @@
 import { type AppBskyActorDefs } from '@atcute/bluesky';
-import type { ActorIdentifier, Did } from '@atcute/lexicons';
+import type { Did } from '@atcute/lexicons';
 import { page } from '$app/state';
-import { saveRecentLogin } from '@foxui/social';
-import { BSKY_API_URL } from './settings';
+import {
+	login as oauthLogin,
+	logout as oauthLogout,
+	signup as oauthSignup
+} from '@svelte-atproto/oauth/client';
+import { BSKY_API_URL, SITE } from './settings';
 
 let cachedProfile = $state<AppBskyActorDefs.ProfileViewDetailed | null>(null);
 let cachedDid = $state<Did | null>(null);
-
-function rememberProfile(profile: AppBskyActorDefs.ProfileViewDetailed) {
-	cachedProfile = profile;
-	saveRecentLogin(profile);
-}
 
 // Load profile client-side when authDid changes
 $effect.root(() => {
@@ -29,7 +28,7 @@ $effect.root(() => {
 
 		// If the current page already has this user's profile (e.g. viewing own page), use it
 		if (page.data?.profile?.did === did) {
-			rememberProfile(page.data.profile);
+			cachedProfile = page.data.profile;
 			return;
 		}
 
@@ -41,9 +40,7 @@ $effect.root(() => {
 			client
 				.get('app.bsky.actor.getProfile', { params: { actor: did } })
 				.then((res) => {
-					if (res.ok && cachedDid === did) {
-						rememberProfile(res.data);
-					}
+					if (res.ok && cachedDid === did) cachedProfile = res.data;
 				})
 				.catch(() => {});
 		});
@@ -66,33 +63,38 @@ export const user: {
 	}
 };
 
-export async function login(handle: ActorIdentifier) {
-	const { oauthLogin } = await import('./server/oauth.remote');
+/**
+ * Where a completed sign-in lands. `/login` forwards a signed-in person to their own editor,
+ * which is where someone signing in from the start page or the login page wants to go. From
+ * anywhere else (a guestbook, an event) they come back to the page they were on.
+ */
+function returnTo(): string {
+	const { pathname, search } = window.location;
+	return pathname === '/' || pathname === '/login' ? '/login' : pathname + search;
+}
 
-	if (handle.startsWith('did:')) {
-		if (handle.length < 6) throw new Error('DID must be at least 6 characters');
-	} else if (handle.includes('.') && handle.length > 3) {
-		handle = (handle.startsWith('@') ? handle.slice(1) : handle) as ActorIdentifier;
-	} else if (handle.length > 3) {
-		handle = ((handle.startsWith('@') ? handle.slice(1) : handle) +
-			'.bsky.social') as ActorIdentifier;
-	} else {
-		throw new Error('Please provide a valid handle or DID.');
+/** A custom domain has no sign-in of its own: send the person to the canonical site. */
+function leaveCustomDomain(): boolean {
+	if (!page.data?.customDomain) return false;
+	window.location.assign(`${SITE || 'https://blento.app'}/login`);
+	return true;
+}
+
+export async function login(identifier: string) {
+	if (leaveCustomDomain()) return;
+
+	let handle = identifier.trim().replace(/^@/, '');
+	// A bare name means a bsky.social handle.
+	if (!handle.startsWith('did:') && !handle.includes('.') && handle.length > 3) {
+		handle += '.bsky.social';
 	}
-
-	const { url } = await oauthLogin({ handle });
-	window.location.assign(url);
+	await oauthLogin(handle, { returnTo: returnTo() });
 }
 
 export async function signup() {
-	const { oauthLogin } = await import('./server/oauth.remote');
-
-	const { url } = await oauthLogin({ signup: true });
-	window.location.assign(url);
+	if (leaveCustomDomain()) return;
+	await oauthSignup({ returnTo: returnTo() });
 }
 
-export async function logout() {
-	const { oauthLogout } = await import('./server/oauth.remote');
-	await oauthLogout();
-	window.location.href = '/';
-}
+/** Signs out, then loads the start page. Rejects when the session could not be ended. */
+export const logout = () => oauthLogout();

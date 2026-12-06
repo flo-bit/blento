@@ -1,5 +1,7 @@
+import { CDN_URL } from '#lib/atproto/settings.ts';
+import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 import type { RoomyMessage, RoomyRoomData } from './types';
 
 const API_URL = 'https://api.roomy.space/xrpc';
@@ -22,7 +24,7 @@ function cdnImageUrl(
 		if (!split || split.length !== 2) return undefined;
 		const [did, cid] = split;
 		const variant = opts?.size === 'thumbnail' ? 'feed_thumbnail' : 'feed_fullsize';
-		return `https://cdn.bsky.app/img/${variant}/plain/${did}/${cid}`;
+		return `${CDN_URL}/img/${variant}/plain/${did}/${cid}`;
 	}
 	return uri;
 }
@@ -34,7 +36,7 @@ function cdnImageUrl(
 export const fetchRoomyRoom = query(
 	'unchecked',
 	async ({ roomId }: { roomId: string }): Promise<RoomyRoomData | undefined> => {
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const cache = createCache(platform);
 
 		const cached = await cache?.getJSON<RoomyRoomData>('roomy', roomId);

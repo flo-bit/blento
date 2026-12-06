@@ -1,7 +1,15 @@
 <script lang="ts" module>
+	import { page } from '$app/state';
+	import { SITE } from './settings';
+
 	export const atProtoLoginModalState = $state({
 		open: false,
 		show: () => {
+			// A custom domain has no sign-in of its own.
+			if (page.data?.customDomain) {
+				window.location.assign(`${SITE || 'https://blento.app'}/login`);
+				return;
+			}
 			atProtoLoginModalState.open = true;
 		},
 		hide: () => {
@@ -11,17 +19,19 @@
 </script>
 
 <script lang="ts">
-	import { AtprotoLoginModal } from '@foxui/social';
+	import { LoginDialog, createActorSearch } from '@atmo-dev/kit';
 	import { login, signup } from '.';
 	import { BSKY_API_URL } from './settings';
-	import { type ActorIdentifier } from '@atcute/lexicons';
+
+	const searchActors = createActorSearch({ host: BSKY_API_URL });
 </script>
 
-<AtprotoLoginModal
-	host={BSKY_API_URL}
+<LoginDialog
 	bind:open={atProtoLoginModalState.open}
-	login={async (handle) => {
-		await login(handle as ActorIdentifier);
+	{searchActors}
+	persistRecentAccounts
+	login={async (identifier) => {
+		await login(identifier);
 		return true;
 	}}
 	signup={async () => {

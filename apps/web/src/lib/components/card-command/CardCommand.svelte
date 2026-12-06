@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { AllCardDefinitions } from '$lib/cards';
-	import type { CardDefinition } from '$lib/cards/types';
+	import { AllCardDefinitions } from '#lib/cards/index.ts';
+	import type { CardDefinition } from '#lib/cards/types.ts';
 	import { Command, Dialog } from 'bits-ui';
-	import { isTyping } from '$lib/helpers/utils';
-	import { describeRepo, user } from '$lib/atproto';
+	import { isTyping } from '#lib/helpers/utils.ts';
+	import { describeRepo, user } from '#lib/atproto/index.ts';
 
 	let {
 		open = $bindable(false),
@@ -114,37 +114,34 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Portal>
-		<Dialog.Overlay
-			class="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/80"
-		/>
+		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/55" />
 		<Dialog.Content
-			class="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-36 left-[50%] z-50 w-full max-w-[94%] translate-x-[-50%] outline-hidden sm:max-w-lg md:w-full"
+			class="fixed top-[12vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 outline-hidden"
 		>
-			<Dialog.Title class="sr-only">Command Menu</Dialog.Title>
+			<Dialog.Title class="sr-only">Add a card</Dialog.Title>
 			<Dialog.Description class="sr-only">
-				This is the command menu. Use the arrow keys to navigate and press ⌘K to open the search
-				bar.
+				Search for a card type or paste a link. Arrow keys move, Enter adds.
 			</Dialog.Description>
 			<Command.Root
 				filter={commandFilter}
-				class="border-base-200 dark:border-base-800 mx-auto flex h-full w-full max-w-[90vw] flex-col overflow-hidden rounded-2xl border bg-white dark:bg-black"
+				class="rounded-panel border-base-300 dark:border-base-800 bg-base-50 dark:bg-base-900 text-base-950 dark:text-base-50 flex w-full flex-col overflow-hidden border"
 			>
 				<Command.Input
-					class="focus-override placeholder:text-base-900/50 dark:placeholder:text-base-50/50 border-base-200 dark:border-base-800 bg-base-100 mx-1 mt-1 inline-flex truncate rounded-2xl rounded-tl-2xl px-4 text-sm transition-colors focus:ring-0 focus:outline-hidden dark:bg-black"
-					placeholder="Search for a card or paste a link..."
+					class="placeholder:text-base-600 dark:placeholder:text-base-400 border-base-300 dark:border-base-800 min-h-12 w-full truncate border-0 border-b bg-transparent px-4 text-sm focus:ring-0 focus:outline-hidden"
+					placeholder="Search cards or paste a link"
 					oninput={(e) => {
 						searchValue = e.currentTarget.value;
 					}}
 				/>
 
 				<Command.List
-					class="focus:outline-accent-500/50 max-h-[50vh] overflow-x-hidden overflow-y-auto rounded-br-2xl rounded-bl-2xl bg-white px-2 pb-2 focus:border-0 dark:bg-black"
+					class="max-h-[55vh] overflow-x-hidden overflow-y-auto px-2 pb-2 focus:outline-hidden"
 				>
 					<Command.Viewport>
 						<Command.Empty
-							class="text-base-900 dark:text-base-100 flex w-full items-center justify-center pt-8 pb-6 text-sm"
+							class="text-base-600 dark:text-base-400 flex w-full items-center justify-center pt-8 pb-6 text-sm"
 						>
-							No results found.
+							No card matches.
 						</Command.Empty>
 
 						{#if urlMatchingCards.length > 0}
@@ -161,10 +158,10 @@
 											onSelect={() => {
 												selectUrl(cardDef);
 											}}
-											class="rounded-button data-selected:bg-accent-500/10 flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm outline-hidden select-none"
+											class="rounded-ui data-selected:bg-base-200 dark:data-selected:bg-base-800 flex h-10 cursor-pointer items-center gap-2.5 px-3 text-sm outline-hidden select-none"
 										>
 											{#if cardDef.icon}
-												<div class="text-base-700 dark:text-base-300">
+												<div class="text-base-600 dark:text-base-400">
 													{@html cardDef.icon}
 												</div>
 											{/if}
@@ -173,7 +170,7 @@
 									{/each}
 								</Command.GroupItems>
 							</Command.Group>
-							<Command.Separator class="bg-base-900/5 dark:bg-base-50/5 my-1 h-px w-full" />
+							<Command.Separator class="bg-base-200 dark:bg-base-800 my-1 h-px w-full" />
 						{/if}
 
 						{#each cardDefGroups as group, index (group)}
@@ -192,11 +189,11 @@
 													searchValue = '';
 													onselect(cardDef);
 												}}
-												class="rounded-button data-selected:bg-accent-500/10 flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm outline-hidden select-none"
+												class="rounded-ui data-selected:bg-base-200 dark:data-selected:bg-base-800 flex h-10 cursor-pointer items-center gap-2.5 px-3 text-sm outline-hidden select-none"
 												keywords={[group, cardDef.type, ...(cardDef.keywords || [])]}
 											>
 												{#if cardDef.icon}
-													<div class="text-base-700 dark:text-base-300">
+													<div class="text-base-600 dark:text-base-400">
 														{@html cardDef.icon}
 													</div>
 												{/if}
@@ -206,7 +203,7 @@
 									</Command.GroupItems>
 								</Command.Group>
 								{#if index < cardDefGroups.length - 1}
-									<Command.Separator class="bg-base-900/5 dark:bg-base-50/5 my-1 h-px w-full" />
+									<Command.Separator class="bg-base-200 dark:bg-base-800 my-1 h-px w-full" />
 								{/if}
 							{/if}
 						{/each}

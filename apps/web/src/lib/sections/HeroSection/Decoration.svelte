@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { DecorationSlot } from './shared';
-	import type { Item } from '$lib/types';
-	import Card from '$lib/cards/_base/Card/Card.svelte';
-	import EditingCard from '$lib/cards/_base/Card/EditingCard.svelte';
-	import BaseCard from '$lib/cards/_base/BaseCard/BaseCard.svelte';
-	import BaseEditingCard from '$lib/cards/_base/BaseCard/BaseEditingCard.svelte';
-	import { getSelectedCardId } from '$lib/website/data/context';
+	import type { Item } from '#lib/types.ts';
+	import Card from '#lib/cards/_base/Card/Card.svelte';
+	import EditingCard from '#lib/cards/_base/Card/EditingCard.svelte';
+	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
+	import BaseEditingCard from '#lib/cards/_base/BaseCard/BaseEditingCard.svelte';
+	import { getSelectedCardId } from '#lib/website/data/context.ts';
 
 	let {
 		slot,

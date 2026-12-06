@@ -1,0 +1,26 @@
+<script lang="ts">
+	import { Textarea } from '@atmo-dev/kit';
+	import type { HTMLTextareaAttributes } from 'svelte/elements';
+
+	// Kit's Textarea, for fields of a record: see ./Input.svelte.
+	let {
+		value = $bindable(),
+		ref = $bindable(null),
+		...rest
+	}: Omit<HTMLTextareaAttributes, 'value'> & {
+		value?: string | null;
+		ref?: HTMLTextAreaElement | null;
+	} = $props();
+
+	// While a form is being removed its record can already be gone, and reading the bound field
+	// then throws: an empty field is the right answer for the moment before it disappears.
+	function read() {
+		try {
+			return value ?? '';
+		} catch {
+			return '';
+		}
+	}
+</script>
+
+<Textarea bind:value={read, (next) => (value = next)} bind:ref {...rest} />

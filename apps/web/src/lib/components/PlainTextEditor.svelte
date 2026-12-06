@@ -5,7 +5,7 @@
 	import Paragraph from '@tiptap/extension-paragraph';
 	import Document from '@tiptap/extension-document';
 	import Text from '@tiptap/extension-text';
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 
 	let element: HTMLElement | undefined = $state();
 	let editor: Editor | null = $state(null);

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import * as TID from '@atcute/tid';
 	import { EventEditor } from '@atmo-dev/kit/events';
-	import { user } from '$lib/atproto';
-	import { createBlentoEditorAdapter } from '$lib/events/adapter';
+	import { user } from '#lib/atproto/index.ts';
+	import { createBlentoEditorAdapter } from '#lib/events/adapter.ts';
 
 	let viewer = $derived({
 		isLoggedIn: user.isLoggedIn,

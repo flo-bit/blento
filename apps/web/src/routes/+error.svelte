@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { page } from '$app/stores';
-	import MadeWithBlento from '$lib/website/view/MadeWithBlento.svelte';
+	import { page } from '$app/state';
+	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 </script>
 
 <div
@@ -13,7 +13,7 @@
 			<div
 				class="col-span-4 row-span-2 flex flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-pink-500 to-rose-500 p-8 text-white lg:col-span-4"
 			>
-				<span class="text-8xl font-black lg:text-9xl">{$page.status}</span>
+				<span class="text-8xl font-black lg:text-9xl">{page.status}</span>
 				<span class="mt-2 text-xl font-medium opacity-90">Error</span>
 			</div>
 
@@ -36,8 +36,7 @@
 				class="bg-base-200/50 dark:bg-base-800/50 text-base-700 dark:text-base-300 col-span-4 flex items-center justify-center rounded-3xl p-6 text-center"
 			>
 				<p class="text-lg font-medium">
-					{$page.error?.message ||
-						"Something went wrong. We couldn't find what you're looking for."}
+					{page.error?.message || "Something went wrong. We couldn't find what you're looking for."}
 				</p>
 			</div>
 

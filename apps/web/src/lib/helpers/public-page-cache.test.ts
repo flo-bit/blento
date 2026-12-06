@@ -5,7 +5,8 @@ import { canStorePage, pageCacheKey, resolvePublicPage } from './public-page-cac
 function event(
 	headers: HeadersInit = {},
 	path = '/',
-	route = '/[[actor=actor]]/(pages)'
+	route = '/[[actor=actor]]/(pages)',
+	overrides: Record<string, unknown> = {}
 ): RequestEvent {
 	const request = new Request(`https://blento.app${path}`, {
 		headers: { accept: 'text/html', ...headers }
@@ -16,9 +17,12 @@ function event(
 		route: { id: route },
 		locals: { did: null },
 		isDataRequest: false,
-		isSubRequest: false
-	} as RequestEvent;
+		isSubRequest: false,
+		...overrides
+	} as unknown as RequestEvent;
 }
+const cachePlatform = (cache: unknown) =>
+	({ caches: { default: cache } }) as unknown as App.Platform;
 function html(body = 'public', extra: HeadersInit = {}) {
 	return new Response(body, {
 		headers: { 'Content-Type': 'text/html', 'Cache-Control': 'public, s-maxage=60', ...extra }
@@ -32,9 +36,11 @@ describe('public page cache eligibility', () => {
 		expect(a.url).not.toBe(b.url);
 		expect(a.url).not.toBe(pageCacheKey(event())!.url);
 		expect(pageCacheKey(event({}, '/alice.test'))!.url).not.toBe(pageCacheKey(event())!.url);
-		const otherHost = event();
-		otherHost.url = new URL('https://staging.blento.app/');
-		otherHost.request = new Request(otherHost.url, { headers: { accept: 'text/html' } });
+		const otherUrl = new URL('https://staging.blento.app/');
+		const otherHost = event({}, '/', undefined, {
+			url: otherUrl,
+			request: new Request(otherUrl, { headers: { accept: 'text/html' } })
+		});
 		expect(pageCacheKey(otherHost)!.url).not.toBe(pageCacheKey(event())!.url);
 	});
 
@@ -45,11 +51,11 @@ describe('public page cache eligibility', () => {
 		const auth = event();
 		auth.locals.did = 'did:plc:example';
 		expect(pageCacheKey(auth)).toBeUndefined();
-		const post = event();
-		post.request = new Request(post.url, { method: 'POST' });
+		const post = event({}, '/', undefined, {
+			request: new Request('https://blento.app/', { method: 'POST' })
+		});
 		expect(pageCacheKey(post)).toBeUndefined();
-		const data = event();
-		data.isDataRequest = true;
+		const data = event({}, '/', undefined, { isDataRequest: true });
 		expect(pageCacheKey(data)).toBeUndefined();
 		expect(pageCacheKey(event({}, '/?og-render=1'))).toBeUndefined();
 		expect(pageCacheKey(event({ 'X-Custom-Domain': 'one.example,two.example' }))).toBeUndefined();
@@ -75,13 +81,13 @@ describe('public page cache reads and concurrent misses', () => {
 		const e = event({}, '/coalesced.test');
 		const match = vi.fn(async () => undefined),
 			put = vi.fn(async () => {});
-		e.platform = { caches: { default: { match, put } } } as unknown as App.Platform;
+		const platform = cachePlatform({ match, put });
 		const render = vi.fn(async () => {
 			await new Promise((r) => setTimeout(r, 5));
 			return html();
 		});
 		const responses = await Promise.all(
-			Array.from({ length: 10 }, () => resolvePublicPage(e, render))
+			Array.from({ length: 10 }, () => resolvePublicPage(e, render, platform))
 		);
 		expect(await Promise.all(responses.map((r) => r.text()))).toEqual(Array(10).fill('public'));
 		expect(render).toHaveBeenCalledTimes(1);
@@ -89,9 +95,7 @@ describe('public page cache reads and concurrent misses', () => {
 	});
 	it('never shares unexpected Set-Cookie responses; renders once per caller', async () => {
 		const e = event({}, '/cookie-response.test');
-		e.platform = {
-			caches: { default: { match: async () => undefined, put: vi.fn() } }
-		} as unknown as App.Platform;
+		const platform = cachePlatform({ match: async () => undefined, put: vi.fn() });
 		let count = 0;
 		const render = vi.fn(async () => {
 			const n = ++count;
@@ -99,8 +103,8 @@ describe('public page cache reads and concurrent misses', () => {
 			return html(String(n), { 'Set-Cookie': `id=${n}` });
 		});
 		const responses = await Promise.all([
-			resolvePublicPage(e, render),
-			resolvePublicPage(e, render)
+			resolvePublicPage(e, render, platform),
+			resolvePublicPage(e, render, platform)
 		]);
 		expect(await Promise.all(responses.map((r) => r.text()))).toEqual(['1', '2']);
 		expect(render).toHaveBeenCalledTimes(2);
@@ -116,11 +120,9 @@ describe('public page cache reads and concurrent misses', () => {
 	});
 	it('returns a cache hit without SSR', async () => {
 		const e = event();
-		e.platform = {
-			caches: { default: { match: async () => html('cached') } }
-		} as unknown as App.Platform;
+		const platform = cachePlatform({ match: async () => html('cached') });
 		const render = vi.fn();
-		const response = await resolvePublicPage(e, render);
+		const response = await resolvePublicPage(e, render, platform);
 		expect(response.headers.get('X-Blento-Cache')).toBe('HIT');
 		expect(await response.text()).toBe('cached');
 		expect(render).not.toHaveBeenCalled();

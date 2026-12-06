@@ -1,5 +1,5 @@
-import { fixCollisions, compactItems } from '$lib/layout';
-import type { Item } from '$lib/types';
+import { fixCollisions, compactItems } from '#lib/layout/index.ts';
+import type { Item } from '#lib/types.ts';
 import type { SectionDefinition } from '../types';
 import { addItemToGridSection } from './add-item';
 import EditingGridSection from './EditingGridSection.svelte';

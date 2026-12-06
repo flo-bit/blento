@@ -17,10 +17,13 @@ vi.mock('./screenshot-budget', () => ({
 	reserveScreenshot: mocks.reserveScreenshot,
 	releaseScreenshot: mocks.releaseScreenshot
 }));
-vi.mock('$env/dynamic/private', () => ({
-	env: { CLOUDFLARE_ACCOUNT_ID: 'test', CLOUDFLARE_API_TOKEN: 'test' }
+vi.mock('$app/env/private', () => ({
+	CLOUDFLARE_ACCOUNT_ID: 'test',
+	CLOUDFLARE_API_TOKEN: 'test'
 }));
-vi.mock('$env/dynamic/public', () => ({ env: { PUBLIC_DOMAIN: 'https://blento.app' } }));
+vi.mock('$app/env/public', () => ({ PUBLIC_DOMAIN: 'https://blento.app' }));
+let platform: App.Platform;
+vi.mock('#lib/server/platform.ts', () => ({ getPlatform: () => platform }));
 import { GET, POST } from '../../routes/[[actor=actor]]/og-new.png/+server';
 
 type RouteEvent = Parameters<typeof POST>[0];
@@ -31,11 +34,7 @@ function event(owner = false, origin = 'https://blento.app'): RouteEvent {
 			method: owner ? 'POST' : 'GET',
 			headers: { origin }
 		}),
-		locals: { did: owner ? 'did:plc:test' : null },
-		platform: {
-			env: { DB: {}, OG_IMAGES: { put: vi.fn() }, USER_DATA_CACHE: { delete: vi.fn() } },
-			context: { waitUntil: vi.fn() }
-		}
+		locals: { did: owner ? 'did:plc:test' : null }
 	} as unknown as RequestEvent as RouteEvent;
 }
 beforeEach(() => {
@@ -44,6 +43,10 @@ beforeEach(() => {
 	mocks.readOgImage.mockResolvedValue(undefined);
 	mocks.releaseScreenshot.mockResolvedValue(undefined);
 	vi.stubGlobal('fetch', vi.fn());
+	platform = {
+		env: { DB: {}, OG_IMAGES: { put: vi.fn() }, USER_DATA_CACHE: { delete: vi.fn() } },
+		ctx: { waitUntil: vi.fn() }
+	} as unknown as App.Platform;
 });
 
 describe('screenshot public and owner boundaries', () => {
@@ -77,7 +80,7 @@ describe('screenshot public and owner boundaries', () => {
 		const response = await POST(e);
 		expect(response.status).toBe(429);
 		expect(fetch).not.toHaveBeenCalled();
-		expect(e.platform!.env.USER_DATA_CACHE.delete).not.toHaveBeenCalled();
+		expect(platform.env.USER_DATA_CACHE.delete).not.toHaveBeenCalled();
 	});
 	it('persists a successful render and ties generation to waitUntil', async () => {
 		mocks.reserveScreenshot.mockResolvedValue('lease');
@@ -87,17 +90,17 @@ describe('screenshot public and owner boundaries', () => {
 		const e = event(true);
 		const response = await POST(e);
 		expect(response.status).toBe(200);
-		expect(e.platform!.env.OG_IMAGES!.put).toHaveBeenCalledTimes(1);
-		expect(e.platform!.context.waitUntil).toHaveBeenCalledTimes(1);
-		expect(mocks.releaseScreenshot).toHaveBeenCalledWith(e.platform!.env.DB, 'lease');
+		expect(platform.env.OG_IMAGES!.put).toHaveBeenCalledTimes(1);
+		expect(platform.ctx.waitUntil).toHaveBeenCalledTimes(1);
+		expect(mocks.releaseScreenshot).toHaveBeenCalledWith(platform.env.DB, 'lease');
 	});
 	it('does not replace the last image after a failed render', async () => {
 		mocks.reserveScreenshot.mockResolvedValue('lease');
 		vi.mocked(fetch).mockResolvedValue(new Response('failed', { status: 502 }));
 		const e = event(true);
 		expect((await POST(e)).status).toBe(502);
-		expect(e.platform!.env.OG_IMAGES!.put).not.toHaveBeenCalled();
-		expect(e.platform!.env.USER_DATA_CACHE.delete).not.toHaveBeenCalled();
+		expect(platform.env.OG_IMAGES!.put).not.toHaveBeenCalled();
+		expect(platform.env.USER_DATA_CACHE.delete).not.toHaveBeenCalled();
 		expect(mocks.releaseScreenshot).toHaveBeenCalledTimes(1);
 	});
 });

@@ -36,3 +36,28 @@ DONE :) your blento should be live after a minute or two at `your-cloudflare-wor
 
 - github profile: GITHUB_TOKEN (token with public_repo access)
 - map: no token needed (uses OpenFreeMap)
+
+## Sign-in
+
+Signing in (to edit) needs two Worker secrets. Generate them and add them with Wrangler:
+
+```sh
+pnpm --filter @blento/web exec atproto-oauth secret | npx wrangler secret put COOKIE_SECRET
+pnpm --filter @blento/web exec atproto-oauth keygen | npx wrangler secret put CLIENT_ASSERTION_KEY
+```
+
+Without `COOKIE_SECRET` the site still renders, signed out.
+
+Sessions are stored in the first of these that is bound:
+
+1. `OAUTH_DB`, a D1 database that holds nothing else (recommended: strongly consistent, and the
+   lock for token refresh lives in the same row). Create it, add the commented binding in
+   `wrangler.jsonc`, and apply `apps/web/migrations/oauth`:
+   `npx wrangler d1 create blento-oauth`, then
+   `npx wrangler d1 migrations apply blento-oauth --remote`.
+2. `OAUTH_SESSIONS`, a KV namespace. KV is eventually consistent: a token refreshed in one
+   location can be unknown in another for a while, which can sign that person out.
+3. Memory, when neither is bound. Sessions then end whenever the Worker's isolate does.
+
+Login state for a sign-in in progress uses the `OAUTH_STATES` KV namespace (or memory).
+Switching the session store signs everyone out once.

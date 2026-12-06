@@ -1,4 +1,4 @@
-import { resolveHandle } from '$lib/atproto';
+import { resolveHandle } from '#lib/atproto/index.ts';
 import type { Handle } from '@atcute/lexicons';
 
 // Matches URLs like https://bsky.app/profile/jyc.dev/post/3mdfjepjpls24

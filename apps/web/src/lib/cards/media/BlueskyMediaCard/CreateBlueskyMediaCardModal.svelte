@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Button, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { onMount } from 'svelte';
-	import { getDidContext } from '$lib/website/data/context';
-	import { getAuthorFeed } from '$lib/atproto/methods';
+	import { getDidContext } from '#lib/website/data/context.ts';
+	import { getAuthorFeed } from '#lib/atproto/methods.ts';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
 
@@ -51,18 +51,7 @@
 	});
 </script>
 
-<Modal
-	bind:open={
-		() => true,
-		(change) => {
-			if (!change) oncancel();
-		}
-	}
-	closeButton={false}
-	class="flex max-h-screen flex-col"
->
-	<Subheading>Select an image or video</Subheading>
-
+<Modal title="Select an image or video" onclose={oncancel}>
 	<div
 		class="bg-base-200 dark:bg-base-950/30 grid h-[50dvh] grid-cols-2 gap-4 overflow-y-scroll rounded-2xl p-4 lg:grid-cols-3"
 	>
@@ -104,11 +93,11 @@
 			</button>
 		{/each}
 		{#if isLoading}
-			<span class="col-span-full p-4 text-lg italic">Loading your media...</span>
+			<span class="text-base-600 dark:text-base-400 col-span-full p-4 text-sm">Loading…</span>
 		{:else if mediaList.length === 0}
-			<span class="col-span-full p-4 text-lg italic"
-				>No media found, upload an image or video to bluesky to see it here.</span
-			>
+			<span class="text-base-600 dark:text-base-400 col-span-full p-4 text-sm">
+				No media yet. Post an image or video on Bluesky to see it here.
+			</span>
 		{/if}
 	</div>
 
@@ -117,7 +106,9 @@
 			onclick={() => {
 				oncancel();
 			}}
-			variant="ghost">Cancel</Button
+			variant="ghost"
 		>
+			Cancel
+		</Button>
 	</div>
 </Modal>

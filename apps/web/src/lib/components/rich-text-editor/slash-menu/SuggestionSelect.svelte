@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
 	import type { Editor, Range } from '@tiptap/core';
 	import Icon from '../Icon.svelte';
 	import type { RichTextTypes } from '..';

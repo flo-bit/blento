@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { KVNamespace } from '@cloudflare/workers-types';
-vi.mock('$lib/atproto/methods', () => ({ getBlentoOrBskyProfile: vi.fn() }));
+vi.mock('#lib/atproto/methods.ts', () => ({ getBlentoOrBskyProfile: vi.fn() }));
 import { CacheService } from './cache';
 
 function namespace(initial: unknown = null) {

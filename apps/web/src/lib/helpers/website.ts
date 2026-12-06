@@ -2,7 +2,7 @@ import type { WebsiteData } from '../types';
 
 /**
  * Flatten the page's `style` tokens into `--blento-<key>` CSS-var pairs for ThemeScript. Colors stay
- * on the @foxui accent/base class mechanism; radius/space/font flow through the token vars (e.g.
+ * on Kit's accent/base class mechanism; radius/space/font flow through the token vars (e.g.
  * `style.radius.card` -> `radius-card` -> `--blento-radius-card`). Empty when no page tokens are set.
  */
 export function getStyleTokens(data: WebsiteData): Record<string, string> {

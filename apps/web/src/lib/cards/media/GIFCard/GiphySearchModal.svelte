@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
-	import { env } from '$env/dynamic/public';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
+	import { PUBLIC_GIPHY_API_TOKEN } from '$app/env/public';
 	import PoweredByGiphy from './PoweredByGiphy.gif';
 
 	type GiphyGif = {
@@ -47,7 +48,7 @@
 		isLoading = true;
 		try {
 			const url = new URL('https://api.giphy.com/v1/gifs/trending');
-			url.searchParams.set('api_key', env.PUBLIC_GIPHY_API_TOKEN ?? '');
+			url.searchParams.set('api_key', PUBLIC_GIPHY_API_TOKEN ?? '');
 			url.searchParams.set('limit', '24');
 			url.searchParams.set('rating', 'g');
 
@@ -72,7 +73,7 @@
 		isLoading = true;
 		try {
 			const url = new URL('https://api.giphy.com/v1/gifs/search');
-			url.searchParams.set('api_key', env.PUBLIC_GIPHY_API_TOKEN ?? '');
+			url.searchParams.set('api_key', PUBLIC_GIPHY_API_TOKEN ?? '');
 			url.searchParams.set('q', query);
 			url.searchParams.set('limit', '24');
 			url.searchParams.set('rating', 'g');
@@ -121,13 +122,12 @@
 
 <Modal
 	bind:open
-	onOpenChange={(isOpen) => !isOpen && handleCancel()}
-	closeButton={true}
+	title={searchQuery.trim() ? 'Search GIPHY' : 'Trending GIFs'}
+	onclose={handleCancel}
 	class="flex h-[80dvh] max-w-4xl flex-col"
 >
-	<Subheading>{searchQuery.trim() ? 'Search GIPHY' : 'Trending GIFs'}</Subheading>
-
 	<Input
+		data-autofocus
 		bind:value={searchQuery}
 		oninput={handleSearchInput}
 		placeholder="Search for GIFs..."

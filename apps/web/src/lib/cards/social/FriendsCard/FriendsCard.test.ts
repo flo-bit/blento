@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 import FriendsCard from './FriendsCard.svelte';
 import UpdatedBlentosCard from '../../special/UpdatedBlentos/UpdatedBlentosCard.svelte';
 
@@ -15,11 +15,11 @@ const { profiles } = vi.hoisted(() => ({
 		}
 	]
 }));
-vi.mock('$lib/website/data/context', () => ({
+vi.mock('#lib/website/data/context.ts', () => ({
 	getCanEdit: () => () => false,
 	getAdditionalUserData: () => ({ profiles })
 }));
-vi.mock('$lib/atproto/methods', () => ({ getBlentoOrBskyProfile: vi.fn() }));
+vi.mock('#lib/atproto/methods.ts', () => ({ getBlentoOrBskyProfile: vi.fn() }));
 const item = { cardType: 'profiles', cardData: { friends: ['did:plc:friend'] } } as Item;
 
 describe('third-party profile navigation', () => {

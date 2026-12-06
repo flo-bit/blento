@@ -1,15 +1,15 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getCanEdit,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import type { MarginEntry } from './index';
-	import { Button } from '@foxui/core';
+	import Button from '#lib/components/site/Button.svelte';
 
 	let { item }: { item: Item } = $props();
 
@@ -120,9 +120,9 @@
 								<path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
 							</svg>
 						{/if}
-						<span class="text-base-500 dark:text-base-400 accent:text-black/80 text-xs capitalize"
-							>{entry.type}</span
-						>
+						<span class="text-base-500 dark:text-base-400 accent:text-black/80 text-xs capitalize">
+							{entry.type}
+						</span>
 						<span class="text-base-400 dark:text-base-500 accent:text-black/60 ml-auto text-xs">
 							{new Date(entry.createdAt).toLocaleDateString()}
 						</span>

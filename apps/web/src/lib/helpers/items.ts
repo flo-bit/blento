@@ -1,5 +1,5 @@
 import type { Item } from '../types';
-import { COLUMNS, margin, mobileMargin } from '$lib';
+import { COLUMNS, margin, mobileMargin } from '#lib';
 import * as TID from '@atcute/tid';
 
 export function sortItems(a: Item, b: Item) {

@@ -3,7 +3,7 @@
 	import type { ContentComponentProps } from '../../types';
 	import type { CountdownCardData } from './index';
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -26,12 +26,15 @@
 	});
 
 	let eventDays = $derived(eventDiff !== null ? Math.floor(eventDiff / (1000 * 60 * 60 * 24)) : 0);
+
 	let eventHours = $derived(
 		eventDiff !== null ? Math.floor((eventDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)) : 0
 	);
+
 	let eventMinutes = $derived(
 		eventDiff !== null ? Math.floor((eventDiff % (1000 * 60 * 60)) / (1000 * 60)) : 0
 	);
+
 	let eventSeconds = $derived(
 		eventDiff !== null ? Math.floor((eventDiff % (1000 * 60)) / 1000) : 0
 	);
@@ -51,17 +54,21 @@
 	let elapsedYears = $derived(
 		elapsedDiff !== null ? Math.floor(elapsedDiff / (1000 * 60 * 60 * 24 * 365)) : 0
 	);
+
 	let elapsedDays = $derived(
 		elapsedDiff !== null
 			? Math.floor((elapsedDiff % (1000 * 60 * 60 * 24 * 365)) / (1000 * 60 * 60 * 24))
 			: 0
 	);
+
 	let elapsedHours = $derived(
 		elapsedDiff !== null ? Math.floor((elapsedDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)) : 0
 	);
+
 	let elapsedMinutes = $derived(
 		elapsedDiff !== null ? Math.floor((elapsedDiff % (1000 * 60 * 60)) / (1000 * 60)) : 0
 	);
+
 	let elapsedSeconds = $derived(
 		elapsedDiff !== null ? Math.floor((elapsedDiff % (1000 * 60)) / 1000) : 0
 	);
@@ -83,9 +90,9 @@
 								trend={1}
 								class="text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 							/>
-							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs"
-								>{elapsedYears === 1 ? 'year' : 'years'}</span
-							>
+							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs">
+								{elapsedYears === 1 ? 'year' : 'years'}
+							</span>
 						</div>
 					{/if}
 					{#if elapsedYears > 0 || elapsedDays > 0}
@@ -95,9 +102,9 @@
 								trend={1}
 								class="text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 							/>
-							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs"
-								>{elapsedDays === 1 ? 'day' : 'days'}</span
-							>
+							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs">
+								{elapsedDays === 1 ? 'day' : 'days'}
+							</span>
 						</div>
 					{/if}
 					<div class="flex flex-col items-center">
@@ -145,9 +152,9 @@
 								trend={-1}
 								class="text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 							/>
-							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs"
-								>{eventDays === 1 ? 'day' : 'days'}</span
-							>
+							<span class="text-base-500 dark:text-base-400 accent:text-accent-950 text-xs">
+								{eventDays === 1 ? 'day' : 'days'}
+							</span>
 						</div>
 					{/if}
 					<div class="flex flex-col items-center">

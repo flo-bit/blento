@@ -1,6 +1,6 @@
 import type { Component } from 'svelte';
-import type { Item } from '$lib/types';
-import type { CacheService } from '$lib/helpers/cache';
+import type { Item } from '#lib/types.ts';
+import type { CacheService } from '#lib/helpers/cache.ts';
 import type { Did } from '@atcute/lexicons';
 
 export type CreationModalComponentProps = {
@@ -53,13 +53,11 @@ export type CardDefinition = {
 			did,
 			handle,
 			cache,
-			env,
 			platform
 		}: {
 			did: Did;
 			handle: string;
 			cache?: CacheService;
-			env?: Record<string, string | undefined>;
 			platform?: App.Platform;
 		}
 	) => Promise<unknown>;

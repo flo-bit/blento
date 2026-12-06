@@ -2,11 +2,12 @@
 	import type { WithElementRef } from 'bits-ui';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import BaseCard from './BaseCard.svelte';
-	import type { Item } from '$lib/types';
-	import { Button, cn, Label, Popover } from '@foxui/core';
-	import { ColorSelect } from '@foxui/colors';
+	import type { Item } from '#lib/types.ts';
+	import { Button, Label, Popover } from '@atmo-dev/kit';
+	import { cn } from '#lib/cn.ts';
+	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
 	import { AllCardDefinitions, CardDefinitionsByType, getColor } from '../..';
-	import { COLUMNS } from '$lib';
+	import { COLUMNS } from '#lib';
 	import {
 		getCanEdit,
 		getIsCoarse,
@@ -15,8 +16,8 @@
 		getSelectedCardId,
 		getSelectCard,
 		getToggleCardSettings
-	} from '$lib/website/data/context';
-	import PlainTextEditor from '$lib/components/PlainTextEditor.svelte';
+	} from '#lib/website/data/context.ts';
+	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 
 	const customColorChoices = [
 		{ class: 'text-red-500', label: 'red' },
@@ -279,7 +280,7 @@
 					]}
 				>
 					<Popover bind:open={changePopoverOpen} class="bg-base-50 dark:bg-base-900">
-						{#snippet child({ props })}
+						{#snippet trigger({ props })}
 							<Button size="icon" variant="secondary" {...props}>
 								<svg
 									xmlns="http://www.w3.org/2000/svg"
@@ -330,6 +331,7 @@
 					viewBox="0 0 24 24"
 					stroke-width="1.5"
 					stroke="currentColor"
+					class="size-4"
 				>
 					<path
 						stroke-linecap="round"
@@ -352,7 +354,7 @@
 				>
 					{#if cardDef.allowSetColor !== false}
 						<Popover bind:open={colorPopoverOpen}>
-							{#snippet child({ props })}
+							{#snippet trigger({ props })}
 								<button
 									{...props}
 									class={[
@@ -431,6 +433,7 @@
 								</div>
 								{#if colorMode === 'custom'}
 									<ColorSelect
+										label="Card color"
 										selected={selectedCustomColor}
 										colors={customColorChoices}
 										onselected={(color) => {

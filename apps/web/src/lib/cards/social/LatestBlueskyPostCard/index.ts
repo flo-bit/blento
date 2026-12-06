@@ -1,6 +1,6 @@
 import type { CardDefinition } from '../../types';
 import LatestBlueskyPostCard from './LatestBlueskyPostCard.svelte';
-import { getAuthorFeed } from '$lib/atproto/methods';
+import { getAuthorFeed } from '#lib/atproto/methods.ts';
 
 export const LatestBlueskyPostCardDefinition = {
 	type: 'latestPost',

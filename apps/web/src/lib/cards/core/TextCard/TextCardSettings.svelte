@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { Textarea } from '@foxui/core';
+	import Textarea from '#lib/components/ui/Textarea.svelte';
 	import { textSizeClasses } from './styles';
 	import {
 		SettingsSection,
@@ -14,13 +14,7 @@
 
 <div class="flex flex-col gap-6">
 	<SettingsSection title="Content" description="Also editable directly on the card.">
-		<Textarea
-			variant="secondary"
-			sizeVariant="sm"
-			rows={4}
-			bind:value={item.cardData.text}
-			placeholder="Write something…"
-		/>
+		<Textarea rows={4} bind:value={item.cardData.text} placeholder="Write something…" />
 	</SettingsSection>
 
 	<SettingsSection title="Alignment">

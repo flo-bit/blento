@@ -1,9 +1,15 @@
-import { getDetailedProfile, listRecords, resolveHandle, parseUri, getRecord } from '$lib/atproto';
-import { getCDNImageBlobUrl } from '$lib/atproto/methods';
-import { CardDefinitionsByType } from '$lib/cards';
-import type { CacheService } from '$lib/helpers/cache';
-import { createEmptyCard } from '$lib/helpers/items';
-import type { Item, PronounsRecord, SectionRecord, WebsiteData } from '$lib/types';
+import {
+	getDetailedProfile,
+	listRecords,
+	resolveHandle,
+	parseUri,
+	getRecord
+} from '#lib/atproto/index.ts';
+import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
+import { CardDefinitionsByType } from '#lib/cards/index.ts';
+import type { CacheService } from '#lib/helpers/cache.ts';
+import { createEmptyCard } from '#lib/helpers/items.ts';
+import type { Item, PronounsRecord, SectionRecord, WebsiteData } from '#lib/types.ts';
 import { buildGraph, nodesToItems, recordToNode, type Node, type NodeRecord } from '@blento/schema';
 import {
 	resolveNodes,
@@ -18,8 +24,8 @@ import type { ActorIdentifier, Did } from '@atcute/lexicons';
 
 import type { D1Database } from '@cloudflare/workers-types';
 import { isDid, isHandle } from '@atcute/lexicons/syntax';
-import { fixAllCollisions, compactItems, hasOverlaps } from '$lib/layout';
-import { getServerClient } from '$lib/contrail';
+import { fixAllCollisions, compactItems, hasOverlaps } from '#lib/layout/index.ts';
+import { getServerClient } from '#lib/contrail/index.ts';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
 
 function formatPronouns(
@@ -248,7 +254,6 @@ export async function loadData(
 	handle: ActorIdentifier,
 	cache: CacheService | undefined,
 	page: string = 'self',
-	env?: Record<string, string | undefined>,
 	platform?: App.Platform
 ): Promise<WebsiteData> {
 	if (!handle) throw error(404);
@@ -370,8 +375,7 @@ export async function loadData(
 	const [additionalData, loaded] = await Promise.all([
 		loadAdditionalData(
 			migrated.cards.filter((c) => !sourcedIds.has(c.id)),
-			{ did, handle, cache, platform },
-			env
+			{ did, handle, cache, platform }
 		),
 		loadedPromise
 	]);
@@ -408,7 +412,6 @@ export async function loadCardData(
 	handle: ActorIdentifier,
 	rkey: string,
 	cache: CacheService | undefined,
-	env?: Record<string, string | undefined>,
 	platform?: App.Platform
 ): Promise<WebsiteData> {
 	if (!handle) throw error(404);
@@ -489,11 +492,12 @@ export async function loadCardData(
 	const cards = [card];
 	const resolvedHandle = profile?.handle || (isHandle(handle) ? handle : did);
 
-	const additionalData = await loadAdditionalData(
-		cards,
-		{ did, handle: resolvedHandle, cache, platform },
-		env
-	);
+	const additionalData = await loadAdditionalData(cards, {
+		did,
+		handle: resolvedHandle,
+		cache,
+		platform
+	});
 
 	return {
 		page,
@@ -516,7 +520,6 @@ export async function loadCardTypeData(
 	type: string,
 	cardData: Record<string, unknown>,
 	cache: CacheService | undefined,
-	env?: Record<string, string | undefined>,
 	platform?: App.Platform
 ): Promise<WebsiteData> {
 	if (!handle) throw error(404);
@@ -580,11 +583,12 @@ export async function loadCardTypeData(
 	const cards = [card];
 	const resolvedHandle = profile?.handle || (isHandle(handle) ? handle : did);
 
-	const additionalData = await loadAdditionalData(
-		cards,
-		{ did, handle: resolvedHandle, cache, platform },
-		env
-	);
+	const additionalData = await loadAdditionalData(cards, {
+		did,
+		handle: resolvedHandle,
+		cache,
+		platform
+	});
 
 	return checkData({
 		page: 'blento.self',
@@ -697,8 +701,7 @@ async function loadAdditionalData(
 		handle,
 		cache,
 		platform
-	}: { did: Did; handle: string; cache?: CacheService; platform?: App.Platform },
-	env?: Record<string, string | undefined>
+	}: { did: Did; handle: string; cache?: CacheService; platform?: App.Platform }
 ) {
 	const cardTypes = new Set(cards.map((v) => v.cardType ?? '') as string[]);
 	const cardTypesArray = Array.from(cardTypes);
@@ -714,7 +717,6 @@ async function loadAdditionalData(
 					did,
 					handle,
 					cache,
-					env,
 					platform
 				});
 			} else if (cardDef?.loadData) {
@@ -725,7 +727,7 @@ async function loadAdditionalData(
 					additionDataPromises[cardType] = cache.swr('card-data', key, loader, {
 						ttl: opts.ttl,
 						staleWindow: opts.staleWindow,
-						waitUntil: platform?.context?.waitUntil?.bind(platform.context)
+						waitUntil: platform?.ctx?.waitUntil
 					});
 				} else {
 					additionDataPromises[cardType] = loader();

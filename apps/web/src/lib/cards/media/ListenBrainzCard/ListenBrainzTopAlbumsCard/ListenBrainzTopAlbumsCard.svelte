@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ContentComponentProps } from '$lib/cards/types';
+	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { topAlbums } from './albums.remote';
 	import CoverArt from '../CoverArt.svelte';
 

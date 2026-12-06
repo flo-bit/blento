@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
-	import { getAdditionalUserData } from '$lib/website/data/context';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../../types';
 	import LastFMAlbumArt from '../LastFMAlbumArt.svelte';
-	import { RelativeTime } from '@foxui/time';
+	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 	import { fetchLastFM } from '../api.remote';
 
 	interface Track {

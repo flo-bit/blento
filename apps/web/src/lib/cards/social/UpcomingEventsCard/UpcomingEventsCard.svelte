@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Badge } from '@foxui/core';
+	import Badge from '#lib/components/site/Badge.svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { UpcomingEventsCardDefinition } from '.';
 	import type { EventData } from '../EventCard';
-	import { user } from '$lib/atproto';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import { user } from '#lib/atproto/index.ts';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -180,9 +180,9 @@
 						use:qrOverlay={{ context: { title: event.name } }}
 					>
 						<div class="flex items-center gap-2">
-							<span class="text-base-900 dark:text-base-50 line-clamp-1 flex-1 text-sm font-medium"
-								>{event.name}</span
-							>
+							<span class="text-base-900 dark:text-base-50 line-clamp-1 flex-1 text-sm font-medium">
+								{event.name}
+							</span>
 							<Badge size="sm" color={getModeColor(event.mode)}>
 								<span class="accent:text-base-900">{getModeLabel(event.mode)}</span>
 							</Badge>

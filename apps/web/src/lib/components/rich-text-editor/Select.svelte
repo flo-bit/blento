@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Button, cn, toggleVariants } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import { cn } from '#lib/cn.ts';
+	import { toggleClass } from '#lib/components/ui/Toggle.svelte';
 	import { Select, type WithoutChildren } from 'bits-ui';
 	import Icon from './Icon.svelte';
 
@@ -15,7 +17,7 @@
 <Select.Root bind:value={value as never} {...restProps}>
 	<Select.Trigger>
 		{#snippet child({ props })}
-			<button {...props} class={cn(toggleVariants({ size: 'sm' }), 'gap-1')}>
+			<button {...props} class={cn(toggleClass('sm'), 'gap-1')}>
 				{#if value}
 					<Icon name={value as any} />
 				{:else}

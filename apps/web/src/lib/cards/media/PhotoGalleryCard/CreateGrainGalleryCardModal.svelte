@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { parseGrainGalleryUrl } from './helpers';
-	import { resolveHandle } from '$lib/atproto';
+	import { resolveHandle } from '#lib/atproto/index.ts';
 	import type { Handle } from '@atcute/lexicons';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -36,15 +38,15 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a grain.social gallery URL" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await checkUrl()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a grain.social gallery URL</Subheading>
 		<Input
+			data-autofocus
 			bind:value={item.cardData.href}
 			placeholder="https://grain.social/profile/handle/gallery/..."
 		/>

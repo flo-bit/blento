@@ -1,5 +1,5 @@
-import { getRecord, listRecords, parseUri } from '$lib/atproto';
-import { getCDNImageBlobUrl } from '$lib/atproto/methods';
+import { getRecord, listRecords, parseUri } from '#lib/atproto/index.ts';
+import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
 import type { Did } from '@atcute/lexicons';
 
 export const DERAKKUMA_PROFILE = 'com.derakkuma.profile';
@@ -194,11 +194,9 @@ export async function loadDerakkumaScores(
 	return Promise.all(
 		records.map(async (record) => {
 			const chart = (await resolveRef(record.value.chart, cache)) as
-				| RepoRecord<DerakkumaChartValue>
-				| undefined;
+				RepoRecord<DerakkumaChartValue> | undefined;
 			const song = (await resolveRef(chart?.value.song, cache)) as
-				| RepoRecord<DerakkumaSongValue>
-				| undefined;
+				RepoRecord<DerakkumaSongValue> | undefined;
 			const songRepo = song?.uri ? parseUri(song.uri)?.repo : undefined;
 			return {
 				...record,

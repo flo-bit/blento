@@ -1,4 +1,4 @@
-import { COLUMNS } from '$lib';
+import { COLUMNS } from '#lib';
 import type { CardDefinition } from '../../types';
 import EditingSectionCard from './EditingSectionCard.svelte';
 import SectionCard from './SectionCard.svelte';

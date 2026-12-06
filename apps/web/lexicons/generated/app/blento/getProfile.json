@@ -4,7 +4,6 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Get a user's profiles by DID or handle",
       "parameters": {
         "type": "params",
         "required": [
@@ -13,8 +12,7 @@
         "properties": {
           "actor": {
             "type": "string",
-            "format": "at-identifier",
-            "description": "DID or handle of the user"
+            "format": "at-identifier"
           }
         }
       },
@@ -59,7 +57,8 @@
           "format": "cid"
         },
         "value": {
-          "type": "unknown"
+          "type": "ref",
+          "ref": "app.blento.page#main"
         },
         "collection": {
           "type": "string",
@@ -67,6 +66,15 @@
         },
         "rkey": {
           "type": "string"
+        },
+        "selfLabels": {
+          "type": "array",
+          "maxLength": 10,
+          "description": "Author declarations on this record version, not trusted labeler claims",
+          "items": {
+            "type": "ref",
+            "ref": "com.atproto.label.defs#selfLabel"
+          }
         }
       }
     }

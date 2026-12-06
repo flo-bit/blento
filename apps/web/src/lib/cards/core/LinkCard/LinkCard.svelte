@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
-	import { getImage } from '$lib/helpers/images';
-	import { getDidContext } from '$lib/website/data/context';
+	import { getImage } from '#lib/helpers/images.ts';
+	import { getDidContext } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 
 	let { item, isEditing }: ContentComponentProps = $props();
 

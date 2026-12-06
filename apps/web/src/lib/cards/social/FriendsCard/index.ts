@@ -1,6 +1,6 @@
 import type { CardDefinition } from '../../types';
 import type { Did } from '@atcute/lexicons';
-import { getBlentoOrBskyProfile } from '$lib/atproto/methods';
+import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
 import FriendsCard from './FriendsCard.svelte';
 import FriendsCardSettings from './FriendsCardSettings.svelte';
 

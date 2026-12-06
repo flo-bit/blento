@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
 	import type { Did, Handle } from '@atcute/lexicons';
-	import { getRecord, parseUri, resolveHandle } from '$lib/atproto';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { getRecord, parseUri, resolveHandle } from '#lib/atproto/index.ts';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	const KICH_RECIPE_COLLECTION = 'io.kich.recipe.recipe';
@@ -81,15 +83,15 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Kich recipe URL or AT URI" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await validateAndCreate()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Kich recipe URL or AT URI</Subheading>
 		<Input
+			data-autofocus
 			bind:value={recipeUri}
 			placeholder="https://kich.io/profile/hipstersmoothie.com/recipe/..."
 			class="mt-4"
@@ -105,9 +107,9 @@
 
 		<div class="mt-4 flex justify-end gap-2">
 			<Button onclick={oncancel} variant="ghost">Cancel</Button>
-			<Button type="submit" disabled={isValidating || !recipeUri.trim()}
-				>{isValidating ? 'Creating...' : 'Create'}</Button
-			>
+			<Button type="submit" disabled={isValidating || !recipeUri.trim()}>
+				{isValidating ? 'Creating...' : 'Create'}
+			</Button>
 		</div>
 	</form>
 </Modal>

@@ -1,4 +1,4 @@
-import type { CardDefinition, ContentComponentProps } from '$lib/cards/types';
+import type { CardDefinition, ContentComponentProps } from '#lib/cards/types.ts';
 import type { Component } from 'svelte';
 import DinoGameCard from './DinoGameCard.svelte';
 

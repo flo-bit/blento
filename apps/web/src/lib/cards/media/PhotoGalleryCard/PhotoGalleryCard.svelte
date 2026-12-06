@@ -1,12 +1,12 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
-	import { getAdditionalUserData } from '$lib/website/data/context';
-	import { getCDNImageBlobUrl, parseUri } from '$lib/atproto';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
+	import { getCDNImageBlobUrl, parseUri } from '#lib/atproto/index.ts';
 	import { loadGrainGalleryData } from './helpers';
 
-	import { ImageMasonry } from '@foxui/visual';
-	import { openImageViewer } from '$lib/components/image-viewer/imageViewer.svelte';
+	import ImageMasonry from '#lib/components/site/ImageMasonry.svelte';
+	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 
 	interface PhotoItem {
 		uri: string;

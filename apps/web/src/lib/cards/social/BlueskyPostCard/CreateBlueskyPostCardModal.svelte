@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { parseBlueskyPostUrl } from './utils';
 
@@ -40,15 +42,15 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Bluesky post URL" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await validateAndCreate()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Bluesky post URL</Subheading>
 		<Input
+			data-autofocus
 			bind:value={postUrl}
 			placeholder="https://bsky.app/profile/handle/post/..."
 			class="mt-4"
@@ -62,15 +64,17 @@
 			Paste a URL from <a
 				href="https://bsky.app"
 				class="text-accent-800 dark:text-accent-300"
-				target="_blank">bsky.app</a
-			> to embed a Bluesky post.
+				target="_blank"
+			>
+				bsky.app
+			</a> to embed a Bluesky post.
 		</p>
 
 		<div class="mt-4 flex justify-end gap-2">
 			<Button onclick={oncancel} variant="ghost">Cancel</Button>
-			<Button type="submit" disabled={isValidating || !postUrl.trim()}
-				>{isValidating ? 'Creating...' : 'Create'}</Button
-			>
+			<Button type="submit" disabled={isValidating || !postUrl.trim()}>
+				{isValidating ? 'Creating...' : 'Create'}
+			</Button>
 		</div>
 	</form>
 </Modal>

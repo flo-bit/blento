@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Alert, Button, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -45,9 +46,7 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Paste Product Hunt Embed Code</Subheading>
-
+<Modal title="Paste Product Hunt Embed Code" onclose={oncancel}>
 	<textarea
 		bind:value={embedCode}
 		placeholder="<a href=&quot;https://www.producthunt.com/posts/your-product?..."

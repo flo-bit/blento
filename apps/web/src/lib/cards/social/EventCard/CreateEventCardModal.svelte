@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { Alert, Button, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
-	import { listRecords } from '$lib/atproto/methods';
-	import { user } from '$lib/atproto';
+	import { listRecords } from '#lib/atproto/methods.ts';
+	import { user } from '#lib/atproto/index.ts';
 	import type { Did } from '@atcute/lexicons';
 	import type { EventData } from '.';
 	import { onMount } from 'svelte';
-	import { getAdditionalUserData } from '$lib/website/data/context';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 
 	const EVENT_COLLECTION = 'community.lexicon.calendar.event';
 
@@ -111,10 +112,13 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false} class="flex max-h-[85vh] flex-col overflow-hidden">
+<Modal
+	title="Choose an event"
+	onclose={oncancel}
+	class="flex max-h-[85vh] flex-col overflow-hidden"
+>
 	<div class="flex min-h-0 flex-1 flex-col gap-3">
-		<div class="flex items-center justify-between gap-2">
-			<Subheading>Choose an event or create a new one</Subheading>
+		<div class="flex items-center justify-end gap-2">
 			<div class="flex items-center gap-1">
 				<button
 					type="button"
@@ -201,10 +205,10 @@
 			<Alert type="error" title="Failed to load events"><span>{errorMessage}</span></Alert>
 		{:else if events.length === 0}
 			<Alert type="info" title="No events found">
-				<span
-					>You haven't created any events yet. Create one on atmo.rsvp first (it might take a few
-					minutes to show up).</span
-				>
+				<span>
+					You haven't created any events yet. Create one on atmo.rsvp first (it might take a few
+					minutes to show up).
+				</span>
 			</Alert>
 		{:else if filteredEvents.length === 0}
 			<p class="text-base-500 dark:text-base-400 text-sm">No events match your search.</p>
@@ -218,8 +222,9 @@
 					>
 						<span
 							class="text-base-900 dark:text-base-50 group-hover:text-accent-700 dark:group-hover:text-accent-300 line-clamp-1 text-sm font-semibold"
-							>{event.name}</span
 						>
+							{event.name}
+						</span>
 						<div class="text-base-600 dark:text-base-400 flex items-center gap-1 text-xs">
 							<svg
 								xmlns="http://www.w3.org/2000/svg"

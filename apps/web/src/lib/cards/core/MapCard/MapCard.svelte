@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ContentComponentProps } from '../../types';
 	import Map from './Map.svelte';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 
 	let { item = $bindable(), isEditing }: ContentComponentProps = $props();
 

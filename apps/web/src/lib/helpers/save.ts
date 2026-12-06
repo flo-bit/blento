@@ -1,9 +1,9 @@
 import type { Item, WebsiteData, SectionRecord } from '../types';
 import { CardDefinitionsByType } from '../cards';
-import { deleteRecord, putRecord } from '$lib/atproto';
+import { deleteRecord, putRecord } from '#lib/atproto/index.ts';
 import { getName, getDescription, getHideProfileSection } from './website';
 import { planPageWrite, type V1Card, type V1Section } from '@blento/schema';
-import { env } from '$env/dynamic/public';
+import { PUBLIC_ENABLE_NODE_MIGRATION } from '$app/env/public';
 
 /**
  * Node migration (app.blento.node storage) is OFF by default. The prod read path (contrail) still
@@ -13,7 +13,7 @@ import { env } from '$env/dynamic/public';
  * wherever node reads work, and a half-migrated repo still renders (migrate-on-read covers the rest).
  */
 function nodeMigrationEnabled(): boolean {
-	return env.PUBLIC_ENABLE_NODE_MIGRATION === 'true';
+	return PUBLIC_ENABLE_NODE_MIGRATION === 'true';
 }
 
 export async function savePage(

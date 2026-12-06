@@ -212,9 +212,9 @@
 <h2>14. Consumer Dispute Resolution</h2>
 <p>
 	The European Commission provides an online dispute resolution platform (OS):
-	<a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener"
-		>https://ec.europa.eu/consumers/odr</a
-	>. We are neither obliged nor willing to participate in a dispute-resolution procedure before a
+	<a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener">
+		https://ec.europa.eu/consumers/odr
+	</a>. We are neither obliged nor willing to participate in a dispute-resolution procedure before a
 	consumer arbitration board (&sect; 36 VSBG).
 </p>
 

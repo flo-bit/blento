@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { goto } from '$app/navigation';
-	import { user } from '$lib/atproto';
-	import { getHandleOrDid } from '$lib/atproto/methods';
-	import { cn } from '@foxui/core';
+	import { user } from '#lib/atproto/index.ts';
+	import { getHandleOrDid } from '#lib/atproto/methods.ts';
+	import { cn } from '#lib/cn.ts';
 	import type { ContentComponentProps } from '../../types';
-	import { atProtoLoginModalState } from '$lib/atproto/LoginModal.svelte';
+	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 
 	let { item }: ContentComponentProps = $props();
 </script>

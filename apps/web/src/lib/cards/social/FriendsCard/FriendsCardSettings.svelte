@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { SettingsComponentProps } from '../../types';
-	import { AtprotoHandlePopup } from '@foxui/social';
-	import { Avatar } from '@foxui/core';
-	import { getBlentoOrBskyProfile } from '$lib/atproto/methods';
+	import { ActorSearchField, Avatar, createActorSearch } from '@atmo-dev/kit';
+	import { BSKY_API_URL } from '#lib/atproto/settings.ts';
+	import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
 	import type { Did } from '@atcute/lexicons';
 	import type { FriendsProfile } from '.';
 	import { SettingsSection } from '../../_settings';
@@ -28,7 +28,11 @@
 		for (const did of dids) fetchProfile(did);
 	});
 
+	const searchActors = createActorSearch({ host: BSKY_API_URL });
+	let query = $state('');
+
 	function addFriend(actor: { did: string; handle: string }) {
+		query = '';
 		if (!item.cardData.friends) item.cardData.friends = [];
 		if (item.cardData.friends.includes(actor.did)) return;
 		item.cardData.friends = [...item.cardData.friends, actor.did];
@@ -48,7 +52,7 @@
 				<div
 					class="bg-base-200/20 dark:bg-base-800/20 rounded-ui flex items-center gap-2 py-1 pr-1 pl-2"
 				>
-					<Avatar src={profile?.avatar} alt="" class="size-7 shrink-0" />
+					<Avatar name={profile?.handle ?? did} src={profile?.avatar} size={28} />
 					<span class="text-base-700 dark:text-base-200 flex-1 truncate text-sm">
 						{profile === undefined ? 'Loading…' : (profile?.handle ?? did)}
 					</span>
@@ -75,5 +79,11 @@
 		<p class="text-base-500 dark:text-base-400 text-xs">No friends added yet.</p>
 	{/if}
 
-	<AtprotoHandlePopup onselected={addFriend} />
+	<ActorSearchField
+		bind:value={query}
+		{searchActors}
+		onSelect={addFriend}
+		label="Add a friend"
+		placeholder="Add a friend by handle"
+	/>
 </SettingsSection>

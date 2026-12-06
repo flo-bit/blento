@@ -1,8 +1,9 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { error } from '@sveltejs/kit';
 import { command, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
 import { isAllowedCollection, isAllowedOrigin } from './allowlist';
-import { contrail, ensureInit } from '$lib/contrail';
+import { contrail, ensureInit } from '#lib/contrail/index.ts';
 
 const originSchema = v.string();
 
@@ -50,7 +51,7 @@ function checkCollection(origin: string, collection: string) {
 }
 
 async function notifyContrail(uri: string) {
-	const { platform } = getRequestEvent();
+	const platform = getPlatform();
 	const db = platform?.env?.DB;
 	if (!db) return;
 	await ensureInit(db);

@@ -1,13 +1,13 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
-	import { PopoverEmojiPicker } from '@foxui/social';
+	import EmojiPicker from '#lib/components/ui/EmojiPicker.svelte';
 	import { emojiToNotoAnimatedWebp } from '.';
 
 	let { item }: { item: Item } = $props();
@@ -40,17 +40,17 @@
 </script>
 
 <div class="flex h-full w-full items-center justify-center p-4">
-	<PopoverEmojiPicker
+	<EmojiPicker
 		bind:open={showPopover}
 		onpicked={(picked) => {
 			if (mode === 'statusphere') {
 				item.cardData.hasUpdate = true;
 			}
-			item.cardData.emoji = picked.unicode;
+			item.cardData.emoji = picked;
 			showPopover = false;
 		}}
 	>
-		{#snippet child({ props })}
+		{#snippet trigger({ props })}
 			{@const animated = emojiToNotoAnimatedWebp(emoji)}
 
 			<button {...props} class="z-20 h-full max-h-40 w-full max-w-40">
@@ -69,5 +69,5 @@
 				{/if}
 			</button>
 		{/snippet}
-	</PopoverEmojiPicker>
+	</EmojiPicker>
 </div>

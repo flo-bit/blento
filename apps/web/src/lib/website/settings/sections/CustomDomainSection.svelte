@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { getClient, putRecord } from '$lib/atproto/methods';
-	import { user } from '$lib/atproto';
-	import type { WebsiteData } from '$lib/types';
-	import { Button, Input } from '@foxui/core';
-	import { launchConfetti } from '@foxui/visual';
+	import { getClient, putRecord } from '#lib/atproto/methods.ts';
+	import { user } from '#lib/atproto/index.ts';
+	import type { WebsiteData } from '#lib/types.ts';
+	import { Button, Subheading } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { launchConfetti } from '@atmo-dev/kit';
 	import { untrack } from 'svelte';
 	import { settingsOverlayState } from '../SettingsOverlay.svelte';
 
@@ -179,7 +180,7 @@
 </script>
 
 {#if step === 'current'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Custom Domain</h3>
+	<Subheading level={3}>Custom domain</Subheading>
 
 	<div
 		class="bg-base-200 dark:bg-base-700 mt-3 flex items-center justify-between rounded-2xl px-3 py-2 font-mono text-sm"
@@ -193,7 +194,7 @@
 		<Button onclick={() => settingsOverlayState.hide()}>Close</Button>
 	</div>
 {:else if step === 'input'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Custom Domain</h3>
+	<Subheading level={3}>Custom domain</Subheading>
 
 	<div class="mt-3">
 		<Input type="text" bind:value={rawDomain} placeholder="mydomain.com" />
@@ -204,9 +205,9 @@
 		<Button onclick={goToInstructions} disabled={!domain.trim()}>Next</Button>
 	</div>
 {:else if step === 'instructions'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Set up your domain</h3>
+	<Subheading level={3}>Set up your domain</Subheading>
 
-	<p class="text-base-800 dark:text-base-200 mt-2 text-sm">
+	<p class="text-base-600 dark:text-base-400 mt-2 text-sm">
 		Add a CNAME record for your domain pointing to:
 	</p>
 
@@ -241,9 +242,9 @@
 		<Button onclick={verify}>Verify</Button>
 	</div>
 {:else if step === 'verifying'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Verifying...</h3>
+	<Subheading level={3}>Verifying…</Subheading>
 
-	<p class="text-base-800 dark:text-base-200 mt-2 text-sm">
+	<p class="text-base-600 dark:text-base-400 mt-2 text-sm">
 		Checking DNS records and verifying your domain.
 	</p>
 
@@ -265,7 +266,7 @@
 		<span class="text-base-600 dark:text-base-400 text-sm">Verifying...</span>
 	</div>
 {:else if step === 'loading'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Custom Domain</h3>
+	<Subheading level={3}>Custom domain</Subheading>
 
 	<div class="mt-4 flex items-center gap-2">
 		<svg
@@ -285,7 +286,7 @@
 		<span class="text-base-600 dark:text-base-400 text-sm">Loading...</span>
 	</div>
 {:else if step === 'removing'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Removing...</h3>
+	<Subheading level={3}>Removing…</Subheading>
 
 	<div class="mt-4 flex items-center gap-2">
 		<svg
@@ -305,9 +306,9 @@
 		<span class="text-base-600 dark:text-base-400 text-sm">Removing domain...</span>
 	</div>
 {:else if step === 'success'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Domain verified!</h3>
+	<Subheading level={3}>Domain verified</Subheading>
 
-	<p class="text-base-800 dark:text-base-200 mt-2 text-sm">
+	<p class="text-base-600 dark:text-base-400 mt-2 text-sm">
 		Your custom domain {domain} has been set up successfully.
 	</p>
 
@@ -315,7 +316,7 @@
 		<Button onclick={() => settingsOverlayState.hide()}>Close</Button>
 	</div>
 {:else if step === 'error'}
-	<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Verification failed</h3>
+	<Subheading level={3}>Verification failed</Subheading>
 
 	<p class="mt-2 text-sm text-red-500 dark:text-red-400">
 		{errorMessage}
@@ -333,7 +334,9 @@
 				? loadCurrentDomain
 				: failedAction === 'remove'
 					? removeDomain
-					: verify}>Retry</Button
+					: verify}
 		>
+			Retry
+		</Button>
 	</div>
 {/if}

@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { marked } from 'marked';
-	import { sanitize } from '$lib/helpers/sanitize';
-	import type { WebsiteData } from '$lib/types';
-	import { getImage } from '$lib/helpers/images';
-	import { getDescription, getName, getProfilePosition } from '$lib/helpers/website';
+	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import type { WebsiteData } from '#lib/types.ts';
+	import { getImage } from '#lib/helpers/images.ts';
+	import { getDescription, getName, getProfilePosition } from '#lib/helpers/website.ts';
 	import { page } from '$app/state';
-	import { qrOverlay } from '$lib/components/qr/qrOverlay.svelte';
+	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 	import MadeWithBlento from './MadeWithBlento.svelte';
-	import { Avatar } from '@foxui/core';
+	import Avatar from '#lib/components/site/Avatar.svelte';
 	import Pronouns from '../../components/Pronouns.svelte';
 
 	let {

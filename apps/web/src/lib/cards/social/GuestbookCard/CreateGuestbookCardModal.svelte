@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
-	import { createPost } from '$lib/atproto/methods';
-	import { user } from '$lib/atproto/auth.svelte';
+	import { createPost } from '#lib/atproto/methods.ts';
+	import { user } from '#lib/atproto/auth.svelte.ts';
 	import { parseBlueskyPostUrl } from '../BlueskyPostCard/utils';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -98,7 +100,7 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Guestbook" onclose={oncancel}>
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
@@ -106,8 +108,6 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Guestbook</Subheading>
-
 		<div class="flex gap-2">
 			<Button
 				size="sm"
@@ -142,7 +142,11 @@
 				Paste a Bluesky post URL to use as your guestbook. Replies to that post will appear on your
 				card.
 			</p>
-			<Input bind:value={postUrl} placeholder="https://bsky.app/profile/handle/post/..." />
+			<Input
+				data-autofocus
+				bind:value={postUrl}
+				placeholder="https://bsky.app/profile/handle/post/..."
+			/>
 		{/if}
 
 		{#if errorMessage}

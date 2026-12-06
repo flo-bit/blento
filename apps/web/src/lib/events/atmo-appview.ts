@@ -1,3 +1,4 @@
+import { CDN_URL } from '#lib/atproto/settings.ts';
 /**
  * Read-only client for atmo.rsvp's event appview. Hits the public xrpc
  * endpoints over HTTP — no atmo lexicons needed in blento, response shapes
@@ -79,7 +80,7 @@ function getBlobCid(blob: unknown): string | null {
 function getProfileBlobUrl(did: string, blob: unknown): string | undefined {
 	const cid = getBlobCid(blob);
 	if (!cid) return undefined;
-	return `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${cid}@webp`;
+	return `${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@webp`;
 }
 
 function flattenAtmoEvent(record: AtmoEventRecord): FlatEventRecord | null {

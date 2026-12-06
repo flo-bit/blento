@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { QuotedPostData } from '..';
-	import { sanitize } from '$lib/helpers/sanitize';
+	import { sanitize } from '#lib/helpers/sanitize.ts';
 	import Images from './Images.svelte';
 	import External from './External.svelte';
 	import Video from './Video.svelte';

@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Badge, cn } from '@foxui/core';
-	import PlainTextEditor from '$lib/components/PlainTextEditor.svelte';
+	import Badge from '#lib/components/site/Badge.svelte';
+	import { cn } from '#lib/cn.ts';
+	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 	import type { EditingSectionContentProps } from '../types';
 	import {
 		DEFAULT_DECORATION_SLOTS,

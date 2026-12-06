@@ -1,5 +1,5 @@
-import { dev } from '$app/environment';
-import { env } from '$env/dynamic/public';
+import { dev } from '$app/env';
+import { PUBLIC_SECTIONS_ENABLED } from '$app/env/public';
 
 /**
  * DIDs that always have section-editing UI enabled, regardless of the
@@ -21,6 +21,6 @@ const ALLOWED_DIDS: readonly string[] = [
  * is in ALLOWED_DIDS.
  */
 export function isSectionsEditingEnabled(did?: string | null): boolean {
-	if (env.PUBLIC_SECTIONS_ENABLED === 'true') return true;
+	if (PUBLIC_SECTIONS_ENABLED === 'true') return true;
 	return !!did && ALLOWED_DIDS.includes(did);
 }

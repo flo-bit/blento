@@ -9,7 +9,7 @@
 	import { generateJSON } from '@tiptap/core';
 	import TurndownService from 'turndown';
 	import { RichTextLink } from './extensions/RichTextLink';
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 
 	let element: HTMLElement | undefined = $state();
 

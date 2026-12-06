@@ -1,11 +1,12 @@
-import { loadData } from '$lib/website/data/load';
-import { createCache } from '$lib/helpers/cache';
-import { env } from '$env/dynamic/private';
+import { getPlatform } from '#lib/server/platform.ts';
+import { loadData } from '#lib/website/data/load.ts';
+import { createCache } from '#lib/helpers/cache.ts';
 import { error } from '@sveltejs/kit';
 import { text } from '@sveltejs/kit';
-import { getActor } from '$lib/helpers/actor.js';
+import { getActor } from '#lib/helpers/actor.ts';
 
-export async function GET({ params, platform, request }) {
+export async function GET({ params, request }) {
+	const platform = getPlatform();
 	const cache = createCache(platform);
 
 	const actor = await getActor({ request, paramActor: params.actor, platform });
@@ -14,7 +15,7 @@ export async function GET({ params, platform, request }) {
 		throw error(404, 'Page not found');
 	}
 
-	const data = await loadData(actor, cache, params.page, env, platform);
+	const data = await loadData(actor, cache, params.page, platform);
 
 	if (!data.publication) throw error(300);
 

@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { cn, Toggle, toggleVariants } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
+	import Toggle from '#lib/components/ui/Toggle.svelte';
+	import { toggleClass } from '#lib/components/ui/Toggle.svelte';
 	import type { Editor } from '@tiptap/core';
 	import Select from './Select.svelte';
 	import type { RichTextTypes } from '.';

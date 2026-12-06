@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import AtmoEmbed from '$lib/embed/AtmoEmbed.svelte';
-	import { user } from '$lib/atproto';
+	import AtmoEmbed from '#lib/embed/AtmoEmbed.svelte';
+	import { user } from '#lib/atproto/index.ts';
 
 	let origin = $state('');
 	let lastNotify = $state<{ name: string; payload: unknown; at: number } | null>(null);

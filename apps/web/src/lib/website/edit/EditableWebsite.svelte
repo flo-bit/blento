@@ -1,19 +1,21 @@
 <script lang="ts">
-	import { Button, Modal, toast, Toaster } from '@foxui/core';
-	import { checkAndUploadImage, getImage } from '$lib/helpers/images';
-	import { createEmptyCard, scrollToItem } from '$lib/helpers/items';
-	import { getHideProfileSection, getProfilePosition, getName } from '$lib/helpers/website';
-	import { savePage } from '$lib/helpers/save';
-	import { validateLink } from '$lib/helpers/links';
-	import { isTyping } from '$lib/helpers/utils';
+	import { Button } from '@atmo-dev/kit';
+	import { toast } from '#lib/components/ui/toast.ts';
+	import Toaster from '#lib/components/ui/Toaster.svelte';
+	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
+	import { createEmptyCard, scrollToItem } from '#lib/helpers/items.ts';
+	import { getHideProfileSection, getProfilePosition, getName } from '#lib/helpers/website.ts';
+	import { savePage } from '#lib/helpers/save.ts';
+	import { validateLink } from '#lib/helpers/links.ts';
+	import { isTyping } from '#lib/helpers/utils.ts';
 	import EditableProfile from './EditableProfile.svelte';
 	import type { Item, WebsiteData } from '../../types';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import { AllCardDefinitions, CardDefinitionsByType } from '../../cards';
 	import { tick, type Component } from 'svelte';
 	import type { CardDefinition, CreationModalComponentProps } from '../../cards/types';
-	import { dev } from '$app/environment';
-	import { env } from '$env/dynamic/public';
+	import { dev } from '$app/env';
+	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import {
 		setIsCoarse,
 		setIsMobile,
@@ -32,19 +34,19 @@
 	import MobileSelectionBar from './MobileSelectionBar.svelte';
 	// import PageSwitcherBar from './PageSwitcherBar.svelte';
 	import SaveModal from './SaveModal.svelte';
-	import { user } from '$lib/atproto';
+	import { user } from '#lib/atproto/index.ts';
 	import * as TID from '@atcute/tid';
-	import { launchConfetti } from '@foxui/visual';
+	import { launchConfetti } from '@atmo-dev/kit';
 
 	import { createImageCard, createVideoCard } from '../data/file-processing';
-	import CardCommand from '$lib/components/card-command/CardCommand.svelte';
-	import ImageViewerProvider from '$lib/components/image-viewer/ImageViewerProvider.svelte';
+	import CardCommand from '#lib/components/card-command/CardCommand.svelte';
+	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { shouldMirror, mirrorLayout } from '$lib/layout';
-	import { SectionDefinitionsByType } from '$lib/sections';
-	import { isSectionsEditingEnabled } from '$lib/sections/feature-flag';
-	import type { SectionRecord } from '$lib/types';
-	import MobileWarningModal from '$lib/components/modals/MobileWarningModal.svelte';
+	import { shouldMirror, mirrorLayout } from '#lib/layout/index.ts';
+	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
+	import { isSectionsEditingEnabled } from '#lib/sections/feature-flag.ts';
+	import type { SectionRecord } from '#lib/types.ts';
+	import MobileWarningModal from '#lib/components/modals/MobileWarningModal.svelte';
 
 	let {
 		data
@@ -59,7 +61,7 @@
 
 	const ogImageUrl = $derived.by(() => {
 		const v = data.updatedAt ? `?v=${data.updatedAt}` : '';
-		return `${env.PUBLIC_DOMAIN}/${data.did}/og-new.png${v}`;
+		return `${PUBLIC_DOMAIN}/${data.did}/og-new.png${v}`;
 	});
 
 	// Snapshot the original cards and sections so savePage can detect deletions.
@@ -510,7 +512,7 @@
 
 		addLink(link);
 	}}
-/>
+></svelte:body>
 
 <Head
 	favicon={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
@@ -545,9 +547,9 @@
 			stroke-linejoin="round"
 			class="size-4"
 		>
-			<rect x="3" y="3" width="18" height="18" rx="2" />
-			<path d="M3 9h18" />
-			<path d="M3 15h18" />
+			<rect x="3" y="3" width="18" height="18" rx="2"></rect>
+			<path d="M3 9h18"></path>
+			<path d="M3 15h18"></path>
 		</svg>
 		Layout
 	</button>
@@ -681,7 +683,7 @@
 						stroke-linecap="round"
 						stroke-linejoin="round"
 						d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-					/>
+					></path>
 				</svg>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
@@ -691,7 +693,8 @@
 					stroke="currentColor"
 					class="size-3.5 pointer-coarse:size-4"
 				>
-					<path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+					<path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"
+					></path>
 				</svg>
 			</button>
 
@@ -727,7 +730,7 @@
 							stroke-linecap="round"
 							stroke-linejoin="round"
 							d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-						/>
+						></path>
 					</svg>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
@@ -737,7 +740,8 @@
 						stroke="currentColor"
 						class="size-3.5"
 					>
-						<path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+						<path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"
+						></path>
 					</svg>
 				</button>
 			{/if}
@@ -814,7 +818,7 @@
 				stroke="currentColor"
 				class="size-5"
 			>
-				<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+				<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
 			</svg>
 			Add Card
 		</button>

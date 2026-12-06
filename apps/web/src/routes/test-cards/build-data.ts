@@ -1,8 +1,8 @@
-import { COLUMNS } from '$lib';
-import { AllCardDefinitions, CardDefinitionsByType } from '$lib/cards';
-import { fixAllCollisions, compactItems } from '$lib/layout';
-import type { Item, SectionRecord, WebsiteData } from '$lib/types';
-import { createEmptyCard } from '$lib/helpers/items';
+import { COLUMNS } from '#lib';
+import { AllCardDefinitions, CardDefinitionsByType } from '#lib/cards/index.ts';
+import { fixAllCollisions, compactItems } from '#lib/layout/index.ts';
+import type { Item, SectionRecord, WebsiteData } from '#lib/types.ts';
+import { createEmptyCard } from '#lib/helpers/items.ts';
 import * as TID from '@atcute/tid';
 import type { Did } from '@atcute/lexicons';
 import type { AppBskyActorDefs } from '@atcute/bluesky';

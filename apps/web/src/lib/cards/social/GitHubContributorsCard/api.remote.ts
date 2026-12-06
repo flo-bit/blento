@@ -1,5 +1,6 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { query, getRequestEvent } from '$app/server';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 
 const GITHUB_CONTRIBUTORS_API_URL =
 	'https://edge-function-github-contribution.vercel.app/api/github-contributors';
@@ -7,7 +8,7 @@ const GITHUB_CONTRIBUTORS_API_URL =
 export const fetchGitHubContributors = query(
 	'unchecked',
 	async ({ owner, repo }: { owner: string; repo: string }) => {
-		const { platform } = getRequestEvent();
+		const platform = getPlatform();
 		const cache = createCache(platform);
 
 		const key = `${owner}/${repo}`;

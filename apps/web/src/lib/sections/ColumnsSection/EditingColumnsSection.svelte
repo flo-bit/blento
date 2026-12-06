@@ -1,6 +1,6 @@
 <script lang="ts">
-	import BaseEditingCard from '$lib/cards/_base/BaseCard/BaseEditingCard.svelte';
-	import EditingCard from '$lib/cards/_base/Card/EditingCard.svelte';
+	import BaseEditingCard from '#lib/cards/_base/BaseCard/BaseEditingCard.svelte';
+	import EditingCard from '#lib/cards/_base/Card/EditingCard.svelte';
 	import type { EditingSectionContentProps } from '../types';
 	import SectionChrome from '../SectionChrome.svelte';
 

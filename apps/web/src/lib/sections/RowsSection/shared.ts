@@ -1,4 +1,4 @@
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 
 /**
  * Per-row sizing for the Rows section. Media cards (which store a natural

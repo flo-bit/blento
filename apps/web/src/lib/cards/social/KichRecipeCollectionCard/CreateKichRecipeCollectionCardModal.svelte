@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
 	import type { Did, Handle } from '@atcute/lexicons';
-	import { getRecord, parseUri, resolveHandle } from '$lib/atproto';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { getRecord, parseUri, resolveHandle } from '#lib/atproto/index.ts';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	const KICH_RECIPE_COLLECTION_COLLECTION = 'io.kich.recipe.collection';
@@ -84,24 +86,24 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a Kich collection URL or AT URI" onclose={oncancel}>
 	<form
 		onsubmit={async () => {
 			if (await validateAndCreate()) oncreate();
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a Kich collection URL or AT URI</Subheading>
 		<Input
+			data-autofocus
 			bind:value={collectionUri}
 			placeholder="https://kich.io/profile/hipstersmoothie.com/collection/..."
 			class="mt-4"
 		/>
 
 		{#if errorMessage}
-			<Alert type="error" title="Failed to create collection card"
-				><span>{errorMessage}</span></Alert
-			>
+			<Alert type="error" title="Failed to create collection card">
+				<span>{errorMessage}</span>
+			</Alert>
 		{/if}
 
 		<p class="text-base-500 dark:text-base-400 mt-2 text-xs">
@@ -110,9 +112,9 @@
 
 		<div class="mt-4 flex justify-end gap-2">
 			<Button onclick={oncancel} variant="ghost">Cancel</Button>
-			<Button type="submit" disabled={isValidating || !collectionUri.trim()}
-				>{isValidating ? 'Creating...' : 'Create'}</Button
-			>
+			<Button type="submit" disabled={isValidating || !collectionUri.trim()}>
+				{isValidating ? 'Creating...' : 'Create'}
+			</Button>
 		</div>
 	</form>
 </Modal>

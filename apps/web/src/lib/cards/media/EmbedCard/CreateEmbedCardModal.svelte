@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { Alert, Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
@@ -20,9 +22,8 @@
 	}
 </script>
 
-<Modal open={true} closeButton={false}>
-	<Subheading>Enter a link to embed</Subheading>
-	<Input bind:value={item.cardData.href} />
+<Modal title="Enter a link to embed" onclose={oncancel}>
+	<Input data-autofocus bind:value={item.cardData.href} />
 
 	{#if errorMessage}
 		<Alert type="error" title="Failed to create embed card"><span>{errorMessage}</span></Alert>
@@ -35,7 +36,7 @@
 				if (await checkUrl()) oncreate();
 			}}
 		>
-			Create</Button
-		>
+			Create
+		</Button>
 	</div>
 </Modal>

@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { deleteRecord, listRecords, parseUri } from '$lib/atproto/methods';
-	import { user, logout } from '$lib/atproto';
-	import { Button } from '@foxui/core';
+	import { deleteRecord, listRecords, parseUri } from '#lib/atproto/methods.ts';
+	import { user, logout } from '#lib/atproto/index.ts';
+	import { Button, Subheading } from '@atmo-dev/kit';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import { toast } from '#lib/components/ui/toast.ts';
 	import type { Did } from '@atcute/lexicons';
 	import { settingsOverlayState } from '../SettingsOverlay.svelte';
 
@@ -40,7 +42,7 @@
 			}
 
 			settingsOverlayState.hide();
-			logout();
+			await logout();
 		} catch (err: unknown) {
 			deleteError = err instanceof Error ? err.message : String(err);
 		} finally {
@@ -49,57 +51,46 @@
 	}
 </script>
 
-<h3 class="text-base-900 dark:text-base-100 text-lg font-semibold">Account</h3>
+<Subheading level={3}>Account</Subheading>
 
-<div class="mt-6">
-	<Button
-		variant="ghost"
-		onclick={() => {
-			settingsOverlayState.hide();
-			logout();
-		}}
-	>
-		Logout
-	</Button>
-</div>
-
-<div
-	class="mt-6 rounded-xl border border-red-200 bg-red-100 p-4 dark:border-red-800 dark:bg-red-950/40"
+<Button
+	variant="secondary"
+	class="mt-4"
+	onclick={() => {
+		settingsOverlayState.hide();
+		void logout().catch(() => toast.error('Could not sign out. Please try again.'));
+	}}
 >
-	<h4 class="text-sm font-semibold text-red-600 dark:text-red-400">Danger Zone</h4>
+	Sign out
+</Button>
 
-	<p class="text-base-600 dark:text-base-400 mt-2 text-sm">
-		Delete all your Blento data (cards, pages, sections, and settings). This does
-		<strong>not</strong> delete your account — only your Blento site data stored in your PDS.
+<hr class="border-base-200 dark:border-base-800 my-8" />
+
+<!-- `red` swaps the accent ramp for this block, as Kit's own error lines do. -->
+<div class="red">
+	<Subheading level={3}>Delete your site</Subheading>
+
+	<p class="text-base-600 dark:text-base-400 mt-1 text-sm">
+		Removes every Blento card, page, section and setting from your account. Your account itself and
+		everything else in it stay.
 	</p>
 
 	{#if deleteError}
-		<p class="mt-2 text-sm text-red-500 dark:text-red-400">{deleteError}</p>
+		<Alert class="mt-3">{deleteError}</Alert>
 	{/if}
 
 	{#if !deleteConfirm}
-		<Button
-			variant="ghost"
-			class="mt-3 text-red-600 dark:text-red-400"
-			onclick={() => (deleteConfirm = true)}
-		>
+		<Button variant="secondary" class="mt-4" onclick={() => (deleteConfirm = true)}>
 			Delete all my data
 		</Button>
 	{:else}
-		<p class="text-base-800 dark:text-base-200 mt-3 text-sm font-medium">
-			Are you sure? This cannot be undone.
-		</p>
-		<div class="mt-2 flex gap-2">
+		<p class="text-base-950 dark:text-base-50 mt-4 text-sm font-medium">This cannot be undone.</p>
+		<div class="mt-3 flex gap-2">
 			<Button variant="ghost" onclick={() => (deleteConfirm = false)} disabled={isDeleting}>
 				Cancel
 			</Button>
-			<Button
-				onclick={deleteAllData}
-				disabled={isDeleting}
-				variant="secondary"
-				class="border-red-500/30 bg-red-500/15 text-red-700 hover:bg-red-500/25 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300"
-			>
-				{isDeleting ? 'Deleting...' : 'Yes, delete everything'}
+			<Button onclick={deleteAllData} loading={isDeleting} disabled={isDeleting}>
+				{isDeleting ? 'Deleting…' : 'Delete everything'}
 			</Button>
 		</div>
 	{/if}

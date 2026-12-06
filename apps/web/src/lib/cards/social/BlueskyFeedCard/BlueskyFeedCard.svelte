@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
-	import { BlueskyPost } from '$lib/components/bluesky-post';
-	import { getAdditionalUserData, getDidContext } from '$lib/website/data/context';
-	import { resolveHandle, getAuthorFeed } from '$lib/atproto/methods';
+	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
+	import { getAdditionalUserData, getDidContext } from '#lib/website/data/context.ts';
+	import { resolveHandle, getAuthorFeed } from '#lib/atproto/methods.ts';
 	import type { Did, Handle } from '@atcute/lexicons';
 
 	let { item }: { item: Item } = $props();

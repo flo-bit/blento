@@ -1,4 +1,4 @@
-import { getRecord, listRecords, parseUri, resolveHandle } from '$lib/atproto';
+import { getRecord, listRecords, parseUri, resolveHandle } from '#lib/atproto/index.ts';
 import type { Did, Handle } from '@atcute/lexicons';
 import { isDid } from '@atcute/lexicons/syntax';
 

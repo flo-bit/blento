@@ -1,13 +1,13 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
-	import { RelativeTime } from '@foxui/time';
+	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 	import { scoreMeta, scoreSubtitle, scoreTitle, type EnrichedDerakkumaScore } from './shared';
 
 	let { item }: { item: Item } = $props();
@@ -20,8 +20,7 @@
 	onMount(async () => {
 		if (feed) return;
 		feed = (await CardDefinitionsByType[item.cardType]?.loadData?.([], { did, handle })) as
-			| EnrichedDerakkumaScore[]
-			| undefined;
+			EnrichedDerakkumaScore[] | undefined;
 		data[item.cardType] = feed;
 	});
 

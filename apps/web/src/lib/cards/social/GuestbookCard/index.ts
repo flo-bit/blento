@@ -1,4 +1,4 @@
-import { getPostThread } from '$lib/atproto/methods';
+import { getPostThread } from '#lib/atproto/methods.ts';
 import type { CardDefinition } from '../../types';
 import GuestbookCard from './GuestbookCard.svelte';
 import CreateGuestbookCardModal from './CreateGuestbookCardModal.svelte';

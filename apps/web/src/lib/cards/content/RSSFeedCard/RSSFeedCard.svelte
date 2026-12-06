@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
-	import { getAdditionalUserData, getCanEdit } from '$lib/website/data/context';
+	import { getAdditionalUserData, getCanEdit } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import DateTime from '../StandardSiteDocumentListCard/DateTime.svelte';
 	import { fetchRssFeed } from './api.remote';

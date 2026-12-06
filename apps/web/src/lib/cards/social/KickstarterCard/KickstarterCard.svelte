@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
-	import { safeEmbedSrc } from '$lib/helpers/embeds';
+	import { safeEmbedSrc } from '#lib/helpers/embeds.ts';
 	import type { ContentComponentProps } from '../../types';
 
 	let { item, isEditing }: ContentComponentProps = $props();

@@ -1,4 +1,4 @@
-import { describeRepo } from '$lib/atproto';
+import { describeRepo } from '#lib/atproto/index.ts';
 import type { CardDefinition } from '../../types';
 import ATProtoCollectionsCard from './ATProtoCollectionsCard.svelte';
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { WebsiteData } from '$lib/types';
+	import type { WebsiteData } from '#lib/types.ts';
 	import type { Snippet } from 'svelte';
 	import {
 		setAdditionalUserData,
@@ -8,8 +8,8 @@
 		setDidContext,
 		setHandleContext
 	} from '../data/context';
-	import { dev } from '$app/environment';
-	import { user } from '$lib/atproto';
+	import { dev } from '$app/env';
+	import { user } from '#lib/atproto/index.ts';
 	import type { Did, Handle } from '@atcute/lexicons';
 
 	let {

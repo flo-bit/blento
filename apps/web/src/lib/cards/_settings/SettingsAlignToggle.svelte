@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ToggleGroup, ToggleGroupItem } from '@foxui/core';
+	import { ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 
 	let {
 		value = $bindable(),

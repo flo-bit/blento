@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { marked } from 'marked';
-	import { sanitize } from '$lib/helpers/sanitize';
-	import { cn } from '@foxui/core';
+	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import { cn } from '#lib/cn.ts';
 	import type { SectionContentProps } from '../types';
 	import { textAlignClasses, textSizeClasses } from './shared';
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 
 // Mock CardDefinitionsByType — tests don't need real card definitions
-vi.mock('$lib/cards', () => ({
+vi.mock('#lib/cards/index.ts', () => ({
 	CardDefinitionsByType: {}
 }));
 

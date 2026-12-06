@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { Item } from '$lib/types';
+	import type { Item } from '#lib/types.ts';
 	import { onMount } from 'svelte';
-	import { BlueskyPost } from '$lib/components/bluesky-post';
-	import { getAdditionalUserData } from '$lib/website/data/context';
-	import { getPosts, resolveHandle } from '$lib/atproto/methods';
+	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
+	import { getPosts, resolveHandle } from '#lib/atproto/methods.ts';
 	import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 	import type { Handle } from '@atcute/lexicons';
 	import { isDid } from '@atcute/lexicons/syntax';

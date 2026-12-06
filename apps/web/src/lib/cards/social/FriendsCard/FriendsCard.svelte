@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { ContentComponentProps } from '../../types';
-	import { getAdditionalUserData, getCanEdit } from '$lib/website/data/context';
-	import { getBlentoOrBskyProfile } from '$lib/atproto/methods';
+	import { getAdditionalUserData, getCanEdit } from '#lib/website/data/context.ts';
+	import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
 	import type { FriendsProfile } from '.';
 	import type { Did } from '@atcute/lexicons';
-	import { Avatar } from '@foxui/core';
+	import Avatar from '#lib/components/site/Avatar.svelte';
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 
 	let { item }: ContentComponentProps = $props();

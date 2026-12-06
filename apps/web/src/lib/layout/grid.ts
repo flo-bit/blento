@@ -1,6 +1,6 @@
-import { COLUMNS, margin, mobileMargin } from '$lib';
-import { clamp } from '$lib/helpers/utils';
-import type { Item } from '$lib/types';
+import { COLUMNS, margin, mobileMargin } from '#lib';
+import { clamp } from '#lib/helpers/utils.ts';
+import type { Item } from '#lib/types.ts';
 
 export type GridPosition = {
 	x: number;

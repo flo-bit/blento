@@ -6,8 +6,9 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
-	import { Badge, Button } from '@foxui/core';
+	} from '#lib/website/data/context.ts';
+	import Badge from '#lib/components/site/Badge.svelte';
+	import Button from '#lib/components/site/Button.svelte';
 
 	let { item }: ContentComponentProps = $props();
 

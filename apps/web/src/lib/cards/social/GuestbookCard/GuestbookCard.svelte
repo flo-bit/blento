@@ -5,11 +5,11 @@
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
-	} from '$lib/website/data/context';
+	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
 	import type { ContentComponentProps } from '../../types';
-	import { Button } from '@foxui/core';
-	import { BlueskyPost } from '$lib/components/bluesky-post';
+	import Button from '#lib/components/site/Button.svelte';
+	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
 	import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 
 	let { item }: ContentComponentProps = $props();

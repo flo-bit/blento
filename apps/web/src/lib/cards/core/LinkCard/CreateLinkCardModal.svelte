@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Button, Input, Subheading } from '@foxui/core';
-	import Modal from '$lib/components/modal/Modal.svelte';
+	import { Button } from '@atmo-dev/kit';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
-	import { validateLink } from '$lib/helpers/links';
+	import { validateLink } from '#lib/helpers/links.ts';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
 
@@ -11,7 +12,7 @@
 	let errorMessage = $state('');
 </script>
 
-<Modal open={true} closeButton={false}>
+<Modal title="Enter a link" onclose={oncancel}>
 	<form
 		onsubmit={() => {
 			if (!item.cardData.href.trim()) return;
@@ -30,8 +31,7 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<Subheading>Enter a link</Subheading>
-		<Input bind:value={item.cardData.href} class="mt-4" />
+		<Input data-autofocus bind:value={item.cardData.href} class="mt-4" />
 
 		{#if errorMessage}
 			<p class="mt-2 text-sm text-red-600">{errorMessage}</p>

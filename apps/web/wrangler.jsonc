@@ -72,6 +72,16 @@
 			"database_name": "blento-v3",
 			"database_id": "83e7be08-8503-4b54-9f73-0bac105761b5",
 			"remote": false
+		},
+		/**
+		 * OAuth sessions, in a database that holds nothing else (docs/Selfhosting.md, "Sign-in").
+		 * Created with `wrangler d1 create blento-oauth`; schema: `wrangler d1 migrations apply blento-oauth --remote`.
+		 */
+		{
+			"binding": "OAUTH_DB",
+			"database_name": "blento-oauth",
+			"database_id": "9058f531-c91f-40a5-985f-57865684829b",
+			"migrations_dir": "migrations/oauth"
 		}
 	],
 	"analytics_engine_datasets": [

@@ -1,7 +1,15 @@
-// No production bindings, secrets, D1, or scheduled ingestion. Public reads use the test PDS.
+// No production bindings, secrets, app database or scheduled ingestion. Public reads use the
+// test PDS. OAUTH_DB is a local D1 database, so sign-in runs on the same session store as production.
 {
 	"name": "blento-e2e",
 	"compatibility_date": "2025-12-25",
 	"compatibility_flags": ["nodejs_als", "nodejs_compat"],
-	"vars": {}
+	"vars": {},
+	"d1_databases": [
+		{
+			"binding": "OAUTH_DB",
+			"database_name": "blento-e2e-oauth",
+			"database_id": "00000000-0000-4000-8000-0000000e2e00"
+		}
+	]
 }

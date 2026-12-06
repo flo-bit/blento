@@ -1,5 +1,5 @@
 import StandardSiteDocumentListCard from './StandardSiteDocumentListCard.svelte';
-import { getRecord, listRecords, parseUri } from '$lib/atproto';
+import { getRecord, listRecords, parseUri } from '#lib/atproto/index.ts';
 import { SiteStandardDocument } from '@atcute/standard-site';
 import { isGenericUri } from '@atcute/lexicons/syntax';
 import type { BlogItem } from './BlogEntry.svelte';

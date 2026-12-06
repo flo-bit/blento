@@ -1,7 +1,8 @@
+import { getPlatform } from '#lib/server/platform.ts';
 import { listenBrainzFetch, usernameSchema } from '../shared.server';
 import { query, getRequestEvent } from '$app/server';
 import type { ReleaseGroup } from '../types';
-import { createCache } from '$lib/helpers/cache';
+import { createCache } from '#lib/helpers/cache.ts';
 import { error } from '@sveltejs/kit';
 
 interface ResponseData {
@@ -11,7 +12,7 @@ interface ResponseData {
 }
 
 export const topAlbums = query(usernameSchema, async (username): Promise<ReleaseGroup[]> => {
-	const { platform } = getRequestEvent();
+	const platform = getPlatform();
 	const cache = createCache(platform);
 
 	const cacheKey = `topAlbums:${username}`;

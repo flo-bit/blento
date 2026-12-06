@@ -1,5 +1,5 @@
 import { query, getRequestEvent } from '$app/server';
-import { env } from '$env/dynamic/private';
+import { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } from '$app/env/private';
 import type { Did } from '@atcute/lexicons';
 
 const DATASET = 'blento_pageviews';
@@ -83,8 +83,8 @@ export const getMyAnalytics = query(async (): Promise<AnalyticsSummary> => {
 	const did = locals.did;
 	if (!did || !DID_PATTERN.test(did)) return EMPTY;
 
-	const accountId = env.CLOUDFLARE_ACCOUNT_ID;
-	const apiToken = env.CLOUDFLARE_API_TOKEN;
+	const accountId = CLOUDFLARE_ACCOUNT_ID;
+	const apiToken = CLOUDFLARE_API_TOKEN;
 	if (!accountId || !apiToken) return EMPTY;
 
 	const where = `index1 = '${did as Did}' AND timestamp >= NOW() - INTERVAL '30' DAY`;

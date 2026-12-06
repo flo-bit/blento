@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { COLUMNS, margin, mobileMargin } from '$lib';
-	import type { Item } from '$lib/types';
+	import { COLUMNS, margin, mobileMargin } from '#lib';
+	import type { Item } from '#lib/types.ts';
 	import type { WithElementRef } from 'bits-ui';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import BaseEditingCard from './BaseEditingCard.svelte';

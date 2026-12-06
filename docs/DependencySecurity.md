@@ -2,20 +2,21 @@
 
 ## Runtime dependencies
 
-The web app uses published `@atmo-dev/kit` 0.8.0, not the old events-ui package or a
-vendored pre-release. A checked-in pnpm patch currently validates `EventLinksList`
-and `ExternalRsvpNotice` URLs and adds the shared `@atmo-dev/kit/urls` entry:
-published 0.8.0 still rendered those record URLs unchecked and lacks that entry. The matching source fix, SSR tests and release changeset are in
-`00-atmo-kit/kit`. Remove the patch and its `patchedDependencies` entry only after
-upgrading to a published release containing that fix; do not just drop the patch.
+The web app uses published `@atmo-dev/kit` (0.32 at the time of writing), not the old events-ui
+package or a vendored pre-release. The pnpm patch that backported URL validation to Kit 0.8.0 is
+gone: `@atmo-dev/kit/urls` and the checks in `EventLinksList` and `ExternalRsvpNotice` ship in
+Kit since 0.9.0. First-party `@atmo-dev/*` and `@svelte-atproto/*` packages are exempt from the
+package release-age policy.
 
 Kit 0.7.1 fixed stored XSS in event descriptions; 0.8.0 adds a
 validated Markdown document renderer and replaces the vulnerable recursive rich-text
 tokenizer. Event descriptions are parsed in the server loader and passed to
 `EventView` as `data.description`. Raw HTML is displayed as text, not executed.
 
-Svelte is updated to 5.57.3 and SvelteKit to 2.70.4. FoxUI still uses DOMPurify
-internally, so a workspace override requires DOMPurify 3.4.17 or newer.
+The app runs on SvelteKit 3 (configuration in `vite.config.ts`, `#lib` imports, declared
+environment variables in `src/env.ts`, Cloudflare bindings through `cloudflare:workers` in
+`src/lib/server/platform.ts`). FoxUI is gone, and with it DOMPurify and
+its version override: nothing in the dependency tree uses DOMPurify now.
 
 Blento's own Markdown/post rendering previously used a regex sanitizer during SSR
 and until DOMPurify loaded in the browser. That fallback allowed entity-obfuscated
@@ -57,8 +58,13 @@ also remain until their old lifetime expires.
   relative URL beside the bundled map module.
 - Kit's semantic colours follow Blento's explicit light/dark theme, including the
   initial light HTML when JavaScript is disabled.
-- bits-ui, internationalized/date and tiptap versions are aligned across Kit,
-  FoxUI and the app. Only Kit 0.8.0 bypasses the package release-age policy.
+- bits-ui, internationalized/date and tiptap versions are aligned across Kit and the app.
+- `maplibre-gl` is held at 6.18: `svelte-maplibre-gl` 2.2.1 (also used by Kit's event map) reads
+  `map._camera.transform`, which MapLibre 6.19 removed, and map cards then fail to render.
+- The Cloudflare adapter pre-bundles server dependencies in dev. `vite.config.ts` scans the whole
+  app at startup so that no dependency is found (and the server graph reloaded) mid-request.
+- adapter-cloudflare 9 has no URL-only response cache in its Worker, so the build step that
+  stripped it is gone; `adapter-cache.test.ts` fails if an upgrade brings one back.
 
 ## Verification
 
@@ -76,14 +82,8 @@ against fixtures or an explicitly authorized test account.
 ## Remaining audit findings
 
 This update fixes the known event-description and app sanitizer XSS paths; it is
-not a complete dependency security audit or a SvelteKit 3 migration. On 2026-11-08,
+not a complete dependency security audit. On 2026-11-08,
 `pnpm audit --prod` still reported 31 high, 55 moderate and 13 low findings across
 other dependency paths. Examples include old Satori through sveltekit-og, Hono
-through Contrail, and toolchain/HTTP/media dependencies. SvelteKit's remaining
-low-severity prerender-cache-header advisory requires 3.x. Do not interpret a
+through Contrail, and toolchain/HTTP/media dependencies. Do not interpret a
 passing build or these regression tests as an audit-clean dependency tree.
-
-The Svelte dev inspector also emits a `document is not defined` error from its own
-injected UI in a map worker during development; map tiles render, and this does
-not occur in the production Worker. Keep this separate from worker asset loading
-failures and test the production map as well.

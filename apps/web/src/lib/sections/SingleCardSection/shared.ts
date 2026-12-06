@@ -1,4 +1,4 @@
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types.ts';
 
 /**
  * CSS aspect-ratio for a single-card section. When `aspect` is 'fit' the card's

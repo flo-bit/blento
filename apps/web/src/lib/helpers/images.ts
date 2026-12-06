@@ -1,4 +1,4 @@
-import { getCDNImageBlobUrl, uploadBlob } from '$lib/atproto';
+import { getCDNImageBlobUrl, uploadBlob } from '#lib/atproto/index.ts';
 
 export function compressImage(file: File | Blob, maxSize: number = 900 * 1024): Promise<Blob> {
 	return new Promise((resolve, reject) => {

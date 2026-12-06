@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { marked } from 'marked';
-	import { sanitize } from '$lib/helpers/sanitize';
+	import { sanitize } from '#lib/helpers/sanitize.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { textAlignClasses, textSizeClasses, verticalAlignClasses } from './styles';
-	import { cn } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
 
 	let { item }: ContentComponentProps = $props();
 

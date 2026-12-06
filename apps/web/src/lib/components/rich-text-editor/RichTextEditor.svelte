@@ -17,7 +17,7 @@
 	import { RichTextLink } from './RichTextLink';
 
 	import './code.css';
-	import { cn } from '@foxui/core';
+	import { cn } from '#lib/cn.ts';
 	import { ImageUploadNode } from './image-upload/ImageUploadNode';
 	import { Transaction } from '@tiptap/pm/state';
 

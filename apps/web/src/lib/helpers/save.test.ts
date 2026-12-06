@@ -6,9 +6,9 @@ const { putRecord, deleteRecord } = vi.hoisted(() => ({
 	deleteRecord: vi.fn().mockResolvedValue(true)
 }));
 
-vi.mock('$lib/atproto', () => ({ putRecord, deleteRecord }));
+vi.mock('#lib/atproto/index.ts', () => ({ putRecord, deleteRecord }));
 vi.mock('../cards', () => ({ CardDefinitionsByType: {} }));
-vi.mock('$env/dynamic/public', () => ({ env: { PUBLIC_ENABLE_NODE_MIGRATION: 'false' } }));
+vi.mock('$app/env/public', () => ({ PUBLIC_ENABLE_NODE_MIGRATION: 'false' }));
 
 import { savePage } from './save';
 
