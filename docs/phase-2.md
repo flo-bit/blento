@@ -1,0 +1,213 @@
+# Phase 2: the app on `page.atmo`
+
+Phase 1 (`packages/atmo-page`, #365) defined the format, four fixtures, a static reader and
+`migrate()`. Phase 2 makes the app read, render, edit and write it.
+
+Deploy target (decided 2026-12-06, `planning/cutover-plan.md`): **blento.app is frozen** on the
+branch `blento-stable`. `main` builds a new Worker, `atmo-page`, on `atmo.page`, with its own
+resources. Nothing below can change blento.app; rollback of blento.app is not a concern of this
+phase until the cutover.
+
+## Rules
+
+- A site is **migrated** if and only if its repository has `page.atmo.site/self`.
+- Unmigrated sites are **converted on read**: legacy `app.blento.*` records → `migrate()` → the same
+  renderer. Nothing is written by viewing.
+- The **first save** on atmo.page writes `page.atmo` records: pages first, `site/self` last.
+  Legacy records are never deleted or changed by atmo.page, so blento.app keeps showing the site as
+  it was at that moment.
+- One renderer. It takes `page.atmo` records only; legacy sites reach it through `migrate()`.
+
+## URLs
+
+| Where                             | Site          | Page                 | Item page                 |
+| --------------------------------- | ------------- | -------------------- | ------------------------- |
+| `atmo.page`                       | `/p/<handle>` | `/p/<handle>/<path>` | `/p/<handle>/blog/<rkey>` |
+| `<name>.atmo.page`, custom domain | `/`           | `/<path>`            | `/blog/<rkey>`            |
+
+Every other path on `atmo.page` belongs to the app. `page.path` is matched as in the phase 1
+reader: `site.home` at `/`, static paths before parameterised ones, lowest record key on a tie.
+Pages cannot shadow app routes on a custom domain: app routes win, and the editor warns
+(PR 6).
+
+During phase 2 the old routes stay: `/<handle>` redirects to `/p/<handle>`, `/<handle>/edit` is
+the editor.
+
+## Order of work
+
+Each PR targets `main` (stacked on #365 until it merges) and is deployable to `atmo-page`.
+
+| #   | PR                            | Contents                                                                                                                                                                                           | Depends on     |
+| --- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1   | **Render** (this PR)          | Loader (`page.atmo` or convert on read), renderer, `/p/<handle>/…` and custom-domain routes, navigation, item pages, profile side/top, `atmo-page` Wrangler environment, parity report             | #365           |
+| 2   | Sources                       | Replace the thin adapter (`src/lib/atmo/sources.ts`) and the per-card loaders with `@blento/sources`; KV-backed `SourceCache`; `tools.atmo` queries for GitHub, ListenBrainz, RSS                  | A              |
+| 3   | Themes                        | Replace `src/lib/atmo/theme.ts` with the theme package; presets other than `classic-1`; fonts                                                                                                      | B              |
+| 4   | Index                         | Contrail indexes `page.atmo.site` and `page.atmo.page`; the loader reads them from D1 instead of the PDS; `/xrpc` lists sites by `updatedAt`                                                       | 1              |
+| 5   | New card types                | Tiles through Kit's `TilePlayer` (dino and tetris published first), `content#view` and list sections as generic components, the four `page.atmo.card#…` renderers without the legacy `Item` detour | 2, Kit tile PR |
+| 6   | Editor, Bento                 | The editor's state becomes a `page.atmo.page` tree; grid editing as today                                                                                                                          | 1              |
+| 7   | Write path                    | First save: `todo` tasks, pages, then `site/self`; `swapRecord`; scopes extended (see below)                                                                                                       | 6              |
+| 8   | Editor, Linktree and Sections | Flow and list sections, section add/remove/reorder, text sections                                                                                                                                  | 6              |
+| 9   | Editor, Multipage             | Page manager, navigation, paths, item pages                                                                                                                                                        | 8              |
+| 10  | Starting options              | New-site flow offering the four options; theme picker                                                                                                                                              | 3, 9           |
+| 11  | Cleanup                       | Remove `@blento/schema`, the legacy loader and `app.blento.node` code, the `/<handle>` routes                                                                                                      | 7              |
+
+6–9 ship to `atmo.page` behind `PUBLIC_EDITOR=legacy|atmo` (below) until 7 is verified on test
+accounts; then the flag is removed.
+
+## Coexistence
+
+```
+request ─► resolve actor ─► page.atmo.site/self ?
+                              ├─ yes ─► page.atmo.page (home, or the listing when there is
+                              │         navigation or a path) ─────────────────────────┐
+                              └─ no ──► app.blento.card/.section/.node/.page ─► migrate()─┤
+                                                                                        ▼
+                                                             route(path) ─► view ─► renderer
+```
+
+- `migrate()` is pure and deterministic, so a converted-on-read site has the same record keys and
+  node ids on every request and after the first save.
+- Its `todo` list is applied in memory on read: an external image is shown from its URL, a
+  drawing from its SVG, a Bluesky video from the video service. The write step does the same work
+  for real.
+- A site saved on atmo.page and edited later on blento.app (still writing legacy records) keeps
+  showing the atmo.page version on atmo.page. This divergence is accepted until the cutover.
+- Legacy overlaps are repaired on read as today (`fixAllCollisions`, `compactItems`); the write
+  step stores the repaired layout.
+
+## Scopes
+
+Today: `repo?collection=app.blento.*…`, `blob`, the video `rpc`, `include:app.bsky.authCreatePosts`.
+
+- `atmo.page` has its own OAuth client, so everyone consents once there anyway. Its scope list
+  includes `page.atmo.site` and `page.atmo.page` **from the first deploy that allows sign-in**,
+  so there is no second consent later. The legacy collections stay in the list until PR 11
+  (the legacy editor writes them).
+- Until PR 7 nothing writes `page.atmo`; the server's `writableCollections` allowlist gets the two
+  collections only in PR 7.
+- This PR changes no scopes (the `atmo-page` environment is not deployed yet). PR 7, or the first
+  deploy with sign-in, whichever comes first, adds them in `src/lib/atproto/settings.ts`.
+- After the lexicons are published, switch to a permission set (`include:page.atmo.authEdit`) in a
+  later release; that is another consent and should be bundled with the cutover.
+
+## The editor's four modes
+
+All four edit the same tree; a mode is `page.preset` plus which tools are shown.
+
+| Option        | `page.preset` | Sections                                                | Editing                                                                                                                                   |
+| ------------- | ------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Bento         | `bento`       | `profile`, one `grid` (8/8 columns, square rows)        | Today's grid editor: drag, resize, both arrangements. Children carry `placement#gridCell`.                                                |
+| Linktree      | `links`       | `profile` (top), one `flow` of links                    | Ordered list: add, reorder, button/icon/card presentation; a nested horizontal flow for social icons.                                     |
+| Sections page | `sections`    | Any stack of `profile`, `text`, `grid`, `links`, `list` | Section list (add, remove, reorder, width); each section opens its own editor from the two above; list sections pick a source and a view. |
+| Multipage     | per page      | `site.navigation`, several pages                        | Page manager: add page (choosing one of the three), path, title, navigation order and labels, item page for a list (`/blog/:rkey`).       |
+
+- Unknown sections and nodes are shown read-only and written back unchanged.
+- Card settings read and write node fields directly; the legacy `Item` adapter is render-only and
+  goes away with PR 5 and 11.
+- Changing the option of an existing page only changes `preset`; sections are kept.
+
+## Write step
+
+Runs on save, in the browser with server commands, in this order. Each task is idempotent, so a
+failed save can be repeated.
+
+| Task            | What                        | How                                                                                                                                    |
+| --------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolveHandle` | AT URIs with a handle       | Resolve to a DID; on failure keep the node's fallback link and drop the reference.                                                     |
+| `uploadImage`   | External image URLs         | `/api/image-proxy` → compress → `uploadBlob`; store `{ image, aspectRatio }` at the field. On failure the link stays a link.           |
+| `reuploadBlob`  | Blobs with a non-image type | `getBlob` from the own PDS → `uploadBlob` with the image type. SVG keeps its CID; anything else gets the new reference.                |
+| `uploadDrawing` | SVG from the todo           | `uploadBlob` as `image/svg+xml`; verify the returned CID equals the one in the node, else replace it.                                  |
+| `copyVideo`     | Bluesky video blob          | `getBlob(did, cid)` from the author's PDS → `uploadBlob` → replace the link with `card#video`. Over the PDS blob limit: keep the link. |
+| tiles           | `TILES` placeholders        | Must be replaced in `migrate.ts` before PR 7 ships.                                                                                    |
+| validate        | every record                | `validateRecord()`; budget 500 kB and 1,000 nodes; refuse the save otherwise.                                                          |
+| write           | pages, then `site/self`     | `putRecord` with `swapRecord` (a first write expects no record); `contrail.notify` after each.                                         |
+
+A site whose save stops before `site/self` is still unmigrated and keeps rendering from legacy
+records; the next save overwrites the same page keys.
+
+## Flags
+
+| Variable             | Values                     | Purpose                                                                                                                             |
+| -------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_LEGACY_VIEW` | unset, `1`                 | `1`: `/<handle>` renders with the old renderer instead of redirecting to `/p/<handle>`. Local parity checks only. Removed in PR 11. |
+| `PUBLIC_EDITOR`      | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                                                    |
+| `PUBLIC_ATMO_WRITE`  | unset, `1`                 | The first save writes `page.atmo` (PR 7). Off: saves write legacy records as today.                                                 |
+
+There is no render flag: on `atmo-page` the new renderer is the renderer.
+
+## Rollback
+
+- **A bad deploy of `atmo-page`:** roll back the Worker version; data is untouched because views
+  write nothing.
+- **A bad write path (PR 7):** set `PUBLIC_ATMO_WRITE` off. Sites already written keep rendering
+  from `page.atmo`. To send one site back to convert-on-read, its owner (or a support script with
+  their session) deletes `page.atmo.site/self`; legacy records were never touched.
+- **A wrong mapping found after sites were written:** fix `migrate()`; unmigrated sites pick it up
+  on the next request. Migrated sites need a repair script over the index (PR 4 makes them
+  listable).
+- **blento.app:** unaffected until the cutover; afterwards it stays deployable from
+  `blento-stable`.
+
+## The `atmo-page` Worker
+
+`apps/web/wrangler.jsonc` has an `atmo-page` environment with placeholder ids. Create the
+resources once (not done by this PR), then put the ids in:
+
+```sh
+cd apps/web
+wrangler d1 create atmo-page                 # binding DB
+wrangler d1 create atmo-page-oauth           # binding OAUTH_DB
+wrangler d1 migrations apply atmo-page-oauth --remote --env atmo-page
+wrangler kv namespace create USER_DATA_CACHE --env atmo-page
+wrangler kv namespace create CUSTOM_DOMAINS --env atmo-page
+wrangler kv namespace create OAUTH_STATES --env atmo-page
+wrangler r2 bucket create atmo-page-og-images
+pnpm env:generate-key    | wrangler secret put CLIENT_ASSERTION_KEY --env atmo-page
+pnpm env:generate-secret | wrangler secret put COOKIE_SECRET --env atmo-page
+openssl rand -hex 32     | wrangler secret put CRON_SECRET --env atmo-page
+pnpm exec contrail backfill --alluvium --remote --env atmo-page   # fill the index
+```
+
+Workers Builds for `atmo-page`: branch `main`, build `pnpm --filter @blento/web build`, deploy
+`pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Routes: `atmo.page` and
+`*.atmo.page`. `OAUTH_SESSIONS` (KV) is not bound: sessions live in `OAUTH_DB` only.
+
+Open before the first deploy: what `<name>.atmo.page` maps to. This PR resolves the host through
+`CUSTOM_DOMAINS` first and then as a handle.
+
+## What A and B must provide
+
+**A, `@blento/sources`** (seen in the track A worktree; matches what the renderer needs):
+
+- `resolveNode(node, ctx) → { inputs, generated?, record? }`, `resolveSource`, `isMethod`,
+  `isRecord`, with `ctx = { ownerDid, routeParams, fetch, cache, signal, allowedOrigins }`.
+- `BoundItem.itemPage = { page, rkey }` so the app builds the link.
+- Needed in addition:
+  1. A way to hand in records the app already has (the `page.atmo.page` listing, the Bluesky
+     profile), or a shared `fetch`-level cache, so they are not read twice.
+  2. `resolveHandle` for `at://handle/…` URIs in `#recordRef` and query parameters (convert on
+     read cannot wait for the write step).
+  3. A `SourceCache` example for Workers KV, including how `freshness.maxAge` maps to the TTL.
+  4. Typed outputs for `app.bsky.feed.getAuthorFeed`, `getPostThread`, `actor.getProfiles` and the
+     five `tools.atmo.api.*` methods, in the shape the existing cards expect, or a documented
+     difference.
+  5. No dependency on `@blento/schema` in the new entry point, so PR 11 can delete it.
+
+**B, the theme package:**
+
+- `resolveTheme(site.theme, page.theme?) → ResolvedTheme` and `themeToCss(resolved)`.
+- The output must drive the existing CSS without touching card components:
+  1. the `--accent-50…950` and `--base-50…950` ramps (Kit's variables, which `app.css` maps to
+     `--color-accent-*` and `--color-base-*`), exact for named palettes, derived for others;
+  2. `--blento-radius-card`, a button radius, `--blento-font-body`, a heading font, density;
+  3. a `scheme` the app can apply as a class (`light`/`dark`) on the site wrapper, and `auto`;
+  4. as a string for `<style>` in SSR (hashable for the CSP, no inline script) and as a
+     `Record<string, string>` for client navigation.
+- `classic-1` with a named palette must produce no declarations that differ from today's.
+- Font files and `@font-face` CSS as an import the app can include per used family.
+
+## Checks for every PR
+
+`pnpm check`, `pnpm test`, `pnpm lint`, `pnpm build`; the parity script
+(`apps/web/scripts/parity.ts`) over the real-site set and the four fixtures, with every difference
+listed as expected or fixed.
