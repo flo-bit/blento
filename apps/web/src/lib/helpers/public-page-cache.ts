@@ -2,7 +2,11 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { SingleFlight } from './single-flight';
 
 const flight = new SingleFlight();
-const publicRoutes = new Set(['/[[actor=actor]]/(pages)']);
+const publicRoutes = new Set([
+	'/[[actor=actor]]/(pages)',
+	'/p/[actor=actor]/[...path]',
+	'/[...path]'
+]);
 
 export function effectiveDomain(request: Request): string | undefined {
 	const domain = request.headers.get('X-Custom-Domain');

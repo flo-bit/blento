@@ -1,0 +1,58 @@
+<script lang="ts">
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
+	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
+	import type { ListEntry } from '../types.ts';
+
+	let { entries }: { entries: ListEntry[] } = $props();
+
+	const day = (value: string | undefined) => {
+		const date = value ? new Date(value) : undefined;
+		return date && !isNaN(date.getTime()) ? date : undefined;
+	};
+</script>
+
+{#if entries.length === 0}
+	<p class="text-base-500 dark:text-base-400 text-sm">Nothing here yet.</p>
+{:else}
+	<div class="flex flex-col gap-8">
+		{#each entries as entry, index (index)}
+			{#if entry.kind === 'post'}
+				<BlueskyPost showAvatar compact feedViewPost={entry.post} />
+			{:else}
+				{@const date = day(entry.date)}
+				<article class="group/article relative isolate flex flex-col">
+					{#if date}
+						<time
+							datetime={date.toISOString()}
+							class="text-base-500 accent:text-accent-950 text-xs"
+						>
+							{date.toLocaleDateString('en-us', {
+								year: 'numeric',
+								month: 'short',
+								day: 'numeric'
+							})}
+						</time>
+					{/if}
+					<div class="text-base-900 dark:text-base-50 mt-2 text-lg leading-6 font-semibold">
+						<a
+							href={entry.internal ? entry.href : safeHttpUrl(entry.href)}
+							target={entry.internal ? undefined : '_blank'}
+							rel={entry.internal ? undefined : 'noopener noreferrer'}
+						>
+							<span class="absolute inset-0"></span>
+							{entry.title}
+						</a>
+						<div
+							class="bg-base-200/30 accent:bg-accent-200/20 dark:bg-base-800/30 absolute -inset-2 -z-10 scale-95 rounded-2xl opacity-0 transition-all duration-150 group-hover/article:scale-100 group-hover/article:opacity-100"
+						></div>
+					</div>
+					{#if entry.description}
+						<p class="text-base-600 dark:text-base-400 accent:text-base-800 mt-2 text-sm leading-6">
+							{entry.description}
+						</p>
+					{/if}
+				</article>
+			{/if}
+		{/each}
+	</div>
+{/if}

@@ -635,7 +635,9 @@ describe('site and pages', () => {
 			pages: [sub],
 			cards: [
 				card('text', { text: 'x' }, { page: 'blento.about' }),
-				card('text', { text: 'y' }, { page: undefined, version: 1 })
+				card('text', { text: 'y' }, { page: 'blento.self' }),
+				// Left behind by the first save after pages were introduced; the app ignores it.
+				card('text', { text: 'stale' }, { page: undefined, version: 1 })
 			]
 		});
 		expect(result.pages.map((page) => [page.legacyPage, page.value.path])).toEqual([
@@ -648,6 +650,12 @@ describe('site and pages', () => {
 		});
 		expect(nodesOf(result, 0)).toHaveLength(1);
 		expect(nodesOf(result, 1)).toHaveLength(1);
+	});
+
+	it('reads cards from before pages existed as the main page', () => {
+		const result = run({ cards: [card('text', { text: 'old' }, { page: undefined })] });
+		expect(result.pages.map((page) => page.legacyPage)).toEqual(['blento.self']);
+		expect(nodesOf(result, 0)).toHaveLength(1);
 	});
 
 	it('reads experimental node records instead of cards', () => {

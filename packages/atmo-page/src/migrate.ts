@@ -58,7 +58,7 @@ export type Todo =
 	 * addresses (after DNS resolution and on every redirect), a size cap (10 MB, the lexicon's
 	 * `maxSize`) and an `image/*` content type check. A URL that fails any check is skipped.
 	 */
-	| { kind: 'uploadImage'; page: string; node: string; field: string; url: string }
+	| { kind: 'uploadImage'; page: string; node: string; field: string; url: string; alt?: string }
 	/**
 	 * A blob in the owner's repository (`cid`) stored with a non-image type (`mimeType`, in practice
 	 * `application/xml` for SVGs). Uploading the same bytes again keeps the CID, and a PDS keeps the
@@ -575,12 +575,12 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		if (isImageBlob(data.image)) {
 			const image = compact({ image: data.image, alt, aspectRatio: ratio });
 			if (!href) return { content: { $type: 'page.atmo.content#image', ...image } };
-			// A clickable image is a link shown as its image (decision 14).
+			// A clickable image is a link shown as its image (decision 14). It has no title: with
+			// `presentation#image`, a title is shown over the image (a link card with a background).
 			return {
 				content: compact({
 					$type: 'page.atmo.content#link' as const,
 					uri: href as GenericUri,
-					title: truncate(str(data.title), 300),
 					image
 				}),
 				presentation: { $type: 'page.atmo.presentation#image' }
@@ -601,17 +601,13 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 					aspectRatio: ratio
 				})
 			);
-			const title = truncate(str(data.title) ?? alt, 300);
 			if (!href) {
 				// Replaced as a whole by a `content#image` once uploaded.
+				const title = truncate(str(data.title) ?? alt, 300);
 				return { content: { $type: 'page.atmo.content#text', text: title ?? 'Image' } };
 			}
 			return {
-				content: compact({
-					$type: 'page.atmo.content#link' as const,
-					uri: href as GenericUri,
-					title
-				}),
+				content: { $type: 'page.atmo.content#link' as const, uri: href as GenericUri },
 				presentation: { $type: 'page.atmo.presentation#image' }
 			};
 		}
@@ -628,19 +624,18 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		}
 		if (url) {
 			// An external image stays a link until a write step uploads it.
-			ctx.todo.push({
-				kind: 'uploadImage',
-				page: ctx.page,
-				node: card.id,
-				field: 'content.image',
-				url
-			});
+			ctx.todo.push(
+				compact({
+					kind: 'uploadImage' as const,
+					page: ctx.page,
+					node: card.id,
+					field: 'content.image',
+					url,
+					alt
+				})
+			);
 			return {
-				content: compact({
-					$type: 'page.atmo.content#link' as const,
-					uri: (href ?? url) as GenericUri,
-					title: truncate(str(data.title) ?? alt, 300)
-				}),
+				content: { $type: 'page.atmo.content#link' as const, uri: (href ?? url) as GenericUri },
 				presentation: { $type: 'page.atmo.presentation#image' }
 			};
 		}
@@ -805,13 +800,18 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	// --- Atmosphere data: lists and exact records (decision 55) -------------------------------
 	publicationList: () =>
 		list(repoRecords('site.standard.document'), { $type: 'page.atmo.binding#documents' }),
-	latestPost: (card, ctx) =>
-		list(
+	latestPost(card, ctx) {
+		// The app's own ladder: a card saved before labels existed shows this one.
+		if (card.data.label === undefined) {
+			card.data = { ...card.data, label: 'My latest bluesky post' };
+		}
+		return list(
 			authorFeed(OWNER, 2),
 			items('feed', 'post'),
 			1,
 			fallback(str(card.data.label) ?? 'Latest Bluesky post', `https://bsky.app/profile/${ctx.did}`)
-		),
+		);
+	},
 	blueskyFeed(card, ctx) {
 		const handle = str(card.data.handle);
 		return list(
@@ -831,19 +831,18 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		const href = toUri(card.data.href) ?? `https://bsky.app/profile/${ctx.did}`;
 		const imageUrl = webUrl(image?.fullsize) ?? webUrl(image?.thumb);
 		if (imageUrl) {
-			ctx.todo.push({
-				kind: 'uploadImage',
-				page: ctx.page,
-				node: card.id,
-				field: 'content.image',
-				url: imageUrl
-			});
+			ctx.todo.push(
+				compact({
+					kind: 'uploadImage' as const,
+					page: ctx.page,
+					node: card.id,
+					field: 'content.image',
+					url: imageUrl,
+					alt: truncate(str(image?.alt), 1000)
+				})
+			);
 			return {
-				content: compact({
-					$type: 'page.atmo.content#link' as const,
-					uri: href as GenericUri,
-					title: truncate(str(image?.alt), 300)
-				}),
+				content: { $type: 'page.atmo.content#link' as const, uri: href as GenericUri },
 				presentation: { $type: 'page.atmo.presentation#image' }
 			};
 		}
@@ -884,8 +883,12 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		],
 		fallback: fallback('Atmosphere apps', `https://pdsls.dev/at://${ctx.did}`)
 	}),
-	statusphere: (card) =>
-		card.data.mode === 'statusphere'
+	statusphere(card) {
+		// The app's own ladder: the old `title` is the label.
+		if (str(card.data.title) && !str(card.data.label)) {
+			card.data = { ...card.data, label: card.data.title };
+		}
+		return card.data.mode === 'statusphere'
 			? latestRecord('xyz.statusphere.status')
 			: {
 					content: {
@@ -894,7 +897,8 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 						format: 'plain'
 					},
 					style: { align: 'center', verticalAlign: 'center', textSize: '5xl' }
-				},
+				};
+	},
 	bufoStatus: () => latestRecord('io.zzstoatzz.status.record'),
 	recentPopfeedReviews: (card, ctx) =>
 		list(
@@ -1273,6 +1277,25 @@ interface PageSettings {
 	preferences: Data;
 }
 
+const stale = new WeakMap<LegacyRepo, boolean>();
+
+/**
+ * The legacy page a record is on. Cards from before pages existed have no `page`: they are the
+ * main page of a site that was never saved again. Once a site has cards with a page, the app no
+ * longer reads the old ones (they were left behind by the first save), so they are on no page.
+ */
+function pageOf(repo: LegacyRepo, record: LegacyRecord): string | undefined {
+	const page = str(record.value.page);
+	if (page) return page;
+	if (!stale.has(repo)) {
+		stale.set(
+			repo,
+			[...(repo.cards ?? []), ...(repo.nodes ?? [])].some((card) => str(card.value.page))
+		);
+	}
+	return stale.get(repo) ? undefined : MAIN_PAGE;
+}
+
 function gridSection(id: string, label: string | undefined, children: Node[]): Node {
 	return compact({
 		id,
@@ -1298,7 +1321,7 @@ function buildSections(
 	settings: PageSettings,
 	ctx: Context
 ): Node[] {
-	const onPage = (record: LegacyRecord) => (str(record.value.page) ?? MAIN_PAGE) === legacyPage;
+	const onPage = (record: LegacyRecord) => pageOf(repo, record) === legacyPage;
 	const nodeRecords = (repo.nodes ?? []).filter(onPage);
 
 	let containers: { id: string; type: string; data: Data; label?: string; index: number }[];
@@ -1445,7 +1468,8 @@ export function migrate(repo: LegacyRepo): Migration | null {
 	const keys = new Set<string>();
 	for (const key of pageRecords.keys()) keys.add(key);
 	for (const record of [...(repo.cards ?? []), ...(repo.sections ?? []), ...(repo.nodes ?? [])]) {
-		keys.add(str(record.value.page) ?? MAIN_PAGE);
+		const key = pageOf(repo, record);
+		if (key !== undefined) keys.add(key);
 	}
 	if (main) keys.add(MAIN_PAGE);
 	if (keys.size === 0) return null;
@@ -1492,7 +1516,7 @@ export function migrate(repo: LegacyRepo): Migration | null {
 		}
 		page.preset = 'bento';
 		page.sections = sections;
-		const onPage = (r: LegacyRecord) => (str(r.value.page) ?? MAIN_PAGE) === legacyPage;
+		const onPage = (r: LegacyRecord) => pageOf(repo, r) === legacyPage;
 		page.updatedAt = latest(
 			[...(repo.cards ?? []), ...(repo.sections ?? [])].filter(onPage)
 		) as Page['updatedAt'];

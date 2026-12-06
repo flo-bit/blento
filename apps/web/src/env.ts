@@ -8,7 +8,11 @@ export const variables = defineEnvVars({
 	PUBLIC_IS_SELFHOSTED: { public: true, schema: (input) => input },
 	PUBLIC_HANDLE: { public: true, schema: (input) => input },
 	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
+	// "1": /<handle> keeps the renderer from before page.atmo (docs/phase-2.md). For comparisons.
+	PUBLIC_LEGACY_VIEW: { public: true, schema: (input) => input },
 	LASTFM_API_KEY: { schema: (input) => input },
+	// Analytics Engine dataset the stats panel reads (default blento_pageviews).
+	ANALYTICS_DATASET: { schema: (input) => input },
 	PUBLIC_GIPHY_API_TOKEN: { public: true, schema: (input) => input },
 	PUBLIC_HANDLE_RESOLVER_URL: { public: true, schema: (input) => input },
 	PUBLIC_SIGNUP_PDS_URL: { public: true, schema: (input) => input },

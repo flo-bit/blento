@@ -65,6 +65,7 @@
 		"@atcute/tid": "^1.1.4",
 		"@atmo-dev/contrail": "^0.39.0",
 		"@atmo-dev/kit": "^0.32.0",
+		"@blento/atmo-page": "workspace:*",
 		"@blento/schema": "workspace:*",
 		"@blento/sources": "workspace:*",
 		"@cloudflare/workers-types": "^5.20261202.1",

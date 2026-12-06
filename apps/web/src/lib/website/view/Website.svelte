@@ -20,7 +20,7 @@
 	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import { user } from '#lib/atproto/index.ts';
-	import { PUBLIC_IS_SELFHOSTED, PUBLIC_DOMAIN } from '$app/env/public';
+	import { PUBLIC_IS_SELFHOSTED, PUBLIC_DOMAIN, PUBLIC_HANDLE } from '$app/env/public';
 	import { page } from '$app/state';
 	import { dev } from '$app/env';
 	import DevThemeSwitcher from './DevThemeSwitcher.svelte';
@@ -29,14 +29,18 @@
 
 	// Check if floating edit button will be visible (to hide MadeWithBlento)
 	const isOwnPage = $derived(user.isLoggedIn && user.profile?.did === data.did);
-	const isBlento = $derived(!PUBLIC_IS_SELFHOSTED && data.handle === 'blento.app');
+	// The site at `/` of this deployment. PUBLIC_HANDLE may be a handle or a DID.
+	const homeActor = PUBLIC_HANDLE || 'blento.app';
+	const isBlento = $derived(
+		!PUBLIC_IS_SELFHOSTED && (data.did === homeActor || data.handle === homeActor)
+	);
 	const isEditPage = $derived(page.url.pathname.endsWith('/edit'));
 	const showLoginOnEditPage = $derived(isEditPage && !user.isLoggedIn);
 	const showFloatingButton = $derived(
 		(isOwnPage && !isEditPage) ||
 			showLoginOnEditPage ||
 			(isBlento && !user.isLoggedIn) ||
-			(isBlento && user.isLoggedIn && user.profile?.handle !== data.handle)
+			(isBlento && user.isLoggedIn && user.profile?.did !== data.did)
 	);
 	let isMobile = $derived((innerWidth.current ?? 1000) < 1024);
 	setIsMobile(() => isMobile);

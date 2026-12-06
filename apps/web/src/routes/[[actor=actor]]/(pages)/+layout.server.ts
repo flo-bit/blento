@@ -1,12 +1,45 @@
 import { getPlatform } from '#lib/server/platform.ts';
 import { loadData } from '#lib/website/data/load.ts';
-import { PUBLIC_DOMAIN } from '$app/env/public';
+import { PUBLIC_DOMAIN, PUBLIC_HANDLE, PUBLIC_LEGACY_VIEW } from '$app/env/public';
 import { error, redirect } from '@sveltejs/kit';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getActor } from '#lib/helpers/actor.js';
 import { logPageview } from '#lib/helpers/analytics.ts';
+import { loadSitePage } from '#lib/atmo/page.server.ts';
+import { servesSiteAtRoot } from '#lib/atmo/host.ts';
+import type { AtmoView } from '#lib/atmo/types.ts';
+import type { WebsiteData } from '#lib/types.ts';
 
-export async function load({ params, request, locals, route, setHeaders }) {
+export async function load({
+	params,
+	request,
+	locals,
+	route,
+	url,
+	setHeaders
+}): Promise<WebsiteData & { atmo?: AtmoView }> {
+	const isEditRoute = route.id?.endsWith('/edit') || false;
+
+	// Viewing goes through the page.atmo renderer (docs/phase-2.md). PUBLIC_LEGACY_VIEW=1 keeps
+	// the previous renderer here, to compare the two.
+	if (!isEditRoute && PUBLIC_LEGACY_VIEW !== '1') {
+		// Sites live at /p/<handle>. The query string stays (the OG screenshot uses one).
+		const atRoot = servesSiteAtRoot(request);
+		// Where one site is served at `/`, a first segment with a dot is a page path, not a handle.
+		if (params.actor && atRoot) {
+			return loadSitePage({ request, locals, setHeaders, path: `/${params.actor}` });
+		}
+		if (params.actor) redirect(307, `/p/${params.actor}${url.search}`);
+		// `/`: the site of this host. On the canonical host its pages are under /p/<handle>.
+		return loadSitePage({
+			request,
+			locals,
+			setHeaders,
+			actor: atRoot ? undefined : PUBLIC_HANDLE || 'blento.app',
+			path: '/'
+		});
+	}
+
 	const platform = getPlatform();
 	const cache = createCache(platform);
 
@@ -18,7 +51,6 @@ export async function load({ params, request, locals, route, setHeaders }) {
 
 	const data = await loadData(actor, cache, platform);
 
-	const isEditRoute = route.id?.endsWith('/edit') || false;
 	const isAnonymous = !locals.did;
 
 	if (isEditRoute && locals.did !== data.did) {

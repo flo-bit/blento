@@ -11,10 +11,13 @@
 		controls?: Snippet<[]>;
 		isEditing?: boolean;
 		showOutline?: boolean;
+		/** Extra declarations for the cell, for example a colour ramp of the card's own. */
+		style?: string;
 	} & WithElementRef<HTMLAttributes<HTMLDivElement>>;
 
 	let {
 		item,
+		style: extraStyle = '',
 		children,
 		ref = $bindable(null),
 		isEditing = false,
@@ -40,7 +43,7 @@
 		--dh: ${item.h};
 		--dm: ${margin}px;
 
-		--columns: ${COLUMNS}`}
+		--columns: ${COLUMNS};${extraStyle ?? ''}`}
 	{...rest}
 >
 	<BaseCard {item} {isEditing} {showOutline} {controls} bind:ref class={className}>
