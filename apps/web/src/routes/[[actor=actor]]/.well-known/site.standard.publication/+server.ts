@@ -15,7 +15,7 @@ export async function GET({ params, request }) {
 		throw error(404, 'Page not found');
 	}
 
-	const data = await loadData(actor, cache, params.page, platform);
+	const data = await loadData(actor, cache, platform);
 
 	if (!data.publication) throw error(300);
 

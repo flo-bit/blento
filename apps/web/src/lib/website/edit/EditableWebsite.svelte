@@ -22,29 +22,26 @@
 		setIsRealMobile,
 		setSelectedCardId,
 		setSelectCard,
-		setToggleCardSettings,
-		setOpenSectionSettings
+		setToggleCardSettings
 	} from '../data/context';
 	import ContextProvider from '../view/ContextProvider.svelte';
 	import Head from '../view/Head.svelte';
 	import SettingsOverlay from '../settings/SettingsOverlay.svelte';
 	import SettingsSidebar from './SettingsSidebar.svelte';
-	import InsertSectionButton from './InsertSectionButton.svelte';
 	import EditTopBar from './EditTopBar.svelte';
 	import MobileSelectionBar from './MobileSelectionBar.svelte';
-	// import PageSwitcherBar from './PageSwitcherBar.svelte';
 	import SaveModal from './SaveModal.svelte';
 	import { user } from '#lib/atproto/index.ts';
-	import * as TID from '@atcute/tid';
 	import { launchConfetti } from '@atmo-dev/kit';
 
 	import { createImageCard, createVideoCard } from '../data/file-processing';
 	import CardCommand from '#lib/components/card-command/CardCommand.svelte';
 	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { shouldMirror, mirrorLayout } from '#lib/layout/index.ts';
-	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
-	import { isSectionsEditingEnabled } from '#lib/sections/feature-flag.ts';
+	import { shouldMirror, mirrorLayout, fixCollisions } from '#lib/layout/index.ts';
+	import { SectionComponents } from '#lib/sections/index.ts';
+	import EditingGridSection from '#lib/sections/GridSection/EditingGridSection.svelte';
+	import { addItemToGridSection } from '#lib/sections/GridSection/add-item.ts';
 	import type { SectionRecord } from '#lib/types.ts';
 	import MobileWarningModal from '#lib/components/modals/MobileWarningModal.svelte';
 
@@ -57,14 +54,14 @@
 	// Check if floating login button will be visible (to hide MadeWithBlento)
 	const showLoginOnEditPage = $derived(!user.isLoggedIn);
 
-	const sectionsEditingEnabled = $derived(isSectionsEditingEnabled(data.did));
-
 	const ogImageUrl = $derived.by(() => {
 		const v = data.updatedAt ? `?v=${data.updatedAt}` : '';
 		return `${PUBLIC_DOMAIN}/${data.did}/og-new.png${v}`;
 	});
 
 	// Snapshot the original cards and sections so savePage can detect deletions.
+	// Sections are read-only: cards can only be edited in grid sections, and sections are never
+	// added, removed or reordered.
 	// svelte-ignore state_referenced_locally
 	const originalCards: Item[] = structuredClone(data.cards);
 	// svelte-ignore state_referenced_locally
@@ -73,7 +70,8 @@
 	// svelte-ignore state_referenced_locally
 	let items: Item[] = $state(data.cards);
 	// svelte-ignore state_referenced_locally
-	let sections: SectionRecord[] = $state(data.sections);
+	const sections: SectionRecord[] = data.sections.toSorted((a, b) => a.index - b.index);
+	const gridSectionIds = sections.filter((s) => s.sectionType === 'grid').map((s) => s.id);
 
 	// svelte-ignore state_referenced_locally
 	let publication = $state(JSON.stringify(data.publication));
@@ -133,43 +131,21 @@
 		selectedCardId ? (items.find((i) => i.id === selectedCardId) ?? null) : null
 	);
 
-	let selectedSectionId: string | null = $state(null);
-	let selectedSection = $derived(
-		selectedSectionId ? (sections.find((s) => s.id === selectedSectionId) ?? null) : null
-	);
-
-	// svelte-ignore state_referenced_locally
-	let activeSectionId = $state(sections[0]?.id);
-
-	// The editor sidebar drills down: layout (all sections) → section → card.
-	let sidebarLevel: 'card' | 'section' | 'layout' = $derived(
-		selectedCardId ? 'card' : selectedSectionId ? 'section' : 'layout'
-	);
-
-	function selectSectionFor(cardId: string) {
-		if (!sectionsEditingEnabled) return;
-		const secId = items.find((i) => i.id === cardId)?.sectionId ?? null;
-		if (secId) {
-			selectedSectionId = secId;
-			activeSectionId = secId;
-		}
-	}
+	// New cards go to the grid section that was used last (most pages have exactly one).
+	let activeSectionId = $state(gridSectionIds[0]);
 
 	setSelectedCardId(() => selectedCardId);
 	setSelectCard((id: string | null) => {
 		selectedCardId = id;
-		if (id) selectSectionFor(id);
 	});
 
 	let cardSettingsOpen = $state(false);
 
-	// If the selected card is removed (e.g. deleted), drop the selection. With
-	// sections enabled this falls back to the section level; otherwise it closes
-	// the sidebar (matching the no-sections behaviour).
+	// If the selected card is removed (e.g. deleted), drop the selection and close the sidebar.
 	$effect(() => {
 		if (selectedCardId && !items.find((i) => i.id === selectedCardId)) {
 			selectedCardId = null;
-			if (!sectionsEditingEnabled) cardSettingsOpen = false;
+			cardSettingsOpen = false;
 		}
 	});
 
@@ -178,71 +154,37 @@
 			cardSettingsOpen = !cardSettingsOpen;
 		} else {
 			selectedCardId = id;
-			selectSectionFor(id);
 			cardSettingsOpen = true;
 		}
 	});
 
-	setOpenSectionSettings((id: string) => openSection(id));
-
-	function openSection(id: string) {
-		selectedSectionId = id;
-		selectedCardId = null;
-		activeSectionId = id;
-		cardSettingsOpen = true;
-	}
-
-	// Layout toggle button: open the all-sections overview, or close if already there.
-	function toggleLayout() {
-		if (cardSettingsOpen && sidebarLevel === 'layout') {
-			cardSettingsOpen = false;
-		} else {
-			selectedCardId = null;
-			selectedSectionId = null;
-			cardSettingsOpen = true;
-		}
-	}
-
 	// Close the sidebar entirely and clear any selection.
 	function deselect() {
 		selectedCardId = null;
-		selectedSectionId = null;
 		cardSettingsOpen = false;
 	}
 
-	// Breadcrumb navigation: step up a level without closing the sidebar.
-	function goToLayout() {
-		selectedCardId = null;
-		selectedSectionId = null;
-	}
-
-	function goToSection() {
-		selectedCardId = null;
-	}
-
 	function resizeSelectedCard(w: number, h: number) {
-		if (!selectedCard) return;
-		const section = sections.find((s) => s.id === selectedCard!.sectionId);
-		const def = section ? SectionDefinitionsByType[section.sectionType] : undefined;
-		if (def?.resizeItem) {
-			def.resizeItem(selectedCard, items, w, h, isMobile);
+		const card = selectedCard;
+		if (!card) return;
+		if (isMobile) {
+			card.mobileW = w;
+			card.mobileH = h;
+		} else {
+			card.w = w;
+			card.h = h;
 		}
+		fixCollisions(
+			items.filter((i) => i.sectionId === card.sectionId),
+			card,
+			isMobile
+		);
 		onLayoutChanged();
 	}
 
-	let gridContainer = $derived(
-		activeSectionId ? gridRefs.get(activeSectionId) : gridRefs.values().next().value
-	);
+	let gridContainer = $derived(activeSectionId ? gridRefs.get(activeSectionId) : undefined);
 
-	let pendingExtraData: Record<string, any> | undefined = $state();
-
-	let activeSection = $derived(sections.find((s) => s.id === activeSectionId));
-	let activeSectionDef = $derived(
-		activeSection ? SectionDefinitionsByType[activeSection.sectionType] : undefined
-	);
-
-	function requestAddCard(extraData?: Record<string, any>) {
-		pendingExtraData = extraData;
+	function requestAddCard() {
 		showCardCommand = true;
 	}
 
@@ -283,15 +225,9 @@
 		setTimeout(restore, 50);
 	}
 
-	function addItem(item: Item, extraData?: Record<string, any>) {
+	function addItem(item: Item) {
 		const ref = item.sectionId ? gridRefs.get(item.sectionId) : gridContainer;
-
-		if (activeSectionDef?.addItem) {
-			items = activeSectionDef.addItem(item, items, { gridRef: ref, isMobile, extraData });
-		} else {
-			items = [...items, item];
-		}
-
+		items = addItemToGridSection(item, items, { gridRef: ref, isMobile });
 		onLayoutChanged();
 		return ref;
 	}
@@ -311,10 +247,7 @@
 	async function saveNewItem() {
 		if (!newItem.item) return;
 		const item = newItem.item;
-		const extraData = pendingExtraData;
-		pendingExtraData = undefined;
-
-		const ref = addItem(item, extraData);
+		const ref = addItem(item);
 
 		newItem = {};
 
@@ -346,7 +279,7 @@
 			data.publication.preferences.editedOn = editedOn;
 
 			data.sections = sections;
-			await savePage(data, items, originalCards, publication, originalSections);
+			await savePage(data, items, originalCards, originalSections);
 
 			publication = JSON.stringify(data.publication);
 			savedPronouns = JSON.stringify(data.pronounsRecord);
@@ -365,79 +298,6 @@
 			isSaving = false;
 		}
 	}
-
-	function addSection(sectionType: string, afterIndex?: number) {
-		const sorted = sections.toSorted((a, b) => a.index - b.index);
-		let newIndex: number;
-		if (afterIndex !== undefined && afterIndex < sorted.length) {
-			const curr = sorted[afterIndex].index;
-			const next = afterIndex + 1 < sorted.length ? sorted[afterIndex + 1].index : curr + 200;
-			newIndex = Math.floor((curr + next) / 2);
-		} else {
-			newIndex = (sorted[sorted.length - 1]?.index ?? 0) + 100;
-		}
-
-		const def = SectionDefinitionsByType[sectionType];
-		const section: SectionRecord = {
-			id: TID.now(),
-			sectionType,
-			page: data.page,
-			index: newIndex,
-			sectionData: def?.defaultSectionData?.() ?? {},
-			version: 1
-		};
-		sections = [...sections, section];
-		hasUnsavedChanges = true;
-		// Drill straight into the new section's settings.
-		openSection(section.id);
-	}
-
-	function deleteSection(id: string) {
-		if (sections.length <= 1) return;
-		items = items.filter((i) => i.sectionId !== id);
-		sections = sections.filter((s) => s.id !== id);
-		if (activeSectionId === id) {
-			activeSectionId = sections[0]?.id;
-		}
-		// Drop back to the layout overview after removing a section.
-		if (selectedSectionId === id) {
-			selectedSectionId = null;
-			selectedCardId = null;
-		}
-		hasUnsavedChanges = true;
-	}
-
-	function moveSection(id: string, dir: -1 | 1) {
-		const sorted = sections.toSorted((a, b) => a.index - b.index);
-		const idx = sorted.findIndex((s) => s.id === id);
-		const swapIdx = idx + dir;
-		if (idx === -1 || swapIdx < 0 || swapIdx >= sorted.length) return;
-		const a = sorted[idx];
-		const b = sorted[swapIdx];
-		const tmp = a.index;
-		a.index = b.index;
-		b.index = tmp;
-		sections = [...sections];
-		hasUnsavedChanges = true;
-	}
-
-	// Double-click an empty area of a section to open its settings. Delegated from
-	// the sections container so we don't add a handler per section. Ignores clicks
-	// on cards and on interactive/editable elements (e.g. section text editors).
-	let sectionsContainer: HTMLDivElement | undefined = $state();
-	$effect(() => {
-		const el = sectionsContainer;
-		if (!el || !sectionsEditingEnabled) return;
-		const onDbl = (e: MouseEvent) => {
-			const t = e.target as HTMLElement;
-			if (t.closest('.card, button, a, input, textarea, select, [contenteditable="true"]')) return;
-			const secEl = t.closest('[data-section-id]') as HTMLElement | null;
-			const id = secEl?.dataset.sectionId;
-			if (id) openSection(id);
-		};
-		el.addEventListener('dblclick', onDbl);
-		return () => el.removeEventListener('dblclick', onDbl);
-	});
 
 	function addLink(url: string, specificCardDef?: CardDefinition) {
 		let link = validateLink(url);
@@ -473,13 +333,10 @@
 		const target = event.target as HTMLInputElement;
 		if (!target.files || target.files.length < 1) return;
 
-		const extraData = pendingExtraData;
-		pendingExtraData = undefined;
-
 		const cards = await createFileCards(Array.from(target.files));
 		for (const card of cards) {
 			card.sectionId = activeSectionId;
-			addItem(card, extraData);
+			addItem(card);
 		}
 
 		target.value = '';
@@ -524,44 +381,12 @@
 
 <EditTopBar {data} bind:showingMobileView bind:isSaving {hasUnsavedChanges} {save} />
 
-<!-- <PageSwitcherBar {data} /> -->
-
-{#if sectionsEditingEnabled && !selectedCard}
-	<button
-		type="button"
-		class={[
-			'fixed bottom-3 left-3 z-20 flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium shadow-md transition-colors',
-			cardSettingsOpen && sidebarLevel === 'layout'
-				? 'bg-accent-500 border-accent-500 text-white'
-				: 'bg-base-100 dark:bg-base-950 border-base-200 dark:border-base-800 text-base-600 dark:text-base-400 hover:text-base-800 dark:hover:text-base-200'
-		]}
-		onclick={toggleLayout}
-	>
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			class="size-4"
-		>
-			<rect x="3" y="3" width="18" height="18" rx="2"></rect>
-			<path d="M3 9h18"></path>
-			<path d="M3 15h18"></path>
-		</svg>
-		Layout
-	</button>
-{/if}
-
 <SettingsOverlay bind:data />
 
 <ContextProvider {data} isEditing={true}>
 	<ImageViewerProvider />
 	<CardCommand
 		bind:open={showCardCommand}
-		filter={activeSectionDef?.cardFilter}
 		onselect={(cardDef: CardDefinition) => {
 			if (cardDef.type === 'image' || cardDef.type === 'video') {
 				const input = document.getElementById('file-input') as HTMLInputElement;
@@ -602,29 +427,13 @@
 		success={saveSuccess}
 		handle={data.profile?.handle ?? data.handle}
 		did={data.did}
-		page={data.page}
 	/>
 
 	<SettingsSidebar
 		open={cardSettingsOpen}
-		level={sidebarLevel}
-		sectionsEnabled={sectionsEditingEnabled}
 		item={selectedCard}
-		section={selectedSection}
-		{sections}
-		bind:items
-		bind:data
 		{isMobile}
-		canDeleteSection={sections.length > 1}
 		onResize={resizeSelectedCard}
-		onlayoutchange={onLayoutChanged}
-		onselectsection={openSection}
-		onselectcard={(id) => (selectedCardId = id)}
-		onaddsection={addSection}
-		ondeletesection={deleteSection}
-		onmovesection={moveSection}
-		ongotolayout={goToLayout}
-		ongotosection={goToSection}
 		onclose={deselect}
 	/>
 
@@ -756,37 +565,40 @@
 			]}
 		>
 			<div class="pointer-events-none"></div>
-			<div bind:this={sectionsContainer} class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-				{#each sections.toSorted((a, b) => a.index - b.index) as section, i (section.id)}
-					{@const def = SectionDefinitionsByType[section.sectionType]}
-					{#if def}
-						<div class="contents" data-section-id={section.id}>
-							<def.editingContentComponent
+			<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
+				{#each sections as section (section.id)}
+					{#if section.sectionType === 'grid'}
+						<EditingGridSection
+							{section}
+							bind:items
+							{isMobile}
+							{selectedCardId}
+							{isCoarse}
+							onrefchange={(el) => {
+								if (el) gridRefs.set(section.id, el);
+								else gridRefs.delete(section.id);
+							}}
+							onlayoutchange={onLayoutChanged}
+							ondeselect={deselect}
+							onrequestaddcard={() => {
+								activeSectionId = section.id;
+								requestAddCard();
+							}}
+							oncreatefilecards={createFileCards}
+							onactivate={() => {
+								activeSectionId = section.id;
+							}}
+						/>
+					{:else if SectionComponents[section.sectionType]}
+						{@const Section = SectionComponents[section.sectionType]}
+						<!-- Other section types (hero) are read-only in the editor. -->
+						<div inert>
+							<Section
 								{section}
-								bind:items
+								items={items.filter((c) => c.sectionId === section.id)}
 								{isMobile}
-								{selectedCardId}
-								{isCoarse}
-								isActive={activeSectionId === section.id}
-								onrefchange={(el) => {
-									if (el) gridRefs.set(section.id, el);
-									else gridRefs.delete(section.id);
-								}}
-								onlayoutchange={onLayoutChanged}
-								ondeselect={deselect}
-								onrequestaddcard={(extraData) => {
-									activeSectionId = section.id;
-									requestAddCard(extraData);
-								}}
-								oncreatefilecards={createFileCards}
-								onactivate={() => {
-									activeSectionId = section.id;
-								}}
 							/>
 						</div>
-					{/if}
-					{#if sectionsEditingEnabled}
-						<InsertSectionButton onadd={(type) => addSection(type, i)} />
 					{/if}
 				{/each}
 				<div class="h-20"></div>

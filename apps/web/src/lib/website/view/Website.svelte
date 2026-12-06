@@ -12,7 +12,7 @@
 	import { setDidContext, setHandleContext, setIsMobile } from '../data/context';
 	import type { WebsiteData } from '#lib/types.ts';
 	import ContextProvider from './ContextProvider.svelte';
-	import { SectionDefinitionsByType } from '#lib/sections/index.ts';
+	import { SectionComponents } from '#lib/sections/index.ts';
 	import MadeWithBlento from './MadeWithBlento.svelte';
 	import Head from './Head.svelte';
 	import type { Did, Handle } from '@atcute/lexicons';
@@ -82,15 +82,15 @@
 		>
 			<div></div>
 			<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-				{#if data.cards.length === 0 && data.page === 'blento.self'}
+				{#if data.cards.length === 0}
 					<div bind:this={container} class="@container/grid relative px-2 py-8 lg:px-8">
 						<EmptyState {data} />
 					</div>
 				{:else}
 					{#each data.sections.toSorted((a, b) => a.index - b.index) as section (section.id)}
-						{@const def = SectionDefinitionsByType[section.sectionType]}
-						{#if def}
-							<def.contentComponent
+						{@const Section = SectionComponents[section.sectionType]}
+						{#if Section}
+							<Section
 								{section}
 								items={data.cards.filter((c) => c.sectionId === section.id)}
 								{isMobile}

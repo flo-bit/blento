@@ -22,10 +22,6 @@ Individual `/handle` pages load directly from each user's PDS — no backfill ne
 - `pnpm check` — must complete with 0 errors and 0 warnings (existing baseline excepted).
 - `pnpm format` — runs eslint --fix + prettier --write across the project.
 
-## Subpages
-
-In-progress changes go on a subpage so your live profile stays clean: `/your.handle/p/<page>/edit` (any `<page>` other than `edit` or `api`). Login redirects to the main page — navigate to the subpage URL manually.
-
 ## AI-assisted PRs
 
 AI-assisted PRs are accepted, especially if you just create a new card, but please:

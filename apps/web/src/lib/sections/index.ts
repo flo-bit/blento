@@ -1,26 +1,14 @@
-import type { SectionDefinition } from './types';
-import { GridSectionDefinition } from './GridSection';
-import { HeroSectionDefinition } from './HeroSection';
-import { TextSectionDefinition } from './TextSection';
-import { ColumnsSectionDefinition } from './ColumnsSection';
-import { RowsSectionDefinition } from './RowsSection';
-import { SingleCardSectionDefinition } from './SingleCardSection';
-import { GallerySectionDefinition } from './GallerySection';
+import type { Component } from 'svelte';
+import type { SectionContentProps } from './types';
+import GridSection from './GridSection/GridSection.svelte';
+import HeroSection from './HeroSection/HeroSection.svelte';
 
-export const AllSectionDefinitions = [
-	GridSectionDefinition,
-	HeroSectionDefinition,
-	TextSectionDefinition,
-	ColumnsSectionDefinition,
-	RowsSectionDefinition,
-	SingleCardSectionDefinition,
-	GallerySectionDefinition
-] as const;
-
-export const SectionDefinitionsByType = AllSectionDefinitions.reduce(
-	(acc, def) => {
-		acc[def.type] = def;
-		return acc;
-	},
-	{} as Record<string, SectionDefinition>
-);
+/**
+ * Sections are read-only: pages keep rendering the sections they already have, but the editor
+ * only edits cards in grid sections and never adds, removes or reorders sections. Grid and hero
+ * are the only types in use; records of any other type are skipped when rendering.
+ */
+export const SectionComponents: Record<string, Component<SectionContentProps>> = {
+	grid: GridSection,
+	hero: HeroSection
+};

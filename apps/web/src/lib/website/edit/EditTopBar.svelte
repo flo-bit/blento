@@ -29,11 +29,7 @@
 	let name = $derived(getName(data) || data.handle);
 	let handle = $derived(data.handle && data.handle !== 'handle.invalid' ? data.handle : undefined);
 	// The published page this editor belongs to.
-	let siteHref = $derived.by(() => {
-		const page =
-			data.page && data.page !== 'blento.self' ? `/p/${data.page.replace('blento.', '')}` : '';
-		return `/${handle ?? data.did}${page}`;
-	});
+	let siteHref = $derived(`/${handle ?? data.did}`);
 
 	async function signOut() {
 		try {

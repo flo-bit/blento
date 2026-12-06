@@ -32,7 +32,7 @@ export function isProbePath(path: string): boolean {
 				segment.startsWith('.env.') ||
 				['.git', '.claude', '.vscode', '.aws'].includes(segment)
 		) ||
-		// WordPress probe families are root paths, not legitimate Blento page names under /p/.
+		// WordPress probe families are root paths; /<actor>/p/wp-* is an old subpage URL (redirected).
 		['wp-admin', 'wp-content', 'wp-includes'].includes(segments[0]) ||
 		path.startsWith('/@fs/') ||
 		path.startsWith('/@vite/') ||
