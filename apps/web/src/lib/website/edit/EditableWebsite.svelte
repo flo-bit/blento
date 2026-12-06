@@ -33,6 +33,7 @@
 	import SaveModal from './SaveModal.svelte';
 	import { user } from '#lib/atproto/index.ts';
 	import { launchConfetti } from '@atmo-dev/kit';
+	import * as TID from '@atcute/tid';
 
 	import { createImageCard, createVideoCard } from '../data/file-processing';
 	import CardCommand from '#lib/components/card-command/CardCommand.svelte';
@@ -71,6 +72,19 @@
 	let items: Item[] = $state(data.cards);
 	// svelte-ignore state_referenced_locally
 	const sections: SectionRecord[] = data.sections.toSorted((a, b) => a.index - b.index);
+	// Cards can only live in a grid. A page without one (only a hero) gets one after its last
+	// section, so that a new card has somewhere to go; it is stored with the next save.
+	if (!sections.some((s) => s.sectionType === 'grid')) {
+		sections.push({
+			id: TID.now(),
+			sectionType: 'grid',
+			// svelte-ignore state_referenced_locally
+			page: data.page,
+			index: (sections.at(-1)?.index ?? -1) + 1,
+			sectionData: {},
+			version: 1
+		});
+	}
 	const gridSectionIds = sections.filter((s) => s.sectionType === 'grid').map((s) => s.id);
 
 	// svelte-ignore state_referenced_locally

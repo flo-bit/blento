@@ -97,9 +97,7 @@ All user-facing pages live under `src/routes/[[actor=actor]]/(pages)/` using an 
 - `/` - Landing page (or a user's site when on a custom domain)
 - `/[actor]` - View a user's bento site (loads from their PDS)
 - `/[actor]/edit` - Edit mode for a user's main page
-- `/[actor]/p/[page]` - View a named sub-page
-- `/[actor]/p/[page]/edit` - Edit mode for a sub-page
-- `/[actor]/p/[page]/copy` - Copy a page to your own site
+- `/[actor]/p/...` - Old sub-page URLs; redirect (301) to `/[actor]`
 - `/[actor]/og.png` - Dynamic OG image generation
 - `/[actor]/api/refresh` - Cache refresh endpoint
 - `/[actor]/.well-known/site.standard.publication` - Site publication metadata
