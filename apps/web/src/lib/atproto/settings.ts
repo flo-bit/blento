@@ -27,10 +27,14 @@ export const collections = [
 
 export type AllowedCollection = (typeof collections)[number];
 
+// page.atmo records (docs/phase-2.md, "Scopes"). Asked for at sign-in now, so nobody consents
+// again when the write path lands; the server does not accept writes to them until then.
+export const consentOnlyCollections = ['page.atmo.site', 'page.atmo.page'] as const;
+
 // What every sign-in asks for. Plain strings, so the login UI can share them with the server.
 export const scopes = [
 	'atproto',
-	`repo?${collections.map((collection) => `collection=${collection}`).join('&')}`,
+	`repo?${[...collections, ...consentOnlyCollections].map((c) => `collection=${c}`).join('&')}`,
 	'blob?accept=*/*',
 	// A service-auth token for the Bluesky video service: it uploads the transcoded blob to the
 	// user's PDS with `com.atproto.repo.uploadBlob`. aud is '*' because each PDS has its own DID.

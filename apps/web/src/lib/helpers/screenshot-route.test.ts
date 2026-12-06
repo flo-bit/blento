@@ -21,7 +21,7 @@ vi.mock('$app/env/private', () => ({
 	CLOUDFLARE_ACCOUNT_ID: 'test',
 	CLOUDFLARE_API_TOKEN: 'test'
 }));
-vi.mock('$app/env/public', () => ({ PUBLIC_DOMAIN: 'https://blento.app' }));
+vi.mock('$app/env/public', () => ({ PUBLIC_DOMAIN: 'https://blento.app', PUBLIC_SUBDOMAINS: '' }));
 let platform: App.Platform;
 vi.mock('#lib/server/platform.ts', () => ({ getPlatform: () => platform }));
 import { GET, POST } from '../../routes/[[actor=actor]]/og-new.png/+server';

@@ -4,7 +4,7 @@
 	"legacyRecords": 14294,
 	"repositoriesConverted": 1786,
 	"pages": 1803,
-	"nodes": 16415,
+	"nodes": 16385,
 	"validationFailures": 0,
 	"unmappedCardTypes": {},
 	"nonDeterministic": 0,
@@ -22,7 +22,7 @@
 	},
 	"pageBytes": {
 		"median": 2478,
-		"p99": 22032
+		"p99": 22010
 	},
 	"pagesOver": {
 		"50 kB": 3,
@@ -33,7 +33,7 @@
 	"pagesOverBudget": 0,
 	"todo": {
 		"uploadDrawing": 71,
-		"uploadImage": 812,
+		"uploadImage": 789,
 		"resolveHandle": 154,
 		"copyVideo": 48,
 		"reuploadBlob": 52
@@ -59,17 +59,17 @@
 		"image card without an image; dropped": 1
 	},
 	"contentTypes": {
-		"page.atmo.content#link": 4853,
-		"page.atmo.content#text": 3065,
+		"page.atmo.content#link": 4832,
+		"page.atmo.content#text": 3062,
 		"(container: page.atmo.layout#grid)": 1838,
-		"page.atmo.content#image": 1662,
 		"page.atmo.content#profile": 1661,
-		"(container: page.atmo.layout#flow)": 1340,
-		"page.atmo.content#embed": 656,
+		"page.atmo.content#image": 1660,
+		"(container: page.atmo.layout#flow)": 1339,
+		"page.atmo.content#embed": 654,
 		"page.atmo.content#recordRef": 322,
 		"page.atmo.content#tile": 274,
 		"page.atmo.content#view": 207,
-		"page.atmo.content#location": 197,
+		"page.atmo.content#location": 196,
 		"page.atmo.card#collections": 137,
 		"page.atmo.card#clock": 132,
 		"page.atmo.card#countdown": 51,
@@ -157,7 +157,7 @@
 			"handle": "jyc.dev",
 			"pages": 4,
 			"nodes": 60,
-			"bytes": 9704,
+			"bytes": 9391,
 			"sections": 6,
 			"legacy": {
 				"cards": 54,

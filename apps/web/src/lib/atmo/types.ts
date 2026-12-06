@@ -1,0 +1,125 @@
+/**
+ * What the `page.atmo` renderer receives: one page of one site, already routed, with every
+ * network read done on the server. Plain data, so it survives the server → client hop.
+ */
+import type { Item, WebsiteData } from '#lib/types.ts';
+import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
+
+/** One row of a list section. */
+export type ListEntry =
+	| { kind: 'post'; post: PostView }
+	| {
+			kind: 'link';
+			href: string;
+			/** A page of this site: navigated in place, not in a new tab. */
+			internal?: boolean;
+			title: string;
+			description?: string;
+			date?: string;
+			image?: string;
+	  };
+
+/** A `site.standard.document` shown on an item page. */
+export interface DocumentData {
+	title: string;
+	description?: string;
+	publishedAt?: string;
+	/** Rendered and sanitised on the server. */
+	html?: string;
+	/** Where the document lives, when this renderer cannot show its content. */
+	sourceUrl?: string;
+	coverImage?: string;
+}
+
+/**
+ * A leaf, or a list rendered as one unit. `item` is the legacy card shape, so the existing card
+ * components render it; `body` says which component draws the inside.
+ */
+export interface Leaf {
+	type: 'leaf';
+	id: string;
+	item: Item;
+	body:
+		| { kind: 'card' }
+		| { kind: 'image'; src: string; alt: string; invertInDark: boolean }
+		| { kind: 'list'; entries: ListEntry[] }
+		| { kind: 'document'; document: DocumentData | null }
+		| { kind: 'fallback'; title: string; description?: string };
+	/** Grid rows and columns to span when the parent grid places nodes in array order. */
+	span?: { narrow: [number, number]; wide: [number, number] };
+	/** Inline CSS for a colour that has no palette name. */
+	style?: string;
+	width?: 'narrow' | 'full';
+}
+
+export interface Profile {
+	type: 'profile';
+	id: string;
+	position: 'side' | 'top';
+}
+
+export interface Grid {
+	type: 'grid';
+	id: string;
+	label?: string;
+	rows: 'square' | 'auto';
+	columns: { narrow: number; wide: number };
+	/** True when every child has a cell in both arrangements. */
+	placed: boolean;
+	children: Leaf[];
+	width?: 'narrow' | 'full';
+}
+
+export interface Flow {
+	type: 'flow';
+	id: string;
+	label?: string;
+	horizontal: boolean;
+	wrap: boolean;
+	align?: 'start' | 'center' | 'end';
+	children: ViewNode[];
+	width?: 'narrow' | 'full';
+}
+
+export type ViewNode = Leaf | Profile | Grid | Flow;
+
+export interface NavItem {
+	label: string;
+	href: string;
+	external: boolean;
+	current: boolean;
+}
+
+export interface ThemeView {
+	/** Kit palette class names, when the stored colour has one. */
+	accent?: string;
+	base?: string;
+	/** `light` or `dark` when the site fixes its scheme. */
+	scheme?: 'light' | 'dark';
+	/** CSS custom properties for the site wrapper. Empty for today's look. */
+	style: string;
+}
+
+export interface AtmoView {
+	did: string;
+	handle: string;
+	/** False: the site has no `page.atmo.site/self` and was converted from legacy records. */
+	migrated: boolean;
+	/** URL prefix of the site: `/p/<handle>`, or empty on a custom domain or subdomain. */
+	base: string;
+	title: string;
+	description: string;
+	icon?: string;
+	canonical?: string;
+	theme: ThemeView;
+	navigation: NavItem[];
+	sections: ViewNode[];
+	/** The owner has not added anything yet. */
+	empty: boolean;
+}
+
+/** `data`: identity and card data in the shape the existing profile and card components expect. */
+export interface LoadedView {
+	view: AtmoView;
+	data: WebsiteData;
+}

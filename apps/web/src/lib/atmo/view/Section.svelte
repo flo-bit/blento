@@ -1,0 +1,132 @@
+<script lang="ts">
+	import { sortItems } from '#lib/helpers/items.ts';
+	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
+	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
+	import type { Flow, Grid, Leaf } from '../types.ts';
+	import Body from './Body.svelte';
+	import Row from './Row.svelte';
+	import Self from './Section.svelte';
+
+	let {
+		node,
+		isMobile,
+		nested = false
+	}: { node: Grid | Flow | Leaf; isMobile: boolean; nested?: boolean } = $props();
+
+	const narrow = 'mx-auto w-full max-w-xl';
+</script>
+
+{#snippet heading(label: string | undefined)}
+	{#if label}
+		<h2 class="text-base-900 dark:text-base-50 px-2 pb-3 text-lg font-semibold">{label}</h2>
+	{/if}
+{/snippet}
+
+{#if node.type === 'grid' && node.placed}
+	{@const height = node.children.reduce(
+		(max, { item }) => Math.max(max, isMobile ? item.mobileY + item.mobileH : item.y + item.h),
+		0
+	)}
+	{#if node.label}
+		<div class="px-4 pt-6 lg:px-10">{@render heading(node.label)}</div>
+	{/if}
+	<div
+		id={node.id}
+		class={[
+			'@container/grid relative col-span-3 px-2 pt-4 pb-8 lg:px-8 lg:pt-8',
+			node.width === 'narrow' && narrow
+		]}
+	>
+		{#each node.children.toSorted((a, b) => sortItems(a.item, b.item)) as leaf (leaf.id)}
+			<GridBaseCard item={leaf.item} style={leaf.style}>
+				<Body {leaf} />
+			</GridBaseCard>
+		{/each}
+		<div style="height: {(height / 8) * 100}cqw;"></div>
+	</div>
+{:else if node.type === 'grid'}
+	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
+		{@render heading(node.label)}
+		<div class="@container/grid">
+			<div
+				class={['cells', node.rows === 'square' && 'square']}
+				style="--cols: {node.columns.narrow}; --cols-wide: {node.columns.wide}"
+			>
+				{#each node.children as leaf (leaf.id)}
+					<div
+						class="cell"
+						style="--w: {leaf.span?.narrow[0] ?? 1}; --h: {leaf.span?.narrow[1] ?? 1}; --ww: {leaf
+							.span?.wide[0] ?? 1}; --wh: {leaf.span?.wide[1] ?? 1}; {leaf.style ?? ''}"
+					>
+						<BaseCard item={leaf.item}>
+							<Body {leaf} />
+						</BaseCard>
+					</div>
+				{/each}
+			</div>
+		</div>
+	</div>
+{:else if node.type === 'flow'}
+	<div
+		id={node.id}
+		class={[!nested && 'px-4 pt-6 pb-8 lg:px-10', !nested && node.width === 'narrow' && narrow]}
+	>
+		{@render heading(node.label)}
+		<div
+			class={[
+				'flex gap-3',
+				node.horizontal ? 'flex-row items-center' : 'flex-col',
+				node.wrap && 'flex-wrap',
+				node.align === 'center' && 'justify-center',
+				node.align === 'end' && 'justify-end'
+			]}
+		>
+			{#each node.children as child (child.id)}
+				{#if child.type === 'leaf'}
+					<Row leaf={child} compact={node.horizontal} />
+				{:else if child.type !== 'profile'}
+					<Self node={child} {isMobile} nested />
+				{/if}
+			{/each}
+		</div>
+	</div>
+{:else}
+	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
+		<Row leaf={node} />
+	</div>
+{/if}
+
+<style>
+	.cells {
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+		grid-auto-rows: minmax(11rem, auto);
+	}
+	.cell {
+		position: relative;
+		container-name: card;
+		container-type: inline-size;
+		grid-column: span min(var(--w), var(--cols));
+		grid-row: span var(--h);
+	}
+	.cells.square {
+		grid-auto-rows: auto;
+	}
+	.cells.square .cell {
+		container-type: size;
+		aspect-ratio: var(--w) / var(--h);
+	}
+	@container grid (width >= 42rem) {
+		.cells {
+			grid-template-columns: repeat(var(--cols-wide), minmax(0, 1fr));
+		}
+		.cell {
+			grid-column: span min(var(--ww), var(--cols-wide));
+			grid-row: span var(--wh);
+		}
+		.cells.square .cell {
+			aspect-ratio: var(--ww) / var(--wh);
+		}
+	}
+</style>

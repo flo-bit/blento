@@ -83,6 +83,7 @@ Grid margins: 16px desktop, 12px mobile.
 - Generic `get(namespace, key)` / `put(namespace, key, value, ttl?)` and JSON variants `getJSON` / `putJSON` for all namespaces
 - `createCache(platform)` factory function creates a `CacheService` from `platform.env`
 - `CUSTOM_DOMAINS` KV namespace is separate and accessed directly for custom domain → DID resolution
+- Free subdomains (`<name>.atmo.page`, flag `PUBLIC_SUBDOMAINS`) map to DIDs in the `SUBDOMAINS_DB` D1 database; see `docs/Subdomains.md` and `src/lib/subdomains/`
 
 **Data Loading (`src/lib/website/`):**
 
@@ -99,7 +100,7 @@ All user-facing pages live under `src/routes/[[actor=actor]]/(pages)/` using an 
 - `/[actor]/edit` - Edit mode for a user's main page
 - `/[actor]/p/...` - Old sub-page URLs; redirect (301) to `/[actor]`
 - `/[actor]/og.png` - Dynamic OG image generation
-- `/[actor]/api/refresh` - Cache refresh endpoint
+- `/[actor]/refresh` - Reindex your own account (GET; refused when requested from another site)
 - `/[actor]/.well-known/site.standard.publication` - Site publication metadata
 - `/api/geocoding` - Geocoding API for map cards
 

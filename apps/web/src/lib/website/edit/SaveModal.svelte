@@ -20,6 +20,7 @@
 	function getShareUrl() {
 		const base = typeof window !== 'undefined' ? window.location.origin : '';
 		if (pageState.data.customDomain) return `${base}/`;
+		if (pageState.data.canonicalUrl) return pageState.data.canonicalUrl as string;
 
 		const actor = handle && handle !== 'handle.invalid' ? handle : (did ?? handle);
 		return `${base}/${actor}`;

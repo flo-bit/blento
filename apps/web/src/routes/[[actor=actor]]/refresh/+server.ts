@@ -12,6 +12,11 @@ export async function GET({ params, locals, request }) {
 	if (!locals.did) {
 		return json({ error: 'Not authenticated' }, { status: 401 });
 	}
+	// A state-changing GET: the session cookie (SameSite=Lax) rides requests from other sites and
+	// from <name>.atmo.page pages. Allow only a typed URL or a same-origin request.
+	if (['same-site', 'cross-site'].includes(request.headers.get('sec-fetch-site') ?? '')) {
+		return json({ error: 'Open this URL directly' }, { status: 403 });
+	}
 
 	const actor = await getActor({ request, paramActor: params.actor, platform });
 	if (!actor) {

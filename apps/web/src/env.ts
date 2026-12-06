@@ -8,7 +8,11 @@ export const variables = defineEnvVars({
 	PUBLIC_IS_SELFHOSTED: { public: true, schema: (input) => input },
 	PUBLIC_HANDLE: { public: true, schema: (input) => input },
 	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
+	// "1": /<handle> keeps the renderer from before page.atmo (docs/phase-2.md). For comparisons.
+	PUBLIC_LEGACY_VIEW: { public: true, schema: (input) => input },
 	LASTFM_API_KEY: { schema: (input) => input },
+	// Analytics Engine dataset the stats panel reads (default blento_pageviews).
+	ANALYTICS_DATASET: { schema: (input) => input },
 	PUBLIC_GIPHY_API_TOKEN: { public: true, schema: (input) => input },
 	PUBLIC_HANDLE_RESOLVER_URL: { public: true, schema: (input) => input },
 	PUBLIC_SIGNUP_PDS_URL: { public: true, schema: (input) => input },
@@ -16,5 +20,8 @@ export const variables = defineEnvVars({
 	PUBLIC_BSKY_API_URL: { public: true, schema: (input) => input },
 	PUBLIC_CDN_URL: { public: true, schema: (input) => input },
 	PUBLIC_DOH_URL: { public: true, schema: (input) => input },
+	// Free subdomains (<name>.<PUBLIC_SUBDOMAIN_ROOT>): "true" turns them on.
+	PUBLIC_SUBDOMAINS: { public: true, schema: (input) => input },
+	PUBLIC_SUBDOMAIN_ROOT: { public: true, schema: (input) => input },
 	DEV_OAUTH_PORT: { schema: (input) => input }
 });

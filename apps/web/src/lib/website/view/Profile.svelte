@@ -11,9 +11,12 @@
 	import Pronouns from '../../components/Pronouns.svelte';
 
 	let {
-		data
+		data,
+		href
 	}: {
 		data: WebsiteData;
+		/** Where the avatar links; the site's own address unless given. */
+		href?: string;
 	} = $props();
 
 	const renderer = new marked.Renderer();
@@ -21,6 +24,7 @@
 		`<a target="_blank" href="${href}" title="${title ?? ''}">${text}</a>`;
 
 	const profileUrl = $derived.by(() => {
+		if (href) return href;
 		if (page.data.customDomain) return `${page.url.origin}/`;
 		const pubUrl = data.publication?.url;
 		if (
@@ -30,6 +34,7 @@
 		) {
 			return pubUrl;
 		}
+		if (page.data.canonicalUrl) return page.data.canonicalUrl as string;
 		const handle = data.profile?.handle;
 		const actor = handle && handle !== 'handle.invalid' ? handle : data.did;
 		return `${page.url.origin}/${actor}`;

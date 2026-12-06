@@ -8,7 +8,8 @@
 		description,
 		accentColor,
 		baseColor,
-		tokens
+		tokens,
+		url
 	}: {
 		favicon: string | null;
 		title: string | null;
@@ -17,12 +18,19 @@
 		accentColor?: string;
 		baseColor?: string;
 		tokens?: Record<string, string>;
+		/** The site's one public address (custom domain, subdomain or canonical path). */
+		url?: string;
 	} = $props();
 </script>
 
 <ThemeScript {accentColor} {baseColor} {tokens} />
 
 <svelte:head>
+	{#if url}
+		<link rel="canonical" href={url} />
+		<meta property="og:url" content={url} />
+	{/if}
+
 	{#if favicon}
 		<link rel="icon" href={favicon} />
 	{/if}
