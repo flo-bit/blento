@@ -1,0 +1,112 @@
+{
+	"lexicon": 1,
+	"id": "tools.atmo.api.defs",
+	"defs": {
+		"githubContributionDay": {
+			"type": "object",
+			"required": ["date", "count", "level"],
+			"properties": {
+				"date": {
+					"type": "string",
+					"maxLength": 10,
+					"description": "The calendar day as YYYY-MM-DD, as GitHub shows it."
+				},
+				"count": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Contributions on this day."
+				},
+				"level": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "GitHub's shading for the day: 0 none, 1–4 from few to most, relative to this user's year.",
+					"maximum": 4
+				}
+			}
+		},
+		"githubContributionWeek": {
+			"type": "object",
+			"required": ["days"],
+			"properties": {
+				"days": {
+					"type": "array",
+					"maxLength": 7,
+					"description": "Sunday first. The first and last week of the year can be shorter than seven days.",
+					"items": {
+						"type": "ref",
+						"ref": "#githubContributionDay"
+					}
+				}
+			}
+		},
+		"githubContributorView": {
+			"type": "object",
+			"required": ["login", "url", "contributions"],
+			"properties": {
+				"login": {
+					"type": "string",
+					"maxLength": 39
+				},
+				"url": {
+					"type": "string",
+					"format": "uri",
+					"maxLength": 2048,
+					"description": "The contributor's GitHub profile."
+				},
+				"avatar": {
+					"type": "string",
+					"format": "uri",
+					"maxLength": 2048
+				},
+				"contributions": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Commits to the default branch, as GitHub counts them."
+				}
+			}
+		},
+		"listenbrainzListenView": {
+			"type": "object",
+			"required": ["track", "artist"],
+			"properties": {
+				"track": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"artist": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300
+				},
+				"release": {
+					"type": "string",
+					"maxLength": 3000,
+					"maxGraphemes": 300,
+					"description": "The album or single."
+				},
+				"recordingMbid": {
+					"type": "string",
+					"maxLength": 36,
+					"description": "MusicBrainz recording id, when ListenBrainz matched the listen."
+				},
+				"releaseMbid": {
+					"type": "string",
+					"maxLength": 36,
+					"description": "MusicBrainz release id."
+				},
+				"coverArt": {
+					"type": "string",
+					"format": "uri",
+					"maxLength": 2048,
+					"description": "A 250 px cover from the Cover Art Archive. Set when the listen names a release; it can still be missing there (the address then answers 404) unless ListenBrainz knew of a cover."
+				},
+				"playedAt": {
+					"type": "string",
+					"format": "datetime",
+					"description": "Absent on the track playing now."
+				}
+			}
+		}
+	}
+}

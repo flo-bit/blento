@@ -1,0 +1,40 @@
+[
+	{
+		"url": "https://api.atmo.tools/xrpc/tools.atmo.api.getGithubContributors?limit=5&owner=flo-bit&repo=blento",
+		"status": 200,
+		"body": {
+			"contributors": [
+				{
+					"login": "flo-bit",
+					"url": "https://github.com/flo-bit",
+					"avatar": "https://avatars.githubusercontent.com/u/45694132?v=4",
+					"contributions": 746
+				},
+				{
+					"login": "unbedenklich",
+					"url": "https://github.com/unbedenklich",
+					"avatar": "https://avatars.githubusercontent.com/u/106080544?v=4",
+					"contributions": 38
+				},
+				{
+					"login": "jycouet",
+					"url": "https://github.com/jycouet",
+					"avatar": "https://avatars.githubusercontent.com/u/5312607?v=4",
+					"contributions": 19
+				},
+				{
+					"login": "polijn",
+					"url": "https://github.com/polijn",
+					"avatar": "https://avatars.githubusercontent.com/u/45722770?v=4",
+					"contributions": 15
+				},
+				{
+					"login": "jellydeck",
+					"url": "https://github.com/jellydeck",
+					"avatar": "https://avatars.githubusercontent.com/u/91427591?v=4",
+					"contributions": 6
+				}
+			]
+		}
+	}
+]

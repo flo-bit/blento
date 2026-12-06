@@ -1,0 +1,72 @@
+[
+	{
+		"url": "https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?actor=did%3Aplc%3A257wekqxg4hyapkq6k47igmp&limit=2",
+		"status": 200,
+		"body": {
+			"follows": [
+				{
+					"did": "did:plc:7ditsi7667pzlxve5kr63u6c",
+					"handle": "jimray.net",
+					"displayName": "Jim Ray",
+					"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:7ditsi7667pzlxve5kr63u6c/bafkreiguyq4p4z22257mot27rjfouhnputw4zjhm73n7u4by5gfzcp5bsm",
+					"associated": {
+						"chat": {
+							"allowIncoming": "following"
+						},
+						"activitySubscription": {
+							"allowSubscriptions": "followers"
+						}
+					},
+					"labels": [],
+					"createdAt": "2023-08-31T01:05:55.675Z",
+					"description": "I used to be good at this.",
+					"indexedAt": "2024-09-15T13:44:33.510Z"
+				},
+				{
+					"did": "did:plc:pwpuqwge6g7xrjmfbw73uycw",
+					"handle": "zeens.app",
+					"displayName": "Zeens",
+					"pronouns": "they/it",
+					"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:pwpuqwge6g7xrjmfbw73uycw/bafkreiecycnl2fnuzmw6cicqwd6m6yur4h57mxvtm3asjrw6jai7rwiuv4",
+					"associated": {
+						"chat": {
+							"allowIncoming": "none"
+						},
+						"activitySubscription": {
+							"allowSubscriptions": "followers"
+						}
+					},
+					"labels": [],
+					"createdAt": "2026-03-05T09:58:02.646Z",
+					"description": "zeens.app by @roshn.me\n\nA social platform for photography. Share your photos, curate your work, and connect with people who love the craft.",
+					"indexedAt": "2026-11-16T13:12:24.445Z"
+				}
+			],
+			"subject": {
+				"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+				"handle": "flo-bit.dev",
+				"displayName": "flo-bit",
+				"pronouns": "he/him",
+				"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+				"associated": {
+					"chat": {
+						"allowIncoming": "all",
+						"allowGroupInvites": "following"
+					},
+					"activitySubscription": {
+						"allowSubscriptions": "followers"
+					},
+					"germ": {
+						"showButtonTo": "usersIFollow",
+						"messageMeUrl": "https://landing.ger.mx/newUser"
+					}
+				},
+				"labels": [],
+				"createdAt": "2024-11-08T02:10:04.377Z",
+				"description": "building stuff for the web, https://flo-bit.dev\n\nCurrently building blento.app, atmo.rsvp, [redacted] & [redacted]",
+				"indexedAt": "2026-12-04T12:32:46.641Z"
+			},
+			"cursor": "3n3uzxyv5an2k"
+		}
+	}
+]

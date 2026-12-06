@@ -1,0 +1,131 @@
+[
+	{
+		"url": "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?depth=1&parentHeight=0&uri=at%3A%2F%2Fdid%3Aplc%3A257wekqxg4hyapkq6k47igmp%2Fapp.bsky.feed.post%2F3n3xbk5y5msvg",
+		"status": 200,
+		"body": {
+			"thread": {
+				"post": {
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg",
+					"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+					"author": {
+						"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+						"handle": "flo-bit.dev",
+						"displayName": "flo-bit",
+						"pronouns": "he/him",
+						"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+						"associated": {
+							"chat": {
+								"allowIncoming": "all",
+								"allowGroupInvites": "following"
+							},
+							"activitySubscription": {
+								"allowSubscriptions": "followers"
+							},
+							"germ": {
+								"showButtonTo": "usersIFollow",
+								"messageMeUrl": "https://landing.ger.mx/newUser"
+							}
+						},
+						"labels": [],
+						"createdAt": "2024-11-08T02:10:04.377Z"
+					},
+					"record": {
+						"$type": "app.bsky.feed.post",
+						"createdAt": "2026-12-05T21:42:57.767Z",
+						"facets": [
+							{
+								"features": [
+									{
+										"$type": "app.bsky.richtext.facet#link",
+										"uri": "https://atmo.social/profile/flo-bit.dev/live"
+									}
+								],
+								"index": {
+									"byteEnd": 119,
+									"byteStart": 75
+								}
+							}
+						],
+						"langs": ["en"],
+						"text": "gonna stream trying to do day 3-5 of advent of code starting in 5 minutes\n\nhttps://atmo.social/profile/flo-bit.dev/live"
+					},
+					"bookmarkCount": 0,
+					"replyCount": 1,
+					"repostCount": 0,
+					"likeCount": 3,
+					"quoteCount": 0,
+					"indexedAt": "2026-12-05T21:42:58.242Z",
+					"labels": []
+				},
+				"replies": [
+					{
+						"post": {
+							"uri": "at://did:plc:q7suwaz53ztc4mbiqyygbn43/app.bsky.feed.post/3n3xc73qkmeow",
+							"cid": "bafyreidg4du63ylcpskznjfbdqodl3oyxlhp6kfhr6bavfvjmbpfqn5wua",
+							"author": {
+								"did": "did:plc:q7suwaz53ztc4mbiqyygbn43",
+								"handle": "xan.lol",
+								"displayName": "xan",
+								"pronouns": "any",
+								"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:q7suwaz53ztc4mbiqyygbn43/bafkreidqrethtbgcxhr457ohjku5o3rfclbahcvmh3ixijvzyiure5n75q",
+								"associated": {
+									"chat": {
+										"allowIncoming": "all",
+										"allowGroupInvites": "all"
+									},
+									"activitySubscription": {
+										"allowSubscriptions": "followers"
+									},
+									"germ": {
+										"showButtonTo": "none",
+										"messageMeUrl": "https://landing.ger.mx/newUser"
+									}
+								},
+								"labels": [
+									{
+										"src": "did:plc:q7suwaz53ztc4mbiqyygbn43",
+										"uri": "at://did:plc:q7suwaz53ztc4mbiqyygbn43/app.bsky.actor.profile/self",
+										"cid": "bafyreie2nc4v53ewjgoh37z6blv64pd5fpuka5s72eit3xa7hpqdhm7a4e",
+										"val": "pet",
+										"cts": "1970-01-01T00:00:00.000Z"
+									}
+								],
+								"createdAt": "2023-11-21T04:13:54.101Z"
+							},
+							"record": {
+								"$type": "app.bsky.feed.post",
+								"createdAt": "2026-12-05T21:54:40.062Z",
+								"langs": ["en"],
+								"reply": {
+									"parent": {
+										"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+										"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg"
+									},
+									"root": {
+										"cid": "bafyreihuou6knbwppxswi435fcycw7bwqlwbtqahhborfibknyobxpivhi",
+										"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3xbk5y5msvg"
+									}
+								},
+								"text": "the link in chat (pinned message) isn't clickable",
+								"via": "Witchsky for Android"
+							},
+							"bookmarkCount": 0,
+							"replyCount": 1,
+							"repostCount": 0,
+							"likeCount": 1,
+							"quoteCount": 0,
+							"indexedAt": "2026-12-05T21:54:38.542Z",
+							"labels": []
+						},
+						"threadContext": {
+							"rootAuthorLike": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.like/3n3xglh7fqb2k"
+						},
+						"$type": "app.bsky.feed.defs#threadViewPost"
+					}
+				],
+				"threadContext": {},
+				"$type": "app.bsky.feed.defs#threadViewPost"
+			}
+		}
+	}
+]

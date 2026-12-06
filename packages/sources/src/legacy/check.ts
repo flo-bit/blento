@@ -1,6 +1,6 @@
 /**
  * Resolve REAL sources against live infrastructure — a smoke test, not a unit test (network-bound).
- *   pnpm --filter @blento/sources exec tsx check.ts [did]
+ *   pnpm --filter @blento/sources exec tsx src/legacy/check.ts [did]
  *
  * Checks:
  *   1. #atproto against the bsky appview   (app.bsky.feed.getAuthorFeed, $self → did)
@@ -8,7 +8,7 @@
  *   3. #atproto repo path via the actor PDS (com.atproto.repo.listRecords, did→PDS resolution)
  *   4. cache dedupe                          (second resolve serves from the in-memory adapter)
  */
-import { resolve, MemoryCacheAdapter, type Source, type SourceContext } from './src/index.js';
+import { resolve, MemoryCacheAdapter, type Source, type SourceContext } from './index.js';
 
 const did = process.argv[2] ?? 'did:plc:s42iw2fbfmgsgh7hdtvvoaao';
 const ctx: SourceContext = { self: did };

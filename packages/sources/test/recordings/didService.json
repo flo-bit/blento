@@ -1,0 +1,84 @@
+[
+	{
+		"url": "https://api.bsky.app/.well-known/did.json",
+		"status": 200,
+		"body": {
+			"@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1"],
+			"id": "did:web:api.bsky.app",
+			"verificationMethod": [
+				{
+					"id": "did:web:api.bsky.app#atproto",
+					"type": "Multikey",
+					"controller": "did:web:api.bsky.app",
+					"publicKeyMultibase": "zQ3shpRzb2NDriwCSSsce6EqGxG23kVktHZc57C3NEcuNy1jg"
+				}
+			],
+			"service": [
+				{
+					"id": "#bsky_notif",
+					"type": "BskyNotificationService",
+					"serviceEndpoint": "https://api.bsky.app"
+				},
+				{
+					"id": "#bsky_appview",
+					"type": "BskyAppView",
+					"serviceEndpoint": "https://api.bsky.app"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"handle": "flo-bit.dev",
+			"displayName": "flo-bit",
+			"pronouns": "he/him",
+			"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreibsb4uir5wzyecqqm6cuo4o7hxmfwqujpbeeff6exci2lipupnkd4",
+			"associated": {
+				"lists": 2,
+				"feedgens": 4,
+				"starterPacks": 1,
+				"labeler": false,
+				"chat": {
+					"allowIncoming": "all",
+					"allowGroupInvites": "following"
+				},
+				"activitySubscription": {
+					"allowSubscriptions": "followers"
+				},
+				"germ": {
+					"showButtonTo": "usersIFollow",
+					"messageMeUrl": "https://landing.ger.mx/newUser"
+				}
+			},
+			"labels": [],
+			"createdAt": "2024-11-08T02:10:04.377Z",
+			"description": "building stuff for the web, https://flo-bit.dev\n\nCurrently building blento.app, atmo.rsvp, [redacted] & [redacted]",
+			"indexedAt": "2026-12-04T12:32:46.641Z",
+			"banner": "https://cdn.bsky.app/img/banner/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreigbfgv3ggq3wc2zxdzhsue7nwc7gnisipqhvovjwzeldedk2xwtdm",
+			"followersCount": 3118,
+			"followsCount": 2204,
+			"postsCount": 1396,
+			"links": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.actor.link/3myidsdpcpi25",
+					"cid": "bafyreih47s7oyihnlgoft2jio5tnha6elxot2vhvskzuj724tqr6ygdb2a",
+					"url": "https://flo-bit.dev/",
+					"title": "Personal",
+					"icon": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreigfov23djgwsaq3al5wu7dqumoysns2rglfsnbvbcyxm7gou4lq2q",
+					"labels": []
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.actor.link/3n3tscsrdok2q",
+					"cid": "bafyreierza7wrnr5tslckwcc2jstavxzxk6yz3k3ayrqcz46mvrwj6swde",
+					"url": "https://blento.app/flo-bit.dev",
+					"title": "blento",
+					"icon": "https://cdn.bsky.app/img/avatar/plain/did:plc:257wekqxg4hyapkq6k47igmp/bafkreigwtwyverqmshi2uczhd5lknimo4oildx6bc32wxdiiwpim3vi7sy",
+					"labels": []
+				}
+			]
+		}
+	}
+]

@@ -1,163 +1,479 @@
-/**
- * `resolve()` — the core entry point — and `resolveGraph()` for `#ref` sharing.
- *
- * A source fetches ONE page. The caller decides how far to walk (via `nextCursor`). Results are
- * read/written through an optional injectable cache, keyed by the resolved spec (+ cursor).
- */
-import type { Node } from '@blento/schema';
+/** `resolveSource` and `resolveInputs`: a stored declaration in, checked data out. */
+import * as v from '@atcute/lexicons/validations';
+import { isDid, isNsid, isRecordKey } from '@atcute/lexicons/syntax';
+import { ComAtprotoRepoGetRecord, ComAtprotoRepoListRecords } from '@atcute/atproto';
+import { PageAtmoContent, PageAtmoSource } from '@blento/atmo-page/lexicons';
+import { collections, isKnownCollection, isKnownMethod, methods } from './contracts.ts';
+import type { KnownCollection, KnownMethod, Output, RecordValue } from './contracts.ts';
+import { allowedOrigin, pdsOrigin, serviceOrigin } from './identity.ts';
+import { budget, getJson, now, SourceError } from './net.ts';
 import type {
-	CacheAdapter,
-	ResolveOptions,
-	ResolveResult,
-	Source,
-	SourceContext
-} from './types.js';
-import { resolveAtproto, substituteAtproto } from './atproto.js';
-import { resolveHttp } from './http.js';
-import { cacheKey } from './cache.js';
+	AnySource,
+	DataOf,
+	Diagnostic,
+	Input,
+	Loaded,
+	RecordEntry,
+	RecordList,
+	ResolveContext,
+	SourceOptions,
+	SourceResult
+} from './types.ts';
 
-/**
- * Return the source with context vars substituted — the canonical spec used for BOTH cache key and
- * fetch. Only `#atproto` params reference context vars today; other kinds pass through unchanged.
- */
-function resolveSpec(source: Source, ctx: SourceContext): Source {
-	return source.$type === 'app.blento.source#atproto' ? substituteAtproto(source, ctx) : source;
-}
+const NS = 'page.atmo.source#';
+const MAX_ATTEMPTS = 3;
+const RETRYABLE = new Set(['network', 'rateLimited']);
 
-async function readCache(cache: CacheAdapter, key: string): Promise<ResolveResult | undefined> {
-	const raw = await cache.get(key);
-	if (raw == null) return undefined;
-	try {
-		return JSON.parse(raw) as ResolveResult;
-	} catch {
-		return undefined;
+const typeOf = (value: unknown): string | undefined => {
+	const type = (value as { $type?: unknown } | null)?.$type;
+	return typeof type === 'string' ? type : undefined;
+};
+
+export function diagnostic(error: unknown): Diagnostic {
+	if (error instanceof SourceError) {
+		return {
+			code: error.code,
+			message: error.message,
+			...(error.endpoint ? { endpoint: error.endpoint } : {})
+		};
 	}
+	return { code: 'network', message: error instanceof Error ? error.message : String(error) };
 }
 
-/** Dispatch a resolved (substituted) source to its kind handler. */
-async function dispatch(
-	source: Source,
-	ctx: SourceContext,
-	cursor: string | undefined
-): Promise<ResolveResult> {
-	switch (source.$type) {
-		case 'app.blento.source#atproto':
-			return resolveAtproto(source, ctx, cursor);
-		case 'app.blento.source#http':
-			return resolveHttp(source, ctx);
-		case 'app.blento.source#custom':
-			// Later gated tier — sandboxed loaders. Not built yet.
-			throw new Error('custom source loaders are not implemented');
-		case 'app.blento.source#ref':
-			// `#ref` is resolution-layer only: it means "reuse another node's loaded data". A lone ref
-			// has nothing to fetch — resolve it through resolveGraph(), which has the sibling results.
-			throw new Error('#ref sources can only be resolved via resolveGraph()');
-		default: {
-			const exhaustive: never = source;
-			throw new Error(`unknown source kind: ${JSON.stringify(exhaustive)}`);
+/** Checks a stored declaration against its lexicon before anything is done with it. */
+function declared<S extends v.BaseSchema>(schema: S, source: unknown): v.InferOutput<S> {
+	const result = v.safeParse(schema, source);
+	if (!result.ok)
+		throw new SourceError('invalid', `Malformed ${typeOf(source)}: ${result.message}`);
+	return result.value;
+}
+
+/** No answer is kept longer than a day, whatever a page asks for. */
+export const MAX_MAX_AGE = 86_400;
+
+/** Seconds an answer stays fresh: what was asked, within `[ctx.minMaxAge, MAX_MAX_AGE]`. */
+const maxAgeOf = (ctx: ResolveContext, options: SourceOptions) => {
+	const asked = options.maxAge ?? ctx.defaultMaxAge ?? 300;
+	const floor = Math.max(0, ctx.minMaxAge ?? 0);
+	return Math.min(MAX_MAX_AGE, Math.max(floor, Number.isFinite(asked) ? asked : 0));
+};
+
+function xrpc(origin: string, method: string, params: Record<string, unknown>): string {
+	const search = new URLSearchParams();
+	for (const key of Object.keys(params).sort()) {
+		const value = params[key];
+		for (const entry of Array.isArray(value) ? value : [value]) {
+			if (entry !== undefined) search.append(key, String(entry));
 		}
 	}
+	const query = search.toString();
+	return `${origin}/xrpc/${method}${query ? `?${query}` : ''}`;
 }
 
-/**
- * Resolve one declarative source into `{ data, nextCursor }`. With a cache adapter, a hit returns
- * instantly; a miss fetches then writes back under the spec-derived key.
- */
-export async function resolve(
-	source: Source,
-	ctx: SourceContext,
-	opts: ResolveOptions = {}
-): Promise<ResolveResult> {
-	const { cursor, cache, ttl } = opts;
-	const spec = resolveSpec(source, ctx);
-
-	if (cache) {
-		const key = cacheKey(spec, cursor);
-		const hit = await readCache(cache, key);
-		if (hit) return hit;
-		const result = await dispatch(spec, ctx, cursor);
-		await cache.set(key, JSON.stringify(result), ttl);
-		return result;
+/** Runs `read` and stamps the origin on whatever it throws. */
+async function at<T>(origin: string, read: () => Promise<T>): Promise<T> {
+	try {
+		return await read();
+	} catch (error) {
+		const { code, message } = diagnostic(error);
+		throw new SourceError(code, message, origin);
 	}
-
-	return dispatch(spec, ctx, cursor);
 }
 
-/** A node with an (optional) inline source — the subset of `@blento/schema`'s `Node` we need. */
-type SourcedNode = Pick<Node, 'id' | 'source'>;
+// --- records -----------------------------------------------------------------------------------
 
-/**
- * Resolve every node's inline source, then alias `#ref` nodes to their owner's result.
- *
- * Identical inline fetches are deduped by cache key so each distinct source runs once. `#ref` → an
- * owner that is itself a `#ref` is disallowed (no ref→ref chains); a dangling / non-source owner
- * yields `null`. Returns a map of nodeId → result (or `null` when the node has no resolvable data).
- */
-export async function resolveGraph(
-	nodes: SourcedNode[],
-	ctx: SourceContext,
-	opts: ResolveOptions = {}
-): Promise<Record<string, ResolveResult | null>> {
-	const REF = 'app.blento.source#ref';
-	const out: Record<string, ResolveResult | null> = {};
+function entry(
+	repo: string,
+	collection: string,
+	raw: { uri: string; cid?: string; value: unknown }
+) {
+	const rkey = raw.uri.split('/')[4] ?? '';
+	const known = isKnownCollection(collection);
+	const record: RecordEntry = {
+		// The URI is rebuilt from what was asked: a PDS may answer with a handle in it.
+		uri: `at://${repo}/${collection}/${rkey}`,
+		...(raw.cid ? { cid: raw.cid } : {}),
+		repo,
+		collection,
+		rkey,
+		value: raw.value,
+		validation: !known ? 'unknown' : v.is(collections[collection], raw.value) ? 'valid' : 'invalid'
+	};
+	return record;
+}
 
-	// 1. Resolve each distinct inline (non-ref) source once, deduped by cache key.
-	const inline = nodes.filter((n) => n.source && n.source.$type !== REF);
-	const byKey = new Map<string, Promise<ResolveResult>>();
-	const nodeKey = new Map<string, string>();
+const listValidated = (collection: string, records: RecordEntry[]) =>
+	isKnownCollection(collection) && records.every((record) => record.validation === 'valid');
 
-	for (const node of inline) {
-		const spec = resolveSpec(node.source!, ctx);
-		const key = cacheKey(spec, opts.cursor);
-		nodeKey.set(node.id, key);
-		if (!byKey.has(key)) byKey.set(key, resolve(node.source!, ctx, opts));
-	}
+function repoOf(ctx: ResolveContext, repo: string | undefined): string {
+	const did = repo ?? ctx.ownerDid;
+	if (!isDid(did)) throw new SourceError('invalid', `Not a DID: ${did}`);
+	return did;
+}
 
-	const settled = new Map<string, ResolveResult | null>();
-	await Promise.all(
-		[...byKey.entries()].map(async ([key, p]) => {
-			try {
-				settled.set(key, await p);
-			} catch {
-				settled.set(key, null);
-			}
+async function getRecord(
+	ctx: ResolveContext,
+	repo: string,
+	collection: string,
+	rkey: string,
+	maxAge: number
+): Promise<Loaded<RecordEntry>> {
+	const origin = await pdsOrigin(ctx, repo);
+	const url = xrpc(origin, 'com.atproto.repo.getRecord', { repo, collection, rkey });
+	const { value, fetchedAt, cached } = await at(origin, () =>
+		getJson(ctx, url, maxAge, (json) => {
+			const result = v.safeParse(ComAtprotoRepoGetRecord.mainSchema.output.schema, json);
+			if (!result.ok) throw new SourceError('invalidResponse', 'Not a getRecord answer');
+			return result.value;
 		})
 	);
-	for (const node of inline) out[node.id] = settled.get(nodeKey.get(node.id)!) ?? null;
+	const record = entry(repo, collection, value);
+	return {
+		status: 'ok',
+		data: record,
+		type: collection,
+		validated: record.validation === 'valid',
+		endpoint: origin,
+		fetchedAt,
+		cached,
+		diagnostics: []
+	};
+}
 
-	// 2. Alias `#ref` nodes to their owner's already-resolved result.
-	for (const node of nodes) {
-		if (node.source?.$type !== REF) continue;
-		const ownerId = node.source.node;
-		const owner = nodes.find((n) => n.id === ownerId);
-		if (owner?.source?.$type === REF) {
-			throw new Error(`#ref chain not allowed: ${node.id} → ${ownerId} (also a #ref)`);
+/**
+ * Reads up to `limit` records of a collection, following cursors. `where` drops records before
+ * they count. Stops at the page budget or on a failure and keeps what it has (`partial`).
+ */
+export async function listRecords(
+	ctx: ResolveContext,
+	source: { repo?: string; collection: string; limit?: number; order?: string },
+	options: SourceOptions & { where?: (record: RecordEntry) => boolean } = {}
+): Promise<Loaded<RecordList>> {
+	const repo = repoOf(ctx, source.repo);
+	const wanted = source.limit ?? 50;
+	const origin = await pdsOrigin(ctx, repo);
+	const maxAge = maxAgeOf(ctx, options);
+	const records: RecordEntry[] = [];
+	const diagnostics: Diagnostic[] = [];
+	const seen = new Set<string>();
+	let cursor = options.cursor;
+	let fetchedAt = '';
+	let cached = true;
+	let more = true;
+	const limits = budget(ctx);
+	const pageSize = Math.min(100, Math.max(1, limits.pageSize));
+
+	for (let page = 0; more && records.length < wanted; page++) {
+		if (page >= limits.maxPages) {
+			diagnostics.push({
+				code: 'budgetExceeded',
+				message: `Stopped after ${page} pages with ${records.length} of ${wanted} records`,
+				endpoint: origin
+			});
+			break;
 		}
-		out[node.id] = ownerId in out ? out[ownerId] : null;
+		const url = xrpc(origin, 'com.atproto.repo.listRecords', {
+			repo,
+			collection: source.collection,
+			limit: options.where ? pageSize : Math.min(pageSize, wanted - records.length),
+			// listRecords returns the highest record key first unless reversed.
+			reverse: source.order === 'rkeyAsc' ? true : undefined,
+			cursor
+		});
+		try {
+			const result = await at(origin, () =>
+				getJson(ctx, url, maxAge, (json) => {
+					const parsed = v.safeParse(ComAtprotoRepoListRecords.mainSchema.output.schema, json);
+					if (!parsed.ok) throw new SourceError('invalidResponse', 'Not a listRecords answer');
+					return parsed.value;
+				})
+			);
+			if (!fetchedAt || result.fetchedAt < fetchedAt) fetchedAt = result.fetchedAt;
+			cached &&= result.cached;
+			const batch = result.value.records.map((raw) => entry(repo, source.collection, raw));
+			let taken = 0;
+			for (const record of batch) {
+				if (records.length >= wanted) break;
+				taken++;
+				if (!options.where || options.where(record)) records.push(record);
+			}
+			const next = result.value.cursor;
+			more = !!next && batch.length > 0 && !seen.has(next);
+			if (next) seen.add(next);
+			// A page cut short by `where` cannot be continued from the service's cursor.
+			cursor = more && taken === batch.length ? next : undefined;
+		} catch (error) {
+			if (page === 0) throw error;
+			diagnostics.push(diagnostic(error));
+			break;
+		}
 	}
+	return {
+		status: diagnostics.length ? 'partial' : 'ok',
+		data: { records },
+		type: source.collection,
+		validated: listValidated(source.collection, records),
+		endpoint: origin,
+		fetchedAt: fetchedAt || now(ctx).toISOString(),
+		cached,
+		...(cursor ? { cursor } : {}),
+		diagnostics
+	};
+}
 
+async function routeRecord(ctx: ResolveContext, source: unknown, maxAge: number) {
+	const route = declared(PageAtmoSource.routeRecordSchema, source);
+	const name = route.param ?? 'rkey';
+	const rkey = ctx.routeParams?.[name];
+	if (!rkey || !isRecordKey(rkey)) {
+		throw new SourceError('notFound', `The route has no record key in "${name}"`);
+	}
+	const result = await getRecord(ctx, repoOf(ctx, route.repo), route.collection, rkey, maxAge);
+	const filter = route.filter as { $type?: string; publication?: string } | undefined;
+	if (filter) {
+		const passes =
+			filter.$type === `${NS}documentFilter` &&
+			(result.data.value as { site?: unknown } | null)?.site === filter.publication;
+		if (!passes) throw new SourceError('notFound', 'The record does not pass the filter');
+	}
+	return result;
+}
+
+async function latestRecord(ctx: ResolveContext, source: unknown, maxAge: number) {
+	const latest = declared(PageAtmoSource.latestRecordSchema, source);
+	const list = await listRecords(ctx, { ...latest, limit: 1 }, { maxAge });
+	const record = list.data.records[0];
+	if (!record) throw new SourceError('notFound', `No ${latest.collection} record`, list.endpoint);
+	const { cursor: _cursor, ...rest } = list;
+	return { ...rest, data: record, validated: record.validation === 'valid' };
+}
+
+async function recordRef(ctx: ResolveContext, source: unknown, maxAge: number) {
+	const ref = declared(PageAtmoContent.recordRefSchema, source);
+	if ((ref.uri === undefined) === (ref.context === undefined)) {
+		throw new SourceError('invalid', 'A recordRef needs exactly one of uri and context');
+	}
+	if (ref.context) {
+		const type = typeOf(ref.context);
+		if (type === `${NS}routeRecord`) return routeRecord(ctx, ref.context, maxAge);
+		if (type === `${NS}latestRecord`) return latestRecord(ctx, ref.context, maxAge);
+		throw new SourceError('unsupported', `Unknown recordRef context: ${type}`);
+	}
+	const [repo, collection, rkey] = ref.uri!.slice(5).split('/');
+	if (!isDid(repo) || !isNsid(collection) || !isRecordKey(rkey)) {
+		throw new SourceError('invalid', `Not a record URI with a DID: ${ref.uri}`);
+	}
+	return getRecord(ctx, repo, collection, rkey, maxAge);
+}
+
+// --- queries -----------------------------------------------------------------------------------
+
+type Scalar = string | number | boolean;
+const isScalar = (value: unknown): value is Scalar =>
+	typeof value === 'string' || typeof value === 'boolean' || Number.isSafeInteger(value);
+
+/** Literal values pass; `{ $type: 'page.atmo.source#…' }` is replaced as a whole. */
+async function parameters(ctx: ResolveContext, raw: unknown, maxAge: number) {
+	if (raw === undefined) return {};
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+		throw new SourceError('invalid', 'Query params must be an object');
+	}
+	const value = async (name: string, item: unknown): Promise<Scalar> => {
+		if (isScalar(item)) return item;
+		switch (typeOf(item)) {
+			case `${NS}ownerDid`:
+				return ctx.ownerDid;
+			case `${NS}routeRecord`:
+				return (await routeRecord(ctx, item, maxAge)).data.uri;
+			case `${NS}latestRecord`:
+				return (await latestRecord(ctx, item, maxAge)).data.uri;
+		}
+		throw new SourceError('invalid', `Parameter "${name}" is not a literal or a known context`);
+	};
+	const out: Record<string, Scalar | Scalar[]> = {};
+	for (const [name, item] of Object.entries(raw)) {
+		if (item === undefined || item === null) continue;
+		out[name] = Array.isArray(item)
+			? await Promise.all(item.map((element) => value(name, element)))
+			: await value(name, item);
+	}
 	return out;
 }
 
-/**
- * A node enriched with its resolved data. `loaded` is RUNTIME-ONLY: the schema's `nodeToRecord` is
- * allowlist-based, so this field is never serialized back to the PDS — the stored record keeps only
- * the declarative `source`. This is the object renderers receive: everything on one node.
- */
-export type ResolvedNode<N extends { id: string } = Node> = N & {
-	loaded?: ResolveResult | null;
-};
+async function target(ctx: ResolveContext, value: unknown): Promise<string> {
+	switch (typeOf(value)) {
+		case `${NS}endpoint`:
+			return allowedOrigin(ctx, declared(PageAtmoSource.endpointSchema, value).uri, true);
+		case `${NS}didService`: {
+			const service = declared(PageAtmoSource.didServiceSchema, value);
+			return serviceOrigin(ctx, service.did, service.id, true);
+		}
+		case `${NS}pds`:
+			return pdsOrigin(ctx, repoOf(ctx, declared(PageAtmoSource.pdsSchema, value).repo));
+	}
+	throw new SourceError('unsupported', `Unknown query target: ${typeOf(value)}`);
+}
+
+async function query(ctx: ResolveContext, source: unknown, options: SourceOptions) {
+	const {
+		method,
+		params: rawParams,
+		target: rawTarget
+	} = declared(PageAtmoSource.querySchema, source);
+	const maxAge = maxAgeOf(ctx, options);
+	const params = await parameters(ctx, rawParams, maxAge);
+	if (options.cursor) params.cursor = options.cursor;
+	const contract = isKnownMethod(method) ? methods[method] : undefined;
+	if (contract) {
+		const checked = v.safeParse(contract.params, params);
+		if (!checked.ok) {
+			throw new SourceError('invalid', `Parameters do not match ${method}: ${checked.message}`);
+		}
+	}
+
+	const primary = await target(ctx, rawTarget);
+	const fallbacks = (ctx.fallbackOrigins?.[primary] ?? []).map((origin) =>
+		allowedOrigin(ctx, origin, false)
+	);
+	let origins = [primary, ...fallbacks].slice(0, MAX_ATTEMPTS);
+	if (options.cursor) {
+		// A cursor belongs to the service that issued it.
+		const issuer = (options.endpoint ?? primary).replace(/\/$/, '');
+		if (!origins.includes(issuer)) {
+			throw new SourceError('denied', `The cursor's endpoint is not allowed: ${issuer}`);
+		}
+		origins = [issuer];
+	}
+
+	const failed: Diagnostic[] = [];
+	for (const origin of origins) {
+		try {
+			const { value, fetchedAt, cached } = await at(origin, () =>
+				getJson(ctx, xrpc(origin, method, params), maxAge, (json) => {
+					if (!contract) return json;
+					const result = v.safeParse(contract.output.schema, json);
+					if (result.ok) return result.value as unknown;
+					throw new SourceError(
+						'invalidResponse',
+						`The answer does not match ${method}: ${result.message}`
+					);
+				})
+			);
+			const cursor = (value as { cursor?: unknown } | null)?.cursor;
+			const loaded: Loaded<unknown> = {
+				status: 'ok',
+				data: value,
+				type: method,
+				validated: !!contract,
+				endpoint: origin,
+				fetchedAt,
+				cached,
+				...(typeof cursor === 'string' && cursor ? { cursor } : {}),
+				diagnostics: failed
+			};
+			return loaded;
+		} catch (error) {
+			const problem = diagnostic(error);
+			failed.push(problem);
+			if (!RETRYABLE.has(problem.code)) break;
+		}
+	}
+	throw failed;
+}
+
+// --- public ------------------------------------------------------------------------------------
 
 /**
- * Resolve a graph and return each node enriched with its `loaded` data (source spec stays put).
- * A thin wrapper over `resolveGraph` for the common "hand renderers a node that carries its data"
- * shape. Nodes without a resolvable source get `loaded: undefined`.
+ * Resolves one stored source. Never throws: a source that cannot be read is
+ * `{ status: 'unavailable', diagnostics }`.
+ *
+ * Accepts `page.atmo.source#repoRecords`, `#query`, `#routeRecord`, `#latestRecord`, `#ownerDid`
+ * and `page.atmo.content#recordRef`. A source read from a record is `unknown` to TypeScript: use
+ * `isMethod` / `isRecord` on the result before treating it as a known shape.
  */
-export async function resolveNodes<N extends Pick<Node, 'id' | 'source'>>(
-	nodes: N[],
-	ctx: SourceContext,
-	opts: ResolveOptions = {}
-): Promise<ResolvedNode<N>[]> {
-	const map = await resolveGraph(nodes, ctx, opts);
-	return nodes.map((n) => ({ ...n, loaded: map[n.id] ?? undefined }));
+export function resolveSource<const S extends AnySource>(
+	source: S,
+	ctx: ResolveContext,
+	options?: SourceOptions
+): Promise<SourceResult<DataOf<S>>>;
+export function resolveSource(
+	source: unknown,
+	ctx: ResolveContext,
+	options?: SourceOptions
+): Promise<SourceResult>;
+export async function resolveSource(
+	source: unknown,
+	ctx: ResolveContext,
+	options: SourceOptions = {}
+): Promise<SourceResult> {
+	try {
+		if (ctx.signal?.aborted) throw new SourceError('aborted', 'The request was aborted');
+		if (!isDid(ctx.ownerDid)) throw new SourceError('invalid', `Not a DID: ${ctx.ownerDid}`);
+		const maxAge = maxAgeOf(ctx, options);
+		switch (typeOf(source)) {
+			case `${NS}repoRecords`:
+				return await listRecords(ctx, declared(PageAtmoSource.repoRecordsSchema, source), options);
+			case `${NS}query`:
+				return await query(ctx, source, options);
+			case `${NS}routeRecord`:
+				return await routeRecord(ctx, source, maxAge);
+			case `${NS}latestRecord`:
+				return await latestRecord(ctx, source, maxAge);
+			case 'page.atmo.content#recordRef':
+				return await recordRef(ctx, source, maxAge);
+			case `${NS}ownerDid`:
+				return {
+					status: 'ok',
+					data: ctx.ownerDid,
+					type: 'did',
+					validated: true,
+					endpoint: '',
+					fetchedAt: now(ctx).toISOString(),
+					cached: false,
+					diagnostics: []
+				};
+		}
+		throw new SourceError('unsupported', `Unknown source type: ${typeOf(source)}`);
+	} catch (error) {
+		return {
+			status: 'unavailable',
+			diagnostics: Array.isArray(error) ? (error as Diagnostic[]) : [diagnostic(error)]
+		};
+	}
+}
+
+/**
+ * Resolves a node's named inputs. Each input succeeds or fails on its own; `freshness.maxAge` is
+ * honoured. Inputs with the same request share it.
+ */
+export async function resolveInputs(
+	inputs: readonly Input[] | undefined,
+	ctx: ResolveContext
+): Promise<Record<string, SourceResult>> {
+	const list = inputs ?? [];
+	const results = await Promise.all(
+		list.map((input) =>
+			resolveSource(input.source as unknown, ctx, { maxAge: input.freshness?.maxAge })
+		)
+	);
+	const out: Record<string, SourceResult> = {};
+	// The first of two inputs with one name wins, as a reader would find it.
+	list.forEach((input, index) => (out[input.name] ??= results[index]));
+	return out;
+}
+
+/** Narrows a result to the output of a known method, once it is loaded and validated. */
+export function isMethod<M extends KnownMethod>(
+	result: SourceResult | undefined,
+	method: M
+): result is Loaded<Output<M>> {
+	return !!result && result.status !== 'unavailable' && result.type === method && result.validated;
+}
+
+/** Narrows a record to a known collection, once its value passed that collection's validator. */
+export function isRecord<C extends KnownCollection>(
+	record: RecordEntry | undefined,
+	collection: C
+): record is RecordEntry & { value: RecordValue<C> } {
+	return !!record && record.collection === collection && record.validation === 'valid';
 }

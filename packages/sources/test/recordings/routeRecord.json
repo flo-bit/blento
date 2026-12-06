@@ -1,0 +1,63 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.getRecord?collection=site.standard.document&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp&rkey=3n3pmtbdswkjf",
+		"status": 200,
+		"body": {
+			"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.document/3n3pmtbdswkjf",
+			"cid": "bafyreib2e74aena2fdshg5liryodi4qubvm2uc55ly2v6aux5npakned34",
+			"value": {
+				"path": "/article/3n3pmtbdswkjf",
+				"site": "at://did:plc:257wekqxg4hyapkq6k47igmp/site.standard.publication/3n3pl56j4vsn4",
+				"$type": "site.standard.document",
+				"title": "just ship it",
+				"content": {
+					"text": "i've been building a bunch of things over the last few months, but i've been so absorbed in building, that i kinda forgot to share stuff too.\n\nso this december i'm setting out to actually ship a bunch (and i'm sure i wont be the only one, i can hear the avalanche coming, lots of cool things just in the last 24 h already), starting with a project i've been working on and off for at least a few months:\n\n[atmo.blog](https://atmo.blog/)\n\nit's yet another [standard.site](https://standard.site/) platform like [Leaflet](https://leaflet.pub/), [Offprint](https://offprint.app/), [Pckt](https://pckt.blog/) but this one is mine :D\n\nwhat does it do that the other\\'s can\\'t do\\? well not much really\\, except its content type is **_markdown_** \\(fight me \\@pfrazee\\.com\\)\\! Apart from that its pretty minimalistic\\, though it does have a bunch of embeds\\, just paste in a link in a empty line to create an embed\\, like this bsky post\\:\n\nhttps://mu.social/profile/flo-bit.dev/post/3n22uv3kq4s2k\n\nand also @webtil.es (paste in an at-uri):\n\nat://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nf6yier227\n\nand of course all the other good [standard.site](https://standard.site/) stuff: subscriptions, comments, recommendations, multiple publications per account.\n\nthere is also a bit of a reader experience planned at some point (there is already a discover feed showing recent popular articles), though i'm still undecided on how exactly i want that to work (comments with suggestions welcome).\n\n==hopefully== first of a bunch of things from me this month (i'm not promising anything though :P)\n\nsidenote: with [atmo.blog](https://atmo.blog/) and [atmo.rsvp](https://atmo.rsvp/) and [atmo.tools](https://atmo.tools/) you might be starting to see a pattern here, two things:\n\n- ==i've called dibs on all atmo.\\[something] domains== and if you own one, you are contractually obliged to transfer it over to me as soon as you read this (*not an actual law,* but i won't complain)\n- you might already find some of my other (secret) projects, i do tend to buy a domain *first*, put stuff online *second* but then never get around to *third* telling people about it anywhere :P",
+					"$type": "blog.atmo.content.markdown"
+				},
+				"updatedAt": "2026-12-02T21:23:09.077Z",
+				"bskyPostRef": {
+					"cid": "bafyreigin3wci32vrihtf4hqsp7edn7peorukyxlyfkk5iczwsd6w5rbja",
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/app.bsky.feed.post/3n3pp3nhxyb2k"
+				},
+				"description": "shipcember the first: yet another standard.site platform",
+				"publishedAt": "2026-12-02T20:43:36.538Z",
+				"textContent": "i've been building a bunch of things over the last few months, but i've been so absorbed in building, that i kinda forgot to share stuff too.\n\nso this december i'm setting out to actually ship a bunch (and i'm sure i wont be the only one, i can hear the avalanche coming, lots of cool things just in the last 24 h already), starting with a project i've been working on and off for at least a few months:\n\natmo.blog\n\nit's yet another standard.site platform like Leaflet, Offprint, Pckt but this one is mine :D\n\nwhat does it do that the other's can't do? well not much really, except its content type is markdown (fight me @pfrazee.com)! Apart from that its pretty minimalistic, though it does have a bunch of embeds, just paste in a link in a empty line to create an embed, like this bsky post:\n\nhttps://mu.social/profile/flo-bit.dev/post/3n22uv3kq4s2k\n\nand also @webtil.es (paste in an at-uri):\n\nat://did:plc:257wekqxg4hyapkq6k47igmp/ing.dasl.masl/3n3nf6yier227\n\nand of course all the other good standard.site stuff: subscriptions, comments, recommendations, multiple publications per account.\n\nthere is also a bit of a reader experience planned at some point (there is already a discover feed showing recent popular articles), though i'm still undecided on how exactly i want that to work (comments with suggestions welcome).\n\nhopefully first of a bunch of things from me this month (i'm not promising anything though :P)\n\nsidenote: with atmo.blog and atmo.rsvp and atmo.tools you might be starting to see a pattern here, two things:\n\n- i've called dibs on all atmo.[something] domains and if you own one, you are contractually obliged to transfer it over to me as soon as you read this (not an actual law, but i won't complain)\n- you might already find some of my other (secret) projects, i do tend to buy a domain first, put stuff online second but then never get around to third telling people about it anywhere :P"
+			}
+		}
+	}
+]

@@ -1,16 +1,66 @@
 /**
- * `@blento/sources` — resolve a node's declarative `Source` into typed data.
- *
- * Pure, dependency-light: no KV, no SvelteKit, no atproto client. Inject `fetch` and a `CacheAdapter`
- * via the context/options. See ../../../blento-schema-design.md § Source.
+ * `@blento/sources`: a stored `page.atmo` source declaration in, validated data out.
+ * Runs wherever `fetch` does (Node, Cloudflare Workers, the browser).
  */
+export { resolveSource, resolveInputs, isMethod, isRecord } from './resolve.ts';
+export { resolveGenerated, resolveNode, atPath } from './bindings.ts';
+export type { NodeData } from './bindings.ts';
+export { memoryCache } from './cache.ts';
+export { cacheKey as requestCacheKey } from './net.ts';
+export {
+	methods,
+	collections,
+	isKnownMethod,
+	isKnownCollection,
+	BSKY_APPVIEW,
+	TOOLS_ATMO,
+	ATMO_RSVP
+} from './contracts.ts';
+export type { KnownMethod, KnownCollection, Output, Params, RecordValue } from './contracts.ts';
+export type {
+	AnySource,
+	BoundItem,
+	Budget,
+	CacheEntry,
+	DataOf,
+	Diagnostic,
+	DiagnosticCode,
+	GeneratedChildren,
+	GeneratedItems,
+	Input,
+	LatestRecordSource,
+	Loaded,
+	OwnerDidSource,
+	QuerySource,
+	RecordEntry,
+	RecordList,
+	RecordRefSource,
+	RepoRecordsSource,
+	ResolveContext,
+	RouteRecordSource,
+	SourceCache,
+	SourceOptions,
+	SourceResult,
+	Unavailable
+} from './types.ts';
+
+/**
+ * The resolver for the old `app.blento.source` shapes, which `apps/web` uses until it reads
+ * `page.atmo`. Unchanged; delete `src/legacy` together with `@blento/schema`.
+ */
+export {
+	resolve,
+	resolveGraph,
+	resolveNodes,
+	cacheKey,
+	MemoryCacheAdapter,
+	DEFAULT_APPVIEW
+} from './legacy/index.js';
 export type {
 	Source,
 	SourceContext,
 	CacheAdapter,
 	ResolveOptions,
-	ResolveResult
-} from './types.js';
-export { resolve, resolveGraph, resolveNodes, type ResolvedNode } from './resolve.js';
-export { cacheKey, MemoryCacheAdapter } from './cache.js';
-export { DEFAULT_APPVIEW } from './atproto.js';
+	ResolveResult,
+	ResolvedNode
+} from './legacy/index.js';

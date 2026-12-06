@@ -1,0 +1,79 @@
+{
+	"lexicon": 1,
+	"id": "tools.atmo.api.getGithubProfile",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "A GitHub account and its public contribution calendar for the last year (the green squares on its profile page), one column per week.",
+			"parameters": {
+				"type": "params",
+				"required": ["user"],
+				"properties": {
+					"user": {
+						"type": "string",
+						"maxLength": 39,
+						"description": "A GitHub user or organisation login, without @."
+					}
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"required": ["login", "url", "totalContributions", "weeks"],
+					"properties": {
+						"login": {
+							"type": "string",
+							"maxLength": 39,
+							"description": "The login as GitHub spells it."
+						},
+						"url": {
+							"type": "string",
+							"format": "uri",
+							"maxLength": 2048,
+							"description": "The profile page."
+						},
+						"avatar": {
+							"type": "string",
+							"format": "uri",
+							"maxLength": 2048
+						},
+						"name": {
+							"type": "string",
+							"maxLength": 640,
+							"maxGraphemes": 64
+						},
+						"followers": {
+							"type": "integer",
+							"minimum": 0,
+							"description": "Absent when GitHub did not say."
+						},
+						"totalContributions": {
+							"type": "integer",
+							"minimum": 0,
+							"description": "Contributions in the last year, as GitHub counts them."
+						},
+						"weeks": {
+							"type": "array",
+							"maxLength": 54,
+							"description": "Oldest week first.",
+							"items": {
+								"type": "ref",
+								"ref": "tools.atmo.api.defs#githubContributionWeek"
+							}
+						}
+					}
+				}
+			},
+			"errors": [
+				{
+					"name": "UserNotFound"
+				},
+				{
+					"name": "UpstreamError",
+					"description": "The upstream service failed, timed out or answered with something unusable. Try again later."
+				}
+			]
+		}
+	}
+}

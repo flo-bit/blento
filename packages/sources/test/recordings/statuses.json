@@ -1,0 +1,109 @@
+[
+	{
+		"url": "https://plc.directory/did:plc:257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"@context": [
+				"https://www.w3.org/ns/did/v1",
+				"https://w3id.org/security/multikey/v1",
+				"https://w3id.org/security/suites/secp256k1-2019/v1",
+				"https://w3id.org/security/suites/ecdsa-2019/v1"
+			],
+			"id": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"alsoKnownAs": ["at://flo-bit.dev"],
+			"verificationMethod": [
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zQ3shqbE6gAb5yxY665w8YQJ6inydUbpm3JEKFCWyHvSXc1jD"
+				},
+				{
+					"id": "did:plc:257wekqxg4hyapkq6k47igmp#atproto_kem",
+					"type": "Multikey",
+					"controller": "did:plc:257wekqxg4hyapkq6k47igmp",
+					"publicKeyMultibase": "zDnaeqq3UJGFCyPqDBBzDfeBzzr6zz9ru262Ty4744SWgqqoW"
+				}
+			],
+			"service": [
+				{
+					"id": "#atproto_pds",
+					"type": "AtprotoPersonalDataServer",
+					"serviceEndpoint": "https://npmx.social"
+				}
+			]
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=xyz.statusphere.status&limit=2&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3n34xdzk262bp",
+					"cid": "bafyreickdqktjms7p3b4wkvpi54prcxrglylaqtycxjyh6la7uulg2wcya",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "😆",
+						"createdAt": "2026-11-25T10:31:21.168Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3n34us3ehpst3",
+					"cid": "bafyreibo4fc3zhmtrexilripvarhlxqg3qnmop2gr5hd7stog6xsy6b7zy",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "🫡",
+						"createdAt": "2026-11-25T09:45:31.619Z"
+					}
+				}
+			],
+			"cursor": "3n34us3ehpst3"
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=xyz.statusphere.status&cursor=3n34us3ehpst3&limit=2&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3n33nlm5v5cwg",
+					"cid": "bafyreiea4hzv6bueixwkp53qdhe7hwm6cwgsjwca4giuxj362uhe7iacii",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "😝",
+						"createdAt": "2026-11-24T22:03:58.417Z"
+					}
+				},
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3mt3bpw36t2b7",
+					"cid": "bafyreig2ttqruhqkemlegriu67hyyxkgpz3fi7rp5d5mh7ceasymflonkq",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "🥰",
+						"createdAt": "2026-08-14T23:10:05.108Z"
+					}
+				}
+			],
+			"cursor": "3mt3bpw36t2b7"
+		}
+	},
+	{
+		"url": "https://npmx.social/xrpc/com.atproto.repo.listRecords?collection=xyz.statusphere.status&cursor=3mt3bpw36t2b7&limit=1&repo=did%3Aplc%3A257wekqxg4hyapkq6k47igmp",
+		"status": 200,
+		"body": {
+			"records": [
+				{
+					"uri": "at://did:plc:257wekqxg4hyapkq6k47igmp/xyz.statusphere.status/3msvhefh7fk63",
+					"cid": "bafyreifqladqbwq437qtnu3lbg7x4ce46f5jm4n5qcvzlyevrd22dstr3i",
+					"value": {
+						"$type": "xyz.statusphere.status",
+						"status": "🎉",
+						"createdAt": "2026-08-12T15:35:02.598Z"
+					}
+				}
+			],
+			"cursor": "3msvhefh7fk63"
+		}
+	}
+]
