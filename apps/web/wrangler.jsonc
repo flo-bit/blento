@@ -105,6 +105,60 @@
 	 * copy. Adjust the domain/ids to your setup.
 	 */
 	"env": {
+		/**
+		 * atmo.page: the Worker that `main` deploys to (docs/phase-2.md, "The atmo-page Worker").
+		 *   deploy: pnpm --filter @blento/web exec wrangler deploy --env atmo-page
+		 *
+		 * Shares nothing with `blento`. Every id below is a PLACEHOLDER: create the resources with
+		 * the commands in docs/phase-2.md and put the real ids in before the first deploy.
+		 */
+		"atmo-page": {
+			"name": "atmo-page",
+			"version_metadata": { "binding": "WORKER_VERSION" },
+			"routes": [
+				{ "pattern": "atmo.page", "custom_domain": true },
+				// Free subdomains (docs/Subdomains.md, from the subdomains PR).
+				{ "pattern": "*.atmo.page/*", "zone_name": "atmo.page" }
+			],
+			"vars": {
+				"PUBLIC_HANDLE": "atmo.page",
+				"PUBLIC_IS_SELFHOSTED": "",
+				"PUBLIC_DOMAIN": "https://atmo.page",
+				"PUBLIC_GIPHY_API_TOKEN": "ltXijv1bkNPrEgnpJ0tIdLWXjnAeE7bL",
+				// Read by the subdomains PR; without it these do nothing.
+				"PUBLIC_SUBDOMAINS": "true",
+				"PUBLIC_SUBDOMAIN_ROOT": "atmo.page"
+			},
+			"r2_buckets": [{ "binding": "OG_IMAGES", "bucket_name": "atmo-page-og-images" }],
+			// No OAUTH_SESSIONS: sessions live in OAUTH_DB only (Wrangler warns about it; intended).
+			"kv_namespaces": [
+				{ "binding": "USER_DATA_CACHE", "id": "00000000000000000000000000000001" },
+				{ "binding": "CUSTOM_DOMAINS", "id": "00000000000000000000000000000002" },
+				{ "binding": "OAUTH_STATES", "id": "00000000000000000000000000000003" }
+			],
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "atmo-page",
+					"database_id": "00000000-0000-4000-8000-000000000001"
+				},
+				{
+					"binding": "OAUTH_DB",
+					"database_name": "atmo-page-oauth",
+					"database_id": "00000000-0000-4000-8000-000000000002",
+					"migrations_dir": "migrations/oauth"
+				},
+				// Subdomain names (docs/Subdomains.md); its migrations arrive with the subdomains PR.
+				{
+					"binding": "SUBDOMAINS_DB",
+					"database_name": "atmo-page-subdomains",
+					"database_id": "00000000-0000-4000-8000-000000000003",
+					"migrations_dir": "migrations/subdomains"
+				}
+			],
+			"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "atmo_page_pageviews" }],
+			"triggers": { "crons": ["*/5 * * * *"] }
+		},
 		"staging": {
 			"name": "blento-staging",
 			"vars": {

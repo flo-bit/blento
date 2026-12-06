@@ -168,6 +168,8 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 			(task) => task.kind === 'uploadImage' && task.node === node.id && task.field === field
 		) as Extract<Todo, { kind: 'uploadImage' }> | undefined;
 	const image = blobOf(content.image) ?? pending('content.image')?.url;
+	// The migration's stand-in link for media from a post that had no link of its own.
+	const standIn = uri === `https://bsky.app/profile/${ctx.did}`;
 
 	if (uri.startsWith('data:text/vcard')) {
 		let vcard = '';
@@ -184,13 +186,18 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 		const platform =
 			stored && ctx.platformHex(stored) ? stored : (ctx.detectPlatform(uri) ?? undefined);
 		if (platform) {
-			return card('bigsocial', {
-				platform,
-				href: uri,
-				color: ctx.platformHex(platform),
-				// The Germ card's caption became the link's title.
-				label: platform === 'germ' ? title : undefined
-			});
+			// The Germ card's caption became the link's title; that card had no surface of its own.
+			const germ = platform === 'germ';
+			return card(
+				'bigsocial',
+				{
+					platform,
+					href: uri,
+					color: ctx.platformHex(platform),
+					label: germ ? title : undefined
+				},
+				germ ? 'transparent' : undefined
+			);
 		}
 	}
 	if (presentation === `${PRESENTATION}image` && image) {
@@ -209,7 +216,7 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 			image,
 			alt: str(obj(content.image).alt) ?? task?.alt ?? '',
 			// An external image without a link of its own points at itself.
-			href: task && task.url === uri ? '' : uri
+			href: task && (task.url === uri || standIn) ? '' : uri
 		});
 	}
 	const video = ctx.todo.find((task) => task.kind === 'copyVideo' && task.node === node.id) as
@@ -223,7 +230,7 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 				thumbnail: `${watch}/thumbnail.jpg`,
 				alt: title
 			},
-			href: uri
+			href: standIn ? undefined : uri
 		});
 	}
 	return card('link', {

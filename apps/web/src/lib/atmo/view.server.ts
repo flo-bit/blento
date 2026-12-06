@@ -17,7 +17,6 @@ import {
 	listRecords,
 	getCDNImageBlobUrl
 } from '#lib/atproto/methods.ts';
-import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import { getServerClient } from '#lib/contrail/index.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import { sanitize } from '#lib/helpers/sanitize.ts';
@@ -31,6 +30,8 @@ import {
 	tryContrail,
 	type ContrailProfile
 } from '#lib/website/data/load.ts';
+// After the card registry (through load.ts): the registry has import cycles that need it first.
+import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import { isPlaced, toLeaf, type AnyNode, type ItemContext } from './item.ts';
 import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } from './route.ts';
 import { runQuery } from './sources.ts';
@@ -66,7 +67,6 @@ async function indexed(db: D1Database, actor: Did, name: string): Promise<Entry[
 		const out: Entry[] = [];
 		let cursor: string | undefined;
 		do {
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			const res = await (client as any).get(`app.blento.${name}.listRecords`, {
 				params: { actor, limit: 200, cursor }
 			});
@@ -208,6 +208,10 @@ const widthOf = (node: AnyNode) => {
 	return width === 'narrow' || width === 'full' ? width : undefined;
 };
 
+/**
+ * `repair`: the page was converted from legacy records. Its grids get the legacy renderer's
+ * overlap repair, and its section labels stay hidden (a legacy section's name was never shown).
+ */
 function toView(node: AnyNode, ctx: ItemContext, repair: boolean, top: boolean): ViewNode | null {
 	if (typeOf(node.content) === 'page.atmo.content#profile') {
 		return {
@@ -229,7 +233,7 @@ function toView(node: AnyNode, ctx: ItemContext, repair: boolean, top: boolean):
 		return {
 			type: 'grid',
 			id: node.id,
-			label: str(node.label),
+			label: repair ? undefined : str(node.label),
 			rows: layout.rows === 'square' ? 'square' : 'auto',
 			columns: { narrow, wide: Number(obj(layout.wide).columns) || narrow },
 			placed,
@@ -245,7 +249,7 @@ function toView(node: AnyNode, ctx: ItemContext, repair: boolean, top: boolean):
 	return {
 		type: 'flow',
 		id: node.id,
-		label: str(node.label),
+		label: repair ? undefined : str(node.label),
 		horizontal: flow.direction === 'horizontal',
 		wrap: flow.wrap === true,
 		align: align === 'start' || align === 'center' || align === 'end' ? align : undefined,
@@ -530,6 +534,18 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 			}
 		})
 	]);
+
+	// Links to a page of this site: the page's address here.
+	const local = all.filter((leaf) =>
+		String(leaf.item.cardData.href).startsWith(`at://${did}/${PAGE}/`)
+	);
+	if (local.length) {
+		const list = await pages();
+		for (const leaf of local) {
+			leaf.item.cardData.href = pageHref(list, home, base, leaf.item.cardData.href) ?? '';
+			leaf.item.cardData.domain = undefined;
+		}
+	}
 
 	// Navigation: page records become paths of this site, everything else is an external link.
 	const navigation: NavItem[] = [];
