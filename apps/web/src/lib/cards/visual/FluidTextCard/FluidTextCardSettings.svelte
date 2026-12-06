@@ -20,6 +20,7 @@
 	<SettingsField label={`Text size (${displayPercent}%)`}>
 		<input
 			type="range"
+			aria-label="Text size"
 			min="0.1"
 			max="0.8"
 			step="0.01"

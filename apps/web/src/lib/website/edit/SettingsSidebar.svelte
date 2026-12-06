@@ -10,6 +10,7 @@
 	import SettingsField from '#lib/cards/_settings/SettingsField.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { dev } from '$app/env';
+	import { tick } from 'svelte';
 
 	let {
 		open,
@@ -28,6 +29,44 @@
 	} = $props();
 
 	const cardDef = $derived(item ? (CardDefinitionsByType[item.cardType] ?? null) : null);
+
+	// Focus follows the panel: into its heading when it opens, back to what opened it when it
+	// closes (or to the card, when that control is gone or hidden). No trap: the page behind stays
+	// usable.
+	let panel: HTMLElement | undefined = $state();
+	let heading: HTMLElement | undefined = $state();
+	let opener: HTMLElement | null = null;
+	let openedFor: string | null = null;
+	let wasOpen = false;
+
+	$effect(() => {
+		if (open === wasOpen) return;
+		wasOpen = open;
+		if (open) {
+			const active = document.activeElement;
+			opener =
+				active instanceof HTMLElement && active !== document.body && !panel?.contains(active)
+					? active
+					: null;
+			openedFor = item?.id ?? null;
+			tick().then(() => heading?.focus({ preventScroll: true }));
+			return;
+		}
+		const target = opener;
+		const cardId = openedFor;
+		opener = openedFor = null;
+		tick().then(() => {
+			// Only when focus is still in the panel, or was dropped with it.
+			const active = document.activeElement;
+			if (active && active !== document.body && !panel?.contains(active)) return;
+			if (target?.isConnected) target.focus({ preventScroll: true });
+			if (target && document.activeElement === target) return;
+			const card = cardId ? document.getElementById(cardId) : null;
+			card
+				?.querySelector<HTMLElement>('[aria-label="Select card"]')
+				?.focus({ preventScroll: true });
+		});
+	});
 
 	const specialColors = ['base', 'accent', 'transparent'] as const;
 	const colorModes = ['base', 'accent', 'transparent', 'custom'] as const;
@@ -143,6 +182,7 @@
 	edited stays in view above it.
 -->
 <aside
+	bind:this={panel}
 	aria-label="Card settings"
 	inert={!open}
 	class={[
@@ -155,7 +195,11 @@
 	<header
 		class="border-base-200 dark:border-base-800 flex shrink-0 items-center justify-between gap-2 border-b py-2 pr-2 pl-4"
 	>
-		<h2 class="text-base-950 dark:text-base-50 flex min-w-0 items-center gap-2 text-sm font-medium">
+		<h2
+			bind:this={heading}
+			tabindex="-1"
+			class="text-base-950 dark:text-base-50 flex min-w-0 items-center gap-2 text-sm font-medium focus:outline-none"
+		>
 			{#if cardDef?.icon}
 				<span class="text-base-600 dark:text-base-400 shrink-0">{@html cardDef.icon}</span>
 			{/if}
