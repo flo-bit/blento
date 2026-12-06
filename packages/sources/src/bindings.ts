@@ -18,6 +18,7 @@ import type {
 } from './types.ts';
 
 const BINDING = 'page.atmo.binding#';
+const DOCUMENT = 'site.standard.document';
 const EVENT = 'community.lexicon.calendar.event';
 const RSVP = 'community.lexicon.calendar.rsvp';
 
@@ -157,12 +158,16 @@ async function generate(
 		if (kind === `${BINDING}documents`) {
 			const { publication } = v.parse(PageAtmoBinding.documentsSchema, binding);
 			const declared = v.parse(PageAtmoSource.repoRecordsSchema, source);
+			if (declared.collection !== DOCUMENT) {
+				return none('invalid', `#documents needs a ${DOCUMENT} input`);
+			}
 			const result = await listRecords(ctx, declared, {
 				maxAge,
 				where: (record) => !publication || field(record.value, 'site') === publication
 			});
-			const newest = (record: RecordEntry) => String(field(record.value, 'publishedAt') ?? '');
-			const records = [...result.data.records].sort((a, b) => newest(b).localeCompare(newest(a)));
+			// By instant, not by string: timestamps may carry different offsets. Undated ones last.
+			const published = (record: RecordEntry) => time(field(record.value, 'publishedAt')) || 0;
+			const records = [...result.data.records].sort((a, b) => published(b) - published(a));
 			return {
 				status: result.status,
 				items: records.slice(0, max).map(item),

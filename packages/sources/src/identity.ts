@@ -17,7 +17,7 @@ function documentUrl(ctx: ResolveContext, did: string): string {
 		// Host only, or host and path segments. Ports (`%3A`) are not supported.
 		const [host, ...path] = did.slice(8).split(':');
 		if (/^[a-z0-9.-]+$/i.test(host) && path.every((part) => /^[A-Za-z0-9._-]+$/.test(part))) {
-			const origin = publicOrigin(`https://${host}`);
+			const origin = allowedOrigin(ctx, `https://${host}`, !!ctx.restrictPds);
 			return path.length
 				? `${origin}/${path.join('/')}/did.json`
 				: `${origin}/.well-known/did.json`;
@@ -36,18 +36,27 @@ function services(did: string, json: unknown): Service[] {
 	});
 }
 
-/** The origin of the service `id` (for example `#atproto_pds`) in the DID document of `did`. */
-export async function serviceOrigin(ctx: ResolveContext, did: string, id: string): Promise<string> {
+/**
+ * The origin of the service `id` (for example `#atproto_pds`) in the DID document of `did`.
+ * `restricted`: the origin has to be in `allowedOrigins`, when there is such a list.
+ */
+export async function serviceOrigin(
+	ctx: ResolveContext,
+	did: string,
+	id: string,
+	restricted: boolean
+): Promise<string> {
 	const url = documentUrl(ctx, did);
 	const { value } = await getJson(ctx, url, DID_MAX_AGE, (json) => services(did, json));
 	const wanted = id.startsWith('#') ? id : `#${id}`;
 	const service = value.find((entry) => entry.id === wanted);
 	if (!service) throw new SourceError('notFound', `${did} has no service ${wanted}`);
-	return allowedOrigin(ctx, service.endpoint, false);
+	return allowedOrigin(ctx, service.endpoint, restricted);
 }
 
+/** The PDS of a repository. Any public host, unless the app sets `restrictPds`. */
 export const pdsOrigin = (ctx: ResolveContext, did: string) =>
-	serviceOrigin(ctx, did, '#atproto_pds');
+	serviceOrigin(ctx, did, '#atproto_pds', !!ctx.restrictPds);
 
 /**
  * Checks a destination. An origin the caller lists in `allowedOrigins` is taken as is (this is how

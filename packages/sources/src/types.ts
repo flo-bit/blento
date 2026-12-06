@@ -97,8 +97,9 @@ export interface ResolveContext {
 	signal?: AbortSignal;
 	now?: () => Date;
 	/**
-	 * Origins that `#endpoint` and `#didService` queries may call. Absent: any public HTTPS origin.
-	 * A PDS found in a DID document only has to be a public HTTPS origin.
+	 * Origins that `#endpoint` and `#didService` queries may call. Absent: any public HTTPS origin
+	 * on the default port. A listed origin is used as given, port included. A PDS found in a DID
+	 * document only has to be a public HTTPS origin, unless `restrictPds` is set.
 	 */
 	allowedOrigins?: readonly string[];
 	/**
@@ -107,10 +108,22 @@ export interface ResolveContext {
 	 * request, or a request that continues a cursor.
 	 */
 	fallbackOrigins?: Readonly<Record<string, readonly string[]>>;
+	/**
+	 * True: `allowedOrigins` also limits the PDS hosts (and `did:web` hosts) found through DID
+	 * documents, so `#pds`, `#repoRecords` and `#recordRef` only read from listed hosts. Default
+	 * false: a repository may live on any public host.
+	 */
+	restrictPds?: boolean;
 	/** Default `https://plc.directory`. */
 	plcDirectory?: string;
 	/** Seconds a response stays fresh when the input names no `freshness.maxAge`. Default 300. */
 	defaultMaxAge?: number;
+	/**
+	 * Lower bound in seconds for every lifetime, whatever an input or caller asks for. A server
+	 * sets this (for example 60) so that `maxAge: 0` cannot turn the cache off. Default 0.
+	 * Lifetimes are capped at one day.
+	 */
+	minMaxAge?: number;
 	budget?: Partial<Budget>;
 }
 

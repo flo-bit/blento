@@ -48,11 +48,28 @@ export const budget = (ctx: ResolveContext): Budget => ({
 
 export const now = (ctx: ResolveContext): Date => ctx.now?.() ?? new Date();
 
-const PRIVATE_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.lan', '.test'];
+const PRIVATE_SUFFIXES = ['localhost', 'local', 'internal', 'home.arpa', 'lan', 'test'];
+/** Public DNS zones whose names resolve to an address written in the name, or to loopback. */
+const IP_IN_NAME_SUFFIXES = [
+	'nip.io',
+	'sslip.io',
+	'xip.io',
+	'localtest.me',
+	'lvh.me',
+	'vcap.me',
+	'traefik.me',
+	'local.gd',
+	'lacolhost.com'
+];
+const under = (host: string, suffixes: string[]) =>
+	suffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+/** `10.0.0.1.example.com`, `10-0-0-1.example.com`, `ip-10-0-0-1.example.com`. */
+const EMBEDDED_IP = /(^|[.-])\d{1,3}([.-])\d{1,3}\2\d{1,3}\2\d{1,3}($|[.-])/;
 
 /**
- * Returns the origin when `uri` is a bare public HTTPS origin, else throws `denied`. This checks
- * the URL, not DNS: a server that can reach private networks needs its own egress rules.
+ * Returns the origin when `uri` is a bare public HTTPS origin on the default port, else throws
+ * `denied`. Names that carry an IP address are refused too. This checks the URL, not DNS: a
+ * server that can reach private networks needs `allowedOrigins` or its own egress rules.
  */
 export function publicOrigin(uri: string): string {
 	let url: URL;
@@ -61,14 +78,22 @@ export function publicOrigin(uri: string): string {
 	} catch {
 		throw new SourceError('denied', `Not a URL: ${uri}`);
 	}
-	const host = url.hostname;
-	const bare = url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
+	const host = url.hostname.toLowerCase();
+	const bare =
+		url.pathname === '/' &&
+		!url.search &&
+		!url.hash &&
+		!url.username &&
+		!url.password &&
+		url.port === '';
 	const named =
 		host.includes('.') &&
 		!host.endsWith('.') &&
 		!host.startsWith('[') &&
 		!/^[\d.]+$/.test(host) &&
-		!PRIVATE_SUFFIXES.some((suffix) => host.endsWith(suffix));
+		!EMBEDDED_IP.test(host) &&
+		!under(host, PRIVATE_SUFFIXES) &&
+		!under(host, IP_IN_NAME_SUFFIXES);
 	if (url.protocol !== 'https:' || !bare || !named) {
 		throw new SourceError('denied', `Not a public HTTPS origin: ${uri}`);
 	}
@@ -194,7 +219,13 @@ export async function getJson<T>(
 			const key = maxAge > 0 ? await cacheKey(url) : '';
 			if (maxAge > 0) {
 				const hit = await read(shared.cache, key);
-				if (hit && hit.expiresAt > time.getTime()) {
+				// Fresh by the writer's lifetime and by this reader's: an entry another page stored
+				// with a longer maxAge does not outlive what this one asked for.
+				const fresh =
+					!!hit &&
+					hit.expiresAt > time.getTime() &&
+					Date.parse(hit.fetchedAt) + maxAge * 1000 > time.getTime();
+				if (hit && fresh) {
 					try {
 						accept(hit.data);
 						return { json: hit.data, fetchedAt: hit.fetchedAt, cached: true };

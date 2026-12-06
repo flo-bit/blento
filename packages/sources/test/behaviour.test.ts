@@ -1,6 +1,12 @@
 /** Failure handling, sharing, caching, fallback and budgets, against a scripted `fetch`. */
 import { describe, expect, it } from 'vitest';
-import { memoryCache, requestCacheKey, resolveInputs, resolveSource } from '../src/index.ts';
+import {
+	memoryCache,
+	requestCacheKey,
+	resolveGenerated,
+	resolveInputs,
+	resolveSource
+} from '../src/index.ts';
 import type { CacheEntry, Input, ResolveContext, SourceCache } from '../src/index.ts';
 import { json } from './replay.ts';
 
@@ -97,6 +103,15 @@ describe('failures', () => {
 		'https://example.com/xrpc/elsewhere',
 		'https://example.com?x=1',
 		'https://example.com:8443.',
+		'https://example.com:8443',
+		'https://127.0.0.1.nip.io',
+		'https://app.10-0-0-1.sslip.io',
+		'https://nip.io',
+		'https://localtest.me',
+		'https://foo.lvh.me',
+		'https://169.254.169.254.example.com',
+		'https://ip-10-0-0-1.example.com',
+		'https://LOCALHOST.localdomain.local',
 		'javascript:alert(1)'
 	])('denies %s', async (uri) => {
 		const { fetch, calls } = server(() => json(profile));
@@ -187,7 +202,161 @@ describe('failures', () => {
 	});
 });
 
+describe('destinations', () => {
+	const evilDoc = (endpoint: string) => () =>
+		json({ id: OWNER, service: [{ id: '#atproto_pds', serviceEndpoint: endpoint }] });
+	const records = { $type: 'page.atmo.source#repoRecords', collection: 'a.b.c' };
+	const describeRepo = {
+		$type: 'page.atmo.source#query',
+		target: { $type: 'page.atmo.source#pds' },
+		method: 'com.atproto.repo.describeRepo',
+		params: { repo: OWNER }
+	};
+	const ref = { $type: 'page.atmo.content#recordRef', uri: `at://${OWNER}/a.b.c/self` };
+
+	it('a listed origin may carry a port; an unlisted one may not', async () => {
+		const { fetch, calls } = server(() => json(profile));
+		const local = 'https://appview.example.com:8443';
+		const source = query('app.bsky.actor.getProfile', { actor: OWNER }, local);
+		expect(codes(await resolveSource(source, { ownerDid: OWNER, fetch }))).toEqual(['denied']);
+		expect(calls).toEqual([]);
+		const listed = await resolveSource(source, { ownerDid: OWNER, fetch, allowedOrigins: [local] });
+		expect(listed).toMatchObject({ status: 'ok', endpoint: local });
+	});
+
+	it.each(['https://pds.example.com:8443', 'https://169.254.169.254.nip.io', 'https://10.0.0.1'])(
+		'refuses the PDS %s from a DID document',
+		async (endpoint) => {
+			const { fetch, calls } = server(evilDoc(endpoint));
+			const ctx = { ownerDid: OWNER, fetch };
+			for (const source of [records, describeRepo, ref]) {
+				expect(codes(await resolveSource(source, ctx))).toEqual(['denied']);
+			}
+			// Only the DID document was read, once.
+			expect(calls).toEqual([`https://plc.directory/${OWNER}`]);
+		}
+	);
+
+	it('restrictPds: allowedOrigins also limits #pds, #repoRecords and #recordRef', async () => {
+		const handler: Handler = (url) =>
+			url.hostname === 'plc.directory'
+				? json(didDoc)
+				: url.pathname.endsWith('listRecords')
+					? json({ records: [] })
+					: json({
+							handle: 'a.example.com',
+							did: OWNER,
+							didDoc: {},
+							collections: [],
+							handleIsCorrect: true
+						});
+		const open = server(handler);
+		const base = { ownerDid: OWNER, allowedOrigins: ['https://api.atmo.tools'] };
+		// Without the option a repository may live anywhere public.
+		expect((await resolveSource(records, { ...base, fetch: open.fetch })).status).toBe('ok');
+
+		const closed = server(handler);
+		const strict = { ...base, fetch: closed.fetch, restrictPds: true };
+		for (const source of [records, describeRepo, ref]) {
+			expect(codes(await resolveSource(source, strict))).toEqual(['denied']);
+		}
+		expect(closed.calls.every((url) => url.startsWith('https://plc.directory/'))).toBe(true);
+
+		const listed = server(handler);
+		const result = await resolveSource(records, {
+			...strict,
+			fetch: listed.fetch,
+			allowedOrigins: [...base.allowedOrigins, PDS]
+		});
+		expect(result).toMatchObject({ status: 'ok', endpoint: PDS });
+	});
+
+	it('restrictPds also limits did:web hosts', async () => {
+		const { fetch, calls } = server(() => json(didDoc));
+		const source = { ...records, repo: 'did:web:evil.example.com' };
+		const ctx = { ownerDid: OWNER, fetch, allowedOrigins: [PDS], restrictPds: true };
+		expect(codes(await resolveSource(source, ctx))).toEqual(['denied']);
+		expect(calls).toEqual([]);
+	});
+});
+
 describe('sharing and caching', () => {
+	it('a reader with a shorter maxAge does not get an older entry', async () => {
+		const { fetch, calls } = server(() => json(profile));
+		const cache = memoryCache();
+		let time = Date.parse('2026-12-06T10:00:00Z');
+		const ctx = (): ResolveContext => ({
+			ownerDid: OWNER,
+			fetch,
+			cache,
+			now: () => new Date(time)
+		});
+		// Another page stores the answer for a day.
+		await resolveSource(getProfile, ctx(), { maxAge: 86_400 });
+		time += 400_000;
+		const short = await resolveSource(getProfile, ctx(), { maxAge: 300 });
+		expect(short).toMatchObject({ cached: false, fetchedAt: new Date(time).toISOString() });
+		expect(calls).toHaveLength(2);
+		// The fresh entry now serves both.
+		time += 100_000;
+		expect(await resolveSource(getProfile, ctx(), { maxAge: 300 })).toMatchObject({ cached: true });
+		expect(await resolveSource(getProfile, ctx(), { maxAge: 86_400 })).toMatchObject({
+			cached: true
+		});
+		expect(calls).toHaveLength(2);
+	});
+
+	it('caps maxAge at one day', async () => {
+		const { fetch, calls } = server(() => json(profile));
+		const ttls: number[] = [];
+		const entries = new Map<string, CacheEntry>();
+		const cache: SourceCache = {
+			get: (key) => entries.get(key),
+			set: (key, entry, ttl) => {
+				ttls.push(ttl);
+				entries.set(key, entry);
+			}
+		};
+		let time = Date.parse('2026-12-06T10:00:00Z');
+		const ctx = (): ResolveContext => ({
+			ownerDid: OWNER,
+			fetch,
+			cache,
+			now: () => new Date(time)
+		});
+		const input = [
+			{ name: 'main', source: getProfile, freshness: { maxAge: 315_360_000 } }
+		] as never;
+		await resolveInputs(input, ctx());
+		expect(ttls).toEqual([86_400]);
+		expect([...entries.values()][0].expiresAt).toBe(time + 86_400_000);
+		time += 86_401_000;
+		expect((await resolveInputs(input, ctx())).main).toMatchObject({ cached: false });
+		expect(calls).toHaveLength(2);
+	});
+
+	it('minMaxAge keeps maxAge 0 from turning the cache off', async () => {
+		const { fetch, calls } = server(() => json(profile));
+		const cache = memoryCache();
+		let time = Date.parse('2026-12-06T10:00:00Z');
+		const ctx = (): ResolveContext => ({
+			ownerDid: OWNER,
+			fetch,
+			cache,
+			minMaxAge: 60,
+			now: () => new Date(time)
+		});
+		const input = [{ name: 'main', source: getProfile, freshness: { maxAge: 0 } }] as never;
+		await resolveInputs(input, ctx());
+		time += 59_000;
+		expect((await resolveInputs(input, ctx())).main).toMatchObject({ cached: true });
+		expect(await resolveSource(getProfile, ctx(), { maxAge: 0 })).toMatchObject({ cached: true });
+		expect(calls).toHaveLength(1);
+		time += 2_000;
+		expect((await resolveInputs(input, ctx())).main).toMatchObject({ cached: false });
+		expect(calls).toHaveLength(2);
+	});
+
 	it('identical requests through one context are read once', async () => {
 		const { fetch, calls } = server(() => json(profile));
 		const ctx = { ownerDid: OWNER, fetch };
@@ -380,5 +549,52 @@ describe('fallback origins', () => {
 			endpoint: 'https://evil.example'
 		});
 		expect(codes(foreign)).toEqual(['denied']);
+	});
+});
+
+describe('#documents', () => {
+	const SITE = `at://${OWNER}/site.standard.publication/self`;
+	const document = (rkey: string, publishedAt?: string) => ({
+		uri: `at://${OWNER}/site.standard.document/${rkey}`,
+		cid: 'bafyreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+		value: { $type: 'site.standard.document', site: SITE, title: rkey, publishedAt }
+	});
+	const node = (collection: string) => ({
+		inputs: [{ name: 'main', source: { $type: 'page.atmo.source#repoRecords', collection } }],
+		generatedChildren: { input: 'main', binding: { $type: 'page.atmo.binding#documents' } }
+	});
+
+	it('sorts by instant across time zone offsets, undated last', async () => {
+		const records = [
+			document('noon-utc', '2026-03-01T12:00:00Z'),
+			document('undated'),
+			// 13:00 at +09:00 is 04:00 UTC: the oldest, though its string sorts highest.
+			document('early-tokyo', '2026-03-01T13:00:00+09:00'),
+			// 11:00 at -05:00 is 16:00 UTC: the newest, though its string sorts lowest.
+			document('late-new-york', '2026-03-01T11:00:00-05:00')
+		];
+		const { fetch } = server((url) =>
+			url.hostname === 'plc.directory' ? json(didDoc) : json({ records })
+		);
+		const result = await resolveGenerated(node('site.standard.document') as never, {
+			ownerDid: OWNER,
+			fetch
+		});
+		expect(result.items.map((item) => item.kind === 'record' && item.record.rkey)).toEqual([
+			'late-new-york',
+			'noon-utc',
+			'early-tokyo',
+			'undated'
+		]);
+	});
+
+	it('refuses another collection without a request', async () => {
+		const { fetch, calls } = server(() => json({ records: [] }));
+		const result = await resolveGenerated(node('app.bsky.feed.post') as never, {
+			ownerDid: OWNER,
+			fetch
+		});
+		expect(result).toMatchObject({ status: 'unavailable', diagnostics: [{ code: 'invalid' }] });
+		expect(calls).toEqual([]);
 	});
 });

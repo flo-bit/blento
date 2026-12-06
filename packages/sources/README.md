@@ -70,8 +70,10 @@ Diagnostic codes: `unsupported`, `invalid`, `denied`, `notFound`, `rejected`, `r
 | `cache`           | memory, per context object | `{ get(key), set(key, entry, ttlSeconds) }`, sync or async              |
 | `signal`          | none                       |                                                                         |
 | `allowedOrigins`  | any public HTTPS origin    | origins `#endpoint` and `#didService` may call                          |
+| `restrictPds`     | false                      | true: `allowedOrigins` also limits PDS and `did:web` hosts              |
 | `fallbackOrigins` | none                       | `{ [storedOrigin]: [alternatives] }`, tried in order on service failure |
 | `defaultMaxAge`   | 300                        | seconds, when an input has no `freshness.maxAge`                        |
+| `minMaxAge`       | 0                          | seconds; lower bound for every lifetime, so `maxAge: 0` still caches    |
 | `budget`          | see below                  |                                                                         |
 | `plcDirectory`    | `https://plc.directory`    |                                                                         |
 | `now`             | `new Date()`               | for cache expiry and `upcoming`                                         |
@@ -89,7 +91,36 @@ const cache = {
 };
 ```
 
-Only answers that passed validation are cached, under the request URL (hashed when long).
+Answers are cached under the request URL (hashed when long). An answer for a known method is only
+stored after it passed validation; an answer for an unknown method is stored as the unchecked JSON
+it is and comes back `validated: false` from the cache as well. Failures are never stored.
+
+A lifetime is what the input asks for (`freshness.maxAge`), kept between `minMaxAge` and one day.
+A cached answer is used only while it is younger than the lifetime of the page reading it, so a
+page that asks for a long lifetime cannot make another page's data stale.
+
+### On a server
+
+Anyone can write a page record, and the server makes the requests it declares. Set:
+
+```ts
+const ctx = {
+	ownerDid,
+	cache, // shared, e.g. Workers KV
+	minMaxAge: 60, // `maxAge: 0` cannot turn the cache off
+	allowedOrigins: ['https://api.atmo.tools', 'https://public.api.bsky.app', 'https://atmo.rsvp']
+	// restrictPds: true, plus the PDS hosts you serve, when the server can reach private networks
+};
+```
+
+- `allowedOrigins` limits `#endpoint` and `#didService`. Leave your own hosts out of it, so a page
+  cannot make the server call itself.
+- A repository may live on any PDS, so `#pds`, `#repoRecords` and `#recordRef` still go to
+  whatever public host the DID document names: a GET to `https://<host>/xrpc/<nsid>` that has to
+  answer JSON. On Cloudflare Workers that host cannot be a private address. On a host that can
+  reach private networks, set `restrictPds: true` and list the PDS hosts, or filter egress: this
+  package checks names, not what they resolve to.
+- Treat a `validated: false` result as untrusted JSON, and check its URLs like record data.
 
 ## What is supported
 
@@ -105,7 +136,7 @@ Only answers that passed validation are cached, under the request URL (hashed wh
 | `recordRef` → `#latestRecord`       | the highest record key of the collection                                                                                  |
 | `binding#records`                   | records in source order; `itemPage`; `view` passed through                                                                |
 | `binding#records`, `view: upcoming` | events not yet over, soonest first; for RSVPs the event is read and returned as `subject`                                 |
-| `binding#documents`                 | documents of `publication`, newest `publishedAt` first; `limit` counts matching documents                                 |
+| `binding#documents`                 | `site.standard.document` of `publication`, newest `publishedAt` first; `limit` counts matching documents                  |
 | `binding#items`                     | the array at `path` of a query output, in output order                                                                    |
 | `generatedChildren.maxItems`        | caps the list; else the source's `limit`; else 50                                                                         |
 | `input.freshness.maxAge`            | cache lifetime of that input                                                                                              |
@@ -137,9 +168,14 @@ only goes back to the origin that issued it.
 - Writes, sign-in, private data, service proxying.
 - Handles: `repo` and record URIs need a DID (the lexicon says so as well).
 - `did:web` with a port.
-- DNS checks: an origin has to be a public-looking HTTPS host name (no IP literals, `localhost`,
-  `.local`, `.internal`), and redirects are not followed, but the name is not resolved here. A
-  server that can reach private networks should pass `allowedOrigins` or filter egress.
+- DNS checks: an origin has to be a public-looking HTTPS host name on the default port. IP
+  literals, `localhost`, `.local`, `.internal`, names that carry an IP address
+  (`10.0.0.1.example.com`, `10-0-0-1.example.com`) and wildcard DNS zones such as `nip.io`,
+  `sslip.io` and `localtest.me` are refused, and redirects are not followed. The name is not
+  resolved here, so any other name that points at a private address passes; see "On a server".
+  Only an origin listed in `allowedOrigins` may have a port.
+- Verifying records: `listRecords` and `getRecord` answers are taken from the PDS as they are. No
+  signature or repository proof is checked, so a record is as trustworthy as its PDS.
 - Moderation, links and rendering of items: the application's.
 - Refreshing in the background: a stale entry is read again on the next call.
 

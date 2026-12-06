@@ -48,8 +48,15 @@ function declared<S extends v.BaseSchema>(schema: S, source: unknown): v.InferOu
 	return result.value;
 }
 
-const maxAgeOf = (ctx: ResolveContext, options: SourceOptions) =>
-	Math.max(0, options.maxAge ?? ctx.defaultMaxAge ?? 300);
+/** No answer is kept longer than a day, whatever a page asks for. */
+export const MAX_MAX_AGE = 86_400;
+
+/** Seconds an answer stays fresh: what was asked, within `[ctx.minMaxAge, MAX_MAX_AGE]`. */
+const maxAgeOf = (ctx: ResolveContext, options: SourceOptions) => {
+	const asked = options.maxAge ?? ctx.defaultMaxAge ?? 300;
+	const floor = Math.max(0, ctx.minMaxAge ?? 0);
+	return Math.min(MAX_MAX_AGE, Math.max(floor, Number.isFinite(asked) ? asked : 0));
+};
 
 function xrpc(origin: string, method: string, params: Record<string, unknown>): string {
 	const search = new URLSearchParams();
@@ -299,8 +306,7 @@ async function target(ctx: ResolveContext, value: unknown): Promise<string> {
 			return allowedOrigin(ctx, declared(PageAtmoSource.endpointSchema, value).uri, true);
 		case `${NS}didService`: {
 			const service = declared(PageAtmoSource.didServiceSchema, value);
-			const origin = await serviceOrigin(ctx, service.did, service.id);
-			return allowedOrigin(ctx, origin, true);
+			return serviceOrigin(ctx, service.did, service.id, true);
 		}
 		case `${NS}pds`:
 			return pdsOrigin(ctx, repoOf(ctx, declared(PageAtmoSource.pdsSchema, value).repo));
