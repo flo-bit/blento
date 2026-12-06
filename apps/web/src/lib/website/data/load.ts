@@ -28,7 +28,7 @@ import { fixAllCollisions, compactItems, hasOverlaps } from '#lib/layout/index.t
 import { getServerClient } from '#lib/contrail/index.ts';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
 
-function formatPronouns(
+export function formatPronouns(
 	record: PronounsRecord | undefined,
 	profile: WebsiteData['profile'] | undefined
 ): string | undefined {
@@ -49,7 +49,7 @@ function resolveDid(handle: ActorIdentifier): Promise<Did | undefined> {
 	return Promise.resolve(undefined);
 }
 
-type ContrailProfile = {
+export type ContrailProfile = {
 	did: string;
 	handle?: string;
 	collection?: string;
@@ -60,7 +60,7 @@ type ContrailProfile = {
 /**
  * Extract a bsky-style profile, publication, and pronouns from contrail profile entries.
  */
-function extractProfileData(
+export function extractProfileData(
 	did: string,
 	profiles: ContrailProfile[]
 ): {
@@ -114,7 +114,10 @@ function extractProfileData(
 	return { profile, publication, pronounsRecord };
 }
 
-async function tryContrail<T>(label: string, fn: () => Promise<T | null>): Promise<T | null> {
+export async function tryContrail<T>(
+	label: string,
+	fn: () => Promise<T | null>
+): Promise<T | null> {
 	try {
 		return await fn();
 	} catch (e) {
@@ -127,7 +130,7 @@ async function tryContrail<T>(label: string, fn: () => Promise<T | null>): Promi
  * Fetch only the profile bundle (bsky profile + publication + pronouns) from contrail.
  * Used by single-card routes that don't need the full card list.
  */
-function loadProfilesFromContrail(actor: ActorIdentifier, db: D1Database) {
+export function loadProfilesFromContrail(actor: ActorIdentifier, db: D1Database) {
 	return tryContrail('getProfile', async () => {
 		const res = await getServerClient(db).get('app.blento.getProfile', { params: { actor } });
 		if (!res.ok) return null;
@@ -217,7 +220,7 @@ function defaultPublication(
 	} as WebsiteData['publication'];
 }
 
-function getPronounsFromPDS(did: Did) {
+export function getPronounsFromPDS(did: Did) {
 	return getRecord({
 		did,
 		collection: 'app.nearhorizon.actor.pronouns',
@@ -669,7 +672,7 @@ function stampNodeSources(nodes: Node[]): void {
 	}
 }
 
-async function loadAdditionalData(
+export async function loadAdditionalData(
 	cards: Item[],
 	{
 		did,

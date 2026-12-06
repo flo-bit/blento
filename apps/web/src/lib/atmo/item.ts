@@ -1,0 +1,554 @@
+/**
+ * A `page.atmo` node as something the existing card components can draw: the legacy `Item` shape
+ * (`cardType` + `cardData` + grid cell). This is the inverse of `cardMappers` in
+ * `@blento/atmo-page`, so a site converted on read looks as it does today. Pure.
+ *
+ * New content that has no legacy card (generic lists, documents, unknown types with a fallback)
+ * gets a `body` of its own instead.
+ */
+import type { Item } from '#lib/types.ts';
+import { TILES, type Todo } from '@blento/atmo-page';
+import { nodeColor } from './theme.ts';
+import type { Leaf } from './types.ts';
+
+type Data = Record<string, unknown>;
+export type AnyNode = Data & { id: string; children?: AnyNode[] };
+
+export interface ItemContext {
+	did: string;
+	/** What the write step still has to do for this page; applied in memory here. */
+	todo: Todo[];
+	/** Brand colours of the social icons, by platform. */
+	platformHex: (platform: string) => string | undefined;
+	detectPlatform: (url: string) => string | null;
+}
+
+const CONTENT = 'page.atmo.content#';
+const CARD = 'page.atmo.card#';
+const PRESENTATION = 'page.atmo.presentation#';
+const BSKY = 'https://public.api.bsky.app';
+const TOOLS = 'https://api.atmo.tools';
+
+const str = (value: unknown): string | undefined =>
+	typeof value === 'string' && value !== '' ? value : undefined;
+const typeOf = (value: unknown): string | undefined => str((value as Data | undefined)?.$type);
+const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
+
+const TEXT_SIZES = ['lg', 'xl', '2xl', '3xl', '4xl', '5xl'];
+const HEADING_SIZES = ['lg', '2xl', '4xl', '5xl'];
+const ALIGN: Record<string, string> = { center: 'center', end: 'right' };
+const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f)+$/u;
+
+function textData(node: AnyNode, sizes: string[]): Data {
+	const style = obj(node.style);
+	const size = sizes.indexOf(String(style.textSize));
+	return {
+		text: obj(node.content).text,
+		textAlign: ALIGN[String(style.align)],
+		verticalAlign: str(style.verticalAlign),
+		textSize: size >= 0 ? size : undefined
+	};
+}
+
+const blobOf = (image: unknown): unknown => obj(image).image;
+
+function hostname(uri: string): string {
+	try {
+		return new URL(uri).hostname;
+	} catch {
+		return '';
+	}
+}
+
+/** A stored AT URI split into its parts. */
+function atParts(uri: unknown) {
+	const match = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(str(uri) ?? '');
+	return match ? { repo: match[1], collection: match[2], rkey: match[3] } : undefined;
+}
+
+type Card = { cardType: string; cardData: Data; color?: string };
+type Body = Leaf['body'];
+type Mapped = Card | { body: Body; cardType?: string } | null;
+
+const card = (cardType: string, cardData: Data = {}, color?: string): Card => ({
+	cardType,
+	cardData,
+	color
+});
+
+function fallbackOf(node: AnyNode): Mapped {
+	const fallback = obj(node.fallback);
+	const title = str(fallback.title);
+	if (!title) return null;
+	const description = str(fallback.description);
+	const href = str(fallback.uri);
+	// With a link it is a link card; without one, a plain text card.
+	if (href) return card('link', { href, title, description, domain: hostname(href) });
+	return { body: { kind: 'fallback', title, description } };
+}
+
+function embed(content: Data): Mapped {
+	const uri = str(content.uri) ?? '';
+	const title = str(content.title);
+	let url: URL;
+	try {
+		url = new URL(uri);
+	} catch {
+		return null;
+	}
+	switch (content.provider) {
+		case 'youtube': {
+			const id =
+				url.searchParams.get('v') ??
+				/(?:youtu\.be\/|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})/.exec(uri)?.[1];
+			if (!id) break;
+			return card('youtubeVideo', {
+				youtubeId: id,
+				href: uri,
+				poster: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+				showInline: true
+			});
+		}
+		case 'spotify': {
+			const match = /^\/(album|playlist)\/([A-Za-z0-9]+)/.exec(url.pathname);
+			if (!match) break;
+			return card('spotify-list-embed', { spotifyType: match[1], spotifyId: match[2], href: uri });
+		}
+		case 'appleMusic': {
+			const match = /^\/([a-z]{2})\/(album|playlist)\/(?:[^/]+\/)?([A-Za-z0-9.-]+)/.exec(
+				url.pathname
+			);
+			if (!match) break;
+			return card('apple-music-embed', {
+				appleMusicStorefront: match[1],
+				appleMusicType: match[2],
+				appleMusicId: match[3],
+				href: uri
+			});
+		}
+		case 'bandcamp':
+			return card('bandcamp-embed', { href: uri });
+		case 'soundcloud':
+			return card('soundcloud-embed', { href: uri });
+		case 'plyrfm': {
+			const track = /^\/track\/(\d+)/.exec(url.pathname);
+			if (track) return card('plyr-fm', { href: `https://plyr.fm/embed/track/${track[1]}` });
+			const playlist = /^\/playlist\/([a-f0-9-]+)/i.exec(url.pathname);
+			const album = /^\/(?:u\/([^/]+)\/album|album\/([^/]+))\/([^/?#]+)/.exec(url.pathname);
+			const src = playlist
+				? `https://plyr.fm/embed/playlist/${playlist[1]}`
+				: album
+					? `https://plyr.fm/embed/album/${album[1] ?? album[2]}/${album[3]}`
+					: undefined;
+			if (src) return card('plyr-fm-collection', { href: src });
+			break;
+		}
+		case 'streamplace':
+			if (url.hostname !== 'stream.place') break;
+			return card('livestreamEmbed', {
+				href: `https://stream.place/embed${url.pathname}`
+			});
+		case 'giphy': {
+			const id = /^\/gifs\/(?:.*-)?([A-Za-z0-9]+)$/.exec(url.pathname)?.[1];
+			if (!id) break;
+			return card('gif', { url: `https://media.giphy.com/media/${id}/giphy.mp4`, alt: title });
+		}
+	}
+	// Not on this renderer's list: a plain link, never a frame.
+	return card('link', { href: uri, title: title ?? url.hostname, domain: url.hostname });
+}
+
+function link(node: AnyNode, ctx: ItemContext): Mapped {
+	const content = obj(node.content);
+	const presentation = typeOf(node.presentation);
+	const uri = str(content.uri) ?? '';
+	const title = str(content.title);
+	const pending = (field: string) =>
+		ctx.todo.find(
+			(task) => task.kind === 'uploadImage' && task.node === node.id && task.field === field
+		) as Extract<Todo, { kind: 'uploadImage' }> | undefined;
+	const image = blobOf(content.image) ?? pending('content.image')?.url;
+
+	if (uri.startsWith('data:text/vcard')) {
+		let vcard = '';
+		try {
+			vcard = decodeURIComponent(uri.slice(uri.indexOf(',') + 1));
+		} catch {
+			// An unreadable contact card shows its name only.
+		}
+		return card('vcard', { vcard, displayName: title });
+	}
+	if (presentation === `${PRESENTATION}button`) return card('button', { text: title, href: uri });
+	if (presentation === `${PRESENTATION}icon`) {
+		const stored = str(obj(node.presentation).platform);
+		const platform =
+			stored && ctx.platformHex(stored) ? stored : (ctx.detectPlatform(uri) ?? undefined);
+		if (platform) {
+			return card('bigsocial', {
+				platform,
+				href: uri,
+				color: ctx.platformHex(platform),
+				// The Germ card's caption became the link's title.
+				label: platform === 'germ' ? title : undefined
+			});
+		}
+	}
+	if (presentation === `${PRESENTATION}image` && image) {
+		// A link shown as its image. With a title it is a link card with a background image.
+		if (title) {
+			return card('link', {
+				href: uri,
+				title,
+				domain: hostname(uri),
+				image,
+				showBackgroundImage: true
+			});
+		}
+		const task = pending('content.image');
+		return card('image', {
+			image,
+			alt: str(obj(content.image).alt) ?? task?.alt ?? '',
+			// An external image without a link of its own points at itself.
+			href: task && task.url === uri ? '' : uri
+		});
+	}
+	const video = ctx.todo.find((task) => task.kind === 'copyVideo' && task.node === node.id) as
+		Extract<Todo, { kind: 'copyVideo' }> | undefined;
+	if (video) {
+		// A Bluesky video that the write step will copy; until then it plays from the video service.
+		const watch = `https://video.bsky.app/watch/${encodeURIComponent(video.did)}/${video.cid}`;
+		return card('blueskyMedia', {
+			video: {
+				playlist: `${watch}/playlist.m3u8`,
+				thumbnail: `${watch}/thumbnail.jpg`,
+				alt: title
+			},
+			href: uri
+		});
+	}
+	return card('link', {
+		href: uri,
+		title,
+		description: str(content.description),
+		domain: hostname(uri),
+		image,
+		favicon: blobOf(content.icon) ?? pending('content.icon')?.url
+	});
+}
+
+const RECORD_CARDS: Record<string, (uri: string, node: AnyNode) => Card> = {
+	'app.bsky.feed.post': (uri, node) =>
+		card('blueskyPost', { uri, href: str(obj(node.fallback).uri) }),
+	'community.lexicon.calendar.event': (uri) => card('event', { uri }),
+	'social.grain.gallery': (uri, node) =>
+		card('grain-gallery', { galleryUri: uri, href: str(obj(node.fallback).uri) }),
+	'actor.rpg.sprite': () => card('rpgActor'),
+	'network.cosmik.collection': (uri, node) =>
+		card('sembleCollection', {
+			handle: atParts(uri)!.repo,
+			collectionRkey: atParts(uri)!.rkey,
+			href: str(obj(node.fallback).uri)
+		})
+};
+
+const LATEST_CARDS: Record<string, (node: AnyNode) => Card> = {
+	'xyz.statusphere.status': () => card('statusphere', { mode: 'statusphere' }),
+	'io.zzstoatzz.status.record': () => card('bufoStatus'),
+	'place.stream.livestream': (node) =>
+		card('latestLivestream', { href: str(obj(node.fallback).uri) })
+};
+
+function recordRef(node: AnyNode): Mapped {
+	const content = obj(node.content);
+	const context = obj(content.context);
+	if (typeOf(context) === 'page.atmo.source#latestRecord') {
+		return LATEST_CARDS[String(context.collection)]?.(node) ?? fallbackOf(node);
+	}
+	const collection =
+		typeOf(context) === 'page.atmo.source#routeRecord'
+			? str(context.collection)
+			: atParts(content.uri)?.collection;
+	// Filled in by the view builder, which reads the record.
+	if (collection === 'site.standard.document')
+		return { body: { kind: 'document', document: null } };
+	if (typeOf(context)) return fallbackOf(node);
+	return (
+		(collection ? RECORD_CARDS[collection]?.(String(content.uri), node) : null) ?? fallbackOf(node)
+	);
+}
+
+const REPO_LISTS: Record<string, string> = {
+	'fm.teal.alpha.feed.play': 'recentTealFMPlays',
+	'app.rocksky.scrobble': 'recentRockskyPlays',
+	'community.lexicon.calendar.event': 'upcomingEvents',
+	'community.lexicon.calendar.rsvp': 'upcomingRsvps',
+	'dev.npmx.feed.like': 'npmxLikes',
+	'social.popfeed.feed.review': 'recentPopfeedReviews'
+};
+
+const sourceOf = (node: AnyNode): Data => {
+	const name = obj(node.generatedChildren).input ?? obj(node.content).input;
+	const inputs = Array.isArray(node.inputs) ? (node.inputs as Data[]) : [];
+	return obj(inputs.find((input) => input.name === name)?.source);
+};
+const at = (source: Data, origin: string) =>
+	String(obj(source.target).uri ?? '').replace(/\/$/, '') === origin;
+const isOwner = (value: unknown) => typeOf(value) === 'page.atmo.source#ownerDid';
+
+/** A list whose source the app has a card for; otherwise a generic list. */
+function list(node: AnyNode): Mapped {
+	const source = sourceOf(node);
+	const generated = obj(node.generatedChildren);
+	const binding = obj(generated.binding);
+	const params = obj(source.params);
+	const fallback = obj(node.fallback);
+	const generic: Mapped = { body: { kind: 'list', entries: [] } };
+
+	if (typeOf(source) === 'page.atmo.source#repoRecords') {
+		if (source.repo) return generic;
+		const collection = String(source.collection);
+		if (collection === 'site.standard.document') {
+			// The legacy card: every document of the account, linking to where it is published.
+			return binding.publication || binding.itemPage || generated.maxItems
+				? generic
+				: card('publicationList');
+		}
+		return REPO_LISTS[collection] ? card(REPO_LISTS[collection]) : generic;
+	}
+	if (typeOf(source) !== 'page.atmo.source#query') return generic;
+	const method = `${at(source, BSKY) ? 'bsky' : at(source, TOOLS) ? 'tools' : 'other'}:${source.method}`;
+	switch (method) {
+		case 'bsky:app.bsky.feed.getAuthorFeed': {
+			if (params.filter !== 'posts_no_replies') return generic;
+			if (isOwner(params.actor) && generated.maxItems === 1) return card('latestPost');
+			if (generated.maxItems) return generic;
+			const actor = str(params.actor);
+			return card(
+				'blueskyFeed',
+				isOwner(params.actor) ? {} : actor?.startsWith('did:') ? { did: actor } : { handle: actor }
+			);
+		}
+		case 'bsky:app.bsky.feed.getPostThread':
+			return card('guestbook', { uri: str(params.uri), href: str(fallback.uri) });
+		case 'bsky:app.bsky.actor.getProfiles':
+			return card('friends', { friends: Array.isArray(params.actors) ? params.actors : [] });
+		case 'tools:tools.atmo.api.getGithubContributors':
+			return card('githubContributors', {
+				owner: str(params.owner),
+				repo: str(params.repo),
+				layout: binding.view === 'cinema' ? 'cinema' : 'grid'
+			});
+		case 'tools:tools.atmo.api.getListenbrainzRecentListens':
+			return card('listenbrainzRecentListens', { username: str(params.user) });
+		case 'tools:tools.atmo.api.getRssFeed':
+			return card('rssFeed', {
+				href: str(params.url),
+				itemCount: generated.maxItems ?? params.limit,
+				showDescription: binding.view !== 'compact',
+				title: fallback.title === 'RSS feed' ? undefined : str(fallback.title)
+			});
+	}
+	return generic;
+}
+
+function view(node: AnyNode): Mapped {
+	const source = sourceOf(node);
+	const params = obj(source.params);
+	const href = str(obj(node.fallback).uri);
+	if (at(source, TOOLS) && source.method === 'tools.atmo.api.getGithubProfile') {
+		return card('githubProfile', { user: str(params.user), href });
+	}
+	if (at(source, TOOLS) && source.method === 'tools.atmo.api.getListenbrainzNowPlaying') {
+		return card('listenbrainzNowPlaying', { username: str(params.user), href });
+	}
+	return fallbackOf(node);
+}
+
+/** The three Margin lists that the migration writes for one legacy card. */
+function margin(node: AnyNode): Mapped {
+	const kinds = (node.children ?? []).map((child) => String(sourceOf(child).collection));
+	if (
+		!kinds.length ||
+		!kinds.every((kind) => /^at\.margin\.(bookmark|annotation|highlight)$/.test(kind))
+	)
+		return null;
+	return card('margin', {
+		showBookmarks: kinds.includes('at.margin.bookmark'),
+		showAnnotations: kinds.includes('at.margin.annotation'),
+		showHighlights: kinds.includes('at.margin.highlight')
+	});
+}
+
+function content(node: AnyNode, ctx: ItemContext): Mapped {
+	const value = obj(node.content);
+	const presentation = typeOf(node.presentation);
+	if (node.generatedChildren) return list(node);
+	switch (typeOf(value)) {
+		case `${CONTENT}text`: {
+			const text = str(value.text) ?? '';
+			if (presentation === `${PRESENTATION}heading`) {
+				// The heading card's own default is `center`.
+				return card('section', textData(node, HEADING_SIZES));
+			}
+			if (presentation === `${PRESENTATION}button`) return card('button', { text });
+			if (presentation === `${PRESENTATION}effect`) {
+				const scale = obj(node.presentation).scale;
+				return card('fluid-text', {
+					text,
+					fontSize: typeof scale === 'number' ? scale / 100 : undefined
+				});
+			}
+			// A fixed status emoji (the migration writes it as large centred text).
+			if (value.format === 'plain' && obj(node.style).textSize === '5xl' && EMOJI.test(text)) {
+				return card('statusphere', { mode: 'emoji', emoji: text });
+			}
+			return card('text', textData(node, TEXT_SIZES));
+		}
+		case `${CONTENT}link`:
+			return link(node, ctx);
+		case `${CONTENT}image`: {
+			const drawing = ctx.todo.find(
+				(task) => task.kind === 'uploadDrawing' && task.node === node.id
+			) as Extract<Todo, { kind: 'uploadDrawing' }> | undefined;
+			const invert = obj(node.presentation).invertInDark === true;
+			const blob = obj(value.image);
+			if (drawing) {
+				return {
+					cardType: 'draw',
+					body: {
+						kind: 'image',
+						src: `data:image/svg+xml,${encodeURIComponent(drawing.svg)}`,
+						alt: str(value.alt) ?? '',
+						invertInDark: invert
+					}
+				};
+			}
+			if (invert || blob.mimeType === 'image/svg+xml') {
+				// The image CDN serves no SVG; the view builder points this at the PDS.
+				return {
+					cardType: invert ? 'draw' : 'image',
+					body: {
+						kind: 'image',
+						src: str(obj(blob.ref).$link) ?? '',
+						alt: str(value.alt) ?? '',
+						invertInDark: invert
+					}
+				};
+			}
+			return card('image', { image: value.image, alt: str(value.alt) ?? '', href: '' });
+		}
+		case `${CONTENT}embed`:
+			return embed(value);
+		case `${CONTENT}location`:
+			return card('mapLocation', {
+				lat: value.latitude,
+				lon: value.longitude,
+				zoom: value.zoom,
+				name: str(value.name)
+			});
+		case `${CONTENT}recordRef`:
+			return recordRef(node);
+		case `${CONTENT}view`:
+			return view(node);
+		case `${CONTENT}tile`:
+			// Until tiles run through Kit's TilePlayer, the two built-in games use their cards.
+			if (value.uri === TILES.dino) return card('dino-game');
+			if (value.uri === TILES.tetris) return card('tetris');
+			return fallbackOf(node);
+		case `${CARD}clock`:
+			return card('clock', { timezone: str(value.timezone) });
+		case `${CARD}countdown`:
+			return card('countdown', { targetDate: str(value.target) });
+		case `${CARD}video`:
+			return card('video', { video: value.video, aspectRatio: value.aspectRatio });
+		case `${CARD}collections`:
+			return card('atprotocollections');
+	}
+	if (Array.isArray(node.children)) {
+		const known = margin(node);
+		if (known) return known;
+		// A plain group inside a grid cell: its links as a list.
+		return {
+			body: {
+				kind: 'list',
+				entries: node.children
+					.filter((child) => typeOf(child.content) === `${CONTENT}link`)
+					.map((child) => ({
+						kind: 'link' as const,
+						href: String(obj(child.content).uri),
+						title: str(obj(child.content).title) ?? hostname(String(obj(child.content).uri))
+					}))
+			}
+		};
+	}
+	// Unknown content: the stored fallback, else nothing.
+	return fallbackOf(node);
+}
+
+interface Cell {
+	x?: number;
+	y?: number;
+	width?: number;
+	height?: number;
+}
+
+/** True when the node has a cell with a position in both arrangements. */
+export function isPlaced(node: AnyNode): boolean {
+	const placement = obj(node.placement);
+	const full = (cell: Cell | undefined) =>
+		!!cell && Number.isInteger(cell.x) && Number.isInteger(cell.y);
+	return (
+		typeOf(placement) === 'page.atmo.placement#gridCell' &&
+		full(placement.default as Cell) &&
+		full((placement.wide ?? placement.default) as Cell)
+	);
+}
+
+/** A node as a leaf the renderer can draw, or null when there is nothing to show. */
+export function toLeaf(node: AnyNode, ctx: ItemContext): Leaf | null {
+	const mapped = content(node, ctx);
+	if (!mapped) return null;
+	const style = obj(node.style);
+	const placement = obj(node.placement);
+	const narrow = obj(placement.default) as Cell;
+	const wide = obj(placement.wide ?? placement.default) as Cell;
+
+	// Card colour: the stored role, else a palette colour, else the card type's own default.
+	const own = nodeColor(style.color);
+	const surface = str(style.surface);
+	let color = 'color' in mapped ? mapped.color : undefined;
+	if (own.name) color = own.name;
+	else if (own.style) color = 'custom';
+	else if (surface === 'base' || surface === 'transparent' || surface === 'accent') color = surface;
+
+	const data: Data = 'cardData' in mapped ? mapped.cardData : {};
+	const item: Item = {
+		id: node.id,
+		x: wide.x ?? 0,
+		y: wide.y ?? 0,
+		w: wide.width ?? 2,
+		h: wide.height ?? 2,
+		mobileX: narrow.x ?? 0,
+		mobileY: narrow.y ?? 0,
+		mobileW: narrow.width ?? 4,
+		mobileH: narrow.height ?? 4,
+		cardType: mapped.cardType ?? 'atmo',
+		cardData: { ...data, label: str(data.label) ?? str(node.label) },
+		color
+	};
+	for (const key of Object.keys(item.cardData)) {
+		if (item.cardData[key] === undefined) delete item.cardData[key];
+	}
+	return {
+		type: 'leaf',
+		id: node.id,
+		item,
+		body: 'body' in mapped ? mapped.body : { kind: 'card' },
+		span: {
+			narrow: [narrow.width ?? 1, narrow.height ?? 1],
+			wide: [wide.width ?? narrow.width ?? 1, wide.height ?? narrow.height ?? 1]
+		},
+		style: own.style,
+		width: style.width === 'narrow' || style.width === 'full' ? style.width : undefined
+	};
+}

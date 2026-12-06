@@ -1,0 +1,103 @@
+<script lang="ts">
+	import { innerWidth } from 'svelte/reactivity/window';
+	import type { Did, Handle } from '@atcute/lexicons';
+	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
+	import QRModalProvider from '#lib/components/qr/QRModalProvider.svelte';
+	import type { WebsiteData } from '#lib/types.ts';
+	import { setDidContext, setHandleContext, setIsMobile } from '#lib/website/data/context.ts';
+	import ContextProvider from '#lib/website/view/ContextProvider.svelte';
+	import EmptyState from '#lib/website/view/EmptyState.svelte';
+	import Head from '#lib/website/view/Head.svelte';
+	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
+	import Profile from '#lib/website/view/Profile.svelte';
+	import type { AtmoView } from '../types.ts';
+	import Navigation from './Navigation.svelte';
+	import Section from './Section.svelte';
+
+	let { view, data }: { view: AtmoView; data: WebsiteData } = $props();
+
+	let isMobile = $derived((innerWidth.current ?? 1000) < 1024);
+	setIsMobile(() => isMobile);
+	// svelte-ignore state_referenced_locally
+	setDidContext(view.did as Did);
+	// svelte-ignore state_referenced_locally
+	setHandleContext(view.handle as Handle);
+
+	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
+	const home = $derived(view.base || '/');
+	const image = $derived(`${PUBLIC_DOMAIN}/${view.did}/og-new.png?v=${data.updatedAt}`);
+</script>
+
+<Head
+	favicon={view.icon ?? null}
+	title={view.title}
+	{image}
+	description={view.description}
+	accentColor={view.theme.accent}
+	baseColor={view.theme.base}
+/>
+
+<svelte:head>
+	{#if view.canonical}
+		<link rel="canonical" href={view.canonical} />
+	{/if}
+</svelte:head>
+
+{#key view.did}
+	<ContextProvider {data}>
+		<QRModalProvider />
+		<ImageViewerProvider />
+		<div
+			class={[
+				'@container/wrapper relative w-full overflow-x-hidden',
+				view.theme.scheme,
+				view.theme.scheme &&
+					'bg-base-100 text-base-950 dark:bg-base-900 dark:text-base-50 min-h-screen'
+			]}
+			style={view.theme.style || undefined}
+			style:color-scheme={view.theme.scheme}
+			data-atmo-site={view.migrated ? 'stored' : 'converted'}
+		>
+			{#if view.navigation.length && !side}
+				<Navigation {view} {home} />
+			{/if}
+			{#if side}
+				<Profile {data} href={home} />
+			{/if}
+
+			<div
+				class={[
+					'mx-auto max-w-lg',
+					side
+						? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
+						: '@5xl/wrapper:max-w-4xl'
+				]}
+			>
+				<div></div>
+				<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
+					{#if view.navigation.length && side}
+						<Navigation {view} {home} />
+					{/if}
+					{#if view.empty}
+						<div class="@container/grid relative px-2 py-8 lg:px-8">
+							<EmptyState {data} />
+						</div>
+					{:else}
+						{#each view.sections as node (node.id)}
+							{#if node.type === 'profile'}
+								{#if node.position !== 'side'}
+									<Profile {data} href={home} />
+								{/if}
+							{:else}
+								<Section {node} {isMobile} />
+							{/if}
+						{/each}
+					{/if}
+				</div>
+			</div>
+
+			<MadeWithBlento class="mx-auto block pb-8 text-center @5xl/wrapper:hidden" />
+		</div>
+	</ContextProvider>
+{/key}
