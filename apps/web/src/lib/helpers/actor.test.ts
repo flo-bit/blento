@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { resolveHandle } = vi.hoisted(() => ({ resolveHandle: vi.fn() }));
 vi.mock('#lib/atproto/index.ts', () => ({ resolveHandle }));
 vi.mock('./moderation', () => ({ isDidBlocked: () => false }));
-vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE: 'blento.app' }));
+vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE: 'blento.app', PUBLIC_SUBDOMAINS: '' }));
 
 beforeEach(() => {
 	vi.resetModules();

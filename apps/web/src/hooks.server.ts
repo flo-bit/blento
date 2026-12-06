@@ -5,6 +5,11 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isProbePath } from '#lib/helpers/probe-paths.ts';
 import { resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
+import { isUnderSubdomainRoot, subdomainRoot } from '#lib/subdomains/host.ts';
+import { SITE } from '#lib/atproto/settings.ts';
+
+/** Paths that belong to the canonical site only; a free subdomain sends them there. */
+const CANONICAL_ONLY = /^\/(?:oauth(?:\/|-client-metadata\.json$)|login$|api\/subdomain$)/;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// Cheap fallback for alternate hosts/proxies that do not pass through the zone WAF.
@@ -28,6 +33,18 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return resolvePublicPage(event, async () => resolve(event), getPlatform());
 	};
 
+	// Free subdomains (<name>.atmo.page) only serve public pages. No session is ever restored or
+	// set there: sign-in, cookies and the editor stay on the canonical origin (host-only cookies).
+	if (isUnderSubdomainRoot(event.url.hostname)) {
+		const canonical = SITE || `https://${subdomainRoot()}`;
+		if (event.url.hostname.toLowerCase() === `www.${subdomainRoot()}`) {
+			return redirect(new URL(event.url.pathname + event.url.search, canonical));
+		}
+		if (CANONICAL_ONLY.test(event.url.pathname)) return redirect(new URL('/login', canonical));
+		event.locals.did = event.locals.session = event.locals.client = null;
+		return respond(event);
+	}
+
 	// A session cookie from before the switch to @svelte-atproto/oauth holds a bare DID. The
 	// library rejects and clears it; remember that, so the login page can say why.
 	if (event.cookies.get('did')?.startsWith('did:')) {
@@ -43,6 +60,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.did = event.locals.session = event.locals.client = null;
 	return respond(event);
 };
+
+function redirect(location: URL) {
+	return new Response(null, {
+		status: 303,
+		headers: { Location: location.href, 'Cache-Control': 'no-store' }
+	});
+}
 
 let warned = false;
 function authHandle() {

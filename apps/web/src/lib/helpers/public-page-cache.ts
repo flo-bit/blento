@@ -1,11 +1,13 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { SingleFlight } from './single-flight';
+import { siteHost } from '../subdomains/host';
 
 const flight = new SingleFlight();
 const publicRoutes = new Set(['/[[actor=actor]]/(pages)']);
 
 export function effectiveDomain(request: Request): string | undefined {
-	const domain = request.headers.get('X-Custom-Domain');
+	// The same site resolution as getActor: on a subdomain the Host, never the header.
+	const domain = siteHost(request)?.host;
 	if (!domain) return new URL(request.url).hostname;
 	// Never share a response for malformed or ambiguous forwarded domains.
 	if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$/i.test(domain)) return;

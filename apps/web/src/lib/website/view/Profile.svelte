@@ -30,6 +30,7 @@
 		) {
 			return pubUrl;
 		}
+		if (page.data.canonicalUrl) return page.data.canonicalUrl as string;
 		const handle = data.profile?.handle;
 		const actor = handle && handle !== 'handle.invalid' ? handle : data.did;
 		return `${page.url.origin}/${actor}`;

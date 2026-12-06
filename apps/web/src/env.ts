@@ -16,5 +16,8 @@ export const variables = defineEnvVars({
 	PUBLIC_BSKY_API_URL: { public: true, schema: (input) => input },
 	PUBLIC_CDN_URL: { public: true, schema: (input) => input },
 	PUBLIC_DOH_URL: { public: true, schema: (input) => input },
+	// Free subdomains (<name>.<PUBLIC_SUBDOMAIN_ROOT>): "true" turns them on.
+	PUBLIC_SUBDOMAINS: { public: true, schema: (input) => input },
+	PUBLIC_SUBDOMAIN_ROOT: { public: true, schema: (input) => input },
 	DEV_OAUTH_PORT: { schema: (input) => input }
 });

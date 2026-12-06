@@ -83,6 +83,7 @@ Grid margins: 16px desktop, 12px mobile.
 - Generic `get(namespace, key)` / `put(namespace, key, value, ttl?)` and JSON variants `getJSON` / `putJSON` for all namespaces
 - `createCache(platform)` factory function creates a `CacheService` from `platform.env`
 - `CUSTOM_DOMAINS` KV namespace is separate and accessed directly for custom domain → DID resolution
+- Free subdomains (`<name>.atmo.page`, flag `PUBLIC_SUBDOMAINS`) map to DIDs in the `SUBDOMAINS_DB` D1 database; see `docs/Subdomains.md` and `src/lib/subdomains/`
 
 **Data Loading (`src/lib/website/`):**
 
