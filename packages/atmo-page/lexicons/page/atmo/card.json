@@ -1,0 +1,55 @@
+{
+	"lexicon": 1,
+	"id": "page.atmo.card",
+	"description": "atmo.page cards: optional content types of the format. A renderer may implement them or show the node's `fallback` instead.",
+	"defs": {
+		"clock": {
+			"type": "object",
+			"description": "The current time.",
+			"properties": {
+				"timezone": {
+					"type": "string",
+					"maxLength": 64,
+					"description": "IANA time zone name, for example `Europe/Berlin`. Absent or unknown: the visitor's own."
+				}
+			}
+		},
+		"countdown": {
+			"type": "object",
+			"description": "Time left until a moment; after it, the time since.",
+			"properties": {
+				"target": {
+					"type": "string",
+					"format": "datetime",
+					"description": "Absent: nothing to count down to; renderers show the fallback."
+				}
+			}
+		},
+		"video": {
+			"type": "object",
+			"description": "A video stored as a blob in the repository that holds the page. Plays muted and looping unless the renderer offers controls.",
+			"required": ["video"],
+			"properties": {
+				"video": {
+					"type": "blob",
+					"accept": ["video/*"],
+					"maxSize": 100000000
+				},
+				"alt": {
+					"type": "string",
+					"maxLength": 10000,
+					"maxGraphemes": 1000
+				},
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "page.atmo.defs#aspectRatio"
+				}
+			}
+		},
+		"collections": {
+			"type": "object",
+			"description": "The Atmosphere apps an account has data for, from the collections in its repository (`com.atproto.repo.describeRepo`, declared in the node's `inputs`).",
+			"properties": {}
+		}
+	}
+}

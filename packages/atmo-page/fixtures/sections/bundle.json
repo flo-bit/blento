@@ -1,0 +1,412 @@
+{
+	"did": "did:plc:sectionsfixture2345abcde",
+	"handle": "studio.example.com",
+	"blobs": {
+		"bafkreifl4dot3fvnww6pln3f4ek3lrk2xyclxqjuehgj3yh5lqbhkks7im": "blobs/bafkreifl4dot3fvnww6pln3f4ek3lrk2xyclxqjuehgj3yh5lqbhkks7im.png",
+		"bafkreie2zh3yd6u5ielo76uwtllfyk4gtyvzj4q26tjjypazqfetoj5k5e": "blobs/bafkreie2zh3yd6u5ielo76uwtllfyk4gtyvzj4q26tjjypazqfetoj5k5e.png"
+	},
+	"records": [
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:sectionsfixture2345abcde/page.atmo.page/3mfx2bbbbbb2b",
+				"name": "Halden Studio",
+				"description": "A two-person studio for maps, signage and wayfinding.",
+				"icon": {
+					"image": {
+						"$type": "blob",
+						"ref": {
+							"$link": "bafkreifl4dot3fvnww6pln3f4ek3lrk2xyclxqjuehgj3yh5lqbhkks7im"
+						},
+						"mimeType": "image/png",
+						"size": 3203
+					},
+					"alt": "",
+					"aspectRatio": {
+						"width": 256,
+						"height": 256
+					}
+				},
+				"publication": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22222a",
+				"theme": {
+					"preset": "studio-1",
+					"scheme": "dark",
+					"accent": {
+						"r": 0,
+						"g": 166,
+						"b": 244,
+						"name": "sky"
+					},
+					"base": {
+						"r": 98,
+						"g": 116,
+						"b": 142,
+						"name": "slate"
+					},
+					"bodyFont": {
+						"family": "Inter",
+						"generic": "sans"
+					},
+					"headingFont": {
+						"family": "Fraunces",
+						"generic": "serif"
+					},
+					"cardRadius": "md",
+					"buttonRadius": "md",
+					"surface": "bordered",
+					"density": "normal"
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/page.atmo.page/3mfx2bbbbbb2b",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:sectionsfixture2345abcde/page.atmo.site/self",
+				"path": "/",
+				"preset": "sections",
+				"sections": [
+					{
+						"id": "profile",
+						"kind": "leaf",
+						"preset": "profile",
+						"content": {
+							"$type": "page.atmo.content#profile"
+						},
+						"presentation": {
+							"$type": "page.atmo.presentation#profile",
+							"position": "top"
+						}
+					},
+					{
+						"id": "intro",
+						"kind": "leaf",
+						"content": {
+							"$type": "page.atmo.content#text",
+							"text": "## We make places easier to read\n\nHalden Studio designs maps and signs for parks, campuses and transit. We start on foot, with a notebook, and end with something a visitor understands in **three seconds**.",
+							"format": "markdown"
+						},
+						"preset": "text",
+						"style": {
+							"width": "narrow"
+						}
+					},
+					{
+						"id": "work",
+						"kind": "container",
+						"preset": "grid",
+						"label": "Selected work",
+						"layout": {
+							"$type": "page.atmo.layout#grid",
+							"default": {
+								"columns": 1
+							},
+							"wide": {
+								"columns": 3
+							},
+							"rows": "auto"
+						},
+						"children": [
+							{
+								"id": "work-1",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#text",
+									"text": "### Harbour loop\n\nA 9 km walking route, marked with 140 enamel signs.",
+									"format": "markdown"
+								},
+								"style": {
+									"surface": "base"
+								}
+							},
+							{
+								"id": "work-2",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#text",
+									"text": "### Campus north\n\nOne map system for 31 buildings and four entrances.",
+									"format": "markdown"
+								},
+								"style": {
+									"surface": "base"
+								}
+							},
+							{
+								"id": "work-3",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#location",
+									"latitude": "59.1229",
+									"longitude": "11.3875",
+									"name": "Halden, Norway",
+									"zoom": 11
+								},
+								"placement": {
+									"$type": "page.atmo.placement#gridCell",
+									"default": {
+										"width": 1,
+										"height": 1
+									},
+									"wide": {
+										"width": 1,
+										"height": 2
+									}
+								}
+							},
+							{
+								"id": "work-4",
+								"kind": "leaf",
+								"content": {
+									"image": {
+										"$type": "blob",
+										"ref": {
+											"$link": "bafkreie2zh3yd6u5ielo76uwtllfyk4gtyvzj4q26tjjypazqfetoj5k5e"
+										},
+										"mimeType": "image/png",
+										"size": 4817
+									},
+									"alt": "Abstract blue gradient with a pale disc, standing in for a photo of a trail sign",
+									"aspectRatio": {
+										"width": 320,
+										"height": 320
+									},
+									"$type": "page.atmo.content#image"
+								}
+							},
+							{
+								"id": "work-5",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.newsletter#signup",
+									"list": "weekly"
+								},
+								"fallback": {
+									"title": "Subscribe to the newsletter",
+									"uri": "https://example.com/newsletter",
+									"description": "One short email a week."
+								},
+								"style": {
+									"surface": "accent"
+								}
+							}
+						]
+					},
+					{
+						"id": "testimonials",
+						"kind": "container",
+						"layout": {
+							"$type": "com.example.layout#carousel",
+							"interval": 5
+						},
+						"content": {
+							"$type": "com.example.content#carouselHeader",
+							"title": "Kind words"
+						},
+						"fallback": {
+							"title": "Kind words"
+						},
+						"children": [
+							{
+								"id": "quote-1",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#text",
+									"text": "> \"We stopped getting lost in our own building.\" — Facilities, Campus north",
+									"format": "markdown"
+								}
+							},
+							{
+								"id": "quote-2",
+								"kind": "leaf",
+								"content": {
+									"$type": "com.example.widget#confetti",
+									"amount": 40
+								}
+							}
+						]
+					},
+					{
+						"id": "contact",
+						"kind": "container",
+						"preset": "links",
+						"label": "Get in touch",
+						"layout": {
+							"$type": "page.atmo.layout#flow"
+						},
+						"style": {
+							"width": "narrow"
+						},
+						"children": [
+							{
+								"id": "mail",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "mailto:hello@studio.example.com",
+									"title": "hello@studio.example.com"
+								},
+								"presentation": {
+									"$type": "page.atmo.presentation#button"
+								}
+							},
+							{
+								"id": "bsky",
+								"kind": "leaf",
+								"content": {
+									"$type": "page.atmo.content#link",
+									"uri": "https://bsky.app/profile/studio.example.com",
+									"title": "Follow our work in progress"
+								}
+							}
+						]
+					},
+					{
+						"id": "bluesky",
+						"kind": "container",
+						"preset": "list",
+						"label": "On Bluesky",
+						"layout": {
+							"$type": "page.atmo.layout#flow"
+						},
+						"style": {
+							"width": "narrow"
+						},
+						"inputs": [
+							{
+								"name": "main",
+								"source": {
+									"$type": "page.atmo.source#query",
+									"target": {
+										"$type": "page.atmo.source#endpoint",
+										"uri": "https://public.api.bsky.app"
+									},
+									"method": "app.bsky.feed.getAuthorFeed",
+									"params": {
+										"actor": "did:plc:z72i7hdynmk6r22z27h6tvur",
+										"filter": "posts_no_replies",
+										"limit": 3
+									}
+								},
+								"freshness": {
+									"maxAge": 300
+								}
+							}
+						],
+						"generatedChildren": {
+							"input": "main",
+							"binding": {
+								"$type": "page.atmo.binding#items",
+								"path": "feed",
+								"view": "post"
+							},
+							"maxItems": 3
+						},
+						"fallback": {
+							"title": "Bluesky on Bluesky",
+							"uri": "https://bsky.app/profile/bsky.app"
+						}
+					},
+					{
+						"id": "posts",
+						"kind": "container",
+						"preset": "list",
+						"label": "Field notes",
+						"layout": {
+							"$type": "page.atmo.layout#flow"
+						},
+						"style": {
+							"width": "narrow"
+						},
+						"inputs": [
+							{
+								"name": "main",
+								"source": {
+									"$type": "page.atmo.source#repoRecords",
+									"collection": "site.standard.document"
+								},
+								"freshness": {
+									"maxAge": 300
+								}
+							}
+						],
+						"generatedChildren": {
+							"input": "main",
+							"binding": {
+								"$type": "page.atmo.binding#documents",
+								"publication": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22222a"
+							},
+							"maxItems": 3
+						}
+					}
+				]
+			}
+		},
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22222a",
+			"value": {
+				"$type": "site.standard.publication",
+				"url": "https://studio.example.com",
+				"name": "Field notes"
+			}
+		},
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/site.standard.document/3mfxdoc22222a",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22222a",
+				"title": "Why I moved my site into my own repository",
+				"publishedAt": "2026-11-20T09:00:00.000Z",
+				"path": "/blog/3mfxdoc22222a",
+				"description": "Owning the data turned out to be the easy part.",
+				"textContent": "For years my site lived in a database I could not see.",
+				"content": {
+					"$type": "at.markpub.markdown",
+					"flavor": "gfm",
+					"text": {
+						"$type": "at.markpub.text",
+						"markdown": "For years my site lived in a database I could not see.\n\n## What changed\n\nThe pages are now **records in my own repository**. Any reader can show them:\n\n- the hosted editor\n- a static page like this one\n- something I have not thought of yet\n\nThe format is small on purpose. Read more in the [workbook](https://example.com/workbook).\n\n```\nsite/self -> page\n```\n"
+					}
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/site.standard.document/3mfxdoc22223b",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22222a",
+				"title": "A week with the bento grid",
+				"publishedAt": "2026-10-02T15:30:00.000Z",
+				"path": "/blog/3mfxdoc22223b",
+				"description": "Notes on arranging a page out of cards.",
+				"textContent": "A grid of cards looks simple.\n\nIt took a week to find out which cards I actually wanted on the page, and which were only there because they were available."
+			}
+		},
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/site.standard.document/3mfxdoc22224c",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22222a",
+				"title": "Sketchbook, September",
+				"publishedAt": "2026-09-12T08:00:00.000Z",
+				"path": "/blog/3mfxdoc22224c",
+				"description": "Written in an editor this reader does not know.",
+				"content": {
+					"$type": "com.example.blocks#document",
+					"blocks": []
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:sectionsfixture2345abcde/site.standard.document/3mfxdoc22225d",
+			"value": {
+				"$type": "site.standard.document",
+				"site": "at://did:plc:sectionsfixture2345abcde/site.standard.publication/3mfxpub22223b",
+				"title": "Changelog for an unrelated project",
+				"publishedAt": "2026-11-25T12:00:00.000Z",
+				"path": "/changelog",
+				"textContent": "Not part of the blog."
+			}
+		}
+	]
+}
