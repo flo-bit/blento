@@ -53,7 +53,7 @@ export const YoutubeCardDefinition = {
 
 		return item;
 	},
-	name: 'Youtube Video',
+	name: 'YouTube Video',
 
 	keywords: ['video', 'yt', 'stream', 'watch'],
 	groups: ['Media'],
