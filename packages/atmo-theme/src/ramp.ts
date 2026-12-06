@@ -1,0 +1,192 @@
+/**
+ * Colour ramps. A stored colour is `{ r, g, b, name? }`. A known palette name gives the exact
+ * Tailwind ramp (what Blento renders today); any other colour gets a ramp derived in OKLCH.
+ */
+import {
+	fitGamut,
+	formatOklch,
+	oklchToRgb,
+	parseOklch,
+	rgbToOklch,
+	type Oklch,
+	type Rgb
+} from './color.ts';
+import { palettes } from './palettes.ts';
+
+export const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const;
+export type Step = (typeof STEPS)[number];
+/** CSS colour per step, always in the `oklch(L% C H)` form. */
+export type Ramp = Record<Step, string>;
+export type Role = 'accent' | 'base';
+export type PaletteName = keyof typeof palettes;
+
+export interface ThemeColor extends Rgb {
+	name?: string;
+}
+
+/** The names Blento offers for each role today (Kit's lists). Either role accepts any palette. */
+export const accentNames = [
+	'red',
+	'orange',
+	'amber',
+	'yellow',
+	'lime',
+	'green',
+	'emerald',
+	'teal',
+	'cyan',
+	'sky',
+	'blue',
+	'indigo',
+	'violet',
+	'purple',
+	'fuchsia',
+	'pink',
+	'rose'
+] as const satisfies readonly PaletteName[];
+export const baseNames = [
+	'gray',
+	'zinc',
+	'neutral',
+	'stone',
+	'slate',
+	'mist',
+	'mauve',
+	'olive',
+	'taupe'
+] as const satisfies readonly PaletteName[];
+
+/** Kit's alternative names for two of the bases. */
+const aliases: Record<string, PaletteName> = { sand: 'taupe', sage: 'olive' };
+
+export function paletteName(name: unknown): PaletteName | undefined {
+	if (typeof name !== 'string') return undefined;
+	if (Object.hasOwn(palettes, name)) return name as PaletteName;
+	return Object.hasOwn(aliases, name) ? aliases[name] : undefined;
+}
+
+/** The exact ramp of a known palette name, or undefined. */
+export function namedRamp(name: unknown): Ramp | undefined {
+	const known = paletteName(name);
+	return known ? { ...palettes[known] } : undefined;
+}
+
+/*
+ * Derivation for colours without a known name. Reference curves are the per-step averages of the
+ * Tailwind 4.3 palettes (17 accents, 9 neutrals), so a derived ramp sits where the named ones do
+ * and the same step pairs keep their contrast.
+ */
+type Ramp_<T> = Record<Step, T>;
+const ACCENT_L: Ramp_<number> = {
+	50: 0.977,
+	100: 0.95,
+	200: 0.905,
+	300: 0.84,
+	400: 0.754,
+	500: 0.683,
+	600: 0.598,
+	700: 0.515,
+	800: 0.446,
+	900: 0.395,
+	950: 0.278
+};
+/** Chroma relative to step 500. */
+const ACCENT_C: Ramp_<number> = {
+	50: 0.08,
+	100: 0.19,
+	200: 0.37,
+	300: 0.63,
+	400: 0.88,
+	500: 1,
+	600: 0.99,
+	700: 0.88,
+	800: 0.72,
+	900: 0.58,
+	950: 0.41
+};
+const BASE_L: Ramp_<number> = {
+	50: 0.986,
+	100: 0.966,
+	200: 0.925,
+	300: 0.871,
+	400: 0.713,
+	500: 0.555,
+	600: 0.445,
+	700: 0.374,
+	800: 0.273,
+	900: 0.213,
+	950: 0.143
+};
+const BASE_C: Ramp_<number> = {
+	50: 0.06,
+	100: 0.11,
+	200: 0.23,
+	300: 0.38,
+	400: 0.74,
+	500: 1,
+	600: 0.9,
+	700: 0.88,
+	800: 0.71,
+	900: 0.66,
+	950: 0.48
+};
+
+/** An accent's 500 step keeps the seed's lightness within this band (Tailwind's 500s: 0.585 to 0.795). */
+export const ACCENT_500_LIGHTNESS = [0.58, 0.8] as const;
+/** A base is a tint: the seed gives hue and chroma (at most this much), never lightness. */
+export const BASE_MAX_CHROMA = 0.05;
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/**
+ * A ramp from a seed colour.
+ *
+ * `accent`: the seed is step 500. Its hue is kept on every step. If its lightness is outside
+ * {@link ACCENT_500_LIGHTNESS} it is moved to the nearest edge, so that the text colours a preset
+ * puts on accent surfaces stay readable; inside the band, step 500 is the seed exactly. Lighter
+ * steps move towards white and darker ones towards black along the reference lightness curve,
+ * chroma follows the reference chroma curve scaled to the seed, then every step is brought into
+ * sRGB by lowering chroma only.
+ *
+ * `base`: lightness is the reference neutral curve for every seed; the seed gives the hue and a
+ * chroma of at most {@link BASE_MAX_CHROMA}, scaled per step. Black, white and grey seeds give the
+ * `neutral` look.
+ */
+export function deriveRamp(seed: Rgb, role: Role): Ramp {
+	const { l, c, h } = rgbToOklch(seed);
+	const steps = {} as Record<Step, Oklch>;
+	if (role === 'base') {
+		const chroma = Math.min(c, BASE_MAX_CHROMA);
+		for (const step of STEPS) {
+			steps[step] = fitGamut({ l: BASE_L[step], c: chroma * BASE_C[step], h });
+		}
+	} else {
+		const mid = clamp(l, ...ACCENT_500_LIGHTNESS);
+		for (const step of STEPS) {
+			const lightness =
+				step <= 500
+					? mid + ((1 - mid) * (ACCENT_L[step] - ACCENT_L[500])) / (1 - ACCENT_L[500])
+					: (mid * ACCENT_L[step]) / ACCENT_L[500];
+			steps[step] = fitGamut({ l: lightness, c: c * ACCENT_C[step], h });
+		}
+	}
+	return Object.fromEntries(STEPS.map((step) => [step, formatOklch(steps[step])])) as Ramp;
+}
+
+/** The ramp for a stored colour: by name when the name is a known palette, else derived. */
+export function rampFor(color: ThemeColor, role: Role): { ramp: Ramp; name?: PaletteName } {
+	const name = paletteName(color.name);
+	if (name) return { ramp: { ...palettes[name] }, name };
+	return { ramp: deriveRamp(color, role) };
+}
+
+/** The 500 step of a palette as 8-bit sRGB: the seed the migration stores next to the name. */
+export function seedOf(name: PaletteName): Rgb {
+	const { r, g, b } = oklchTo8bit(palettes[name][500]);
+	return { r, g, b };
+}
+
+export function oklchTo8bit(css: string): Rgb {
+	const { r, g, b } = oklchToRgb(parseOklch(css));
+	return { r: Math.round(r), g: Math.round(g), b: Math.round(b) };
+}
