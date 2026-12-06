@@ -2,6 +2,8 @@
 	import { Button } from '@atmo-dev/kit';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
+	import Textarea from '#lib/components/ui/Textarea.svelte';
+	import { tick } from 'svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { createPost } from '#lib/atproto/methods.ts';
@@ -11,6 +13,15 @@
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
 
 	let mode = $state<'create' | 'existing'>('create');
+	let postField = $state<HTMLTextAreaElement | null>(null);
+	let urlField = $state<HTMLInputElement | null>(null);
+
+	// Each mode has one field: put the cursor in it.
+	async function setMode(next: 'create' | 'existing') {
+		mode = next;
+		await tick();
+		(next === 'create' ? postField : urlField)?.focus();
+	}
 
 	const profileUrl = `https://blento.app/${user.profile?.handle ?? ''}`;
 	let postText = $state(`Comment on this post to appear on my Blento! ${profileUrl}`);
@@ -113,7 +124,7 @@
 				size="sm"
 				variant="ghost"
 				class={mode === 'create' ? 'bg-base-200 dark:bg-base-700' : ''}
-				onclick={() => (mode = 'create')}
+				onclick={() => setMode('create')}
 			>
 				Create new post
 			</Button>
@@ -121,7 +132,7 @@
 				size="sm"
 				variant="ghost"
 				class={mode === 'existing' ? 'bg-base-200 dark:bg-base-700' : ''}
-				onclick={() => (mode = 'existing')}
+				onclick={() => setMode('existing')}
 			>
 				Use existing post
 			</Button>
@@ -132,11 +143,14 @@
 				This will create a post on your Bluesky account. Replies to that post will appear on your
 				guestbook card.
 			</p>
-			<textarea
+			<Textarea
+				data-autofocus
 				bind:value={postText}
-				rows="4"
-				class="bg-base-100 dark:bg-base-800 border-base-300 dark:border-base-600 mt-2 w-full rounded-lg border p-3 text-sm focus:outline-none"
-			></textarea>
+				bind:ref={postField}
+				aria-label="Post text"
+				rows={4}
+				class="mt-2"
+			/>
 		{:else}
 			<p class="text-base-500 dark:text-base-400 text-sm">
 				Paste a Bluesky post URL to use as your guestbook. Replies to that post will appear on your
@@ -145,6 +159,8 @@
 			<Input
 				data-autofocus
 				bind:value={postUrl}
+				bind:ref={urlField}
+				aria-label="Bluesky post URL"
 				placeholder="https://bsky.app/profile/handle/post/..."
 			/>
 		{/if}
