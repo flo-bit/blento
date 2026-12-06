@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-- `src/routes` contains SvelteKit routes. User-facing pages are under `src/routes/[[actor=actor]]/(pages)/` with an optional actor param (double brackets). When omitted, the actor is resolved from custom domain KV or `PUBLIC_HANDLE`. API endpoints live under `src/routes/api` and `src/routes/[[actor=actor]]/api`.
+- `src/routes` contains SvelteKit routes. A person's page is `src/routes/[actor=actor]/`; its editor, blog and events are under `src/routes/[[actor=actor]]/` with an optional actor param (double brackets). When omitted, the actor is resolved from custom domain KV or `PUBLIC_HANDLE`. `/` is the homepage (`src/lib/home`, brand in `src/lib/brand.ts`; the concepts under review are at `/home-a`, `/home-b`, `/home-c`) on the hosted site and the owner's page on a custom domain or self-hosted site. API endpoints live under `src/routes/api` and `src/routes/[[actor=actor]]/api`.
 - `src/lib` holds reusable modules: card implementations in `src/lib/cards`, shared UI in `src/lib/components`, ATProto/OAuth helpers in `src/lib/atproto`, and site data/loading in `src/lib/website`.
 - Root app setup lives in `src/app.html` and `src/app.css`.
 - `static` is for public assets served as-is.

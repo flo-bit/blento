@@ -5,7 +5,7 @@ import { canStorePage, pageCacheKey, resolvePublicPage } from './public-page-cac
 function event(
 	headers: HeadersInit = {},
 	path = '/',
-	route = '/[[actor=actor]]/(pages)',
+	route = '/',
 	overrides: Record<string, unknown> = {}
 ): RequestEvent {
 	const request = new Request(`https://blento.app${path}`, {

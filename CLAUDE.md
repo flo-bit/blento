@@ -92,9 +92,9 @@ Grid margins: 16px desktop, 12px mobile.
 
 ### Routes
 
-All user-facing pages live under `src/routes/[[actor=actor]]/(pages)/` using an optional `[[actor=actor]]` param. When the actor param is omitted, the layout resolves the actor from a custom domain (via KV lookup) or the `PUBLIC_HANDLE` env var.
+A person's page is `src/routes/[actor=actor]/`; its editor and other pages live under `src/routes/[[actor=actor]]/` with an optional actor param. When the param is omitted, the actor comes from a custom domain (via KV lookup) or the `PUBLIC_HANDLE` env var. Both page loads share `src/lib/website/data/page.server.ts`.
 
-- `/` - Landing page (or a user's site when on a custom domain)
+- `/` - The homepage (`src/lib/home/`, name and domain in `src/lib/brand.ts`). On a custom domain or a self-hosted site (`PUBLIC_IS_SELFHOSTED`) it is the owner's page instead. The homepage must not import the card registry (`#lib/cards/index.ts`): that would ship every card type to it.
 - `/[actor]` - View a user's bento site (loads from their PDS)
 - `/[actor]/edit` - Edit mode for a user's main page
 - `/[actor]/p/...` - Old sub-page URLs; redirect (301) to `/[actor]`

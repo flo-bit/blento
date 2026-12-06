@@ -2,7 +2,8 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { SingleFlight } from './single-flight';
 
 const flight = new SingleFlight();
-const publicRoutes = new Set(['/[[actor=actor]]/(pages)']);
+// `/` is the homepage, or the owner's page on a custom domain: the key separates them by domain.
+const publicRoutes = new Set(['/', '/[actor=actor]']);
 
 export function effectiveDomain(request: Request): string | undefined {
 	const domain = request.headers.get('X-Custom-Domain');

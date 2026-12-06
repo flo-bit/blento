@@ -170,3 +170,21 @@ test('map worker renders a GeoJSON layer, not just an empty canvas', async ({ pa
 		)
 		.toBe(true);
 });
+
+test('the homepage: signed out it invites, signed in it leads to your own page', async ({
+	page,
+	person
+}) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your own page on the web.');
+	await expect(page.getByRole('button', { name: 'Make your page' })).toBeVisible();
+
+	await signIn(page, person);
+	await page.goto('/', { waitUntil: 'networkidle' });
+	const edit = page.getByRole('link', { name: 'Edit your page' });
+	// The handle once the profile has loaded, the DID until then: both are the person's editor.
+	await expect(edit).toHaveAttribute(
+		'href',
+		new RegExp(`^/(${person.handle}|${person.did})/edit$`)
+	);
+});
