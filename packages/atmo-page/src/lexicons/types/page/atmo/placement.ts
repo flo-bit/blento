@@ -6,25 +6,33 @@ const _cellSchema = /*#__PURE__*/ v.object({
 	/**
 	 * Default 1.
 	 * @minimum 1
+	 * @maximum 1000
 	 */
 	height: /*#__PURE__*/ v.optional(
-		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(1)])
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(1, 1000)])
 	),
 	/**
 	 * Default 1.
 	 * @minimum 1
+	 * @maximum 48
 	 */
 	width: /*#__PURE__*/ v.optional(
-		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(1)])
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(1, 48)])
 	),
 	/**
 	 * @minimum 0
+	 * @maximum 47
 	 */
-	x: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.integer()),
+	x: /*#__PURE__*/ v.optional(
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(0, 47)])
+	),
 	/**
 	 * @minimum 0
+	 * @maximum 10000
 	 */
-	y: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.integer())
+	y: /*#__PURE__*/ v.optional(
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(0, 10000)])
+	)
 });
 const _gridCellSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.placement#gridCell')),

@@ -20,6 +20,7 @@
 				"limit": {
 					"type": "integer",
 					"minimum": 1,
+					"maximum": 100,
 					"description": "Total number of records wanted; the resolver follows cursors. Default 50."
 				},
 				"order": {

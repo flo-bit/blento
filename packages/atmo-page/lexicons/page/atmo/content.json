@@ -35,7 +35,7 @@
 				"uri": {
 					"type": "string",
 					"format": "uri",
-					"description": "A `page.atmo.page` AT URI resolves to that page's path. Renderers only navigate to safe schemes."
+					"description": "A `page.atmo.page` AT URI resolves to that page's path. Renderers navigate only to safe link schemes (`https:`, `http:`, `mailto:`, `tel:`, `data:text/vcard`; see `page.atmo.defs#fallback`)."
 				},
 				"title": {
 					"type": "string",
@@ -85,7 +85,8 @@
 			"properties": {
 				"uri": {
 					"type": "string",
-					"format": "uri"
+					"format": "uri",
+					"description": "The provider's page URL (`https:`). Renderers frame only providers on their own allowlist; otherwise a link, under the safe link schemes of `page.atmo.defs#fallback`."
 				},
 				"provider": {
 					"type": "string",

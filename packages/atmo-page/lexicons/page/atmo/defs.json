@@ -161,7 +161,8 @@
 				},
 				"uri": {
 					"type": "string",
-					"format": "uri"
+					"format": "uri",
+					"description": "Safe link schemes, for every link-like URI in this format (`fallback.uri`, `navItem.uri`, `content#link.uri`, `content#embed.uri`): renderers navigate only to `https:`, `http:`, `mailto:`, `tel:` and `data:text/vcard` (a contact card, offered as a download), plus `page.atmo.page` AT URIs where a field allows them. Any other scheme is shown as plain text, never as a link, frame or image source."
 				},
 				"description": {
 					"type": "string",
@@ -223,7 +224,7 @@
 				"uri": {
 					"type": "string",
 					"format": "uri",
-					"description": "A `page.atmo.page` AT URI resolves to that page's path; any other URI is an external link."
+					"description": "A `page.atmo.page` AT URI resolves to that page's path; any other URI is an external link. Renderers navigate only to safe link schemes (`https:`, `http:`, `mailto:`, `tel:`, `data:text/vcard`; see `page.atmo.defs#fallback`)."
 				}
 			}
 		},
@@ -254,6 +255,7 @@
 				"maxAge": {
 					"type": "integer",
 					"minimum": 0,
+					"maximum": 86400,
 					"description": "Seconds after which a refresh should be attempted."
 				}
 			}

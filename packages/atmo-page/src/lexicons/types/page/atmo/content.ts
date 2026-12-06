@@ -38,6 +38,9 @@ const _embedSchema = /*#__PURE__*/ v.object({
 			/*#__PURE__*/ v.stringGraphemes(0, 300)
 		])
 	),
+	/**
+	 * The provider's page URL (`https:`). Renderers frame only providers on their own allowlist; otherwise a link, under the safe link schemes of `page.atmo.defs#fallback`.
+	 */
 	uri: /*#__PURE__*/ v.genericUriString()
 });
 const _imageSchema = /*#__PURE__*/ v.object({
@@ -94,7 +97,7 @@ const _linkSchema = /*#__PURE__*/ v.object({
 		])
 	),
 	/**
-	 * A `page.atmo.page` AT URI resolves to that page's path. Renderers only navigate to safe schemes.
+	 * A `page.atmo.page` AT URI resolves to that page's path. Renderers navigate only to safe link schemes (`https:`, `http:`, `mailto:`, `tel:`, `data:text/vcard`; see `page.atmo.defs#fallback`).
 	 */
 	uri: /*#__PURE__*/ v.genericUriString()
 });

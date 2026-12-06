@@ -43,6 +43,9 @@ const _fallbackSchema = /*#__PURE__*/ v.object({
 		/*#__PURE__*/ v.stringLength(0, 3000),
 		/*#__PURE__*/ v.stringGraphemes(0, 300)
 	]),
+	/**
+	 * Safe link schemes, for every link-like URI in this format (`fallback.uri`, `navItem.uri`, `content#link.uri`, `content#embed.uri`): renderers navigate only to `https:`, `http:`, `mailto:`, `tel:` and `data:text/vcard` (a contact card, offered as a download), plus `page.atmo.page` AT URIs where a field allows them. Any other scheme is shown as plain text, never as a link, frame or image source.
+	 */
 	uri: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString())
 });
 const _freshnessSchema = /*#__PURE__*/ v.object({
@@ -50,8 +53,11 @@ const _freshnessSchema = /*#__PURE__*/ v.object({
 	/**
 	 * Seconds after which a refresh should be attempted.
 	 * @minimum 0
+	 * @maximum 86400
 	 */
-	maxAge: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.integer())
+	maxAge: /*#__PURE__*/ v.optional(
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.integer(), [/*#__PURE__*/ v.integerRange(0, 86400)])
+	)
 });
 const _generatedChildrenSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.defs#generatedChildren')),
@@ -132,7 +138,7 @@ const _navItemSchema = /*#__PURE__*/ v.object({
 		/*#__PURE__*/ v.stringGraphemes(0, 64)
 	]),
 	/**
-	 * A `page.atmo.page` AT URI resolves to that page's path; any other URI is an external link.
+	 * A `page.atmo.page` AT URI resolves to that page's path; any other URI is an external link. Renderers navigate only to safe link schemes (`https:`, `http:`, `mailto:`, `tel:`, `data:text/vcard`; see `page.atmo.defs#fallback`).
 	 */
 	uri: /*#__PURE__*/ v.genericUriString()
 });

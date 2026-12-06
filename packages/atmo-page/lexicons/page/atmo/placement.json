@@ -19,10 +19,10 @@
 			"type": "object",
 			"description": "Zero-based column `x` and row `y`, spans in grid units. Without `x` and `y` the node is auto-placed with the given span. Cells outside the column count are clamped.",
 			"properties": {
-				"x": { "type": "integer", "minimum": 0 },
-				"y": { "type": "integer", "minimum": 0 },
-				"width": { "type": "integer", "minimum": 1, "description": "Default 1." },
-				"height": { "type": "integer", "minimum": 1, "description": "Default 1." }
+				"x": { "type": "integer", "minimum": 0, "maximum": 47 },
+				"y": { "type": "integer", "minimum": 0, "maximum": 10000 },
+				"width": { "type": "integer", "minimum": 1, "maximum": 48, "description": "Default 1." },
+				"height": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 1." }
 			}
 		}
 	}

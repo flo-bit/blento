@@ -9,7 +9,7 @@
 				"preset": {
 					"type": "string",
 					"maxLength": 64,
-					"knownValues": ["classic-1"],
+					"knownValues": ["classic-1", "minimal-1", "playful-1", "mono-1"],
 					"description": "Versioned preset id. A renderer that does not know it uses the stored values alone."
 				},
 				"scheme": {

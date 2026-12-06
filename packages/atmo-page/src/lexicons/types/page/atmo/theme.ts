@@ -97,9 +97,10 @@ const _inlineSchema = /*#__PURE__*/ v.object({
 	 * @maxLength 64
 	 */
 	preset: /*#__PURE__*/ v.optional(
-		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string<'classic-1' | (string & {})>(), [
-			/*#__PURE__*/ v.stringLength(0, 64)
-		])
+		/*#__PURE__*/ v.constrain(
+			/*#__PURE__*/ v.string<'classic-1' | 'minimal-1' | 'mono-1' | 'playful-1' | (string & {})>(),
+			[/*#__PURE__*/ v.stringLength(0, 64)]
+		)
 	),
 	/**
 	 * Default `auto`.
