@@ -419,7 +419,7 @@
 											"$type": "page.atmo.source#query",
 											"target": {
 												"$type": "page.atmo.source#endpoint",
-												"uri": "https://tools.atmo.dev"
+												"uri": "https://api.atmo.tools"
 											},
 											"method": "tools.atmo.api.getGithubProfile",
 											"params": {

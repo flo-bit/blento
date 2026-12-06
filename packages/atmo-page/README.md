@@ -81,7 +81,7 @@ Every NSID has exactly three segments, `page.atmo.<name>`, so the whole format h
   input; the renderer picks its rendering by the query's method.
 - **Non-Atmosphere APIs** are `#query` sources against the `tools.atmo.api.*` XRPC wrappers
   (`getGithubProfile`, `getGithubContributors`, `getListenbrainzNowPlaying`,
-  `getListenbrainzRecentListens`, `getRssFeed`). Host placeholder: `https://tools.atmo.dev`.
+  `getListenbrainzRecentListens`, `getRssFeed`). Host: `https://api.atmo.tools`.
 - **Item pages**: `#documents` and `#records` take an explicit `itemPage` (a page whose path has a
   parameter); items link there, else to the record's own URL.
 

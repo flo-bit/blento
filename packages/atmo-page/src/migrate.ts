@@ -85,8 +85,8 @@ const GRID_COLUMNS = 8;
 const DEFAULT_ACCENT = 'pink';
 const DEFAULT_BASE = 'stone';
 const BSKY_APPVIEW = 'https://public.api.bsky.app';
-/** The `tools.atmo` XRPC service (decision 55). Placeholder host until it is deployed. */
-export const TOOLS_ATMO = 'https://tools.atmo.dev';
+/** The `tools.atmo` XRPC service (decision 55). */
+export const TOOLS_ATMO = 'https://api.atmo.tools';
 /**
  * The dino game and tetris as DASL web tiles (decision 55). They are not published yet; these
  * record URIs are placeholders to replace with the real `ing.dasl.masl` records before any write.

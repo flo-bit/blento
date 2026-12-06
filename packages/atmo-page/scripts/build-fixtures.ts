@@ -741,7 +741,7 @@ function multipage(): void {
 										$type: 'page.atmo.source#query',
 										target: {
 											$type: 'page.atmo.source#endpoint',
-											uri: uri<Uri>('https://tools.atmo.dev')
+											uri: uri<Uri>('https://api.atmo.tools')
 										},
 										method: 'tools.atmo.api.getGithubProfile',
 										params: { user: 'jonas-example' }
