@@ -32,13 +32,20 @@
 	}
 </script>
 
-<Modal
-	bind:open
-	title={success ? 'Website Saved' : 'Saving…'}
-	dismissible={success}
-	class="max-w-sm"
->
+<Modal bind:open title={success ? 'Saved' : 'Saving…'} dismissible={success} class="max-w-sm">
 	{#if success}
+		{@const url = getShareUrl()}
+		<p class="text-base-600 dark:text-base-400 -mt-2 mb-5 text-sm break-words">
+			Your page is live at
+			<a
+				href={url}
+				target="_blank"
+				rel="noopener"
+				class="text-accent-700 dark:text-accent-300 underline-offset-4 hover:underline"
+			>
+				{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+			</a>
+		</p>
 		<Button class="w-full" onclick={copyShareLink}>
 			<Icon img={Link} size={17} />
 			Copy link

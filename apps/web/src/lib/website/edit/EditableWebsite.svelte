@@ -31,6 +31,7 @@
 	import EditTopBar from './EditTopBar.svelte';
 	import MobileSelectionBar from './MobileSelectionBar.svelte';
 	import SaveModal from './SaveModal.svelte';
+	import StartHere from './StartHere.svelte';
 	import { user } from '#lib/atproto/index.ts';
 	import { launchConfetti } from '@atmo-dev/kit';
 	import * as TID from '@atcute/tid';
@@ -381,6 +382,34 @@
 	}
 
 	let showCardCommand = $state(false);
+
+	function addCardOfType(cardDef: CardDefinition) {
+		if (cardDef.type === 'image' || cardDef.type === 'video') {
+			const input = document.getElementById('file-input') as HTMLInputElement;
+			if (input) {
+				input.click();
+				return;
+			}
+		}
+		newCard(cardDef.type);
+	}
+
+	// A first page in one click: a link to the person's Bluesky profile and their latest post.
+	function addStarterCards() {
+		const actor = data.handle && data.handle !== 'handle.invalid' ? data.handle : data.did;
+		const social = createEmptyCard(data.page, activeSectionId);
+		const socialDef = CardDefinitionsByType['bigsocial'];
+		socialDef?.createNew?.(social);
+		if (socialDef?.onUrlHandler?.(`https://bsky.app/profile/${actor}`, social)) {
+			social.cardType = socialDef.type;
+			addItem(social);
+		}
+
+		const post = createEmptyCard(data.page, activeSectionId);
+		post.cardType = 'latestPost';
+		CardDefinitionsByType['latestPost']?.createNew?.(post);
+		addItem(post);
+	}
 </script>
 
 <svelte:window
@@ -415,6 +444,10 @@
 	baseColor={data.publication?.preferences?.baseColor}
 />
 
+{#snippet startHere()}
+	<StartHere onadd={addCardOfType} onmore={requestAddCard} onstarter={addStarterCards} />
+{/snippet}
+
 <EditTopBar {data} bind:showingMobileView bind:isSaving {hasUnsavedChanges} {save} />
 
 <SettingsOverlay bind:data />
@@ -423,16 +456,7 @@
 	<ImageViewerProvider />
 	<CardCommand
 		bind:open={showCardCommand}
-		onselect={(cardDef: CardDefinition) => {
-			if (cardDef.type === 'image' || cardDef.type === 'video') {
-				const input = document.getElementById('file-input') as HTMLInputElement;
-				if (input) {
-					input.click();
-					return;
-				}
-			}
-			newCard(cardDef.type);
-		}}
+		onselect={addCardOfType}
 		onlink={(url, cardDef) => {
 			addLink(url, cardDef);
 		}}
@@ -626,6 +650,7 @@
 							onactivate={() => {
 								activeSectionId = section.id;
 							}}
+							empty={items.length === 0 ? startHere : undefined}
 						/>
 					{:else if SectionComponents[section.sectionType]}
 						{@const Section = SectionComponents[section.sectionType]}
@@ -654,7 +679,8 @@
 		multiple
 	/>
 
-	{#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
+	<!-- An empty page already offers its first cards in place. -->
+	{#if items.length > 0 && (dev || (user.isLoggedIn && user.profile?.did === data.did))}
 		<button
 			type="button"
 			onclick={() => requestAddCard()}

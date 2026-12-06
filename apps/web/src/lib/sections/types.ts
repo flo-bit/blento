@@ -1,3 +1,4 @@
+import type { Snippet } from 'svelte';
 import type { Item, SectionRecord } from '#lib/types.ts';
 
 export type SectionContentProps = {
@@ -15,6 +16,8 @@ export type EditingGridSectionProps = SectionContentProps & {
 	oncreatefilecards: (files: File[]) => Promise<Item[]>;
 	onactivate: () => void;
 	onrefchange: (el: HTMLDivElement | undefined) => void;
+	/** Shown instead of the plain "Add a card" box while this grid has no cards. */
+	empty?: Snippet;
 };
 
 export type AddItemOptions = {
