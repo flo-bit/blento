@@ -57,7 +57,7 @@ Sessions are stored in the first of these that is bound:
    `npx wrangler d1 migrations apply blento-oauth --remote`.
 2. `OAUTH_SESSIONS`, a KV namespace. KV is eventually consistent: a token refreshed in one
    location can be unknown in another for a while, which can sign that person out.
-3. Memory, when neither is bound. Sessions then end whenever the Worker's isolate does.
-
-Login state for a sign-in in progress uses the `OAUTH_STATES` KV namespace (or memory).
-Switching the session store signs everyone out once.
+   Login state for a sign-in in progress uses the `OAUTH_STATES` KV namespace. Outside `pnpm dev`, a
+   missing store binding makes sign-in fail with an error naming it; only the dev server falls back to
+   memory.
+   Switching the session store signs everyone out once.

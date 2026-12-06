@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import ThemeScript from '#lib/website/view/ThemeScript.svelte';
+import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
+import { MODE_SCRIPT, THEME_SCRIPT, reportOnlyDirectives } from './csp';
+import { parseCspReports, readReportBody, ReportLimiter } from './csp-report';
+
+const inlineScripts = (html: string) =>
+	[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+
+describe('report-only policy', () => {
+	it('restricts scripts, frames, plugins and base', () => {
+		const d = reportOnlyDirectives(['sha256-x']);
+		expect(d['script-src']).not.toContain('unsafe-inline');
+		expect(d['script-src']).toContain('sha256-x');
+		expect(d['frame-src']).toContain('https://www.youtube.com');
+		expect(d['frame-src']).not.toContain('https:');
+		expect(d['object-src']).toEqual(['none']);
+		expect(d['base-uri']).toEqual(['self']);
+		expect(d['report-uri']).toEqual(['/api/csp-report']);
+	});
+
+	it('theme script body is constant, so its hash covers every page', () => {
+		const tokens = { 'radius-card': '2rem"></script><script>alert(1)</script>' };
+		const { head } = render(ThemeScript, {
+			props: { accentColor: 'red', baseColor: 'zinc', tokens }
+		});
+		expect(inlineScripts(head)).toEqual([THEME_SCRIPT]);
+		expect(head).not.toContain('<script>alert');
+		const attr = /data-theme="([^"]*)"/.exec(head)?.[1] ?? '';
+		const value = attr
+			.replace(/&quot;/g, '"')
+			.replace(/&[lg]t;/g, (m) => (m === '&lt;' ? '<' : '>'))
+			.replace(/&amp;/g, '&');
+		expect(JSON.parse(value)).toEqual({ a: 'red', b: 'zinc', t: tokens });
+	});
+
+	it('mode script body is constant', () => {
+		const { head } = render(ThemeToggle);
+		expect(inlineScripts(head)).toEqual([MODE_SCRIPT]);
+	});
+});
+
+describe('csp reports', () => {
+	it('summarises legacy and Reporting API reports without paths or samples', () => {
+		expect(
+			parseCspReports({
+				'csp-report': {
+					'document-uri': 'https://alice.test/p/page?secret=1',
+					'effective-directive': 'frame-src',
+					'blocked-uri': 'https://evil.test/x?token=abc',
+					'script-sample': 'alert(document.cookie)'
+				}
+			})
+		).toEqual([
+			{ directive: 'frame-src', blocked: 'https://evil.test', page: 'alice.test/p/page' }
+		]);
+		expect(
+			parseCspReports([
+				{
+					type: 'csp-violation',
+					url: 'https://blento.app/bob',
+					body: {
+						effectiveDirective: 'script-src-elem',
+						blockedURL: 'inline',
+						sourceFile: 'https://blento.app/_app/x.js'
+					}
+				}
+			])
+		).toEqual([
+			{
+				directive: 'script-src-elem',
+				blocked: 'inline',
+				page: 'blento.app/bob',
+				source: 'https://blento.app'
+			}
+		]);
+	});
+
+	it('ignores junk and caps the number of reports', () => {
+		expect(parseCspReports(null)).toEqual([]);
+		expect(parseCspReports('x')).toEqual([]);
+		expect(parseCspReports({ 'csp-report': { 'blocked-uri': 'x' } })).toEqual([]);
+		const many = Array.from({ length: 100 }, () => ({ body: { effectiveDirective: 'img-src' } }));
+		expect(parseCspReports(many)).toHaveLength(10);
+	});
+
+	it('refuses large bodies', async () => {
+		const big = new Request('https://x.test', { method: 'POST', body: 'x'.repeat(20_000) });
+		expect(await readReportBody(big)).toBeUndefined();
+		const ok = new Request('https://x.test', { method: 'POST', body: '{"a":1}' });
+		expect(await readReportBody(ok)).toEqual({ a: 1 });
+	});
+
+	it('logs a violation once per window and at most 50 lines', () => {
+		let now = 0;
+		const limiter = new ReportLimiter(() => now);
+		expect(limiter.allow('a')).toBe(true);
+		expect(limiter.allow('a')).toBe(false);
+		for (let i = 0; i < 100; i++) limiter.allow(String(i));
+		expect(limiter.allow('new')).toBe(false);
+		now = 60_000;
+		expect(limiter.allow('a')).toBe(true);
+	});
+});

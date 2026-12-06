@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { ModeWatcher, toggleMode } from 'mode-watcher';
 	import { cn } from '#lib/cn.ts';
+	import { MODE_SCRIPT } from '#lib/helpers/csp.ts';
 
 	let { class: className }: { class?: string } = $props();
 </script>
 
-<!-- Applies the stored or system light/dark mode before first paint. -->
-<ModeWatcher defaultMode="system" />
+<!-- Applies the stored or system light/dark mode before first paint. mode-watcher's own script
+     varies with its build, so a constant copy is injected instead and allowed by its CSP hash. -->
+<ModeWatcher defaultMode="system" disableHeadScriptInjection />
+<svelte:head>
+	{@html `<script>${MODE_SCRIPT}</` + 'script>'}
+</svelte:head>
 
 <button
 	type="button"

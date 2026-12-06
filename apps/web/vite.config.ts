@@ -5,6 +5,15 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { sveltekitOG } from '@ethercorps/sveltekit-og/plugin';
+import { createHash } from 'node:crypto';
+import {
+	MODE_SCRIPT,
+	SVELTE_EVENT_REPLAY,
+	THEME_SCRIPT,
+	reportOnlyDirectives
+} from './src/lib/helpers/csp';
+
+const sha256 = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}` as const;
 
 const cloudflare = adapter({
 	// An isolated local config can omit D1 and read directly from the selected network's PDS.
@@ -46,7 +55,15 @@ export default defineConfig({
 			preprocess: vitePreprocess(),
 			compilerOptions: { experimental: { async: true } },
 			adapter: cloudflare,
-			experimental: { remoteFunctions: true }
+			experimental: { remoteFunctions: true },
+			// Report-only for now (src/lib/helpers/csp.ts). Hashes, not nonces: public HTML is cached,
+			// and SvelteKit adds the hashes of its own inline scripts per page.
+			csp: {
+				mode: 'hash',
+				reportOnly: reportOnlyDirectives(
+					[THEME_SCRIPT, MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
+				)
+			}
 		}),
 		tailwindcss(),
 		sveltekitOG()

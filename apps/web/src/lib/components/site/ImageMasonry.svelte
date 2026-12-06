@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { cn } from '#lib/cn.ts';
 
 	type Props = {
@@ -63,6 +64,7 @@
 	)}
 >
 	{#each images as image, index (index)}
+		{@const href = safeLinkHref(image.href)}
 		<div
 			class="group relative mb-4 w-full break-inside-avoid-column overflow-hidden rounded-2xl border border-white/15"
 			style={`aspect-ratio: ${image.width ?? 1} / ${image.height ?? 1}`}
@@ -72,14 +74,14 @@
 				alt={image.alt}
 				class={cn(
 					'absolute inset-0 h-full w-full rounded-2xl object-cover',
-					image.onclick || image.href ? 'transition-all duration-300 group-hover:scale-105' : ''
+					image.onclick || href ? 'transition-all duration-300 group-hover:scale-105' : ''
 				)}
 				loading="lazy"
 				width="270"
 			/>
 
-			{#if image.href}
-				<a href={image.href} class="z-20">
+			{#if href}
+				<a {href} class="z-20">
 					{@render backgroundTitle(image.name)}
 				</a>
 			{:else if image.onclick}

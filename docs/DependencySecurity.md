@@ -24,6 +24,10 @@ JavaScript links, forms and other active markup. `src/lib/helpers/sanitize.ts` n
 uses js-xss's synchronous HTML allowlist in both environments. It preserves basic
 Markdown formatting, links, images, tables and syntax-highlighting classes, but
 removes scripts, embedded documents, forms, event handlers and arbitrary CSS.
+Inline `style` survives only on `span` and `p`, limited to `color`, `background-color` (named,
+hex, rgb/hsl) and `text-align`; `align` is kept on `p`/`div`. Heading ids are kept as plain
+slugs with a `user-content-` prefix (fragment links are rewritten to match), so content cannot
+define globals such as `window.location` through ids.
 Sanitize generated HTML last, after Markdown rendering or other interpolation.
 Do not add regex-only fallbacks or client-only sanitization.
 
@@ -47,6 +51,16 @@ security guarantee. On deployment, purge any existing CDN/proxy cache entries fo
 `/api/image-proxy`: responses previously cached with a public one-day lifetime do
 not acquire the new headers retroactively. Previously cached browser responses can
 also remain until their old lifetime expires.
+
+## Content-Security-Policy (report-only)
+
+HTML responses carry `Content-Security-Policy-Report-Only` (SvelteKit's `csp` option in
+`vite.config.ts`, policy in `src/lib/helpers/csp.ts`): `frame-src` limited to the card embed
+hosts, `script-src` without `unsafe-inline` (the theme and light/dark scripts have constant bodies
+allowed by hash; SvelteKit adds its own hashes), `object-src 'none'`, `base-uri 'self'`. Hashes, not
+nonces, because public HTML is cached. Violations go to `/api/csp-report`, which logs a bounded
+summary (origins only) to the Worker logs. A new embed host must be added to `FRAME_HOSTS`.
+Before enforcing: Kit's `ThemeApply` (event pages) injects an inline script that is not allowed.
 
 ## Integration details
 
