@@ -149,20 +149,20 @@ function loadCardFromContrail(did: Did, rkey: string, db: D1Database) {
 	});
 }
 
+/** The only page Blento renders. Records on other pages (old subpages) are ignored. */
+const MAIN_PAGE = 'blento.self';
+
 /**
- * Load cards for a single page + all pages for the actor from Contrail.
- * Filtering cards by page at query time means we only run additional-data loaders
- * for card types that actually appear on the current page.
+ * Load the main page's cards and sections from Contrail. Filtering by page at query time means
+ * we only run additional-data loaders for card types that actually appear on the page. Page
+ * metadata comes with the profiles (app.blento.page/blento.self is a profile collection).
  */
 function loadFromContrail(actor: ActorIdentifier, db: D1Database, page: string) {
-	return tryContrail('cards+pages+sections query', async () => {
+	return tryContrail('cards+sections query', async () => {
 		const client = getServerClient(db);
-		const [cardRes, pageRes, sectionRes, nodeRes] = await Promise.all([
+		const [cardRes, sectionRes, nodeRes] = await Promise.all([
 			client.get('app.blento.card.listRecords', {
 				params: { actor, limit: 200, profiles: true, page }
-			}),
-			client.get('app.blento.page.listRecords', {
-				params: { actor, limit: 200 }
 			}),
 			client.get('app.blento.section.listRecords' as any, {
 				params: { actor, limit: 200, page }
@@ -189,16 +189,6 @@ function loadFromContrail(actor: ActorIdentifier, db: D1Database, page: string) 
 					)
 				: [];
 
-		const pages = pageRes.ok
-			? pageRes.data.records
-					.filter((r) => r.value)
-					.map((r) => ({
-						uri: r.uri,
-						cid: r.cid ?? '',
-						value: r.value as Record<string, unknown>
-					}))
-			: [];
-
 		const sections =
 			sectionRes?.ok && sectionRes.data?.records
 				? (sectionRes.data.records as any[]).map(
@@ -209,7 +199,6 @@ function loadFromContrail(actor: ActorIdentifier, db: D1Database, page: string) 
 		return {
 			cards,
 			nodes,
-			pages,
 			sections,
 			// A fully migrated page has no card records → take profiles from the node query instead.
 			profiles: ((cardRes.data.profiles?.length
@@ -253,7 +242,6 @@ async function getSelfPublicationFromPDS(did: Did) {
 export async function loadData(
 	handle: ActorIdentifier,
 	cache: CacheService | undefined,
-	page: string = 'self',
 	platform?: App.Platform
 ): Promise<WebsiteData> {
 	if (!handle) throw error(404);
@@ -263,12 +251,11 @@ export async function loadData(
 	if (!did) throw error(404);
 
 	const db = platform?.env?.DB;
-	const fullPage = 'blento.' + page;
+	const fullPage = MAIN_PAGE;
 	const contrailData = db ? await loadFromContrail(handle, db, fullPage) : null;
 
 	let cards: Item[];
 	let sectionRecords: SectionRecord[] = [];
-	let pageRecords: Awaited<ReturnType<typeof listRecords>>;
 	let profile: WebsiteData['profile'];
 	let publication: WebsiteData['publication'] | undefined;
 	let pronounsRecord: PronounsRecord | undefined;
@@ -280,7 +267,6 @@ export async function loadData(
 	if (contrailData) {
 		cards = contrailData.cards;
 		sectionRecords = contrailData.sections;
-		pageRecords = contrailData.pages;
 		nodesFromRecords = contrailData.nodes ?? [];
 
 		const hasBskyProfile = contrailData.profiles.some(
@@ -310,25 +296,21 @@ export async function loadData(
 		}
 	} else {
 		// Fallback: no D1 available (e.g. vite dev) — use PDS directly
-		const [cardRecords, pageRecs, sectionRecs, nodeRecs, mainPub, prof, pronouns] =
-			await Promise.all([
-				listRecords({ did, collection: 'app.blento.card', limit: 0 }).catch((e) => {
-					console.error('error getting records for collection app.blento.card', e);
-					return [] as Awaited<ReturnType<typeof listRecords>>;
-				}),
-				listRecords({ did, collection: 'app.blento.page' }).catch(
-					() => [] as Awaited<ReturnType<typeof listRecords>>
-				),
-				listRecords({ did, collection: 'app.blento.section' }).catch(
-					() => [] as Awaited<ReturnType<typeof listRecords>>
-				),
-				listRecords({ did, collection: 'app.blento.node', limit: 0 }).catch(
-					() => [] as Awaited<ReturnType<typeof listRecords>>
-				),
-				getSelfPublicationFromPDS(did),
-				getDetailedProfile({ did }),
-				getPronounsFromPDS(did)
-			]);
+		const [cardRecords, sectionRecs, nodeRecs, mainPub, prof, pronouns] = await Promise.all([
+			listRecords({ did, collection: 'app.blento.card', limit: 0 }).catch((e) => {
+				console.error('error getting records for collection app.blento.card', e);
+				return [] as Awaited<ReturnType<typeof listRecords>>;
+			}),
+			listRecords({ did, collection: 'app.blento.section' }).catch(
+				() => [] as Awaited<ReturnType<typeof listRecords>>
+			),
+			listRecords({ did, collection: 'app.blento.node', limit: 0 }).catch(
+				() => [] as Awaited<ReturnType<typeof listRecords>>
+			),
+			getSelfPublicationFromPDS(did),
+			getDetailedProfile({ did }),
+			getPronounsFromPDS(did)
+		]);
 
 		// Scope to this page BEFORE building the graph: buildGraph adopts orphans into the current
 		// page and stamps node.page, so feeding it other pages' cards would both render them here and
@@ -342,15 +324,10 @@ export async function loadData(
 		nodesFromRecords = nodeRecs
 			.filter((v) => (v.value as unknown as NodeRecord)?.page === fullPage)
 			.map((v) => recordToNode(parseUri(v.uri)?.rkey ?? '', v.value as unknown as NodeRecord));
-		pageRecords = pageRecs;
 		profile = prof;
 		publication = mainPub?.value as WebsiteData['publication'] | undefined;
 		pronounsRecord = pronouns;
 	}
-
-	// Page records take precedence over the legacy publication profile, including on the home page.
-	const pubFromPages = pageRecords.find((v) => parseUri(v.uri)?.rkey === fullPage);
-	if (pubFromPages?.value) publication = pubFromPages.value as WebsiteData['publication'];
 
 	publication ??= defaultPublication(profile);
 
@@ -480,13 +457,11 @@ export async function loadCardData(
 	if (!profile) throw error(404);
 
 	const card = migrateCard(structuredClone(cardValue));
-	const page = card.page ?? 'blento.self';
+	if ((card.page ?? MAIN_PAGE) !== MAIN_PAGE) throw error(404, 'Card not found');
+	const page = MAIN_PAGE;
 
 	// Page metadata lives in app.blento.page; retain a fallback for old home pages.
-	const pubRecord =
-		page === 'blento.self'
-			? await getSelfPublicationFromPDS(did)
-			: await getRecord({ did, collection: 'app.blento.page', rkey: page }).catch(() => undefined);
+	const pubRecord = await getSelfPublicationFromPDS(did);
 	if (pubRecord?.value) publication = pubRecord.value as WebsiteData['publication'];
 
 	const cards = [card];

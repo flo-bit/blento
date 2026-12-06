@@ -30,26 +30,6 @@ export function getSlotItem(
 	return items.find((i) => i.id === itemId);
 }
 
-export function canFitInSlot(cardDef: { minW?: number; minH?: number }): boolean {
-	return (cardDef.minW ?? 2) <= 2 && (cardDef.minH ?? 2) <= 2;
-}
-
-export function defaultHeroSectionData(): Record<string, any> {
-	return {
-		title: 'My cool website',
-		subtitle: 'A little something about me, what I do, and why you should stick around.',
-		badge: 'Welcome',
-		buttonText: 'Say hi',
-		buttonHref: '',
-		showBadge: true,
-		showSubtitle: true,
-		showButton: true,
-		textAlign: 'center',
-		verticalAlign: 'center',
-		slotAssignments: {}
-	};
-}
-
 export const heroAlignClasses: Record<string, string> = {
 	left: 'text-left items-start',
 	center: 'text-center items-center',

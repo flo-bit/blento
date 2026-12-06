@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Item } from '#lib/types.ts';
-	import type { EditingSectionContentProps } from '../types';
+	import type { EditingGridSectionProps } from '../types';
 	import {
 		EditableGrid,
 		fixCollisions,
@@ -9,8 +9,6 @@
 	} from '#lib/layout/index.ts';
 	import GridBaseEditingCard from '#lib/cards/_base/BaseCard/GridBaseEditingCard.svelte';
 	import EditingCard from '#lib/cards/_base/Card/EditingCard.svelte';
-	import SectionChrome from '../SectionChrome.svelte';
-	import { GRID_SECTION_ICON, GRID_SECTION_NAME } from './shared';
 	import { positionItemAtGridPos } from './add-item';
 
 	let {
@@ -19,20 +17,17 @@
 		isMobile,
 		selectedCardId,
 		isCoarse,
-		isActive,
 		onlayoutchange,
 		ondeselect,
 		onrequestaddcard,
 		oncreatefilecards,
 		onactivate,
 		onrefchange
-	}: EditingSectionContentProps = $props();
+	}: EditingGridSectionProps = $props();
 
 	let gridRef: HTMLDivElement | undefined = $state();
 
 	let sectionItems = $derived(items.filter((i) => i.sectionId === section.id));
-
-	let hovered = $state(false);
 
 	$effect(() => {
 		onrefchange(gridRef);
@@ -43,19 +38,10 @@
 		const el = gridRef;
 		if (!el) return;
 
-		const enter = () => (hovered = true);
-		const leave = () => (hovered = false);
+		// Cards added from the toolbar go to the grid section that was used last.
 		const down = () => onactivate();
-
-		el.addEventListener('pointerenter', enter);
-		el.addEventListener('pointerleave', leave);
 		el.addEventListener('pointerdown', down);
-
-		return () => {
-			el.removeEventListener('pointerenter', enter);
-			el.removeEventListener('pointerleave', leave);
-			el.removeEventListener('pointerdown', down);
-		};
+		return () => el.removeEventListener('pointerdown', down);
 	});
 
 	async function handleFileDrop(files: File[], gridX: number, gridY: number) {
@@ -89,14 +75,6 @@
 	{ondeselect}
 	onfiledrop={handleFileDrop}
 >
-	<SectionChrome
-		sectionId={section.id}
-		{isActive}
-		{hovered}
-		name={section.name || GRID_SECTION_NAME}
-		icon={GRID_SECTION_ICON}
-	/>
-
 	{#if sectionItems.length === 0}
 		<div
 			class="border-base-300/50 dark:border-base-700/50 rounded-card pointer-events-auto relative flex min-h-32 items-center justify-center border-2 border-dashed"

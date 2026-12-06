@@ -29,10 +29,7 @@ export function getHideProfileSection(data: WebsiteData): boolean {
 	if (data?.publication?.preferences?.hideProfileSection !== undefined)
 		return data?.publication?.preferences?.hideProfileSection;
 
-	if (data?.publication?.preferences?.hideProfile !== undefined)
-		return data?.publication?.preferences?.hideProfile;
-
-	return data.page !== 'blento.self';
+	return data?.publication?.preferences?.hideProfile ?? false;
 }
 
 export function getProfilePosition(data: WebsiteData): 'side' | 'top' {

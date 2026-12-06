@@ -16,10 +16,9 @@ export async function load({ params, request, locals, route, setHeaders }) {
 		throw error(404, 'Page not found');
 	}
 
-	const data = await loadData(actor, cache, params.page, platform);
+	const data = await loadData(actor, cache, platform);
 
 	const isEditRoute = route.id?.endsWith('/edit') || false;
-	const isInteractiveRoute = isEditRoute || route.id?.endsWith('/copy') || false;
 	const isAnonymous = !locals.did;
 
 	if (isEditRoute && locals.did !== data.did) {
@@ -28,7 +27,7 @@ export async function load({ params, request, locals, route, setHeaders }) {
 		redirect(303, customDomain ? `${canonical}/login` : '/login');
 	}
 
-	if (isAnonymous && !isInteractiveRoute) {
+	if (isAnonymous && !isEditRoute) {
 		setHeaders({
 			'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600'
 		});
@@ -36,11 +35,11 @@ export async function load({ params, request, locals, route, setHeaders }) {
 		setHeaders({ 'Cache-Control': 'private, no-store' });
 	}
 
-	if (!isInteractiveRoute) {
+	if (!isEditRoute) {
 		logPageview(platform, {
 			did: data.did,
 			handle: data.handle,
-			page: params.page ?? 'self',
+			page: 'self',
 			request
 		});
 	}

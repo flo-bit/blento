@@ -10,26 +10,18 @@
 
 	let { data = $bindable() }: { data: WebsiteData } = $props();
 
-	// The domain always belongs to the home page, even when this is opened from a sub-page editor.
 	let homeUrl: string | undefined = $state();
 	let currentDomain = $derived(domainOf(homeUrl));
 	// The domain bound when the section was opened, released once it is replaced.
 	let previousDomain = '';
 
-	let step:
-		| 'loading'
-		| 'current'
-		| 'input'
-		| 'instructions'
-		| 'verifying'
-		| 'removing'
-		| 'success'
-		| 'error' = $state('input');
+	let step: 'current' | 'input' | 'instructions' | 'verifying' | 'removing' | 'success' | 'error' =
+		$state('input');
 	let rawDomain = $state('');
 	let domain = $derived(rawDomain.replace(/^https?:\/\//, '').replace(/\/+$/, ''));
 	let errorMessage = $state('');
 	let errorHint = $state('');
-	let failedAction: 'load' | 'verify' | 'remove' = $state('verify');
+	let failedAction: 'verify' | 'remove' = $state('verify');
 
 	$effect(() => {
 		if (settingsOverlayState.visible && settingsOverlayState.activeSection === 'domain') {
@@ -46,21 +38,8 @@
 		}
 	}
 
-	async function loadCurrentDomain() {
-		if (data.page === 'blento.self') {
-			homeUrl = data.publication?.url;
-		} else {
-			failedAction = 'load';
-			step = 'loading';
-			try {
-				homeUrl = (await getHomePageRecord()).url as string | undefined;
-			} catch (err: unknown) {
-				errorMessage = err instanceof Error ? err.message : String(err);
-				errorHint = '';
-				step = 'error';
-				return;
-			}
-		}
+	function loadCurrentDomain() {
+		homeUrl = data.publication?.url;
 		previousDomain = currentDomain;
 		step = currentDomain ? 'current' : 'input';
 	}
@@ -93,7 +72,7 @@
 			record: { ...record, url }
 		});
 		homeUrl = url;
-		if (data.page === 'blento.self' && data.publication) data.publication.url = url;
+		if (data.publication) data.publication.url = url;
 	}
 
 	async function unbindDomain(domain: string) {
@@ -265,26 +244,6 @@
 		</svg>
 		<span class="text-base-600 dark:text-base-400 text-sm">Verifying...</span>
 	</div>
-{:else if step === 'loading'}
-	<Subheading level={3}>Custom domain</Subheading>
-
-	<div class="mt-4 flex items-center gap-2">
-		<svg
-			class="text-base-500 size-5 animate-spin"
-			xmlns="http://www.w3.org/2000/svg"
-			fill="none"
-			viewBox="0 0 24 24"
-		>
-			<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
-			></circle>
-			<path
-				class="opacity-75"
-				fill="currentColor"
-				d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-			></path>
-		</svg>
-		<span class="text-base-600 dark:text-base-400 text-sm">Loading...</span>
-	</div>
 {:else if step === 'removing'}
 	<Subheading level={3}>Removing…</Subheading>
 
@@ -329,14 +288,6 @@
 
 	<div class="mt-4 flex gap-2">
 		<Button variant="ghost" onclick={() => settingsOverlayState.hide()}>Close</Button>
-		<Button
-			onclick={failedAction === 'load'
-				? loadCurrentDomain
-				: failedAction === 'remove'
-					? removeDomain
-					: verify}
-		>
-			Retry
-		</Button>
+		<Button onclick={failedAction === 'remove' ? removeDomain : verify}>Retry</Button>
 	</div>
 {/if}

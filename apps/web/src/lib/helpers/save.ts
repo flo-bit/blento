@@ -20,7 +20,6 @@ export async function savePage(
 	data: WebsiteData,
 	currentItems: Item[],
 	originalCards: Item[],
-	originalPublication: string,
 	originalSections?: SectionRecord[]
 ) {
 	const promises = [];
@@ -68,7 +67,8 @@ export async function savePage(
 			promises.push(deleteRecord({ collection: 'app.blento.section', rkey }).catch(() => {}));
 		}
 	} else {
-		// Legacy path (v1 behavior): write card + section records.
+		// Legacy path (v1 behavior): write card + section records. Sections are read-only in the
+		// editor, so this only re-writes the existing ones (or the default grid on a new page).
 		for (const section of data.sections) {
 			section.updatedAt = new Date().toISOString();
 			section.version = 1;
@@ -76,13 +76,6 @@ export async function savePage(
 			const rkey = record.id;
 			delete record.id;
 			promises.push(putRecord({ collection: 'app.blento.section', rkey, record }));
-		}
-		if (originalSections) {
-			for (const original of originalSections) {
-				if (!data.sections.find((s) => s.id === original.id)) {
-					promises.push(deleteRecord({ collection: 'app.blento.section', rkey: original.id }));
-				}
-			}
 		}
 		for (const item of uploadedItems) {
 			const parsedItem = JSON.parse(JSON.stringify(item));
@@ -106,51 +99,32 @@ export async function savePage(
 		data.publication.preferences.hideProfileSection = data.publication?.preferences?.hideProfile;
 	}
 
-	// The home page belongs in app.blento.page, too. site.standard.publication requires a
+	// The page record holds the profile, theme and settings. site.standard.publication requires a
 	// TID rkey, so blento.self cannot be written there (even when using legacy cards/sections).
 	// Always write the page record on save to migrate older home pages as well.
-	if (
-		!originalPublication ||
-		originalPublication !== JSON.stringify(data.publication) ||
-		data.page === 'blento.self'
-	) {
-		data.publication ??= {
-			name: getName(data),
-			description: getDescription(data),
-			preferences: {
-				hideProfileSection: getHideProfileSection(data)
-			}
-		};
-
-		if (!data.publication.url) {
-			data.publication.url = 'https://blento.app/' + data.handle;
-
-			if (data.page !== 'blento.self') {
-				data.publication.url += '/' + data.page.replace('blento.', '');
-			}
+	data.publication ??= {
+		name: getName(data),
+		description: getDescription(data),
+		preferences: {
+			hideProfileSection: getHideProfileSection(data)
 		}
+	};
+	data.publication.url ||= 'https://blento.app/' + data.handle;
 
-		const pagePut = putRecord({
-			collection: 'app.blento.page',
-			rkey: data.page,
-			record: data.publication
-		});
-		promises.push(pagePut);
+	const pagePut = putRecord({
+		collection: 'app.blento.page',
+		rkey: 'blento.self',
+		record: data.publication
+	});
+	promises.push(pagePut);
 
-		// Retire the legacy home record once its replacement is written. Only Blento's own
-		// blento.self rkey: other apps keep their site.standard.publication records.
-		if (data.page === 'blento.self') {
-			promises.push(
-				pagePut.then(() =>
-					deleteRecord({ collection: 'site.standard.publication', rkey: 'blento.self' }).catch(
-						() => {}
-					)
-				)
-			);
-		}
-
-		console.log('updating or adding publication', data.publication);
-	}
+	// Retire the legacy home record once its replacement is written. Only Blento's own
+	// blento.self rkey: other apps keep their site.standard.publication records.
+	promises.push(
+		pagePut.then(() =>
+			deleteRecord({ collection: 'site.standard.publication', rkey: 'blento.self' }).catch(() => {})
+		)
+	);
 
 	// check if pronouns edited and save
 	if (data.pronounsRecord?.value?.sets?.length) {
@@ -178,7 +152,5 @@ export async function savePage(
 
 	// Only the owner can request bounded regeneration. Anonymous scrapes never generate images.
 	// Preserve the previous preview when the budget is exhausted or rendering is unavailable.
-	if (data.page === 'blento.self') {
-		fetch(`/${data.did}/og-new.png`, { method: 'POST' }).catch(() => {});
-	}
+	fetch(`/${data.did}/og-new.png`, { method: 'POST' }).catch(() => {});
 }

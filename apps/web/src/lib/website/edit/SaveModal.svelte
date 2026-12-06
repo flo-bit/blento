@@ -9,26 +9,20 @@
 		open = $bindable(),
 		success,
 		handle,
-		did,
-		page
+		did
 	}: {
 		open: boolean;
 		success: boolean;
 		handle: string;
 		did?: string;
-		page: string;
 	} = $props();
 
 	function getShareUrl() {
 		const base = typeof window !== 'undefined' ? window.location.origin : '';
-		const pagePath = page && page !== 'blento.self' ? `/p/${page.replace('blento.', '')}` : '';
-
-		if (pageState.data.customDomain) {
-			return `${base}${pagePath || '/'}`;
-		}
+		if (pageState.data.customDomain) return `${base}/`;
 
 		const actor = handle && handle !== 'handle.invalid' ? handle : (did ?? handle);
-		return `${base}/${actor}${pagePath}`;
+		return `${base}/${actor}`;
 	}
 
 	async function copyShareLink() {

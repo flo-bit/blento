@@ -6,7 +6,6 @@ export const variables = defineEnvVars({
 	CLOUDFLARE_ACCOUNT_ID: { schema: (input) => input },
 	CLOUDFLARE_API_TOKEN: { schema: (input) => input },
 	PUBLIC_IS_SELFHOSTED: { public: true, schema: (input) => input },
-	PUBLIC_SECTIONS_ENABLED: { public: true, schema: (input) => input },
 	PUBLIC_HANDLE: { public: true, schema: (input) => input },
 	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
 	LASTFM_API_KEY: { schema: (input) => input },
