@@ -27,10 +27,12 @@
 			toast.error('Invalid link');
 			return;
 		}
+		urlInput = stripProtocol(link);
+		// Only a new link loads its title and images again: an unchanged one keeps its edits.
+		if (link === item.cardData.href) return;
 		item.cardData.href = link;
 		item.cardData.domain = new URL(link).hostname;
 		item.cardData.hasFetched = false;
-		urlInput = stripProtocol(link);
 	}
 
 	function refetch() {

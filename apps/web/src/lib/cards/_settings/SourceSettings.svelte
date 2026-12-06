@@ -18,9 +18,13 @@
 		)
 	);
 
+	// Leaving the field untouched must not run the card's link handler again.
+	let applied = untrack(() => urlInput.trim());
+
 	function apply() {
 		const url = urlInput.trim();
-		if (!url) return;
+		if (!url || url === applied) return;
+		applied = url;
 
 		const def = CardDefinitionsByType[item.cardType];
 		// Parse handlers tend to reset the card size — keep the user's current size.
