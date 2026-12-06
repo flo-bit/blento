@@ -176,7 +176,7 @@
 	// On a phone the settings are a sheet over the lower part of the screen: bring the card
 	// being edited into the part that stays visible.
 	$effect(() => {
-		if (!cardSettingsOpen || !selectedCardId || (innerWidth.current ?? 1000) >= 640) return;
+		if (!cardSettingsOpen || !selectedCardId || !isRealMobile) return;
 		const id = selectedCardId;
 		tick().then(() => {
 			const rect = document.getElementById(id)?.getBoundingClientRect();
@@ -665,7 +665,7 @@
 					{/if}
 				{/each}
 				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
-				<div class={['h-20', cardSettingsOpen && 'max-sm:h-[65dvh]']}></div>
+				<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
 			</div>
 		</div>
 	</div>
@@ -685,7 +685,7 @@
 			onclick={() => requestAddCard()}
 			class={[
 				'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
-				cardSettingsOpen && 'max-sm:hidden',
+				cardSettingsOpen && 'max-lg:hidden',
 				// An empty page offers its first cards in place; on a phone those start below the fold.
 				items.length === 0 && 'sm:hidden'
 			]}
