@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
-	import { SettingsSection, SettingsSegmented } from '../../_settings';
+	import { SettingsField, SettingsSegmented } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
@@ -10,9 +10,9 @@
 	];
 </script>
 
-<SettingsSection title="Mode" description="Pick a single emoji, or sync your Statusphere status.">
+<SettingsField label="Shows" description="One emoji you pick, or your current Statusphere status.">
 	<SettingsSegmented
 		options={modeOptions}
 		bind:value={() => item.cardData.mode ?? 'emoji', (value) => (item.cardData.mode = value)}
 	/>
-</SettingsSection>
+</SettingsField>

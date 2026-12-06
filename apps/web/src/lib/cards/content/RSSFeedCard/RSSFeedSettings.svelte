@@ -4,6 +4,7 @@
 	import SourceSettings from '../../_settings/SourceSettings.svelte';
 	import SettingsSection from '../../_settings/SettingsSection.svelte';
 	import SettingsField from '../../_settings/SettingsField.svelte';
+	import SettingsToggle from '../../_settings/SettingsToggle.svelte';
 
 	let { item = $bindable(), onclose }: SettingsComponentProps = $props();
 
@@ -26,11 +27,10 @@
 			<Input type="number" bind:value={item.cardData.itemCount} min="1" max="50" />
 		</SettingsField>
 
-		<SettingsField label="Show descriptions">
-			<label class="inline-flex items-center gap-2">
-				<input type="checkbox" bind:checked={item.cardData.showDescription} />
-				<span class="text-sm">Include item descriptions</span>
-			</label>
-		</SettingsField>
+		<SettingsToggle
+			checked={Boolean(item.cardData.showDescription)}
+			onCheckedChange={(value) => (item.cardData.showDescription = value)}
+			label="Show descriptions"
+		/>
 	</SettingsSection>
 </div>

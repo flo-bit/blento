@@ -1,34 +1,38 @@
 <script lang="ts" generics="T extends string">
+	import { ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+
 	type Option = { value: T; label: string };
 
 	let {
 		value = $bindable(),
 		options,
-		columns
+		columns,
+		label
 	}: {
 		value: T;
 		options: Option[];
+		/** Wrap into rows of this many (for more options than fit on one line). */
 		columns?: number;
+		/** What is being chosen, for screen readers. */
+		label?: string;
 	} = $props();
-
-	const cols = $derived(columns ?? Math.min(options.length, 3));
 </script>
 
-<div class="grid gap-2" style="grid-template-columns: repeat({cols}, minmax(0, 1fr));">
+<!-- Kit's toggle group, always with one option on: clicking the active one keeps it. -->
+<ToggleGroup
+	class={columns ? 'grid w-full' : 'w-full flex-nowrap'}
+	style={columns ? `grid-template-columns: repeat(${columns}, minmax(0, 1fr))` : undefined}
+	aria-label={label}
+	bind:value={
+		() => value,
+		(next) => {
+			if (next) value = next as T;
+		}
+	}
+>
 	{#each options as option (option.value)}
-		{@const selected = value === option.value}
-		<button
-			type="button"
-			class={[
-				'cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
-				selected
-					? 'border-accent-500 bg-accent-500/10 text-accent-700 dark:text-accent-300'
-					: 'border-base-200 dark:border-base-700 text-base-600 dark:text-base-300 hover:bg-base-100 dark:hover:bg-base-800'
-			]}
-			aria-pressed={selected}
-			onclick={() => (value = option.value)}
-		>
+		<ToggleGroupItem value={option.value} class="min-w-0 flex-1 px-1.5">
 			{option.label}
-		</button>
+		</ToggleGroupItem>
 	{/each}
-</div>
+</ToggleGroup>

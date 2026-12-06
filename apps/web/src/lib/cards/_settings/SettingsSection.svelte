@@ -15,11 +15,9 @@
 <section class="flex flex-col gap-3">
 	{#if title}
 		<div class="flex flex-col gap-0.5">
-			<h3 class="text-base-500 dark:text-base-400 text-xs font-semibold uppercase">
-				{title}
-			</h3>
+			<h3 class="text-base-600 dark:text-base-400 text-xs font-medium">{title}</h3>
 			{#if description}
-				<p class="text-base-400 dark:text-base-500 text-xs">{description}</p>
+				<p class="text-base-600 dark:text-base-400 text-xs">{description}</p>
 			{/if}
 		</div>
 	{/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { SettingsComponentProps } from '../../types';
 	import Input from '#lib/components/ui/Input.svelte';
-	import { SettingsSection, SettingsField } from '../../_settings';
+	import { SettingsField } from '../../_settings';
 
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
@@ -19,28 +19,24 @@
 	}
 </script>
 
-<div class="flex flex-col gap-6">
-	<SettingsSection title="Content">
-		<SettingsField label="Button text">
-			<Input bind:value={item.cardData.text} placeholder="Click me" />
-		</SettingsField>
-	</SettingsSection>
+<div class="flex flex-col gap-4">
+	<SettingsField label="Text">
+		<Input bind:value={item.cardData.text} placeholder="Click me" />
+	</SettingsField>
 
-	<SettingsSection title="Link">
-		<SettingsField label="URL">
-			<Input
-				type="url"
-				spellcheck={false}
-				bind:value={item.cardData.href}
-				placeholder="example.com"
-				onblur={normalizeUrl}
-				onkeydown={(event) => {
-					if (event.code === 'Enter') {
-						event.preventDefault();
-						normalizeUrl();
-					}
-				}}
-			/>
-		</SettingsField>
-	</SettingsSection>
+	<SettingsField label="Link">
+		<Input
+			type="url"
+			spellcheck={false}
+			bind:value={item.cardData.href}
+			placeholder="example.com"
+			onblur={normalizeUrl}
+			onkeydown={(event) => {
+				if (event.code === 'Enter') {
+					event.preventDefault();
+					normalizeUrl();
+				}
+			}}
+		/>
+	</SettingsField>
 </div>

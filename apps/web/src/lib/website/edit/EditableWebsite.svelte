@@ -38,7 +38,7 @@
 	import CardCommand from '#lib/components/card-command/CardCommand.svelte';
 	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { shouldMirror, mirrorLayout, fixCollisions } from '#lib/layout/index.ts';
+	import { shouldMirror, mirrorLayout, fixCollisions, compactItems } from '#lib/layout/index.ts';
 	import { SectionComponents } from '#lib/sections/index.ts';
 	import EditingGridSection from '#lib/sections/GridSection/EditingGridSection.svelte';
 	import { addItemToGridSection } from '#lib/sections/GridSection/add-item.ts';
@@ -158,6 +158,17 @@
 		}
 	});
 
+	// On a phone the settings are a sheet over the lower part of the screen: bring the card
+	// being edited into the part that stays visible.
+	$effect(() => {
+		if (!cardSettingsOpen || !selectedCardId || (innerWidth.current ?? 1000) >= 640) return;
+		const id = selectedCardId;
+		tick().then(() => {
+			const rect = document.getElementById(id)?.getBoundingClientRect();
+			if (rect) window.scrollTo({ top: window.scrollY + rect.top - 68, behavior: 'smooth' });
+		});
+	});
+
 	// Close the sidebar entirely and clear any selection.
 	function deselect() {
 		selectedCardId = null;
@@ -179,6 +190,17 @@
 			card,
 			isMobile
 		);
+		onLayoutChanged();
+	}
+
+	function deleteSelectedCard() {
+		const card = selectedCard;
+		if (!card) return;
+		items = items.filter((it) => it !== card);
+		const rest = items.filter((it) => it.sectionId === card.sectionId);
+		compactItems(rest, false);
+		compactItems(rest, true);
+		deselect();
 		onLayoutChanged();
 	}
 
@@ -250,6 +272,8 @@
 		const ref = addItem(item);
 
 		newItem = {};
+		// Select the new card: its controls show, and a text card can be typed into at once.
+		selectedCardId = item.id;
 
 		await tick();
 		cleanupDialogArtifacts();
@@ -356,9 +380,7 @@
 
 <svelte:body
 	onkeydown={(e) => {
-		if (e.key === 'Escape' && selectedCardId) {
-			selectedCardId = null;
-		}
+		if (e.key === 'Escape' && selectedCardId) deselect();
 	}}
 	onpaste={(event) => {
 		if (isTyping()) return;
@@ -434,6 +456,7 @@
 		item={selectedCard}
 		{isMobile}
 		onResize={resizeSelectedCard}
+		ondelete={deleteSelectedCard}
 		onclose={deselect}
 	/>
 
@@ -441,6 +464,7 @@
 		{data}
 		visible={isRealMobile && selectedCard !== null && !cardSettingsOpen}
 		onopensettings={() => (cardSettingsOpen = true)}
+		ondelete={deleteSelectedCard}
 		ondeselect={deselect}
 	/>
 
@@ -601,7 +625,8 @@
 						</div>
 					{/if}
 				{/each}
-				<div class="h-20"></div>
+				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
+				<div class={['h-20', cardSettingsOpen && 'max-sm:h-[65dvh]']}></div>
 			</div>
 		</div>
 	</div>
@@ -619,7 +644,10 @@
 		<button
 			type="button"
 			onclick={() => requestAddCard()}
-			class="bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-40 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+			class={[
+				'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
+				cardSettingsOpen && 'max-sm:hidden'
+			]}
 			aria-label="Add card"
 		>
 			<svg

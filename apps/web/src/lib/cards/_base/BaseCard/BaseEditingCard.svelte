@@ -229,6 +229,7 @@
 <BaseCard
 	{item}
 	isEditing={true}
+	data-card-type={item.cardType}
 	bind:ref
 	showOutline={isResizing || isSelected}
 	class={[

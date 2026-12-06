@@ -44,7 +44,7 @@
 	}
 </script>
 
-<SettingsSection title="Friends">
+<SettingsSection>
 	{#if dids.length > 0}
 		<div class="flex flex-col gap-1">
 			{#each dids as did (did)}

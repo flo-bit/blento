@@ -17,10 +17,10 @@
 
 <div class="flex flex-col gap-1.5">
 	{#if label}
-		<Label for={forId} class="text-sm">{label}</Label>
+		<Label for={forId}>{label}</Label>
 	{/if}
 	{@render children()}
 	{#if description}
-		<p class="text-base-500 dark:text-base-400 text-xs">{description}</p>
+		<p class="text-base-600 dark:text-base-400 text-xs">{description}</p>
 	{/if}
 </div>
