@@ -19,7 +19,7 @@ export async function load({
 	route,
 	url,
 	setHeaders
-}): Promise<WebsiteData & { atmo?: AtmoView }> {
+}): Promise<WebsiteData & { atmo?: AtmoView; canonicalUrl?: string }> {
 	const isEditRoute = route.id?.endsWith('/edit') || false;
 
 	// Viewing goes through the page.atmo renderer (docs/phase-2.md). PUBLIC_LEGACY_VIEW=1 keeps
