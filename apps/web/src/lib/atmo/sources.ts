@@ -19,6 +19,38 @@ function search(params: unknown, ownerDid: string): URLSearchParams {
 	return out;
 }
 
+const MAX_BYTES = 2_000_000;
+
+/** The body as text, or undefined once it passes `limit` bytes (stops reading there). */
+export async function readCapped(response: Response, limit: number): Promise<string | undefined> {
+	const declared = Number(response.headers.get('content-length'));
+	if (declared > limit) {
+		await response.body?.cancel().catch(() => {});
+		return undefined;
+	}
+	if (!response.body) return '';
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > limit) {
+			await reader.cancel().catch(() => {});
+			return undefined;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(bytes);
+}
+
 export async function runQuery(source: Data, ownerDid: string): Promise<unknown> {
 	const target = source.target as Data | undefined;
 	if (source.$type !== 'page.atmo.source#query') return undefined;
@@ -34,8 +66,8 @@ export async function runQuery(source: Data, ownerDid: string): Promise<unknown>
 			headers: { accept: 'application/json' }
 		});
 		if (!response.ok) return undefined;
-		const text = await response.text();
-		return text.length > 2_000_000 ? undefined : JSON.parse(text);
+		const text = await readCapped(response, MAX_BYTES);
+		return text === undefined ? undefined : JSON.parse(text);
 	} catch {
 		return undefined;
 	}

@@ -1,5 +1,7 @@
 /** Page routing for a `page.atmo` site (decision 51). Pure. */
 
+import { isValidPath } from '@blento/atmo-page';
+
 export interface PageEntry {
 	uri: string;
 	value: Record<string, unknown>;
@@ -8,6 +10,22 @@ export interface PageEntry {
 const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
 
 export const hasParam = (path: unknown): boolean => typeof path === 'string' && path.includes('/:');
+
+/** `isValidPath()` without `.`/`..` segments (a browser would resolve them elsewhere). */
+const safePath = (path: string) =>
+	isValidPath(path) && !path.split('/').some((part) => part === '.' || part === '..');
+
+/**
+ * Pages whose stored `path` is unusable (`javascript:…`, `//host`, anything `isValidPath()`
+ * refuses) are not part of the site: they are never routed to or linked. The home page is served
+ * at `/` whatever its own path says, so it stays.
+ */
+export function usablePages(pages: PageEntry[], home?: string): PageEntry[] {
+	return pages.filter((entry) => {
+		const path = entry.value.path;
+		return entry.uri === home || path === undefined || (typeof path === 'string' && safePath(path));
+	});
+}
 
 /** `/blog/` and `blog` both mean `/blog`. */
 export function normalizePath(path: string | undefined): string {
@@ -24,7 +42,7 @@ export function route(
 	home: string,
 	path: string
 ): { page: PageEntry; params: Record<string, string> } | undefined {
-	const sorted = [...pages].sort((a, b) => (rkeyOf(a.uri) < rkeyOf(b.uri) ? -1 : 1));
+	const sorted = usablePages(pages, home).sort((a, b) => (rkeyOf(a.uri) < rkeyOf(b.uri) ? -1 : 1));
 	if (path === '/') {
 		const page = sorted.find((entry) => entry.uri === home);
 		return page && { page, params: {} };
@@ -60,7 +78,7 @@ export function pageHref(
 	uri: string
 ): string | undefined {
 	if (uri === home) return sitePath(base, '/');
-	const path = pages.find((entry) => entry.uri === uri)?.value.path;
+	const path = usablePages(pages, home).find((entry) => entry.uri === uri)?.value.path;
 	return typeof path === 'string' && !hasParam(path) ? sitePath(base, path) : undefined;
 }
 
@@ -71,7 +89,7 @@ export function itemHref(
 	itemPage: unknown,
 	rkey: string
 ): string | undefined {
-	const path = pages.find((entry) => entry.uri === itemPage)?.value.path;
+	const path = usablePages(pages).find((entry) => entry.uri === itemPage)?.value.path;
 	if (!hasParam(path)) return undefined;
 	return sitePath(base, String(path).replace(/:[A-Za-z][A-Za-z0-9]*/, encodeURIComponent(rkey)));
 }

@@ -61,3 +61,38 @@ describe('paths', () => {
 		expect(itemHref(pages, '', uri('3b'), '3k')).toBeUndefined();
 	});
 });
+
+describe('hostile paths', () => {
+	const hostile = [
+		'javascript:alert(1)',
+		'javascript:(alert)(32)//:rkey',
+		'/javascript:alert(1)/:rkey',
+		'//evil.com',
+		'//evil.com/:rkey',
+		'/\\evil.com',
+		'data:text/html,<script>alert(1)</script>',
+		'%2F%2Fevil.com',
+		'/%2F%2Fevil.com',
+		'JaVaScRiPt:alert(1)',
+		' javascript:alert(1)',
+		'java\tscript:alert(1)',
+		'/blog/../../x',
+		'https://evil.com'
+	];
+	const site = (path: string) => [page('3a', '/'), page('3x', path)];
+
+	it.each(hostile)('never routes to or links %j', (path) => {
+		const list = site(path);
+		expect(pageHref(list, uri('3a'), '', uri('3x'))).toBeUndefined();
+		expect(pageHref(list, uri('3a'), '/p/a.test', uri('3x'))).toBeUndefined();
+		expect(itemHref(list, '', uri('3x'), '3k')).toBeUndefined();
+		expect(route(list, uri('3a'), path)).toBeUndefined();
+		expect(route(list, uri('3a'), normalizePath(path))).toBeUndefined();
+	});
+
+	it('keeps the home page at / whatever its path says', () => {
+		const list = [page('3a', 'javascript:alert(1)')];
+		expect(route(list, uri('3a'), '/')?.page.uri).toBe(uri('3a'));
+		expect(pageHref(list, uri('3a'), '', uri('3a'))).toBe('/');
+	});
+});

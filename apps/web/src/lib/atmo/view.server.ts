@@ -145,6 +145,20 @@ async function loadSite(did: Did, db: D1Database | undefined, path: string): Pro
 	};
 }
 
+/** `site.canonicalUrl` when it is an https URL (no trailing slash); anything else is ignored. */
+function siteCanonicalUrl(site: Data): string | undefined {
+	const value = str(site.canonicalUrl);
+	if (!value) return undefined;
+	try {
+		const url = new URL(value);
+		return url.protocol === 'https:' && !url.username && !url.password
+			? url.href.replace(/\/$/, '')
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 async function loadIdentity(did: Did, db: D1Database | undefined) {
 	let profile: WebsiteData['profile'] | undefined;
 	let pronounsRecord: PronounsRecord | undefined;
@@ -162,10 +176,16 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 		}
 	}
 	if (!profile) {
-		[profile, pronounsRecord] = await Promise.all([
-			getDetailedProfile({ did }) as Promise<WebsiteData['profile']>,
-			getPronounsFromPDS(did)
-		]);
+		try {
+			[profile, pronounsRecord] = await Promise.all([
+				getDetailedProfile({ did }) as Promise<WebsiteData['profile']>,
+				getPronounsFromPDS(did)
+			]);
+		} catch (err) {
+			// A DID that does not resolve to a repository is not a site; anything else is an error.
+			if (!(await getPDS(did).catch(() => undefined))) error(404, 'Page not found');
+			throw err;
+		}
 	}
 	return { profile, pronounsRecord };
 }
@@ -529,7 +549,7 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 				// A blob the image CDN does not serve (SVG): straight from the PDS.
 				const host = await (pds ??= getPDS(did).catch(() => undefined));
 				leaf.body.src = host
-					? `${host.replace(/\/$/, '')}/xrpc/com.atproto.sync.getBlob?did=${did}&cid=${leaf.body.src}`
+					? `${host.replace(/\/$/, '')}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(leaf.body.src)}`
 					: '';
 			}
 		})
@@ -582,7 +602,7 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 			name: str(site.name),
 			description: typeof site.description === 'string' ? site.description : undefined,
 			icon: icon.$type === 'blob' ? (icon as never) : undefined,
-			url: str(site.canonicalUrl),
+			url: siteCanonicalUrl(site),
 			preferences: { profilePosition: position ?? 'side', hideProfileSection: !position }
 		},
 		profile,
@@ -595,7 +615,7 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 
 	const name = legacy.publication.name || profile.displayName || handle;
 	const title = documentTitle ?? str(page.title);
-	const siteCanonical = str(site.canonicalUrl);
+	const siteCanonical = siteCanonicalUrl(site);
 	const view = {
 		did,
 		handle,

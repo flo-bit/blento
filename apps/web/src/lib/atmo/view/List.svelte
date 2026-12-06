@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { safeHttpUrl } from '@atmo-dev/kit/urls';
+	import { safeHttpUrl, safeLinkHref } from '@atmo-dev/kit/urls';
 	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
 	import type { ListEntry } from '../types.ts';
 
@@ -35,7 +35,7 @@
 					{/if}
 					<div class="text-base-900 dark:text-base-50 mt-2 text-lg leading-6 font-semibold">
 						<a
-							href={entry.internal ? entry.href : safeHttpUrl(entry.href)}
+							href={entry.internal ? safeLinkHref(entry.href) : safeHttpUrl(entry.href)}
 							target={entry.internal ? undefined : '_blank'}
 							rel={entry.internal ? undefined : 'noopener noreferrer'}
 						>
