@@ -22,7 +22,7 @@
 		<div
 			class="from-base-50/90 via-base-50/40 dark:from-base-950/90 dark:via-base-950/40 absolute inset-0 -z-10 bg-linear-to-t to-transparent"
 		></div>
-		<div class="text-accent-600 dark:text-accent-400 text-xs font-semibold">
+		<div class="link-host text-accent-600 dark:text-accent-400 text-xs font-semibold">
 			{item.cardData.domain}
 		</div>
 		<div class="link-title text-base-900 dark:text-base-50 text-lg font-bold">
@@ -69,7 +69,7 @@
 	<div class="link-card flex h-full flex-col p-4">
 		<div class="link-content min-h-0">
 			<div
-				class="bg-base-100 border-base-300 accent:bg-accent-100/50 accent:border-accent-200 dark:border-base-800 dark:bg-base-900 mb-2 inline-flex size-8 items-center justify-center rounded-xl border"
+				class="link-icon bg-base-100 border-base-300 accent:bg-accent-100/50 accent:border-accent-200 dark:border-base-800 dark:bg-base-900 mb-2 inline-flex size-8 items-center justify-center rounded-xl border"
 			>
 				{#if item.cardData.favicon && !faviconHasError}
 					<img
@@ -100,7 +100,7 @@
 			</div>
 			<!-- <div class="text-base-800 dark:text-base-100 mt-2 text-xs">{item.cardData.description}</div> -->
 			<div
-				class="text-accent-600 accent:text-accent-950 dark:text-accent-400 mt-2 text-xs font-semibold"
+				class="link-host text-accent-600 accent:text-accent-950 dark:text-accent-400 mt-2 text-xs font-semibold"
 			>
 				{item.cardData.domain}
 			</div>
@@ -109,7 +109,7 @@
 		{#if item.cardData.image}
 			<div class="link-preview-wrap mt-auto">
 				<img
-					class="link-preview mb-2 aspect-2/1 w-full rounded-xl object-cover opacity-100 transition-opacity duration-100 starting:opacity-0"
+					class="link-preview link-image mb-2 aspect-2/1 w-full rounded-xl object-cover opacity-100 transition-opacity duration-100 starting:opacity-0"
 					src={getImage(item.cardData, did)}
 					alt=""
 				/>

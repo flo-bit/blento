@@ -35,13 +35,13 @@
 		--my: ${item.mobileY};
 		--mw: ${item.mobileW};
 		--mh: ${item.mobileH};
-		--mm: ${mobileMargin}px;
+		--mm: var(--theme-card-margin, ${mobileMargin}px);
 
 		--dx: ${item.x};
 		--dy: ${item.y};
 		--dw: ${item.w};
 		--dh: ${item.h};
-		--dm: ${margin}px;
+		--dm: var(--theme-card-margin-wide, ${margin}px);
 
 		--columns: ${COLUMNS};${extraStyle ?? ''}`}
 	{...rest}

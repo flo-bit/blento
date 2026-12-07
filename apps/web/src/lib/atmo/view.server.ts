@@ -44,7 +44,7 @@ import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } fr
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
 import type { Reader } from './read.server.ts';
-import { resolveTheme } from './theme.ts';
+import { siteTheme } from './theme.ts';
 import type { DocumentData, Leaf, ListEntry, LoadedView, NavItem, ViewNode } from './types.ts';
 
 type Data = Record<string, unknown>;
@@ -463,6 +463,8 @@ export interface ViewOptions {
 	platform?: App.Platform;
 	/** Records the caller already has (the editor): nothing is read for the site itself. */
 	loaded?: Loaded;
+	/** A preset id to preview in place of the stored look (local development only). */
+	preset?: string | null;
 }
 
 export async function loadView(options: ViewOptions): Promise<LoadedView> {
@@ -641,7 +643,7 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 				: undefined) ?? profile.avatar,
 		canonical:
 			canonical ?? (siteCanonical ? siteCanonical + (path === '/' ? '' : path) : undefined),
-		theme: resolveTheme(site.theme, page.theme),
+		theme: siteTheme(site.theme, page.theme, options.preset),
 		navigation,
 		sections,
 		empty: all.length === 0 && path === '/' && !migrated

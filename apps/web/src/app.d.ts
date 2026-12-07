@@ -17,6 +17,8 @@ declare global {
 			session: OAuthSession | null;
 			client: Client | null;
 			did: Did | null;
+			/** A page.atmo site's theme stylesheet; hooks.server.ts adds it to the page and the CSP. */
+			themeCss?: string;
 		}
 		// interface PageData {}
 		// interface PageState {}

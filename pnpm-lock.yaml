@@ -59,6 +59,9 @@ importers:
       '@blento/atmo-page':
         specifier: workspace:*
         version: link:../../packages/atmo-page
+      '@blento/atmo-theme':
+        specifier: workspace:*
+        version: link:../../packages/atmo-theme
       '@blento/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -74,12 +77,6 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.8.0
         version: 1.8.0
-      '@fontsource-variable/geist':
-        specifier: ^5.2.8
-        version: 5.2.8
-      '@fontsource-variable/geist-mono':
-        specifier: ^5.2.7
-        version: 5.2.7
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4

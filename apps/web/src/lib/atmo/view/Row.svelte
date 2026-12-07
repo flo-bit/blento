@@ -21,7 +21,7 @@
 		type === 'vcard' ? `data:text/vcard;charset=utf-8,${encodeURIComponent(data.vcard)}` : undefined
 	);
 	const surface =
-		'bg-base-200/50 dark:bg-base-950/50 rounded-card hover:bg-base-200 dark:hover:bg-base-950 flex flex-col gap-1 px-5 py-4 transition-colors';
+		'row-card bg-base-200/50 dark:bg-base-950/50 rounded-card hover:bg-base-200 dark:hover:bg-base-950 flex flex-col gap-1 px-5 py-4 transition-colors';
 </script>
 
 {#if leaf.body.kind === 'list'}
@@ -43,7 +43,7 @@
 		href={safeLinkHref(data.href || '#')}
 		target="_blank"
 		rel="noopener noreferrer"
-		class={[buttonClass({ size: 'lg' }), 'rounded-card w-full py-3']}
+		class={[buttonClass({ size: 'lg' }), 'row-button rounded-card w-full py-3']}
 	>
 		{data.text || 'Link'}
 	</a>

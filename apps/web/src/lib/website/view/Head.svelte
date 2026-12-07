@@ -9,7 +9,8 @@
 		accentColor,
 		baseColor,
 		tokens,
-		url
+		url,
+		palette = true
 	}: {
 		favicon: string | null;
 		title: string | null;
@@ -20,10 +21,14 @@
 		tokens?: Record<string, string>;
 		/** The site's one public address (custom domain, subdomain or canonical path). */
 		url?: string;
+		/** False when the page sets its colours itself (the page.atmo renderer's theme). */
+		palette?: boolean;
 	} = $props();
 </script>
 
-<ThemeScript {accentColor} {baseColor} {tokens} />
+{#if palette}
+	<ThemeScript {accentColor} {baseColor} {tokens} />
+{/if}
 
 <svelte:head>
 	{#if url}

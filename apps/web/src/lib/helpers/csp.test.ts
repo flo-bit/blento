@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ThemeScript from '#lib/website/view/ThemeScript.svelte';
 import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
-import { MODE_SCRIPT, THEME_SCRIPT, reportOnlyDirectives } from './csp';
+import { MODE_SCRIPT, THEME_SCRIPT, reportOnlyDirectives, withStyleHashes } from './csp';
 import { parseCspReports, readReportBody, ReportLimiter } from './csp-report';
 
 const inlineScripts = (html: string) =>
@@ -33,6 +33,23 @@ describe('report-only policy', () => {
 			.replace(/&[lg]t;/g, (m) => (m === '&lt;' ? '<' : '>'))
 			.replace(/&amp;/g, '&');
 		expect(JSON.parse(value)).toEqual({ a: 'red', b: 'zinc', t: tokens });
+	});
+
+	it('adds style hashes to the style directives of every policy', () => {
+		const response = new Response('x', {
+			headers: {
+				'content-security-policy-report-only':
+					"script-src 'self'; style-src-elem 'self' 'sha256-a'; report-uri /r",
+				'content-security-policy': "default-src 'self'"
+			}
+		});
+		const out = withStyleHashes(response, ['sha256-a', 'sha256-b', 'sha256-b']);
+		expect(out.headers.get('content-security-policy-report-only')).toBe(
+			"script-src 'self'; style-src-elem 'self' 'sha256-a' 'sha256-b'; report-uri /r"
+		);
+		// A policy without a style directive restricts no styles and stays as it is.
+		expect(out.headers.get('content-security-policy')).toBe("default-src 'self'");
+		expect(withStyleHashes(response, [])).toBe(response);
 	});
 
 	it('mode script body is constant', () => {

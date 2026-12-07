@@ -1,0 +1,178 @@
+/*
+ * The page.atmo renderer's theme: the existing components, mapped onto the `--theme-*` variables
+ * that `themeToCss` sets (lib/atmo/theme.ts). Only inside `[data-atmo-site]`: the editor and the
+ * legacy renderer are untouched.
+ *
+ * In the utilities layer, after Tailwind's own, with `:where()` around the site selector: each rule
+ * beats the plain utility it replaces (same specificity, later) but not a `hover:` state.
+ *
+ * For classic-1 every value here equals what the utilities give today (the parity script checks
+ * it). The last block holds looks that classic-1 does not follow; it is off for classic-1.
+ */
+@layer utilities {
+	/* Page */
+	body:has([data-atmo-site]) {
+		background-color: var(--theme-page-bg);
+		color: var(--theme-text);
+		font-family: var(--theme-font-body);
+	}
+	:where([data-atmo-site]) {
+		--blento-font-sans: var(--theme-font-body);
+		--blento-font-mono: var(--theme-font-mono);
+		--blento-radius-card: var(--theme-card-radius);
+		font-family: var(--theme-font-body);
+	}
+
+	/* Card: the surface picks which set of roles the content uses. */
+	:where([data-atmo-site]) .card {
+		--c-bg: var(--theme-card-bg);
+		--c-text: var(--theme-card-text);
+		--c-heading: var(--theme-card-heading);
+		--c-body: var(--theme-card-body);
+		--c-link: var(--theme-card-link);
+		--c-border: var(--theme-card-border);
+		--c-inset-bg: var(--theme-card-inset-bg);
+		--c-inset-border: var(--theme-card-inset-border);
+		--c-label-bg: var(--theme-label-bg);
+		--c-label-text: var(--theme-label-text);
+	}
+	:where([data-atmo-site]) .card[data-card-surface='accent'] {
+		--c-bg: var(--theme-card-accent-bg);
+		--c-text: var(--theme-card-accent-text);
+		--c-heading: var(--theme-card-accent-heading);
+		--c-body: var(--theme-card-accent-body);
+		--c-link: var(--theme-card-accent-link);
+		--c-border: var(--theme-card-accent-border);
+		--c-inset-bg: var(--theme-card-accent-inset-bg);
+		--c-inset-border: var(--theme-card-accent-inset-border);
+		--c-label-bg: var(--theme-card-accent-label-bg);
+		--c-label-text: var(--theme-card-accent-label-text);
+	}
+	:where([data-atmo-site]) .card:not([data-card-surface='transparent']) {
+		background-color: var(--c-bg);
+		--blento-shadow-card: var(--theme-card-shadow);
+	}
+	:where([data-atmo-site]) .card-inner {
+		color: var(--c-text);
+	}
+	:where([data-atmo-site]) .card-label {
+		background-color: var(--c-label-bg);
+		color: var(--c-label-text);
+		border-radius: var(--theme-label-radius);
+	}
+
+	/* Borders, only for the surfaces that have them (a flat card has no border at all). */
+	:where([data-atmo-site]:not([data-surface='flat'])) .card:not([data-card-surface='transparent']),
+	:where([data-atmo-site]:not([data-surface='flat'])) .row-card {
+		border: var(--theme-card-border-width) solid var(--c-border, var(--theme-card-border));
+	}
+	:where([data-atmo-site]:not([data-surface='flat'])) .card-inner {
+		border-radius: calc(var(--theme-card-radius) - var(--theme-card-border-width));
+	}
+	:where([data-atmo-site]:not([data-surface='flat'])) .row-card {
+		box-shadow: var(--theme-card-shadow);
+	}
+
+	/* Grid cards */
+	:where([data-atmo-site]) .link-card {
+		padding: var(--theme-card-padding);
+	}
+	:where([data-atmo-site]) .link-icon {
+		background-color: var(--c-inset-bg);
+		border-color: var(--c-inset-border);
+		border-radius: var(--theme-label-radius);
+	}
+	:where([data-atmo-site]) .link-image {
+		border-radius: var(--theme-label-radius);
+	}
+	:where([data-atmo-site]) .link-title {
+		color: var(--c-text);
+		font-family: var(--theme-font-heading);
+		font-weight: var(--theme-title-weight);
+	}
+	:where([data-atmo-site]) .link-content .link-host {
+		color: var(--c-link);
+	}
+	:where([data-atmo-site]) .card:not([data-card-surface='accent']) .text-card {
+		--tw-prose-body: var(--c-body);
+		--tw-prose-invert-body: var(--c-body);
+	}
+	:where([data-atmo-site]) .text-card {
+		--tw-prose-headings: var(--c-heading);
+		--tw-prose-bold: var(--c-heading);
+		--tw-prose-invert-headings: var(--c-heading);
+		--tw-prose-invert-bold: var(--c-heading);
+	}
+	:where([data-atmo-site]) .text-card p {
+		color: var(--c-body);
+	}
+	:where([data-atmo-site]) .text-card a {
+		color: var(--c-link);
+	}
+	:where([data-atmo-site]) .text-card :is(h1, h2, h3, h4, h5, h6),
+	:where([data-atmo-site]) :is(.section-card, .button-label, .section-heading) {
+		font-family: var(--theme-font-heading);
+	}
+	:where([data-atmo-site]) :is(.section-card, .button-label, .section-heading) {
+		font-weight: var(--theme-heading-weight);
+	}
+	:where([data-atmo-site]) .button-pill {
+		background-color: var(--theme-button-bg);
+		color: var(--theme-button-text);
+		border-radius: var(--theme-button-radius);
+	}
+
+	/* Profile */
+	:where([data-atmo-site]) .profile-name {
+		font-family: var(--theme-font-heading);
+		font-weight: var(--theme-title-weight);
+	}
+	:where([data-atmo-site]) .profile-description {
+		color: var(--theme-text-muted);
+	}
+	:where([data-atmo-site]) .profile-description a {
+		color: var(--theme-link);
+	}
+	:where([data-atmo-site]) .profile-avatar {
+		border-color: var(--theme-avatar-border);
+	}
+
+	/* Rows (links and buttons outside a grid) */
+	:where([data-atmo-site]) .row-card {
+		background-color: var(--theme-card-bg);
+	}
+
+	/*
+	 * Looks classic-1 does not take from its roles: today's soft accent row button, the profile's
+	 * round avatar, base-100 behind a site with a fixed scheme, and button borders (none in
+	 * classic-1; setting their colour would change nothing visible but every computed value).
+	 */
+	/* Beats the wrapper's `bg-base-100 dark:bg-base-900` (a site with a fixed scheme). */
+	[data-atmo-site]:not([data-preset='classic-1']) {
+		background-color: var(--theme-page-bg);
+		color: var(--theme-text);
+	}
+	:where([data-atmo-site]:not([data-preset='classic-1'])) .profile-avatar {
+		border-radius: var(--theme-avatar-radius);
+	}
+	:where([data-atmo-site]:not([data-preset='classic-1'])) .row-button {
+		border: var(--theme-button-border-width) solid var(--theme-button-border);
+		border-radius: var(--theme-button-radius);
+		background-color: var(--theme-button-bg);
+		box-shadow: none;
+		color: var(--theme-button-text);
+		font-family: var(--theme-font-heading);
+		font-weight: var(--theme-heading-weight);
+	}
+	:where([data-atmo-site]:not([data-preset='classic-1'])) .button-pill {
+		border: var(--theme-button-border-width) solid var(--theme-button-border);
+	}
+	/* classic-1 keeps Typography's neutral body colour around an accent card's paragraphs. */
+	:where([data-atmo-site]:not([data-preset='classic-1'])) .text-card {
+		--tw-prose-body: var(--c-body);
+		--tw-prose-invert-body: var(--c-body);
+	}
+	:where([data-atmo-site]:not([data-preset='classic-1'])) .section-heading {
+		color: var(--theme-text);
+	}
+}

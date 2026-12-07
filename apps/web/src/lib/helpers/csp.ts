@@ -61,3 +61,41 @@ export function reportOnlyDirectives(inlineHashes: `sha256-${string}`[]): CspDir
 		'report-uri': [CSP_REPORT_PATH]
 	};
 }
+
+const CSP_HEADERS = ['content-security-policy', 'content-security-policy-report-only'];
+
+/**
+ * Adds `'sha256-…'` sources for inline `<style>` elements a page rendered itself (a site theme, see
+ * hooks.server.ts) to every style directive of the response's policies. The policy has no style
+ * directive yet, so this changes nothing today; once one is added, the theme stays allowed.
+ */
+export function withStyleHashes(response: Response, hashes: readonly string[]): Response {
+	if (!hashes.length) return response;
+	const sources = [...new Set(hashes)].map((hash) => `'${hash}'`);
+	let changed: Headers | undefined;
+	for (const name of CSP_HEADERS) {
+		const policy = response.headers.get(name);
+		if (!policy) continue;
+		const updated = policy
+			.split(';')
+			.map((directive) => {
+				const [key] = directive.trim().split(/\s+/);
+				if (key !== 'style-src' && key !== 'style-src-elem') return directive;
+				const present = directive.trim().split(/\s+/);
+				const lead = /^\s*/.exec(directive)![0];
+				return (
+					lead + [...present, ...sources.filter((source) => !present.includes(source))].join(' ')
+				);
+			})
+			.join(';');
+		if (updated === policy) continue;
+		changed ??= new Headers(response.headers);
+		changed.set(name, updated);
+	}
+	if (!changed) return response;
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers: changed
+	});
+}
