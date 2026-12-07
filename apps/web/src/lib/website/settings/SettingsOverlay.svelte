@@ -21,9 +21,12 @@
 
 	let {
 		data = $bindable(),
-		hide = []
+		hide = [],
+		atmo = false
 	}: {
 		data: WebsiteData;
+		/** The `page.atmo` write path is on for this account. */
+		atmo?: boolean;
 		/** Tabs to leave out (the page.atmo editor has no stored layout mode). */
 		hide?: string[];
 	} = $props();
@@ -85,7 +88,7 @@
 					{:else if section === 'analytics'}
 						<AnalyticsSection />
 					{:else if section === 'account'}
-						<AccountSection />
+						<AccountSection {atmo} />
 					{/if}
 				{/snippet}
 			</Tabs>

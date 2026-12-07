@@ -17,7 +17,7 @@ import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import type { AtmoView } from '#lib/atmo/types.ts';
-import { editorFor } from '#lib/atmo/flags.ts';
+import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
 import { loadEditor } from '#lib/atmo/editor/load.server.ts';
 import type { EditorDoc } from '#lib/atmo/editor/tree.ts';
 
@@ -29,6 +29,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		atmo?: AtmoView;
 		editor?: EditorDoc;
 		editorPds?: string;
+		atmoWrite?: boolean;
 		canonicalUrl?: string;
 	}
 > {
@@ -81,6 +82,8 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 				atmo: loaded.atmo,
 				editor: loaded.editor,
 				editorPds: loaded.pds,
+				// Whether Save writes page.atmo records; without it this editor does not save.
+				atmoWrite: canWriteAtmo(flags, actor),
 				canonicalUrl:
 					site?.kind === 'custom'
 						? `https://${site.host}/`

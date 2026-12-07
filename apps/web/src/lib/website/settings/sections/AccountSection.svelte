@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { deleteRecord, listRecords, parseUri } from '#lib/atproto/methods.ts';
+	import { deleteRecord, listRecords } from '#lib/atproto/methods.ts';
 	import { user, logout } from '#lib/atproto/index.ts';
 	import { Button, Subheading } from '@atmo-dev/kit';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
 	import type { Did } from '@atcute/lexicons';
 	import { settingsOverlayState } from '../SettingsOverlay.svelte';
+	import { deleteSiteData } from '../deleteSite.ts';
 
-	const blentoCollections = [
-		'app.blento.card',
-		'app.blento.page',
-		'app.blento.section',
-		'app.blento.settings',
-		'site.standard.publication'
-	] as const;
+	let {
+		atmo = false
+	}: {
+		/** The `page.atmo` write path is on for this account: its published site is deleted too. */
+		atmo?: boolean;
+	} = $props();
 
 	let deleteConfirm = $state(false);
 	let isDeleting = $state(false);
@@ -25,21 +25,13 @@
 		deleteError = '';
 
 		try {
-			for (const collection of blentoCollections) {
-				const records = await listRecords({
-					did: user.did as Did,
-					collection,
-					limit: 0
-				});
-				for (const record of records) {
-					const parsed = parseUri(record.uri);
-					if (!parsed?.rkey) continue;
-					if (collection === 'site.standard.publication' && !parsed.rkey.startsWith('blento.')) {
-						continue;
-					}
-					await deleteRecord({ collection, rkey: parsed.rkey });
-				}
-			}
+			const did = user.did as Did;
+			await deleteSiteData({
+				did,
+				atmo,
+				list: (collection) => listRecords({ did, collection, limit: 0 }),
+				remove: (collection, rkey) => deleteRecord({ collection, rkey })
+			});
 
 			settingsOverlayState.hide();
 			await logout();

@@ -25,16 +25,18 @@ export const collections = [
 	'app.nearhorizon.actor.pronouns'
 ] as const;
 
-export type AllowedCollection = (typeof collections)[number];
+export type AllowedCollection = (typeof collections)[number] | 'page.atmo.site' | 'page.atmo.page';
 
-// page.atmo records (docs/phase-2.md, "Scopes"). Asked for at sign-in now, so nobody consents
-// again when the write path lands; the server does not accept writes to them until then.
-export const consentOnlyCollections = ['page.atmo.site', 'page.atmo.page'] as const;
+// page.atmo records (docs/phase-2.md, "Scopes"). Asked for at sign-in since the first deploy of
+// atmo.page, so nobody consents again for the write path. The server accepts writes to them only
+// where the write path is switched on (`canWriteAtmo`), and only records that pass
+// `recordIssues` (src/lib/atmo/write/check.ts).
+export const atmoCollections = ['page.atmo.site', 'page.atmo.page'] as const;
 
 // What every sign-in asks for. Plain strings, so the login UI can share them with the server.
 export const scopes = [
 	'atproto',
-	`repo?${[...collections, ...consentOnlyCollections].map((c) => `collection=${c}`).join('&')}`,
+	`repo?${[...collections, ...atmoCollections].map((c) => `collection=${c}`).join('&')}`,
 	'blob?accept=*/*',
 	// A service-auth token for the Bluesky video service: it uploads the transcoded blob to the
 	// user's PDS with `com.atproto.repo.uploadBlob`. aud is '*' because each PDS has its own DID.
@@ -43,9 +45,14 @@ export const scopes = [
 	'include:app.bsky.authCreatePosts'
 ];
 
-// Collections the server will accept in putRecord/createRecord/deleteRecord: `collections` plus
-// app.bsky.feed.post, which the authCreatePosts permission set covers.
-export const writableCollections = [...collections, 'app.bsky.feed.post'] as const;
+// Collections the server will accept in putRecord/createRecord/deleteRecord: `collections`, the
+// page.atmo records (gated and validated, see above) and app.bsky.feed.post, which the
+// authCreatePosts permission set covers.
+export const writableCollections = [
+	...collections,
+	...atmoCollections,
+	'app.bsky.feed.post'
+] as const;
 
 // which PDS to use for signup
 const devPDS = 'https://pds.rip/';

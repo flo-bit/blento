@@ -49,7 +49,25 @@ Coverage:
 - Render a map using the real MapLibre worker and a deterministic GeoJSON style. Check pixels
   from the rendered layer, not just the existence of a canvas. External tile requests are replaced.
 
-Every test gets a fresh account and browser context. The write helper refuses any PDS other than
+- The page.atmo editor and write path (`e2e/atmo.spec.ts`; docs/phase-2.md, PRs 6 and 7), for the
+  one fixture account on the allowlist (`atmoeditor` in `snowglobe.yml`, records cleared before
+  each test):
+  - a legacy site with every kind of write-step task (an external icon, a drawing, an SVG stored
+    as XML, a handle in an AT URI, the owner's video) and hostile content (a `javascript:` link,
+    SVGs with script) is edited and saved; `page.atmo.site/self` and the page are read back from
+    the PDS, the blobs are fetched to check their type, the legacy records are compared before
+    and after, and the public page is compared before (converted) and after (stored) with the
+    parity snapshot;
+  - a second save, which writes only the page; a stale editor, which is refused (`swapRecord`);
+  - a save whose `site/self` write fails: the site stays on its legacy records, a repeat
+    completes it on the same page key;
+  - a stored site with unknown nodes and an unknown section: drag, size, colour, a card setting,
+    a caption, delete and add, then the record is checked field by field;
+  - an account without records saves its first page as `page.atmo`;
+  - an account that is not on the list keeps the legacy editor and legacy saves (as does every
+    other test in the suite, which runs with the flags on).
+
+Every other test gets a fresh account and browser context. The write helper refuses any PDS other than
 `main.blentoe2e.local.snowglobe.at`; browser fixtures reject writes to other origins. Node trusts
 Snowglobe's CA through `NODE_EXTRA_CA_CERTS` (`snowglobe run`). Only the disposable Chromium
 contexts ignore HTTPS certificate errors. Never use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
@@ -98,3 +116,10 @@ credentials and session data; don't publish them. Tests default to no retries so
 are visible. `E2E_PROXY` optionally sets Chromium's proxy for a forwarded Snowglobe; Node's
 corresponding proxy must be configured separately (`NODE_USE_ENV_PROXY`, `HTTPS_PROXY`,
 `NO_PROXY`). Neither setting changes the PDS allowlist.
+
+If something else holds port 443 on the machine (Tailscale does), `snowglobe up` cannot publish
+the network there. The network's own proxy on `127.0.0.1:1080` reaches it all the same: start the
+containers without the 443 mapping (a Compose override with `services.nginx.ports: !reset []`),
+create the accounts of `snowglobe.yml` by hand if `up` stopped before that step, and run the
+suite with `E2E_PROXY=http://127.0.0.1:1080 NODE_USE_ENV_PROXY=1
+HTTPS_PROXY=http://127.0.0.1:1080 NO_PROXY=127.0.0.1,localhost`.

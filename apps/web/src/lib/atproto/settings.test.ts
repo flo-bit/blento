@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasCapability } from '@svelte-atproto/oauth/permissions';
-import { collections, consentOnlyCollections, scopes, writableCollections } from './settings';
+import { atmoCollections, collections, scopes, writableCollections } from './settings';
 
 const granted = scopes.join(' ');
 
@@ -13,10 +13,12 @@ describe('sign-in scopes', () => {
 		}
 	});
 
-	it('asks for page.atmo but does not accept writes to it yet', () => {
-		for (const collection of consentOnlyCollections) {
-			expect(hasCapability(granted, { type: 'repo', collection, action: 'create' })).toBe(true);
-			expect(writableCollections).not.toContain(collection);
+	it('asks for page.atmo and accepts writes to it (gated in repo.remote.ts)', () => {
+		for (const collection of atmoCollections) {
+			for (const action of ['create', 'update', 'delete'] as const) {
+				expect(hasCapability(granted, { type: 'repo', collection, action })).toBe(true);
+			}
+			expect(writableCollections).toContain(collection);
 		}
 	});
 
@@ -45,6 +47,6 @@ describe('sign-in scopes', () => {
 				action: 'create'
 			})
 		).toBe(false);
-		expect(writableCollections).toEqual([...collections, 'app.bsky.feed.post']);
+		expect(writableCollections).toEqual([...collections, ...atmoCollections, 'app.bsky.feed.post']);
 	});
 });
