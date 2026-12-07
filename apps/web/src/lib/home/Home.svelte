@@ -10,7 +10,8 @@
 	import Start from './Start.svelte';
 	import experiments from './art/experiments.svg';
 
-	const url = `${(PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '')}/`;
+	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
+	const url = `${origin}/`;
 	const heading = 'font-hand text-base-950 dark:text-base-50 font-bold text-balance';
 	const link =
 		'hover:text-base-950 dark:hover:text-base-50 decoration-accent-400 underline-offset-4 hover:underline';
@@ -21,9 +22,18 @@
 	title="atmo.page · Your own website, the fun way"
 	description="Make your own website out of cards. It keeps itself up to date, and it's saved in your own Atmosphere account."
 	{url}
+	image="{origin}/atmo/og-home.png"
 	accentColor="pink"
 	baseColor="stone"
 />
+
+<svelte:head>
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="atmo.page" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta property="og:image:alt" content="atmo.page: Your own website, the fun way." />
+</svelte:head>
 
 <div class="bg-base-100 dark:bg-base-900 text-base-950 dark:text-base-50 min-h-dvh">
 	<header class="flex items-center justify-end px-5 py-4 sm:px-8">

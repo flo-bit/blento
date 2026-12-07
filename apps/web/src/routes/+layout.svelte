@@ -9,8 +9,16 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import LoginModal from '#lib/atproto/LoginModal.svelte';
+	import { PUBLIC_HOMEPAGE } from '$app/env/public';
 
 	let { children } = $props();
+
+	// atmo.page's own icon (static/atmo, scripts/generate-favicons.mjs) on its own pages: the
+	// homepage, sign-in and legal pages. Sites keep their icons; blento.app keeps favicon.ico.
+	const appIcon = $derived(
+		PUBLIC_HOMEPAGE === '1' &&
+			(page.data.homepage || /^\/\((?:auth|legal)\)/.test(page.route.id ?? ''))
+	);
 	// The homepage has the toggle in its own header.
 	let showThemeToggle = $derived(
 		!page.data.homepage && !/(?:\/card\/[^/]+|\/embed\/type\/[^/]+)$/.test(page.url.pathname)
@@ -32,6 +40,15 @@
 		goto(url, { replace: true, reset: false });
 	});
 </script>
+
+<svelte:head>
+	{#if appIcon}
+		<link rel="icon" href="/atmo/favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="/atmo/favicon-32x32.png" sizes="32x32" type="image/png" />
+		<link rel="apple-touch-icon" href="/atmo/apple-touch-icon.png" />
+		<link rel="manifest" href="/atmo/site.webmanifest" />
+	{/if}
+</svelte:head>
 
 <Tooltip.Provider delayDuration={300}>
 	{@render children()}
