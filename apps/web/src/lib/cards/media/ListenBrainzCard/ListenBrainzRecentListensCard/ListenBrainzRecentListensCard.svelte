@@ -3,10 +3,21 @@
 	import { recentListens } from './listens.remote';
 	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 	import CoverArt from '../CoverArt.svelte';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
+	import type { Listen } from '../types.ts';
 
 	const { item }: ContentComponentProps = $props();
+	const data = getAdditionalUserData();
+	// Loaded with the page (`@blento/sources`), else asked for here.
+	const preloaded = (username: string) =>
+		(data[item.cardType] as Record<string, Listen[]> | undefined)?.[
+			`listenbrainzRecentListens:${username}`
+		];
 	const listens = $derived(
-		item.cardData.username ? await recentListens(item.cardData.username) : []
+		item.cardData.username
+			? (preloaded(item.cardData.username) ??
+					(await recentListens(item.cardData.username).catch(() => [])))
+			: []
 	);
 </script>
 

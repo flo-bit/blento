@@ -26,6 +26,7 @@ const bundles: Bundle[] = ['bento', 'linktree', 'sections', 'multipage'].map((na
 	...JSON.parse(readFileSync(`${root}${name}/bundle.json`, 'utf8')),
 	dir: `${root}${name}/`
 }));
+const FIXTURE_CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 const byDid = (did: string) => bundles.find((bundle) => bundle.did === did);
 
 createServer((request, response) => {
@@ -75,7 +76,10 @@ createServer((request, response) => {
 		}
 		case '/xrpc/com.atproto.repo.listRecords':
 			return send(200, {
-				records: (repo?.records ?? []).filter((entry) => entry.uri.startsWith(prefix))
+				// A real PDS always sends a CID; the bundles have none, so a placeholder stands in.
+				records: (repo?.records ?? [])
+					.filter((entry) => entry.uri.startsWith(prefix))
+					.map((entry) => ({ cid: FIXTURE_CID, ...entry }))
 			});
 		case '/xrpc/com.atproto.sync.getBlob': {
 			const file = repo?.blobs?.[param('cid')];

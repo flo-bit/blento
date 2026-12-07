@@ -389,13 +389,27 @@ describe('card mapping', () => {
 				source: {
 					$type: 'page.atmo.source#repoRecords',
 					collection: 'fm.teal.alpha.feed.play',
-					limit: 20
+					// As many as the legacy card read.
+					limit: 99
 				}
 			}
 		]);
 		const posts = only(run({ cards: [card('publicationList')] }));
 		expect(posts.kind).toBe('container');
 		expect(posts.generatedChildren?.binding.$type).toBe('page.atmo.binding#documents');
+		expect(posts.inputs?.[0].source).toMatchObject({ limit: 100 });
+		for (const [type, limit] of [
+			['recentRockskyPlays', 99],
+			['npmxLikes', 99],
+			['recentPopfeedReviews', 100]
+		] as const) {
+			expect(only(run({ cards: [card(type)] })).inputs?.[0].source, type).toMatchObject({ limit });
+		}
+		// The ListenBrainz card showed 50 listens.
+		expect(
+			only(run({ cards: [card('listenbrainzRecentListens', { username: 'u' })] })).inputs?.[0]
+				.source
+		).toMatchObject({ params: { user: 'u', limit: 50 } });
 	});
 
 	it('leaves external images as links and records what to upload', () => {
