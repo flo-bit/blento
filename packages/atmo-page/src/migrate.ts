@@ -154,7 +154,7 @@ function compact<T extends Data>(object: T): T {
 	return object;
 }
 
-function truncate(value: string | undefined, graphemes: number): string | undefined {
+export function truncate(value: string | undefined, graphemes: number): string | undefined {
 	if (value === undefined) return undefined;
 	const chars = Array.from(value);
 	return chars.length > graphemes ? chars.slice(0, graphemes - 1).join('') + '…' : value;
@@ -234,7 +234,7 @@ export function appLinkUri(value: unknown): string | undefined {
 }
 
 /** An `https:` or `http:` URL, or undefined. */
-const webUrl = (value: unknown): string | undefined => {
+export const webUrl = (value: unknown): string | undefined => {
 	const uri = toUri(value);
 	return uri && /^https?:/i.test(uri) ? uri : undefined;
 };
@@ -255,7 +255,7 @@ interface Blob {
 	size: number;
 }
 
-function isBlob(value: unknown): value is Blob {
+export function isBlob(value: unknown): value is Blob {
 	const blob = value as Blob | undefined;
 	return (
 		blob?.$type === 'blob' &&
@@ -265,17 +265,17 @@ function isBlob(value: unknown): value is Blob {
 	);
 }
 
-const isImageBlob = (value: unknown): value is Blob =>
+export const isImageBlob = (value: unknown): value is Blob =>
 	isBlob(value) && value.mimeType.startsWith('image/') && value.size <= IMAGE_MAX_BYTES;
 
-function aspectRatio(value: unknown): { width: number; height: number } | undefined {
+export function aspectRatio(value: unknown): { width: number; height: number } | undefined {
 	const ratio = value as { width?: unknown; height?: unknown } | undefined;
 	const width = int(ratio?.width);
 	const height = int(ratio?.height);
 	return width && height && width > 0 && height > 0 ? { width, height } : undefined;
 }
 
-function datetime(value: unknown): string | undefined {
+export function datetime(value: unknown): string | undefined {
 	const text = str(value);
 	if (!text) return undefined;
 	const time = Date.parse(text);
@@ -393,7 +393,7 @@ function cardFromNode(record: LegacyRecord, order: number): Card {
 }
 
 /** `limit`: as many records as the legacy card read (one `listRecords` page of up to 100). */
-const repoRecords = (collection: string, limit?: number, name = 'main') => ({
+export const repoRecords = (collection: string, limit?: number, name = 'main') => ({
 	name,
 	source: compact({
 		$type: 'page.atmo.source#repoRecords' as const,
@@ -402,10 +402,10 @@ const repoRecords = (collection: string, limit?: number, name = 'main') => ({
 	})
 });
 
-const OWNER = { $type: 'page.atmo.source#ownerDid' };
+export const OWNER = { $type: 'page.atmo.source#ownerDid' };
 
 /** A public XRPC query, at the Bluesky AppView unless another origin is given. */
-const query = (method: string, params: Data, origin = BSKY_APPVIEW, name = 'main') => ({
+export const query = (method: string, params: Data, origin = BSKY_APPVIEW, name = 'main') => ({
 	name,
 	source: {
 		$type: 'page.atmo.source#query' as const,
@@ -415,12 +415,12 @@ const query = (method: string, params: Data, origin = BSKY_APPVIEW, name = 'main
 	}
 });
 
-const authorFeed = (actor: unknown, limit: number, filter = 'posts_no_replies') =>
+export const authorFeed = (actor: unknown, limit: number, filter = 'posts_no_replies') =>
 	query('app.bsky.feed.getAuthorFeed', { actor, filter, limit });
 
 /** A list section: one input turned into generated children (decision 55: plain lists with an
  * item rendering hint, no per-card view types). */
-function list(
+export function list(
 	input: ReturnType<typeof query> | ReturnType<typeof repoRecords>,
 	binding: Data,
 	maxItems?: number,
@@ -440,22 +440,22 @@ function list(
 	};
 }
 
-const items = (path: string, view?: string) => ({
+export const items = (path: string, view?: string) => ({
 	$type: 'page.atmo.binding#items' as const,
 	path,
 	view
 });
-const records = (view?: string) => ({ $type: 'page.atmo.binding#records' as const, view });
+export const records = (view?: string) => ({ $type: 'page.atmo.binding#records' as const, view });
 
 /** One object from an input, for example a profile returned by a `tools.atmo` query. */
-const view = (input: ReturnType<typeof query>, fallbackNode?: Node['fallback']): Parts => ({
+export const view = (input: ReturnType<typeof query>, fallbackNode?: Node['fallback']): Parts => ({
 	content: { $type: 'page.atmo.content#view', input: input.name },
 	inputs: [input as never],
 	fallback: fallbackNode
 });
 
 /** The newest record of a collection in the page owner's repository. */
-const latestRecord = (collection: string, fallbackNode?: Node['fallback']): Parts => ({
+export const latestRecord = (collection: string, fallbackNode?: Node['fallback']): Parts => ({
 	content: {
 		$type: 'page.atmo.content#recordRef',
 		context: { $type: 'page.atmo.source#latestRecord', collection: collection as Nsid }
@@ -527,13 +527,13 @@ function preview(card: Card, content: Data, ctx: Context): void {
 }
 
 /** `presentation#icon.platform`'s known values. */
-const ICON_PLATFORMS = new Set(
+export const ICON_PLATFORMS: ReadonlySet<string> = new Set(
 	`bluesky instagram youtube twitch discord linkedin github x tiktok mastodon tangled facebook kofi
 telegram mail threads spotify reddit signal patreon pinterest soundcloud germ`.split(/\s+/)
 );
 
-const TEXT_SIZES = ['lg', 'xl', '2xl', '3xl', '4xl', '5xl'];
-const HEADING_SIZES = ['lg', '2xl', '4xl', '5xl'];
+export const TEXT_SIZES = ['lg', 'xl', '2xl', '3xl', '4xl', '5xl'];
+export const HEADING_SIZES = ['lg', '2xl', '4xl', '5xl'];
 
 function textStyle(data: Data, sizes: string[], fallbackSize?: number): NodeStyle {
 	const size = int(data.textSize) ?? fallbackSize;
@@ -567,7 +567,7 @@ function atUri(card: Card, value: unknown, field: string, ctx: Context): string 
 	return uri;
 }
 
-const fallback = (title: string, uriValue?: unknown): Node['fallback'] =>
+export const fallback = (title: string, uriValue?: unknown): Node['fallback'] =>
 	compact({ title, uri: toUri(uriValue) as GenericUri | undefined });
 
 function recordRef(card: Card, value: unknown, title: string, href: unknown, ctx: Context): Parts {
@@ -611,7 +611,7 @@ const linkList = (card: Card, items: { uri?: string; title?: string }[], wrap: b
 });
 
 /** Giphy media URLs end in `/<id>/giphy.mp4`; the stored embed is the GIF's normal page. */
-function giphyPage(url: unknown): string | undefined {
+export function giphyPage(url: unknown): string | undefined {
 	const match = /giphy\.com\/media\/(?:[^/]+\/)*([A-Za-z0-9]+)\/[^/]+$/.exec(str(url) ?? '');
 	return match ? `https://giphy.com/gifs/${match[1]}` : undefined;
 }

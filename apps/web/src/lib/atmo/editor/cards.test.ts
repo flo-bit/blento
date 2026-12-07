@@ -4,6 +4,9 @@ import { AllCardDefinitions } from '#lib/cards/index.ts';
 import { createEmptyCard } from '#lib/helpers/items.ts';
 import { toLeaf, type AnyNode, type ItemContext } from '../item.ts';
 import { isOffered, NOT_OFFERED } from './cards.ts';
+import { PageCards } from './document.svelte.ts';
+import { isCreatable } from './kinds.ts';
+import { emptyDoc, ensureGrid } from './tree.ts';
 
 const did = 'did:plc:alice';
 
@@ -98,4 +101,38 @@ describe('cards the editor offers', () => {
 			expect(back, type).not.toBe(type);
 		}
 	});
+
+	it.each(offered.map((def) => [def.type, def] as const))(
+		'a new %s card becomes the node migrate() would write, and reads back as itself',
+		(type, def) => {
+			expect(isCreatable(type)).toBe(true);
+			const item = createEmptyCard('blento.self', 'grid');
+			item.cardType = type;
+			def.createNew?.(item);
+			item.cardData = { ...item.cardData, ...samples[type], label: 'Caption' };
+			const doc = emptyDoc(did);
+			const grid = ensureGrid(doc.pages[0].value);
+			item.sectionId = grid.id;
+			const cards = new PageCards(doc, doc.pages[0], {
+				...ctx([]),
+				known: () => true
+			});
+			const { drafts, cards: next } = cards.commit([item]);
+			expect(drafts).toEqual([]);
+			const node = grid.children![0];
+			const oracle = cardNode(item, { did }).node as unknown as AnyNode;
+			const { placement: _a, ...mine } = node;
+			const { placement: _b, ...theirs } = oracle;
+			expect(JSON.parse(JSON.stringify(mine))).toEqual(JSON.parse(JSON.stringify(theirs)));
+			expect(doc.todo).toEqual(cardNode({ ...item }, { did, page: doc.pages[0].key }).todo);
+			// Opened again, it is the same kind of card, with nothing left to write.
+			const [card] = cards.open();
+			expect(card.cardType).toBe(type);
+			expect(card.editable).toBe(true);
+			const before = JSON.stringify(doc.pages[0].value);
+			cards.commit([card]);
+			expect(JSON.stringify(doc.pages[0].value)).toBe(before);
+			expect(next[0]).not.toBe(item);
+		}
+	);
 });

@@ -91,14 +91,20 @@ function atParts(uri: unknown) {
 	return match ? { repo: match[1], collection: match[2], rkey: match[3] } : undefined;
 }
 
-type Card = { cardType: string; cardData: Data; color?: string };
+/**
+ * `kind`: the card kind (`kinds.ts`) the node was read as, when it is not the card type itself. A
+ * few card types are read from more than one node shape (a link card from an embed without a
+ * provider, or from a record's fallback), and those shapes are edited differently.
+ */
+type Card = { cardType: string; cardData: Data; color?: string; kind?: string };
 type Body = Leaf['body'];
-type Mapped = Card | { body: Body; cardType?: string } | null;
+type Mapped = Card | { body: Body; cardType?: string; kind: string } | null;
 
-const card = (cardType: string, cardData: Data = {}, color?: string): Card => ({
+const card = (cardType: string, cardData: Data = {}, color?: string, kind?: string): Card => ({
 	cardType,
 	cardData,
-	color
+	color,
+	kind
 });
 
 function fallbackOf(node: AnyNode): Mapped {
@@ -108,8 +114,14 @@ function fallbackOf(node: AnyNode): Mapped {
 	const description = str(fallback.description);
 	const href = str(fallback.uri);
 	// With a link it is a link card; without one, a plain text card.
-	if (href) return card('link', { href, title, description, domain: hostname(href) });
-	return { body: { kind: 'fallback', title, description } };
+	if (href)
+		return card(
+			'link',
+			{ href, title, description, domain: hostname(href) },
+			undefined,
+			'fallback'
+		);
+	return { body: { kind: 'fallback', title, description }, kind: 'fallback' };
 }
 
 function embed(content: Data): Mapped {
@@ -180,7 +192,12 @@ function embed(content: Data): Mapped {
 		}
 	}
 	// Not on this renderer's list: a plain link, never a frame.
-	return card('link', { href: uri, title: title ?? url.hostname, domain: url.hostname });
+	return card(
+		'link',
+		{ href: uri, title: title ?? url.hostname, domain: url.hostname },
+		undefined,
+		'embedLink'
+	);
 }
 
 function link(node: AnyNode, ctx: ItemContext): Mapped {
@@ -227,7 +244,8 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 					color: ctx.platformHex(platform),
 					label: germ ? title : undefined
 				},
-				germ ? 'transparent' : undefined
+				germ ? 'transparent' : undefined,
+				germ ? 'germ' : undefined
 			);
 		}
 	}
@@ -296,11 +314,12 @@ const RECORD_CARDS: Record<string, (uri: string, node: AnyNode) => Card> = {
 		const parts = atParts(uri)!;
 		const href =
 			str(obj(node.fallback).uri) ?? `https://bsky.app/profile/${parts.repo}/feed/${parts.rkey}`;
-		return card('link', {
-			href,
-			title: str(obj(node.fallback).title) ?? 'Bluesky feed',
-			domain: hostname(href)
-		});
+		return card(
+			'link',
+			{ href, title: str(obj(node.fallback).title) ?? 'Bluesky feed', domain: hostname(href) },
+			undefined,
+			'recordLink'
+		);
 	},
 	'network.cosmik.collection': (uri, node) =>
 		card('sembleCollection', {
@@ -329,7 +348,7 @@ function recordRef(node: AnyNode): Mapped {
 			: atParts(content.uri)?.collection;
 	// Filled in by the view builder, which reads the record.
 	if (collection === 'site.standard.document')
-		return { body: { kind: 'document', document: null } };
+		return { body: { kind: 'document', document: null }, kind: 'document' };
 	if (typeOf(context)) return fallbackOf(node);
 	return (
 		(collection ? RECORD_CARDS[collection]?.(String(content.uri), node) : null) ?? fallbackOf(node)
@@ -361,7 +380,7 @@ function list(node: AnyNode): Mapped {
 	const binding = obj(generated.binding);
 	const params = obj(source.params);
 	const fallback = obj(node.fallback);
-	const generic: Mapped = { body: { kind: 'list', entries: [] } };
+	const generic: Mapped = { body: { kind: 'list', entries: [] }, kind: 'list' };
 
 	if (typeOf(source) === 'page.atmo.source#repoRecords') {
 		if (source.repo) return generic;
@@ -477,6 +496,7 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 			if (drawing) {
 				return {
 					cardType: 'draw',
+					kind: 'draw',
 					body: {
 						kind: 'image',
 						src: `data:image/svg+xml,${encodeURIComponent(drawing.svg)}`,
@@ -490,6 +510,7 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 				// card without a link, it opens full screen.
 				return {
 					cardType: invert ? 'draw' : 'image',
+					kind: invert ? 'draw' : 'image',
 					body: {
 						kind: 'image',
 						src: str(obj(blob.ref).$link) ?? '',
@@ -534,6 +555,7 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 		if (known) return known;
 		// A plain group inside a grid cell: its links as a list.
 		return {
+			kind: 'group',
 			body: {
 				kind: 'list',
 				entries: node.children
@@ -571,6 +593,14 @@ export function isPlaced(node: AnyNode): boolean {
 
 /** A node as a leaf the renderer can draw, or null when there is nothing to show. */
 export function toLeaf(node: AnyNode, ctx: ItemContext): Leaf | null {
+	return readNode(node, ctx)?.leaf ?? null;
+}
+
+/**
+ * A node as a leaf, plus the card kind it was read as (`kinds.ts`): what the editor edits it as.
+ * Null when there is nothing to show.
+ */
+export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: string } | null {
 	const mapped = content(node, ctx);
 	if (!mapped) return null;
 	const style = obj(node.style);
@@ -604,7 +634,7 @@ export function toLeaf(node: AnyNode, ctx: ItemContext): Leaf | null {
 	for (const key of Object.keys(item.cardData)) {
 		if (item.cardData[key] === undefined) delete item.cardData[key];
 	}
-	return {
+	const leaf: Leaf = {
 		type: 'leaf',
 		id: node.id,
 		item,
@@ -616,4 +646,5 @@ export function toLeaf(node: AnyNode, ctx: ItemContext): Leaf | null {
 		style: own.style,
 		width: style.width === 'narrow' || style.width === 'full' ? style.width : undefined
 	};
+	return { leaf, kind: mapped.kind ?? item.cardType };
 }

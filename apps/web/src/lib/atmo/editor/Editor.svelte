@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
 	 * The Bento editor on `page.atmo` (docs/phase-2.md, "The editor's four modes"). What it holds
-	 * and saves is the site record and the page's tree (`doc`); the grid, the card settings and the
-	 * profile are the components of the legacy editor, which work on `Item`s and on
-	 * `data.publication`. `tree.ts` keeps the two together: every change is written into the tree
-	 * at once, field by field, and nothing else in the tree is touched.
+	 * and saves is the site record and the page's tree (`doc`). Every card of a grid is a live view
+	 * over its node (`document.svelte.ts`): moving, resizing and recolouring write the node at once,
+	 * and a card's settings are written into its node fields by the card's kind (`kinds.ts`). The
+	 * site settings and the profile are written by `tree.ts`. Nothing else in the tree is touched.
 	 */
 	import { toast } from '#lib/components/ui/toast.ts';
 	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
@@ -57,17 +57,15 @@
 	import { editedOnOf } from './arrangements.ts';
 	import { isOffered } from './cards.ts';
 	import { pronounsToWrite } from './pronouns.ts';
+	import { NodeCard, PageCards, type CardContext, type Draft } from './document.svelte.ts';
+	import { sectionEditors } from './sections.ts';
 	import {
-		baselineOf,
 		bentoGrids,
 		ensureGrid,
-		project,
 		readSettings,
 		sectionsOf,
-		sync,
 		writeSettings,
 		type EditorDoc,
-		type ProjectContext,
 		type SiteSettings
 	} from './tree.ts';
 
@@ -99,19 +97,22 @@
 	);
 	if ((page.value.preset ?? 'bento') === 'bento' || others.length === 0) ensureGrid(page.value);
 
-	const projectContext: ProjectContext = {
+	const cardContext: CardContext = {
 		did: doc.did,
 		platformHex: (platform) => platformsData[platform]?.hex,
 		detectPlatform,
 		known: (type) => type in CardDefinitionsByType
 	};
-	const projection = project(doc, page, projectContext);
-	const base = baselineOf(projection.items);
-	// Unknown nodes: shown as the renderer shows them, never written (only moved or removed).
-	let locked = $state.raw(projection.locked);
-	let lockedLeaves = $state.raw(projection.leaves);
+	const pageCards = new PageCards(doc, page, cardContext);
+	const opened = pageCards.open();
 
-	let items: Item[] = $state(projection.items);
+	// The cards of every editable grid; a new card is a plain `Item` until its node exists.
+	let items: Item[] = $state(opened);
+	const nodeCard = (item: Item | null) => (item instanceof NodeCard ? item : null);
+	/** Unknown content: shown as the renderer shows it, moved and removed only. */
+	const isLocked = (item: Item) => nodeCard(item)?.editable === false;
+	/** Shown as the published page shows it rather than by its card component. */
+	const drawnAsPage = (item: Item) => !!nodeCard(item)?.drawnAsPage;
 	const gridSectionIds = bentoGrids(page.value).map((node) => node.id);
 	const canAddCards = gridSectionIds.length > 0;
 
@@ -160,14 +161,17 @@
 	let savedPronouns = JSON.stringify(loaded.pronounsRecord);
 	let hasUnsavedChanges = $state(false);
 	// Cards the tree cannot hold yet (an image card whose file is still to upload).
-	let drafts: { id: string; cardType: string; message: string }[] = [];
+	let drafts: Draft[] = [];
 
-	/** Writes the working cards and settings into the document. */
+	/** Writes the cards' settings and the site settings into the document. */
 	function commit() {
 		const next = settingsOf(data.publication);
 		writeSettings(doc, page, next, settings);
 		settings = next;
-		drafts = sync(doc, page, $state.snapshot(items) as Item[], base, locked).drafts;
+		const result = pageCards.commit(items);
+		drafts = result.drafts;
+		// New cards are now views over their nodes.
+		if (result.cards !== items) items = result.cards;
 		hasUnsavedChanges =
 			serialize() !== saved ||
 			drafts.length > 0 ||
@@ -204,7 +208,11 @@
 	);
 	const sections = sectionsOf(page.value)
 		.filter((node) => gridSectionIds.includes(node.id) || readonlySections.has(node.id))
-		.map((node) => ({ id: node.id, grid: gridSectionIds.includes(node.id) }));
+		.map((node) => ({
+			id: node.id,
+			grid: gridSectionIds.includes(node.id),
+			editor: sectionEditors.find((editor) => editor.edits(node))
+		}));
 
 	let gridRefs = new SvelteMap<string, HTMLDivElement>();
 
@@ -218,10 +226,7 @@
 
 	// Which arrangement leads, per grid, read from the layout itself (arrangements.ts).
 	const editedOn: Record<string, number> = Object.fromEntries(
-		gridSectionIds.map((id) => [
-			id,
-			editedOnOf(projection.items.filter((item) => item.sectionId === id))
-		])
+		gridSectionIds.map((id) => [id, editedOnOf(opened.filter((item) => item.sectionId === id))])
 	);
 
 	function onLayoutChanged(sectionId?: string) {
@@ -266,7 +271,8 @@
 
 	setToggleCardSettings((id: string) => {
 		// A read-only card has no settings; it can be selected, moved and removed.
-		if (locked.has(id)) {
+		const card = items.find((item) => item.id === id);
+		if (card && isLocked(card)) {
 			selectedCardId = id;
 			cardSettingsOpen = false;
 		} else if (selectedCardId === id) {
@@ -408,13 +414,8 @@
 	let newItem: { modal?: Component<CreationModalComponentProps>; item?: Item } = $state({});
 
 	/** After a save the cards are read back from the tree: what shows is what was stored. */
-	function reproject(keep: Item[]) {
-		const next = project(doc, page, projectContext);
-		locked = next.locked;
-		lockedLeaves = next.leaves;
-		base.clear();
-		for (const [id, value] of baselineOf(next.items)) base.set(id, value);
-		items = [...next.items, ...keep];
+	function reopen(keep: Item[]) {
+		items = [...pageCards.open(), ...keep];
 	}
 
 	async function save() {
@@ -435,7 +436,7 @@
 			}
 			for (let index = 0; index < items.length; index++) {
 				const upload = CardDefinitionsByType[items[index].cardType]?.upload;
-				if (upload && !locked.has(items[index].id)) items[index] = await upload(items[index]);
+				if (upload && !isLocked(items[index])) items[index] = await upload(items[index]);
 			}
 			commit();
 			// Cards that still cannot be stored (unfinished ones) stay in the editor, unsaved.
@@ -459,8 +460,10 @@
 
 			saved = serialize();
 			savedPronouns = JSON.stringify(data.pronounsRecord);
-			reproject(
-				$state.snapshot(items).filter((item) => unfinished.some((draft) => draft.id === item.id))
+			reopen(
+				items.filter(
+					(item) => !nodeCard(item)?.node && unfinished.some((draft) => draft.id === item.id)
+				)
 			);
 			commit();
 			saveSuccess = true;
@@ -612,9 +615,9 @@
 />
 
 {#snippet readonlyCard(item: Item)}
-	{@const leaf = lockedLeaves.get(item.id)}
+	{@const leaf = nodeCard(item)?.leaf}
 	{#if leaf}
-		<Body leaf={{ ...leaf, item, body: bodyOf(leaf) } as Leaf} />
+		<Body leaf={{ ...leaf, item: $state.snapshot(item), body: bodyOf(leaf) } as Leaf} />
 	{/if}
 {/snippet}
 
@@ -667,8 +670,9 @@
 	/>
 
 	<SettingsSidebar
-		open={cardSettingsOpen && !!selectedCard && !locked.has(selectedCard.id)}
+		open={cardSettingsOpen && !!selectedCard && !isLocked(selectedCard)}
 		item={selectedCard}
+		definition={nodeCard(selectedCard)?.kind.panel}
 		{isMobile}
 		onResize={resizeSelectedCard}
 		ondelete={deleteSelectedCard}
@@ -835,9 +839,11 @@
 								activeSectionId = section.id;
 							}}
 							empty={items.length === 0 ? startHere : undefined}
-							isReadonly={(item) => locked.has(item.id)}
+							isReadonly={(item) => isLocked(item) || drawnAsPage(item)}
 							{readonlyCard}
 						/>
+					{:else if section.editor}
+						<section.editor.component node={section.id} {doc} {page} {isMobile} />
 					{:else}
 						<!-- Sections this editor does not edit yet are shown as published and kept as stored. -->
 						<div inert data-atmo-readonly={section.id}>

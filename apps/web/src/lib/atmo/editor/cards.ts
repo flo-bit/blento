@@ -1,3 +1,5 @@
+import { isCreatable } from './kinds.ts';
+
 /**
  * Card types the `page.atmo` editor does not offer for new cards: the format has no card for
  * them. A site that still has one shows what `migrate()` makes of it (mostly a link card).
@@ -38,4 +40,6 @@ export const NOT_OFFERED: ReadonlySet<string> = new Set([
 	'tetris'
 ]);
 
-export const isOffered = (cardType: string): boolean => !NOT_OFFERED.has(cardType);
+/** Offered in the add menu: a card type with a kind of its own (`kinds.ts`) the format has a card for. */
+export const isOffered = (cardType: string): boolean =>
+	!NOT_OFFERED.has(cardType) && isCreatable(cardType);
