@@ -543,11 +543,13 @@ const kinds: CardKind[] = [
 		}
 	},
 	{
-		// A record shown as a link card (a feed generator): its title and link are the fallback.
+		// A record shown as a link card (a feed generator): the page fills it in from the record,
+		// so it is drawn as the page draws it; colour, caption and cell are edited.
 		kind: 'recordLink',
-		cardType: 'link',
-		level: 'content',
-		parts: (data) => ({ fallback: fallback(str(data.title) ?? 'Link', data.href) })
+		cardType: 'atmo',
+		level: 'look',
+		body: () => true,
+		panel: { name: 'Bluesky feed', allowSetColor: true, canHaveLabel: true }
 	},
 	{
 		kind: 'rpgActor',

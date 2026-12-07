@@ -202,6 +202,14 @@
 		return `${PUBLIC_DOMAIN}/${data.did}/og-new.png${v}`;
 	});
 
+	// Cards as the page draws them, with what the page reads for them (a feed's name, a list's
+	// entries, a document): shown for the cards the editor does not draw with a card component.
+	const viewLeaves = new Map<string, Leaf>(
+		view.sections
+			.flatMap((node) => (node.type === 'grid' ? node.children : []))
+			.map((leaf) => [leaf.id, leaf])
+	);
+
 	// Top-level nodes that are neither the profile nor an editable grid, as the renderer draws them.
 	const readonlySections = new Map<string, ViewNode>(
 		view.sections.filter((node) => node.type !== 'profile').map((node) => [node.id, node])
@@ -618,9 +626,21 @@
 />
 
 {#snippet readonlyCard(item: Item)}
-	{@const leaf = nodeCard(item)?.leaf}
+	{@const leaf = viewLeaves.get(item.id) ?? nodeCard(item)?.leaf}
 	{#if leaf}
-		<Body leaf={{ ...leaf, item: $state.snapshot(item), body: bodyOf(leaf) } as Leaf} />
+		<!-- What the page read for it (a feed's name), with the cell, colour and caption edited here. -->
+		<Body
+			leaf={{
+				...leaf,
+				item: {
+					...leaf.item,
+					...$state.snapshot(item),
+					cardType: leaf.item.cardType,
+					cardData: { ...leaf.item.cardData, label: item.cardData.label }
+				},
+				body: bodyOf(leaf)
+			} as Leaf}
+		/>
 	{/if}
 {/snippet}
 

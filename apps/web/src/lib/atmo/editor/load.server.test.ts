@@ -107,6 +107,16 @@ describe('loading the editor document', () => {
 				: undefined
 		);
 		expect(await loadDoc(did, old)).toMatchObject({ migrated: false });
+		// Some PDS implementations answer a missing record with 404.
+		const status404 = pds({}, (nsid) =>
+			nsid.endsWith('getRecord') ? { ...notFound, status: 404 } : undefined
+		);
+		expect(await loadDoc(did, status404)).toMatchObject({ migrated: false });
+		// A 404 that does not say the record is missing is still a failed read.
+		const gone = pds({}, (nsid) =>
+			nsid.endsWith('getRecord') ? { ok: false, status: 404, data: {} } : undefined
+		);
+		await expect(loadDoc(did, gone)).rejects.toBeInstanceOf(ReadError);
 	});
 
 	it('fails when the site record cannot be read, instead of converting the legacy records', async () => {

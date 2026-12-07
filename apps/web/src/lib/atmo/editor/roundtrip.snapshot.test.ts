@@ -41,7 +41,7 @@ const EDITS: Record<string, (data: Data) => void> = {
 	'fluid-text': (d) => (d.text = 'edited'),
 	link: (d) => (d.title = 'Edited title'),
 	embedLink: (d) => (d.title = 'Edited title'),
-	recordLink: (d) => (d.title = 'Edited title'),
+	recordLink: (d) => (d.label = 'Edited'),
 	fallback: (d) => (d.title = 'Edited title'),
 	image: (d) => (d.alt = 'Edited alt'),
 	bigsocial: (d) => (d.href = 'https://github.com/edited'),
