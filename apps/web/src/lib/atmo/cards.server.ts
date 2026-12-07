@@ -34,10 +34,18 @@ const str = (value: unknown): string | undefined =>
  * - `sembleCollection`: the cards of a collection are found by listing two whole collections
  *   (about 7,000 records on bmann.ca). Needs a Semble query.
  * - `grain-gallery`: lists every gallery item of the repository, then one read per photo.
+ * - `friends`: the card reads one list for all Friends cards of the page, and each friend costs a
+ *   DID document and up to two record reads (Blento name and icon); a page with several cards
+ *   used up the 100-request budget of the render. Back with a per-card budget.
  * Everything else that has a `loadData` either has no data in the format yet or is not drawn by
  * the new renderer (retired and removed types become links).
  */
-export const OLD_LOADERS = ['upcomingRsvps', 'sembleCollection', 'grain-gallery'] as const;
+export const OLD_LOADERS = [
+	'upcomingRsvps',
+	'sembleCollection',
+	'grain-gallery',
+	'friends'
+] as const;
 
 const query = (method: string, params: Data, uri = BSKY_API_URL) => ({
 	$type: 'page.atmo.source#query',
@@ -66,6 +74,9 @@ const time = (value: unknown) => (typeof value === 'string' ? Date.parse(value) 
 /** GitHub's own shading for a contribution level, as the old API sent it. */
 const GITHUB_COLORS = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
+const coverRelease = (url: unknown) =>
+	/^https:\/\/coverartarchive\.org\/release\/([0-9a-f-]{36})\//.exec(str(url) ?? '')?.[1];
+
 /** A `tools.atmo` listen in the ListenBrainz shape the cards were written for. */
 function listen(value: unknown) {
 	const entry = obj(value);
@@ -75,7 +86,9 @@ function listen(value: unknown) {
 			artist_name: str(entry.artist) ?? '',
 			track_name: str(entry.track) ?? '',
 			release_name: str(entry.release),
-			additional_info: { release_mbid: str(entry.releaseMbid) }
+			// The release of `coverArt`, which Cover Art Archive has. `releaseMbid` often names a
+			// release without art (404), which the card would show as a broken image.
+			additional_info: { release_mbid: coverRelease(entry.coverArt) }
 		}
 	};
 }
@@ -118,40 +131,6 @@ const ADAPTERS: Record<string, Adapter> = {
 					time(obj(obj(obj(a).post).record).createdAt)
 			);
 		return { key: String(item.cardData.uri), value: replies };
-	},
-
-	async friends(node, _item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const result = inputs[mainInput(node)];
-		if (!isMethod(result, 'app.bsky.actor.getProfiles')) return;
-		const profiles = await Promise.all(
-			result.data.profiles.map(async (profile) => {
-				// A friend with a Blento site links there, with its name and icon (getBlentoOrBskyProfile).
-				const own = (collection: string) =>
-					resolveSource(
-						{
-							$type: 'page.atmo.content#recordRef',
-							uri: `at://${profile.did}/${collection}/blento.self`
-						},
-						ctx
-					);
-				const page =
-					loaded(await own('app.blento.page')) ?? loaded(await own('site.standard.publication'));
-				const site = obj((page?.data as RecordEntry | undefined)?.value);
-				const icon = obj(site.icon);
-				return {
-					did: profile.did,
-					handle: profile.handle,
-					displayName: str(site.name) || profile.displayName || profile.handle,
-					avatar: icon.ref
-						? getCDNImageBlobUrl({ did: profile.did, blob: icon as never })
-						: profile.avatar,
-					hasBlento: !!page,
-					url: str(site.url)
-				};
-			})
-		);
-		return { value: profiles.filter((profile) => profile.handle !== 'handle.invalid') };
 	},
 
 	async githubProfile(node, item, { ctx }) {

@@ -180,30 +180,11 @@ describe('card adapters', () => {
 		expect(calls.at(-1)).toContain(encodeURIComponent(`at://${DID}/`));
 	});
 
-	it('friends: profiles, with the name, icon and address of a Blento site', async () => {
-		const { data } = await load(card('friends', { friends: [FRIEND] }), {
-			'app.bsky.actor.getProfiles': {
-				profiles: [{ did: FRIEND, handle: 'bob.example.com', displayName: 'Bob' }]
-			},
-			'collection=app.blento.page': {
-				uri: `at://${FRIEND}/app.blento.page/blento.self`,
-				value: {
-					name: 'Bob’s site',
-					url: 'https://bob.example.com',
-					icon: { $type: 'blob', ref: { $link: 'bafkicon' }, mimeType: 'image/png', size: 1 }
-				}
-			}
-		});
-		expect(data).toEqual([
-			{
-				did: FRIEND,
-				handle: 'bob.example.com',
-				displayName: 'Bob’s site',
-				avatar: `https://cdn.bsky.app/img/feed_thumbnail/plain/${FRIEND}/bafkicon@webp`,
-				hasBlento: true,
-				url: 'https://bob.example.com'
-			}
-		]);
+	it('friends: on the old loader, so several Friends cards each keep their profiles', async () => {
+		expect(hasAdapter('friends')).toBe(false);
+		const { data, calls } = await load(card('friends', { friends: [FRIEND] }), {});
+		expect(data).toBeUndefined();
+		expect(calls).toHaveLength(0);
 	});
 
 	it('githubProfile: tools.atmo levels become the colours the graph knows', async () => {
@@ -241,11 +222,14 @@ describe('card adapters', () => {
 	});
 
 	it('ListenBrainz: listens in the ListenBrainz shape the cards read', async () => {
+		const COVER = 'f1418001-7f1e-46af-bfdb-95faeded8841';
 		const listen = {
 			track: 'T',
 			artist: 'A',
 			release: 'R',
-			releaseMbid: 'mbid',
+			// Often a release Cover Art Archive has no art for; the cover's release is used.
+			releaseMbid: 'e96c2e7b-94fd-4fbe-9c44-1a27d8664825',
+			coverArt: `https://coverartarchive.org/release/${COVER}/32916450708-250.jpg`,
 			playedAt: '2026-12-07T00:00:00.000Z'
 		};
 		const recent = await load(card('listenbrainzRecentListens', { username: 'u' }), {
@@ -259,11 +243,22 @@ describe('card adapters', () => {
 						artist_name: 'A',
 						track_name: 'T',
 						release_name: 'R',
-						additional_info: { release_mbid: 'mbid' }
+						additional_info: { release_mbid: COVER }
 					}
 				}
 			]
 		});
+		// Without cover art: no release, so the card shows its placeholder.
+		const bare = await load(card('listenbrainzRecentListens', { username: 'v' }), {
+			'tools.atmo.api.getListenbrainzRecentListens': {
+				listens: [{ ...listen, coverArt: undefined }]
+			}
+		});
+		expect(
+			(bare.data as Record<string, { track_metadata: { additional_info: object } }[]>)[
+				'listenbrainzRecentListens:v'
+			][0].track_metadata.additional_info
+		).toEqual({ release_mbid: undefined });
 		const idle = await load(card('listenbrainzNowPlaying', { username: 'u' }), {
 			'tools.atmo.api.getListenbrainzNowPlaying': {}
 		});

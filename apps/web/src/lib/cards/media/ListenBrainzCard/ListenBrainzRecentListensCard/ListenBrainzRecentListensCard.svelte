@@ -15,7 +15,8 @@
 		];
 	const listens = $derived(
 		item.cardData.username
-			? (preloaded(item.cardData.username) ?? (await recentListens(item.cardData.username)))
+			? (preloaded(item.cardData.username) ??
+					(await recentListens(item.cardData.username).catch(() => [])))
 			: []
 	);
 </script>

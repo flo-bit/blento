@@ -15,7 +15,8 @@
 		item.cardData.username
 			? preloaded(item.cardData.username) !== undefined
 				? preloaded(item.cardData.username)
-				: await nowPlaying(item.cardData.username)
+				: // ListenBrainz down: nothing playing, not a failed page.
+					await nowPlaying(item.cardData.username).catch(() => null)
 			: null
 	);
 

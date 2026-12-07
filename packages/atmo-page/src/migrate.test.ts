@@ -405,6 +405,11 @@ describe('card mapping', () => {
 		] as const) {
 			expect(only(run({ cards: [card(type)] })).inputs?.[0].source, type).toMatchObject({ limit });
 		}
+		// The ListenBrainz card showed 50 listens.
+		expect(
+			only(run({ cards: [card('listenbrainzRecentListens', { username: 'u' })] })).inputs?.[0]
+				.source
+		).toMatchObject({ params: { user: 'u', limit: 50 } });
 	});
 
 	it('leaves external images as links and records what to upload', () => {

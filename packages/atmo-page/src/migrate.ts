@@ -1119,7 +1119,8 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		const user = listenbrainzUser(card);
 		if (!user) return link(card, card.data.href, 'Recent listens', ctx);
 		return list(
-			query('tools.atmo.api.getListenbrainzRecentListens', { user, limit: 10 }, TOOLS_ATMO),
+			// As many as the legacy card read.
+			query('tools.atmo.api.getListenbrainzRecentListens', { user, limit: 50 }, TOOLS_ATMO),
 			items('listens', 'compact'),
 			undefined,
 			fallback('Recent listens', card.data.href ?? `https://listenbrainz.org/user/${user}`)
