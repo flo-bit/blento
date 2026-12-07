@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/env', () => ({ dev: false }));
+vi.mock('$app/env/private', () => ({ THEME_PREVIEW: '' }));
 import type { RequestEvent } from '@sveltejs/kit';
 import { canStorePage, pageCacheKey, resolvePublicPage } from './public-page-cache';
 
@@ -58,9 +61,16 @@ describe('public page cache eligibility', () => {
 		const data = event({}, '/', undefined, { isDataRequest: true });
 		expect(pageCacheKey(data)).toBeUndefined();
 		expect(pageCacheKey(event({}, '/?og-render=1'))).toBeUndefined();
+		expect(pageCacheKey(event({}, '/?x=1&og-render=1'))).toBeUndefined();
 		expect(pageCacheKey(event({ 'X-Custom-Domain': 'one.example,two.example' }))).toBeUndefined();
 		expect(pageCacheKey(event({}, '/edit', '/[[actor=actor]]/(pages)/edit'))).toBeUndefined();
 		expect(pageCacheKey(event({ accept: 'application/json' }))).toBeUndefined();
+	});
+	it('ignores other query parameters: one key with or without them', () => {
+		const plain = pageCacheKey(event({}, '/alice.test'))!.url;
+		for (const query of ['?x=1', '?preset=minimal-1', '?secret=abc', '?error=auth_failed', '?']) {
+			expect(pageCacheKey(event({}, `/alice.test${query}`))!.url).toBe(plain);
+		}
 	});
 	it('refuses cookies, private responses, non-HTML and unexpected Vary', () => {
 		expect(canStorePage(html())).toBe(true);

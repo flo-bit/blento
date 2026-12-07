@@ -1,13 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { resolveHandle } = vi.hoisted(() => ({ resolveHandle: vi.fn() }));
+const { resolveHandle, documents } = vi.hoisted(() => ({
+	resolveHandle: vi.fn(),
+	documents: new Map<string, { id: string; alsoKnownAs?: string[] }>()
+}));
 vi.mock('#lib/atproto/index.ts', () => ({ resolveHandle }));
+vi.mock('../atproto/did-documents', () => ({
+	getDidDocument: async (did: string) => {
+		const doc = documents.get(did);
+		if (!doc) throw new Error('no document');
+		return doc;
+	},
+	claimedHandle: (doc: { alsoKnownAs?: string[] }) =>
+		doc.alsoKnownAs
+			?.find((alias) => alias.startsWith('at://'))
+			?.slice(5)
+			.toLowerCase()
+}));
 vi.mock('./moderation', () => ({ isDidBlocked: () => false }));
 vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE: 'blento.app', PUBLIC_SUBDOMAINS: '' }));
 
 beforeEach(() => {
 	vi.resetModules();
 	resolveHandle.mockReset();
+	documents.clear();
 });
 const request = new Request('https://blento.app/actor.test');
 
@@ -65,5 +81,55 @@ describe('bounded actor resolution caching', () => {
 			'did:plc:test'
 		);
 		expect(resolveHandle).not.toHaveBeenCalled();
+	});
+});
+
+describe('handles from the index', () => {
+	/** A D1 stand-in that answers the identities lookup with `rows`. */
+	const index = (rows: { did: string; resolved_at: number }[]) =>
+		({
+			env: {
+				DB: {
+					prepare: (sql: string) => ({
+						bind: (handle: string) => ({
+							all: async () => {
+								expect(sql).toContain('FROM identities WHERE handle = ?');
+								expect(handle).toBe('alice.test');
+								return { results: rows };
+							}
+						})
+					})
+				}
+			}
+		}) as unknown as App.Platform;
+	const alice = 'did:plc:alice';
+	const resolve = async (platform: App.Platform) => {
+		const { getActor } = await import('./actor');
+		return getActor({ request, paramActor: 'Alice.test', platform });
+	};
+
+	it('uses a fresh row whose DID document still claims the handle, without DNS or HTTP', async () => {
+		documents.set(alice, { id: alice, alsoKnownAs: ['at://alice.test'] });
+		expect(await resolve(index([{ did: alice, resolved_at: Date.now() - 60_000 }]))).toBe(alice);
+		expect(resolveHandle).not.toHaveBeenCalled();
+	});
+	it('falls back when the document no longer claims the handle (it moved)', async () => {
+		documents.set(alice, { id: alice, alsoKnownAs: ['at://alice-new.test'] });
+		resolveHandle.mockResolvedValue('did:plc:bob');
+		expect(await resolve(index([{ did: alice, resolved_at: Date.now() }]))).toBe('did:plc:bob');
+	});
+	it('falls back for a row older than a day, two rows, no row, or no document', async () => {
+		documents.set(alice, { id: alice, alsoKnownAs: ['at://alice.test'] });
+		resolveHandle.mockResolvedValue('did:plc:network');
+		const old = { did: alice, resolved_at: Date.now() - 25 * 3600_000 };
+		const fresh = { did: alice, resolved_at: Date.now() };
+		for (const rows of [[old], [fresh, { ...fresh, did: 'did:plc:other' }], []]) {
+			vi.resetModules();
+			expect(await resolve(index(rows))).toBe('did:plc:network');
+		}
+		documents.clear();
+		vi.resetModules();
+		expect(await resolve(index([fresh]))).toBe('did:plc:network');
+		expect(resolveHandle).toHaveBeenCalledTimes(4);
 	});
 });

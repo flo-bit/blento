@@ -1,6 +1,8 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { SingleFlight } from './single-flight';
 import { siteHost } from '../subdomains/host';
+import { dev } from '$app/env';
+import { THEME_PREVIEW } from '$app/env/private';
 
 const flight = new SingleFlight();
 const publicRoutes = new Set([
@@ -18,6 +20,23 @@ export function effectiveDomain(request: Request): string | undefined {
 	return domain.toLowerCase();
 }
 
+/**
+ * The query string does not change a page, so it is not part of the key: `?x=1` would otherwise
+ * render the page again for anyone who asks. The parameters the app reads:
+ * - `og-render`: the owner's OG screenshot (`og-new.png`) must see the page as it is now, so it
+ *   bypasses the cache.
+ * - `preset`: renders another preset (`page.server.ts`), only in dev or with THEME_PREVIEW=1; it
+ *   bypasses there and is ignored elsewhere (the server ignores it too).
+ * - `secret` (secret image card), `error`/`error_code` (sign-in): read in the browser only; the
+ *   HTML is the same.
+ */
+export function bypassesCache(url: URL): boolean {
+	return (
+		url.searchParams.has('og-render') ||
+		((dev || THEME_PREVIEW === '1') && url.searchParams.has('preset'))
+	);
+}
+
 export function pageCacheKey(event: RequestEvent, platform?: App.Platform): Request | undefined {
 	const { request, url, route } = event;
 	const accept = request.headers.get('accept')?.trim() ?? '*/*';
@@ -27,7 +46,7 @@ export function pageCacheKey(event: RequestEvent, platform?: App.Platform): Requ
 		event.isDataRequest ||
 		event.isSubRequest ||
 		!publicRoutes.has(route.id ?? '') ||
-		url.search ||
+		bypassesCache(url) ||
 		[
 			'cookie',
 			'authorization',

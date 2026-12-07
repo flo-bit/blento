@@ -579,8 +579,12 @@ export async function loadAdditionalData(
 					platform
 				});
 			} else if (cardDef?.loadData) {
-				const loader = () => cardDef.loadData!(items, { did, handle, cache });
+				const db = platform?.env?.DB;
+				const load = () => cardDef.loadData!(items, { did, handle, cache, db });
 				if (cache && cardDef.cacheLoadData) {
+					// As KV gives it back (no shared objects, no undefined fields): a fresh result
+					// serializes into the page the same as a cached one.
+					const loader = () => load().then((value) => JSON.parse(JSON.stringify(value ?? null)));
 					const opts = typeof cardDef.cacheLoadData === 'object' ? cardDef.cacheLoadData : {};
 					const key = `${cardType}:${did}:${hashCardData(items)}`;
 					additionDataPromises[cardType] = cache.swr('card-data', key, loader, {
@@ -589,7 +593,7 @@ export async function loadAdditionalData(
 						waitUntil: platform?.ctx?.waitUntil
 					});
 				} else {
-					additionDataPromises[cardType] = loader();
+					additionDataPromises[cardType] = load();
 				}
 			}
 		} catch {

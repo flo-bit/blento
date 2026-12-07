@@ -2,6 +2,8 @@ import { getBlentoOrBskyProfile, getRecord, listRecords, parseUri } from '#lib/a
 import type { CacheService, CachedProfile } from '#lib/helpers/cache.ts';
 import type { EventData } from '#lib/cards/social/EventCard/index.ts';
 import type { Did } from '@atcute/lexicons';
+import type { D1Database } from '@cloudflare/workers-types';
+import { blentoOrBskyProfiles } from '#lib/atproto/profiles.ts';
 
 export type RsvpStatus = 'going' | 'interested';
 
@@ -124,12 +126,57 @@ interface RsvpRecord {
 	createdAt: string;
 }
 
+const toCached = (p: Awaited<ReturnType<typeof getBlentoOrBskyProfile>>): CachedProfile => ({
+	did: p.did as string,
+	handle: p.handle as string,
+	displayName: p.displayName as string | undefined,
+	avatar: p.avatar as string | undefined,
+	hasBlento: p.hasBlento,
+	url: p.url
+});
+
+/**
+ * `resolveProfile` for many DIDs: the profile cache first, then the rest in batches
+ * (`blentoOrBskyProfiles`), stored in the cache as `getProfile` does.
+ */
+export async function resolveProfiles(
+	dids: string[],
+	cache?: CacheService | null,
+	db?: D1Database
+): Promise<Map<string, CachedProfile | null>> {
+	const unique = [...new Set(dids)];
+	const out = new Map<string, CachedProfile | null>();
+	if (cache) {
+		await Promise.all(
+			unique.map(async (did) => {
+				const hit = await cache.getJSON<CachedProfile>('profile', did).catch(() => null);
+				if (hit) out.set(did, hit);
+			})
+		);
+	}
+	const missing = unique.filter((did) => !out.has(did)) as Did[];
+	if (missing.length) {
+		const loaded = await blentoOrBskyProfiles(missing, { db }).catch(() => undefined);
+		await Promise.all(
+			missing.map(async (did) => {
+				const profile = loaded?.get(did);
+				if (!profile) return out.set(did, null);
+				const data = toCached(profile);
+				out.set(did, data);
+				await cache?.putJSON('profile', did, data).catch(() => {});
+			})
+		);
+	}
+	return out;
+}
+
 /**
  * Fetch a user's RSVPs (going/interested) and resolve each referenced event + host profile.
  */
 export async function fetchUserRsvps(
 	did: string,
-	cache?: CacheService | null
+	cache?: CacheService | null,
+	db?: D1Database
 ): Promise<ResolvedRsvp[]> {
 	const rsvpRecords = await listRecords({
 		did: did as Did,
@@ -141,6 +188,12 @@ export async function fetchUserRsvps(
 		const rsvp = r.value as unknown as RsvpRecord;
 		return rsvp.status?.endsWith('#going') || rsvp.status?.endsWith('#interested');
 	});
+
+	const hosts = activeRsvps.flatMap((r) => {
+		const repo = parseUri((r.value as unknown as RsvpRecord).subject?.uri)?.repo;
+		return repo ? [repo as string] : [];
+	});
+	const profiles = resolveProfiles(hosts, cache, db);
 
 	const results = await Promise.all(
 		activeRsvps.map(async (r) => {
@@ -155,7 +208,7 @@ export async function fetchUserRsvps(
 						collection: 'community.lexicon.calendar.event',
 						rkey: parsed.rkey
 					}),
-					resolveProfile(parsed.repo, cache).catch(() => null)
+					profiles.then((map) => map.get(parsed.repo) ?? null).catch(() => null)
 				]);
 
 				if (!record?.value) return null;

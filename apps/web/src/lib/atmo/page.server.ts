@@ -7,9 +7,15 @@ import { getActor } from '#lib/helpers/actor.ts';
 import { logPageview } from '#lib/helpers/analytics.ts';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getPlatform } from '#lib/server/platform.ts';
+import { span } from '#lib/helpers/timing.ts';
 import { loadView } from './view.server.ts';
 
-export async function loadSitePage({
+export function loadSitePage(options: Parameters<typeof loadPage>[0]) {
+	// `Server-Timing` (hooks.server.ts): SSR is what follows this span.
+	return span('load', () => loadPage(options));
+}
+
+async function loadPage({
 	request,
 	locals,
 	setHeaders,
@@ -24,11 +30,13 @@ export async function loadSitePage({
 	path: string;
 }) {
 	const platform = getPlatform();
-	const did = await getActor({
-		request,
-		paramActor: paramActor as ActorIdentifier | undefined,
-		platform
-	});
+	const did = await span('actor', () =>
+		getActor({
+			request,
+			paramActor: paramActor as ActorIdentifier | undefined,
+			platform
+		})
+	);
 	if (!did) error(404, 'Page not found');
 
 	const loaded = await loadView({

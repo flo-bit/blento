@@ -18,10 +18,12 @@ import {
 	kvCache,
 	TOOLS_ATMO,
 	type KnownRecords,
-	type ResolveContext
+	type ResolveContext,
+	type SourceCache
 } from '@blento/sources';
 import { PUBLIC_HANDLE_RESOLVER_URL } from '$app/env/public';
 import { BSKY_API_URL, PLC_URL } from '#lib/atproto/settings.ts';
+import { cachedDocument, rememberDocument } from '#lib/atproto/did-documents.ts';
 
 export const STREAM_PLACE = 'https://stream.place';
 
@@ -43,6 +45,28 @@ export function allowedOrigins(): string[] {
 	return [...new Set(list.map(origin).filter((value): value is string => !!value))];
 }
 
+const DOCUMENT_KEY = /^sources:1:(https:\/\/.+(?:\/did:[a-z]+:[^/]+|\/did\.json))$/;
+
+/**
+ * The KV cache, with DID documents also kept per isolate and shared with the legacy reads
+ * (`getPDS`, `#lib/atproto/did-documents.ts`): one resolution per DID for a whole render, and
+ * across renders in the same isolate. Both use the same keys and entries in KV.
+ */
+export function sharedCache(cache: SourceCache | undefined): SourceCache | undefined {
+	if (!cache) return undefined;
+	return {
+		get: async (key) => {
+			const url = DOCUMENT_KEY.exec(key)?.[1];
+			return (url && (await cachedDocument(url, false))) || cache.get(key);
+		},
+		set: (key, entry, ttl) => {
+			const url = DOCUMENT_KEY.exec(key)?.[1];
+			if (url) rememberDocument(url, entry);
+			return cache.set(key, entry, ttl);
+		}
+	};
+}
+
 export function sourceContext(options: {
 	did: string;
 	platform?: App.Platform;
@@ -54,7 +78,7 @@ export function sourceContext(options: {
 	return {
 		ownerDid: options.did,
 		routeParams: options.routeParams,
-		cache: kv ? kvCache(kv as never, { waitUntil }) : undefined,
+		cache: sharedCache(kv ? kvCache(kv as never, { waitUntil }) : undefined),
 		allowedOrigins: allowedOrigins(),
 		minMaxAge: 60,
 		plcDirectory: PLC_URL,
