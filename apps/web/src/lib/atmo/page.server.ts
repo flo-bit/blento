@@ -1,5 +1,7 @@
 /** The shared `load` of every route that shows a site through the `page.atmo` renderer. */
 import { error } from '@sveltejs/kit';
+import { dev } from '$app/env';
+import { THEME_PREVIEW } from '$app/env/private';
 import type { ActorIdentifier } from '@atcute/lexicons';
 import { getActor } from '#lib/helpers/actor.ts';
 import { logPageview } from '#lib/helpers/analytics.ts';
@@ -34,9 +36,13 @@ export async function loadSitePage({
 		path,
 		base: paramActor ? `/p/${paramActor}` : '',
 		cache: createCache(platform),
-		platform
+		platform,
+		// `?preset=minimal-1`: the page in another preset, to look at the presets without an editor.
+		preset:
+			dev || THEME_PREVIEW === '1' ? new URL(request.url).searchParams.get('preset') : undefined
 	});
 
+	locals.themeCss = loaded.view.theme.css;
 	setHeaders({
 		'Cache-Control': locals.did
 			? 'private, no-store'

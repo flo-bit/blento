@@ -69,13 +69,13 @@
 			<Avatar
 				src={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
 				class={[
-					'border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',
+					'profile-avatar border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',
 					profilePosition === 'side' && '@5xl/wrapper:size-44'
 				]}
 			/>
 		</a>
 
-		<div class="text-4xl font-bold wrap-anywhere">
+		<div class="profile-name text-4xl font-bold wrap-anywhere">
 			{getName(data)}
 		</div>
 
@@ -85,7 +85,7 @@
 
 		<div class="scrollbar -mx-4 grow overflow-x-hidden overflow-y-scroll px-4">
 			<div
-				class="text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline whitespace-pre-wrap"
+				class="profile-description text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline whitespace-pre-wrap"
 			>
 				{@html sanitize(
 					marked.parse(getDescription(data), {

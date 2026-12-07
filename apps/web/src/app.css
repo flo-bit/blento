@@ -5,9 +5,12 @@
 
 @plugin 'tailwindcss-animate';
 
-@import '@fontsource-variable/geist';
-@import '@fontsource-variable/geist-mono';
+/* The theme package's font set (Geist, Geist Mono, Nunito, Source Serif 4), self-hosted. A browser
+   loads a file only when the page uses that font and script. */
+@import '@blento/atmo-theme/fonts.css';
 @import '@atmo-dev/kit/theme.css';
+/* The page.atmo renderer's mapping onto the theme variables; after Tailwind's utilities. */
+@import './lib/atmo/view/theme.css';
 
 /* Kit's theme supplies the palette mechanism: an accent and a base colour class on <html>
    (`pink`, `stone`, …) fill the `accent-*` and `base-*` ramps. Blento keeps its own typeface and

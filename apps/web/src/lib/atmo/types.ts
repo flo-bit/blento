@@ -91,13 +91,12 @@ export interface NavItem {
 }
 
 export interface ThemeView {
-	/** Kit palette class names, when the stored colour has one. */
-	accent?: string;
-	base?: string;
+	/** The stylesheet from `themeToCss`: the variables on `:root`, light and dark. */
+	css: string;
 	/** `light` or `dark` when the site fixes its scheme. */
 	scheme?: 'light' | 'dark';
-	/** CSS custom properties for the site wrapper. Empty for today's look. */
-	style: string;
+	/** `data-preset`, `data-surface`, `data-density` for the site wrapper. */
+	attributes: Record<string, string>;
 }
 
 export interface AtmoView {

@@ -12,6 +12,8 @@ import {
 	subdomainRoot
 } from '#lib/subdomains/host.ts';
 import { SITE } from '#lib/atproto/settings.ts';
+import { withStyleHashes } from '#lib/helpers/csp.ts';
+import { sha256 } from '#lib/atmo/theme.ts';
 
 /** Paths that belong to the canonical site only; a free subdomain sends them there. */
 const CANONICAL_ONLY = /^\/(?:oauth(?:\/|-client-metadata\.json$)|login$|api\/subdomain$)/;
@@ -35,7 +37,24 @@ export const handle: Handle = async ({ event, resolve }) => {
 				headers: { 'Cache-Control': 'private, no-store' }
 			});
 		}
-		return resolvePublicPage(event, async () => resolve(event), getPlatform());
+		return resolvePublicPage(
+			event,
+			async () => {
+				// A page.atmo site's theme stylesheet (lib/atmo/page.server.ts), allowed by its hash.
+				const response = await resolve(event, {
+					transformPageChunk: ({ html }) =>
+						event.locals.themeCss
+							? html.replace(
+									'</head>',
+									`<style data-atmo-theme>${event.locals.themeCss}</style></head>`
+								)
+							: html
+				});
+				const theme = event.locals.themeCss;
+				return theme ? withStyleHashes(response, [await sha256(theme)]) : response;
+			},
+			getPlatform()
+		);
 	};
 
 	// Free subdomains (<name>.atmo.page) only serve public pages. No session is ever restored or

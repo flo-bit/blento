@@ -17,6 +17,8 @@ export const variables = defineEnvVars({
 	PUBLIC_ATMO_WRITE: { public: true, schema: (input) => input },
 	// Comma-separated DIDs. When set, the two switches above apply to these accounts only.
 	PUBLIC_ATMO_WRITE_DIDS: { public: true, schema: (input) => input },
+	// "1": `?preset=<id>` previews a site in another theme preset. Local checks only; on in `vite dev`.
+	THEME_PREVIEW: { schema: (input) => input },
 	LASTFM_API_KEY: { schema: (input) => input },
 	// Analytics Engine dataset the stats panel reads (default blento_pageviews).
 	ANALYTICS_DATASET: { schema: (input) => input },

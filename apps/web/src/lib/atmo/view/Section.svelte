@@ -18,7 +18,9 @@
 
 {#snippet heading(label: string | undefined)}
 	{#if label}
-		<h2 class="text-base-900 dark:text-base-50 px-2 pb-3 text-lg font-semibold">{label}</h2>
+		<h2 class="section-heading text-base-900 dark:text-base-50 px-2 pb-3 text-lg font-semibold">
+			{label}
+		</h2>
 	{/if}
 {/snippet}
 

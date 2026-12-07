@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { palette, toColor } from '@blento/atmo-page';
-import { nodeColor, resolveTheme } from './theme.ts';
+import { nodeColor, sha256, siteTheme } from './theme.ts';
 
 const classic = {
 	preset: 'classic-1',
@@ -15,53 +15,74 @@ const classic = {
 	density: 'normal'
 };
 
-describe('resolveTheme', () => {
-	it("is only two class names for today's look", () => {
-		expect(resolveTheme(classic)).toEqual({
-			accent: 'sky',
-			base: 'zinc',
-			scheme: undefined,
-			style: ''
+describe('siteTheme', () => {
+	it("gives today's look for classic-1: exact ramps, the card radius and margins", () => {
+		const theme = siteTheme(classic);
+		expect(theme.scheme).toBeUndefined();
+		expect(theme.attributes).toEqual({
+			'data-preset': 'classic-1',
+			'data-surface': 'flat',
+			'data-density': 'normal'
 		});
+		expect(theme.css).toContain('--accent-500: oklch(68.5% 0.169 237.323);');
+		expect(theme.css).toContain('--base-500: oklch(55.2% 0.016 285.938);');
+		expect(theme.css).toContain('--theme-card-radius: 1.5rem;');
+		expect(theme.css).toContain('--theme-card-margin: 12px;');
+		expect(theme.css).toContain('--theme-card-margin-wide: 16px;');
+		// Dark follows the class mode-watcher sets on <html>, not the browser preference.
+		expect(theme.css).toContain(":root:where(.dark, [data-theme='dark'])");
+		expect(theme.css).not.toContain('@media');
 	});
 
 	it('knows every palette name the migration writes', () => {
 		for (const name of Object.keys(palette)) {
-			const theme = resolveTheme({ accent: toColor(name), base: toColor(name) });
-			expect(theme.accent === name || theme.base === name, name).toBe(true);
+			const css = siteTheme({ accent: toColor(name), base: toColor(name) }).css;
+			expect(css, name).not.toContain('NaN');
 		}
 	});
 
-	it('derives a ramp for a colour without a name', () => {
-		const theme = resolveTheme({ ...classic, accent: toColor('#2157a4') });
-		expect(theme.accent).toBeUndefined();
-		expect(theme.style).toContain('--accent-500:color-mix(in oklch,rgb(33 87 164),white 0%);');
-		expect(theme.style).toContain('--accent-950:');
-		expect(theme.base).toBe('zinc');
-	});
-
 	it('lets a page replace single fields', () => {
-		const theme = resolveTheme(classic, { accent: toColor('rose'), scheme: 'dark' });
-		expect(theme).toMatchObject({ accent: 'rose', base: 'zinc', scheme: 'dark' });
+		const theme = siteTheme(classic, { accent: toColor('rose'), scheme: 'dark' });
+		expect(theme.scheme).toBe('dark');
+		expect(theme.css).toContain('--accent-500: oklch(64.5% 0.246 16.439);');
+		expect(theme.css).toContain('--base-500: oklch(55.2% 0.016 285.938);');
 	});
 
-	it('falls back to the defaults for unknown values and never emits them', () => {
-		const theme = resolveTheme({
+	it('previews another preset with the site colours', () => {
+		const theme = siteTheme(classic, undefined, 'mono-1');
+		expect(theme.attributes['data-preset']).toBe('mono-1');
+		expect(theme.css).toContain('--theme-card-radius: 0px;');
+		expect(theme.css).toContain('--accent-500: oklch(68.5% 0.169 237.323);');
+		expect(siteTheme(classic, undefined, 'nope').attributes['data-preset']).toBe('classic-1');
+	});
+
+	it('never emits a stored string', () => {
+		const theme = siteTheme({
+			preset: '</style><script>',
 			scheme: 'sepia',
 			accent: { r: 'x' },
 			cardRadius: 'url(evil)',
-			bodyFont: { generic: '</style>' },
+			bodyFont: { family: '</style>', generic: '</style>' },
 			surface: 'glass'
 		});
-		expect(theme).toEqual({ accent: 'pink', base: 'stone', scheme: undefined, style: '' });
+		expect(theme.css).not.toMatch(/<|url\(|glass|sepia/);
+		expect(JSON.stringify(theme.attributes)).not.toContain('<');
+	});
+});
+
+describe('sha256', () => {
+	it('is the CSP source of a style body', async () => {
+		expect(await sha256('')).toBe('sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=');
 	});
 });
 
 describe('nodeColor', () => {
-	it('uses the palette class, else inline variables', () => {
+	it('uses the palette class for accents, else inline ramp variables', () => {
 		expect(nodeColor(toColor('teal'))).toEqual({ name: 'teal' });
-		expect(nodeColor({ r: 1, g: 2, b: 3 }).style).toContain('rgb(1 2 3)');
-		expect(nodeColor({ r: 1, g: 2, b: 300 })).toEqual({});
+		expect(nodeColor({ r: 1, g: 2, b: 3 }).style).toMatch(/^--accent-50:oklch\(/);
+		expect(nodeColor(toColor('stone')).style).toContain('--accent-500:oklch(55.3% 0.013 58.071);');
+		expect(nodeColor({ r: 1, g: 2, b: 'x' })).toEqual({});
 		expect(nodeColor(undefined)).toEqual({});
+		expect(nodeColor(null)).toEqual({});
 	});
 });

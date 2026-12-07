@@ -27,6 +27,19 @@
 	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
 	const home = $derived(view.base || '/');
 	const image = $derived(`${PUBLIC_DOMAIN}/${view.did}/og-new.png?v=${data.updatedAt}`);
+
+	// The theme's variables. The server writes them into the page as a <style> that the CSP allows
+	// by its hash (hooks.server.ts); in the browser a constructed stylesheet takes over, so client
+	// navigation never inserts an inline style.
+	$effect(() => {
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(view.theme.css);
+		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+		document.querySelector('style[data-atmo-theme]')?.remove();
+		return () => {
+			document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+		};
+	});
 </script>
 
 <Head
@@ -34,8 +47,7 @@
 	title={view.title}
 	{image}
 	description={view.description}
-	accentColor={view.theme.accent}
-	baseColor={view.theme.base}
+	palette={false}
 />
 
 <svelte:head>
@@ -55,8 +67,8 @@
 				view.theme.scheme &&
 					'bg-base-100 text-base-950 dark:bg-base-900 dark:text-base-50 min-h-screen'
 			]}
-			style={view.theme.style || undefined}
 			style:color-scheme={view.theme.scheme}
+			{...view.theme.attributes}
 			data-atmo-site={view.migrated ? 'stored' : 'converted'}
 		>
 			{#if view.navigation.length && !side}
