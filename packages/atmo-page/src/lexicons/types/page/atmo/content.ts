@@ -126,6 +126,10 @@ const _locationSchema = /*#__PURE__*/ v.object({
 		])
 	),
 	/**
+	 * Link the map to a maps site or app. Renderers build that link from the coordinates themselves.
+	 */
+	openInMaps: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+	/**
 	 * @minimum 0
 	 * @maximum 22
 	 */

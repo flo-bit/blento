@@ -2,6 +2,7 @@ import { isTid } from '@atcute/lexicons/syntax';
 import { describe, expect, it } from 'vitest';
 import {
 	TILES,
+	appLinkUri,
 	cardMappers,
 	cardNode,
 	isPlaceholderTile,
@@ -209,10 +210,132 @@ describe('card mapping', () => {
 		for (const type of [...REGISTERED, ...UNREGISTERED]) run({ cards: [card(type)] });
 	});
 
-	it('reports unknown types as unmapped and never guesses', () => {
-		const result = run({ cards: [card('holoDeck'), card('constructor')] });
-		expect(result.unmapped.map((entry) => entry.cardType)).toEqual(['holoDeck', 'constructor']);
-		expect(nodesOf(result)).toEqual([]);
+	it('reports unknown types as unmapped and keeps their cells', () => {
+		const result = run({
+			cards: [
+				card('holoDeck', {}, { color: 'base', w: 4, h: 3 }),
+				card('constructor'),
+				card('merch', { bandcampUrl: 'https://a.bandcamp.com/merch/x', boothUrl: '' }),
+				card('subscribe', { url: 'https://example.com/sub', title: 'Subscribe' }),
+				card('applePodcasts', { embedUrl: 'javascript:alert(1)' })
+			]
+		});
+		expect(result.unmapped.map((entry) => entry.cardType)).toEqual([
+			'holoDeck',
+			'constructor',
+			'merch',
+			'subscribe',
+			'applePodcasts'
+		]);
+		const nodes = nodesOf(result);
+		// Without a web link: an empty card of the same size; with one: a link card.
+		expect(nodes[0]).toMatchObject({
+			content: { $type: 'page.atmo.content#text', text: '' },
+			style: { surface: 'base' },
+			placement: { wide: { width: 4, height: 3 } }
+		});
+		expect(nodes[2].content).toEqual({
+			$type: 'page.atmo.content#link',
+			uri: 'https://a.bandcamp.com/merch/x'
+		});
+		expect(nodes[3].content).toEqual({
+			$type: 'page.atmo.content#link',
+			uri: 'https://example.com/sub',
+			title: 'Subscribe'
+		});
+		expect(nodes[4].content).toMatchObject({ $type: 'page.atmo.content#text', text: '' });
+	});
+
+	it('links a feed generator without a link to its page on Bluesky', () => {
+		const node = only(
+			run({
+				cards: [card('blueskyFeedGenerator', { feed: `at://${did}/app.bsky.feed.generator/news` })]
+			})
+		);
+		expect(node.content).toEqual({
+			$type: 'page.atmo.content#recordRef',
+			uri: `at://${did}/app.bsky.feed.generator/news`
+		});
+		expect(node.fallback).toEqual({
+			title: 'Bluesky feed',
+			uri: `https://bsky.app/profile/${did}/feed/news`
+		});
+	});
+
+	it('keeps the colour of a social icon for a platform the format does not list', () => {
+		const icon = (data: object) =>
+			only(run({ cards: [card('bigsocial', data)] })).presentation as Record<string, unknown>;
+		expect(
+			icon({ href: 'https://account.venmo.com/u/x', platform: 'venmo', color: '008CFF' })
+		).toEqual({
+			$type: 'page.atmo.presentation#icon',
+			platform: 'venmo',
+			color: { r: 0, g: 140, b: 255 }
+		});
+		expect(icon(SAMPLES.bigsocial)).toEqual({
+			$type: 'page.atmo.presentation#icon',
+			platform: 'bluesky'
+		});
+		expect(icon({ href: 'https://x.example', platform: 'venmo', color: 'nope' }).color).toBe(
+			undefined
+		);
+	});
+
+	it('carries the map link setting', () => {
+		const map = (data: object) => only(run({ cards: [card('mapLocation', data)] })).content;
+		expect(map({ ...SAMPLES.mapLocation, linkToGoogleMaps: true })).toMatchObject({
+			openInMaps: true
+		});
+		expect(map(SAMPLES.mapLocation)).not.toHaveProperty('openInMaps');
+	});
+
+	it('keeps an app link on a link card, never a dangerous one', () => {
+		const result = run({
+			cards: [
+				card('link', { href: 'bitchat://geohash/c23nbgc', title: 'Bitchat', image: blob() }),
+				card('button', { href: 'bitchat://geohash/c23nbgc', text: 'Bitchat' })
+			]
+		});
+		const [link, button] = nodesOf(result);
+		expect(link.content).toMatchObject({
+			$type: 'page.atmo.content#link',
+			uri: 'bitchat://geohash/c23nbgc',
+			title: 'Bitchat',
+			image: { image: blob() }
+		});
+		expect(button.content).toEqual({ $type: 'page.atmo.content#text', text: 'Bitchat' });
+	});
+
+	it.each([
+		'javascript:alert(1)',
+		'JaVaScRiPt:alert(1)',
+		' javascript:alert(1)',
+		'\tjavascript:alert(1)',
+		'java\tscript:alert(1)',
+		'java\nscript:alert(1)',
+		'\u0000javascript:alert(1)',
+		'javascript%3Aalert(1)',
+		'%6Aavascript:alert(1)',
+		'&#106;avascript:alert(1)',
+		'VBScript:msgbox(1)',
+		'data:text/html,x',
+		'DATA:text/html,x',
+		'file:///etc/passwd',
+		'blob:https://example.com/1',
+		'//example.com',
+		'no scheme',
+		':nothing'
+	])('refuses %j as an app link', (uri) => {
+		expect(appLinkUri(uri)).toBeUndefined();
+		const node = only(run({ cards: [card('link', { href: uri, title: 'x' })] }));
+		expect(JSON.stringify(node).toLowerCase()).not.toMatch(/javascript|vbscript|data:|file:|blob:/);
+	});
+
+	it('accepts app links and leaves web links to toUri', () => {
+		expect(appLinkUri('bitchat://geohash/c23nbgc')).toBe('bitchat://geohash/c23nbgc');
+		expect(appLinkUri('steam://run/1')).toBe('steam://run/1');
+		expect(appLinkUri('https://example.com')).toBeUndefined();
+		expect(appLinkUri('mailto:a@example.com')).toBeUndefined();
 	});
 
 	it('maps core cards to core content', () => {
@@ -604,6 +727,20 @@ describe('site and pages', () => {
 		});
 		expect(site.value.icon).toBeDefined();
 		expect(site.value.navigation).toBeUndefined();
+	});
+
+	it('leaves an icon stored with a non-image type to the write step', () => {
+		const result = run({ publications: [publication({}, { icon: blob('application/xml') })] });
+		expect(result.site.value.icon).toBeUndefined();
+		expect(result.todo).toEqual([
+			{
+				kind: 'reuploadIcon',
+				page: '',
+				node: '',
+				cid: blob().ref.$link,
+				mimeType: 'application/xml'
+			}
+		]);
 	});
 
 	it('drops the host URL and defaults the colours', () => {

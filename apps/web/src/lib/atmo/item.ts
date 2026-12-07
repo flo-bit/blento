@@ -52,6 +52,15 @@ function textData(node: AnyNode, sizes: string[]): Data {
 
 const blobOf = (image: unknown): unknown => obj(image).image;
 
+/** A stored `theme#color` as the six hex digits the social icon card reads. */
+function hex(color: unknown): string | undefined {
+	const { r, g, b } = obj(color);
+	const channels = [r, g, b];
+	if (!channels.every((c) => Number.isInteger(c) && (c as number) >= 0 && (c as number) <= 255))
+		return undefined;
+	return channels.map((c) => (c as number).toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * A blob that the write step will upload again with an image type (`reuploadBlob`): until then
  * it is shown from where it is, by its CID.
@@ -202,6 +211,11 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 		const stored = str(obj(node.presentation).platform);
 		const platform =
 			stored && ctx.platformHex(stored) ? stored : (ctx.detectPlatform(uri) ?? undefined);
+		const tile = hex(obj(node.presentation).color);
+		if (!platform && tile) {
+			// A platform this app has no icon for: the coloured tile with its label, as before.
+			return card('bigsocial', { platform: stored, href: uri, color: tile });
+		}
 		if (platform) {
 			// The Germ card's caption became the link's title; that card had no surface of its own.
 			const germ = platform === 'germ';
@@ -277,6 +291,17 @@ const RECORD_CARDS: Record<string, (uri: string, node: AnyNode) => Card> = {
 	'social.grain.gallery': (uri, node) =>
 		card('grain-gallery', { galleryUri: uri, href: str(obj(node.fallback).uri) }),
 	'actor.rpg.sprite': () => card('rpgActor'),
+	// A link card to the feed; the view builder fills in its name, avatar and description.
+	'app.bsky.feed.generator': (uri, node) => {
+		const parts = atParts(uri)!;
+		const href =
+			str(obj(node.fallback).uri) ?? `https://bsky.app/profile/${parts.repo}/feed/${parts.rkey}`;
+		return card('link', {
+			href,
+			title: str(obj(node.fallback).title) ?? 'Bluesky feed',
+			domain: hostname(href)
+		});
+	},
 	'network.cosmik.collection': (uri, node) =>
 		card('sembleCollection', {
 			handle: atParts(uri)!.repo,
@@ -461,14 +486,16 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 				};
 			}
 			if (invert || blob.mimeType === 'image/svg+xml') {
-				// The image CDN serves no SVG; the view builder points this at the PDS.
+				// The image CDN serves no SVG; the view builder points this at the PDS. Like any image
+				// card without a link, it opens full screen.
 				return {
 					cardType: invert ? 'draw' : 'image',
 					body: {
 						kind: 'image',
 						src: str(obj(blob.ref).$link) ?? '',
 						alt: str(value.alt) ?? '',
-						invertInDark: invert
+						invertInDark: invert,
+						zoom: !invert
 					}
 				};
 			}
@@ -481,7 +508,8 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 				lat: value.latitude,
 				lon: value.longitude,
 				zoom: value.zoom,
-				name: str(value.name)
+				name: str(value.name),
+				linkToGoogleMaps: value.openInMaps === true || undefined
 			});
 		case `${CONTENT}recordRef`:
 			return recordRef(node);

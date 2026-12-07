@@ -41,7 +41,7 @@ export interface Leaf {
 	item: Item;
 	body:
 		| { kind: 'card' }
-		| { kind: 'image'; src: string; alt: string; invertInDark: boolean }
+		| { kind: 'image'; src: string; alt: string; invertInDark: boolean; zoom?: boolean }
 		| { kind: 'list'; entries: ListEntry[] }
 		| { kind: 'document'; document: DocumentData | null }
 		| { kind: 'fallback'; title: string; description?: string };

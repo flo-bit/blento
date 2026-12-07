@@ -6,13 +6,14 @@
  * - `validateRecord()`: the lexicon, plus the rules a lexicon cannot express.
  * - The page budget: 500 kB and 1,000 nodes.
  * - Link schemes: `https`, `http`, `mailto`, `tel`, `data:text/vcard` on a link, and AT URIs
- *   where the format allows them. Renderers refuse everything else anyway; the write step never
- *   stores it.
+ *   where the format allows them. A link may also keep an app link (`bitchat://…`, see
+ *   `appLinkUri`), which renderers show as text. Nothing else is stored.
  * - No placeholder tile URI (`TILES`): those records are not published.
  * - The records point at each other within one repository.
  */
 import {
 	PAGE_BUDGET,
+	appLinkUri,
 	countNodes,
 	isPlaceholderTile,
 	recordBytes,
@@ -37,11 +38,18 @@ function scheme(uri: string): string | undefined {
 	}
 }
 
-/** Whether a link-like URI may be stored. `vcard`: a contact card link; `at`: an AT URI. */
-export function isSafeUri(value: unknown, allow: { vcard?: boolean; at?: boolean } = {}): boolean {
+/**
+ * Whether a link-like URI may be stored. `vcard`: a contact card link; `at`: an AT URI; `app`: an
+ * app link that is shown, never opened (exactly what `migrate()` keeps).
+ */
+export function isSafeUri(
+	value: unknown,
+	allow: { vcard?: boolean; at?: boolean; app?: boolean } = {}
+): boolean {
 	if (typeof value !== 'string') return false;
 	if (allow.at && AT_URI.test(value)) return true;
 	if (allow.vcard && /^data:text\/vcard[;,]/i.test(value)) return true;
+	if (allow.app && appLinkUri(value) === value) return true;
 	const protocol = scheme(value.trim());
 	return !!protocol && LINK.has(protocol);
 }
@@ -53,7 +61,7 @@ function nodeIssues(node: Data, path: string, issues: Issue[]): void {
 	switch (content.$type) {
 		case 'page.atmo.content#link':
 			// A link may point at a page of a site (an AT URI) or carry a contact card.
-			if (!isSafeUri(content.uri, { vcard: true, at: true })) unsafe('content.uri');
+			if (!isSafeUri(content.uri, { vcard: true, at: true, app: true })) unsafe('content.uri');
 			break;
 		case 'page.atmo.content#embed':
 			if (typeof content.uri !== 'string' || !WEB.has(scheme(content.uri) ?? '')) {
