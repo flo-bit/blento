@@ -324,7 +324,20 @@ describe('card mapping', () => {
 		'blob:https://example.com/1',
 		'//example.com',
 		'no scheme',
-		':nothing'
+		':nothing',
+		'view-source:javascript:alert(1)',
+		'jar:file:///x.jar!/a',
+		'intent://x#Intent;scheme=javascript;end',
+		'feed:javascript:alert(1)',
+		'feed://javascript:alert(1)',
+		'app://host/javascript:alert(1)',
+		'app://host/javascript%3Aalert(1)',
+		'app://host/%6Aavascript%3Aalert(1)',
+		'app://host/a b',
+		'app://user@host/x',
+		'app://host:1/x',
+		'app:no-slashes',
+		'app://host/<script>'
 	])('refuses %j as an app link', (uri) => {
 		expect(appLinkUri(uri)).toBeUndefined();
 		const node = only(run({ cards: [card('link', { href: uri, title: 'x' })] }));
@@ -334,6 +347,8 @@ describe('card mapping', () => {
 	it('accepts app links and leaves web links to toUri', () => {
 		expect(appLinkUri('bitchat://geohash/c23nbgc')).toBe('bitchat://geohash/c23nbgc');
 		expect(appLinkUri('steam://run/1')).toBe('steam://run/1');
+		expect(appLinkUri('spotify://track/abc?si=1#t=2')).toBe('spotify://track/abc?si=1#t=2');
+		expect(appLinkUri(' bitchat://geohash/c23nbgc')).toBeUndefined();
 		expect(appLinkUri('https://example.com')).toBeUndefined();
 		expect(appLinkUri('mailto:a@example.com')).toBeUndefined();
 	});

@@ -7,9 +7,10 @@ const obj = (value: unknown): Data => (value && typeof value === 'object' ? (val
 
 /** The legacy renderer repairs overlaps on every read; a converted page gets the same repair. */
 export function repairGrid(children: AnyNode[]): void {
-	// Cards on the same cell keep the legacy order: the index lists records newest first, and the
-	// compaction keeps that order for ties. Record keys are TIDs, so newest first is descending.
-	const ordered = children.toSorted((a, b) => (a.id > b.id ? -1 : a.id < b.id ? 1 : 0));
+	// Cards on the same cell: the older record key first, as on main. blento.app's order comes
+	// from its index's write times, which another index cannot reproduce; ascending keys match
+	// it on most published sites with ties (rndm.blog and cosmicfalcon differ).
+	const ordered = children.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 	const items = ordered.map((child) => {
 		const placement = obj(child.placement);
 		const wide = obj(placement.wide);

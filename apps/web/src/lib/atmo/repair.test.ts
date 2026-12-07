@@ -18,23 +18,17 @@ const at = (nodes: AnyNode[], id: string) => {
 };
 
 describe('repairGrid', () => {
-	it('puts the newer of two cards on the same cell first, as the legacy renderer did', () => {
-		// rndm.blog: a map and a gallery both at x4 y0 (wide) and y6 (narrow); the map is newer.
-		const nodes = [
+	it('puts the older of two cards on the same cell first, whatever the input order', () => {
+		// rndm.blog: a map (3n2sqmezf22fl, older) and a grain gallery (3n2sqp5z3ykqh) on one cell.
+		const build = () => [
 			node('3n2sqp5z3ykqh', 4, 0, 4, 6, 6),
 			node('3n2sqmezf22fl', 4, 0, 4, 6, 8),
 			node('3n2m3s2burkkx', 0, 0, 4, 0, 6)
 		];
-		repairGrid(nodes);
-		expect(at(nodes, '3n2sqp5z3ykqh')).toEqual([0, 6]);
-		expect(at(nodes, '3n2sqmezf22fl')).toEqual([4, 12]);
-		// Whatever order the nodes come in.
-		const reversed = [
-			node('3n2sqmezf22fl', 4, 0, 4, 6, 8),
-			node('3n2sqp5z3ykqh', 4, 0, 4, 6, 6),
-			node('3n2m3s2burkkx', 0, 0, 4, 0, 6)
-		];
-		repairGrid(reversed);
-		expect(at(reversed, '3n2sqp5z3ykqh')).toEqual([0, 6]);
+		for (const nodes of [build(), build().reverse()]) {
+			repairGrid(nodes);
+			expect(at(nodes, '3n2sqmezf22fl')).toEqual([0, 6]);
+			expect(at(nodes, '3n2sqp5z3ykqh')).toEqual([4, 14]);
+		}
 	});
 });

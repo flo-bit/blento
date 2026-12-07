@@ -188,28 +188,49 @@ export function toUri(value: unknown): string | undefined {
 }
 
 /** Schemes that never become a stored link, whatever card holds them. */
-const BLOCKED_SCHEMES = new Set(['javascript:', 'data:', 'vbscript:', 'file:', 'blob:']);
+const BLOCKED_SCHEMES = new Set([
+	'javascript',
+	'data',
+	'vbscript',
+	'file',
+	'blob',
+	'view-source',
+	'jar',
+	'intent',
+	'feed',
+	'about',
+	'filesystem'
+]);
 
 /**
- * A link card's URI with an app scheme (`bitchat://…`, `steam://…`), or undefined. Stored only
- * on `content#link` of a link card, so the card keeps what its author entered; renderers show it
- * as text and never navigate to it. Control characters and whitespace are removed first, and
- * `javascript:`, `data:`, `vbscript:`, `file:` and `blob:` are refused in any case.
+ * An app link that is plain `scheme://host/rest`: a lowercase letter scheme, a host of letters,
+ * digits, `.`, `_` and `-`, and a path, query or fragment of URL characters without another
+ * scheme (`…javascript:`) or percent-encoding of one.
+ */
+const APP_LINK = /^([a-z][a-z0-9+.-]{0,31}):\/\/[a-z0-9._-]+(?:[/?#][\w\-./?#=&~+,@!$'()*;%]*)?$/i;
+
+/**
+ * A link card's URI with an app scheme (`bitchat://geohash/…`, `steam://run/1`), or undefined.
+ * Stored only on `content#link` of a link card, so the card keeps what its author entered;
+ * renderers show it as text and never navigate to it. An allowlist: only `scheme://host/…` with
+ * nothing but URL characters, never a nested scheme, and never `javascript`, `data`, `vbscript`,
+ * `file`, `blob`, `view-source`, `jar`, `intent`, `feed`, `about` or `filesystem`.
  */
 export function appLinkUri(value: unknown): string | undefined {
-	if (typeof value !== 'string') return undefined;
-	// eslint-disable-next-line no-control-regex
-	const text = value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');
-	const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text)?.[1].toLowerCase();
-	if (!scheme || text.length > 8000) return undefined;
-	if (BLOCKED_SCHEMES.has(`${scheme}:`) || LINK_SCHEMES.has(`${scheme}:`)) return undefined;
+	if (typeof value !== 'string' || value.length > 2000) return undefined;
+	const match = APP_LINK.exec(value);
+	const scheme = match?.[1].toLowerCase();
+	if (!scheme || BLOCKED_SCHEMES.has(scheme) || LINK_SCHEMES.has(`${scheme}:`)) return undefined;
+	// No second scheme anywhere after the first, plain or percent-encoded.
+	const rest = value.slice(match![1].length + 3);
+	let decoded = rest;
 	try {
-		const url = new URL(text);
-		if (url.protocol !== `${scheme}:` || BLOCKED_SCHEMES.has(url.protocol)) return undefined;
+		decoded = decodeURIComponent(rest);
 	} catch {
 		return undefined;
 	}
-	return text;
+	if (/[a-z][a-z0-9+.-]*:/i.test(decoded)) return undefined;
+	return value;
 }
 
 /** An `https:` or `http:` URL, or undefined. */
