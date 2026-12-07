@@ -222,7 +222,29 @@ async function siteRecords(did: string) {
 			(section.value.page ?? 'blento.self') === 'blento.self' &&
 			!filled.has(section.rkey)
 	).length;
-	return { cards: byId, heroSections, stale, emptyGrids };
+	// Cards whose cells overlap in the records: blento.app orders them by its index's write time,
+	// which atmo.page's index cannot reproduce (decided: ascending record key).
+	const tied = new Set<string>();
+	const cell = (value: Record<string, unknown>, mobile: boolean) => {
+		const scale = value.version ? 1 : 2;
+		const n = (key: string) => (Number(value[key]) || 0) * scale;
+		return mobile
+			? [n('mobileX'), n('mobileY'), n('mobileW'), n('mobileH')]
+			: [n('x'), n('y'), n('w'), n('h')];
+	};
+	const overlap = (a: number[], b: number[]) =>
+		a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+	for (let i = 0; i < cards.length; i++) {
+		for (let j = i + 1; j < cards.length; j++) {
+			const [a, b] = [cards[i].value, cards[j].value];
+			if (a.page !== b.page || a.sectionId !== b.sectionId) continue;
+			if (overlap(cell(a, false), cell(b, false)) || overlap(cell(a, true), cell(b, true))) {
+				tied.add(String(a.id ?? cards[i].rkey));
+				tied.add(String(b.id ?? cards[j].rkey));
+			}
+		}
+	}
+	return { cards: byId, heroSections, stale, emptyGrids, tied };
 }
 
 // --- Capture -------------------------------------------------------------------------------------
@@ -389,7 +411,11 @@ interface Records {
 	stale: Set<string>;
 	/** Grid sections of the main page without cards. */
 	emptyGrids: number;
+	/** Cards whose cells overlap in the records (their order on blento.app is index time). */
+	tied: Set<string>;
 }
+
+const TIED = 'tied cells: blento.app orders them by index time, atmo.page by record key';
 
 const BASES = new Set('gray zinc neutral stone slate mist mauve olive taupe sand sage'.split(' '));
 const ACCENTS = new Set(
@@ -493,12 +519,13 @@ function compare(view: string, before: Snapshot, after: Snapshot, records: Recor
 		}
 		const kindOf = (fallback: Kind): Kind => (expected ? 'expected' : fallback);
 		if (!near(a.rect, b.rect)) {
-			push(expected ? 'expected' : 'regression', `rect ${a.rect} → ${b.rect}`, {
+			const tie = !expected && records.tied.has(id);
+			push(expected || tie ? 'expected' : 'regression', `rect ${a.rect} → ${b.rect}`, {
 				card: id,
 				type,
-				reason: expected
+				reason: expected ?? (tie ? TIED : undefined)
 			});
-			if (hero) layoutExplained = true;
+			if (hero || tie) layoutExplained = true;
 		}
 		if (a.elements[0] !== b.elements[0]) {
 			push(kindOf('regression'), `surface: ${detail([a.elements[0]], [b.elements[0]])}`, {
@@ -645,7 +672,9 @@ function pixels(
 	const findings: Finding[] = [];
 	const explained = (card?: string) =>
 		domFindings.find((finding) => finding.card === card && finding.kind !== 'regression');
-	const shift = domFindings.find((finding) => finding.reason === SHIFTED);
+	const shift = domFindings.find(
+		(finding) => finding.reason === SHIFTED || finding.reason === TIED
+	);
 	const layoutMoved = !!shift;
 	if (domFindings.some((finding) => finding.what.startsWith('empty state')))
 		return { findings: [], diff: PNG.sync.write(diff), ratio: total / (width * height) };
