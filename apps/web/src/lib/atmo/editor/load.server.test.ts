@@ -1,0 +1,171 @@
+/**
+ * The editor's load against a scripted PDS: what it loads is written back, so a PDS that could
+ * not answer has to fail the load. It must never look like a site without records.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import type { Client } from '@atcute/client';
+
+vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE_RESOLVER_URL: '' }));
+vi.mock('#lib/atproto/settings.ts', () => ({
+	BSKY_API_URL: 'https://public.api.bsky.app',
+	PLC_URL: 'https://plc.directory',
+	CDN_URL: 'https://cdn.bsky.app'
+}));
+
+const { loadDoc } = await import('./load.server.ts');
+const { ReadError, strictReader } = await import('../read.server.ts');
+const { PAGE, SITE } = await import('./tree.ts');
+
+const did = 'did:plc:alice';
+const siteUri = `at://${did}/${SITE}/self`;
+const home = '3lhomehomehom';
+type Data = Record<string, unknown>;
+type Response = { ok: boolean; status: number; data: Data };
+
+const notFound: Response = {
+	ok: false,
+	status: 400,
+	data: { error: 'RecordNotFound', message: 'Could not locate record' }
+};
+const down: Response = { ok: false, status: 502, data: { error: 'UpstreamFailure' } };
+
+/** A PDS holding `records` (`collection/rkey` → value). `fail` answers instead when it returns. */
+function pds(
+	records: Record<string, Data>,
+	fail?: (nsid: string, params: Data) => Response | void
+) {
+	const entry = (key: string) => ({
+		uri: `at://${did}/${key}`,
+		cid: `cid-${key}`,
+		value: records[key]
+	});
+	const client = {
+		async get(nsid: string, { params }: { params: Data }): Promise<Response> {
+			const failed = fail?.(nsid, params);
+			if (failed) return failed;
+			if (nsid === 'com.atproto.repo.getRecord') {
+				const key = `${params.collection}/${params.rkey}`;
+				return records[key] ? { ok: true, status: 200, data: entry(key) } : notFound;
+			}
+			// Two per call, to walk the cursor.
+			const keys = Object.keys(records).filter((key) => key.startsWith(`${params.collection}/`));
+			const start = Number(params.cursor ?? 0);
+			return {
+				ok: true,
+				status: 200,
+				data: {
+					records: keys.slice(start, start + 2).map(entry),
+					cursor: start + 2 < keys.length ? String(start + 2) : undefined
+				}
+			};
+		}
+	};
+	return strictReader(client as unknown as Client, did);
+}
+
+const card = (text: string) => ({
+	$type: 'app.blento.card',
+	cardType: 'text',
+	cardData: { text },
+	...{ x: 0, y: 0, w: 2, h: 2, mobileX: 0, mobileY: 0, mobileW: 4, mobileH: 4 },
+	version: 2,
+	page: 'blento.self'
+});
+const page = (text: string, site = siteUri) => ({
+	$type: PAGE,
+	site,
+	path: '/',
+	preset: 'bento',
+	sections: [{ id: 's', content: { $type: 'page.atmo.content#text', text } }]
+});
+const storedSite = {
+	[`${SITE}/self`]: { $type: SITE, home: `at://${did}/${PAGE}/${home}` },
+	[`${PAGE}/${home}`]: page('stored home'),
+	[`${PAGE}/3lotherother1`]: page('second'),
+	[`${PAGE}/3lotherother2`]: page('of another site', `at://${did}/${SITE}/other`),
+	'app.blento.card/3text': card('legacy text')
+};
+
+describe('loading the editor document', () => {
+	it('reads a stored site with its CIDs, the home page first', async () => {
+		const doc = await loadDoc(did, pds(storedSite));
+		expect(doc).toMatchObject({ migrated: true, site: { cid: `cid-${SITE}/self` } });
+		expect(doc!.pages.map((entry) => [entry.rkey, entry.cid])).toEqual([
+			[home, `cid-${PAGE}/${home}`],
+			['3lotherother1', `cid-${PAGE}/3lotherother1`]
+		]);
+	});
+
+	it('converts the legacy records only when the PDS says there is no site record', async () => {
+		const doc = await loadDoc(did, pds({ 'app.blento.card/3text': card('legacy text') }));
+		expect(doc).toMatchObject({ migrated: false, site: { cid: null } });
+		expect(JSON.stringify(doc!.pages)).toContain('legacy text');
+		// The older answer for a missing record.
+		const old = pds({}, (nsid) =>
+			nsid.endsWith('getRecord')
+				? { ...notFound, data: { error: 'InvalidRequest', message: 'Could not locate record: x' } }
+				: undefined
+		);
+		expect(await loadDoc(did, old)).toMatchObject({ migrated: false });
+	});
+
+	it('fails when the site record cannot be read, instead of converting the legacy records', async () => {
+		for (const answer of [down, { ok: false, status: 400, data: { error: 'InvalidRequest' } }]) {
+			const read = pds(storedSite, (nsid, params) =>
+				nsid.endsWith('getRecord') && params.collection === SITE ? answer : undefined
+			);
+			await expect(loadDoc(did, read)).rejects.toBeInstanceOf(ReadError);
+		}
+		const offline = strictReader(
+			{ get: () => Promise.reject(new TypeError('fetch failed')) } as unknown as Client,
+			did
+		);
+		await expect(loadDoc(did, offline)).rejects.toBeInstanceOf(ReadError);
+	});
+
+	it('fails when a site record is there but unreadable', async () => {
+		const read = pds({ ...storedSite, [`${SITE}/self`]: { $type: SITE } });
+		await expect(loadDoc(did, read)).rejects.toBeInstanceOf(ReadError);
+	});
+
+	it('fails when the pages cannot be listed, instead of putting an empty home page', async () => {
+		const first = pds(storedSite, (nsid, params) =>
+			nsid.endsWith('listRecords') && params.collection === PAGE ? down : undefined
+		);
+		await expect(loadDoc(did, first)).rejects.toBeInstanceOf(ReadError);
+		// Also on a later part of the list: a partial list would drop pages.
+		const later = pds(storedSite, (nsid, params) =>
+			nsid.endsWith('listRecords') && params.cursor ? down : undefined
+		);
+		await expect(loadDoc(did, later)).rejects.toBeInstanceOf(ReadError);
+	});
+
+	it('fails when a legacy collection cannot be listed, instead of converting a part', async () => {
+		const read = pds({ 'app.blento.card/3text': card('legacy text') }, (nsid, params) =>
+			nsid.endsWith('listRecords') && params.collection === 'app.blento.section' ? down : undefined
+		);
+		await expect(loadDoc(did, read)).rejects.toBeInstanceOf(ReadError);
+		const publication = pds({ 'app.blento.card/3text': card('legacy text') }, (nsid, params) =>
+			params.collection === 'site.standard.publication' ? down : undefined
+		);
+		await expect(loadDoc(did, publication)).rejects.toBeInstanceOf(ReadError);
+	});
+
+	it('a home page missing from the list is read by its key before an empty one stands in', async () => {
+		// Stored, but naming another site record: kept with its CID, so a save swaps on it.
+		const foreign = { ...storedSite, [`${PAGE}/${home}`]: page('mine', 'at://did:plc:x/s/self') };
+		const kept = await loadDoc(did, pds(foreign));
+		expect(kept!.pages[0]).toMatchObject({ rkey: home, cid: `cid-${PAGE}/${home}` });
+		expect(JSON.stringify(kept!.pages[0].value)).toContain('mine');
+
+		const unreadable = pds(foreign, (nsid, params) =>
+			nsid.endsWith('getRecord') && params.collection === PAGE ? down : undefined
+		);
+		await expect(loadDoc(did, unreadable)).rejects.toBeInstanceOf(ReadError);
+
+		// Really gone: an empty page without a CID, which a save writes only if none exists.
+		const { [`${PAGE}/${home}`]: _gone, ...rest } = storedSite;
+		const empty = await loadDoc(did, pds(rest));
+		expect(empty!.pages[0]).toMatchObject({ rkey: home, cid: null, value: { sections: [] } });
+	});
+});

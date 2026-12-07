@@ -18,6 +18,9 @@ export type EditingGridSectionProps = SectionContentProps & {
 	onrefchange: (el: HTMLDivElement | undefined) => void;
 	/** Shown instead of the plain "Add a card" box while this grid has no cards. */
 	empty?: Snippet;
+	/** The inside of a card the editor shows read-only (the page.atmo editor's unknown nodes). */
+	readonlyCard?: Snippet<[Item]>;
+	isReadonly?: (item: Item) => boolean;
 };
 
 export type AddItemOptions = {

@@ -10,6 +10,13 @@ export const variables = defineEnvVars({
 	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
 	// "1": /<handle> keeps the renderer from before page.atmo (docs/phase-2.md). For comparisons.
 	PUBLIC_LEGACY_VIEW: { public: true, schema: (input) => input },
+	// The page.atmo editor and write path (docs/phase-2.md, "Flags"; src/lib/atmo/flags.ts).
+	// "atmo": /<handle>/edit opens the page.atmo editor. Default: the legacy editor.
+	PUBLIC_EDITOR: { public: true, schema: (input) => input },
+	// "1": the atmo editor's save writes page.atmo records. Default: it does not save.
+	PUBLIC_ATMO_WRITE: { public: true, schema: (input) => input },
+	// Comma-separated DIDs. When set, the two switches above apply to these accounts only.
+	PUBLIC_ATMO_WRITE_DIDS: { public: true, schema: (input) => input },
 	LASTFM_API_KEY: { schema: (input) => input },
 	// Analytics Engine dataset the stats panel reads (default blento_pageviews).
 	ANALYTICS_DATASET: { schema: (input) => input },

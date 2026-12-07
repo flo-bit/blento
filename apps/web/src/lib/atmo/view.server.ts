@@ -43,6 +43,7 @@ import { isPlaced, toLeaf, type AnyNode, type ItemContext } from './item.ts';
 import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } from './route.ts';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
+import type { Reader } from './read.server.ts';
 import { resolveTheme } from './theme.ts';
 import type { DocumentData, Leaf, ListEntry, LoadedView, NavItem, ViewNode } from './types.ts';
 
@@ -56,7 +57,8 @@ const SITE = 'page.atmo.site';
 const PAGE = 'page.atmo.page';
 const DOCUMENT = 'site.standard.document';
 
-interface Loaded {
+/** The records of one site, as `loadView` renders them. */
+export interface Loaded {
 	site: Data;
 	pages: PageEntry[];
 	migrated: boolean;
@@ -95,20 +97,34 @@ const fromPds = (did: Did, collection: `${string}.${string}.${string}`) =>
 		.then((records) => records as unknown as Entry[])
 		.catch(() => [] as Entry[]);
 
-/** The legacy records of a repository: from the index when there is one, else from the PDS. */
-async function legacyRecords(did: Did, db: D1Database | undefined) {
+/**
+ * The legacy records of a repository: from the index when there is one, else from the PDS. With
+ * `read` (the editor), from the PDS through it, and a failed read throws instead of counting as
+ * no records.
+ */
+export async function legacyRecords(did: Did, db: D1Database | undefined, read?: Reader) {
 	const names = ['card', 'section', 'node', 'page'] as const;
-	const lists = db ? await Promise.all(names.map((name) => indexed(db, did, name))) : null;
+	const lists = db && !read ? await Promise.all(names.map((name) => indexed(db, did, name))) : null;
 	const [cards, sections, nodes, pages] =
 		lists && lists[0]
 			? lists.map((list) => list ?? [])
-			: await Promise.all(names.map((name) => fromPds(did, `app.blento.${name}`)));
+			: await Promise.all(
+					names.map((name) =>
+						read ? read.list(`app.blento.${name}`) : fromPds(did, `app.blento.${name}`)
+					)
+				);
 	// Older sites keep their settings in the publication record.
+	const publication = (): Promise<Entry[]> =>
+		read
+			? read
+					.get('site.standard.publication', 'blento.self')
+					.then((record) => (record ? [record] : []))
+			: getRecord({ did, collection: 'site.standard.publication', rkey: 'blento.self' })
+					.then((record) => [record as Entry])
+					.catch(() => [] as Entry[]);
 	const publications = pages.some((record) => record.uri.endsWith('/blento.self'))
 		? []
-		: await getRecord({ did, collection: 'site.standard.publication', rkey: 'blento.self' })
-				.then((record) => [record as Entry])
-				.catch(() => [] as Entry[]);
+		: await publication();
 	return { did, cards, sections, nodes, pages, publications } satisfies {
 		did: string;
 		[key: string]: LegacyRecord[] | string;
@@ -217,7 +233,7 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 // Layout
 
 /** The legacy renderer repairs overlaps on every read; a converted page gets the same repair. */
-function repairGrid(children: AnyNode[]): void {
+export function repairGrid(children: AnyNode[]): void {
 	const items = children.map((child) => {
 		const placement = obj(child.placement);
 		const wide = obj(placement.wide);
@@ -445,6 +461,8 @@ export interface ViewOptions {
 	base: string;
 	cache?: CacheService;
 	platform?: App.Platform;
+	/** Records the caller already has (the editor): nothing is read for the site itself. */
+	loaded?: Loaded;
 }
 
 export async function loadView(options: ViewOptions): Promise<LoadedView> {
@@ -452,7 +470,10 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	const path = normalizePath(options.path);
 	const db = platform?.env?.DB;
 
-	const [loaded, identity] = await Promise.all([loadSite(did, db, path), loadIdentity(did, db)]);
+	const [loaded, identity] = await Promise.all([
+		options.loaded ?? loadSite(did, db, path),
+		loadIdentity(did, db)
+	]);
 	const { site, migrated, todo } = loaded;
 	const home = String(site.home);
 	const match = route(loaded.pages, home, path);

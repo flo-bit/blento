@@ -23,7 +23,9 @@
 		oncreatefilecards,
 		onactivate,
 		onrefchange,
-		empty
+		empty,
+		readonlyCard,
+		isReadonly
 	}: EditingGridSectionProps = $props();
 
 	let gridRef: HTMLDivElement | undefined = $state();
@@ -136,7 +138,11 @@
 				onlayoutchange();
 			}}
 		>
-			<EditingCard bind:item={items[idx]} />
+			{#if readonlyCard && isReadonly?.(item)}
+				<div inert class="h-full w-full">{@render readonlyCard(item)}</div>
+			{:else}
+				<EditingCard bind:item={items[idx]} />
+			{/if}
 		</GridBaseEditingCard>
 	{/each}
 </EditableGrid>
