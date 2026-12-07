@@ -133,7 +133,8 @@ interface CardRecord {
 function expectedFor(card: CardRecord | undefined): string | undefined {
 	if (!card) return undefined;
 	if (BECOME_LINKS[card.type]) return BECOME_LINKS[card.type];
-	if (!OLD_REGISTERED.has(card.type)) return `unregistered type ${card.type} → link card`;
+	if (!OLD_REGISTERED.has(card.type))
+		return `unregistered type ${card.type} → link card, or an empty card in its cell`;
 	if (card.type === 'germDM') return 'Germ card without the declaration check';
 	if (card.type === 'draw') return 'drawing as <img> instead of inline SVG';
 	if (card.type === 'githubContributors' && card.data.shape) return 'contributors avatar shape';
@@ -213,7 +214,15 @@ async function siteRecords(did: string) {
 			.filter((section) => section.value.sectionType === 'hero')
 			.map((section) => section.rkey)
 	);
-	return { cards: byId, heroSections, stale };
+	// Grid sections without cards on the main page: atmo.page does not draw them (decided).
+	const filled = new Set(cards.map((record) => String(record.value.sectionId ?? '')));
+	const emptyGrids = sections.filter(
+		(section) =>
+			(section.value.sectionType ?? 'grid') === 'grid' &&
+			(section.value.page ?? 'blento.self') === 'blento.self' &&
+			!filled.has(section.rkey)
+	).length;
+	return { cards: byId, heroSections, stale, emptyGrids };
 }
 
 // --- Capture -------------------------------------------------------------------------------------
@@ -378,6 +387,34 @@ interface Records {
 	cards: Map<string, CardRecord>;
 	heroSections: Set<string>;
 	stale: Set<string>;
+	/** Grid sections of the main page without cards. */
+	emptyGrids: number;
+}
+
+const BASES = new Set('gray zinc neutral stone slate mist mauve olive taupe sand sage'.split(' '));
+const ACCENTS = new Set(
+	'red orange amber yellow lime green emerald teal cyan sky blue indigo violet purple fuchsia pink rose'.split(
+		' '
+	)
+);
+const isPalette = (word: string) =>
+	BASES.has(word) || ACCENTS.has(word) || /^#[0-9a-f]{6}$/i.test(word);
+
+/**
+ * True when two `<html>` class lists differ only in palette classes: the legacy accent and base
+ * names (any order) before, at most a base name after (#380 themes).
+ */
+function paletteOnly(before: string, after: string): boolean {
+	const words = (text: string) => text.split(/\s+/).filter(Boolean);
+	const rest = (list: string[]) =>
+		list
+			.filter((word) => !isPalette(word))
+			.sort()
+			.join(' ');
+	const [a, b] = [words(before), words(after)];
+	return (
+		rest(a) === rest(b) && a.some(isPalette) && b.filter(isPalette).every((word) => BASES.has(word))
+	);
 }
 
 /** Regressions explained by the two indexes holding different records become `index`. */
@@ -398,6 +435,17 @@ function blameIndex(findings: Finding[], records: Records) {
 	}
 }
 
+/** True when two element lists differ only in colour properties. */
+const COLOUR_PROPS = new Set(['color', 'background-color', 'border-top-color']);
+function onlyColours(a: string[], b: string[]): boolean {
+	if (a.length !== b.length) return false;
+	return a.every((line, index) => {
+		const left = line.split('|');
+		const right = b[index].split('|');
+		return NAMES.every((name, at) => left[at] === right[at] || COLOUR_PROPS.has(name));
+	});
+}
+
 function compare(view: string, before: Snapshot, after: Snapshot, records: Records): Finding[] {
 	const findings: Finding[] = [];
 	const push = (kind: Kind, what: string, extra: Partial<Finding> = {}) =>
@@ -416,8 +464,10 @@ function compare(view: string, before: Snapshot, after: Snapshot, records: Recor
 		return findings;
 	}
 	const ids = new Set([...Object.keys(before.cards), ...Object.keys(after.cards)]);
+	const hexAccent = /(^|\s)#[0-9a-f]{6}(\s|$)/i.test(before.htmlClass);
 	const dropped: Kind[] = [];
-	let layoutExplained = false;
+	// An empty grid section drew its padding on blento.app; atmo.page draws nothing (decided).
+	let layoutExplained = records.emptyGrids > 0;
 	for (const id of ids) {
 		const a = before.cards[id];
 		const b = after.cards[id];
@@ -468,10 +518,12 @@ function compare(view: string, before: Snapshot, after: Snapshot, records: Recor
 			// Same text, different elements in a live card with the same surface: live data
 			// (images still loading, levels relative to fresh data). Otherwise a real change.
 			const live = !!type && LIVE.has(type) && a.elements[0] === b.elements[0];
+			// A hex accent never applied on blento.app (pink instead); only colours change.
+			const accent = hexAccent && onlyColours(a.elements, b.elements);
 			push(
-				kindOf(live ? 'live' : 'regression'),
+				accent ? 'expected' : kindOf(live ? 'live' : 'regression'),
 				`${a.elements.length} → ${b.elements.length} elements, ${changed} differ: ${detail(a.elements, b.elements)}`,
-				{ card: id, type, reason: expected }
+				{ card: id, type, reason: accent ? 'hex accent now applies' : expected }
 			);
 		}
 	}
@@ -491,8 +543,22 @@ function compare(view: string, before: Snapshot, after: Snapshot, records: Recor
 	}
 	if (before.title !== after.title)
 		push('regression', `title "${before.title}" → "${after.title}"`);
-	if (before.htmlClass !== after.htmlClass)
-		push('regression', `html classes "${before.htmlClass}" → "${after.htmlClass}"`);
+	if (before.htmlClass !== after.htmlClass) {
+		// #380: the theme is CSS variables now, the palette classes are gone ("pink stone" →
+		// "neutral"). A hex accent ("#2157a4 stone") never applied on blento.app; it does now.
+		const palette = paletteOnly(before.htmlClass, after.htmlClass);
+		push(
+			palette ? 'expected' : 'regression',
+			`html classes "${before.htmlClass}" → "${after.htmlClass}"`,
+			{
+				reason: palette
+					? before.htmlClass.includes('#')
+						? 'hex accent now applies'
+						: 'theme as CSS variables, no palette classes'
+					: undefined
+			}
+		);
+	}
 	// The body's size follows the page height (compared below); only its other properties count.
 	const bodyProps = (body: string) =>
 		body
