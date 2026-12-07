@@ -1,7 +1,7 @@
 import type { Blob } from '@atcute/lexicons';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
 import type { StyleTokens } from '@blento/schema';
-import type { ResolvedNode } from '@blento/sources';
+import type { ResolvedNode } from '@blento/sources/legacy';
 
 export type Item = {
 	id: string;

@@ -6,6 +6,8 @@ export { resolveSource, resolveInputs, isMethod, isRecord } from './resolve.ts';
 export { resolveGenerated, resolveNode, atPath } from './bindings.ts';
 export type { NodeData } from './bindings.ts';
 export { memoryCache } from './cache.ts';
+export { kvCache, KV_MIN_TTL } from './kv.ts';
+export type { KvLike } from './kv.ts';
 export { cacheKey as requestCacheKey } from './net.ts';
 export {
 	methods,
@@ -28,6 +30,8 @@ export type {
 	GeneratedChildren,
 	GeneratedItems,
 	Input,
+	KnownRecord,
+	KnownRecords,
 	LatestRecordSource,
 	Loaded,
 	OwnerDidSource,
@@ -43,24 +47,3 @@ export type {
 	SourceResult,
 	Unavailable
 } from './types.ts';
-
-/**
- * The resolver for the old `app.blento.source` shapes, which `apps/web` uses until it reads
- * `page.atmo`. Unchanged; delete `src/legacy` together with `@blento/schema`.
- */
-export {
-	resolve,
-	resolveGraph,
-	resolveNodes,
-	cacheKey,
-	MemoryCacheAdapter,
-	DEFAULT_APPVIEW
-} from './legacy/index.js';
-export type {
-	Source,
-	SourceContext,
-	CacheAdapter,
-	ResolveOptions,
-	ResolveResult,
-	ResolvedNode
-} from './legacy/index.js';

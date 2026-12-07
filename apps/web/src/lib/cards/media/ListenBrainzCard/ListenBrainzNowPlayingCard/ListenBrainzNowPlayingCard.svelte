@@ -2,10 +2,21 @@
 	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { nowPlaying } from './nowplaying.remote';
 	import type { Listen } from '../types.ts';
+	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 
 	const { item }: ContentComponentProps = $props();
+	const data = getAdditionalUserData();
+	// Loaded with the page (`@blento/sources`), else asked for here.
+	const preloaded = (username: string) =>
+		(data[item.cardType] as Record<string, Listen | null> | undefined)?.[
+			`listenbrainzNowPlaying:${username}`
+		];
 	const playing = $derived(
-		item.cardData.username ? await nowPlaying(item.cardData.username) : null
+		item.cardData.username
+			? preloaded(item.cardData.username) !== undefined
+				? preloaded(item.cardData.username)
+				: await nowPlaying(item.cardData.username)
+			: null
 	);
 
 	function getCoverArtUrl(listen: Listen): string | undefined {

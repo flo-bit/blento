@@ -18,7 +18,7 @@ import {
 	type CacheAdapter,
 	type ResolveResult,
 	type ResolvedNode
-} from '@blento/sources';
+} from '@blento/sources/legacy';
 import { error } from '@sveltejs/kit';
 import type { ActorIdentifier, Did } from '@atcute/lexicons';
 

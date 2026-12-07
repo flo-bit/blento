@@ -1,8 +1,14 @@
-/** DID document lookups: the PDS of a repository, or another service named by its id. */
+/**
+ * DID document lookups: the PDS of a repository, or another service named by its id; and handles
+ * in AT URIs.
+ */
+import { isDid, isHandle } from '@atcute/lexicons/syntax';
 import { getJson, publicOrigin, SourceError } from './net.ts';
 import type { ResolveContext } from './types.ts';
 
 const DID_MAX_AGE = 3600;
+const HANDLE_MAX_AGE = 3600;
+const HANDLE_RESOLVER = 'https://public.api.bsky.app';
 
 interface Service {
 	id: string;
@@ -69,4 +75,39 @@ export function allowedOrigin(ctx: ResolveContext, uri: string, restricted: bool
 	const origin = publicOrigin(uri);
 	if (restricted && listed) throw new SourceError('denied', `Origin is not allowed: ${origin}`);
 	return origin;
+}
+
+/**
+ * The DID of a repository named by DID or handle. A handle is resolved with
+ * `com.atproto.identity.resolveHandle` at `ctx.handleResolver`; anything else is `invalid`.
+ */
+export async function repoDid(ctx: ResolveContext, repo: string): Promise<string> {
+	if (isDid(repo)) return repo;
+	if (!isHandle(repo)) throw new SourceError('invalid', `Not a DID or handle: ${repo}`);
+	const origin = (ctx.handleResolver ?? HANDLE_RESOLVER).replace(/\/$/, '');
+	const url = `${origin}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(repo.toLowerCase())}`;
+	try {
+		const { value } = await getJson(ctx, url, HANDLE_MAX_AGE, (json) => {
+			const did = (json as { did?: unknown } | null)?.did;
+			if (typeof did !== 'string' || !isDid(did)) {
+				throw new SourceError('invalidResponse', `No DID for ${repo}`);
+			}
+			return did;
+		});
+		return value;
+	} catch (error) {
+		if (error instanceof SourceError) {
+			// A handle that does not resolve names no repository.
+			const code = error.code === 'rejected' ? 'notFound' : error.code;
+			throw new SourceError(code, `Handle ${repo}: ${error.message}`, origin);
+		}
+		throw error;
+	}
+}
+
+/** `at://<handle>/…` with the handle replaced by its DID; other values unchanged. */
+export async function withDid(ctx: ResolveContext, uri: string): Promise<string> {
+	const match = /^at:\/\/([^/?#]+)(.*)$/.exec(uri);
+	if (!match || isDid(match[1])) return uri;
+	return `at://${await repoDid(ctx, match[1])}${match[2]}`;
 }

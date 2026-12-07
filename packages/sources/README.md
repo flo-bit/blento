@@ -41,6 +41,7 @@ if (record?.status === 'ok' && isRecord(record.data, 'app.bsky.feed.post')) reco
 | `isMethod(result, method)`               | narrows a result to a known method's output                              |
 | `isRecord(entry, collection)`            | narrows a record to a known collection's value                           |
 | `memoryCache(maxEntries?)`               | the default cache                                                        |
+| `kvCache(namespace, options?)`           | a cache over Workers KV                                                  |
 
 Nothing throws. A result is either loaded or `{ status: 'unavailable', diagnostics }`:
 
@@ -62,33 +63,36 @@ Diagnostic codes: `unsupported`, `invalid`, `denied`, `notFound`, `rejected`, `r
 
 ### Context
 
-| Field             | Default                    |                                                                         |
-| ----------------- | -------------------------- | ----------------------------------------------------------------------- |
-| `ownerDid`        | required                   | replaces `#ownerDid`; the repository when a source names none           |
-| `routeParams`     | none                       | path parameters of the route, for `#routeRecord`                        |
-| `fetch`           | global `fetch`             |                                                                         |
-| `cache`           | memory, per context object | `{ get(key), set(key, entry, ttlSeconds) }`, sync or async              |
-| `signal`          | none                       |                                                                         |
-| `allowedOrigins`  | any public HTTPS origin    | origins `#endpoint` and `#didService` may call                          |
-| `restrictPds`     | false                      | true: `allowedOrigins` also limits PDS and `did:web` hosts              |
-| `fallbackOrigins` | none                       | `{ [storedOrigin]: [alternatives] }`, tried in order on service failure |
-| `defaultMaxAge`   | 300                        | seconds, when an input has no `freshness.maxAge`                        |
-| `minMaxAge`       | 0                          | seconds; lower bound for every lifetime, so `maxAge: 0` still caches    |
-| `budget`          | see below                  |                                                                         |
-| `plcDirectory`    | `https://plc.directory`    |                                                                         |
-| `now`             | `new Date()`               | for cache expiry and `upcoming`                                         |
+| Field             | Default                       |                                                                         |
+| ----------------- | ----------------------------- | ----------------------------------------------------------------------- |
+| `ownerDid`        | required                      | replaces `#ownerDid`; the repository when a source names none           |
+| `routeParams`     | none                          | path parameters of the route, for `#routeRecord`                        |
+| `fetch`           | global `fetch`                |                                                                         |
+| `cache`           | memory, per context object    | `{ get(key), set(key, entry, ttlSeconds) }`, sync or async              |
+| `signal`          | none                          |                                                                         |
+| `allowedOrigins`  | any public HTTPS origin       | origins `#endpoint` and `#didService` may call                          |
+| `restrictPds`     | false                         | true: `allowedOrigins` also limits PDS and `did:web` hosts              |
+| `fallbackOrigins` | none                          | `{ [storedOrigin]: [alternatives] }`, tried in order on service failure |
+| `defaultMaxAge`   | 300                           | seconds, when an input has no `freshness.maxAge`                        |
+| `minMaxAge`       | 0                             | seconds; lower bound for every lifetime, so `maxAge: 0` still caches    |
+| `budget`          | see below                     |                                                                         |
+| `plcDirectory`    | `https://plc.directory`       |                                                                         |
+| `handleResolver`  | `https://public.api.bsky.app` | `resolveHandle` service for AT URIs that name a handle                  |
+| `known`           | none                          | records the caller already has; see below                               |
+| `now`             | `new Date()`                  | for cache expiry and `upcoming`                                         |
 
 Budget: `requestTimeoutMs` 10 000, `maxResponseBytes` 2 000 000, `maxPages` 10 per list,
 `pageSize` 100, `maxRequests` 100 per context object (cache hits are free).
 
-A cache for Workers KV:
+A cache for Workers KV, `kvCache(namespace, { prefix?, waitUntil? })`. The lifetime the resolver
+asks for (`freshness.maxAge`, kept between `minMaxAge` and one day) becomes the KV `expirationTtl`,
+raised to KV's minimum of 60 seconds. Every hit is checked against `expiresAt` and the reader's own
+lifetime, so KV keeping an entry a little longer never serves it as fresh. With `waitUntil`, writes
+do not hold up the render.
 
 ```ts
-const cache = {
-	get: (key) => kv.get(key, 'json'),
-	// KV needs at least 60 seconds.
-	set: (key, entry, ttl) => kv.put(key, JSON.stringify(entry), { expirationTtl: Math.max(60, ttl) })
-};
+import { kvCache } from '@blento/sources';
+const cache = kvCache(env.USER_DATA_CACHE, { waitUntil: ctx.waitUntil.bind(ctx) });
 ```
 
 Answers are cached under the request URL (hashed when long). An answer for a known method is only
@@ -98,6 +102,38 @@ it is and comes back `validated: false` from the cache as well. Failures are nev
 A lifetime is what the input asks for (`freshness.maxAge`), kept between `minMaxAge` and one day.
 A cached answer is used only while it is younger than the lifetime of the page reading it, so a
 page that asks for a long lifetime cannot make another page's data stale.
+
+### Output shapes
+
+Outputs are the methods' lexicon outputs, unchanged. Cards written against older APIs map them
+themselves (`apps/web/src/lib/atmo/cards.server.ts`):
+
+| Method                                 | Difference from what the Blento card read                                                          |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `app.bsky.feed.getAuthorFeed`          | none (`feed`, `cursor`)                                                                            |
+| `app.bsky.feed.getPostThread`          | none; the card keeps direct `threadViewPost` replies, newest first                                 |
+| `app.bsky.actor.getProfiles`           | no Blento name, icon or URL; the app reads the friend's `blento.self` for those                    |
+| `tools.atmo.api.getGithubProfile`      | `weeks[].days[]` with `count` and `level` 0–4, instead of `contributionCount` and a colour         |
+| `tools.atmo.api.getGithubContributors` | `login`, `avatar`, no anonymous contributors                                                       |
+| `tools.atmo.api.getListenbrainz*`      | `track`, `artist`, `release`, `releaseMbid`, `playedAt` instead of ListenBrainz's `track_metadata` |
+| `tools.atmo.api.getRssFeed`            | `link`, `summary`, ISO `date`                                                                      |
+
+### Records the caller already has
+
+`known: { records?, collections? }` hands in records the application has read anyway (its index,
+a profile it shows), so they are not read again and do not count against the budget.
+
+- `records`: single records by URI; `#recordRef` and `#routeRecord` answer from them.
+- `collections`: `{ repo, collection, records }`, a complete listing of one collection.
+  `#repoRecords` and `#latestRecord` answer from it, ordered by record key, and a record that is
+  not in it is not found. Hand in a collection only when the list has every record.
+
+### Handles
+
+An AT URI that names its repository by handle (`at://alice.example.com/…`), in a `#recordRef` or
+as a query parameter, is resolved to the DID first with `com.atproto.identity.resolveHandle` at
+`handleResolver` (cached for an hour). Parameters are sent with the DID. A handle that does not
+resolve is `notFound`. Converted-on-read pages still carry handles until their first save.
 
 ### On a server
 
@@ -166,7 +202,8 @@ only goes back to the origin that issued it.
 ## Not supported
 
 - Writes, sign-in, private data, service proxying.
-- Handles: `repo` and record URIs need a DID (the lexicon says so as well).
+- Handles in `repo` fields: they need a DID (the lexicon says so as well). Handles in AT URIs are
+  resolved (above).
 - `did:web` with a port.
 - DNS checks: an origin has to be a public-looking HTTPS host name on the default port. IP
   literals, `localhost`, `.local`, `.internal`, names that carry an IP address
@@ -195,4 +232,5 @@ atcute's generator refuses). `lexicons/rsvp` and `lexicons/community` are the at
 the calendar records it returns.
 
 `src/legacy` is the resolver for the old `app.blento.source` shapes (`resolve`, `resolveNodes`,
-`MemoryCacheAdapter`), still exported for `apps/web`. Delete it with `@blento/schema`.
+`MemoryCacheAdapter`), exported as `@blento/sources/legacy` for `apps/web`, so the main entry point
+does not depend on `@blento/schema`. Delete it with `@blento/schema`.

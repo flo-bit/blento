@@ -53,6 +53,28 @@ export type AnySource =
 export type Input = PageAtmoDefs.Input;
 export type GeneratedChildren = PageAtmoDefs.GeneratedChildren;
 
+/** A record the caller already holds, as `getRecord` or `listRecords` would return it. */
+export interface KnownRecord {
+	uri: string;
+	cid?: string;
+	value: unknown;
+}
+
+/**
+ * Records the application has already read (from its own index, or for another purpose), so the
+ * resolver does not read them again. Not counted against the budget.
+ */
+export interface KnownRecords {
+	/** Single records. `#recordRef`, `#routeRecord` and record references answer from these. */
+	records?: readonly KnownRecord[];
+	/**
+	 * Complete listings of one collection in one repository. `#repoRecords` and `#latestRecord`
+	 * answer from these (ordered by record key) instead of `listRecords`. Hand in a collection
+	 * only when the list has every record.
+	 */
+	collections?: readonly { repo: string; collection: string; records: readonly KnownRecord[] }[];
+}
+
 /** A cached response body. Plain JSON, so any key-value store can hold it as a string. */
 export interface CacheEntry {
 	data: unknown;
@@ -116,6 +138,14 @@ export interface ResolveContext {
 	restrictPds?: boolean;
 	/** Default `https://plc.directory`. */
 	plcDirectory?: string;
+	/**
+	 * Origin of a `com.atproto.identity.resolveHandle` service, used for AT URIs that name their
+	 * repository by handle (`at://alice.example.com/…`) in `#recordRef` and in query parameters.
+	 * Default `https://public.api.bsky.app`. Answers are cached for an hour.
+	 */
+	handleResolver?: string;
+	/** Records the caller already holds; see `KnownRecords`. */
+	known?: KnownRecords;
 	/** Seconds a response stays fresh when the input names no `freshness.maxAge`. Default 300. */
 	defaultMaxAge?: number;
 	/**

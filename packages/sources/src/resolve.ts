@@ -5,7 +5,7 @@ import { ComAtprotoRepoGetRecord, ComAtprotoRepoListRecords } from '@atcute/atpr
 import { PageAtmoContent, PageAtmoSource } from '@blento/atmo-page/lexicons';
 import { collections, isKnownCollection, isKnownMethod, methods } from './contracts.ts';
 import type { KnownCollection, KnownMethod, Output, RecordValue } from './contracts.ts';
-import { allowedOrigin, pdsOrigin, serviceOrigin } from './identity.ts';
+import { allowedOrigin, pdsOrigin, serviceOrigin, withDid } from './identity.ts';
 import { budget, getJson, now, SourceError } from './net.ts';
 import type {
 	AnySource,
@@ -13,6 +13,7 @@ import type {
 	Diagnostic,
 	Input,
 	Loaded,
+	KnownRecord,
 	RecordEntry,
 	RecordList,
 	ResolveContext,
@@ -102,6 +103,29 @@ function entry(
 	return record;
 }
 
+const rkeyOf = (record: KnownRecord) => record.uri.split('/')[4] ?? '';
+
+/** The caller's complete listing of a collection, if it handed one in. */
+function knownList(ctx: ResolveContext, repo: string, collection: string) {
+	return ctx.known?.collections?.find(
+		(entry) => entry.repo === repo && entry.collection === collection
+	)?.records;
+}
+
+/** A result from records the caller handed in: no request, no origin. */
+function known<T>(ctx: ResolveContext, data: T, type: string, validated: boolean): Loaded<T> {
+	return {
+		status: 'ok',
+		data,
+		type,
+		validated,
+		endpoint: '',
+		fetchedAt: now(ctx).toISOString(),
+		cached: true,
+		diagnostics: []
+	};
+}
+
 const listValidated = (collection: string, records: RecordEntry[]) =>
 	isKnownCollection(collection) && records.every((record) => record.validation === 'valid');
 
@@ -118,6 +142,18 @@ async function getRecord(
 	rkey: string,
 	maxAge: number
 ): Promise<Loaded<RecordEntry>> {
+	const uri = `at://${repo}/${collection}/${rkey}`;
+	const held =
+		ctx.known?.records?.find((record) => record.uri === uri) ??
+		knownList(ctx, repo, collection)?.find((record) => rkeyOf(record) === rkey);
+	if (held) {
+		const record = entry(repo, collection, held);
+		return known(ctx, record, collection, record.validation === 'valid');
+	}
+	if (knownList(ctx, repo, collection)) {
+		// The caller handed in the whole collection: a record that is not in it does not exist.
+		throw new SourceError('notFound', `No record ${uri}`);
+	}
 	const origin = await pdsOrigin(ctx, repo);
 	const url = xrpc(origin, 'com.atproto.repo.getRecord', { repo, collection, rkey });
 	const { value, fetchedAt, cached } = await at(origin, () =>
@@ -151,6 +187,17 @@ export async function listRecords(
 ): Promise<Loaded<RecordList>> {
 	const repo = repoOf(ctx, source.repo);
 	const wanted = source.limit ?? 50;
+	const held = options.cursor ? undefined : knownList(ctx, repo, source.collection);
+	if (held) {
+		const sorted = held
+			.map((raw) => entry(repo, source.collection, raw))
+			.sort((a, b) => (a.rkey < b.rkey ? 1 : a.rkey > b.rkey ? -1 : 0));
+		if (source.order === 'rkeyAsc') sorted.reverse();
+		const records = sorted
+			.filter((record) => !options.where || options.where(record))
+			.slice(0, wanted);
+		return known(ctx, { records }, source.collection, listValidated(source.collection, records));
+	}
 	const origin = await pdsOrigin(ctx, repo);
 	const maxAge = maxAgeOf(ctx, options);
 	const records: RecordEntry[] = [];
@@ -259,10 +306,12 @@ async function recordRef(ctx: ResolveContext, source: unknown, maxAge: number) {
 		if (type === `${NS}latestRecord`) return latestRecord(ctx, ref.context, maxAge);
 		throw new SourceError('unsupported', `Unknown recordRef context: ${type}`);
 	}
-	const [repo, collection, rkey] = ref.uri!.slice(5).split('/');
-	if (!isDid(repo) || !isNsid(collection) || !isRecordKey(rkey)) {
-		throw new SourceError('invalid', `Not a record URI with a DID: ${ref.uri}`);
+	const [named, collection, rkey] = ref.uri!.slice(5).split('/');
+	if (!named || !isNsid(collection) || !isRecordKey(rkey)) {
+		throw new SourceError('invalid', `Not a record URI: ${ref.uri}`);
 	}
+	// A handle is resolved to the repository's DID first (convert on read keeps handles).
+	const repo = isDid(named) ? named : (await withDid(ctx, `at://${named}`)).slice(5);
 	return getRecord(ctx, repo, collection, rkey, maxAge);
 }
 
@@ -279,6 +328,9 @@ async function parameters(ctx: ResolveContext, raw: unknown, maxAge: number) {
 		throw new SourceError('invalid', 'Query params must be an object');
 	}
 	const value = async (name: string, item: unknown): Promise<Scalar> => {
+		// An AT URI that names its repository by handle: the DID instead, so caches and services
+		// see one form.
+		if (typeof item === 'string' && /^at:\/\/(?!did:)/.test(item)) return withDid(ctx, item);
 		if (isScalar(item)) return item;
 		switch (typeOf(item)) {
 			case `${NS}ownerDid`:

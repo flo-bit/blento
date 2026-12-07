@@ -340,6 +340,7 @@ function cardFromNode(record: LegacyRecord, order: number): Card {
 	};
 }
 
+/** `limit`: as many records as the legacy card read (one `listRecords` page of up to 100). */
 const repoRecords = (collection: string, limit?: number, name = 'main') => ({
 	name,
 	source: compact({
@@ -799,7 +800,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 
 	// --- Atmosphere data: lists and exact records (decision 55) -------------------------------
 	publicationList: () =>
-		list(repoRecords('site.standard.document'), { $type: 'page.atmo.binding#documents' }),
+		list(repoRecords('site.standard.document', 100), { $type: 'page.atmo.binding#documents' }),
 	latestPost(card, ctx) {
 		// The app's own ladder: a card saved before labels existed shows this one.
 		if (card.data.label === undefined) {
@@ -902,7 +903,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	bufoStatus: () => latestRecord('io.zzstoatzz.status.record'),
 	recentPopfeedReviews: (card, ctx) =>
 		list(
-			repoRecords('social.popfeed.feed.review', 20),
+			repoRecords('social.popfeed.feed.review', 100),
 			records('cover'),
 			undefined,
 			fallback('Reviews on Popfeed', `https://popfeed.social/profile/${ctx.did}`)
@@ -940,8 +941,8 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 			items('profiles', 'profile')
 		);
 	},
-	recentTealFMPlays: () => list(repoRecords('fm.teal.alpha.feed.play', 20), records('compact')),
-	recentRockskyPlays: () => list(repoRecords('app.rocksky.scrobble', 20), records('compact')),
+	recentTealFMPlays: () => list(repoRecords('fm.teal.alpha.feed.play', 99), records('compact')),
+	recentRockskyPlays: () => list(repoRecords('app.rocksky.scrobble', 99), records('compact')),
 	upcomingEvents: () =>
 		list(repoRecords('community.lexicon.calendar.event', 100), records('upcoming')),
 	upcomingRsvps: () =>
@@ -957,7 +958,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 			children: kinds.map((kind) => ({
 				id: `${card.id}-${kind}s`,
 				kind: 'container',
-				...list(repoRecords(`at.margin.${kind}`, 20), records('compact'))
+				...list(repoRecords(`at.margin.${kind}`, 100), records('compact'))
 			})) as Node[]
 		};
 	},
@@ -980,7 +981,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		parts.presentation = { $type: 'page.atmo.presentation#icon', platform: 'germ' };
 		return parts;
 	},
-	npmxLikes: () => list(repoRecords('dev.npmx.feed.like', 20), records('compact')),
+	npmxLikes: () => list(repoRecords('dev.npmx.feed.like', 99), records('compact')),
 	guestbook(card, ctx) {
 		const uri = atUri(card, card.data.uri, 'inputs.0.source.params.uri', ctx);
 		if (!uri) return link(card, card.data.href, str(card.data.label) ?? 'Guestbook', ctx);

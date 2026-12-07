@@ -71,7 +71,8 @@ describe('failures', () => {
 			{ $type: 'page.atmo.source#repoRecords' },
 			{ $type: 'page.atmo.source#repoRecords', collection: 'a.b.c', repo: 'alice.example.com' },
 			{ $type: 'page.atmo.content#recordRef' },
-			{ $type: 'page.atmo.content#recordRef', uri: 'at://alice.example.com/a.b.c/1' }
+			// A handle is resolved (test/app.test.ts); something that is neither is refused.
+			{ $type: 'page.atmo.content#recordRef', uri: 'at://alice_example/a.b.c/1' }
 		];
 		for (const source of invalid) {
 			expect(codes(await resolveSource(source, ctx)), JSON.stringify(source)).toEqual(['invalid']);

@@ -5,8 +5,11 @@
  *
  *   PUBLIC_LEGACY_VIEW=1 pnpm dev --port 5191
  *   pnpm exec tsx scripts/parity.ts --out <dir> [--origin http://127.0.0.1:5191] handle…
+ *
+ * Before/after a change to the new renderer: `--new-only` records only `/p/<handle>` (screenshots
+ * and `<handle>.<view>.json`); `--against <dir>` compares it with such a recording instead.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, type Page } from '@playwright/test';
 
 const args = process.argv.slice(2);
@@ -16,7 +19,9 @@ const flag = (name: string, fallback: string) => {
 };
 const origin = flag('origin', 'http://127.0.0.1:5191');
 const out = flag('out', 'parity');
-const handles = args;
+const against = flag('against', '');
+const newOnly = args.includes('--new-only') || !!against;
+const handles = args.filter((arg) => arg !== '--new-only');
 
 const PROPS = [
 	'display',
@@ -207,9 +212,22 @@ for (const handle of handles) {
 			await context.addInitScript('globalThis.__name = (fn) => fn');
 			const page = await context.newPage();
 			const file = (side: string) => `${out}/${handle}.${key}.${side}.png`;
-			const before = await capture(page, `${origin}/${handle}`, file('old'));
+			const recorded = `${against}/${handle}.${key}.json`;
+			const before = !newOnly
+				? await capture(page, `${origin}/${handle}`, file('old'))
+				: against && existsSync(recorded)
+					? (JSON.parse(readFileSync(recorded, 'utf8')) as Snapshot)
+					: undefined;
 			const after = await capture(page, `${origin}/p/${handle}`, file('new'));
-			results[handle][key] = before && after ? compare(before, after) : 'failed to load';
+			if (after && newOnly) writeFileSync(`${out}/${handle}.${key}.json`, JSON.stringify(after));
+			results[handle][key] =
+				newOnly && !against
+					? after
+						? []
+						: 'failed to load'
+					: before && after
+						? compare(before, after)
+						: 'failed to load';
 			await context.close();
 			const result = results[handle][key];
 			console.log(`${handle} ${key}: ${Array.isArray(result) ? result.length : result}`);

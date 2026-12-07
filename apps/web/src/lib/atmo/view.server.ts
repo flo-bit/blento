@@ -11,6 +11,13 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 import { migrate, type LegacyRecord, type Todo } from '@blento/atmo-page';
 import {
+	resolveNode,
+	resolveSource,
+	type KnownRecord,
+	type RecordEntry,
+	type ResolveContext
+} from '@blento/sources';
+import {
 	getDetailedProfile,
 	getPDS,
 	getRecord,
@@ -34,7 +41,8 @@ import {
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import { isPlaced, toLeaf, type AnyNode, type ItemContext } from './item.ts';
 import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } from './route.ts';
-import { runQuery } from './sources.ts';
+import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
+import { sourceContext } from './sources.server.ts';
 import { resolveTheme } from './theme.ts';
 import type { DocumentData, Leaf, ListEntry, LoadedView, NavItem, ViewNode } from './types.ts';
 
@@ -53,6 +61,8 @@ interface Loaded {
 	pages: PageEntry[];
 	migrated: boolean;
 	todo: Todo[];
+	/** Records read for the site that sources may name again (the legacy page, publication). */
+	known: KnownRecord[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -124,16 +134,19 @@ async function loadSite(did: Did, db: D1Database | undefined, path: string): Pro
 		const pages: PageEntry[] = direct
 			? [{ uri: home, value: (await stored(did, homeKey, PAGE)) ?? {} }]
 			: (await fromPds(did, PAGE)).filter((entry) => entry.value.site === siteUri);
-		return { site, pages, migrated: true, todo: [] };
+		return { site, pages, migrated: true, todo: [], known: [] };
 	}
-	const result = migrate(await (legacy ?? legacyRecords(did, db)));
+	const records = await (legacy ?? legacyRecords(did, db));
+	const known = [...records.pages, ...records.publications];
+	const result = migrate(records);
 	if (!result) {
 		const home = `at://${did}/${PAGE}/empty`;
 		return {
 			site: { home },
 			pages: [{ uri: home, value: { path: '/', sections: [] } }],
 			migrated: false,
-			todo: []
+			todo: [],
+			known
 		};
 	}
 	return {
@@ -141,7 +154,8 @@ async function loadSite(did: Did, db: D1Database | undefined, path: string): Pro
 		pages: result.pages.map((page) => ({ uri: page.uri, value: page.value as unknown as Data })),
 		migrated: false,
 		// `todo` names legacy pages; keep the tasks of every page, node ids are record keys.
-		todo: result.todo
+		todo: result.todo,
+		known
 	};
 }
 
@@ -162,6 +176,7 @@ function siteCanonicalUrl(site: Data): string | undefined {
 async function loadIdentity(did: Did, db: D1Database | undefined) {
 	let profile: WebsiteData['profile'] | undefined;
 	let pronounsRecord: PronounsRecord | undefined;
+	const records: KnownRecord[] = [];
 	if (db) {
 		const profiles = await tryContrail('getProfile', async () => {
 			const res = await getServerClient(db).get('app.blento.getProfile', {
@@ -173,6 +188,14 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 			const extracted = extractProfileData(did, profiles);
 			profile = extracted.profile;
 			pronounsRecord = extracted.pronounsRecord;
+			for (const entry of profiles) {
+				if (entry.did === did && entry.collection && entry.rkey && entry.value) {
+					records.push({
+						uri: `at://${did}/${entry.collection}/${entry.rkey}`,
+						value: entry.value
+					});
+				}
+			}
 		}
 	}
 	if (!profile) {
@@ -187,7 +210,7 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 			throw err;
 		}
 	}
-	return { profile, pronounsRecord };
+	return { profile, pronounsRecord, records };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -293,41 +316,29 @@ function leaves(nodes: ViewNode[], out: Leaf[] = []): Leaf[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Data for lists and documents (thin; `@blento/sources` replaces this)
+// Data for lists and documents, through `@blento/sources`
 
 interface DataContext {
 	did: Did;
 	base: string;
+	sources: ResolveContext;
 	pages: () => Promise<PageEntry[]>;
-	documents: () => Promise<Entry[]>;
-	publicationUrl: (uri: string) => Promise<string | undefined>;
 }
 
 async function documentUrl(ctx: DataContext, value: Data): Promise<string | undefined> {
-	const site = str(value.site);
-	if (!site) return undefined;
-	const path = str(value.path) ?? '';
-	if (/^https?:/.test(site)) return site.replace(/\/$/, '') + path;
-	const url = await ctx.publicationUrl(site);
-	return url ? url.replace(/\/$/, '') + path : undefined;
+	const site = await publicationUrl(ctx.sources, str(value.site));
+	return site ? site + (str(value.path) ?? '') : undefined;
 }
 
 async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]> {
-	const generated = obj(node.generatedChildren);
-	const binding = obj(generated.binding);
-	const inputs = Array.isArray(node.inputs) ? (node.inputs as Data[]) : [];
-	const source = obj(inputs.find((input) => input.name === generated.input)?.source);
-	const max = Number(generated.maxItems ?? source.limit ?? 50);
+	const binding = obj(obj(node.generatedChildren).binding);
+	const { generated } = await resolveNode(node as never, ctx.sources);
 	const out: ListEntry[] = [];
-
-	if (typeOf(binding) === 'page.atmo.binding#items') {
-		const result = await runQuery(source, ctx.did);
-		const list = String(binding.path ?? '')
-			.split('.')
-			.reduce<unknown>((value, key) => (value == null ? undefined : obj(value)[key]), result);
-		for (const raw of Array.isArray(list) ? list : []) {
-			if (out.length >= max) break;
-			const item = obj(raw);
+	if (!generated) return out;
+	const pages = binding.itemPage ? await ctx.pages() : [];
+	for (const entry of generated.items) {
+		if (entry.kind === 'item') {
+			const item = obj(entry.value);
 			const post = obj(item.post).uri ? obj(item.post) : item;
 			if (str(post.uri)?.includes('/app.bsky.feed.post/') && post.record && post.author) {
 				out.push({ kind: 'post', post: post as unknown as PostView });
@@ -344,29 +355,22 @@ async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]
 					date: str(item.publishedAt) ?? str(item.date)
 				});
 			}
+			continue;
 		}
-		return out;
-	}
-
-	if (typeOf(source) !== 'page.atmo.source#repoRecords') return out;
-	if (source.collection !== DOCUMENT || (source.repo && source.repo !== ctx.did)) return out;
-	const publication = str(binding.publication);
-	const documents = (await ctx.documents())
-		.filter((record) => !publication || record.value.site === publication)
-		.sort((a, b) => String(b.value.publishedAt).localeCompare(String(a.value.publishedAt)));
-	const pages = binding.itemPage ? await ctx.pages() : [];
-	for (const record of documents.slice(0, max)) {
-		const rkey = record.uri.slice(record.uri.lastIndexOf('/') + 1);
-		const internal = itemHref(pages, ctx.base, binding.itemPage, rkey);
-		const href = internal ?? (await documentUrl(ctx, record.value));
+		if (entry.record.collection !== DOCUMENT) continue;
+		const value = obj(entry.record.value);
+		const internal = entry.itemPage
+			? itemHref(pages, ctx.base, entry.itemPage.page, entry.itemPage.rkey)
+			: undefined;
+		const href = internal ?? (await documentUrl(ctx, value));
 		if (!href) continue;
 		out.push({
 			kind: 'link',
 			href,
 			internal: !!internal,
-			title: str(record.value.title) ?? 'Untitled',
-			description: str(record.value.description),
-			date: str(record.value.publishedAt)
+			title: str(value.title) ?? 'Untitled',
+			description: str(value.description),
+			date: str(value.publishedAt)
 		});
 	}
 	return out;
@@ -382,29 +386,16 @@ renderer.link = ({ href, title, text }) =>
 async function loadDocument(
 	node: AnyNode,
 	ctx: DataContext,
-	params: Record<string, string>,
 	sitePublication: string | undefined
 ): Promise<{ document: DocumentData; canonical?: string } | null> {
 	const content = obj(node.content);
-	const context = obj(content.context);
-	let repo = ctx.did as string;
-	let rkey: string | undefined;
-	if (typeOf(context) === 'page.atmo.source#routeRecord') {
-		rkey = params[str(context.param) ?? 'rkey'];
-		repo = str(context.repo) ?? repo;
-	} else {
-		const match = /^at:\/\/(did:[^/]+)\/[^/]+\/([^/]+)$/.exec(str(content.uri) ?? '');
-		if (match) [, repo, rkey] = match;
-	}
-	if (!rkey || !/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) return null;
-	const value = await getRecord({ did: repo as Did, collection: DOCUMENT, rkey })
-		.then((record) => record.value as Data)
-		.catch(() => undefined);
-	if (!value) return null;
-	const filter = obj(context.filter);
-	if (typeOf(filter) === 'page.atmo.source#documentFilter' && value.site !== filter.publication) {
-		return null;
-	}
+	// The item page's record (`#routeRecord`, filter included) or a stored URI.
+	const result = await resolveSource(content, ctx.sources);
+	if (result.status === 'unavailable') return null;
+	const record = result.data as RecordEntry;
+	if (record.collection !== DOCUMENT) return null;
+	const value = obj(record.value);
+	const repo = record.repo;
 	const body = obj(value.content);
 	const markdown =
 		typeOf(body) === 'at.markpub.markdown'
@@ -498,28 +489,14 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	};
 	index(nodes);
 
-	const dataContext: DataContext = {
+	// One context per render: requests are shared and counted against one budget.
+	const sources = sourceContext({
 		did,
-		base,
-		pages,
-		documents: memo(() => fromPds(did, DOCUMENT)),
-		publicationUrl: (() => {
-			const seen = new Map<string, Promise<string | undefined>>();
-			return (uri: string) => {
-				const parts = /^at:\/\/(did:[^/]+)\/([^/]+)\/([^/]+)$/.exec(uri);
-				if (!parts) return Promise.resolve(undefined);
-				if (!seen.has(uri)) {
-					seen.set(
-						uri,
-						getRecord({ did: parts[1] as Did, collection: parts[2] as never, rkey: parts[3] })
-							.then((record) => str(record.value?.url))
-							.catch(() => undefined)
-					);
-				}
-				return seen.get(uri)!;
-			};
-		})()
-	};
+		platform,
+		routeParams: match.params,
+		known: { records: [...identity.records, ...loaded.known] }
+	});
+	const dataContext: DataContext = { did, base, sources, pages };
 
 	const profile = identity.profile;
 	const handle =
@@ -529,15 +506,26 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	let documentTitle: string | undefined;
 	let pds: Promise<string | undefined> | undefined;
 
-	const [additionalData] = await Promise.all([
-		loadAdditionalData(cards, { did, handle, cache, platform }),
+	const sourced = all.filter((leaf) => leaf.body.kind === 'card' && hasAdapter(leaf.item.cardType));
+	const [oldData, cardData] = await Promise.all([
+		loadAdditionalData(
+			cards.filter((card) => !hasAdapter(card.cardType)),
+			{ did, handle, cache, platform }
+		),
+		loadCardData(
+			sourced.flatMap((leaf) => {
+				const node = byId.get(leaf.id);
+				return node ? [{ item: leaf.item, node }] : [];
+			}),
+			{ ctx: sources, did }
+		),
 		...all.map(async (leaf) => {
 			const node = byId.get(leaf.id);
 			if (!node) return;
 			if (leaf.body.kind === 'list' && node.generatedChildren) {
 				leaf.body.entries = await listEntries(node, dataContext).catch(() => []);
 			} else if (leaf.body.kind === 'document') {
-				const result = await loadDocument(node, dataContext, match.params, str(site.publication));
+				const result = await loadDocument(node, dataContext, str(site.publication));
 				// An item page without its record is not a page.
 				if (!result && typeOf(obj(obj(node.content).context)) === 'page.atmo.source#routeRecord') {
 					error(404, 'Not found');
@@ -554,6 +542,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 			}
 		})
 	]);
+
+	const additionalData = { ...oldData, ...cardData };
 
 	// Links to a page of this site: the page's address here.
 	const local = all.filter((leaf) =>
