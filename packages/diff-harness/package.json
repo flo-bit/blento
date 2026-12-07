@@ -14,7 +14,9 @@
 		"frequency": "tsx frequency.ts",
 		"screenshot": "tsx screenshot.ts",
 		"pixel": "tsx pixel.ts",
-		"measure": "tsx measure.ts"
+		"measure": "tsx measure.ts",
+		"live-parity": "tsx live-parity.ts",
+		"live-parity:sites": "tsx live-parity-select.ts"
 	},
 	"dependencies": {
 		"node-html-parser": "^9.0.10",
