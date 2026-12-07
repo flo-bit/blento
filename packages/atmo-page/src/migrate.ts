@@ -1239,6 +1239,63 @@ function cardStyle(card: Card): NodeStyle | undefined {
 	return style;
 }
 
+/** A card as the editor holds it: the legacy `Item` shape (grid cells already in 8 columns). */
+export interface EditorCard {
+	id: string;
+	cardType: string;
+	cardData?: Record<string, unknown>;
+	color?: string;
+	rotation?: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	mobileX: number;
+	mobileY: number;
+	mobileW: number;
+	mobileH: number;
+}
+
+/**
+ * One card through the same mapping as `migrate()`: the node an editor stores for a card it
+ * created or changed, plus what the write step still has to do for it. `node` is null when the
+ * card cannot be stored yet (an image card without an image, a map without coordinates) or its
+ * type has no mapping. `page` only labels the tasks and notes.
+ */
+export function cardNode(
+	card: EditorCard,
+	owner: { did: string; page?: string }
+): { node: Node | null; todo: Todo[]; notes: Note[] } {
+	const ctx: Context = {
+		did: owner.did,
+		page: owner.page ?? MAIN_PAGE,
+		todo: [],
+		notes: [],
+		unmapped: []
+	};
+	const node = cardToNode(
+		{
+			id: card.id,
+			uri: `at://${owner.did}/app.blento.card/${card.id}`,
+			type: str(card.cardType) ?? 'text',
+			// A copy: some mappers replace `data`, none may touch the editor's object.
+			data: { ...(card.cardData ?? {}) },
+			color: str(card.color),
+			rotation: int(card.rotation),
+			wide: cell(card.x, card.y, card.w, card.h, 1),
+			narrow: cell(card.mobileX, card.mobileY, card.mobileW, card.mobileH, 1),
+			order: 0
+		},
+		ctx
+	);
+	return { node, todo: ctx.todo, notes: ctx.notes };
+}
+
+/** True for the placeholder tile URIs in `TILES`, which must never be written to a repository. */
+export function isPlaceholderTile(uri: unknown): boolean {
+	return typeof uri === 'string' && (Object.values(TILES) as string[]).includes(uri);
+}
+
 function cardToNode(card: Card, ctx: Context): Node | null {
 	const mapper = Object.hasOwn(cardMappers, card.type) ? cardMappers[card.type] : undefined;
 	if (!mapper) {

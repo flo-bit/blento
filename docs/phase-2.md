@@ -112,6 +112,54 @@ All four edit the same tree; a mode is `page.preset` plus which tools are shown.
   goes away with PR 5 and 11.
 - Changing the option of an existing page only changes `preset`; sections are kept.
 
+### The Bento editor (PR 6)
+
+Code: `src/lib/atmo/editor/`. `/<handle>/edit` loads the site's records from the owner's PDS, as
+stored or as `migrate()` gives them (`load.server.ts`), and the editor keeps them as its document:
+the site record, the page records with their CIDs, and the open `todo` tasks (`tree.ts`,
+`EditorDoc`). That document is what a save writes.
+
+The grid, the card components and the card settings are the existing ones, which work on the
+legacy `Item` shape. So each child of an editable grid gets a working `Item` (`project()`, through
+`toLeaf()`), and every change to one is written into its node at once (`sync()`):
+
+| Change                    | Written to                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| Drag, resize, either view | `placement#gridCell` (`default` and `wide`), other placement fields kept      |
+| Card colour               | `style.surface` and `style.color`                                             |
+| Caption                   | `label`                                                                       |
+| A card's own settings     | The difference between the card mapped before and after the change (below)    |
+| New card                  | A new node from the mapping (`cardNode()` in `@blento/atmo-page`), plus tasks |
+| Deleted card              | The node and its tasks removed                                                |
+| Name, description, icon   | `site.name`, `site.description`, `site.icon`                                  |
+| Colours                   | `site.theme.accent` / `.base` (or the page's own theme, if it has one)        |
+| Profile shown, side, top  | The `content#profile` section and its `presentation#profile.position`         |
+
+A card's settings are written as a difference: the card is mapped with `cardNode()` as it was
+and as it is, and only what differs between the two is set in the node. Fields the card does not
+carry (an aspect ratio, a link description, anything a later version adds) stay where they are.
+A node that was not touched is never rewritten, so a page saved without changes is the same
+record.
+
+Read-only, kept as stored:
+
+- Every section that is not the profile or a Bento grid (8/8 columns, square rows, every child
+  placed in both arrangements). Shown as the renderer shows it.
+- In a grid, every node the editor cannot reproduce: its working card, mapped back, must give
+  nothing the node does not already hold (`isEditable()`). That covers unknown content types
+  (shown through their fallback, or as "Unsupported content"), drawings (images now), and the few
+  cards whose mapping is lossy (Germ, embeds without a provider). Such a card can be moved and
+  removed; its content is never written. In the November 2026 snapshot that is 299 of 12,716
+  cards, 71 of them drawings.
+
+A site with a dino or tetris card keeps the legacy editor for now: their tiles are not published,
+and the placeholder URIs in `TILES` must never reach a repository (`loadDoc()`).
+
+Not in this editor yet: the layout-mode setting (which arrangement leads is read from the layout
+itself: the two stay in sync while one is exactly the mirror of the other) and the domain tab
+(it still writes the legacy page record). Card types without a `page.atmo` form are not offered
+for new cards (`cards.ts`).
+
 ## Write step
 
 Runs on save, in the browser with server commands, in this order. Each task is idempotent, so a
@@ -133,11 +181,19 @@ records; the next save overwrites the same page keys.
 
 ## Flags
 
-| Variable             | Values                     | Purpose                                                                                                                             |
-| -------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_LEGACY_VIEW` | unset, `1`                 | `1`: `/<handle>` renders with the old renderer instead of redirecting to `/p/<handle>`. Local parity checks only. Removed in PR 11. |
-| `PUBLIC_EDITOR`      | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                                                    |
-| `PUBLIC_ATMO_WRITE`  | unset, `1`                 | The first save writes `page.atmo` (PR 7). Off: saves write legacy records as today.                                                 |
+| Variable                 | Values                     | Purpose                                                                                                                             |
+| ------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_LEGACY_VIEW`     | unset, `1`                 | `1`: `/<handle>` renders with the old renderer instead of redirecting to `/p/<handle>`. Local parity checks only. Removed in PR 11. |
+| `PUBLIC_EDITOR`          | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                                                    |
+| `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7). Until then the atmo editor does not save.                                    |
+| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only.                                                                      |
+
+- The legacy editor always saves legacy records, as today. Everyone who does not get the atmo
+  editor (flag off, not on the list, or a site with a dino/tetris card) is in that case.
+- The atmo editor never writes legacy records: its cards are the converted ones, and writing them
+  back would change what blento.app shows. Until the write path (PR 7) its Save button only says
+  that saving is off.
+- On atmo.page all of them are unset.
 
 There is no render flag: on `atmo-page` the new renderer is the renderer.
 

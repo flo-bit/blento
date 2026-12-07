@@ -1,0 +1,143 @@
+/**
+ * Loads a site for the `page.atmo` editor: the records as stored (or as `migrate()` gives them
+ * for a site without `page.atmo.site/self`), with their CIDs, plus the rendered view for
+ * everything the editor shows read-only. Always read from the owner's PDS, never from the index:
+ * what is edited here is written back.
+ */
+import type { Did } from '@atcute/lexicons';
+import { isPlaceholderTile, migrate } from '@blento/atmo-page';
+import { getPDS, getRecord, listRecords } from '#lib/atproto/methods.ts';
+import type { CacheService } from '#lib/helpers/cache.ts';
+import type { WebsiteData } from '#lib/types.ts';
+import { isPlaced, type AnyNode } from '../item.ts';
+import type { AtmoView } from '../types.ts';
+import { legacyRecords, loadView, repairGrid } from '../view.server.ts';
+import {
+	PAGE,
+	SITE,
+	docFromMigration,
+	emptyDoc,
+	sectionsOf,
+	type EditorDoc,
+	type PageDoc
+} from './tree.ts';
+
+type Data = Record<string, unknown>;
+const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+
+function walk(nodes: AnyNode[], visit: (node: AnyNode) => void): void {
+	for (const node of nodes) {
+		visit(node);
+		if (Array.isArray(node.children)) walk(node.children, visit);
+	}
+}
+
+/** True when a page holds a tile whose record is not published yet (`TILES` in the format). */
+export function hasPlaceholderTile(pages: { value: Data }[]): boolean {
+	let found = false;
+	for (const page of pages) {
+		walk(sectionsOf(page.value), (node) => {
+			if (isPlaceholderTile((node.content as Data | undefined)?.uri)) found = true;
+		});
+	}
+	return found;
+}
+
+async function storedDoc(did: Did): Promise<EditorDoc | null> {
+	const site = await getRecord({ did, collection: SITE, rkey: 'self' }).catch(() => undefined);
+	if (!site?.value || typeof site.value.home !== 'string') return null;
+	const siteUri = `at://${did}/${SITE}/self`;
+	const records = (await listRecords({ did, collection: PAGE, limit: 0 })) as unknown as {
+		uri: string;
+		cid: string;
+		value: Data;
+	}[];
+	const homeKey = rkeyOf(site.value.home);
+	const pages: PageDoc[] = records
+		.filter((record) => record.value.site === siteUri)
+		.map((record) => ({
+			rkey: rkeyOf(record.uri),
+			key: rkeyOf(record.uri),
+			cid: record.cid,
+			value: record.value
+		}))
+		// The page being edited first.
+		.sort((a, b) => Number(b.rkey === homeKey) - Number(a.rkey === homeKey));
+	if (pages[0]?.rkey !== homeKey) {
+		// The home page is gone: an empty one takes its place with the next save.
+		pages.unshift({
+			rkey: homeKey,
+			key: homeKey,
+			cid: null,
+			value: { $type: PAGE, site: siteUri, path: '/', preset: 'bento', sections: [] }
+		});
+	}
+	return {
+		did,
+		migrated: true,
+		site: { cid: site.cid ?? null, value: site.value },
+		pages,
+		todo: []
+	};
+}
+
+/**
+ * The records the editor works on, or null when this site has to stay with the legacy editor for
+ * now: a legacy card type without a mapping, or a dino/tetris card (their tiles are not published,
+ * and a placeholder URI must never be written).
+ */
+export async function loadDoc(did: Did): Promise<EditorDoc | null> {
+	const stored = await storedDoc(did);
+	if (stored) return stored;
+	const result = migrate(await legacyRecords(did, undefined));
+	if (!result) return emptyDoc(did);
+	if (result.unmapped.length || hasPlaceholderTile(result.pages)) return null;
+	const doc = docFromMigration(did, result);
+	// The repaired layout is what the renderer shows for a converted site, and what gets stored.
+	for (const page of doc.pages) {
+		for (const section of sectionsOf(page.value)) {
+			const children = Array.isArray(section.children) ? section.children : [];
+			if (
+				(section.layout as Data | undefined)?.$type === 'page.atmo.layout#grid' &&
+				children.length &&
+				children.every(isPlaced)
+			) {
+				repairGrid(children);
+			}
+		}
+	}
+	return doc;
+}
+
+export interface EditorData {
+	data: WebsiteData;
+	atmo: AtmoView;
+	editor: EditorDoc;
+	/** The owner's PDS, for blobs the image CDN does not serve (SVG). */
+	pds?: string;
+}
+
+export async function loadEditor(options: {
+	did: Did;
+	base: string;
+	cache?: CacheService;
+	platform?: App.Platform;
+}): Promise<EditorData | null> {
+	const editor = await loadDoc(options.did);
+	if (!editor) return null;
+	const { view, data } = await loadView({
+		...options,
+		path: '/',
+		loaded: {
+			site: editor.site.value,
+			pages: editor.pages.map((page) => ({
+				uri: `at://${editor.did}/${PAGE}/${page.rkey}`,
+				value: page.value
+			})),
+			migrated: editor.migrated,
+			todo: editor.todo
+		}
+	});
+	const pds = await getPDS(options.did).catch(() => undefined);
+	return { data, atmo: view, editor, pds: pds?.replace(/\/$/, '') };
+}

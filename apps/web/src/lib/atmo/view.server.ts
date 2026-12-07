@@ -56,7 +56,8 @@ const SITE = 'page.atmo.site';
 const PAGE = 'page.atmo.page';
 const DOCUMENT = 'site.standard.document';
 
-interface Loaded {
+/** The records of one site, as `loadView` renders them. */
+export interface Loaded {
 	site: Data;
 	pages: PageEntry[];
 	migrated: boolean;
@@ -96,7 +97,7 @@ const fromPds = (did: Did, collection: `${string}.${string}.${string}`) =>
 		.catch(() => [] as Entry[]);
 
 /** The legacy records of a repository: from the index when there is one, else from the PDS. */
-async function legacyRecords(did: Did, db: D1Database | undefined) {
+export async function legacyRecords(did: Did, db: D1Database | undefined) {
 	const names = ['card', 'section', 'node', 'page'] as const;
 	const lists = db ? await Promise.all(names.map((name) => indexed(db, did, name))) : null;
 	const [cards, sections, nodes, pages] =
@@ -217,7 +218,7 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 // Layout
 
 /** The legacy renderer repairs overlaps on every read; a converted page gets the same repair. */
-function repairGrid(children: AnyNode[]): void {
+export function repairGrid(children: AnyNode[]): void {
 	const items = children.map((child) => {
 		const placement = obj(child.placement);
 		const wide = obj(placement.wide);
@@ -445,6 +446,8 @@ export interface ViewOptions {
 	base: string;
 	cache?: CacheService;
 	platform?: App.Platform;
+	/** Records the caller already has (the editor): nothing is read for the site itself. */
+	loaded?: Loaded;
 }
 
 export async function loadView(options: ViewOptions): Promise<LoadedView> {
@@ -452,7 +455,10 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	const path = normalizePath(options.path);
 	const db = platform?.env?.DB;
 
-	const [loaded, identity] = await Promise.all([loadSite(did, db, path), loadIdentity(did, db)]);
+	const [loaded, identity] = await Promise.all([
+		options.loaded ?? loadSite(did, db, path),
+		loadIdentity(did, db)
+	]);
 	const { site, migrated, todo } = loaded;
 	const home = String(site.home);
 	const match = route(loaded.pages, home, path);

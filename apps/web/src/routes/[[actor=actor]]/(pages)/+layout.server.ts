@@ -1,7 +1,14 @@
 import { siteHost } from '#lib/subdomains/host.ts';
 import { getPlatform } from '#lib/server/platform.ts';
 import { loadData } from '#lib/website/data/load.ts';
-import { PUBLIC_DOMAIN, PUBLIC_HANDLE, PUBLIC_LEGACY_VIEW } from '$app/env/public';
+import {
+	PUBLIC_ATMO_WRITE,
+	PUBLIC_ATMO_WRITE_DIDS,
+	PUBLIC_DOMAIN,
+	PUBLIC_EDITOR,
+	PUBLIC_HANDLE,
+	PUBLIC_LEGACY_VIEW
+} from '$app/env/public';
 import { error, redirect } from '@sveltejs/kit';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getActor } from '#lib/helpers/actor.js';
@@ -10,16 +17,21 @@ import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import type { AtmoView } from '#lib/atmo/types.ts';
+import { editorFor } from '#lib/atmo/flags.ts';
+import { loadEditor } from '#lib/atmo/editor/load.server.ts';
+import type { EditorDoc } from '#lib/atmo/editor/tree.ts';
+
+const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 import type { WebsiteData } from '#lib/types.ts';
 
-export async function load({
-	params,
-	request,
-	locals,
-	route,
-	url,
-	setHeaders
-}): Promise<WebsiteData & { atmo?: AtmoView; canonicalUrl?: string }> {
+export async function load({ params, request, locals, route, url, setHeaders }): Promise<
+	WebsiteData & {
+		atmo?: AtmoView;
+		editor?: EditorDoc;
+		editorPds?: string;
+		canonicalUrl?: string;
+	}
+> {
 	const isEditRoute = route.id?.endsWith('/edit') || false;
 
 	// Viewing goes through the page.atmo renderer (docs/phase-2.md). PUBLIC_LEGACY_VIEW=1 keeps
@@ -51,11 +63,40 @@ export async function load({
 		throw error(404, 'Page not found');
 	}
 
+	const site = siteHost(request);
+
+	// The page.atmo editor (docs/phase-2.md, "Flags"), for the owner only. A site it cannot edit
+	// yet (see loadDoc) keeps the legacy editor.
+	if (isEditRoute && locals.did === actor && editorFor(flags, actor) === 'atmo') {
+		const loaded = await loadEditor({
+			did: actor,
+			base: params.actor ? `/p/${params.actor}` : '',
+			cache,
+			platform
+		});
+		if (loaded) {
+			setHeaders({ 'Cache-Control': 'private, no-store' });
+			return {
+				...loaded.data,
+				atmo: loaded.atmo,
+				editor: loaded.editor,
+				editorPds: loaded.pds,
+				canonicalUrl:
+					site?.kind === 'custom'
+						? `https://${site.host}/`
+						: await canonicalSiteUrl({
+								platform,
+								did: actor,
+								handle: loaded.data.handle,
+								publicationUrl: loaded.data.publication?.url
+							})
+			};
+		}
+	}
+
 	const data = await loadData(actor, cache, platform);
 
 	const isAnonymous = !locals.did;
-
-	const site = siteHost(request);
 
 	if (isEditRoute && locals.did !== data.did) {
 		const customDomain = site;

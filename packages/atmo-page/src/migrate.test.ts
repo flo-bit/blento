@@ -1,6 +1,15 @@
 import { isTid } from '@atcute/lexicons/syntax';
 import { describe, expect, it } from 'vitest';
-import { cardMappers, migrate, pageKey, type LegacyRecord, type LegacyRepo } from './migrate.ts';
+import {
+	TILES,
+	cardMappers,
+	cardNode,
+	isPlaceholderTile,
+	migrate,
+	pageKey,
+	type LegacyRecord,
+	type LegacyRepo
+} from './migrate.ts';
 import type { Node } from './types.ts';
 import { validateRecord } from './validate.ts';
 
@@ -718,5 +727,71 @@ describe('site and pages', () => {
 		expect(result.notes.map((note) => note.message)).toContain(
 			'hero section dropped (decision 56); its cards kept in a grid'
 		);
+	});
+});
+
+describe('cardNode(): one card of an editor', () => {
+	const item = {
+		id: '3mnewcard22222',
+		cardType: 'link',
+		cardData: {
+			href: 'https://example.com/',
+			title: 'Example',
+			label: 'Read',
+			image: 'https://example.com/a.png'
+		},
+		color: 'teal',
+		x: 2,
+		y: 4,
+		w: 4,
+		h: 2,
+		mobileX: 0,
+		mobileY: 8,
+		mobileW: 8,
+		mobileH: 4
+	};
+
+	it('gives the node migrate() would give for the same card, and its tasks', () => {
+		const { node, todo, notes } = cardNode(item, { did, page: '3kpage' });
+		expect(node).toEqual({
+			id: '3mnewcard22222',
+			kind: 'leaf',
+			label: 'Read',
+			content: { $type: 'page.atmo.content#link', uri: 'https://example.com/', title: 'Example' },
+			placement: {
+				$type: 'page.atmo.placement#gridCell',
+				default: { x: 0, y: 8, width: 8, height: 4 },
+				wide: { x: 2, y: 4, width: 4, height: 2 }
+			},
+			style: { surface: 'accent', color: { r: 0, g: 187, b: 167, name: 'teal' } }
+		});
+		expect(todo).toEqual([
+			{
+				kind: 'uploadImage',
+				page: '3kpage',
+				node: '3mnewcard22222',
+				field: 'content.image',
+				url: 'https://example.com/a.png'
+			}
+		]);
+		expect(notes).toEqual([]);
+		// The editor's object is not touched.
+		expect(item.cardData.label).toBe('Read');
+	});
+
+	it('gives no node for a card that cannot be stored, or has no mapping', () => {
+		expect(cardNode({ ...item, cardType: 'image', cardData: {} }, { did }).node).toBeNull();
+		expect(cardNode({ ...item, cardType: 'secretImage' }, { did }).node).toBeNull();
+		expect(cardNode({ ...item, cardType: 'no-such-card' }, { did }).node).toBeNull();
+		expect(
+			cardNode({ ...item, cardData: { href: 'javascript:alert(1)', title: 'x' } }, { did }).node
+		).toMatchObject({ content: { $type: 'page.atmo.content#text', text: 'x' } });
+	});
+
+	it('knows the placeholder tile URIs', () => {
+		expect(isPlaceholderTile(TILES.dino)).toBe(true);
+		expect(isPlaceholderTile(TILES.tetris)).toBe(true);
+		expect(isPlaceholderTile('at://did:plc:someone/ing.dasl.masl/3kabc')).toBe(false);
+		expect(isPlaceholderTile(undefined)).toBe(false);
 	});
 });

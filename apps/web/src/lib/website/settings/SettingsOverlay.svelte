@@ -19,7 +19,14 @@
 	import AccountSection from './sections/AccountSection.svelte';
 	import AnalyticsSection from './sections/AnalyticsSection.svelte';
 
-	let { data = $bindable() }: { data: WebsiteData } = $props();
+	let {
+		data = $bindable(),
+		hide = []
+	}: {
+		data: WebsiteData;
+		/** Tabs to leave out (the page.atmo editor has no stored layout mode). */
+		hide?: string[];
+	} = $props();
 
 	$effect(() => {
 		if (settingsOverlayState.visible) {
@@ -30,13 +37,15 @@
 		}
 	});
 
-	const tabs = [
-		{ value: 'page', label: 'Page' },
-		{ value: 'layout', label: 'Layout' },
-		{ value: 'domain', label: subdomainsEnabled() ? 'Domain' : 'Custom domain' },
-		{ value: 'analytics', label: 'Analytics' },
-		{ value: 'account', label: 'Account' }
-	];
+	const tabs = $derived(
+		[
+			{ value: 'page', label: 'Page' },
+			{ value: 'layout', label: 'Layout' },
+			{ value: 'domain', label: subdomainsEnabled() ? 'Domain' : 'Custom domain' },
+			{ value: 'analytics', label: 'Analytics' },
+			{ value: 'account', label: 'Account' }
+		].filter((tab) => !hide.includes(tab.value))
+	);
 </script>
 
 <svelte:window
