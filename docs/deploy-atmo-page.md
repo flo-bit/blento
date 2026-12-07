@@ -240,6 +240,76 @@ deploy). Alluvium must export `page.atmo.*`; today it lists none (no records exi
 its `excludes` do not block them. Rerunning on the current database fails: a bootstrap is pinned
 to its collection set.
 
+## Testing the page.atmo editor and write path (phase 2, PRs 6 and 7)
+
+Off on atmo.page: `PUBLIC_EDITOR`, `PUBLIC_ATMO_WRITE` and `PUBLIC_ATMO_WRITE_DIDS` are not in
+`env.atmo-page.vars`, so everyone has the legacy editor and legacy saves (docs/phase-2.md,
+"Flags"). The test turns them on for one account, `test1234321.eurosky.social`
+(`did:plc:y57igqldvutzs7gpmmrrqbw7`), which has no Blento records.
+
+**1. A legacy page first (flags still off).** Sign in on https://atmo.page as the test account,
+add a few cards in the editor (a text card, a link with a preview image, an image, a drawing;
+not the dino or tetris game: a site with one stays on the legacy editor) and save. Check:
+
+```sh
+PDS=$(curl -s https://plc.directory/did:plc:y57igqldvutzs7gpmmrrqbw7 | jq -r '.service[0].serviceEndpoint')
+list() { curl -s "$PDS/xrpc/com.atproto.repo.listRecords?repo=did:plc:y57igqldvutzs7gpmmrrqbw7&collection=$1&limit=100"; }
+list app.blento.card | jq '.records | length'      # the cards
+list app.blento.card > /tmp/legacy-before.json       # for step 4
+list page.atmo.site | jq '.records | length'        # 0
+```
+
+`https://atmo.page/p/test1234321.eurosky.social` shows the page; in the page source the site
+wrapper has `data-atmo-site="converted"`.
+
+**2. Turn the flags on for that account.** In `apps/web/wrangler.jsonc`, `env.atmo-page.vars`:
+
+```jsonc
+"PUBLIC_EDITOR": "atmo",
+"PUBLIC_ATMO_WRITE": "1",
+"PUBLIC_ATMO_WRITE_DIDS": "did:plc:y57igqldvutzs7gpmmrrqbw7"
+```
+
+Merge that to `main` (Workers Builds deploys `atmo-page`), or deploy it by hand from a checkout
+of `main` with the change: `pnpm --filter @blento/web build`, then
+`pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Without the commit,
+`wrangler deploy --env atmo-page --var PUBLIC_EDITOR:atmo --var PUBLIC_ATMO_WRITE:1 --var PUBLIC_ATMO_WRITE_DIDS:did:plc:y57igqldvutzs7gpmmrrqbw7`
+does the same until the next deploy from `main` resets it. Nothing else changes: no new scopes,
+no new bindings, no consent screen.
+
+**3. Edit and save.** Open `https://atmo.page/test1234321.eurosky.social/edit` (signed in as the
+test account). The page wrapper has `data-atmo-editor="converted"`: the new editor, on records
+converted from the legacy ones. Change a text, move and resize a card, change a card's colour,
+add a card, delete one. Save.
+
+**4. Check.**
+
+```sh
+list page.atmo.site | jq '.records[0].value'                 # home, name, theme
+list page.atmo.page | jq '.records[0].value.sections'         # profile, grid, the cards as nodes
+list app.blento.card | diff - /tmp/legacy-before.json && echo legacy untouched
+```
+
+- `/p/test1234321.eurosky.social` looks as before plus the edits; its wrapper now has
+  `data-atmo-site="stored"`. Anonymous views are cached for a minute (stale up to ten); check
+  signed in, or wait.
+- blento.app still shows the page as it was in step 1, if that account is opened there.
+- The image and the link preview are blobs in the page record (`content.image.image`,
+  `$type: "blob"`); the drawing is an `image/svg+xml` blob that
+  `$PDS/xrpc/com.atproto.sync.getBlob?did=…&cid=…` serves with that type.
+- Reload the editor: `data-atmo-editor="stored"`, Save disabled. Edit again and save: the page
+  record's `cid` changes, the site record's does not.
+- Two tabs: save in one, then edit and save in the other without reloading. The second says the
+  page was changed somewhere else and writes nothing.
+- Another account (any account not on the list) still gets the legacy editor.
+- Worker logs: no `putRecord failed`, no `copyOwnBlob:` warnings other than expected refusals.
+
+**5. Turn it off or widen it.** Remove the three variables (or revert the commit) and deploy: the
+test account is back on the legacy editor. Its site keeps rendering from `page.atmo`; to send it
+back to its legacy records, delete `page.atmo.site/self` with a record browser signed in as that
+account (pdsls.dev); nothing in the app does it yet. To test more accounts, add their DIDs to the list. Leaving the list out while both
+flags are on gives everyone the new editor and write path: that is the rollout, not a test.
+
 ## Rollback
 
 - Bad version: `wrangler rollback --env atmo-page` (or Workers → atmo-page → Deployments). Views

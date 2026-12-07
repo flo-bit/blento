@@ -112,3 +112,69 @@ export async function signIn(page: Page, person: Person) {
 	await page.waitForURL((url) => url.origin === BLENTO && url.pathname.endsWith('/edit'));
 	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 }
+
+// ---------------------------------------------------------------------------------------------
+// The page.atmo editor tests (atmo.spec.ts)
+
+/** The fixture account on the page.atmo allowlist (snowglobe.yml), signed in at the test PDS. */
+export async function atmoPerson(): Promise<Person> {
+	const handle = process.env.E2E_ATMO_HANDLE;
+	const password = process.env.E2E_ATMO_PASSWORD;
+	if (!handle || !password) throw new Error('E2E_ATMO_HANDLE/PASSWORD missing. Run pnpm test:e2e.');
+	const { did, accessJwt } = await xrpc<{ did: string; accessJwt: string }>(
+		'com.atproto.server.createSession',
+		{ body: { identifier: handle, password } }
+	);
+	return { did, handle, password, token: accessJwt };
+}
+
+export async function getRecord(person: Person, collection: string, rkey: string) {
+	return xrpc<{ uri: string; cid: string; value: Record<string, unknown> }>(
+		'com.atproto.repo.getRecord',
+		{ params: { repo: person.did, collection, rkey } }
+	).catch(() => undefined);
+}
+
+/** Removes every record of these collections: the fixture account starts each test empty. */
+export async function clearRecords(person: Person, collections: string[]) {
+	for (const collection of collections) {
+		for (const record of await records(person, collection)) {
+			await xrpc('com.atproto.repo.deleteRecord', {
+				body: { repo: person.did, collection, rkey: record.uri.split('/').pop() },
+				token: person.token
+			});
+		}
+	}
+}
+
+export interface BlobRef {
+	$type: 'blob';
+	ref: { $link: string };
+	mimeType: string;
+	size: number;
+}
+
+export async function uploadBlob(person: Person, bytes: Uint8Array, mimeType: string) {
+	const response = await fetch(new URL('/xrpc/com.atproto.repo.uploadBlob', PDS), {
+		method: 'POST',
+		headers: { 'content-type': mimeType, authorization: `Bearer ${person.token}` },
+		body: bytes as Uint8Array<ArrayBuffer>,
+		signal: AbortSignal.timeout(15_000)
+	});
+	if (!response.ok) throw new Error(`uploadBlob: ${response.status} ${await response.text()}`);
+	return ((await response.json()) as { blob: BlobRef }).blob;
+}
+
+/** How the PDS serves a blob: its type and bytes. */
+export async function getBlob(person: Person, cid: string) {
+	const url = new URL('/xrpc/com.atproto.sync.getBlob', PDS);
+	url.searchParams.set('did', person.did);
+	url.searchParams.set('cid', cid);
+	const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+	return {
+		status: response.status,
+		type: response.headers.get('content-type')?.split(';')[0],
+		csp: response.headers.get('content-security-policy'),
+		text: await response.text()
+	};
+}

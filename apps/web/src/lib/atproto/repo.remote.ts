@@ -2,8 +2,14 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { error } from '@sveltejs/kit';
 import { command, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
-import { writableCollections } from './settings';
+import { atmoCollections, writableCollections } from './settings';
 import { contrail, ensureInit } from '#lib/contrail/index.ts';
+import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/env/public';
+import { canWriteAtmo } from '#lib/atmo/flags.ts';
+import { atmoWriteRefusal } from '#lib/atmo/write/guard.ts';
+
+const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
+const isAtmo = (collection: string) => (atmoCollections as readonly string[]).includes(collection);
 
 // Validate collection format and check against allowed list
 const collectionSchema = v.pipe(
@@ -22,7 +28,9 @@ export const putRecord = command(
 	v.object({
 		collection: collectionSchema,
 		rkey: rkeySchema,
-		record: v.record(v.string(), v.unknown())
+		record: v.record(v.string(), v.unknown()),
+		// Compare and swap: the CID the record must have now, or null when there must be none.
+		swapRecord: v.optional(v.nullable(v.pipe(v.string(), v.regex(/^[a-z2-7]{20,128}$/))))
 	}),
 	async (input) => {
 		const { locals } = getRequestEvent();
@@ -33,16 +41,32 @@ export const putRecord = command(
 				? input.record
 				: { ...input.record, $type: input.collection };
 
+		if (isAtmo(input.collection)) {
+			const refusal = atmoWriteRefusal({
+				allowed: canWriteAtmo(flags, locals.did),
+				did: locals.did,
+				collection: input.collection,
+				rkey: input.rkey || 'self',
+				record
+			});
+			if (refusal) error(refusal.status, refusal.message);
+		}
+
 		const response = await locals.client.post('com.atproto.repo.putRecord', {
 			input: {
 				collection: input.collection as `${string}.${string}.${string}`,
 				repo: locals.did,
 				rkey: input.rkey || 'self',
-				record
+				record,
+				...(input.swapRecord !== undefined ? { swapRecord: input.swapRecord } : {})
 			}
 		});
 
 		if (!response.ok) {
+			// The record is not what the caller last saw (or exists where none was expected).
+			if ((response.data as { error?: string } | undefined)?.error === 'InvalidSwap') {
+				error(409, 'InvalidSwap');
+			}
 			console.error('putRecord failed', {
 				collection: input.collection,
 				rkey: input.rkey || 'self',
@@ -74,6 +98,11 @@ export const deleteRecord = command(
 		const { locals } = getRequestEvent();
 		const platform = getPlatform();
 		if (!locals.client || !locals.did) error(401, 'Not authenticated');
+		// Deleting page.atmo.site/self sends a site back to its legacy records (docs/phase-2.md,
+		// "Rollback"); like every page.atmo write it needs the write path to be on.
+		if (isAtmo(input.collection) && !canWriteAtmo(flags, locals.did)) {
+			error(403, 'Saving page.atmo records is not turned on');
+		}
 
 		const rkey = input.rkey || 'self';
 		const response = await locals.client.post('com.atproto.repo.deleteRecord', {
@@ -131,6 +160,8 @@ export const createRecord = command(
 	async (input) => {
 		const { locals } = getRequestEvent();
 		if (!locals.client || !locals.did) error(401, 'Not authenticated');
+		// page.atmo records have keys the editor chooses; they are only ever put.
+		if (isAtmo(input.collection)) error(400, 'page.atmo records are written with putRecord');
 
 		const response = await locals.client.post('com.atproto.repo.createRecord', {
 			input: {

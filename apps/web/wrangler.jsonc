@@ -134,6 +134,9 @@
 				"PUBLIC_SUBDOMAIN_ROOT": "atmo.page",
 				// Read by the stats panel; must match analytics_engine_datasets below.
 				"ANALYTICS_DATASET": "atmo_page_pageviews"
+				// The page.atmo editor and write path are off: PUBLIC_EDITOR, PUBLIC_ATMO_WRITE and
+				// PUBLIC_ATMO_WRITE_DIDS are unset. Turning them on for a test account:
+				// docs/deploy-atmo-page.md, "Testing the page.atmo editor and write path".
 			},
 			"r2_buckets": [{ "binding": "OG_IMAGES", "bucket_name": "atmo-page-og-images" }],
 			// No OAUTH_SESSIONS: sessions live in OAUTH_DB only (Wrangler warns about it; intended).

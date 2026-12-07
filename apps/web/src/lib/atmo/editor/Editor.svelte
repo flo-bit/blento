@@ -8,7 +8,7 @@
 	 */
 	import { toast } from '#lib/components/ui/toast.ts';
 	import Toaster from '#lib/components/ui/Toaster.svelte';
-	import { getImage } from '#lib/helpers/images.ts';
+	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
 	import { createEmptyCard, scrollToItem } from '#lib/helpers/items.ts';
 	import { getHideProfileSection, getProfilePosition, getName } from '#lib/helpers/website.ts';
 	import { validateLink } from '#lib/helpers/links.ts';
@@ -37,7 +37,11 @@
 	import MobileSelectionBar from '#lib/website/edit/MobileSelectionBar.svelte';
 	import SaveModal from '#lib/website/edit/SaveModal.svelte';
 	import StartHere from '#lib/website/edit/StartHere.svelte';
-	import { user } from '#lib/atproto/index.ts';
+	import { putRecord, user } from '#lib/atproto/index.ts';
+	import { launchConfetti } from '@atmo-dev/kit';
+	import { browserIO } from '../write/io.ts';
+	import { markStored, saveSite } from '../write/save.ts';
+	import { WriteError } from '../write/tasks.ts';
 
 	import { createImageCard, createVideoCard } from '#lib/website/data/file-processing.ts';
 	import CardCommand from '#lib/components/card-command/CardCommand.svelte';
@@ -82,6 +86,8 @@
 	// svelte-ignore state_referenced_locally
 	const doc: EditorDoc = structuredClone(loaded.editor);
 	const page = doc.pages[0];
+	// What is stored already is only written again when it changed.
+	markStored(doc);
 	// svelte-ignore state_referenced_locally
 	const view = loaded.atmo;
 
@@ -102,8 +108,8 @@
 	const projection = project(doc, page, projectContext);
 	const base = baselineOf(projection.items);
 	// Unknown nodes: shown as the renderer shows them, never written (only moved or removed).
-	let locked = projection.locked;
-	let lockedLeaves = projection.leaves;
+	let locked = $state.raw(projection.locked);
+	let lockedLeaves = $state.raw(projection.leaves);
 
 	let items: Item[] = $state(projection.items);
 	const gridSectionIds = bentoGrids(page.value).map((node) => node.id);
@@ -399,9 +405,90 @@
 
 	let newItem: { modal?: Component<CreationModalComponentProps>; item?: Item } = $state({});
 
+	/** After a save the cards are read back from the tree: what shows is what was stored. */
+	function reproject(keep: Item[]) {
+		const next = project(doc, page, projectContext);
+		locked = next.locked;
+		lockedLeaves = next.leaves;
+		base.clear();
+		for (const [id, value] of baselineOf(next.items)) base.set(id, value);
+		items = [...next.items, ...keep];
+	}
+
 	async function save() {
 		// The write path is a separate switch (PUBLIC_ATMO_WRITE); without it nothing is stored.
-		toast.error('Saving is not turned on for this editor yet.');
+		if (!loaded.atmoWrite) {
+			toast.error('Saving is not turned on for this editor yet.');
+			return;
+		}
+		isSaving = true;
+		saveSuccess = false;
+		showSaveModal = true;
+
+		try {
+			// Files picked in this session become blobs first, so the tree can hold them.
+			if (data.publication?.icon) {
+				await checkAndUploadImage(data.publication, 'icon');
+				data = { ...data };
+			}
+			for (let index = 0; index < items.length; index++) {
+				const upload = CardDefinitionsByType[items[index].cardType]?.upload;
+				if (upload && !locked.has(items[index].id)) items[index] = await upload(items[index]);
+			}
+			commit();
+			// Cards that still cannot be stored (unfinished ones) stay in the editor, unsaved.
+			const unfinished = drafts;
+
+			const result = await saveSite(doc, browserIO());
+
+			if (data.pronounsRecord?.value?.sets?.length) {
+				const existing = data.pronounsRecord.value;
+				const now = new Date().toISOString();
+				await putRecord({
+					collection: 'app.nearhorizon.actor.pronouns',
+					rkey: 'self',
+					record: {
+						$type: 'app.nearhorizon.actor.pronouns',
+						sets: existing.sets,
+						displayMode: existing.displayMode ?? 'all',
+						createdAt: existing.createdAt ?? now,
+						...(existing.createdAt ? { updatedAt: now } : {})
+					}
+				});
+			}
+
+			saved = serialize();
+			savedPronouns = JSON.stringify(data.pronounsRecord);
+			reproject(
+				$state.snapshot(items).filter((item) => unfinished.some((draft) => draft.id === item.id))
+			);
+			commit();
+			saveSuccess = true;
+			launchConfetti();
+
+			const notes = [
+				...result.skipped.map((entry) => entry.reason),
+				...unfinished.map((draft) => draft.message)
+			];
+			if (notes.length) {
+				toast(
+					`Saved. ${notes.length} ${notes.length === 1 ? 'card was' : 'cards were'} simplified or left out: ${[...new Set(notes)].join('; ')}.`
+				);
+			}
+			// Only the owner can request bounded regeneration of the preview image.
+			fetch(`/${data.did}/og-new.png`, { method: 'POST' }).catch(() => {});
+		} catch (error) {
+			console.error(error);
+			showSaveModal = false;
+			const detail = error instanceof WriteError ? error.details[0] : undefined;
+			toast.error(
+				error instanceof Error
+					? `${error.message}${detail ? ` (${detail})` : ''}`
+					: 'Error saving page!'
+			);
+		} finally {
+			isSaving = false;
+		}
 	}
 
 	function addLink(url: string, specificCardDef?: CardDefinition) {

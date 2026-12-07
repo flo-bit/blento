@@ -16,6 +16,9 @@ lexicons:
 
 accounts:
   - blentohome@main
+  # The one account on the page.atmo allowlist below. Every other test account keeps the legacy
+  # editor and legacy saves, which is what the allowlist promises.
+  - atmoeditor@main
 
 apps:
   - name: blento
@@ -34,6 +37,12 @@ apps:
       # Blento's normal describeRepo fallback supplies the account's handle.
       PUBLIC_BSKY_API_URL: ${pds.main.url}
       PUBLIC_CDN_URL: ${pds.main.url}
+      # The page.atmo editor and write path (docs/phase-2.md, "Flags"), for one account only.
+      PUBLIC_EDITOR: atmo
+      PUBLIC_ATMO_WRITE: '1'
+      PUBLIC_ATMO_WRITE_DIDS: ${accounts.atmoeditor.did}
   - name: e2e
     env:
       E2E_PDS: ${pds.main.url}
+      E2E_ATMO_HANDLE: ${accounts.atmoeditor.handle}
+      E2E_ATMO_PASSWORD: ${accounts.atmoeditor.password}

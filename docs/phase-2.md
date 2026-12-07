@@ -89,10 +89,9 @@ Today: `repo?collection=app.blento.*…`, `blob`, the video `rpc`, `include:app.
   includes `page.atmo.site` and `page.atmo.page` **from the first deploy that allows sign-in**,
   so there is no second consent later. The legacy collections stay in the list until PR 11
   (the legacy editor writes them).
-- Until PR 7 nothing writes `page.atmo`; the server's `writableCollections` allowlist gets the two
-  collections only in PR 7.
-- This PR changes no scopes (the `atmo-page` environment is not deployed yet). PR 7, or the first
-  deploy with sign-in, whichever comes first, adds them in `src/lib/atproto/settings.ts`.
+- The first deploy of atmo.page already asks for both collections. Since PR 7 the server's
+  `writableCollections` allowlist holds them too, gated by `PUBLIC_ATMO_WRITE` (and the DID list)
+  and by the record checks. No scope changes, no new consent.
 - After the lexicons are published, switch to a permission set (`include:page.atmo.authEdit`) in a
   later release; that is another consent and should be bundled with the cutover.
 
@@ -153,7 +152,7 @@ Read-only, kept as stored:
   cards, 71 of them drawings.
 
 A site with a dino or tetris card keeps the legacy editor for now: their tiles are not published,
-and the placeholder URIs in `TILES` must never reach a repository (`loadDoc()`).
+and the placeholder URIs in `TILES` must never reach a repository (`loadDoc()`; see "Tiles").
 
 Not in this editor yet: the layout-mode setting (which arrangement leads is read from the layout
 itself: the two stay in sync while one is exactly the mirror of the other) and the domain tab
@@ -163,21 +162,51 @@ for new cards (`cards.ts`).
 ## Write step
 
 Runs on save, in the browser with server commands, in this order. Each task is idempotent, so a
-failed save can be repeated.
+failed save can be repeated. Code: `src/lib/atmo/write/` (`tasks.ts`, `check.ts`, `save.ts`).
 
-| Task            | What                        | How                                                                                                                                    |
-| --------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolveHandle` | AT URIs with a handle       | Resolve to a DID; on failure keep the node's fallback link and drop the reference.                                                     |
-| `uploadImage`   | External image URLs         | `/api/image-proxy` → compress → `uploadBlob`; store `{ image, aspectRatio }` at the field. On failure the link stays a link.           |
-| `reuploadBlob`  | Blobs with a non-image type | `getBlob` from the own PDS → `uploadBlob` with the image type. SVG keeps its CID; anything else gets the new reference.                |
-| `uploadDrawing` | SVG from the todo           | `uploadBlob` as `image/svg+xml`; verify the returned CID equals the one in the node, else replace it.                                  |
-| `copyVideo`     | Bluesky video blob          | `getBlob(did, cid)` from the author's PDS → `uploadBlob` → replace the link with `card#video`. Over the PDS blob limit: keep the link. |
-| tiles           | `TILES` placeholders        | Must be replaced in `migrate.ts` before PR 7 ships.                                                                                    |
-| validate        | every record                | `validateRecord()`; budget 500 kB and 1,000 nodes; refuse the save otherwise.                                                          |
-| write           | pages, then `site/self`     | `putRecord` with `swapRecord` (a first write expects no record); `contrail.notify` after each.                                         |
+| Task            | What                        | How                                                                                                                                                                                                                                |
+| --------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolveHandle` | AT URIs with a handle       | Resolve to a DID. A handle that does not exist: the node becomes its fallback link (or text) and the reference is dropped.                                                                                                         |
+| `uploadImage`   | External image URLs         | `https:`/`http:` only through `/api/image-proxy` (SSRF-guarded, raster only), `data:image/*` decoded in the browser → compress → `uploadBlob`; store `{ image, alt, aspectRatio }` at the field. On failure the link stays a link. |
+| `reuploadBlob`  | Blobs with a non-image type | Server side (`copyOwnBlob`): `getBlob` from the own PDS, type taken from the bytes. An SVG gets a trailing newline (a new CID; a PDS keeps the first type of a CID) and goes up as `image/svg+xml`.                                |
+| `uploadDrawing` | SVG from the todo           | `uploadBlob` as `image/svg+xml`; the returned reference replaces the node's if it differs.                                                                                                                                         |
+| `copyVideo`     | Bluesky video blob          | Only the owner's own video. Server side: `getBlob` from the own PDS → `uploadBlob` → `card#video`, the old link as `fallback`. Missing, over 50 MB or refused by the PDS: the link stays.                                          |
+| tiles           | `TILES` placeholders        | Never written (below).                                                                                                                                                                                                             |
+| validate        | every record                | `validateRecord()`; budget 500 kB and 1,000 nodes; link schemes; no placeholder tile; refuse the save otherwise. Again on the server before each `putRecord`.                                                                      |
+| write           | pages, then `site/self`     | `putRecord` with `swapRecord` (a first write expects no record); `contrail.notify` after each. Only records that changed are written.                                                                                              |
 
 A site whose save stops before `site/self` is still unmigrated and keeps rendering from legacy
-records; the next save overwrites the same page keys.
+records; the next save overwrites the same page keys (a page left by such a save is looked up and
+swapped on its CID). `site/self` itself is never looked up: if it appeared meanwhile, the site was
+saved elsewhere, and the save stops with "changed somewhere else".
+
+Two kinds of failure. A source that is not usable (an image that cannot be fetched, a handle that
+does not exist, a video over the limit, a stored file that is no image) leaves the node as its
+link or fallback, the save goes on, and the editor says what was simplified. Anything the page
+cannot do without (the PDS or the server unreachable, a drawing that could not be uploaded) stops
+the save before anything is written.
+
+SVG: an SVG blob is only ever shown through `<img>`. On top of that the write step never creates
+an `image/svg+xml` blob from bytes with script, event handlers, embedded documents or outside
+references (`isSafeSvg()`): a hostile `data:` icon is dropped, a hostile stored file keeps its
+old type and its card becomes text.
+
+Legacy `app.blento.*` records are never read back, changed or deleted by a save.
+
+### Tiles
+
+The dino and tetris tiles are not published, so `TILES` in `migrate.ts` still holds placeholder
+URIs. Until the real `ing.dasl.masl` records exist:
+
+- A site with a dino or tetris card keeps the legacy editor and legacy saves, whatever the flags
+  say (`loadDoc()` in `editor/load.server.ts`). Its games keep working on atmo.page through
+  convert on read, and nothing is lost: migrating it now would turn the games into dead links in
+  records that are hard to repair later.
+- The atmo editor does not offer the two cards.
+- Validation refuses any record that holds a placeholder URI, in the browser and on the server.
+
+When the tiles are published: put the real URIs into `TILES`, and remove the check in `loadDoc()`
+and the two entries in `editor/cards.ts`.
 
 ## Flags
 
@@ -185,15 +214,18 @@ records; the next save overwrites the same page keys.
 | ------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_LEGACY_VIEW`     | unset, `1`                 | `1`: `/<handle>` renders with the old renderer instead of redirecting to `/p/<handle>`. Local parity checks only. Removed in PR 11. |
 | `PUBLIC_EDITOR`          | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                                                    |
-| `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7). Until then the atmo editor does not save.                                    |
+| `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7), and the server accepts those writes.                                         |
 | `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only; set but empty means nobody.                                          |
 
 - The legacy editor always saves legacy records, as today. Everyone who does not get the atmo
   editor (flag off, not on the list, or a site with a dino/tetris card) is in that case.
 - The atmo editor never writes legacy records: its cards are the converted ones, and writing them
-  back would change what blento.app shows. Until the write path (PR 7) its Save button only says
-  that saving is off.
-- On atmo.page all of them are unset.
+  back would change what blento.app shows. With `PUBLIC_EDITOR=atmo` and `PUBLIC_ATMO_WRITE`
+  unset, its Save button only says that saving is off.
+- The server checks the same two variables: `putRecord` refuses `page.atmo.*` unless the write
+  path is on for the signed-in account (`src/lib/atproto/repo.remote.ts`).
+- On atmo.page all of them are unset. Turning them on for a test:
+  `docs/deploy-atmo-page.md`, "Testing the page.atmo editor".
 
 There is no render flag: on `atmo-page` the new renderer is the renderer.
 
@@ -203,7 +235,9 @@ There is no render flag: on `atmo-page` the new renderer is the renderer.
   write nothing.
 - **A bad write path (PR 7):** set `PUBLIC_ATMO_WRITE` off. Sites already written keep rendering
   from `page.atmo`. To send one site back to convert-on-read, its owner (or a support script with
-  their session) deletes `page.atmo.site/self`; legacy records were never touched.
+  their session) deletes `page.atmo.site/self`; legacy records were never touched. An owner who
+  is back on the legacy editor edits the legacy records, which a migrated site no longer shows:
+  delete `site/self` for them, or keep them on the atmo editor.
 - **A wrong mapping found after sites were written:** fix `migrate()`; unmigrated sites pick it up
   on the next request. Migrated sites need a repair script over the index (PR 4 makes them
   listable).
