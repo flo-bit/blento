@@ -7,7 +7,8 @@
  *   `@blento/sources` uses for the same request (`sources:1:<document URL>`), for an hour, as
  *   sources' own `DID_MAX_AGE`. Either side's entry serves the other.
  *
- * Failures are not cached.
+ * Documents are read with a 20 KB limit and a 10 s deadline, as the `@atcute` resolver this
+ * replaces did; nothing larger is kept, from any source. Failures are not cached.
  */
 import { PLC_URL } from './settings';
 
@@ -29,6 +30,8 @@ export async function requestCacheKey(url: string): Promise<string> {
 export const DID_MAX_AGE = 3600;
 const MAX_ENTRIES = 2000;
 const TIMEOUT_MS = 10_000;
+/** As the `@atcute` resolver this replaces: a DID document over 20 KB is refused. */
+export const MAX_DOCUMENT_BYTES = 20 * 1024;
 
 /** The part of a Workers KV namespace used here. */
 export interface DidDocumentStore {
@@ -63,18 +66,16 @@ export class DidDocumentError extends Error {
 export function documentUrl(did: string): string | undefined {
 	if (/^did:plc:[a-z2-7]+$/.test(did)) return `${PLC_URL.replace(/\/$/, '')}/${did}`;
 	if (did.startsWith('did:web:')) {
-		// As `@atcute/identity` builds it (the resolver this replaces); for a plain host that is the
-		// same URL `@blento/sources` asks for.
-		try {
-			const [host, ...path] = did.slice(8).split(':').map(decodeURIComponent);
-			const url = new URL(
-				`https://${host}${path.length ? `/${path.join('/')}/did.json` : '/.well-known/did.json'}`
-			);
-			if (url.hostname === 'localhost') url.protocol = 'http:';
-			return url.href;
-		} catch {
+		// As `@blento/sources` builds it, so both share cache entries: a host, or a host and path
+		// segments; no ports, no percent-encoding, no address in place of a name.
+		const [host, ...path] = did.slice(8).split(':');
+		if (!/^[a-z0-9.-]+$/i.test(host) || !host.includes('.') || /^[\d.]+$/.test(host)) {
 			return undefined;
 		}
+		if (!path.every((part) => /^[A-Za-z0-9._-]+$/.test(part))) return undefined;
+		return path.length
+			? `https://${host}/${path.join('/')}/did.json`
+			: `https://${host}/.well-known/did.json`;
 	}
 	return undefined;
 }
@@ -86,8 +87,18 @@ const fresh = (entry: CacheEntry | null | undefined, now = Date.now()): entry is
 	!!entry.data &&
 	typeof entry.data === 'object';
 
+/** Whether an entry is small enough to keep (from any source: the network, KV, sources). */
+const small = (entry: CacheEntry) => {
+	try {
+		return JSON.stringify(entry.data).length <= MAX_DOCUMENT_BYTES;
+	} catch {
+		return false;
+	}
+};
+
 function remember(url: string, entry: CacheEntry) {
 	memory.delete(url);
+	if (!small(entry)) return;
 	if (memory.size >= MAX_ENTRIES) memory.delete(memory.keys().next().value!);
 	memory.set(url, entry);
 }
@@ -111,7 +122,7 @@ async function fromKv(url: string): Promise<CacheEntry | undefined> {
 	if (!kv) return undefined;
 	try {
 		const entry = (await kv.get(await requestCacheKey(url), 'json')) as CacheEntry | null;
-		if (fresh(entry)) {
+		if (fresh(entry) && small(entry)) {
 			remember(url, entry);
 			return entry;
 		}
@@ -126,22 +137,74 @@ export function rememberDocument(url: string, entry: CacheEntry) {
 	if (fresh(entry)) remember(url, entry);
 }
 
-async function fetchDocument(did: string, url: string): Promise<CacheEntry> {
-	let response: Response;
+/**
+ * The body as text, at most `limit` bytes, before `signal` aborts; anything larger, or slower,
+ * is a failure (the read is cancelled, nothing more is downloaded).
+ */
+export async function readLimited(
+	response: Response,
+	limit: number,
+	signal: AbortSignal
+): Promise<string> {
+	const length = Number(response.headers.get('content-length'));
+	if (length > limit) {
+		await response.body?.cancel().catch(() => {});
+		throw new Error(`larger than ${limit} bytes`);
+	}
+	if (!response.body) return '';
+	const reader = response.body.getReader();
+	const aborted = new Promise<never>((_, reject) => {
+		const stop = () => reject(new Error('timed out'));
+		if (signal.aborted) stop();
+		else signal.addEventListener('abort', stop, { once: true });
+	});
+	aborted.catch(() => {});
+	const decoder = new TextDecoder();
+	let size = 0;
+	let text = '';
 	try {
-		response = await fetch(url, {
+		for (;;) {
+			const { value, done } = await Promise.race([reader.read(), aborted]);
+			if (done) break;
+			size += value.byteLength;
+			if (size > limit) throw new Error(`larger than ${limit} bytes`);
+			text += decoder.decode(value, { stream: true });
+		}
+	} catch (error) {
+		await reader.cancel().catch(() => {});
+		throw error;
+	}
+	return text + decoder.decode();
+}
+
+async function fetchDocument(did: string, url: string): Promise<CacheEntry> {
+	// One deadline for the whole read: headers and body.
+	const signal = AbortSignal.timeout(TIMEOUT_MS);
+	let data: { id?: unknown } | null;
+	try {
+		const response = await fetch(url, {
 			redirect: 'manual',
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal,
 			headers: { accept: 'application/did+ld+json,application/did+json,application/json' }
 		});
+		if (response.status === 404 || response.status === 410) {
+			await response.body?.cancel().catch(() => {});
+			throw new DidDocumentError(`No DID document for ${did}`, true);
+		}
+		if (!response.ok) {
+			await response.body?.cancel().catch(() => {});
+			throw new DidDocumentError(`DID document of ${did}: ${response.status}`);
+		}
+		const text = await readLimited(response, MAX_DOCUMENT_BYTES, signal);
+		try {
+			data = JSON.parse(text);
+		} catch {
+			data = null;
+		}
 	} catch (error) {
+		if (error instanceof DidDocumentError) throw error;
 		throw new DidDocumentError(`DID document of ${did}: ${String(error)}`);
 	}
-	if (response.status === 404 || response.status === 410) {
-		throw new DidDocumentError(`No DID document for ${did}`, true);
-	}
-	if (!response.ok) throw new DidDocumentError(`DID document of ${did}: ${response.status}`);
-	const data = (await response.json().catch(() => null)) as { id?: unknown } | null;
 	if (!data || typeof data !== 'object' || data.id !== did) {
 		throw new DidDocumentError(`Invalid DID document for ${did}`);
 	}

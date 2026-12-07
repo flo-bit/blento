@@ -21,6 +21,9 @@ import { resolveSubdomain } from '../subdomains/resolve';
  *   request) must still claim the handle in `alsoKnownAs`.
  * Anything else falls back to DNS and HTTP, as before.
  *
+ * Contrail's `fetchAndSave` keeps the old handle with a new `resolved_at` when its resolver
+ * fails, so a resolver outage can stretch the 24 h; the DID-document check above still applies.
+ *
  * What this cannot see: a domain handle repointed to another account while the previous
  * account's document still claims it, and the new account unknown to the index. The freshness
  * limit bounds that to the row's age (under a day); such a handle is invalid for its old account

@@ -99,7 +99,8 @@ async function indexed(db: D1Database, actor: Did, name: string): Promise<Entry[
  * `site.standard.publication/blento.self` as the index has it (a Contrail profile collection, so
  * the index's `getProfile` reads it): the record, none when the index found none on the PDS (a
  * not-found it remembers for a day), or undefined when the index cannot tell (then the PDS is
- * asked, as before).
+ * asked, as before). An edit made outside Blento shows after the index ingests it (about 5 min);
+ * Blento's own writes are indexed at once (`contrail.notify`).
  */
 async function indexedPublication(db: D1Database, did: Did): Promise<Entry[] | undefined> {
 	const uri = `at://${did}/${PUBLICATION}/blento.self`;
