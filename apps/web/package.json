@@ -72,6 +72,7 @@
 		"@cloudflare/workers-types": "^5.20261202.1",
 		"@ethercorps/sveltekit-og": "^4.4.0",
 		"@floating-ui/dom": "^1.8.0",
+		"@fontsource-variable/shantell-sans": "^5.3.1",
 		"@internationalized/date": "^3.12.4",
 		"@number-flow/svelte": "^0.4.2",
 		"@sketchyicons/svelte": "^0.5.0",

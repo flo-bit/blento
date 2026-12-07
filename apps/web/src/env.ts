@@ -7,6 +7,8 @@ export const variables = defineEnvVars({
 	CLOUDFLARE_API_TOKEN: { schema: (input) => input },
 	PUBLIC_IS_SELFHOSTED: { public: true, schema: (input) => input },
 	PUBLIC_HANDLE: { public: true, schema: (input) => input },
+	// "1": `/` on the canonical host is the product homepage (atmo.page), not PUBLIC_HANDLE's site.
+	PUBLIC_HOMEPAGE: { public: true, schema: (input) => input },
 	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
 	// "1": /<handle> keeps the renderer from before page.atmo (docs/phase-2.md). For comparisons.
 	PUBLIC_LEGACY_VIEW: { public: true, schema: (input) => input },

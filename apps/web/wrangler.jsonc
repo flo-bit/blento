@@ -123,9 +123,10 @@
 				{ "pattern": "*.atmo.page/*", "zone_name": "atmo.page" }
 			],
 			"vars": {
-				// The Blento account, by DID: no account has the handle atmo.page yet. `/` shows its
-				// site until the new homepage lands.
+				// The Blento account, by DID: no account has the handle atmo.page yet. With
+				// PUBLIC_HOMEPAGE, `/` is the homepage; this account's site stays at /p/<handle>.
 				"PUBLIC_HANDLE": "did:plc:4fdwezqvlw4mu2qwn7wqsmej",
+				"PUBLIC_HOMEPAGE": "1",
 				"PUBLIC_IS_SELFHOSTED": "",
 				"PUBLIC_DOMAIN": "https://atmo.page",
 				"PUBLIC_GIPHY_API_TOKEN": "ltXijv1bkNPrEgnpJ0tIdLWXjnAeE7bL",

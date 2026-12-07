@@ -11,8 +11,9 @@
 	import LoginModal from '#lib/atproto/LoginModal.svelte';
 
 	let { children } = $props();
+	// The homepage has the toggle in its own header.
 	let showThemeToggle = $derived(
-		!/(?:\/card\/[^/]+|\/embed\/type\/[^/]+)$/.test(page.url.pathname)
+		!page.data.homepage && !/(?:\/card\/[^/]+|\/embed\/type\/[^/]+)$/.test(page.url.pathname)
 	);
 
 	// A sign-in that did not complete comes back with ?error=…: say so once, then drop it.
