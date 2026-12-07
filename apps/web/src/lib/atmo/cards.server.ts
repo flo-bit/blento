@@ -320,14 +320,24 @@ const ADAPTERS: Record<string, Adapter> = {
 	async publicationList(node, _item, { ctx }) {
 		const { generated } = await resolveNode(node as never, ctx);
 		if (!generated || generated.status === 'unavailable') return;
+		const documents = records(generated.items).filter((record) =>
+			isRecord(record, 'site.standard.document')
+		);
+		// Every distinct publication once, all at the same time (shared by the whole render).
+		const sites = new Map(
+			[...new Set(documents.map((record) => str(obj(record.value).site)))].map((site) => [
+				site,
+				publicationUrl(ctx, site)
+			])
+		);
 		const byHref = new Map<
 			string,
 			{ href: string; title: string; description?: string; date: string }
 		>();
-		for (const record of records(generated.items)) {
+		for (const record of documents) {
 			if (!isRecord(record, 'site.standard.document')) continue;
 			const value = record.value;
-			const site = await publicationUrl(ctx, value.site);
+			const site = await sites.get(str(value.site));
 			if (!site) continue;
 			const href = `${site}${value.path ?? ''}`;
 			const candidate = {
@@ -383,18 +393,34 @@ async function recordList(node: AnyNode, ctx: ResolveContext): Promise<Result> {
 	return { value: records(generated.items).map(raw) };
 }
 
-/** The web address of a publication: a URL as is, or the `url` of the publication record. */
-export async function publicationUrl(
+const publications = new WeakMap<ResolveContext, Map<string, Promise<string | undefined>>>();
+
+/**
+ * The web address of a publication: a URL as is, or the `url` of the publication record. Each
+ * publication is resolved once per render (per context), a missing one included.
+ */
+export function publicationUrl(
 	ctx: ResolveContext,
 	site: string | undefined
 ): Promise<string | undefined> {
-	if (!site) return undefined;
-	if (/^https?:\/\//.test(site)) return site.replace(/\/$/, '');
-	if (!site.startsWith('at://')) return undefined;
-	const result = await resolveSource({ $type: 'page.atmo.content#recordRef', uri: site }, ctx);
-	if (result.status === 'unavailable') return undefined;
-	const url = str(obj((result.data as RecordEntry).value).url);
-	return url && /^https?:\/\//.test(url) ? url.replace(/\/$/, '') : undefined;
+	if (!site) return Promise.resolve(undefined);
+	if (/^https?:\/\//.test(site)) return Promise.resolve(site.replace(/\/$/, ''));
+	if (!site.startsWith('at://')) return Promise.resolve(undefined);
+	let known = publications.get(ctx);
+	if (!known) publications.set(ctx, (known = new Map()));
+	let url = known.get(site);
+	if (!url) {
+		url = resolveSource({ $type: 'page.atmo.content#recordRef', uri: site }, ctx).then(
+			(result) => {
+				if (result.status === 'unavailable') return undefined;
+				const value = str(obj((result.data as RecordEntry).value).url);
+				return value && /^https?:\/\//.test(value) ? value.replace(/\/$/, '') : undefined;
+			},
+			() => undefined
+		);
+		known.set(site, url);
+	}
+	return url;
 }
 
 /** Card types that have an adapter. */
@@ -408,22 +434,26 @@ export async function loadCardData(
 	cards: { item: Item; node: AnyNode }[],
 	context: Context
 ): Promise<Record<string, unknown>> {
-	const data: Record<string, unknown> = {};
-	await Promise.all(
-		cards.map(async ({ item, node }) => {
+	const results = await Promise.all(
+		cards.map(async ({ item, node }): Promise<Result> => {
 			const adapter = ADAPTERS[item.cardType];
 			if (!adapter) return;
-			let result: Result;
 			try {
-				result = await adapter(node, item, context);
+				return await adapter(node, item, context);
 			} catch (error) {
 				console.error(`card data for ${item.cardType} failed`, error);
 				return;
 			}
-			if (!result) return;
-			if (result.key === undefined) data[item.cardType] = result.value;
-			else ((data[item.cardType] ??= {}) as Data)[result.key] = result.value;
 		})
 	);
+	// Assembled in the order of the cards, not the order the loads finished in: the same data
+	// gives the same output.
+	const data: Record<string, unknown> = {};
+	cards.forEach(({ item }, index) => {
+		const result = results[index];
+		if (!result) return;
+		if (result.key === undefined) data[item.cardType] = result.value;
+		else ((data[item.cardType] ??= {}) as Data)[result.key] = result.value;
+	});
 	return data;
 }

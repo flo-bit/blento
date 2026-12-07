@@ -1,6 +1,8 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { SingleFlight } from './single-flight';
 import { siteHost } from '../subdomains/host';
+import { dev } from '$app/env';
+import { THEME_PREVIEW } from '$app/env/private';
 
 const flight = new SingleFlight();
 const publicRoutes = new Set([
@@ -18,7 +20,47 @@ export function effectiveDomain(request: Request): string | undefined {
 	return domain.toLowerCase();
 }
 
-export function pageCacheKey(event: RequestEvent, platform?: App.Platform): Request | undefined {
+/**
+ * The query string does not change a page, so it is not part of the key: `?x=1` would otherwise
+ * render the page again for anyone who asks. The parameters the app reads:
+ * - `og-render`: the owner's OG screenshot (`og-new.png`) must see the page as it is now. It
+ *   bypasses the cache only while its value is the screenshot lease held in D1 (`ogRenderLease`),
+ *   so the parameter cannot be used to force renders.
+ * - `preset`: renders another preset (`page.server.ts`), only in dev or with THEME_PREVIEW=1; it
+ *   bypasses there and is ignored elsewhere (the server ignores it too).
+ * - `secret` (secret image card), `error`/`error_code` (sign-in): read in the browser only; the
+ *   HTML is the same.
+ */
+export function bypassesCache(url: URL): boolean {
+	return (dev || THEME_PREVIEW === '1') && url.searchParams.has('preset');
+}
+
+/**
+ * True when `og-render` is the lease of a screenshot under way (`screenshot-budget.ts`). Any
+ * failure counts as no lease: the request gets the cached page like any other.
+ */
+export async function ogRenderLease(url: URL, platform?: App.Platform): Promise<boolean> {
+	const token = url.searchParams.get('og-render');
+	const db = platform?.env?.DB;
+	if (!token || !db) return false;
+	try {
+		const row = await db
+			.prepare(
+				"SELECT 1 AS ok FROM blento_og_budget WHERE id = 'global' AND lease_token = ? AND lease_until > ?"
+			)
+			.bind(token, Date.now())
+			.first();
+		return !!row;
+	} catch {
+		return false;
+	}
+}
+
+export function pageCacheKey(
+	event: RequestEvent,
+	platform?: App.Platform,
+	{ ogLease = false }: { ogLease?: boolean } = {}
+): Request | undefined {
 	const { request, url, route } = event;
 	const accept = request.headers.get('accept')?.trim() ?? '*/*';
 	if (
@@ -27,7 +69,8 @@ export function pageCacheKey(event: RequestEvent, platform?: App.Platform): Requ
 		event.isDataRequest ||
 		event.isSubRequest ||
 		!publicRoutes.has(route.id ?? '') ||
-		url.search ||
+		bypassesCache(url) ||
+		ogLease ||
 		[
 			'cookie',
 			'authorization',
@@ -69,7 +112,9 @@ export async function resolvePublicPage(
 	resolve: () => Promise<Response>,
 	platform?: App.Platform
 ): Promise<Response> {
-	const key = pageCacheKey(event, platform);
+	const ogLease =
+		event.url.searchParams.has('og-render') && (await ogRenderLease(event.url, platform));
+	const key = pageCacheKey(event, platform, { ogLease });
 	const cache = platform?.caches?.default;
 	if (!key || !cache) {
 		const response = await resolve();

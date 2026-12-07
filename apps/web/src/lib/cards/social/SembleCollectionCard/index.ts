@@ -1,5 +1,6 @@
 import type { CardDefinition } from '../../types';
-import { listRecords, getRecord, resolveHandle } from '#lib/atproto/index.ts';
+import { getClient, getRecord, resolveHandle } from '#lib/atproto/index.ts';
+import type { Did } from '@atcute/lexicons';
 import SembleCollectionCard from './SembleCollectionCard.svelte';
 import CreateSembleCollectionCardModal from './CreateSembleCollectionCardModal.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
@@ -28,14 +29,99 @@ function parseSembleUrl(url: string) {
 	return { handle: match[1], rkey: match[2] };
 }
 
+type Listed = { uri: string; value: any };
+type Page = { records: Listed[]; cursor?: string };
+
+const rkeyOf = (record: Listed) => record.uri.slice(record.uri.lastIndexOf('/') + 1);
+
+/**
+ * Every record of a collection, in the order `listRecords` gives them. A long listing is read from
+ * both ends at once (`reverse`), which halves the pages read one after another; the two halves
+ * are joined where they meet. A PDS that does not honour `reverse` is read from one end as before.
+ */
+export async function listAll(
+	did: Did,
+	collection: `${string}.${string}.${string}`
+): Promise<Listed[]> {
+	const client = await getClient({ did });
+	const page = async (cursor?: string, reverse?: boolean): Promise<Page> => {
+		const res = await client.get('com.atproto.repo.listRecords', {
+			params: { repo: did, collection, limit: 100, cursor, reverse }
+		});
+		if (!res.ok) throw new Error(`listRecords ${collection}: ${res.status}`);
+		return res.data as unknown as Page;
+	};
+
+	const [forward, backward] = await Promise.all([
+		page(),
+		page(undefined, true).catch(() => undefined)
+	]);
+	const a = [...forward.records];
+	if (!forward.cursor || a.length < 2) return serial(a, forward.cursor, page);
+	// Forward order: rkeys falling (the default) or rising. `after(x, y)`: x comes after y.
+	const falling = rkeyOf(a[0]) > rkeyOf(a[a.length - 1]);
+	const after = (x: Listed, y: Listed) => (falling ? rkeyOf(x) < rkeyOf(y) : rkeyOf(x) > rkeyOf(y));
+	const b = [...(backward?.records ?? [])];
+	// The reverse listing starts at the far end: not before the last record read forward.
+	const reversed = b.length > 0 && !after(a[a.length - 1], b[0]);
+	if (!reversed) return serial(a, forward.cursor, page);
+
+	let cursorA: string | undefined = forward.cursor;
+	let cursorB = backward?.cursor;
+	// Not met while the reverse listing's last record still comes after the forward one's.
+	while (cursorA && cursorB && after(b[b.length - 1], a[a.length - 1])) {
+		const [nextA, nextB]: (Page | undefined)[] = await Promise.all([
+			page(cursorA).catch(() => undefined),
+			page(cursorB, true).catch(() => undefined)
+		]);
+		// A failed page: the rest from the forward end, one page after another, as before.
+		if (!nextA || !nextB) return serial(a, nextA ? nextA.cursor : cursorA, page, nextA?.records);
+		a.push(...nextA.records);
+		b.push(...nextB.records);
+		cursorA = nextA.cursor;
+		cursorB = nextB.cursor;
+	}
+	if (!cursorA) return a;
+	const seen = new Set(a.map((record) => record.uri));
+	return [...a, ...b.reverse().filter((record) => !seen.has(record.uri))];
+}
+
+/** The rest of a listing, one page after another (`listRecords` in `methods.ts`). */
+async function serial(
+	out: Listed[],
+	cursor: string | undefined,
+	page: (cursor?: string) => Promise<Page>,
+	more: Listed[] = []
+): Promise<Listed[]> {
+	out.push(...more);
+	while (cursor) {
+		const next = await page(cursor).catch(() => undefined);
+		if (!next) break;
+		out.push(...next.records);
+		cursor = next.cursor;
+	}
+	return out;
+}
+
 async function loadCollectionData(
 	handle: string,
-	collectionRkey: string
+	collectionRkey: string,
+	lists: Map<string, Promise<Listed[]>> = new Map()
 ): Promise<SembleCollectionData | undefined> {
 	const did = await resolveHandle({ handle: handle as `${string}.${string}` });
 	if (!did) return undefined;
 
 	const collectionUri = `at://${did}/network.cosmik.collection/${collectionRkey}`;
+	// One listing per repository and collection, for all cards of the page.
+	const list = (collection: `${string}.${string}.${string}`) => {
+		const key = `${did}/${collection}`;
+		let found = lists.get(key);
+		if (!found) {
+			found = listAll(did, collection).catch(() => []);
+			lists.set(key, found);
+		}
+		return found;
+	};
 
 	const [collection, allLinks, allCards] = await Promise.all([
 		getRecord({
@@ -43,8 +129,8 @@ async function loadCollectionData(
 			collection: 'network.cosmik.collection',
 			rkey: collectionRkey
 		}).catch(() => undefined),
-		listRecords({ did, collection: 'network.cosmik.collectionLink', limit: 0 }).catch(() => []),
-		listRecords({ did, collection: 'network.cosmik.card', limit: 0 }).catch(() => [])
+		list('network.cosmik.collectionLink'),
+		list('network.cosmik.card')
 	]);
 
 	if (!collection) return undefined;
@@ -104,20 +190,29 @@ export const SembleCollectionCardDefinition = {
 		card.mobileH = 6;
 	},
 	loadData: async (items) => {
-		const results: Record<string, SembleCollectionData> = {};
-		for (const item of items) {
-			const handle = item.cardData.handle;
-			const rkey = item.cardData.collectionRkey;
-			if (!handle || !rkey) continue;
-			try {
-				const data = await loadCollectionData(handle, rkey);
-				if (data) results[`${handle}/${rkey}`] = data;
-			} catch {
-				// skip failed fetches
+		const lists = new Map<string, Promise<Listed[]>>();
+		const loaded: (SembleCollectionData | undefined)[] = [];
+		// The cards at the same time, a few at once; results keep the order of the cards.
+		const queue = items.map((item, index) => ({ item, index }));
+		const worker = async () => {
+			for (let next = queue.shift(); next; next = queue.shift()) {
+				const { handle, collectionRkey: rkey } = next.item.cardData;
+				if (!handle || !rkey) continue;
+				loaded[next.index] = await loadCollectionData(handle, rkey, lists).catch(
+					() => undefined // skip failed fetches
+				);
 			}
-		}
+		};
+		await Promise.all(Array.from({ length: Math.min(3, items.length) }, worker));
+		const results: Record<string, SembleCollectionData> = {};
+		items.forEach((item, index) => {
+			const data = loaded[index];
+			if (data) results[`${item.cardData.handle}/${item.cardData.collectionRkey}`] = data;
+		});
 		return results;
 	},
+	// Kept for an hour; a stale copy is shown while a new one loads in the background.
+	cacheLoadData: { ttl: 3600 },
 	onUrlHandler: (url, item) => {
 		const parsed = parseSembleUrl(url);
 		if (!parsed) return null;

@@ -2,6 +2,7 @@ import type { Component } from 'svelte';
 import type { Item } from '#lib/types.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import type { Did } from '@atcute/lexicons';
+import type { D1Database } from '@cloudflare/workers-types';
 
 export type CreationModalComponentProps = {
 	item: Item;
@@ -37,7 +38,18 @@ export type CardDefinition = {
 	loadData?: (
 		// all cards of that type
 		items: Item[],
-		{ did, handle, cache }: { did: Did; handle: string; cache?: CacheService }
+		{
+			did,
+			handle,
+			cache,
+			db
+		}: {
+			did: Did;
+			handle: string;
+			cache?: CacheService;
+			/** The index, on the server. */
+			db?: D1Database;
+		}
 	) => Promise<unknown>;
 
 	// Opt into server-side KV caching of `loadData` results, with stale-while-revalidate.

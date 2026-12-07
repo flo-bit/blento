@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/env', () => ({ dev: false }));
+vi.mock('$app/env/private', () => ({ THEME_PREVIEW: '' }));
 import type { RequestEvent } from '@sveltejs/kit';
-import { canStorePage, pageCacheKey, resolvePublicPage } from './public-page-cache';
+import { canStorePage, ogRenderLease, pageCacheKey, resolvePublicPage } from './public-page-cache';
 
 function event(
 	headers: HeadersInit = {},
@@ -57,10 +60,55 @@ describe('public page cache eligibility', () => {
 		expect(pageCacheKey(post)).toBeUndefined();
 		const data = event({}, '/', undefined, { isDataRequest: true });
 		expect(pageCacheKey(data)).toBeUndefined();
-		expect(pageCacheKey(event({}, '/?og-render=1'))).toBeUndefined();
+		expect(pageCacheKey(event({}, '/?og-render=1'), undefined, { ogLease: true })).toBeUndefined();
 		expect(pageCacheKey(event({ 'X-Custom-Domain': 'one.example,two.example' }))).toBeUndefined();
 		expect(pageCacheKey(event({}, '/edit', '/[[actor=actor]]/(pages)/edit'))).toBeUndefined();
 		expect(pageCacheKey(event({ accept: 'application/json' }))).toBeUndefined();
+	});
+	it('ignores other query parameters: one key with or without them', () => {
+		const plain = pageCacheKey(event({}, '/alice.test'))!.url;
+		for (const query of [
+			'?x=1',
+			'?preset=minimal-1',
+			'?secret=abc',
+			'?error=auth_failed',
+			'?og-render=guess',
+			'?'
+		]) {
+			expect(pageCacheKey(event({}, `/alice.test${query}`))!.url).toBe(plain);
+		}
+	});
+	it('og-render bypasses only with the lease of a screenshot under way', async () => {
+		const leases = new Map([
+			['lease-1', Date.now() + 60_000],
+			['old', Date.now() - 1]
+		]);
+		const platform = {
+			env: {
+				DB: {
+					prepare: () => ({
+						bind: (token: string, now: number) => ({
+							first: async () => ((leases.get(token) ?? 0) > now ? { ok: 1 } : null)
+						})
+					})
+				}
+			}
+		} as unknown as App.Platform;
+		const url = (query: string) => new URL(`https://blento.app/alice.test${query}`);
+		expect(await ogRenderLease(url('?og-render=lease-1'), platform)).toBe(true);
+		expect(await ogRenderLease(url('?og-render=old'), platform)).toBe(false);
+		expect(await ogRenderLease(url('?og-render=guess'), platform)).toBe(false);
+		expect(await ogRenderLease(url('?og-render=lease-1'))).toBe(false);
+		const failing = {
+			env: {
+				DB: {
+					prepare: () => {
+						throw new Error('no table');
+					}
+				}
+			}
+		} as unknown as App.Platform;
+		expect(await ogRenderLease(url('?og-render=lease-1'), failing)).toBe(false);
 	});
 	it('refuses cookies, private responses, non-HTML and unexpected Vary', () => {
 		expect(canStorePage(html())).toBe(true);

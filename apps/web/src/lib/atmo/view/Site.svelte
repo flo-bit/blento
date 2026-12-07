@@ -26,7 +26,10 @@
 
 	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
 	const home = $derived(view.base || '/');
-	const image = $derived(`${PUBLIC_DOMAIN}/${view.did}/og-new.png?v=${data.updatedAt}`);
+	// `?v=`: the page's last edit, when it has one.
+	const image = $derived(
+		`${PUBLIC_DOMAIN}/${view.did}/og-new.png${data.updatedAt ? `?v=${data.updatedAt}` : ''}`
+	);
 
 	// The theme's variables. The server writes them into the page as a <style> that the CSP allows
 	// by its hash (hooks.server.ts); in the browser a constructed stylesheet takes over, so client

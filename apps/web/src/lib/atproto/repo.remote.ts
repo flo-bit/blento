@@ -7,6 +7,7 @@ import { contrail, ensureInit } from '#lib/contrail/index.ts';
 import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/env/public';
 import { canWriteAtmo } from '#lib/atmo/flags.ts';
 import { atmoWriteRefusal } from '#lib/atmo/write/guard.ts';
+import { forgetSiteAbsence } from '#lib/atmo/site-absence.server.ts';
 
 const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 const isAtmo = (collection: string) => (atmoCollections as readonly string[]).includes(collection);
@@ -84,6 +85,8 @@ export const putRecord = command(
 			await ensureInit(db);
 			await contrail.notify(response.data.uri, db).catch(() => {});
 		}
+		// A new page.atmo.site/self shows on the next render, not after the "no site" cache expires.
+		if (input.collection === 'page.atmo.site') await forgetSiteAbsence(platform, locals.did);
 
 		return response.data;
 	}

@@ -6,13 +6,9 @@ import {
 	type ResourceUri
 } from '@atcute/lexicons';
 import { user } from './auth.svelte';
-import { BSKY_API_URL, CDN_URL, PLC_URL, type AllowedCollection } from './settings';
+import { BSKY_API_URL, CDN_URL, type AllowedCollection } from './settings';
 import { createHandleResolver } from './identity';
-import {
-	CompositeDidDocumentResolver,
-	PlcDidDocumentResolver,
-	WebDidDocumentResolver
-} from '@atcute/identity-resolver';
+import { getDidDocument, pdsOf } from './did-documents';
 import { Client, simpleFetchHandler } from '@atcute/client';
 import { type AppBskyActorDefs } from '@atcute/bluesky';
 
@@ -44,24 +40,14 @@ export async function resolveHandle({ handle }: { handle: Handle }) {
 	return data;
 }
 
-const didResolver = new CompositeDidDocumentResolver({
-	methods: {
-		plc: new PlcDidDocumentResolver({ apiUrl: PLC_URL }),
-		web: new WebDidDocumentResolver()
-	}
-});
-
 /**
- * Gets the PDS (Personal Data Server) URL for a given DID.
+ * Gets the PDS (Personal Data Server) URL for a given DID. The DID document is cached
+ * (`did-documents.ts`): per isolate, and on the server in KV, shared with `@blento/sources`.
  */
 export async function getPDS(did: Did) {
-	const doc = await didResolver.resolve(did as Did<'plc'> | Did<'web'>);
+	const doc = await getDidDocument(did);
 	if (!doc.service) throw new Error('No PDS found');
-	for (const service of doc.service) {
-		if (service.id === '#atproto_pds') {
-			return service.serviceEndpoint.toString();
-		}
-	}
+	return pdsOf(doc);
 }
 
 /**

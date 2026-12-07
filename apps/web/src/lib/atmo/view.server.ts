@@ -25,6 +25,8 @@ import {
 	getCDNImageBlobUrl
 } from '#lib/atproto/methods.ts';
 import { getServerClient } from '#lib/contrail/index.ts';
+import { span } from '#lib/helpers/timing.ts';
+import { siteAbsent, siteMissing } from './site-absence.server.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import { sanitize } from '#lib/helpers/sanitize.ts';
 import type { PronounsRecord, WebsiteData } from '#lib/types.ts';
@@ -54,6 +56,7 @@ const str = (value: unknown): string | undefined =>
 const typeOf = (value: unknown) => str(obj(value).$type);
 
 const SITE = 'page.atmo.site';
+const PUBLICATION = 'site.standard.publication';
 const PAGE = 'page.atmo.page';
 const DOCUMENT = 'site.standard.document';
 
@@ -92,6 +95,37 @@ async function indexed(db: D1Database, actor: Did, name: string): Promise<Entry[
 	});
 }
 
+/**
+ * `site.standard.publication/blento.self` as the index has it (a Contrail profile collection, so
+ * the index's `getProfile` reads it): the record, none when the index found none on the PDS (a
+ * not-found it remembers for a day), or undefined when the index cannot tell (then the PDS is
+ * asked, as before). An edit made outside Blento shows after the index ingests it (about 5 min);
+ * Blento's own writes are indexed at once (`contrail.notify`).
+ */
+async function indexedPublication(db: D1Database, did: Did): Promise<Entry[] | undefined> {
+	const uri = `at://${did}/${PUBLICATION}/blento.self`;
+	try {
+		const [row, miss] = await Promise.all([
+			db
+				.prepare('SELECT uri, cid, record FROM records_publication WHERE uri = ?')
+				.bind(uri)
+				.first<{ uri: string; cid: string | null; record: string | null }>(),
+			db
+				.prepare('SELECT value FROM _contrail_meta WHERE key = ?')
+				.bind(`profile-miss:${uri}`)
+				.first<{ value: string }>()
+		]);
+		if (row?.record) {
+			return [{ uri: row.uri, cid: row.cid ?? undefined, value: JSON.parse(row.record) as Data }];
+		}
+		// A not-found is remembered for a day, a failed read for an hour: only the first counts.
+		if (miss && Number(miss.value) > Date.now() + 3_600_000) return [];
+	} catch {
+		// The index cannot tell.
+	}
+	return undefined;
+}
+
 const fromPds = (did: Did, collection: `${string}.${string}.${string}`) =>
 	listRecords({ did, collection, limit: 0 })
 		.then((records) => records as unknown as Entry[])
@@ -114,14 +148,17 @@ export async function legacyRecords(did: Did, db: D1Database | undefined, read?:
 					)
 				);
 	// Older sites keep their settings in the publication record.
-	const publication = (): Promise<Entry[]> =>
-		read
-			? read
-					.get('site.standard.publication', 'blento.self')
-					.then((record) => (record ? [record] : []))
-			: getRecord({ did, collection: 'site.standard.publication', rkey: 'blento.self' })
-					.then((record) => [record as Entry])
-					.catch(() => [] as Entry[]);
+	const publication = async (): Promise<Entry[]> => {
+		if (read) {
+			const record = await read.get(PUBLICATION, 'blento.self');
+			return record ? [record] : [];
+		}
+		const known = db ? await indexedPublication(db, did) : undefined;
+		if (known) return known;
+		return getRecord({ did, collection: PUBLICATION, rkey: 'blento.self' })
+			.then((record) => [record as Entry])
+			.catch(() => [] as Entry[]);
+	};
 	const publications = pages.some((record) => record.uri.endsWith('/blento.self'))
 		? []
 		: await publication();
@@ -136,11 +173,33 @@ const stored = (did: Did, rkey: string, collection: typeof SITE | typeof PAGE) =
 		.then((record) => record.value as Data)
 		.catch(() => undefined);
 
-async function loadSite(did: Did, db: D1Database | undefined, path: string): Promise<Loaded> {
+/**
+ * `page.atmo.site/self`, or undefined. A repository without one is remembered for a few minutes
+ * (`site-absence.server.ts`); a failed read is not.
+ */
+async function siteRecord(did: Did, platform: App.Platform | undefined): Promise<Data | undefined> {
+	if (await siteAbsent(platform, did)) return undefined;
+	try {
+		const record = await getRecord({ did, collection: SITE, rkey: 'self' });
+		return record.value as Data;
+	} catch (cause) {
+		if (/could not locate record|RecordNotFound/i.test(String((cause as Error)?.message))) {
+			siteMissing(platform, did);
+		}
+		return undefined;
+	}
+}
+
+async function loadSite(
+	did: Did,
+	db: D1Database | undefined,
+	path: string,
+	platform: App.Platform | undefined
+): Promise<Loaded> {
 	// With an index, the legacy read is cheap and runs alongside; without one, only if needed.
 	const legacy = db ? legacyRecords(did, db) : undefined;
 	legacy?.catch(() => {});
-	const site = await stored(did, 'self', SITE);
+	const site = await siteRecord(did, platform);
 	if (site && str(site.home)) {
 		const siteUri = `at://${did}/${SITE}/self`;
 		const home = String(site.home);
@@ -436,6 +495,13 @@ async function feedGenerator(leaf: Leaf, uri: string, sources: ResolveContext): 
 	}
 }
 
+const sortKeys = (data: Record<string, unknown>) =>
+	Object.fromEntries(
+		Object.keys(data)
+			.sort()
+			.map((key) => [key, data[key]])
+	);
+
 function memo<T>(load: () => Promise<T>): () => Promise<T> {
 	let value: Promise<T> | undefined;
 	return () => (value ??= load());
@@ -463,8 +529,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	const db = platform?.env?.DB;
 
 	const [loaded, identity] = await Promise.all([
-		options.loaded ?? loadSite(did, db, path),
-		loadIdentity(did, db)
+		options.loaded ?? span('site', () => loadSite(did, db, path, platform)),
+		span('identity', () => loadIdentity(did, db))
 	]);
 	const { site, migrated, todo } = loaded;
 	const home = String(site.home);
@@ -523,16 +589,20 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 
 	const sourced = all.filter((leaf) => leaf.body.kind === 'card' && hasAdapter(leaf.item.cardType));
 	const [oldData, cardData] = await Promise.all([
-		loadAdditionalData(
-			cards.filter((card) => !hasAdapter(card.cardType)),
-			{ did, handle, cache, platform }
+		span('old', () =>
+			loadAdditionalData(
+				cards.filter((card) => !hasAdapter(card.cardType)),
+				{ did, handle, cache, platform }
+			)
 		),
-		loadCardData(
-			sourced.flatMap((leaf) => {
-				const node = byId.get(leaf.id);
-				return node ? [{ item: leaf.item, node }] : [];
-			}),
-			{ ctx: sources, did }
+		span('sources', () =>
+			loadCardData(
+				sourced.flatMap((leaf) => {
+					const node = byId.get(leaf.id);
+					return node ? [{ item: leaf.item, node }] : [];
+				}),
+				{ ctx: sources, did }
+			)
 		),
 		...all.map(async (leaf) => {
 			const node = byId.get(leaf.id);
@@ -560,7 +630,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 		})
 	]);
 
-	const additionalData = { ...oldData, ...cardData };
+	// In a fixed order (not the order the loads finished in), so the same data renders the same.
+	const additionalData = sortKeys({ ...oldData, ...cardData });
 
 	// Links to a page of this site: the page's address here.
 	const local = all.filter((leaf) =>
@@ -620,7 +691,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 		additionalData,
 		pronouns: formatPronouns(identity.pronounsRecord, profile),
 		pronounsRecord: identity.pronounsRecord,
-		updatedAt: Date.parse(str(page.updatedAt) ?? '') || Date.now(),
+		// 0 (none), not the time of the render: the same records render the same.
+		updatedAt: Date.parse(str(page.updatedAt) ?? '') || 0,
 		version: 1
 	};
 

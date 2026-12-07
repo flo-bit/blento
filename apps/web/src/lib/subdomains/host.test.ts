@@ -14,6 +14,7 @@ vi.mock('$app/env/public', () => env);
 const { resolveHandle } = vi.hoisted(() => ({ resolveHandle: vi.fn() }));
 vi.mock('#lib/atproto/index.ts', () => ({ resolveHandle }));
 vi.mock('../atproto', () => ({ resolveHandle }));
+vi.mock('../atproto/did-documents', () => ({ getDidDocument: vi.fn(), claimedHandle: vi.fn() }));
 vi.mock('../helpers/moderation', () => ({ isDidBlocked: (did: string) => did === 'did:plc:bad' }));
 
 let db: D1Database;
