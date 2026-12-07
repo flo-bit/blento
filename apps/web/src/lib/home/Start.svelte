@@ -17,9 +17,12 @@
 			<Button size="lg" variant="secondary" class={big} href="/p/{actor}">View it</Button>
 		</div>
 	{:else}
-		<Button size="lg" class={big} onclick={() => atProtoLoginModalState.show()}>
-			Make your website
-		</Button>
+		<div class="flex flex-col items-center gap-2">
+			<Button size="lg" class={big} onclick={() => atProtoLoginModalState.show()}>
+				Make your website
+			</Button>
+			<span class="text-base-500 text-sm">It's free.</span>
+		</div>
 		<p class="text-base-600 dark:text-base-400 text-sm">
 			Already have one?
 			<button

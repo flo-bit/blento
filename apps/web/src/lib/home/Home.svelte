@@ -5,9 +5,9 @@
 	import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
 	import Head from '#lib/website/view/Head.svelte';
 	import Art from './Art.svelte';
+	import HeroCards from './HeroCards.svelte';
 	import Examples from './Examples.svelte';
 	import Start from './Start.svelte';
-	import feliz from './art/feliz.svg';
 	import experiments from './art/experiments.svg';
 
 	const url = `${(PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '')}/`;
@@ -45,21 +45,31 @@
 	</header>
 
 	<main class="px-5 sm:px-8">
-		<section class="mx-auto flex max-w-3xl flex-col items-center pt-4 pb-24 text-center sm:pb-32">
-			<Art src={feliz} class="w-60 sm:w-72" />
-			<h1 class="{heading} mt-2 text-4xl leading-tight sm:text-6xl">
-				Your own website,
-				<span
-					class="decoration-accent-400 whitespace-nowrap underline decoration-wavy decoration-3 underline-offset-[0.2em]"
-				>
-					the fun way.
-				</span>
-			</h1>
-			<p class="text-base-700 dark:text-base-300 mt-6 max-w-md text-lg text-balance">
-				Arrange cards, pick your colours, share the link. Free, and saved in your own Atmosphere
-				account.
-			</p>
-			<Start class="mt-10" />
+		<section
+			class="hero mx-auto grid max-w-7xl grid-cols-2 items-center gap-x-6 pt-6 pb-24 sm:pb-32 lg:grid-cols-[1fr_minmax(0,40rem)_1fr] lg:pt-10"
+		>
+			<div class="side side-left flex flex-col items-center lg:items-start lg:gap-10">
+				<HeroCards side="left" />
+			</div>
+			<div
+				class="col-span-2 row-start-2 flex flex-col items-center pt-10 text-center lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-16"
+			>
+				<h1 class="{heading} text-4xl leading-tight sm:text-6xl">
+					Your own website,
+					<span
+						class="decoration-accent-400 whitespace-nowrap underline decoration-wavy decoration-3 underline-offset-[0.2em]"
+					>
+						the fun way.
+					</span>
+				</h1>
+				<p class="text-base-700 dark:text-base-300 mt-6 text-lg text-balance">
+					Arrange cards, pick your colours, share the link.
+				</p>
+				<Start class="mt-10" />
+			</div>
+			<div class="side side-right flex flex-col items-center lg:items-end lg:gap-10">
+				<HeroCards side="right" />
+			</div>
 		</section>
 
 		<section class="pb-24 sm:pb-32">
@@ -106,3 +116,15 @@
 		<a href="/terms" class={link}>Terms</a>
 	</footer>
 </div>
+
+<style>
+	/* Desktop: three cards a side, staggered like blento.app's. Phone: one a side, above the text. */
+	@media (width >= 64rem) {
+		.side-left :global(.hero-card:nth-child(2)) {
+			margin-left: 4rem;
+		}
+		.side-right :global(.hero-card:nth-child(2)) {
+			margin-right: 4rem;
+		}
+	}
+</style>
