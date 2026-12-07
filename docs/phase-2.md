@@ -186,7 +186,7 @@ records; the next save overwrites the same page keys.
 | `PUBLIC_LEGACY_VIEW`     | unset, `1`                 | `1`: `/<handle>` renders with the old renderer instead of redirecting to `/p/<handle>`. Local parity checks only. Removed in PR 11. |
 | `PUBLIC_EDITOR`          | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                                                    |
 | `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7). Until then the atmo editor does not save.                                    |
-| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only.                                                                      |
+| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only; set but empty means nobody.                                          |
 
 - The legacy editor always saves legacy records, as today. Everyone who does not get the atmo
   editor (flag off, not on the list, or a site with a dino/tetris card) is in that case.

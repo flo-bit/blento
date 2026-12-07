@@ -8,6 +8,8 @@
  * | `PUBLIC_ATMO_WRITE`      | unset*, `1`         | The atmo editor's save writes `page.atmo` records.   |
  * | `PUBLIC_ATMO_WRITE_DIDS` | unset*, `did,did,…` | When set, both of the above apply to these DIDs only |
  *
+ * Set but empty means nobody.
+ *
  * Everyone else keeps the legacy editor, which writes `app.blento.*` records as before.
  */
 export interface AtmoFlags {
@@ -16,13 +18,17 @@ export interface AtmoFlags {
 	PUBLIC_ATMO_WRITE_DIDS?: string;
 }
 
-/** The allowlist, or null when there is none (everyone is allowed). */
+/**
+ * The allowlist, or null when the variable is not set (everyone is allowed). A variable that is
+ * set but names nobody (`""`, `" "`, `","`) is an empty list: a typo must not open this to all.
+ */
 export function allowedDids(flags: AtmoFlags): Set<string> | null {
-	const list = (flags.PUBLIC_ATMO_WRITE_DIDS ?? '')
-		.split(',')
-		.map((did) => did.trim())
-		.filter(Boolean);
-	return list.length ? new Set(list) : null;
+	if (flags.PUBLIC_ATMO_WRITE_DIDS === undefined) return null;
+	return new Set(
+		flags.PUBLIC_ATMO_WRITE_DIDS.split(',')
+			.map((did) => did.trim())
+			.filter(Boolean)
+	);
 }
 
 const allowed = (flags: AtmoFlags, did: string | undefined | null) => {

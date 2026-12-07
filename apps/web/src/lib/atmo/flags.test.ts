@@ -38,8 +38,20 @@ describe('page.atmo flags', () => {
 		expect(canWriteAtmo({ PUBLIC_ATMO_WRITE_DIDS: alice }, alice)).toBe(false);
 	});
 
-	it('an empty list is no list', () => {
-		expect(allowedDids({ PUBLIC_ATMO_WRITE_DIDS: ' , ' })).toBeNull();
-		expect(editorFor({ PUBLIC_EDITOR: 'atmo', PUBLIC_ATMO_WRITE_DIDS: '' }, bob)).toBe('atmo');
+	it('a list that is set but names nobody allows nobody', () => {
+		for (const value of ['', ' ', ',', ' , ']) {
+			const flags = {
+				PUBLIC_EDITOR: 'atmo',
+				PUBLIC_ATMO_WRITE: '1',
+				PUBLIC_ATMO_WRITE_DIDS: value
+			};
+			expect(allowedDids(flags)).toEqual(new Set());
+			expect(editorFor(flags, bob)).toBe('legacy');
+			expect(canWriteAtmo(flags, bob)).toBe(false);
+			expect(canWriteAtmo(flags, undefined)).toBe(false);
+		}
+		// Not set at all: no list.
+		expect(allowedDids({ PUBLIC_ATMO_WRITE_DIDS: undefined })).toBeNull();
+		expect(canWriteAtmo({ PUBLIC_ATMO_WRITE: '1' }, bob)).toBe(true);
 	});
 });

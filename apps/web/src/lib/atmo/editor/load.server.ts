@@ -5,12 +5,14 @@
  * what is edited here is written back.
  */
 import type { Did } from '@atcute/lexicons';
+import { error } from '@sveltejs/kit';
 import { isPlaceholderTile, migrate } from '@blento/atmo-page';
-import { getPDS, getRecord, listRecords } from '#lib/atproto/methods.ts';
+import { getClient, getPDS } from '#lib/atproto/methods.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import type { WebsiteData } from '#lib/types.ts';
 import { isPlaced, type AnyNode } from '../item.ts';
 import type { AtmoView } from '../types.ts';
+import { ReadError, strictReader, type Reader } from '../read.server.ts';
 import { legacyRecords, loadView, repairGrid } from '../view.server.ts';
 import {
 	PAGE,
@@ -43,33 +45,38 @@ export function hasPlaceholderTile(pages: { value: Data }[]): boolean {
 	return found;
 }
 
-async function storedDoc(did: Did): Promise<EditorDoc | null> {
-	const site = await getRecord({ did, collection: SITE, rkey: 'self' }).catch(() => undefined);
-	if (!site?.value || typeof site.value.home !== 'string') return null;
+async function storedDoc(did: Did, read: Reader): Promise<EditorDoc | null> {
+	const site = await read.get(SITE, 'self');
+	if (!site) return null;
+	// A site record this editor cannot read must not be taken for "no site" and migrated over.
+	if (typeof site.value?.home !== 'string') throw new ReadError('page.atmo.site/self has no home');
 	const siteUri = `at://${did}/${SITE}/self`;
-	const records = (await listRecords({ did, collection: PAGE, limit: 0 })) as unknown as {
-		uri: string;
-		cid: string;
-		value: Data;
-	}[];
 	const homeKey = rkeyOf(site.value.home);
-	const pages: PageDoc[] = records
+	const pages: PageDoc[] = (await read.list(PAGE))
 		.filter((record) => record.value.site === siteUri)
 		.map((record) => ({
 			rkey: rkeyOf(record.uri),
 			key: rkeyOf(record.uri),
-			cid: record.cid,
+			cid: record.cid ?? null,
 			value: record.value
 		}))
 		// The page being edited first.
 		.sort((a, b) => Number(b.rkey === homeKey) - Number(a.rkey === homeKey));
 	if (pages[0]?.rkey !== homeKey) {
-		// The home page is gone: an empty one takes its place with the next save.
+		// Not among the site's pages: read it by key, in case it names another site record.
+		const home = await read.get(PAGE, homeKey);
 		pages.unshift({
 			rkey: homeKey,
 			key: homeKey,
-			cid: null,
-			value: { $type: PAGE, site: siteUri, path: '/', preset: 'bento', sections: [] }
+			cid: home?.cid ?? null,
+			// The home page is gone: an empty one takes its place with the next save.
+			value: home?.value ?? {
+				$type: PAGE,
+				site: siteUri,
+				path: '/',
+				preset: 'bento',
+				sections: []
+			}
 		});
 	}
 	return {
@@ -85,11 +92,15 @@ async function storedDoc(did: Did): Promise<EditorDoc | null> {
  * The records the editor works on, or null when this site has to stay with the legacy editor for
  * now: a legacy card type without a mapping, or a dino/tetris card (their tiles are not published,
  * and a placeholder URI must never be written).
+ *
+ * Throws a `ReadError` when the PDS could not answer: a failed read must never look like a site
+ * without records, because the next save would write over what is stored.
  */
-export async function loadDoc(did: Did): Promise<EditorDoc | null> {
-	const stored = await storedDoc(did);
+export async function loadDoc(did: Did, read?: Reader): Promise<EditorDoc | null> {
+	read ??= strictReader(await getClient({ did }), did);
+	const stored = await storedDoc(did, read);
 	if (stored) return stored;
-	const result = migrate(await legacyRecords(did, undefined));
+	const result = migrate(await legacyRecords(did, undefined, read));
 	if (!result) return emptyDoc(did);
 	if (result.unmapped.length || hasPlaceholderTile(result.pages)) return null;
 	const doc = docFromMigration(did, result);
@@ -123,7 +134,11 @@ export async function loadEditor(options: {
 	cache?: CacheService;
 	platform?: App.Platform;
 }): Promise<EditorData | null> {
-	const editor = await loadDoc(options.did);
+	const editor = await loadDoc(options.did).catch((cause) => {
+		console.warn('loadEditor:', cause);
+		// No fallback to the legacy editor either: its saves would not show on a stored site.
+		error(502, 'Your page could not be loaded. Reload to try again.');
+	});
 	if (!editor) return null;
 	const { view, data } = await loadView({
 		...options,
@@ -135,7 +150,8 @@ export async function loadEditor(options: {
 				value: page.value
 			})),
 			migrated: editor.migrated,
-			todo: editor.todo
+			todo: editor.todo,
+			known: []
 		}
 	});
 	const pds = await getPDS(options.did).catch(() => undefined);
