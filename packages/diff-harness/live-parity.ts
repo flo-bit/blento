@@ -113,7 +113,7 @@ const LIVE = new Set(
 		'listenbrainzNowPlaying listenbrainzRecentListens recentPopfeedReviews margin npmxLikes ' +
 		'statusphere bufoStatus guestbook upcomingEvents upcomingRsvps latestLivestream livestreamEmbed ' +
 		'blueskyMedia publicationList githubProfile githubContributors atprotocollections ' +
-		'sembleCollection rpgActor friends blueskyPost event gif grain-gallery rssFeed bigsocial'
+		'sembleCollection rpgActor friends blueskyPost event gif grain-gallery rssFeed'
 	).split(' ')
 );
 
