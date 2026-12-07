@@ -395,6 +395,9 @@
 	async function saveNewItem() {
 		if (!newItem.item) return;
 		const item = newItem.item;
+		// Only a creation dialog leaves anything to clean up. Without one (a pasted link) the
+		// clean-up would remove whatever dialog is open by then, such as the save dialog.
+		const fromDialog = !!newItem.modal;
 		const ref = addItem(item);
 
 		newItem = {};
@@ -402,7 +405,7 @@
 		selectedCardId = item.id;
 
 		await tick();
-		cleanupDialogArtifacts();
+		if (fromDialog) cleanupDialogArtifacts();
 
 		scrollToItem(item, isMobile, ref);
 	}
