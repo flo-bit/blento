@@ -9,7 +9,7 @@
 	{#each { length: 5 } as _, i (i)}
 		<svg
 			viewBox="0 0 24 24"
-			class={['size-4', i < stars ? 'text-accent-500' : 'text-base-400']}
+			class={['size-3.5', i < stars ? 'text-accent-500' : 'text-base-300 dark:text-base-700']}
 			aria-hidden="true"
 		>
 			<path fill="currentColor" d={path} />

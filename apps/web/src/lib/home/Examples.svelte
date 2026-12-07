@@ -11,9 +11,9 @@
 		{ title: 'Dreams', artist: 'Fleetwood Mac', cover: 'rumours', ago: '8m ago' }
 	];
 	const reviews = [
-		{ title: 'Paddington 2', poster: 'paddington-2', stars: 5 },
-		{ title: 'Spirited Away', poster: 'spirited-away', stars: 5 },
-		{ title: 'Up', poster: 'up', stars: 4 }
+		{ title: 'Spirited Away', year: 2001, poster: 'spirited-away', stars: 5 },
+		{ title: 'Toy Story', year: 1995, poster: 'toy-story', stars: 5 },
+		{ title: 'Up', year: 2009, poster: 'up', stars: 4 }
 	];
 	const posts = [
 		{ title: 'A year of trying a new hobby every week', date: 'Nov 28, 2026' },
@@ -54,22 +54,25 @@
 		{/each}
 	</Card>
 
-	<Card tilt={1.5} delay={-2} class="flex gap-3 p-4 sm:mt-16">
-		{#each reviews as review (review.title)}
-			<div
-				class="relative flex aspect-2/3 flex-1 flex-col items-center justify-end overflow-hidden rounded-xl p-1"
-			>
-				<img
-					src="/home/{review.poster}.webp"
-					alt={review.title}
-					class="bg-base-200 absolute inset-0 -z-10 size-full object-cover"
-				/>
-				<div
-					class="from-base-900/80 absolute inset-x-0 bottom-0 -z-10 h-1/3 bg-linear-to-t via-transparent"
-				></div>
-				<Stars stars={review.stars} />
-			</div>
-		{/each}
+	<Card tilt={1.5} delay={-2} class="p-4 sm:mt-16">
+		<div class="grid grid-cols-3 gap-3">
+			{#each reviews as review (review.title)}
+				<figure class="min-w-0">
+					<img
+						src="/home/{review.poster}.webp"
+						alt="Poster of {review.title}"
+						width="250"
+						height="375"
+						class="border-base-300 dark:border-base-800 bg-base-200 dark:bg-base-800 aspect-2/3 w-full rounded-lg border object-contain"
+					/>
+					<figcaption class="mt-2">
+						<div class="truncate text-sm leading-tight font-semibold">{review.title}</div>
+						<div class="text-base-500 text-xs">{review.year}</div>
+						<div class="mt-1"><Stars stars={review.stars} /></div>
+					</figcaption>
+				</figure>
+			{/each}
+		</div>
 	</Card>
 
 	<Card tilt={1} delay={-4} class="p-4 sm:ml-10">

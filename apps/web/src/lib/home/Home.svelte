@@ -26,10 +26,7 @@
 />
 
 <div class="bg-base-100 dark:bg-base-900 text-base-950 dark:text-base-50 min-h-dvh">
-	<header class="flex items-center justify-between px-5 py-4 sm:px-8">
-		<a href="/" class="font-hand text-lg font-bold">
-			atmo<span class="text-accent-500">.page</span>
-		</a>
+	<header class="flex items-center justify-end px-5 py-4 sm:px-8">
 		<div class="flex items-center gap-1">
 			<ThemeToggle />
 			{#if !user.isLoggedIn}
@@ -46,7 +43,7 @@
 
 	<main class="px-5 sm:px-8">
 		<section
-			class="hero mx-auto grid max-w-7xl grid-cols-2 items-center gap-x-6 pt-6 pb-24 sm:pb-32 lg:grid-cols-[1fr_minmax(0,40rem)_1fr] lg:pt-10"
+			class="hero mx-auto grid max-w-7xl grid-cols-2 items-center gap-x-6 pt-2 pb-24 sm:pb-32 lg:grid-cols-[1fr_minmax(0,40rem)_1fr] lg:pt-10"
 		>
 			<div class="side side-left flex flex-col items-center lg:items-start lg:gap-10">
 				<HeroCards side="left" />
@@ -54,13 +51,12 @@
 			<div
 				class="col-span-2 row-start-2 flex flex-col items-center pt-10 text-center lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-16"
 			>
+				<p class="font-hand mb-5 text-xl font-bold sm:text-2xl">
+					atmo<span class="text-accent-600 dark:text-accent-400">.page</span>
+				</p>
 				<h1 class="{heading} text-4xl leading-tight sm:text-6xl">
 					Your own website,
-					<span
-						class="decoration-accent-400 whitespace-nowrap underline decoration-wavy decoration-3 underline-offset-[0.2em]"
-					>
-						the fun way.
-					</span>
+					<span class="text-accent-600 dark:text-accent-400 whitespace-nowrap">the fun way.</span>
 				</h1>
 				<p class="text-base-700 dark:text-base-300 mt-6 text-lg text-balance">
 					Arrange cards, pick your colours, share the link.
