@@ -1,0 +1,27 @@
+{
+	"name": "atmo.page",
+	"start_url": "/",
+	"display": "standalone",
+	"theme_color": "#f6339a",
+	"background_color": "#f5f5f4",
+	"icons": [
+		{
+			"src": "/atmo/icon-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/atmo/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/atmo/icon-maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}

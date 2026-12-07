@@ -7,6 +7,7 @@ import {
 	PUBLIC_DOMAIN,
 	PUBLIC_EDITOR,
 	PUBLIC_HANDLE,
+	PUBLIC_HOMEPAGE,
 	PUBLIC_LEGACY_VIEW
 } from '$app/env/public';
 import { error, redirect } from '@sveltejs/kit';
@@ -16,6 +17,7 @@ import { logPageview } from '#lib/helpers/analytics.ts';
 import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
+import { showsHomepage } from '#lib/home/route.ts';
 import type { AtmoView } from '#lib/atmo/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
 import { hasStoredSite, loadEditor } from '#lib/atmo/editor/load.server.ts';
@@ -33,9 +35,21 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		canonicalUrl?: string;
 		/** The legacy editor on a site that renders from `page.atmo.site/self`. */
 		storedAtmoSite?: boolean;
+		/** `/` on atmo.page: the product homepage, with no site data. */
+		homepage?: true;
 	}
 > {
 	const isEditRoute = route.id?.endsWith('/edit') || false;
+
+	// `/` on atmo.page itself: the product homepage. Loads nothing.
+	if (showsHomepage({ PUBLIC_HOMEPAGE, isEditRoute, actor: params.actor, request })) {
+		setHeaders({
+			'Cache-Control': locals.did
+				? 'private, no-store'
+				: 'public, s-maxage=60, stale-while-revalidate=600'
+		});
+		return { homepage: true } as WebsiteData & { homepage: true };
+	}
 
 	// Viewing goes through the page.atmo renderer (docs/phase-2.md). PUBLIC_LEGACY_VIEW=1 keeps
 	// the previous renderer here, to compare the two.
