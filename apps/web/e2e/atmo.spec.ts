@@ -310,7 +310,8 @@ test('a save that fails before site/self leaves the site on legacy; a repeat com
 		// A remote command's argument travels base64-encoded.
 		const body = JSON.parse(route.request().postData() || '{}').payload ?? '';
 		const payload = Buffer.from(String(body), 'base64').toString('utf8');
-		if (payload.includes('"page.atmo.site"')) {
+		// Only the write of site/self (it carries a record), not the check before the pages.
+		if (payload.includes('"page.atmo.site"') && payload.includes('"record"')) {
 			failed++;
 			return route.fulfill({ status: 500, body: 'Internal Error' });
 		}
