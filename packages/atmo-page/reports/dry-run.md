@@ -28,14 +28,15 @@ Mapping `src/migrate.ts` over every repository in the 8 Nov 2026 snapshot. Nothi
 - `uploadDrawing`: 71
 - `reuploadBlob`: 52
 - `copyVideo`: 48
+- `reuploadIcon`: 3
 
 ## Not carried over exactly
 
 - 63 × removed card type lastfmRecentTracks; kept as a link card
 - 37 × button without a link; kept as text with the button presentation
 - 34 × secret image dropped (decision 55)
-- 27 × no usable link kept as text
 - 26 × retired card type; kept as a link card
+- 26 × no usable link kept as text
 - 21 × RSS card without a feed URL dropped
 - 20 × removed card type lastfmProfile; kept as a link card
 - 20 × removed card type lastfmTopAlbums; kept as a link card
@@ -95,8 +96,8 @@ become visible). Card records keep their record key as node id.
 
 | Content                              | Nodes |
 | ------------------------------------ | ----: |
-| `page.atmo.content#link`             |  4832 |
-| `page.atmo.content#text`             |  3062 |
+| `page.atmo.content#link`             |  4833 |
+| `page.atmo.content#text`             |  3061 |
 | `(container: page.atmo.layout#grid)` |  1838 |
 | `page.atmo.content#profile`          |  1661 |
 | `page.atmo.content#image`            |  1660 |

@@ -68,6 +68,7 @@ const same: [string, object][] = [
 	['statusphere', { mode: 'emoji', emoji: '🦊' }],
 	['vcard', { vcard: 'BEGIN:VCARD\nFN:Ada\nEND:VCARD', displayName: 'Ada' }],
 	['mapLocation', { lat: '52.5', lon: '13.4', zoom: 11, name: 'Berlin' }],
+	['mapLocation', { lat: '52.5', lon: '13.4', linkToGoogleMaps: true }],
 	['rssFeed', { href: 'https://example.com/feed.xml', itemCount: 3, showDescription: false }],
 	['guestbook', { uri: `at://${did}/app.bsky.feed.post/3k`, href: 'https://bsky.app/x' }]
 ];
@@ -80,6 +81,72 @@ describe('migrate() and back', () => {
 		// A button has no caption of its own.
 		const label = type === 'button' ? {} : { label: 'A label' };
 		expect(leaf.item.cardData).toMatchObject({ ...data, ...label });
+	});
+
+	it('keeps the coloured tile of a social icon for a platform it has no icon for', () => {
+		const leaf = back('bigsocial', {
+			platform: 'venmo',
+			href: 'https://account.venmo.com/u/a',
+			color: '008CFF',
+			label: 'Venmo'
+		})!;
+		expect(leaf.item).toMatchObject({
+			cardType: 'bigsocial',
+			cardData: { platform: 'venmo', color: '008cff', label: 'Venmo' }
+		});
+	});
+
+	it('keeps a link card with an app link, title and image', () => {
+		const leaf = back('link', {
+			href: 'bitchat://geohash/c23nbgc',
+			title: 'Meatspace Bitchat',
+			image: blob,
+			showBackgroundImage: true
+		})!;
+		expect(leaf.item).toMatchObject({
+			cardType: 'link',
+			cardData: {
+				href: 'bitchat://geohash/c23nbgc',
+				title: 'Meatspace Bitchat',
+				domain: 'geohash',
+				image: blob,
+				showBackgroundImage: true
+			}
+		});
+	});
+
+	it('keeps the cell of an unknown card type: a link card, or an empty card', () => {
+		expect(back('merch', { bandcampUrl: 'https://a.bandcamp.com/merch/x' })?.item).toMatchObject({
+			cardType: 'link',
+			cardData: { href: 'https://a.bandcamp.com/merch/x' },
+			w: 4,
+			h: 2
+		});
+		expect(back('kunaki', { title: 'Tape' })?.item).toMatchObject({
+			cardType: 'text',
+			color: 'base',
+			w: 4,
+			h: 2
+		});
+		expect(back('gated', {}, { color: 'red' })?.item.color).toBe('red');
+	});
+
+	it('shows a feed generator as a link card to the feed', () => {
+		const feed = `at://${did}/app.bsky.feed.generator/news`;
+		expect(back('blueskyFeedGenerator', { feed })?.item).toMatchObject({
+			cardType: 'link',
+			cardData: {
+				href: `https://bsky.app/profile/${did}/feed/news`,
+				title: 'Bluesky feed',
+				domain: 'bsky.app'
+			}
+		});
+	});
+
+	it('opens an SVG image card full screen, not a drawing', () => {
+		const svg = { ...blob, mimeType: 'image/svg+xml' };
+		expect(back('image', { image: svg })?.body).toMatchObject({ kind: 'image', zoom: true });
+		expect(back('draw', { strokesJson: '[]' })?.body).not.toMatchObject({ zoom: true });
 	});
 
 	it.each([

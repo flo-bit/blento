@@ -366,17 +366,24 @@ describe('write-step tasks', () => {
 		const svg = repo.seedBlob(text(SVG), 'application/xml');
 		const video = repo.seedBlob(MP4, 'video/mp4');
 		const build = () =>
-			site([
-				card('3video', 'blueskyMedia', {
-					video: {
-						playlist: `https://video.bsky.app/watch/${encodeURIComponent(did)}/${video.ref.$link}/playlist.m3u8`
-					}
-				}),
-				card('3draw', 'draw', { strokesJson: '[]' }),
-				card('3svg', 'image', { image: svg }),
-				card('3image', 'image', { image: 'https://example.com/photo.png' }),
-				card('3post', 'blueskyPost', { uri: 'at://bob.test/app.bsky.feed.post/3k' })
-			]).doc;
+			site(
+				[
+					card('3video', 'blueskyMedia', {
+						video: {
+							playlist: `https://video.bsky.app/watch/${encodeURIComponent(did)}/${video.ref.$link}/playlist.m3u8`
+						}
+					}),
+					card('3draw', 'draw', { strokesJson: '[]' }),
+					card('3svg', 'image', { image: svg }),
+					card('3image', 'image', { image: 'https://example.com/photo.png' }),
+					card('3post', 'blueskyPost', { uri: 'at://bob.test/app.bsky.feed.post/3k' })
+				],
+				{
+					publications: [
+						{ uri: `at://${did}/site.standard.publication/blento.self`, value: { icon: svg } }
+					]
+				}
+			).doc;
 		repo.handles['bob.test'] = 'did:plc:bob';
 		repo.web['https://example.com/photo.png'] = { bytes: PNG, mimeType: 'image/png' };
 
@@ -390,7 +397,33 @@ describe('write-step tasks', () => {
 		const second = build();
 		await runTasks(second, repo);
 		expect(JSON.stringify(second.pages)).toBe(JSON.stringify(first.pages));
+		expect(JSON.stringify(second.site)).toBe(JSON.stringify(first.site));
 		expect(repo.blobs.size).toBe(blobs);
+	});
+
+	it('reuploadIcon: a site icon stored as XML becomes an image, unless one was picked', async () => {
+		const repo = new FakeRepo(did);
+		const svg = repo.seedBlob(text(SVG), 'application/xml');
+		const legacy = {
+			did,
+			publications: [
+				{ uri: `at://${did}/site.standard.publication/blento.self`, value: { icon: svg } }
+			]
+		};
+		const doc = docFromMigration(did, migrate(legacy)!);
+		expect(doc.todo).toMatchObject([{ kind: 'reuploadIcon', cid: svg.ref.$link }]);
+		expect(await runTasks(doc, repo)).toEqual([]);
+		const icon = (doc.site.value.icon as { image: { mimeType: string; ref: { $link: string } } })
+			.image;
+		expect(icon.mimeType).toBe('image/svg+xml');
+		expect(icon.ref.$link).not.toBe(svg.ref.$link);
+		expect(siteIssues(doc.site.value, did)).toEqual([]);
+
+		const picked = docFromMigration(did, migrate(legacy)!);
+		picked.site.value.icon = { image: repo.seedBlob(PNG, 'image/png') };
+		const before = JSON.stringify(picked.site.value.icon);
+		await runTasks(picked, repo);
+		expect(JSON.stringify(picked.site.value.icon)).toBe(before);
 	});
 
 	it('decodes only the image types the format accepts', () => {
@@ -727,6 +760,43 @@ describe('checks', () => {
 		}
 		expect(isSafeUri('data:text/vcard;charset=utf-8,BEGIN', { vcard: true })).toBe(true);
 		expect(isSafeUri('at://did:plc:a/page.atmo.page/3k', { at: true })).toBe(true);
+	});
+
+	it('lets a link keep an app link, and nothing more', () => {
+		expect(isSafeUri('bitchat://geohash/c23nbgc')).toBe(false);
+		expect(isSafeUri('bitchat://geohash/c23nbgc', { app: true })).toBe(true);
+		for (const uri of [
+			'javascript:alert(1)',
+			'JaVaScRiPt:alert(1)',
+			' javascript:alert(1)',
+			'\tjavascript:alert(1)',
+			'java\tscript:alert(1)',
+			'javascript%3Aalert(1)',
+			'data:text/html,x',
+			'vbscript:x',
+			'file:///etc/passwd',
+			'blob:https://a.example/x',
+			// Stored only exactly as `migrate()` keeps it: no whitespace or control characters.
+			' bitchat://geohash/c23nbgc',
+			'bitchat://geo\nhash'
+		]) {
+			expect(isSafeUri(uri, { app: true }), uri).toBe(false);
+		}
+		const page = (uri: string) => ({
+			$type: 'page.atmo.page',
+			site: `at://${did}/page.atmo.site/self`,
+			path: '/',
+			sections: [
+				{
+					id: 'grid',
+					kind: 'container',
+					layout: { $type: 'page.atmo.layout#flow' },
+					children: [{ id: 'a', kind: 'leaf', content: { $type: 'page.atmo.content#link', uri } }]
+				}
+			]
+		});
+		expect(pageIssues(page('bitchat://geohash/c23nbgc'), did)).toEqual([]);
+		expect(pageIssues(page('JaVaScRiPt:alert(1)'), did)).not.toEqual([]);
 	});
 
 	it('accepts drawings and plain SVGs, refuses anything active', () => {

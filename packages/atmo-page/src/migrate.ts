@@ -77,6 +77,12 @@ export type Todo =
 			alt?: string;
 			aspectRatio?: { width: number; height: number };
 	  }
+	/**
+	 * The site icon, a blob of the owner's repository stored with a non-image type (an SVG stored
+	 * as `application/xml`): uploaded again as `reuploadBlob` does, and stored as `site.icon`.
+	 * `page` and `node` are empty; the site record holds no icon until then.
+	 */
+	| { kind: 'reuploadIcon'; page: ''; node: ''; cid: string; mimeType: string }
 	/** Replace the handle in this AT URI with the account's DID. */
 	| { kind: 'resolveHandle'; page: string; node: string; field: string; uri: string }
 	/** Upload this SVG, rendered from a drawing's strokes, with `Content-Type: image/svg+xml` (a
@@ -179,6 +185,52 @@ export function toUri(value: unknown): string | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** Schemes that never become a stored link, whatever card holds them. */
+const BLOCKED_SCHEMES = new Set([
+	'javascript',
+	'data',
+	'vbscript',
+	'file',
+	'blob',
+	'view-source',
+	'jar',
+	'intent',
+	'feed',
+	'about',
+	'filesystem'
+]);
+
+/**
+ * An app link that is plain `scheme://host/rest`: a lowercase letter scheme, a host of letters,
+ * digits, `.`, `_` and `-`, and a path, query or fragment of URL characters without another
+ * scheme (`…javascript:`) or percent-encoding of one.
+ */
+const APP_LINK = /^([a-z][a-z0-9+.-]{0,31}):\/\/[a-z0-9._-]+(?:[/?#][\w\-./?#=&~+,@!$'()*;%]*)?$/i;
+
+/**
+ * A link card's URI with an app scheme (`bitchat://geohash/…`, `steam://run/1`), or undefined.
+ * Stored only on `content#link` of a link card, so the card keeps what its author entered;
+ * renderers show it as text and never navigate to it. An allowlist: only `scheme://host/…` with
+ * nothing but URL characters, never a nested scheme, and never `javascript`, `data`, `vbscript`,
+ * `file`, `blob`, `view-source`, `jar`, `intent`, `feed`, `about` or `filesystem`.
+ */
+export function appLinkUri(value: unknown): string | undefined {
+	if (typeof value !== 'string' || value.length > 2000) return undefined;
+	const match = APP_LINK.exec(value);
+	const scheme = match?.[1].toLowerCase();
+	if (!scheme || BLOCKED_SCHEMES.has(scheme) || LINK_SCHEMES.has(`${scheme}:`)) return undefined;
+	// No second scheme anywhere after the first, plain or percent-encoded.
+	const rest = value.slice(match![1].length + 3);
+	let decoded = rest;
+	try {
+		decoded = decodeURIComponent(rest);
+	} catch {
+		return undefined;
+	}
+	if (/[a-z][a-z0-9+.-]*:/i.test(decoded)) return undefined;
+	return value;
 }
 
 /** An `https:` or `http:` URL, or undefined. */
@@ -411,8 +463,14 @@ const latestRecord = (collection: string, fallbackNode?: Node['fallback']): Part
 	fallback: fallbackNode
 });
 
-function link(card: Card, uriValue: unknown, title: string | undefined, ctx: Context): Parts {
-	const uri = toUri(uriValue);
+function link(
+	card: Card,
+	uriValue: unknown,
+	title: string | undefined,
+	ctx: Context,
+	appScheme = false
+): Parts {
+	const uri = toUri(uriValue) ?? (appScheme ? appLinkUri(uriValue) : undefined);
 	if (!uri) {
 		ctx.notes.push({
 			page: ctx.page,
@@ -467,6 +525,12 @@ function preview(card: Card, content: Data, ctx: Context): void {
 	}
 	compact(content);
 }
+
+/** `presentation#icon.platform`'s known values. */
+const ICON_PLATFORMS = new Set(
+	`bluesky instagram youtube twitch discord linkedin github x tiktok mastodon tangled facebook kofi
+telegram mail threads spotify reddit signal patreon pinterest soundcloud germ`.split(/\s+/)
+);
 
 const TEXT_SIZES = ['lg', 'xl', '2xl', '3xl', '4xl', '5xl'];
 const HEADING_SIZES = ['lg', '2xl', '4xl', '5xl'];
@@ -556,7 +620,8 @@ function giphyPage(url: unknown): string | undefined {
 export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | null> = {
 	// --- Core content -------------------------------------------------------------------------
 	link(card, ctx) {
-		const parts = link(card, card.data.href, str(card.data.title), ctx);
+		// A link card keeps an app link (`bitchat://…`) it cannot open, with its title and image.
+		const parts = link(card, card.data.href, str(card.data.title), ctx, true);
 		if ((parts.content as Data).$type !== 'page.atmo.content#link') return parts;
 		preview(card, parts.content as Data, ctx);
 		// An image still to upload counts: the write step fills `content.image` in later.
@@ -678,9 +743,16 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	},
 	bigsocial(card, ctx) {
 		const parts = link(card, card.data.href, str(card.data.title), ctx);
+		// For a platform the format does not list, the tile's colour goes with it, so a renderer
+		// that does not know the platform still draws the tile.
+		const platform = str(card.data.platform);
+		const color = ICON_PLATFORMS.has(platform ?? '')
+			? undefined
+			: toColor(str(card.data.color)?.replace(/^#?/, '#'));
 		parts.presentation = compact({
 			$type: 'page.atmo.presentation#icon' as const,
-			platform: str(card.data.platform)
+			platform,
+			color
 		});
 		return parts;
 	},
@@ -722,7 +794,8 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 				latitude,
 				longitude,
 				name: truncate(str(card.data.name), 300),
-				zoom: zoom >= 0 && zoom <= 22 ? zoom : undefined
+				zoom: zoom >= 0 && zoom <= 22 ? zoom : undefined,
+				openInMaps: card.data.linkToGoogleMaps ? true : undefined
 			})
 		};
 	},
@@ -795,8 +868,14 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	event: (card, ctx) => recordRef(card, card.data.uri, 'Event', card.data.href, ctx),
 	'grain-gallery': (card, ctx) =>
 		recordRef(card, card.data.galleryUri, 'Photo gallery', card.data.href, ctx),
-	blueskyFeedGenerator: (card, ctx) =>
-		recordRef(card, card.data.feed, 'Bluesky feed', card.data.href, ctx),
+	blueskyFeedGenerator(card, ctx) {
+		// The feed's page on Bluesky, for renderers that do not show feed generators.
+		const feed = /^at:\/\/([^/]+)\/app\.bsky\.feed\.generator\/([^/]+)$/.exec(
+			str(card.data.feed) ?? ''
+		);
+		const href = card.data.href ?? (feed && `https://bsky.app/profile/${feed[1]}/feed/${feed[2]}`);
+		return recordRef(card, card.data.feed, 'Bluesky feed', href, ctx);
+	},
 
 	// --- Atmosphere data: lists and exact records (decision 55) -------------------------------
 	publicationList: () =>
@@ -1273,6 +1352,10 @@ export function cardNode(
 		notes: [],
 		unmapped: []
 	};
+	// A type without a mapping is never stored from the editor.
+	if (!Object.hasOwn(cardMappers, str(card.cardType) ?? 'text')) {
+		return { node: null, todo: [], notes: [] };
+	}
 	const node = cardToNode(
 		{
 			id: card.id,
@@ -1296,13 +1379,37 @@ export function isPlaceholderTile(uri: unknown): boolean {
 	return typeof uri === 'string' && (Object.values(TILES) as string[]).includes(uri);
 }
 
+/** Fields that hold the main link of a card type this mapping does not know. */
+const LINK_FIELDS = ['href', 'url', 'link', 'embedUrl', 'bandcampUrl', 'boothUrl'];
+
+/**
+ * A card type this mapping does not know (a third-party card). It keeps its cell: a link card
+ * when it has a web link, otherwise an empty card of the same size. It is still reported in
+ * `unmapped`, so nothing is written for it.
+ */
+function unknownCard(card: Card): Parts {
+	const field = LINK_FIELDS.find((key) => /^https?:\/\//i.test(str(card.data[key])?.trim() ?? ''));
+	const uri = field ? webUrl(card.data[field]) : undefined;
+	if (uri) {
+		return {
+			content: compact({
+				$type: 'page.atmo.content#link' as const,
+				uri: uri as GenericUri,
+				title: truncate(str(card.data.title) ?? str(card.data.name), 300)
+			})
+		};
+	}
+	// The legacy box had the card's colour, else the base surface.
+	return {
+		content: { $type: 'page.atmo.content#text', text: '', format: 'plain' },
+		style: card.color ? undefined : { surface: 'base' }
+	};
+}
+
 function cardToNode(card: Card, ctx: Context): Node | null {
 	const mapper = Object.hasOwn(cardMappers, card.type) ? cardMappers[card.type] : undefined;
-	if (!mapper) {
-		ctx.unmapped.push({ uri: card.uri, cardType: card.type });
-		return null;
-	}
-	const parts = mapper(card, ctx);
+	if (!mapper) ctx.unmapped.push({ uri: card.uri, cardType: card.type });
+	const parts = mapper ? mapper(card, ctx) : unknownCard(card);
 	if (!parts) return null;
 	if (card.hideOnMobile) {
 		ctx.notes.push({
@@ -1593,7 +1700,18 @@ export function migrate(repo: LegacyRepo): Migration | null {
 		typeof main?.value.description === 'string'
 			? truncate(main.value.description, 3000)
 			: undefined;
-	if (isImageBlob(main?.value.icon)) site.icon = { image: main.value.icon };
+	const icon = main?.value.icon;
+	if (isImageBlob(icon)) site.icon = { image: icon };
+	else if (isBlob(icon) && icon.size <= IMAGE_MAX_BYTES) {
+		// Stored with a non-image type: uploaded again by the write step, shown by CID until then.
+		todo.push({
+			kind: 'reuploadIcon',
+			page: '',
+			node: '',
+			cid: icon.ref.$link,
+			mimeType: icon.mimeType
+		});
+	}
 	// Blento's own address is the host's URL, not the author's choice; only a custom domain is kept.
 	const url = webUrl(main?.value.url);
 	if (url && !/^https?:\/\/([^/]*\.)?blento\.app(\/|$)/.test(url)) {

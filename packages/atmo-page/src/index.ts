@@ -6,6 +6,7 @@ export {
 	migrate,
 	pageKey,
 	toUri,
+	appLinkUri,
 	imageSource,
 	cardMappers,
 	cardNode,

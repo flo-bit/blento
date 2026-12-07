@@ -136,6 +136,10 @@
 					"type": "integer",
 					"minimum": 0,
 					"maximum": 22
+				},
+				"openInMaps": {
+					"type": "boolean",
+					"description": "Link the map to a maps site or app. Renderers build that link from the coordinates themselves."
 				}
 			}
 		},

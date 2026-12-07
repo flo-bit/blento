@@ -1,5 +1,6 @@
 import type {} from '@atcute/lexicons';
 import * as v from '@atcute/lexicons/validations';
+import * as PageAtmoTheme from './theme.js';
 
 const _buttonSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.presentation#button'))
@@ -29,6 +30,12 @@ const _headingSchema = /*#__PURE__*/ v.object({
 });
 const _iconSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.presentation#icon')),
+	/**
+	 * Colour of the icon's tile, for example a brand colour the renderer does not know.
+	 */
+	get color() {
+		return /*#__PURE__*/ v.optional(PageAtmoTheme.colorSchema);
+	},
 	/**
 	 * Which icon to show. Unknown or absent: the link's own icon, or a generic one.
 	 * @maxLength 64

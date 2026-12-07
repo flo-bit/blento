@@ -51,6 +51,11 @@
 						"germ"
 					],
 					"description": "Which icon to show. Unknown or absent: the link's own icon, or a generic one."
+				},
+				"color": {
+					"type": "ref",
+					"ref": "page.atmo.theme#color",
+					"description": "Colour of the icon's tile, for example a brand colour the renderer does not know."
 				}
 			}
 		},

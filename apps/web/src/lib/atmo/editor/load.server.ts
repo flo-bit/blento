@@ -13,7 +13,8 @@ import type { WebsiteData } from '#lib/types.ts';
 import { isPlaced, type AnyNode } from '../item.ts';
 import type { AtmoView } from '../types.ts';
 import { ReadError, strictReader, type Reader } from '../read.server.ts';
-import { legacyRecords, loadView, repairGrid } from '../view.server.ts';
+import { legacyRecords, loadView } from '../view.server.ts';
+import { repairGrid } from '../repair.ts';
 import {
 	PAGE,
 	SITE,

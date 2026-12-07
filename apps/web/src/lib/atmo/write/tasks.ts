@@ -222,6 +222,10 @@ const tasks: {
 		}
 	},
 
+	async reuploadIcon() {
+		// Done on the site record, in `runTasks`.
+	},
+
 	async uploadDrawing(task, node, io) {
 		if (!isSafeSvg(task.svg)) throw new WriteError('task', 'A drawing could not be read.');
 		const blob = await io.uploadBlob({
@@ -254,6 +258,7 @@ export const TASK_ORDER: Todo['kind'][] = [
 	'resolveHandle',
 	'uploadImage',
 	'reuploadBlob',
+	'reuploadIcon',
 	'uploadDrawing',
 	'copyVideo'
 ];
@@ -269,6 +274,18 @@ export class WriteError extends Error {
 	}
 }
 
+/** The site icon, stored with a non-image type: uploaded again unless one was set meanwhile. */
+async function reuploadIcon(
+	task: Task<'reuploadIcon'>,
+	doc: EditorDoc,
+	io: WriteIO
+): Promise<Outcome> {
+	if (obj(doc.site.value.icon).image) return;
+	const result = await io.copyOwnBlob(task.cid, 'image');
+	if ('refused' in result) return `the site icon is not a usable image (${result.refused})`;
+	doc.site.value.icon = { image: result };
+}
+
 export async function runTasks(
 	doc: EditorDoc,
 	io: WriteIO,
@@ -278,6 +295,13 @@ export async function runTasks(
 	const pageOf = (key: string): PageDoc | undefined => doc.pages.find((page) => page.key === key);
 	for (const kind of TASK_ORDER) {
 		for (const task of doc.todo.filter((entry) => entry.kind === kind)) {
+			if (task.kind === 'reuploadIcon') {
+				onstep?.(kind);
+				const reason = await reuploadIcon(task, doc, io);
+				if (reason) skipped.push({ task, reason });
+				doc.todo = doc.todo.filter((entry) => entry !== task);
+				continue;
+			}
 			const page = pageOf(task.page);
 			const node = page && findNode(sectionsOf(page.value), task.node);
 			// A task for a node that is gone (removed in the editor) has nothing to do.

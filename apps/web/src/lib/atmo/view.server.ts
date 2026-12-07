@@ -27,8 +27,7 @@ import {
 import { getServerClient } from '#lib/contrail/index.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import { sanitize } from '#lib/helpers/sanitize.ts';
-import { compactItems, fixAllCollisions } from '#lib/layout/index.ts';
-import type { Item, PronounsRecord, WebsiteData } from '#lib/types.ts';
+import type { PronounsRecord, WebsiteData } from '#lib/types.ts';
 import {
 	extractProfileData,
 	formatPronouns,
@@ -40,6 +39,7 @@ import {
 // After the card registry (through load.ts): the registry has import cycles that need it first.
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import { isPlaced, toLeaf, type AnyNode, type ItemContext } from './item.ts';
+import { repairGrid } from './repair.ts';
 import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } from './route.ts';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
@@ -232,36 +232,6 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 // ---------------------------------------------------------------------------------------------
 // Layout
 
-/** The legacy renderer repairs overlaps on every read; a converted page gets the same repair. */
-export function repairGrid(children: AnyNode[]): void {
-	const items = children.map((child) => {
-		const placement = obj(child.placement);
-		const wide = obj(placement.wide);
-		const narrow = obj(placement.default);
-		return {
-			id: child.id,
-			x: wide.x,
-			y: wide.y,
-			w: wide.width,
-			h: wide.height,
-			mobileX: narrow.x,
-			mobileY: narrow.y,
-			mobileW: narrow.width,
-			mobileH: narrow.height
-		} as Item;
-	});
-	for (const mobile of [false, true]) {
-		fixAllCollisions(items, mobile);
-		compactItems(items, mobile);
-	}
-	children.forEach((child, index) => {
-		const placement = obj(child.placement);
-		const item = items[index];
-		Object.assign(obj(placement.wide), { x: item.x, y: item.y });
-		Object.assign(obj(placement.default), { x: item.mobileX, y: item.mobileY });
-	});
-}
-
 const widthOf = (node: AnyNode) => {
 	const width = obj(node.style).width;
 	return width === 'narrow' || width === 'full' ? width : undefined;
@@ -446,6 +416,26 @@ async function loadDocument(
 	};
 }
 
+/** A link card to a Bluesky feed: its name, description and avatar from the feed's record. */
+const feedUri = (node: AnyNode) =>
+	typeOf(node.content) === 'page.atmo.content#recordRef' ? str(obj(node.content).uri) : undefined;
+
+async function feedGenerator(leaf: Leaf, uri: string, sources: ResolveContext): Promise<void> {
+	const data = leaf.item.cardData;
+	const result = await resolveSource({ $type: 'page.atmo.content#recordRef', uri }, sources).catch(
+		() => undefined
+	);
+	if (!result || result.status === 'unavailable') return;
+	const record = result.data as RecordEntry;
+	const value = obj(record.value);
+	data.title = str(value.displayName)?.slice(0, 300) ?? data.title;
+	data.description = str(value.description)?.slice(0, 3000);
+	const avatar = obj(value.avatar);
+	if (avatar.$type === 'blob' && str(obj(avatar.ref).$link)) {
+		data.favicon = getCDNImageBlobUrl({ did: record.repo, blob: avatar as never, type: 'jpeg' });
+	}
+}
+
 function memo<T>(load: () => Promise<T>): () => Promise<T> {
 	let value: Promise<T> | undefined;
 	return () => (value ??= load());
@@ -501,7 +491,9 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	const nodes = structuredClone(stored);
 	const sections = nodes
 		.map((node) => toView(node, itemContext, !migrated, true))
-		.filter((node): node is ViewNode => node !== null);
+		.filter((node): node is ViewNode => node !== null)
+		// A grid without cards or a heading draws nothing, as the legacy renderer did.
+		.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label);
 	const all = leaves(sections);
 	const byId = new Map<string, AnyNode>();
 	const index = (list: AnyNode[]) => {
@@ -556,6 +548,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 				leaf.body.document = result?.document ?? null;
 				canonical ??= result?.canonical;
 				documentTitle ??= result?.document.title;
+			} else if (/^at:\/\/[^/]+\/app\.bsky\.feed\.generator\//.test(feedUri(node) ?? '')) {
+				await feedGenerator(leaf, feedUri(node)!, sources);
 			} else if (leaf.body.kind === 'image' && !leaf.body.src.includes(':')) {
 				// A blob the image CDN does not serve (SVG): straight from the PDS.
 				const host = await (pds ??= getPDS(did).catch(() => undefined));
@@ -604,7 +598,11 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	}
 
 	const position = sections.find((node) => node.type === 'profile')?.position;
-	const icon = obj(obj(site.icon).image);
+	// An icon the write step still has to upload again under an image type: shown by its CID.
+	const pendingIcon = todo.find((task) => task.kind === 'reuploadIcon');
+	const icon = pendingIcon
+		? { $type: 'blob', ref: { $link: pendingIcon.cid }, mimeType: pendingIcon.mimeType, size: 0 }
+		: obj(obj(site.icon).image);
 	const legacy: WebsiteData = {
 		page: 'blento.self',
 		did,

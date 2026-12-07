@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Card from '#lib/cards/_base/Card/Card.svelte';
+	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 	import type { Leaf } from '../types.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
@@ -12,14 +13,30 @@
 {#if body.kind === 'card'}
 	<Card item={leaf.item} />
 {:else if body.kind === 'image'}
-	<img
-		class={[
-			'absolute inset-0 h-full w-full object-contain',
-			body.invertInDark && 'accent:invert dark:invert'
-		]}
-		src={body.src}
-		alt={body.alt}
-	/>
+	{#snippet image()}
+		<img
+			class={[
+				'absolute inset-0 h-full w-full',
+				// An image card fills its cell, as before; a drawing is shown whole.
+				body.kind === 'image' && body.zoom ? 'object-cover' : 'object-contain',
+				body.kind === 'image' && body.invertInDark && 'accent:invert dark:invert'
+			]}
+			src={body.kind === 'image' ? body.src : ''}
+			alt={body.kind === 'image' ? body.alt : ''}
+		/>
+	{/snippet}
+	{#if body.zoom && body.src}
+		<button
+			type="button"
+			class="absolute inset-0 h-full w-full cursor-zoom-in"
+			onclick={() => body.kind === 'image' && openImageViewer(body.src)}
+			aria-label="View image fullscreen"
+		>
+			{@render image()}
+		</button>
+	{:else}
+		{@render image()}
+	{/if}
 {:else if body.kind === 'list'}
 	<div class={['h-full overflow-y-auto p-6', leaf.item.cardData.label && 'pt-12']}>
 		<List entries={body.entries} />
