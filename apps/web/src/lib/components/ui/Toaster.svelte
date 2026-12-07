@@ -14,6 +14,8 @@
 			toast: base,
 			title: 'text-sm font-medium',
 			description: 'text-base-600 dark:text-base-400 mt-0.5 text-xs',
+			actionButton:
+				'bg-accent-500 hover:bg-accent-600 ml-auto shrink-0 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold text-white',
 			success: 'green',
 			error: 'red',
 			info: 'sky'

@@ -103,7 +103,6 @@
 		"fast-xml-parser": "^5.12.1",
 		"hls.js": "^1.7.4",
 		"leaflet": "^1.9.4",
-		"link-preview-js": "^6.0.1",
 		"lowlight": "^3.3.0",
 		"maplibre-gl": "~6.18.0",
 		"marked": "^18.4.0",

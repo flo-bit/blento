@@ -12,7 +12,7 @@ vi.mock('#lib/atproto/settings.ts', () => ({
 	CDN_URL: 'https://cdn.bsky.app'
 }));
 
-const { loadDoc } = await import('./load.server.ts');
+const { hasStoredSite, loadDoc } = await import('./load.server.ts');
 const { ReadError, strictReader } = await import('../read.server.ts');
 const { PAGE, SITE } = await import('./tree.ts');
 
@@ -167,5 +167,19 @@ describe('loading the editor document', () => {
 		const { [`${PAGE}/${home}`]: _gone, ...rest } = storedSite;
 		const empty = await loadDoc(did, pds(rest));
 		expect(empty!.pages[0]).toMatchObject({ rkey: home, cid: null, value: { sections: [] } });
+	});
+});
+
+describe('the legacy editor on a stored site', () => {
+	it('knows whether page.atmo.site/self exists, and says null when the PDS cannot answer', async () => {
+		expect(await hasStoredSite(did, pds(storedSite))).toBe(true);
+		expect(await hasStoredSite(did, pds({ 'app.blento.card/3text': card('x') }))).toBe(false);
+		vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
+		expect(
+			await hasStoredSite(
+				did,
+				pds(storedSite, () => down)
+			)
+		).toBeNull();
 	});
 });

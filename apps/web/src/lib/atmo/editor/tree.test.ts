@@ -398,7 +398,8 @@ describe('site settings', () => {
 			icon: undefined,
 			accent: 'pink',
 			base: 'stone',
-			profile: 'side'
+			profile: 'side',
+			url: undefined
 		});
 		writeSettings(
 			doc,
@@ -426,6 +427,25 @@ describe('site settings', () => {
 		expect(readSettings(doc, page).profile).toBe('side');
 		expect(validateRecord(doc.site.value)).toEqual([]);
 		expect(validateRecord(page.value)).toEqual([]);
+	});
+});
+
+describe('the site address (Domain tab)', () => {
+	it('writes canonicalUrl without a trailing slash, and removes it again', () => {
+		const doc = docOf([card('3text', 'text', { text: 'Hello' })]);
+		const page = doc.pages[0];
+		const before = readSettings(doc, page);
+		writeSettings(doc, page, { ...before, url: 'https://alice.atmo.page/' }, before);
+		expect(doc.site.value.canonicalUrl).toBe('https://alice.atmo.page');
+		expect(validateRecord(doc.site.value)).toEqual([]);
+		const claimed = readSettings(doc, page);
+		expect(claimed.url).toBe('https://alice.atmo.page');
+		// Other settings changing leave it alone.
+		writeSettings(doc, page, { ...claimed, name: 'Alice' }, claimed);
+		expect(doc.site.value.canonicalUrl).toBe('https://alice.atmo.page');
+		const named = readSettings(doc, page);
+		writeSettings(doc, page, { ...named, url: undefined }, named);
+		expect('canonicalUrl' in doc.site.value).toBe(false);
 	});
 });
 

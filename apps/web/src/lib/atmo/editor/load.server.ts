@@ -120,6 +120,20 @@ export async function loadDoc(did: Did, read?: Reader): Promise<EditorDoc | null
 	return doc;
 }
 
+/**
+ * Whether this account has a `page.atmo.site/self` record: its site renders from `page.atmo`, so
+ * the legacy editor's records no longer show. Null when the PDS could not answer.
+ */
+export async function hasStoredSite(did: Did, read?: Reader): Promise<boolean | null> {
+	try {
+		read ??= strictReader(await getClient({ did }), did);
+		return (await read.get(SITE, 'self')) !== null;
+	} catch (cause) {
+		console.warn('hasStoredSite:', cause);
+		return null;
+	}
+}
+
 export interface EditorData {
 	data: WebsiteData;
 	atmo: AtmoView;
