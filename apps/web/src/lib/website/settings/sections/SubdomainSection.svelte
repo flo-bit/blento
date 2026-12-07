@@ -7,11 +7,13 @@
 	import { untrack } from 'svelte';
 	import { settingsOverlayState } from '../SettingsOverlay.svelte';
 	import { setHomeUrl } from '../home-url.ts';
+	import { nextSiteUrl } from '../subdomain-url.ts';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Did } from '@atcute/lexicons';
 
-	let { data = $bindable() }: { data: WebsiteData } = $props();
+	let { data = $bindable(), atmoEditor = false }: { data: WebsiteData; atmoEditor?: boolean } =
+		$props();
 	let handle = $derived(data.handle);
 
 	let current: string | undefined = $state();
@@ -21,6 +23,8 @@
 	let name = $state('');
 	let error = $state('');
 	let taken = $state(false);
+	// The page.atmo editor stores the new address with the next save.
+	let unsaved = $state(false);
 
 	const root = subdomainRoot();
 	let problem = $derived(name ? nameProblem(name) : undefined);
@@ -58,22 +62,29 @@
 		return () => clearTimeout(timer);
 	});
 
-	// The page record's url names the page's address, so the claim is visible in the person's own
-	// data. A custom domain keeps precedence; only a missing, canonical or subdomain url changes.
+	// The site's address names the claim in the person's own data. A custom domain keeps
+	// precedence; only a missing, canonical or subdomain url changes.
+	// - Legacy editor: written to `app.blento.page/blento.self` at once.
+	// - page.atmo editor: set in the editor's document only, so the next save writes it to
+	//   `page.atmo.site/self` as `canonicalUrl`. A legacy record is never written for it.
 	async function recordInRepo(name: string | undefined) {
-		const url = data.publication?.url ?? '';
-		let host = '';
-		try {
-			host = new URL(url).hostname;
-		} catch {
-			// no url yet
+		const site = PUBLIC_DOMAIN || 'https://blento.app';
+		const next = nextSiteUrl({
+			current: data.publication?.url,
+			claimed: name ? subdomainUrl(name) : undefined,
+			// No canonicalUrl means "the host's own address" in page.atmo.
+			fallback: atmoEditor ? undefined : `${site}/${handle}`,
+			ownHosts: [new URL(site).hostname, 'blento.app'],
+			root
+		});
+		if (next === undefined) return;
+		if (atmoEditor) {
+			data.publication.url = next ?? undefined;
+			unsaved = true;
+			return;
 		}
-		const ours = [new URL(PUBLIC_DOMAIN || 'https://blento.app').hostname, 'blento.app'];
-		if (host && !ours.includes(host) && !host.endsWith(`.${root}`)) return;
-		const next = name ? subdomainUrl(name) : `${PUBLIC_DOMAIN || 'https://blento.app'}/${handle}`;
-		if (next === url) return;
-		await setHomeUrl(user.did as Did, next);
-		if (data.publication) data.publication.url = next;
+		await setHomeUrl(user.did as Did, next as string);
+		if (data.publication) data.publication.url = next as string;
 	}
 
 	async function send(method: 'POST' | 'DELETE') {
@@ -150,6 +161,10 @@
 	{#if current}
 		<p class="text-base-500 mt-2 text-sm">{current}.{root} stays reserved for you for 30 days.</p>
 	{/if}
+{/if}
+
+{#if unsaved}
+	<p class="text-base-500 mt-2 text-sm">Save your page to store the new address with it.</p>
 {/if}
 
 {#if error}

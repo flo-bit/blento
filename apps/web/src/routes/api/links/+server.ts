@@ -1,44 +1,25 @@
 import { json } from '@sveltejs/kit';
-import { getLinkPreview } from 'link-preview-js';
-import { parseSafeUrl } from '#lib/helpers/ssrf.ts';
+import { fetchLinkPreview, LinkPreviewError } from '#lib/helpers/link-preview.ts';
+
+const noStore = { 'Cache-Control': 'private, no-store' };
 
 export async function GET({ url, locals }) {
 	if (!locals.did) {
-		return json({ error: 'Not authenticated' }, { status: 401 });
+		return json({ error: 'Not authenticated' }, { status: 401, headers: noStore });
 	}
 
 	const link = url.searchParams.get('link');
 	if (!link) {
-		return json({ error: 'No link provided' }, { status: 400 });
+		return json({ error: 'No link provided' }, { status: 400, headers: noStore });
 	}
 
 	try {
-		parseSafeUrl(link);
-	} catch (e) {
-		return json({ error: e instanceof Error ? e.message : 'Invalid URL' }, { status: 400 });
-	}
-
-	try {
-		const data = await getLinkPreview(link, {
-			followRedirects: `manual`,
-			handleRedirects: (baseURL: string, forwardedURL: string) => {
-				try {
-					parseSafeUrl(forwardedURL);
-				} catch {
-					return false;
-				}
-				const urlObj = new URL(baseURL);
-				const forwardedURLObj = new URL(forwardedURL);
-				return (
-					forwardedURLObj.hostname === urlObj.hostname ||
-					forwardedURLObj.hostname === 'www.' + urlObj.hostname ||
-					'www.' + forwardedURLObj.hostname === urlObj.hostname
-				);
-			}
-		});
-		return json(data);
+		return json(await fetchLinkPreview(link), { headers: noStore });
 	} catch (error) {
+		if (error instanceof LinkPreviewError) {
+			return json({ error: error.message }, { status: error.status, headers: noStore });
+		}
 		console.error('Error fetching link preview:', error);
-		return json({ error: 'Failed to fetch link preview' }, { status: 500 });
+		return json({ error: 'Failed to fetch link preview' }, { status: 502, headers: noStore });
 	}
 }

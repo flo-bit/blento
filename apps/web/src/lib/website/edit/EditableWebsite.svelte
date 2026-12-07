@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Button } from '@atmo-dev/kit';
 	import { toast } from '#lib/components/ui/toast.ts';
-	import Toaster from '#lib/components/ui/Toaster.svelte';
 	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
 	import { createEmptyCard, scrollToItem } from '#lib/helpers/items.ts';
 	import { getHideProfileSection, getProfilePosition, getName } from '#lib/helpers/website.ts';
@@ -50,7 +49,7 @@
 	let {
 		data
 	}: {
-		data: WebsiteData;
+		data: WebsiteData & { storedAtmoSite?: boolean };
 	} = $props();
 
 	// Check if floating login button will be visible (to hide MadeWithBlento)
@@ -508,9 +507,21 @@
 
 	<MobileWarningModal bind:showMobileWarning />
 
+	{#if data.storedAtmoSite}
+		<!-- The site renders from page.atmo.site/self; what this editor saves does not show on it. -->
+		<p
+			role="status"
+			data-stored-atmo-site
+			class="bg-accent-50 dark:bg-accent-950 text-accent-900 dark:text-accent-100 fixed inset-x-0 top-13 z-30 px-4 py-2 text-center text-sm"
+		>
+			Your page is stored in the new format now. Changes you save here won't show on it.
+		</p>
+	{/if}
+
 	<div
 		class={[
-			'group/wrapper @container/wrapper relative w-full overflow-x-hidden pt-14',
+			'group/wrapper @container/wrapper relative w-full overflow-x-hidden',
+			data.storedAtmoSite ? 'pt-24' : 'pt-14',
 			showingMobileView
 				? 'bg-base-50 dark:bg-base-900 my-4 min-h-[calc(100dvh-2em)] overflow-hidden rounded-2xl lg:mx-auto lg:w-90'
 				: ''
@@ -704,6 +715,4 @@
 			Add Card
 		</button>
 	{/if}
-
-	<Toaster />
 </ContextProvider>

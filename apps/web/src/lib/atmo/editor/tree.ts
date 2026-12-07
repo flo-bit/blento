@@ -531,6 +531,8 @@ export interface SiteSettings {
 	accent?: string;
 	base?: string;
 	profile: 'side' | 'top' | 'hidden';
+	/** `site.canonicalUrl`: the author's chosen address (a free subdomain, a custom domain). */
+	url?: string;
 }
 
 function profileNode(position: 'side' | 'top'): AnyNode {
@@ -558,7 +560,8 @@ export function readSettings(doc: EditorDoc, page: PageDoc): SiteSettings {
 		icon: icon.$type === 'blob' ? icon : undefined,
 		accent: str(obj(theme.accent).name),
 		base: str(obj(theme.base).name),
-		profile: !profile ? 'hidden' : obj(profile.presentation).position === 'side' ? 'side' : 'top'
+		profile: !profile ? 'hidden' : obj(profile.presentation).position === 'side' ? 'side' : 'top',
+		url: str(site.canonicalUrl)
 	};
 }
 
@@ -576,6 +579,8 @@ export function writeSettings(
 	};
 	if (next.name !== before.name) set('name', next.name?.trim() ? next.name : undefined);
 	if (next.description !== before.description) set('description', next.description);
+	// Without a trailing slash, as the lexicon asks; absent means the host's own address.
+	if (next.url !== before.url) set('canonicalUrl', next.url?.replace(/\/+$/, '') || undefined);
 	if (JSON.stringify(next.icon) !== JSON.stringify(before.icon)) {
 		const blob = obj(next.icon);
 		set('icon', blob.$type === 'blob' ? { ...obj(site.icon), image: blob } : undefined);

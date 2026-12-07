@@ -22,11 +22,18 @@
 	let {
 		data = $bindable(),
 		hide = [],
-		atmo = false
+		atmo = false,
+		atmoEditor = false
 	}: {
 		data: WebsiteData;
 		/** The `page.atmo` write path is on for this account. */
 		atmo?: boolean;
+		/**
+		 * The page.atmo editor: the address goes into `data.publication.url`, which the editor stores
+		 * as `page.atmo.site` `canonicalUrl` with the next save. Custom domains are bound through the
+		 * legacy page record, so that part is left out here.
+		 */
+		atmoEditor?: boolean;
 		/** Tabs to leave out (the page.atmo editor has no stored layout mode). */
 		hide?: string[];
 	} = $props();
@@ -47,7 +54,12 @@
 			{ value: 'domain', label: subdomainsEnabled() ? 'Domain' : 'Custom domain' },
 			{ value: 'analytics', label: 'Analytics' },
 			{ value: 'account', label: 'Account' }
-		].filter((tab) => !hide.includes(tab.value))
+		].filter(
+			(tab) =>
+				!hide.includes(tab.value) &&
+				// Without free subdomains the page.atmo editor has nothing to show under Domain.
+				!(tab.value === 'domain' && atmoEditor && !subdomainsEnabled())
+		)
 	);
 </script>
 
@@ -82,9 +94,11 @@
 						<LayoutSection bind:data />
 					{:else if section === 'domain'}
 						{#if subdomainsEnabled()}
-							<SubdomainSection bind:data />
+							<SubdomainSection bind:data {atmoEditor} />
 						{/if}
-						<CustomDomainSection bind:data />
+						{#if !atmoEditor}
+							<CustomDomainSection bind:data />
+						{/if}
 					{:else if section === 'analytics'}
 						<AnalyticsSection />
 					{:else if section === 'account'}

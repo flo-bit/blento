@@ -18,7 +18,7 @@ import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import type { AtmoView } from '#lib/atmo/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
-import { loadEditor } from '#lib/atmo/editor/load.server.ts';
+import { hasStoredSite, loadEditor } from '#lib/atmo/editor/load.server.ts';
 import type { EditorDoc } from '#lib/atmo/editor/tree.ts';
 
 const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
@@ -31,6 +31,8 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		editorPds?: string;
 		atmoWrite?: boolean;
 		canonicalUrl?: string;
+		/** The legacy editor on a site that renders from `page.atmo.site/self`. */
+		storedAtmoSite?: boolean;
 	}
 > {
 	const isEditRoute = route.id?.endsWith('/edit') || false;
@@ -138,5 +140,9 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 					publicationUrl: data.publication?.url
 				});
 
-	return { ...data, canonicalUrl };
+	// The legacy editor on a site already stored as page.atmo: its saves would not show.
+	const storedAtmoSite =
+		isEditRoute && locals.did === data.did ? (await hasStoredSite(data.did)) === true : undefined;
+
+	return { ...data, canonicalUrl, ...(storedAtmoSite ? { storedAtmoSite } : {}) };
 }

@@ -290,6 +290,72 @@ test('a legacy site is edited, saved as page.atmo, renders the same, and saves a
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText(/changed somewhere else/i).first()).toBeVisible();
 	expect((await homePage(person))!.page.value).toMatchObject({ title: 'Changed in another tab' });
+	// The toast offers the way on: Reload loads what is stored, without a leave-page prompt.
+	page.on('dialog', (dialog) => {
+		throw new Error(`Unexpected dialog: ${dialog.message()}`);
+	});
+	await page.getByRole('button', { name: 'Reload', exact: true }).click();
+	await expect(page.getByText('Edited twice', { exact: true })).toBeVisible();
+	await expect(page.getByText('From the stale editor', { exact: true })).toHaveCount(0);
+});
+
+test('the free address is claimed from the Domain tab and stored as site.canonicalUrl', async ({
+	page
+}) => {
+	const person = await atmoPerson();
+	await seed(person, {
+		'atmo-text': { cardType: 'text', cardData: { text: 'A page with an address' } }
+	});
+	const legacy = await legacyOf(person);
+	// The claim's API and database are covered by unit tests; here only what the editor does.
+	let claimed: string | undefined;
+	await page.route('**/api/subdomain**', async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (request.method() === 'POST') {
+			claimed = JSON.parse(request.postData() ?? '{}').name;
+			return route.fulfill({ json: { name: claimed, url: `https://${claimed}.atmo.page` } });
+		}
+		if (request.method() === 'DELETE') {
+			const previous = claimed;
+			claimed = undefined;
+			return route.fulfill({ json: { previous } });
+		}
+		if (url.searchParams.has('name')) return route.fulfill({ json: { available: true } });
+		return route.fulfill({ json: { name: claimed ?? null, url: null } });
+	});
+	await signIn(page, person);
+	await editText(page, 'A page with an address', 'Stored once');
+	await save(page);
+	const before = (await homePage(person))!;
+	expect(before.site.value.canonicalUrl).toBeUndefined();
+
+	await page.getByRole('button', { name: 'Open settings' }).click();
+	await page.getByRole('tab', { name: 'Domain' }).click();
+	// Only the free address: custom domains are bound through the legacy page record.
+	await expect(page.getByText('Custom domain')).toHaveCount(0);
+	await page.getByRole('textbox', { name: 'Subdomain' }).fill('atmoeditor-test');
+	await page.getByRole('button', { name: 'Claim', exact: true }).click();
+	await expect(page.getByText('atmoeditor-test.atmo.page', { exact: true })).toBeVisible();
+	await expect(page.getByText(/Save your page to store the new address/)).toBeVisible();
+	await page.getByRole('button', { name: 'Close settings' }).click();
+	// Nothing is written until the save; then only site/self changes.
+	expect((await homePage(person))!.site.cid).toBe(before.site.cid);
+	await save(page);
+	const after = (await homePage(person))!;
+	expect(after.site.value.canonicalUrl).toBe('https://atmoeditor-test.atmo.page');
+	expect(after.page.cid).toBe(before.page.cid);
+	expect(await legacyOf(person)).toBe(legacy);
+
+	// Removing it removes canonicalUrl with the next save.
+	await page.getByRole('button', { name: 'Open settings' }).click();
+	await page.getByRole('tab', { name: 'Domain' }).click();
+	await page.getByRole('button', { name: 'Remove', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Close settings' }).click();
+	await save(page);
+	expect((await homePage(person))!.site.value.canonicalUrl).toBeUndefined();
+	expect(await legacyOf(person)).toBe(legacy);
 });
 
 test('a save that fails before site/self leaves the site on legacy; a repeat completes it', async ({
@@ -586,6 +652,28 @@ test('an account without any site saves its first page as page.atmo', async ({ p
 	]);
 	// Nothing legacy was written for it.
 	for (const collection of LEGACY) expect(await records(person, collection)).toEqual([]);
+});
+
+test('the legacy editor says so on a site already stored as page.atmo', async ({
+	page,
+	person
+}) => {
+	await signIn(page, person);
+	await expect(page.locator('[data-atmo-editor]')).toHaveCount(0);
+	await expect(page.locator('[data-stored-atmo-site]')).toHaveCount(0);
+	// A site record (written by the new editor at some point, then the account left the list).
+	await putRecord(person, 'page.atmo.page', '3lnoticenotic', {
+		site: `at://${person.did}/page.atmo.site/self`,
+		path: '/',
+		preset: 'bento',
+		sections: []
+	});
+	await putRecord(person, 'page.atmo.site', 'self', {
+		home: `at://${person.did}/page.atmo.page/3lnoticenotic`
+	});
+	await page.reload();
+	await expect(page.locator('[data-stored-atmo-site]')).toBeVisible();
+	await expect(page.locator('[data-stored-atmo-site]')).toContainText('new format');
 });
 
 test('an account that is not on the allowlist keeps the legacy editor and legacy saves', async ({

@@ -7,14 +7,13 @@
 	 * at once, field by field, and nothing else in the tree is touched.
 	 */
 	import { toast } from '#lib/components/ui/toast.ts';
-	import Toaster from '#lib/components/ui/Toaster.svelte';
 	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
 	import { createEmptyCard, scrollToItem } from '#lib/helpers/items.ts';
 	import { getHideProfileSection, getProfilePosition, getName } from '#lib/helpers/website.ts';
 	import { validateLink } from '#lib/helpers/links.ts';
 	import { isTyping } from '#lib/helpers/utils.ts';
 	import EditableProfile from '#lib/website/edit/EditableProfile.svelte';
-	import type { Item, WebsiteData } from '#lib/types.ts';
+	import type { Item, PronounsRecord, WebsiteData } from '#lib/types.ts';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import { AllCardDefinitions, CardDefinitionsByType } from '#lib/cards/index.ts';
 	import { tick, untrack, type Component } from 'svelte';
@@ -57,6 +56,7 @@
 	import Section from '../view/Section.svelte';
 	import { editedOnOf } from './arrangements.ts';
 	import { isOffered } from './cards.ts';
+	import { pronounsToWrite } from './pronouns.ts';
 	import {
 		baselineOf,
 		bentoGrids,
@@ -124,7 +124,8 @@
 			name: settings.name,
 			description: settings.description,
 			icon: settings.icon as never,
-			url: loaded.publication?.url,
+			// As stored: the Domain tab changes it, the save writes it back.
+			url: settings.url,
 			preferences: {
 				accentColor: settings.accent,
 				baseColor: settings.base,
@@ -144,6 +145,7 @@
 			icon: icon?.$type === 'blob' ? $state.snapshot(icon) : icon ? settings.icon : undefined,
 			accent: preferences.accentColor,
 			base: preferences.baseColor,
+			url: publication.url,
 			profile: preferences.hideProfileSection
 				? 'hidden'
 				: preferences.profilePosition === 'top'
@@ -441,19 +443,17 @@
 
 			const result = await saveSite(doc, browserIO());
 
-			if (data.pronounsRecord?.value?.sets?.length) {
-				const existing = data.pronounsRecord.value;
-				const now = new Date().toISOString();
+			// Only when it changed: the record is shared with other apps, and its updatedAt says when.
+			const pronouns = pronounsToWrite(
+				$state.snapshot(data.pronounsRecord) as PronounsRecord | undefined,
+				savedPronouns,
+				new Date().toISOString()
+			);
+			if (pronouns) {
 				await putRecord({
 					collection: 'app.nearhorizon.actor.pronouns',
 					rkey: 'self',
-					record: {
-						$type: 'app.nearhorizon.actor.pronouns',
-						sets: existing.sets,
-						displayMode: existing.displayMode ?? 'all',
-						createdAt: existing.createdAt ?? now,
-						...(existing.createdAt ? { updatedAt: now } : {})
-					}
+					record: pronouns
 				});
 			}
 
@@ -481,14 +481,28 @@
 			console.error(error);
 			showSaveModal = false;
 			const detail = error instanceof WriteError ? error.details[0] : undefined;
-			toast.error(
+			const message =
 				error instanceof Error
 					? `${error.message}${detail ? ` (${detail})` : ''}`
-					: 'Error saving page!'
-			);
+					: 'Error saving page!';
+			if (error instanceof WriteError && error.kind === 'conflict') {
+				// Nothing was written; the way on is to load what is stored now.
+				toast.error(message, {
+					duration: Infinity,
+					action: { label: 'Reload', onClick: reloadStored }
+				});
+			} else {
+				toast.error(message);
+			}
 		} finally {
 			isSaving = false;
 		}
+	}
+
+	/** After a conflict: load the stored page, without asking to keep the edits that were refused. */
+	function reloadStored() {
+		hasUnsavedChanges = false;
+		location.reload();
 	}
 
 	function addLink(url: string, specificCardDef?: CardDefinition) {
@@ -610,8 +624,9 @@
 
 <EditTopBar {data} bind:showingMobileView bind:isSaving {hasUnsavedChanges} {save} />
 
-<!-- No layout mode in page.atmo; the domain tab still writes the legacy page record. -->
-<SettingsOverlay bind:data hide={['layout', 'domain']} atmo={loaded.atmoWrite} />
+<!-- No layout mode in page.atmo. The Domain tab offers the free address only; it is stored as the
+     site's canonicalUrl with the next save. -->
+<SettingsOverlay bind:data hide={['layout']} atmo={loaded.atmoWrite} atmoEditor />
 
 <ContextProvider {data} isEditing={true}>
 	<ImageViewerProvider />
@@ -873,6 +888,4 @@
 			Add Card
 		</button>
 	{/if}
-
-	<Toaster />
 </ContextProvider>
