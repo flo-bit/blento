@@ -301,6 +301,8 @@ list app.blento.card | diff - /tmp/legacy-before.json && echo legacy untouched
   record's `cid` changes, the site record's does not.
 - Two tabs: save in one, then edit and save in the other without reloading. The second says the
   page was changed somewhere else and writes nothing.
+  The same holds for the very first save: with two tabs open on the legacy site in step 3, the
+  second tab's save is refused and the first tab's page stays.
 - Another account (any account not on the list) still gets the legacy editor.
 - Worker logs: no `putRecord failed`, no `copyOwnBlob:` warnings other than expected refusals.
 

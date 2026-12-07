@@ -3,7 +3,7 @@
  *
  * 1. the tasks in `todo` (tasks.ts);
  * 2. validation of every record that will be written (check.ts);
- * 3. the pages, each with `swapRecord`;
+ * 3. the pages, each with `swapRecord`: the CID the editor loaded or last wrote, or "no record";
  * 4. `page.atmo.site/self`, last. Its presence is what makes a site migrated, so a save that
  *    stops anywhere before it leaves the site rendering from its legacy records, and a repeat
  *    writes the same page keys again.
@@ -16,6 +16,9 @@ import { pageIssues, siteIssues } from './check.ts';
 import { runTasks, WriteError, type Skipped, type WriteIO } from './tasks.ts';
 
 type Data = Record<string, unknown>;
+
+export const CHANGED_ELSEWHERE =
+	'This page was changed somewhere else. Reload it, then make your changes again.';
 
 export interface RepoIO {
 	/** The CID of a record of the signed-in account, or null when there is none. */
@@ -84,17 +87,24 @@ export async function saveSite(
 
 	const written: string[] = [];
 	const put = async (collection: string, rkey: string, record: StoredRecord) => {
-		// A record this editor has not seen stored may still exist: a page from a save that stopped
-		// before the site record. That one is overwritten, guarded by its CID. The site record is
-		// never looked up: if it appeared meanwhile, the site was saved elsewhere.
-		const swapRecord =
-			record.cid ?? (collection === PAGE ? await io.recordCid(collection, rkey) : null);
+		// A record without a CID must not exist yet. The one exception is a page of a site that is
+		// not migrated (checked below): a save that stopped before the site record left it, nothing
+		// shows it, and it is overwritten, guarded by the CID it has now. On a migrated site a page
+		// this editor holds no CID for was written by someone else, and is never swapped on.
+		const leftover = collection === PAGE && !doc.migrated;
+		const swapRecord = record.cid ?? (leftover ? await io.recordCid(collection, rkey) : null);
 		record.value.updatedAt = io.now();
 		const result = await io.putRecord({ collection, rkey, record: record.value, swapRecord });
 		record.cid = result.cid;
 		stored.set(record, body(record.value));
 		written.push(result.uri);
 	};
+
+	// This editor loaded a site without a site record. If there is one now, another save migrated
+	// the site meanwhile, and its pages are the live ones: stop before touching any of them.
+	if (!doc.migrated && (await io.recordCid(SITE, 'self')) !== null) {
+		throw new WriteError('conflict', CHANGED_ELSEWHERE);
+	}
 
 	onstep?.('write');
 	for (const page of pages) await put(PAGE, (page as PageDoc).rkey, page);

@@ -35,7 +35,18 @@ export interface Bytes {
 }
 
 /** Why a blob of the owner's repository could not be copied; anything else throws. */
-export type CopyRefusal = 'missing' | 'unsupported' | 'unsafe' | 'tooLarge' | 'rejected';
+/** `failed`: the server could not do the copy (a video only; see `copyRefusalFor`). */
+export type CopyRefusal = 'missing' | 'unsupported' | 'unsafe' | 'tooLarge' | 'rejected' | 'failed';
+
+/**
+ * What a `copyOwnBlob` call that threw means. A video is buffered in the Worker, and one that
+ * makes the Worker fail does so on every repeat, so a server failure (any 5xx) keeps the link
+ * instead of stopping the save for good. Null: the error stands (an image, signed out, offline).
+ */
+export function copyRefusalFor(err: unknown, as: 'image' | 'video'): CopyRefusal | null {
+	const status = (err as { status?: unknown } | undefined)?.status;
+	return as === 'video' && typeof status === 'number' && status >= 500 ? 'failed' : null;
+}
 
 /** Everything the write step does outside its own memory. */
 export interface WriteIO {

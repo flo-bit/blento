@@ -16,12 +16,12 @@ import {
 	sectionsOf,
 	type EditorDoc
 } from '../editor/tree.ts';
-import { prepareCopy } from './blob.ts';
+import { COPY_LIMIT, prepareCopy } from './blob.ts';
 import { isSafeSvg, isSafeUri, pageIssues, siteIssues } from './check.ts';
 import { FakeRepo } from './fake-repo.ts';
 import { atmoWriteRefusal } from './guard.ts';
 import { markStored, saveSite } from './save.ts';
-import { decodeDataImage, runTasks, TASK_ORDER, WriteError } from './tasks.ts';
+import { copyRefusalFor, decodeDataImage, runTasks, TASK_ORDER, WriteError } from './tasks.ts';
 
 const did = 'did:plc:alice';
 const text = (value: string) => new TextEncoder().encode(value);
@@ -324,7 +324,41 @@ describe('write-step tasks', () => {
 		const skipped = await runTasks(doc, repo);
 		expect(skipped[0].reason).toContain('could not be copied');
 		expect(node(doc, '3v').content).toMatchObject({ $type: 'page.atmo.content#link' });
-		expect(prepareCopy(new Uint8Array(50_000_001), 'video')).toEqual({ refused: 'tooLarge' });
+		// 40 MB: the copy is buffered in the Worker.
+		expect(COPY_LIMIT.video).toBe(40_000_000);
+		expect(prepareCopy(new Uint8Array(40_000_001), 'video')).toEqual({ refused: 'tooLarge' });
+		const fits = new Uint8Array(40_000_000);
+		fits.set(MP4);
+		expect(prepareCopy(fits, 'video')).toMatchObject({ mimeType: 'video/mp4' });
+	});
+
+	it('copyVideo: a server that fails on the copy keeps the link, and the save goes on', async () => {
+		const repo = new FakeRepo(did);
+		const mine = repo.seedBlob(MP4, 'video/mp4');
+		const { doc } = site([
+			card('3mine', 'blueskyMedia', {
+				video: {
+					playlist: `https://video.bsky.app/watch/${encodeURIComponent(did)}/${mine.ref.$link}/playlist.m3u8`
+				}
+			})
+		]);
+		repo.fail = (name) => name === 'copyOwnBlob video';
+		const result = await saveSite(doc, repo);
+		expect(result.skipped.map((entry) => entry.reason)).toEqual([
+			'the video could not be copied (failed)'
+		]);
+		expect(doc.todo).toEqual([]);
+		expect(node(doc, '3mine').content).toMatchObject({ $type: 'page.atmo.content#link' });
+		expect(JSON.stringify(repo.get(PAGE, homeKey(doc)))).not.toContain('card#video');
+		expect(repo.get(SITE, 'self')).toBeDefined();
+
+		// Which failures: any answer from a failed server, for a video only. Being signed out or
+		// offline still stops the save, and so does every failure on an image.
+		expect(copyRefusalFor({ status: 500 }, 'video')).toBe('failed');
+		expect(copyRefusalFor({ status: 503 }, 'video')).toBe('failed');
+		expect(copyRefusalFor({ status: 401 }, 'video')).toBeNull();
+		expect(copyRefusalFor(new TypeError('Failed to fetch'), 'video')).toBeNull();
+		expect(copyRefusalFor({ status: 500 }, 'image')).toBeNull();
 	});
 
 	it('runs the tasks in the plan’s order and is repeatable', async () => {
@@ -394,6 +428,7 @@ describe('saving a site', () => {
 			'fetchImage https://example.com/photo.png',
 			'uploadBlob image/png',
 			'uploadBlob image/svg+xml',
+			`recordCid ${SITE}/self`,
 			`recordCid ${PAGE}/${key}`,
 			`putRecord ${PAGE}/${key}`,
 			`putRecord ${SITE}/self`
@@ -440,11 +475,103 @@ describe('saving a site', () => {
 		expect(repo.get(PAGE, homeKey(doc))).toMatchObject({ title: 'From another tab' });
 	});
 
-	it('a site that was migrated meanwhile is not overwritten', async () => {
+	it('a site that was migrated meanwhile is not overwritten, and neither are its pages', async () => {
 		const { repo, doc } = start();
-		repo.seed(SITE, 'self', { $type: SITE, home: `at://${did}/${PAGE}/other` });
+		// The other save used the same page key (it is derived from the legacy page).
+		const theirs = { ...structuredClone(doc.pages[0].value), title: 'Theirs' };
+		repo.seed(PAGE, homeKey(doc), theirs);
+		repo.seed(SITE, 'self', { $type: SITE, home: `at://${did}/${PAGE}/${homeKey(doc)}` });
 		await expect(saveSite(doc, repo)).rejects.toMatchObject({ kind: 'conflict' });
-		expect(repo.get(SITE, 'self')).toMatchObject({ home: `at://${did}/${PAGE}/other` });
+		expect(repo.get(SITE, 'self')).toMatchObject({ home: `at://${did}/${PAGE}/${homeKey(doc)}` });
+		expect(repo.get(PAGE, homeKey(doc))).toEqual(theirs);
+		expect(repo.log.filter((call) => call.startsWith('putRecord'))).toEqual([]);
+	});
+
+	it('two tabs on a site that is not migrated: the second save writes nothing', async () => {
+		const { repo, doc: tabA } = start();
+		const tabB = docFromMigration(did, migrate({ did, cards, pages: [legacyPage] })!);
+		(node(tabA, '3text').content as { text: string }).text = 'From tab A';
+		await saveSite(tabA, repo);
+		const key = homeKey(tabA);
+		const page = structuredClone(repo.records.get(`${PAGE}/${key}`));
+		const siteRecord = structuredClone(repo.records.get(`${SITE}/self`));
+		repo.log = [];
+
+		(node(tabB, '3text').content as { text: string }).text = 'From tab B';
+		await expect(saveSite(tabB, repo)).rejects.toMatchObject({
+			kind: 'conflict',
+			message: expect.stringContaining('changed somewhere else')
+		});
+		expect(repo.records.get(`${PAGE}/${key}`)).toEqual(page);
+		expect(repo.records.get(`${SITE}/self`)).toEqual(siteRecord);
+		expect(repo.log.filter((call) => call.startsWith('putRecord'))).toEqual([]);
+		expect(tabB.migrated).toBe(false);
+		// Still refused on a repeat, and tab A goes on saving.
+		await expect(saveSite(tabB, repo)).rejects.toMatchObject({ kind: 'conflict' });
+		(node(tabA, '3text').content as { text: string }).text = 'From tab A, again';
+		await saveSite(tabA, repo);
+		expect(JSON.stringify(repo.get(PAGE, key))).toContain('From tab A, again');
+	});
+
+	it('an editor that missed the stored site (a failed read) cannot write over it', async () => {
+		const { repo, doc: first } = start();
+		(node(first, '3text').content as { text: string }).text = 'Edited and stored';
+		await saveSite(first, repo);
+		const key = homeKey(first);
+		const page = structuredClone(repo.records.get(`${PAGE}/${key}`));
+
+		// What a load gave when reading site/self failed and counted as "no site": the legacy
+		// records, converted again. (The load now fails instead: load.server.test.ts.)
+		const again = docFromMigration(did, migrate({ did, cards, pages: [legacyPage] })!);
+		(node(again, '3text').content as { text: string }).text = 'Small edit';
+		await expect(saveSite(again, repo)).rejects.toMatchObject({ kind: 'conflict' });
+		expect(repo.records.get(`${PAGE}/${key}`)).toEqual(page);
+	});
+
+	it('a stored site whose page list was not read cannot wipe its home page', async () => {
+		const { repo, doc: first } = start();
+		await saveSite(first, repo);
+		const key = homeKey(first);
+		const page = structuredClone(repo.records.get(`${PAGE}/${key}`));
+
+		// What a load gave when listRecords failed and counted as "no pages": the stored site
+		// record, and an empty home page without a CID.
+		const doc: EditorDoc = {
+			did,
+			migrated: true,
+			site: structuredClone({
+				cid: repo.records.get(`${SITE}/self`)!.cid,
+				value: repo.get(SITE, 'self')!
+			}),
+			pages: [
+				{
+					rkey: key,
+					key,
+					cid: null,
+					value: {
+						$type: PAGE,
+						site: `at://${did}/${SITE}/self`,
+						path: '/',
+						preset: 'bento',
+						sections: []
+					}
+				}
+			],
+			todo: []
+		};
+		markStored(doc);
+		repo.log = [];
+		await expect(saveSite(doc, repo)).rejects.toMatchObject({ kind: 'conflict' });
+		expect(repo.records.get(`${PAGE}/${key}`)).toEqual(page);
+		// The page's CID is never looked up on a migrated site: no record is the only swap.
+		expect(repo.log).toEqual([`putRecord ${PAGE}/${key}`]);
+	});
+
+	it('a save that cannot find out whether the site is migrated writes nothing', async () => {
+		const { repo, doc } = start();
+		repo.fail = (name) => name === `recordCid ${SITE}/self`;
+		await expect(saveSite(doc, repo)).rejects.toMatchObject({ kind: 'write' });
+		expect([...repo.records.keys()].filter((key) => key.startsWith('page.atmo'))).toEqual([]);
 	});
 
 	it.each([
@@ -605,6 +732,12 @@ describe('checks', () => {
 	it('accepts drawings and plain SVGs, refuses anything active', () => {
 		expect(isSafeSvg(SVG)).toBe(true);
 		expect(isSafeSvg('<svg><use href="#a"/><path fill="url(#g)"/></svg>')).toBe(true);
+		// Prefixed elements as such are fine (what editors write), as are other namespaces.
+		expect(
+			isSafeSvg(
+				'<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"><svg:g inkscape:label="a"><svg:use xlink:href="#a"/></svg:g></svg>'
+			)
+		).toBe(true);
 		for (const svg of [
 			HOSTILE_SVG,
 			'<svg><script>alert(1)</script></svg>',
@@ -616,6 +749,16 @@ describe('checks', () => {
 			'<svg><rect fill="url(https://x.example/a.svg#p)"/></svg>',
 			'<svg><set attributeName="href" to="javascript:alert(1)"/></svg>',
 			'<svg onclick = "x()"></svg>',
+			// Namespace prefixes: these are the same elements.
+			'<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>',
+			'<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml"><h:iframe src="x"/></svg>',
+			'<svg xmlns:any.pre-fix_1="http://www.w3.org/2000/svg"><any.pre-fix_1:foreignObject/></svg>',
+			'<svg xmlns:é="http://www.w3.org/2000/svg"><é:script/></svg>',
+			'<svg xmlns:s="http://www.w3.org/2000/svg"><s:animateTransform/></svg>',
+			// XHTML under a prefix or as the default, also with the namespace spelled in references.
+			'<svg xmlns:h="http://www.w3.org/1999/xhtml"><h:img src="https://tracker.example/p.png"/></svg>',
+			"<svg xmlns:h = 'http://www.w3.org/1999/xhtm&#x6c;'><h:body>x</h:body></svg>",
+			'<svg><div xmlns="http://www.w3.org/1999/xhtm&#108;">x</div></svg>',
 			'<!DOCTYPE svg [<!ENTITY x "y">]><svg>&x;</svg>',
 			'<html><body>not svg</body></html>'
 		]) {

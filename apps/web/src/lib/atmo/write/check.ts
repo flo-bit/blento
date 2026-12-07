@@ -147,10 +147,21 @@ export function recordIssues(collection: string, value: unknown, did: string): I
 export function isSafeSvg(text: string): boolean {
 	if (!/<svg[\s>]/i.test(text)) return false;
 	if (/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(text)) return false;
+	// With any namespace prefix: `<s:script>` is a script when `s` is bound to SVG or XHTML.
 	if (
-		/<\s*(script|foreignObject|iframe|object|embed|handler|listener|set|animate\w*)\b/i.test(text)
+		/<\s*(?:[^\s<>/:="']+:)?(script|foreignObject|iframe|object|embed|handler|listener|set|animate\w*)\b/i.test(
+			text
+		)
 	)
 		return false;
+	// No XHTML elements at all, under whatever prefix (or as the default namespace).
+	const decoded = text.replace(/&#(x[0-9a-f]+|\d+);?/gi, (_ref, code: string) => {
+		const point = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : Number(code);
+		return point <= 0x10ffff ? String.fromCodePoint(point) : '';
+	});
+	if (/xmlns(?::[^\s=]+)?\s*=\s*(["'])\s*http:\/\/www\.w3\.org\/1999\/xhtml/i.test(decoded)) {
+		return false;
+	}
 	if (/\son[a-z]+\s*=/i.test(text)) return false;
 	if (/(javascript|vbscript)\s*:/i.test(text.replace(/&#x?[0-9a-f]+;?|\s/gi, ''))) return false;
 	// References leave the file only as fragments or embedded images.

@@ -31,8 +31,12 @@ export const recordCid = command(
 			params: { repo: did, collection, rkey }
 		});
 		if (response.ok) return response.data.cid ?? null;
-		const code = (response.data as { error?: string } | undefined)?.error;
-		if (code === 'RecordNotFound' || response.status === 404) return null;
+		// Only "there is none" is null: a save decides on it whether a record may be written over.
+		const data = response.data as { error?: string; message?: string } | undefined;
+		const missing =
+			data?.error === 'RecordNotFound' ||
+			(response.status === 400 && /^could not locate record/i.test(data?.message ?? ''));
+		if (missing) return null;
 		error(502, 'Could not read the repository');
 	}
 );

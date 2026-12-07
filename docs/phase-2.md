@@ -170,15 +170,21 @@ failed save can be repeated. Code: `src/lib/atmo/write/` (`tasks.ts`, `check.ts`
 | `uploadImage`   | External image URLs         | `https:`/`http:` only through `/api/image-proxy` (SSRF-guarded, raster only), `data:image/*` decoded in the browser → compress → `uploadBlob`; store `{ image, alt, aspectRatio }` at the field. On failure the link stays a link. |
 | `reuploadBlob`  | Blobs with a non-image type | Server side (`copyOwnBlob`): `getBlob` from the own PDS, type taken from the bytes. An SVG gets a trailing newline (a new CID; a PDS keeps the first type of a CID) and goes up as `image/svg+xml`.                                |
 | `uploadDrawing` | SVG from the todo           | `uploadBlob` as `image/svg+xml`; the returned reference replaces the node's if it differs.                                                                                                                                         |
-| `copyVideo`     | Bluesky video blob          | Only the owner's own video. Server side: `getBlob` from the own PDS → `uploadBlob` → `card#video`, the old link as `fallback`. Missing, over 50 MB or refused by the PDS: the link stays.                                          |
+| `copyVideo`     | Bluesky video blob          | Only the owner's own video. Server side: `getBlob` from the own PDS → `uploadBlob` → `card#video`, the old link as `fallback`. Missing, over 40 MB, refused by the PDS or failing in the Worker: the link stays.                   |
 | tiles           | `TILES` placeholders        | Never written (below).                                                                                                                                                                                                             |
 | validate        | every record                | `validateRecord()`; budget 500 kB and 1,000 nodes; link schemes; no placeholder tile; refuse the save otherwise. Again on the server before each `putRecord`.                                                                      |
 | write           | pages, then `site/self`     | `putRecord` with `swapRecord` (a first write expects no record); `contrail.notify` after each. Only records that changed are written.                                                                                              |
 
 A site whose save stops before `site/self` is still unmigrated and keeps rendering from legacy
-records; the next save overwrites the same page keys (a page left by such a save is looked up and
-swapped on its CID). `site/self` itself is never looked up: if it appeared meanwhile, the site was
-saved elsewhere, and the save stops with "changed somewhere else".
+records; the next save overwrites the same page keys. That is the only case in which a page the
+editor holds no CID for is written over a stored one, on the CID it has now: the site was loaded
+without a site record, and the save checks first that there still is none. If `site/self`
+appeared meanwhile, the site was saved elsewhere, and the save stops with "changed somewhere else"
+before any page is written. On a migrated site a page without a CID is written only if no record
+exists under its key.
+
+The editor's load reads the owner's PDS strictly: a read that fails stops the load with an error.
+It never counts as "no site record" or "no pages", which the next save would write over.
 
 Two kinds of failure. A source that is not usable (an image that cannot be fetched, a handle that
 does not exist, a video over the limit, a stored file that is no image) leaves the node as its

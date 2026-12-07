@@ -3,8 +3,8 @@ import { DidNotFoundError } from '@atcute/identity-resolver';
 import type { Handle } from '@atcute/lexicons';
 import { compressImage } from '#lib/atproto/image-helper.ts';
 import { resolveHandle } from '#lib/atproto/methods.ts';
-import type { RepoIO } from './save.ts';
-import { WriteError, type Bytes, type WriteIO } from './tasks.ts';
+import { CHANGED_ELSEWHERE, type RepoIO } from './save.ts';
+import { WriteError, copyRefusalFor, type Bytes, type WriteIO } from './tasks.ts';
 
 const statusOf = (err: unknown) => (err as { status?: number } | undefined)?.status;
 const messageOf = (err: unknown) =>
@@ -61,7 +61,13 @@ export function browserIO(): WriteIO & RepoIO {
 
 		async copyOwnBlob(cid, as) {
 			const { copyOwnBlob } = await import('./write.remote.ts');
-			return copyOwnBlob({ cid, as });
+			try {
+				return await copyOwnBlob({ cid, as });
+			} catch (err) {
+				const refused = copyRefusalFor(err, as);
+				if (!refused) throw err;
+				return { refused };
+			}
 		},
 
 		async recordCid(collection, rkey) {
@@ -77,10 +83,7 @@ export function browserIO(): WriteIO & RepoIO {
 			} catch (err) {
 				const status = statusOf(err);
 				if (status === 409) {
-					throw new WriteError(
-						'conflict',
-						'This page was changed somewhere else. Reload it, then make your changes again.'
-					);
+					throw new WriteError('conflict', CHANGED_ELSEWHERE);
 				}
 				if (status === 400) {
 					throw new WriteError('invalid', 'This page cannot be saved as it is.', [messageOf(err)]);

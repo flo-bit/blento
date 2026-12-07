@@ -6,7 +6,7 @@
 import { blobCid } from '@blento/atmo-page';
 import { prepareCopy } from './blob.ts';
 import type { RepoIO } from './save.ts';
-import { WriteError, type BlobRef, type Bytes, type WriteIO } from './tasks.ts';
+import { WriteError, copyRefusalFor, type BlobRef, type Bytes, type WriteIO } from './tasks.ts';
 
 type Data = Record<string, unknown>;
 
@@ -65,7 +65,14 @@ export class FakeRepo implements WriteIO, RepoIO {
 	}
 
 	async copyOwnBlob(cid: string, as: 'image' | 'video') {
-		this.call(`copyOwnBlob ${as}`);
+		try {
+			this.call(`copyOwnBlob ${as}`);
+		} catch (err) {
+			// As the browser's connection does: a server that failed on a video keeps the link.
+			const refused = copyRefusalFor(Object.assign(err as Error, { status: 500 }), as);
+			if (!refused) throw err;
+			return { refused };
+		}
 		const blob = this.blobs.get(cid);
 		if (!blob) return { refused: 'missing' as const };
 		const prepared = prepareCopy(blob.bytes, as);

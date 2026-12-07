@@ -611,7 +611,7 @@
 <EditTopBar {data} bind:showingMobileView bind:isSaving {hasUnsavedChanges} {save} />
 
 <!-- No layout mode in page.atmo; the domain tab still writes the legacy page record. -->
-<SettingsOverlay bind:data hide={['layout', 'domain']} />
+<SettingsOverlay bind:data hide={['layout', 'domain']} atmo={loaded.atmoWrite} />
 
 <ContextProvider {data} isEditing={true}>
 	<ImageViewerProvider />

@@ -12,7 +12,11 @@
 import { isSafeSvg } from './check.ts';
 import type { Bytes, CopyRefusal } from './tasks.ts';
 
-export const COPY_LIMIT = { image: 10_000_000, video: 50_000_000 } as const;
+/**
+ * The most `copyOwnBlob` reads. The copy is held in the Worker's memory (128 MB) about twice
+ * while it is read and uploaded, so a video stops well below the lexicon's 100 MB.
+ */
+export const COPY_LIMIT = { image: 10_000_000, video: 40_000_000 } as const;
 
 const starts = (bytes: Uint8Array, magic: number[], offset = 0) =>
 	magic.every((value, index) => bytes[offset + index] === value);
