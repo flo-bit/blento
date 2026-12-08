@@ -1,5 +1,7 @@
 export * as AppBlentoAtmoPageGetRecord from "./types/app/blento/atmoPage/getRecord.js";
 export * as AppBlentoAtmoPageListRecords from "./types/app/blento/atmoPage/listRecords.js";
+export * as AppBlentoAtmoSiteGetRecord from "./types/app/blento/atmoSite/getRecord.js";
+export * as AppBlentoAtmoSiteListRecords from "./types/app/blento/atmoSite/listRecords.js";
 export * as AppBlentoCard from "./types/app/blento/card.js";
 export * as AppBlentoCardGetRecord from "./types/app/blento/card/getRecord.js";
 export * as AppBlentoCardListRecords from "./types/app/blento/card/listRecords.js";
@@ -15,6 +17,4 @@ export * as AppBlentoPageListRecords from "./types/app/blento/page/listRecords.j
 export * as AppBlentoSection from "./types/app/blento/section.js";
 export * as AppBlentoSectionGetRecord from "./types/app/blento/section/getRecord.js";
 export * as AppBlentoSectionListRecords from "./types/app/blento/section/listRecords.js";
-export * as AppBlentoSiteGetRecord from "./types/app/blento/site/getRecord.js";
-export * as AppBlentoSiteListRecords from "./types/app/blento/site/listRecords.js";
 export * as ComAtprotoLabelDefs from "./types/com/atproto/label/defs.js";

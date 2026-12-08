@@ -48,7 +48,7 @@ export async function GET({ params, locals, request }) {
 			}
 		})
 	);
-	for (const name of ['site', 'atmoPage']) {
+	for (const name of ['atmoSite', 'atmoPage']) {
 		const rows = await db
 			.prepare(`SELECT uri FROM records_${name} WHERE did = ?`)
 			.bind(did)

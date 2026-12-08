@@ -46,7 +46,7 @@ test('a save shows on the published site at once, read from the index', async ({
 	await page.keyboard.press('Escape');
 	// Right after the save: the site record and the page are in the index.
 	const listed = await page.request.get(
-		`/xrpc/app.blento.site.listRecords?actor=${person.did}&sort=updatedAt`
+		`/xrpc/app.blento.atmoSite.listRecords?actor=${person.did}&sort=updatedAt`
 	);
 	expect((await listed.json()).records.map((record: { uri: string }) => record.uri)).toEqual([
 		`at://${person.did}/page.atmo.site/self`

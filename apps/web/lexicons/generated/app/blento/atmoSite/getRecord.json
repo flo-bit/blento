@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "app.blento.site.getRecord",
+  "id": "app.blento.atmoSite.getRecord",
   "defs": {
     "main": {
       "type": "query",

@@ -221,7 +221,7 @@ async function indexHolds(db: D1Database, did: Did): Promise<boolean> {
 }
 
 /**
- * `page.atmo.site/self` and its pages from the index (`records_site`, `records_atmoPage`, D1 only).
+ * `page.atmo.site/self` and its pages from the index (`records_atmoSite`, `records_atmoPage`, D1 only).
  * Null when the index cannot answer for this DID; then the PDS is read instead (`siteRecord`):
  * - a query failed;
  * - the index was not loaded with `page.atmo.*` and Contrail's read-through of this DID (one
@@ -239,7 +239,7 @@ async function indexedSite(
 	const siteUri = `at://${did}/${SITE}/self`;
 	try {
 		await ensureInit(db);
-		const read = async (name: 'site' | 'atmoPage', filters?: Record<string, string>) => {
+		const read = async (name: 'atmoSite' | 'atmoPage', filters?: Record<string, string>) => {
 			const out: Entry[] = [];
 			let cursor: string | undefined;
 			do {
@@ -251,14 +251,15 @@ async function indexedSite(
 				}
 				cursor = page.cursor;
 			} while (cursor && out.length < 1000);
+			if (cursor) console.warn(`page.atmo index: ${did} ${name} cut off at ${out.length} records`);
 			return out;
 		};
 		// Straight from D1 when the index holds this DID; otherwise through Contrail's read-through.
 		const direct = await indexHolds(db, did);
 		const [sites, pages] = direct
-			? await Promise.all([read('site'), read('atmoPage', { site: siteUri })])
+			? await Promise.all([read('atmoSite'), read('atmoPage', { site: siteUri })])
 			: await Promise.all([
-					indexed(db, did, 'site'),
+					indexed(db, did, 'atmoSite'),
 					indexed(db, did, 'atmoPage', { site: siteUri })
 				]);
 		if (!sites || !pages) return null;

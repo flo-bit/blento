@@ -207,7 +207,10 @@ wrangler d1 execute atmo-page --remote --env atmo-page \
 Sign in once with a test account, open the editor, sign out. Check `X-Blento-Cache` and no
 `Set-Cookie` on a claimed subdomain (docs/Subdomains.md).
 
-## Workers Builds (after the first deploy)
+## Workers Builds (not set up)
+
+`atmo-page` is deployed by hand (`pnpm build`, then `wrangler deploy --env atmo-page` with the
+`--var` flags in use); merging to `main` deploys nothing. To set up Workers Builds later:
 
 Builds attach to the Worker's script tag, which exists only after the first deploy. Mirror the
 `blento` config (repo `flo-bit/blento`, root `/apps/web`, same build token):
@@ -232,58 +235,76 @@ across versions, so running it once after the first deploy is enough.
 
 ## `page.atmo.*` in the index (phase 2, PR 4)
 
-Since PR 4 the index (`src/lib/contrail.config.ts`) holds `page.atmo.site` (short name `site`)
-and `page.atmo.page` (`atmoPage`) next to the legacy collections, and the renderer reads a site's
-`site/self` and pages from D1 (`indexedSite()` in `src/lib/atmo/view.server.ts`). Only records
-that `validateRecord()` of `@blento/atmo-page` accepts are stored. The editor still reads the PDS.
+Since PR 4 the index (`src/lib/contrail.config.ts`) holds `page.atmo.site` (short name
+`atmoSite`) and `page.atmo.page` (`atmoPage`) next to the legacy collections, and the renderer
+reads a site's `site/self` and pages from D1 (`indexedSite()` in `src/lib/atmo/view.server.ts`).
+Only records that `validateRecord()` of `@blento/atmo-page` accepts are stored, and none with an
+`updatedAt` more than a day ahead. The editor still reads the PDS.
 
-New: `records_site`, `records_atmoPage` and their indexes, and the XRPC methods
-`app.blento.site.*` and `app.blento.atmoPage.*`. Contrail creates them on the first request after
-the deploy (`ensureInit`); no migration file and no manual SQL. Nothing existing changes.
+New: `records_atmoSite`, `records_atmoPage` and their indexes, and the XRPC methods
+`app.blento.atmoSite.*` and `app.blento.atmoPage.*`. Contrail creates them on the first request
+(`ensureInit`); no migration file, no manual SQL, nothing existing changes. The short names name
+the tables and methods: never rename them on a live index.
 
 Sites, newest first, for any app:
 
 ```sh
-curl 'https://atmo.page/xrpc/app.blento.site.listRecords?sort=updatedAt&order=desc&limit=50'
+curl 'https://atmo.page/xrpc/app.blento.atmoSite.listRecords?sort=updatedAt&order=desc&limit=50'
 # next page: &cursor=<cursor from the answer>; one account: &actor=<did or handle>
 ```
 
-**Production: a new D1 generation, then deploy.** The schema would upgrade the current database
-by itself, but the new collections would have no history there: the renderer would then read
-each site's `page.atmo` records from its PDS once (Contrail's read-through, up to 3 s, the first
-time each DID is viewed) before serving them from D1. A new generation loads them from Alluvium
-with everything else. Order:
+**Production: a new D1 generation, then one hand deploy.** `atmo-page` has no Workers Builds:
+merging deploys nothing, so the new database is built first and the PR 4 code only ever runs on
+it. (The old database would upgrade its schema by itself, but the new collections would have no
+history there, and each site would be read from its PDS once.) From `apps/web`, in order:
 
-1. Merge PR 4 (Workers Builds deploys it; that is fine, see "If the deploy comes first").
-2. Check that Alluvium carries both collections:
+1. **Merge PR 4.** Nothing deploys.
+2. **Check Alluvium** carries both collections:
    `curl -s https://backfill.atmo.tools/collections | jq '.collections[] | select(.nsid | startswith("page.atmo"))'`
    (on 2026-12-08: one record each, the test account).
-3. From `apps/web` on `main` after the merge (the backfill reads the collection set from the
-   config, so it must be the merged one):
+3. **Up-to-date `main`** (the backfill reads the collection set from the config):
+   `git checkout main && git pull && pnpm install --frozen-lockfile`.
+4. **Create and fill the new generation:**
 
    ```sh
    wrangler d1 create atmo-page-g20261208 --location weur
-   # put its id into env.atmo-page → d1_databases → DB (wrangler.jsonc), database_name too
+   # put its id and name into env.atmo-page → d1_databases → DB (wrangler.jsonc)
    wrangler d1 execute atmo-page-g20261208 --remote --env atmo-page --file scripts/cost-guardrails.sql
    pnpm exec contrail backfill --alluvium --remote --env atmo-page
    wrangler d1 execute atmo-page-g20261208 --remote --env atmo-page \
-     --command "SELECT (SELECT COUNT(*) FROM records_site), (SELECT COUNT(*) FROM records_atmoPage), (SELECT COUNT(*) FROM records_card)"
+     --command "SELECT (SELECT COUNT(*) FROM records_atmoSite), (SELECT COUNT(*) FROM records_atmoPage), (SELECT COUNT(*) FROM records_card)"
    # same counts as Alluvium's /collections
+   wrangler d1 execute atmo-page-g20261208 --remote --env atmo-page \
+     --command "SELECT value FROM _contrail_meta WHERE key = 'alluvium_bootstrap'"
+   # phase "complete"; "collections" lists page.atmo.page and page.atmo.site
    ```
 
-4. Commit the new id to `main` (Workers Builds deploys), or deploy by hand from that commit:
-   `pnpm build && wrangler deploy --env atmo-page`.
-5. Check: `curl -sI https://atmo.page/p/test1234321.eurosky.social` (200, `Server-Timing` `site`
-   in tens of ms), the `listRecords` call above (the test account's site), and after the next cron
-   `SELECT datetime(time_us/1000000,'unixepoch') FROM cursor` moves.
-6. Keep the previous database (`atmo-page`, `d2697f66-…`) until the new one has run for a day; it
-   is the rollback (put its id back and deploy). Then `wrangler d1 delete atmo-page`.
+   The last check matters: with both NSIDs listed the renderer reads every DID from D1 alone
+   (`indexHolds()`); without them it falls back to per-DID read-through.
+
+5. **Commit the new id** to `main` (`wrangler.jsonc` only) and push.
+6. **Deploy once**, within ~20 hours of the backfill (Jetstream's replay window; saves made on
+   the old Worker meanwhile are replayed by the first cron):
+
+   ```sh
+   git status --short                     # clean, at the commit from step 5
+   pnpm build
+   wrangler deploy --env atmo-page <the --var flags of the current deployment>
+   ```
+
+   `--var` values are not in `wrangler.jsonc`, so every hand deploy must repeat the ones in use
+   (for example the editor flags under "Testing the page.atmo editor"); a deploy without them
+   turns them off. `wrangler versions view <id> --env atmo-page` shows the current ones.
+
+7. **Check:** `curl -sI https://atmo.page/p/test1234321.eurosky.social` (200, `Server-Timing`
+   `site` in tens of ms); the `listRecords` call above lists the test account's site; after the
+   next cron, `SELECT datetime(time_us/1000000,'unixepoch') FROM cursor` on the new database moves.
+8. **Rollback:** put the old id (`atmo-page`, `d2697f66-…`) back in `wrangler.jsonc` and deploy as
+   in step 6. Clean while the old database is under ~20 h behind (the cron catches up from
+   Jetstream); with the PR 4 code it gets the schema upgrade and per-DID read-through. After that
+   it is too stale: rebuild instead. Delete it after a day (`wrangler d1 delete atmo-page`).
 
 The step "Index fresh" under "Before the first deploy" is the same procedure.
-
-**If the deploy comes first** (PR 4 merged and deployed on the old database): it works. The schema
-upgrades on the first request, and each site is read from its PDS once and from D1 after that.
-Checked locally on a copy of the old generation. Rebuild as above when convenient.
 
 When the loader falls back to the PDS for `page.atmo.site/self` (`siteRecord`, with the 5-minute
 "no site" cache from PR #383):
@@ -330,11 +351,10 @@ wrapper has `data-atmo-site="converted"`.
 "PUBLIC_ATMO_WRITE_DIDS": "did:plc:y57igqldvutzs7gpmmrrqbw7"
 ```
 
-Merge that to `main` (Workers Builds deploys `atmo-page`), or deploy it by hand from a checkout
-of `main` with the change: `pnpm --filter @blento/web build`, then
-`pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Without the commit,
-`wrangler deploy --env atmo-page --var PUBLIC_EDITOR:atmo --var PUBLIC_ATMO_WRITE:1 --var PUBLIC_ATMO_WRITE_DIDS:did:plc:y57igqldvutzs7gpmmrrqbw7`
-does the same until the next deploy from `main` resets it. Nothing else changes: no new scopes,
+Merge that to `main` and deploy by hand from it: `pnpm --filter @blento/web build`, then
+`pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Or, without the commit,
+`wrangler deploy --env atmo-page --var PUBLIC_EDITOR:atmo --var PUBLIC_ATMO_WRITE:1 --var PUBLIC_ATMO_WRITE_DIDS:did:plc:y57igqldvutzs7gpmmrrqbw7`;
+those `--var` values last until a deploy without them. Nothing else changes: no new scopes,
 no new bindings, no consent screen.
 
 **3. Edit and save.** Open `https://atmo.page/test1234321.eurosky.social/edit` (signed in as the

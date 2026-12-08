@@ -187,7 +187,7 @@ describe('page.atmo from the index', () => {
 		const rows = async (name: string) =>
 			(await contrail.query(name, {}, db as never)).records.map((row) => row.uri).sort();
 		expect(await rows('atmoPage')).toEqual([uri(SITE_DID, 'page.atmo.page', 'home')]);
-		expect(await rows('site')).toEqual([uri(SITE_DID, 'page.atmo.site', 'self')]);
+		expect(await rows('atmoSite')).toEqual([uri(SITE_DID, 'page.atmo.site', 'self')]);
 
 		await ingestRecords(
 			db as never,
@@ -247,7 +247,28 @@ describe('page.atmo from the index', () => {
 	});
 });
 
-describe('app.blento.site.listRecords', () => {
+describe('app.blento.atmoSite.listRecords', () => {
+	it('refuses an updatedAt more than a day ahead, which would head the listing for ever', async () => {
+		const db = await index({ bootstrapped: true });
+		const ahead = new Date(Date.now() + 2 * 86_400_000).toISOString();
+		const soon = new Date(Date.now() + 3_600_000).toISOString();
+		await ingestRecords(
+			db as never,
+			[
+				event(SITE_DID, 'page.atmo.site', 'self', site(SITE_DID, 'h', '9999-01-01T00:00:00Z')),
+				event(OTHER, 'page.atmo.site', 'self', site(OTHER, 'h', ahead)),
+				event(SITE_DID, 'page.atmo.page', 'h', page(SITE_DID, '/', { updatedAt: ahead })),
+				event(OTHER, 'page.atmo.page', 'h', page(OTHER, '/', { updatedAt: soon }))
+			],
+			contrail.config
+		);
+		const rows = async (name: string) =>
+			(await contrail.query(name, {}, db as never)).records.map((row) => row.uri);
+		expect(await rows('atmoSite')).toEqual([]);
+		// A clock an hour off is fine.
+		expect(await rows('atmoPage')).toEqual([uri(OTHER, 'page.atmo.page', 'h')]);
+	});
+
 	it('lists sites newest first by updatedAt, a page at a time', async () => {
 		const db = await index({ bootstrapped: true });
 		const dids = ['c', 'd', 'e'].map((c) => `did:plc:${c.repeat(24)}`);
@@ -264,7 +285,7 @@ describe('app.blento.site.listRecords', () => {
 		const seen: string[] = [];
 		let cursor: string | undefined;
 		do {
-			const res = await client.get('app.blento.site.listRecords', {
+			const res = await client.get('app.blento.atmoSite.listRecords', {
 				params: { sort: 'updatedAt', order: 'desc', limit: 2, cursor }
 			});
 			if (!res.ok) throw new Error(String(res.status));

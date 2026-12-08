@@ -5,7 +5,7 @@ import * as AppBlentoPage from "../page.js";
 import * as ComAtprotoLabelDefs from "../../../com/atproto/label/defs.js";
 
 const _mainSchema = /*#__PURE__*/ v.query(
-	"app.blento.site.listRecords",
+	"app.blento.atmoSite.listRecords",
 	{
 		"params": /*#__PURE__*/ v.object(
 			{
@@ -66,7 +66,7 @@ const _mainSchema = /*#__PURE__*/ v.query(
 );
 const _profileEntrySchema = /*#__PURE__*/ v.object(
 	{
-		"$type": /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal("app.blento.site.listRecords#profileEntry")),
+		"$type": /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal("app.blento.atmoSite.listRecords#profileEntry")),
 		"cid": /*#__PURE__*/ v.optional(/*#__PURE__*/ v.cidString()),
 		"collection": /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nsidString()),
 		"did": /*#__PURE__*/ v.didString(),
@@ -90,7 +90,7 @@ const _profileEntrySchema = /*#__PURE__*/ v.object(
 );
 const _recordSchema = /*#__PURE__*/ v.object(
 	{
-		"$type": /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal("app.blento.site.listRecords#record")),
+		"$type": /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal("app.blento.atmoSite.listRecords#record")),
 		"cid": /*#__PURE__*/ v.cidString(),
 		"collection": /*#__PURE__*/ v.nsidString(),
 		"did": /*#__PURE__*/ v.didString(),
@@ -132,6 +132,6 @@ export interface $params extends v.InferInput<mainSchema['params']> {}
 export interface $output extends v.InferXRPCBodyInput<mainSchema['output']> {}
 declare module '@atcute/lexicons/ambient' {
 	interface XRPCQueries {
-		"app.blento.site.listRecords": mainSchema;
+		"app.blento.atmoSite.listRecords": mainSchema;
 	}
 }

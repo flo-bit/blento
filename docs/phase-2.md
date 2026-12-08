@@ -165,7 +165,7 @@ Contrail indexes `page.atmo.site` and `page.atmo.page` (only records `validateRe
 The renderer reads a site's `site/self` and pages from D1; the PDS only when the index cannot
 answer (docs/deploy-atmo-page.md, "`page.atmo.*` in the index", lists when). A save shows at
 once: every `putRecord` calls `contrail.notify`. The editor keeps reading the PDS.
-`app.blento.site.listRecords?sort=updatedAt` lists sites, newest first.
+`app.blento.atmoSite.listRecords?sort=updatedAt` lists sites, newest first.
 
 ## Write step
 
@@ -280,8 +280,8 @@ openssl rand -hex 32     | wrangler secret put CRON_SECRET --env atmo-page
 pnpm exec contrail backfill --alluvium --remote --env atmo-page   # fill the index
 ```
 
-Workers Builds for `atmo-page`: branch `main`, build `pnpm --filter @blento/web build`, deploy
-`pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Routes: `atmo.page` and
+`atmo-page` is deployed by hand: `pnpm --filter @blento/web build`, then
+`pnpm --filter @blento/web exec wrangler deploy --env atmo-page` (no Workers Builds). Routes: `atmo.page` and
 `*.atmo.page`. `OAUTH_SESSIONS` (KV) is not bound: sessions live in `OAUTH_DB` only.
 
 Free subdomains come from the subdomains PR (`docs/Subdomains.md` there). The environment already
