@@ -623,6 +623,55 @@ test('grid editing and card settings write node fields; unknown nodes and sectio
 	await expect(tab.getByText('Berlin time', { exact: true })).toBeVisible();
 	await expect(tab.getByText('To be deleted', { exact: true })).toHaveCount(0);
 	await tab.close();
+
+	// --- Delete and Undo: the card is back, at its place in the record ---------------------------
+	const order = (sections[0].children as Node[]).map((node) => node.id);
+	await select(page, 'clock');
+	await page
+		.getByRole('complementary', { name: 'Card settings' })
+		.getByRole('button', { name: 'Delete card' })
+		.click();
+	await expect(page.locator('#clock')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(page.locator('#clock')).toBeVisible();
+
+	// --- An edit made while the save is writing is not lost ------------------------------------
+	await select(page, 'link');
+	await panel.getByPlaceholder('Link title').fill('Edit one');
+	// The page's write waits until the edit below is made.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/remote/**', async (route) => {
+		const body = JSON.parse(route.request().postData() || '{}').payload ?? '';
+		const payload = Buffer.from(String(body), 'base64').toString('utf8');
+		if (payload.includes('"page.atmo.page"') && payload.includes('"record"')) await held;
+		return route.fallback();
+	});
+	await page.keyboard.press('ControlOrMeta+s');
+	// Everything is still while it writes: the open panel takes no input.
+	await expect(page.getByRole('button', { name: 'Saving…' })).toBeVisible();
+	await panel
+		.getByPlaceholder('Link title')
+		.fill('Typed during save', { timeout: 1500 })
+		.catch(() => {});
+	release();
+	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 60_000 });
+	await page.unroute('**/remote/**');
+	const during = (await getRecord(person, 'page.atmo.page', rkey))!;
+	const linkOf = (record: typeof during) =>
+		((record.value.sections as Node[])[0].children as Node[]).find((node) => node.id === 'link')!;
+	expect(linkOf(during).content).toMatchObject({ title: 'Edit one' });
+	expect(((during.value.sections as Node[])[0].children as Node[]).map((node) => node.id)).toEqual(
+		order
+	);
+	// Nothing was typed into the panel meanwhile; an edit after the save is a new change.
+	await expect(panel.getByPlaceholder('Link title')).toHaveValue('Edit one');
+	await panel.getByPlaceholder('Link title').fill('Edit two');
+	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+	await save(page);
+	expect(linkOf((await getRecord(person, 'page.atmo.page', rkey))!).content).toMatchObject({
+		title: 'Edit two'
+	});
 });
 
 test('cards that used to be read-only are edited in place: Germ, placeholder text, a plain embed, a list', async ({

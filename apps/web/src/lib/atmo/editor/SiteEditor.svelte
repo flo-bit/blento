@@ -37,6 +37,8 @@
 	let current = $state(doc.pages[0].rkey);
 	let revision = $state(0);
 	let panelOpen = $state(false);
+	// A save is writing: pages and the menu stay as they are until it is done.
+	let saving = $state(false);
 	// Nothing stored yet: what the first page is, asked once before the editor opens.
 	let blank = $state(!!doc.blank);
 	// The pages panel opens with its new page form (a site of several pages, just started).
@@ -95,6 +97,7 @@
 		class="text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50 hover:bg-base-100 dark:hover:bg-base-900 ml-1 flex min-w-0 items-center gap-1 rounded-lg px-2 py-1 text-sm"
 		aria-expanded={panelOpen}
 		aria-label="Pages"
+		disabled={saving}
 		onclick={() => (panelOpen = !panelOpen)}
 	>
 		<span class="text-base-400 dark:text-base-600">/</span>
@@ -115,6 +118,7 @@
 				{#if target}
 					<button
 						type="button"
+						disabled={saving}
 						class={[
 							'transition-colors',
 							target.rkey === current
@@ -134,15 +138,17 @@
 {/snippet}
 
 {#if panelOpen}
-	<PagesPanel
-		{doc}
-		{current}
-		{revision}
-		adding={addingPage}
-		onchange={() => revision++}
-		onopen={open}
-		onclose={() => (panelOpen = false)}
-	/>
+	<div inert={saving} class="contents">
+		<PagesPanel
+			{doc}
+			{current}
+			{revision}
+			adding={addingPage}
+			onchange={() => revision++}
+			onopen={open}
+			onclose={() => (panelOpen = false)}
+		/>
+	</div>
 {/if}
 
 {#if blank}
@@ -162,6 +168,7 @@
 				{session}
 				{revision}
 				drawn={shown.drawn}
+				bind:saving
 				{pages}
 				header={multipage ? header : undefined}
 			/>

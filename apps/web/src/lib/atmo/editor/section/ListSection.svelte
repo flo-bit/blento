@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * A list section: pick what it shows (Bluesky posts, blog posts, events), how many, and, for
-	 * blog posts, how (list, cards, compact; Bluesky posts look the same in every view). The entries below are read live, as the page will show them. A list
+	 * blog posts, how (list, cards, compact). Bluesky posts look the same in every view. The entries below are read live, as the page will show them. A list
 	 * of another source is shown as published, with its count and look kept.
 	 */
 	import { onMount } from 'svelte';

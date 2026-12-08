@@ -68,6 +68,16 @@ export function markStored(doc: EditorDoc): void {
 
 const changed = (record: StoredRecord) => !record.cid || stored.get(record) !== body(record.value);
 
+/**
+ * Whether a stored site holds edits the repository does not have: a record that differs from
+ * what was last read or sent, or a page deleted here and not yet in the repository. Catches what
+ * was edited while a save was writing.
+ */
+export function hasUnsent(doc: EditorDoc): boolean {
+	if (!doc.migrated) return false;
+	return [doc.site, ...doc.pages].some(changed) || !!doc.deleted?.length;
+}
+
 export async function saveSite(
 	doc: EditorDoc,
 	io: WriteIO & RepoIO,
@@ -105,9 +115,12 @@ export async function saveSite(
 		const leftover = collection === PAGE && !doc.migrated;
 		const swapRecord = record.cid ?? (leftover ? await io.recordCid(collection, rkey) : null);
 		record.value.updatedAt = io.now();
-		const result = await io.putRecord({ collection, rkey, record: record.value, swapRecord });
+		// What is sent, not what the record holds once the write returns: an edit made meanwhile
+		// is still a change, written by the next save.
+		const sent = structuredClone(record.value);
+		const result = await io.putRecord({ collection, rkey, record: sent, swapRecord });
 		record.cid = result.cid;
-		stored.set(record, body(record.value));
+		stored.set(record, body(sent));
 		written.push(result.uri);
 	};
 

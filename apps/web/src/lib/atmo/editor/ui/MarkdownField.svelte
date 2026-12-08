@@ -13,10 +13,8 @@
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import BubbleMenu from '@tiptap/extension-bubble-menu';
-	import { marked } from 'marked';
-	import TurndownService from 'turndown';
-	import { sanitize } from '#lib/helpers/sanitize.ts';
 	import { toUri } from '@blento/atmo-page';
+	import { fitsRichEditor, toHtml, toMarkdown } from '../markdown.ts';
 
 	let {
 		value,
@@ -37,27 +35,10 @@
 	// Until the editor runs in the browser: the text as it will look.
 	let mounted = $state(false);
 	// svelte-ignore state_referenced_locally
-	const initial = sanitize(marked.parse(value ?? '', { async: false }) as string);
+	const initial = toHtml(value ?? '');
 	// svelte-ignore state_referenced_locally
 	let plain = $state(value ?? '');
 	let asMarkdown = $state(false);
-
-	/** Elements the editor keeps; anything else in the text means it is edited as markdown. */
-	const SHOWN = new Set(
-		'P H1 H2 H3 H4 UL OL LI BLOCKQUOTE PRE CODE STRONG B EM I A BR HR S DEL'.split(' ')
-	);
-	function lossless(html: string): boolean {
-		const template = document.createElement('template');
-		template.innerHTML = html;
-		return [...template.content.querySelectorAll('*')].every((node) => SHOWN.has(node.tagName));
-	}
-
-	const turndown = new TurndownService({
-		headingStyle: 'atx',
-		bulletListMarker: '-',
-		codeBlockStyle: 'fenced',
-		emDelimiter: '*'
-	});
 
 	// What the menu shows as on.
 	let marks = $state({ bold: false, italic: false, heading: false, link: false });
@@ -87,7 +68,7 @@
 
 	onMount(async () => {
 		if (!element) return;
-		if (!lossless(initial)) {
+		if (!fitsRichEditor(value ?? '')) {
 			asMarkdown = true;
 			mounted = true;
 			return;
@@ -123,7 +104,7 @@
 			onSelectionUpdate: readMarks,
 			onUpdate: () => {
 				readMarks();
-				if (editor) onchange(turndown.turndown(editor.getHTML()));
+				if (editor) onchange(toMarkdown(editor.getHTML()));
 			}
 		});
 		mounted = true;
@@ -150,8 +131,10 @@
 	<div class={['w-full cursor-text', !mounted && 'hidden']} bind:this={element}></div>
 {/if}
 
-<!-- Over selected text: bold, italic, a heading, a link. -->
+<!-- Over selected text: bold, italic, a heading, a link. Kept in the DOM for the bubble menu
+     until the field knows which editor it is; the plain field has none. -->
 <div
+	hidden={asMarkdown}
 	bind:this={menu}
 	role="toolbar"
 	aria-label="Format"
