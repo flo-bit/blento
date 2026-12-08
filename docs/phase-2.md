@@ -224,13 +224,12 @@ and the two entries in `editor/cards.ts`.
 
 ## Flags
 
-| Variable                 | Values                     | Purpose                                                                                                                             |
-| ------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_LEGACY_VIEW`     | unset, `1`                 | `1`: `/<handle>` renders with the old renderer instead of redirecting to `/p/<handle>`. Local parity checks only. Removed in PR 11. |
-| `PUBLIC_EDITOR`          | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                                                    |
-| `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7), and the server accepts those writes.                                         |
-| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only; set but empty means nobody.                                          |
-| `THEME_PREVIEW`          | unset, `1`                 | `1`: `?preset=<id>` shows a site in another theme preset (PR 3). On under `vite dev`. Local checks only.                            |
+| Variable                 | Values                     | Purpose                                                                                                  |
+| ------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_EDITOR`          | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                         |
+| `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7), and the server accepts those writes.              |
+| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only; set but empty means nobody.               |
+| `THEME_PREVIEW`          | unset, `1`                 | `1`: `?preset=<id>` shows a site in another theme preset (PR 3). On under `vite dev`. Local checks only. |
 
 - The legacy editor always saves legacy records, as today. Everyone who does not get the atmo
   editor (flag off, not on the list, or a site with a dino/tetris card) is in that case.

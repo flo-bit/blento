@@ -64,7 +64,6 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
 	'og-default.svg',
 	'refresh',
 	'embed-test',
-	'test-cards',
 	'imprint',
 	'privacy',
 	'terms',

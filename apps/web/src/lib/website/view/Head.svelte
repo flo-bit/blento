@@ -8,7 +8,6 @@
 		description,
 		accentColor,
 		baseColor,
-		tokens,
 		url,
 		palette = true
 	}: {
@@ -18,7 +17,6 @@
 		description?: string;
 		accentColor?: string;
 		baseColor?: string;
-		tokens?: Record<string, string>;
 		/** The site's one public address (custom domain, subdomain or canonical path). */
 		url?: string;
 		/** False when the page sets its colours itself (the page.atmo renderer's theme). */
@@ -27,7 +25,7 @@
 </script>
 
 {#if palette}
-	<ThemeScript {accentColor} {baseColor} {tokens} />
+	<ThemeScript {accentColor} {baseColor} />
 {/if}
 
 <svelte:head>
