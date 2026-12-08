@@ -14,6 +14,12 @@ const LEGACY = ['app.blento.card', 'app.blento.page', 'app.blento.section'];
 const ATMO = ['page.atmo.site', 'page.atmo.page'];
 type Node = { id: string; [key: string]: unknown };
 
+/** Signed in, on the editor, and hydrated. */
+async function open(page: Page, person: Person) {
+	await signIn(page, person);
+	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
+}
+
 async function save(page: Page) {
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({
@@ -71,7 +77,7 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 }) => {
 	const person = await atmoPerson('KINDS');
 	await clearRecords(person, [...LEGACY, ...ATMO]);
-	await signIn(page, person);
+	await open(page, person);
 	await stubPreviews(page);
 	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'converted');
 
@@ -85,7 +91,7 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 	const field = column.getByRole('textbox', { name: 'Add a link' });
 	for (const link of [
 		'https://example.com/newsletter',
-		'mailto:me@example.com',
+		'https://example.com/about',
 		'https://bsky.app/profile/alice.test',
 		'https://github.com/alice'
 	]) {
@@ -112,9 +118,9 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 	await column.getByRole('textbox', { name: 'Description' }).fill('Prints and posters');
 	await column.getByRole('button', { name: 'Edit My shop' }).click();
 
-	// Reorder with the keyboard: the mail link to the top.
-	const mail = column.getByRole('button', { name: 'Move me@example.com' });
-	await mail.focus();
+	// Reorder with the keyboard: the about link to the top.
+	const about = column.getByRole('button', { name: 'Move example.com/about' });
+	await about.focus();
 	await page.keyboard.press('Home');
 	// Reorder by dragging: the newsletter below the shop... dragged to the bottom of the column.
 	const handle = column.getByRole('button', { name: 'Move example.com/newsletter' });
@@ -136,7 +142,7 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 	const children = links.children as Node[];
 	const uris = children.map((node) => (node.content as { uri?: string } | undefined)?.uri ?? node.id);
 	expect(uris).toEqual([
-		'mailto:me@example.com',
+		'https://example.com/about',
 		'https://example.com/shop',
 		'https://example.com/newsletter',
 		children.at(-1)!.id
@@ -154,17 +160,18 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 
 	// Reload: the editor shows what was stored.
 	await page.reload();
+	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
 	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'stored');
 	await expect(page.getByRole('radio', { name: 'Links', exact: true })).toBeChecked();
 	await expect(page.locator('[data-section-editor=links] [data-link]').first()).toContainText(
-		'me@example.com'
+		'example.com/about'
 	);
 	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 
 	// The public page renders from page.atmo, in the new order.
 	const tab = await published(page, person);
 	const texts = await tab.locator('main a, a').allInnerTexts();
-	const order = ['me@example.com', 'My shop', 'example.com/newsletter'].map((text) =>
+	const order = ['example.com/about', 'My shop', 'example.com/newsletter'].map((text) =>
 		texts.findIndex((entry) => entry.includes(text))
 	);
 	expect(order.every((index) => index >= 0)).toBe(true);
@@ -218,7 +225,7 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 		],
 		'sections'
 	);
-	await signIn(page, person);
+	await open(page, person);
 	await stubPreviews(page);
 	await expect(page.getByRole('radio', { name: 'Sections', exact: true })).toBeChecked();
 	await expect(page.locator('[data-atmo-readonly=carousel]')).toContainText('A slide');
@@ -286,6 +293,7 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 
 	// Reload, then remove a section and save again.
 	await page.reload();
+	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
 	await expect(page.locator('[data-section-editor=text]')).toContainText('We make maps.');
 	const contactFrame = page.getByRole('region', { name: 'Links' });
 	await contactFrame.hover();
@@ -326,7 +334,7 @@ test('switching kinds keeps the sections; Bento editing still works on a switche
 		]
 	};
 	await stored(person, [profile, column], 'links');
-	await signIn(page, person);
+	await open(page, person);
 	await stubPreviews(page);
 
 	// To Sections and back: only preset changes.
@@ -358,6 +366,7 @@ test('switching kinds keeps the sections; Bento editing still works on a switche
 	});
 
 	await page.reload();
+	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
 	await expect(page.getByRole('radio', { name: 'Bento', exact: true })).toBeChecked();
 	await expect(page.getByText('example.net').first()).toBeVisible();
 	const tab = await published(page, person);

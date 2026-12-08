@@ -24,9 +24,9 @@
 		iconRowOf,
 		isIconRow,
 		isLink,
-		linkFields,
+		linkFields as readFields,
 		lookFor,
-		lookOf,
+		lookOf as readLook,
 		LOOKS,
 		moveLink,
 		newLink,
@@ -49,6 +49,9 @@
 		rev++;
 		onchange();
 	};
+	// Reads of a node's fields go through `rev`, so the view follows every write.
+	const linkFields = (node: AnyNode) => (void rev, readFields(node));
+	const lookOf = (node: AnyNode) => (void rev, readLook(node));
 	const children = $derived.by(() => {
 		void rev;
 		return (column.children ?? []).filter((node) => !isIconRow(node));

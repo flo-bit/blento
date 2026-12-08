@@ -20,7 +20,7 @@
 	import type { Item, PronounsRecord, WebsiteData } from '#lib/types.ts';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import { AllCardDefinitions, CardDefinitionsByType } from '#lib/cards/index.ts';
-	import { tick, untrack, type Component } from 'svelte';
+	import { onMount, tick, untrack, type Component } from 'svelte';
 	import type { CardDefinition, CreationModalComponentProps } from '#lib/cards/types.ts';
 	import { dev } from '$app/env';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
@@ -186,6 +186,10 @@
 					: 'side'
 		};
 	}
+
+	// Set once the page reacts to input (browser tests wait for it).
+	let ready = $state(false);
+	onMount(() => (ready = true));
 
 	const serialize = () => JSON.stringify([doc.site.value, page.value, doc.todo]);
 	// Bumped by every edit of a section or the stack: what is shown is read from the tree again.
@@ -815,7 +819,10 @@
 		if (e.key === 'Escape' && selectedCardId) deselect();
 	}}
 	onpaste={(event) => {
-		if (isTyping()) return;
+		// A focused choice (the page kind, a look) is not typing.
+		const active = document.activeElement;
+		const choice = active instanceof HTMLInputElement && /^(radio|checkbox)$/.test(active.type);
+		if (isTyping() && !choice) return;
 
 		const text = event.clipboardData?.getData('text/plain');
 		const link = validateLink(text, false);
@@ -935,6 +942,7 @@
 
 	<div
 		data-atmo-editor={doc.migrated ? 'stored' : 'converted'}
+		data-ready={ready || undefined}
 		class={[
 			'group/wrapper @container/wrapper relative w-full overflow-x-hidden pt-14',
 			showingMobileView
@@ -1091,13 +1099,13 @@
 						{:else if section.editor}
 							<div
 								class={[
-									'px-4 pt-6 pb-8 lg:px-10',
+									'pointer-events-auto px-4 pt-6 pb-8 lg:px-10',
 									widthOf(section.node) === 'narrow' && 'mx-auto w-full max-w-xl'
 								]}
 							>
 								{#if section.kind !== 'text' && (kind === 'sections' || section.node.label)}
 									<input
-										class="section-heading text-base-900 dark:text-base-50 placeholder:text-base-400/70 mb-3 w-full bg-transparent px-2 text-lg font-semibold outline-none"
+										class="section-heading text-base-900 dark:text-base-50 placeholder:text-base-400/70 mb-3 w-full border-0 bg-transparent px-2 text-lg font-semibold outline-none focus:ring-0"
 										placeholder="Heading"
 										aria-label="{section.name} heading"
 										value={(section.node.label as string | undefined) ?? ''}

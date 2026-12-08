@@ -25,7 +25,7 @@
 	{#each options as option (option.value)}
 		<label
 			class={[
-				'has-focus-visible:outline-accent-500 cursor-pointer rounded-[10px] font-medium transition-colors has-focus-visible:outline-2',
+				'has-focus-visible:outline-accent-500 relative cursor-pointer rounded-[10px] font-medium transition-colors has-focus-visible:outline-2',
 				size === 'sm' ? 'px-3 py-1 text-xs' : 'px-2 py-0.5 text-[11px]',
 				option.value === value
 					? 'bg-base-50 dark:bg-base-950 text-base-950 dark:text-base-50 shadow-sm'
@@ -38,7 +38,7 @@
 				value={option.value}
 				checked={option.value === value}
 				onchange={() => onchange(option.value)}
-				class="sr-only"
+				class="absolute inset-0 cursor-pointer appearance-none opacity-0"
 			/>
 			{option.label}
 		</label>

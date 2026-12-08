@@ -48,7 +48,7 @@
 <section
 	aria-label={name}
 	class={[
-		'group/section relative rounded-3xl outline-offset-4 transition-[outline-color]',
+		'group/section pointer-events-auto relative rounded-3xl outline-offset-4 transition-[outline-color]',
 		'outline-2 outline-transparent focus-within:outline-base-200 hover:outline-base-200 dark:focus-within:outline-base-800 dark:hover:outline-base-800',
 		active && 'outline-base-200! dark:outline-base-800!'
 	]}
@@ -57,7 +57,7 @@
 		role="toolbar"
 		aria-label="{name} section"
 		class={[
-			'bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 absolute -top-4 right-3 z-20 flex items-center gap-0.5 rounded-xl border p-0.5 shadow-sm',
+			'bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 pointer-events-auto absolute -top-4 right-3 z-20 flex items-center gap-0.5 rounded-xl border p-0.5 shadow-sm',
 			'opacity-0 transition-opacity group-focus-within/section:opacity-100 group-hover/section:opacity-100 pointer-coarse:opacity-100',
 			active && 'opacity-100'
 		]}

@@ -10,6 +10,7 @@
 	import Placeholder from '@tiptap/extension-placeholder';
 	import { marked } from 'marked';
 	import TurndownService from 'turndown';
+	import { sanitize } from '#lib/helpers/sanitize.ts';
 
 	let {
 		value,
@@ -26,6 +27,10 @@
 
 	let element: HTMLElement | undefined = $state();
 	let editor: Editor | null = null;
+	// Until the editor runs in the browser: the text as it will look.
+	let mounted = $state(false);
+	// svelte-ignore state_referenced_locally
+	const initial = sanitize(marked.parse(value ?? '', { async: false }) as string);
 
 	const turndown = new TurndownService({
 		headingStyle: 'atx',
@@ -36,7 +41,7 @@
 
 	onMount(async () => {
 		if (!element) return;
-		const html = await marked.parse(value ?? '');
+		const html = initial;
 		editor = new Editor({
 			element,
 			extensions: [
@@ -60,12 +65,16 @@
 				if (editor) onchange(turndown.turndown(editor.getHTML()));
 			}
 		});
+		mounted = true;
 	});
 
 	onDestroy(() => editor?.destroy());
 </script>
 
-<div class="w-full cursor-text" bind:this={element}></div>
+{#if !mounted}
+	<div class="w-full">{@html initial}</div>
+{/if}
+<div class={['w-full cursor-text', !mounted && 'hidden']} bind:this={element}></div>
 
 <style>
 	div :global(.tiptap p.is-editor-empty:first-child::before) {
