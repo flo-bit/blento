@@ -13,11 +13,11 @@ export async function POST({ request, url }) {
 	if (!allowed(request, platform.env.RENDER_SECRET, false)) {
 		return new Response('Unauthorized', { status: 401 });
 	}
-	const { RENDER_QUEUE, DB } = platform.env;
-	if (!RENDER_QUEUE || !DB) return new Response('No render queue', { status: 503 });
+	const { RENDER_QUEUE, DB, RENDER_DB } = platform.env;
+	if (!RENDER_QUEUE || !DB || !RENDER_DB) return new Response('No render queue', { status: 503 });
 	const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 10_000, 1), 10_000);
 	const dids = await siteDids(DB, { after: url.searchParams.get('after') ?? undefined, limit });
-	const sent = await enqueue(DB, RENDER_QUEUE, dids, 'batch');
+	const sent = await enqueue(RENDER_DB, RENDER_QUEUE, dids, 'batch');
 	return json(
 		{ found: dids.length, enqueued: sent, last: dids.at(-1) ?? null },
 		{ headers: { 'Cache-Control': 'private, no-store' } }

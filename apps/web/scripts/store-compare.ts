@@ -109,10 +109,14 @@ function similarity(a: string, b: string) {
 	return same / Math.max(left.length, b.split(/(?=<)/).length);
 }
 
+/** The address of a stored copy, or undefined where a local request cannot reach it. */
 const urlOf = (base: string, handle: string, variant: string, path: string) => {
-	const page = path === '!404' ? '/__atmo-not-found' : path;
+	// The stored not-found page is what a missing path one segment below the site shows.
+	const page = path === '!404' ? '/store-compare-no-such-page' : path;
 	if (variant === 'c')
 		return { url: `${base}/p/${handle}${page === '/' ? '' : page}`, headers: {} };
+	// A subdomain is chosen by the Host, which fetch cannot set.
+	if (variant.endsWith('.atmo.page')) return undefined;
 	return { url: `${base}${page}`, headers: { 'X-Custom-Domain': variant.slice(2) } };
 };
 
@@ -126,9 +130,11 @@ for (const handle of handles) {
 		for (const page of first.pages.filter((entry) => entry.bytes !== undefined)) {
 			const html = stored(did, page.variant, page.path);
 			const local = urlOf(dev, handle, page.variant, page.path);
-			const fresh = await (await fetch(local.url, { headers: local.headers })).text();
+			const fresh = local
+				? await (await fetch(local.url, { headers: local.headers })).text()
+				: undefined;
 			const remote = urlOf(live, handle, page.variant, page.path);
-			const liveHtml = page.variant === 'c' ? await (await fetch(remote.url)).text() : '';
+			const liveHtml = page.variant === 'c' && remote ? await (await fetch(remote.url)).text() : '';
 			pages.push({
 				variant: page.variant,
 				path: page.path,
@@ -136,7 +142,7 @@ for (const handle of handles) {
 				bytes: page.bytes,
 				gzip: page.gzip,
 				ms: page.ms,
-				sameAsLocal: html === fresh,
+				sameAsLocal: fresh === undefined ? null : html === fresh,
 				...(liveHtml
 					? {
 							liveText: text(normalize(html)) === text(normalize(liveHtml)),
@@ -163,7 +169,7 @@ for (const handle of handles) {
 		console.log(
 			`${handle}: ${first.outcome} ${first.ms}ms pages=${pages.length} kv=${first.writes.kv}` +
 				` again=${second.outcome}/${second.writes.kv} home=${home?.bytes}B/${home?.gzip}B gz` +
-				` local=${pages.every((page) => page.sameAsLocal) ? 'same' : 'DIFF'}` +
+				` local=${pages.every((page) => page.sameAsLocal !== false) ? 'same' : 'DIFF'}` +
 				` live text=${home?.liveText} sim=${home?.liveSimilarity}`
 		);
 	} catch (error) {

@@ -185,6 +185,18 @@
 					"database_id": "36c877ce-d5ca-42be-958b-bda4fc1ae7e9",
 					"migrations_dir": "migrations/oauth"
 				},
+				/**
+				 * The page store's state, `render_site` and `render_dep` (lib/atmo/store/schema.ts).
+				 * Its own database: `DB` is replaced with each index generation, this one is not.
+				 * Tables are created on first use; no migration.
+				 * TODO before deploying: `pnpm exec wrangler d1 create atmo-page-render --location weur`
+				 * and put its id here. Until then this placeholder works locally only.
+				 */
+				{
+					"binding": "RENDER_DB",
+					"database_name": "atmo-page-render",
+					"database_id": "00000000-0000-0000-0000-000000000000"
+				},
 				// Subdomain names (docs/Subdomains.md); its migrations arrive with the subdomains PR
 				// (0001 already applied to this database).
 				{

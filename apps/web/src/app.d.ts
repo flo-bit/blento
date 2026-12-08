@@ -43,6 +43,8 @@ declare global {
 				CRON_SECRET: string;
 				/** The page store (lib/atmo/store/). Absent where it is not set up. */
 				PAGES?: KVNamespace;
+				/** The page store's state (`render_site`, `render_dep`); not rotated with `DB`. */
+				RENDER_DB?: D1Database;
 				/** Store renders, one site per message (lib/atmo/store/queue.ts). */
 				RENDER_QUEUE?: Queue<RenderMessage>;
 				/** `POST /api/render/all` (`X-Render-Secret`). */

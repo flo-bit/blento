@@ -10,7 +10,7 @@ import { ensureRenderTables } from './schema.ts';
 
 export interface RenderMessage {
 	did: string;
-	reason: 'batch' | 'new' | 'event' | 'timer' | 'save' | 'manual';
+	reason: 'batch' | 'new' | 'event' | 'timer' | 'save' | 'manual' | 'continue';
 	paths?: string[];
 	/**
 	 * Custom domains to check for this site (the domain path knows them; `CUSTOM_DOMAINS` maps a
@@ -19,6 +19,7 @@ export interface RenderMessage {
 	customDomains?: string[];
 }
 
+const REASONS = new Set(['batch', 'new', 'event', 'timer', 'save', 'manual', 'continue']);
 const DID = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/;
 export const isRenderMessage = (value: unknown): value is RenderMessage => {
 	const message = value as RenderMessage | null;
@@ -26,7 +27,7 @@ export const isRenderMessage = (value: unknown): value is RenderMessage => {
 		!!message &&
 		typeof message.did === 'string' &&
 		DID.test(message.did) &&
-		typeof message.reason === 'string' &&
+		REASONS.has(message.reason) &&
 		[message.paths, message.customDomains].every(
 			(list) =>
 				list === undefined ||
@@ -42,6 +43,7 @@ export const isRenderMessage = (value: unknown): value is RenderMessage => {
  * stable (by DID), so a second call continues where `after` left off.
  */
 export async function siteDids(
+	/** The index (`DB`). */
 	db: D1Database,
 	options: { after?: string; limit?: number } = {}
 ): Promise<string[]> {
@@ -59,6 +61,7 @@ export async function siteDids(
  * render) unless the mark is older than `stale` ms. Returns how many were sent.
  */
 export async function enqueue(
+	/** `RENDER_DB`. */
 	db: D1Database,
 	queue: { sendBatch(messages: { body: RenderMessage }[]): Promise<unknown> },
 	dids: string[],

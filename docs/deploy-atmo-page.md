@@ -332,13 +332,16 @@ from it** yet. Nothing changes for visitors.
 cd apps/web
 pnpm exec wrangler kv namespace create atmo-page-pages
 #   → put the id into env.atmo-page → kv_namespaces → PAGES (replaces the TODO placeholder)
+pnpm exec wrangler d1 create atmo-page-render --location weur
+#   → put the id into env.atmo-page → d1_databases → RENDER_DB (replaces the zero placeholder)
 pnpm exec wrangler queues create atmo-page-render
 pnpm exec wrangler secret put RENDER_SECRET --env atmo-page
 ```
 
 The queue consumer is in `wrangler.jsonc` (`max_batch_size: 1`, `max_concurrency: 4`, 3 retries).
-The D1 tables `render_site` and `render_dep` are created on first use in `DB` (like Contrail's
-own tables), so a new index generation needs no extra step.
+A message renders at most 12 pages; a larger site sends itself a follow-up message with the rest.
+The D1 tables `render_site` and `render_dep` live in `RENDER_DB`, their own database, created on
+first use. It is not replaced with the index generations, so an index swap needs no step here.
 
 **Batch fill** (after the deploy, and after each `RENDER_VERSION` bump): enqueue every site, a
 slice at a time. Each answer names the last DID; pass it as `after` for the next slice.

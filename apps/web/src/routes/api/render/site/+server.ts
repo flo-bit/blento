@@ -13,13 +13,13 @@ export async function POST({ request }) {
 	if (!allowed(request, platform.env.RENDER_SECRET, true)) {
 		return new Response('Unauthorized', { status: 401 });
 	}
-	const { PAGES, DB } = platform.env;
-	if (!PAGES || !DB) return new Response('No page store', { status: 503 });
+	const { PAGES, RENDER_DB, RENDER_QUEUE } = platform.env;
+	if (!PAGES || !RENDER_DB) return new Response('No page store', { status: 503 });
 	const message = await request.json().catch(() => null);
 	if (!isRenderMessage(message)) return new Response('Bad message', { status: 400 });
 	const result = await renderSite(
 		message.did,
-		{ kv: PAGES as never, db: DB },
+		{ kv: PAGES as never, db: RENDER_DB, queue: RENDER_QUEUE as never },
 		{
 			platform,
 			paths: message.paths,
@@ -29,7 +29,8 @@ export async function POST({ request }) {
 	console.log(
 		`render store ${result.did} ${message.reason}: ${result.outcome}` +
 			`${result.reason ? ` (${result.reason})` : ''} pages=${result.pages.length}` +
-			` kv=${result.writes.kv} deps=${result.deps} ${result.ms}ms`
+			` kv=${result.writes.kv} deps=${result.deps}` +
+			`${result.continued ? ` continued=${result.continued}` : ''} ${result.ms}ms`
 	);
 	return json(result, { headers: { 'Cache-Control': 'private, no-store' } });
 }

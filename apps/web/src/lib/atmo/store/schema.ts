@@ -1,14 +1,14 @@
 /**
- * The page store's tables in the index database (`DB`, next to Contrail's), planning/page-cache.md
- * §2. Created on first use, like Contrail's own tables (`ensureInit`), not by a migration: `DB` is
- * rebuilt for each index generation (`contrail backfill --alluvium` into a new database), has no
- * `migrations_dir`, and a migration would have to be applied again by hand to every generation.
- * Every statement is `IF NOT EXISTS`, so running it again changes nothing.
+ * The page store's tables (planning/page-cache.md §2) in their own D1 database, `RENDER_DB`. Not
+ * in the index (`DB`): that database is replaced with each index generation (`contrail backfill
+ * --alluvium` into a new one), and the render state (stored paths, §9 history) must outlive it.
+ *
+ * Created on first use (`CREATE … IF NOT EXISTS`, one batch), like Contrail's tables: no
+ * migration to apply by hand. Only the render routes call it, never a visitor's request.
  *
  * Differences from the design's schema: `paths` holds each stored copy with its ETag (so an
- * unchanged render needs no KV read), and `ok_deps` the short hashes of the dependencies that
- * were read in the stored render (for §9: a new render may not replace it when one of those
- * fails now).
+ * unchanged render needs no KV read); `ok_deps` the short hashes of the dependencies that
+ * answered in the stored copies, and `failing` since when each failing one fails (§9).
  */
 import type { D1Database } from '@cloudflare/workers-types';
 
@@ -22,7 +22,7 @@ export const RENDER_SCHEMA = [
 		next_due INTEGER NOT NULL,
 		queued_at INTEGER,
 		fail_count INTEGER NOT NULL DEFAULT 0,
-		failing_since INTEGER,
+		failing TEXT,
 		deps_hash TEXT,
 		ok_deps TEXT,
 		status TEXT NOT NULL DEFAULT 'ok'

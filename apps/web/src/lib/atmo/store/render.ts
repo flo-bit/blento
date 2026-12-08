@@ -24,10 +24,12 @@ import { ensureRenderTables } from './schema.ts';
 import {
 	internal,
 	INTERNAL_HEADER,
+	NOT_FOUND_HEADER,
 	RENDER_ID_HEADER,
 	take,
 	type RenderReport
 } from './internal.ts';
+import { safePath } from './links.ts';
 
 /** In every key: a change of the HTML format bumps it, and the store starts cold (§9). */
 export const RENDER_VERSION = 1;
@@ -62,7 +64,8 @@ export interface SiteRow {
 	next_due: number;
 	queued_at: number | null;
 	fail_count: number;
-	failing_since: number | null;
+	/** JSON `{ <dep hash>: <first failure, ms> }`: since when each dependency fails (§9). */
+	failing: string | null;
 	deps_hash: string | null;
 	ok_deps: string | null;
 	status: string;
@@ -70,8 +73,22 @@ export interface SiteRow {
 
 export interface Store {
 	kv: KVNamespace;
+	/** The render state (`render_site`, `render_dep`): `RENDER_DB`, not the index. */
 	db: D1Database;
+	/** For the rest of a large site's paths (`RENDERS_PER_MESSAGE`). */
+	queue?: { send(body: { did: string; reason: 'continue'; paths: string[] }): Promise<unknown> };
 }
+
+/**
+ * Limits for one queue message, against a Worker invocation's 1,000 subrequests and 5 s CPU.
+ * Measured locally: a cold render of the heaviest home page (flo-bit.dev) makes ~150 subrequests
+ * (fetches plus KV and D1), a warm one ~400 ms of Worker time (SSR 142 ms); item pages and
+ * not-found pages are a few ms and 0–3 subrequests. So: at most `RENDERS_PER_MESSAGE` renders,
+ * and no new one starts once the renders of this message took `RENDER_MS_PER_MESSAGE` in sum
+ * (wall time, which bounds their CPU). The rest of a site's paths go into a follow-up message.
+ */
+export const RENDERS_PER_MESSAGE = 8;
+export const RENDER_MS_PER_MESSAGE = 3000;
 
 export const pageKey = (did: string, variant: string, path: string) =>
 	`page:${RENDER_VERSION}:${did}:${variant}:${path}`;
@@ -121,12 +138,24 @@ export async function variantsOf(
 
 const canonicalOrigin = () => (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 
-/** The request a visitor would send for `path` of the site at `variant`. */
-function requestFor(variant: string, handle: string, path: string): Request {
+/**
+ * The request a visitor would send for `path` of the site at `variant`. The site's not-found page
+ * is `/404` of the site with `x-atmo-not-found` (honoured on internal renders only, so the site
+ * may have a page at `/404` too). One segment below the site's root, because Kit writes asset
+ * paths relative to the URL (`../_app/…`): the copy fits a missing path of that depth, the usual
+ * case (see the report on deeper paths).
+ */
+function requestFor(variant: string, actor: string, path: string): Request {
 	const origin = canonicalOrigin();
-	const page = path === NOT_FOUND ? '/__atmo-not-found' : path;
+	const page = path === NOT_FOUND ? '/404' : path;
+	const request = build(origin, variant, actor, page);
+	if (path === NOT_FOUND) request.headers.set(NOT_FOUND_HEADER, '1');
+	return request;
+}
+
+function build(origin: string, variant: string, actor: string, page: string): Request {
 	if (variant === 'c') {
-		return new Request(`${origin}/p/${handle}${page === '/' ? '' : page}`);
+		return new Request(`${origin}/p/${actor}${page === '/' ? '' : page}`);
 	}
 	const host = variant.slice(2);
 	if (isUnderSubdomainRoot(host)) {
@@ -142,6 +171,13 @@ interface Rendered {
 	variant: string;
 	path: string;
 	status: number;
+	/**
+	 * `page`: this DID's page (or its not-found page). `missing`: a real 404 of this site.
+	 * `failed`: a 5xx, a network failure, or no answer. `foreign`: the address showed something
+	 * else: another site (a handle that names another account, a path that leaves the site) or
+	 * not a site page at all. Only `page` is stored, and only its dependencies count.
+	 */
+	kind: 'page' | 'missing' | 'failed' | 'foreign';
 	html?: string;
 	csp?: PageCsp & { reportOnly?: boolean };
 	report?: RenderReport;
@@ -149,35 +185,65 @@ interface Rendered {
 	ms: number;
 }
 
-async function renderOne(variant: string, handle: string, path: string): Promise<Rendered> {
+async function renderOne(
+	did: string,
+	variant: string,
+	actor: string,
+	path: string
+): Promise<Rendered> {
 	const renderer = internal();
 	if (!renderer) throw new Error('renderSite needs the built Worker (no internal renderer)');
 	const id = crypto.randomUUID();
-	const request = requestFor(variant, handle, path);
+	const request = requestFor(variant, actor, path);
 	request.headers.set(INTERNAL_HEADER, renderer.token);
 	request.headers.set(RENDER_ID_HEADER, id);
 	request.headers.set('accept', 'text/html');
 	const started = performance.now();
-	const response = await renderer.render(request);
-	const html = await response.text();
+	let response: Response;
+	let html: string;
+	try {
+		response = await renderer.render(request);
+		html = await response.text();
+	} catch (error) {
+		take(id);
+		console.error('store render failed', did, variant, path, error);
+		return {
+			variant,
+			path,
+			status: 0,
+			kind: 'failed',
+			ms: Math.round(performance.now() - started)
+		};
+	}
 	const ms = Math.round(performance.now() - started);
 	const report = take(id);
+	const status = response.status;
+	const ours = report?.did === did;
+	const kind: Rendered['kind'] =
+		status >= 500 || status === 0
+			? 'failed'
+			: !ours
+				? 'foreign'
+				: status === 200 || (path === NOT_FOUND && status === 404)
+					? 'page'
+					: status === 404
+						? 'missing'
+						: 'foreign';
+	if (kind !== 'page')
+		return { variant, path, status, kind, report: ours ? report : undefined, ms };
 	// atmo.page's policy is report-only for now; the hashes are the same either way.
 	const enforced = response.headers.get('content-security-policy');
 	const header = enforced ?? response.headers.get('content-security-policy-report-only');
 	return {
 		variant,
 		path,
-		status: response.status,
-		...(response.status === 200 || (path === NOT_FOUND && response.status === 404)
-			? {
-					html,
-					csp: {
-						...(header ? await pageCsp(header) : { scripts: [], styles: [] }),
-						...(header && !enforced ? { reportOnly: true } : {})
-					}
-				}
-			: {}),
+		status,
+		kind,
+		html,
+		csp: {
+			...(header ? await pageCsp(header) : { scripts: [], styles: [] }),
+			...(header && !enforced ? { reportOnly: true } : {})
+		},
 		report,
 		pageview: response.headers.get(PAGEVIEW_HEADER) ?? undefined,
 		ms
@@ -195,6 +261,7 @@ export interface RenderSiteResult {
 		variant: string;
 		path: string;
 		status: number;
+		kind: Rendered['kind'];
 		bytes?: number;
 		gzip?: number;
 		ms: number;
@@ -202,6 +269,8 @@ export interface RenderSiteResult {
 	}[];
 	deps: number;
 	nextDue: number;
+	/** Paths left for a follow-up message. */
+	continued: number;
 	ms: number;
 	writes: { kv: number; kvDeletes: number; d1: number };
 }
@@ -213,10 +282,20 @@ const own = (did: string, entry: RecordedDep) =>
 	entry.dep.kind === 'records' && entry.dep.did === did && OWN.test(entry.dep.collection);
 
 const shortHash = async (text: string) => (await sha256(text)).slice(0, 12);
+/** The `failing` key for the site's home page itself (F4). */
+const HOME = 'home';
+
+const byKey = (a: RecordedDep, b: RecordedDep) =>
+	depKey(a.dep) < depKey(b.dep) ? -1 : depKey(a.dep) > depKey(b.dep) ? 1 : 0;
 
 /**
- * Renders every variant and path of `did` and stores what changed. Never throws for a failed
- * render; throws only when the store itself (KV, D1) fails, so a queue retries the message.
+ * Renders the variants and paths of `did` and stores what changed. Never throws for a failed
+ * render; throws only when the store itself (KV, D1, queue) fails, so a queue retries the
+ * message.
+ *
+ * Without `paths`: every variant's home and not-found page, then the site's other paths, at most
+ * `RENDERS_PER_MESSAGE` renders in all; the rest go to a follow-up message. With `paths`: only
+ * those paths, in the variants stored before; every other stored copy stays as it is.
  */
 export async function renderSite(
 	did: string,
@@ -226,7 +305,7 @@ export async function renderSite(
 		/** Custom domains to check (each used only when `CUSTOM_DOMAINS` binds it to `did`). */
 		customDomains?: string[];
 		now?: () => number;
-		/** Only these paths (plus `/`); default: every path of the site. */
+		/** Only these paths; default: the whole site. */
 		paths?: string[];
 	} = {}
 ): Promise<RenderSiteResult> {
@@ -248,54 +327,152 @@ export async function renderSite(
 		pages: [],
 		deps: 0,
 		nextDue: 0,
+		continued: 0,
 		ms: Math.round(performance.now() - started),
 		writes,
 		...rest
 	});
 	if (row && row.status !== 'ok') return result('skipped', { reason: row.status });
 	// A row made by `enqueue` has no copy yet.
-	const stored0 = !!row?.rendered_at;
+	const hasCopy = !!row?.rendered_at;
+	const known = row ? (JSON.parse(row.paths) as StoredPath[]) : [];
+	const failingBefore: Record<string, number> = row?.failing ? JSON.parse(row.failing) : {};
+	const at = now();
+	const partial = !!options.paths;
 
-	// The handle in `/p/<handle>`: the one the DID document claims, else the DID.
-	let handle = did;
+	// `/p/<handle>` with the handle the DID document claims, when it leads back to this DID (the
+	// render says whose site it showed); else `/p/<did>`.
+	let actor = did;
 	try {
-		handle = claimedHandle(await getDidDocument(did)) ?? did;
+		actor = claimedHandle(await getDidDocument(did)) ?? did;
 	} catch {
 		// The DID itself is a valid address.
 	}
-	// The canonical home page first: it tells the site's other paths and its custom domain.
-	const home = await renderOne('c', handle, '/');
-	const variants = await variantsOf(did, { ...options, canonical: home.report?.canonical });
-	const rendered: Rendered[] = [home];
-	const homes = [
-		home,
-		...(await Promise.all(variants.slice(1).map((variant) => renderOne(variant, handle, '/'))))
-	];
-	rendered.push(...homes.slice(1));
-	if (home.status === 404 && !stored0) return result('gone', { reason: 'no site', pages: [] });
 
-	const base = `/p/${handle}`;
-	const paths = new Set<string>();
-	for (const link of home.report?.links ?? []) {
-		const path = link.startsWith(base) ? link.slice(base.length) || '/' : link;
-		if (path !== '/' && path.startsWith('/')) paths.add(path);
+	const rendered: Rendered[] = [];
+	let variants: string[];
+	let homeKind: Rendered['kind'] = 'page';
+	let homeLinks: string[] = [];
+	if (!partial) {
+		let home = await renderOne(did, 'c', actor, '/');
+		if (actor !== did && (home.kind === 'foreign' || home.kind === 'missing')) {
+			actor = did;
+			home = await renderOne(did, 'c', actor, '/');
+		}
+		homeKind = home.kind;
+		homeLinks = home.report?.links ?? [];
+		variants = await variantsOf(did, { ...options, canonical: home.report?.canonical });
+		rendered.push(home);
+	} else {
+		variants = row ? (JSON.parse(row.variants) as string[]) : ['c'];
+		if (!variants.length) variants = ['c'];
 	}
-	const known = row ? (JSON.parse(row.paths) as StoredPath[]) : [];
-	for (const entry of known)
-		if (entry.path !== '/' && entry.path !== NOT_FOUND) paths.add(entry.path);
-	const wanted = options.paths
-		? options.paths.filter((path) => path !== '/')
-		: [...paths].slice(0, MAX_ITEM_PAGES + 20);
-	const rest = await mapLimit(
-		variants.flatMap((variant) => [...wanted, NOT_FOUND].map((path) => ({ variant, path }))),
-		4,
-		({ variant, path }) => renderOne(variant, handle, path)
-	);
-	rendered.push(...rest);
 
-	// Dependencies: all pages of the site together (§2).
+	// F4: the home page is not there. Nothing was stored: no site. A stored site keeps its copies
+	// (the handle, the AppView or PLC may be down) until that has lasted a day; then it is gone.
+	if (!partial && homeKind !== 'page') {
+		if (!hasCopy)
+			return result('gone', { reason: `home ${homeKind}`, pages: rendered.map(summary(false)) });
+		const since = failingBefore[HOME] ?? at;
+		if (homeKind === 'missing' && at - since >= ACCEPT_AFTER_MS) {
+			for (const entry of known) {
+				await kv.delete(pageKey(did, entry.variant, entry.path));
+				writes.kvDeletes++;
+			}
+			await db.batch([
+				db
+					.prepare(
+						"UPDATE render_site SET status = 'gone', paths = '[]', queued_at = NULL WHERE did = ?"
+					)
+					.bind(did),
+				db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did)
+			]);
+			writes.d1 += 2;
+			return result('gone', {
+				reason: 'home missing for a day',
+				pages: rendered.map(summary(false))
+			});
+		}
+		const failCount = (row?.fail_count ?? 0) + 1;
+		const due = nextDue([{ dep: { kind: 'clock', at: '' }, status: 'unavailable' }], {
+			now: at,
+			freshness,
+			failures: failCount - 1
+		}).getTime();
+		await db
+			.prepare(
+				'UPDATE render_site SET next_due = ?, queued_at = NULL, fail_count = ?, failing = ? WHERE did = ?'
+			)
+			.bind(due, failCount, JSON.stringify({ ...failingBefore, [HOME]: since }), did)
+			.run();
+		writes.d1++;
+		return result('kept', {
+			reason: `home ${homeKind}`,
+			pages: rendered.map(summary(false)),
+			nextDue: due
+		});
+	}
+
+	// The paths to render: the home's links (only safe paths of this site) and the stored ones.
+	const base = `/p/${actor}`;
+	const all = new Set<string>();
+	for (const link of homeLinks) {
+		const href = safePath(link);
+		if (!href) continue;
+		const path = href === base ? '/' : href.startsWith(`${base}/`) ? href.slice(base.length) : href;
+		if (path !== '/') all.add(path);
+	}
+	for (const entry of known) {
+		if (entry.path !== '/' && entry.path !== NOT_FOUND && safePath(entry.path)) all.add(entry.path);
+	}
+	const wanted = partial
+		? (options.paths ?? []).filter((path) => path !== '/' && path !== NOT_FOUND && safePath(path))
+		: [...all].slice(0, MAX_ITEM_PAGES + 20);
+	const jobs = [
+		...(partial ? [] : variants.slice(1).map((variant) => ({ variant, path: '/' }))),
+		...(partial ? [] : variants.map((variant) => ({ variant, path: NOT_FOUND }))),
+		...wanted.flatMap((path) => variants.map((variant) => ({ variant, path })))
+	];
+	// Whole paths only (every variant of a path in the same message), within the limits.
+	const byPath = new Map<string, { variant: string; path: string }[]>();
+	for (const job of jobs) byPath.set(job.path, [...(byPath.get(job.path) ?? []), job]);
+	const groups = [...byPath.values()];
+	let spent = rendered.reduce((sum, page) => sum + page.ms, 0);
+	let count = rendered.length;
+	const rest: string[] = [];
+	// Home and not-found pages of a full render always go in this message.
+	const required = (group: { path: string }[]) =>
+		!partial && (group[0].path === '/' || group[0].path === NOT_FOUND);
+	let next = 0;
+	while (next < groups.length) {
+		// Up to four paths at a time, as long as they fit.
+		const take: typeof groups = [];
+		let size = 0;
+		while (next < groups.length && take.length < 4) {
+			const group = groups[next];
+			const fits =
+				required(group) ||
+				count + size === 0 ||
+				(count + size + group.length <= RENDERS_PER_MESSAGE && spent < RENDER_MS_PER_MESSAGE);
+			if (!fits) break;
+			take.push(group);
+			size += group.length;
+			next++;
+		}
+		if (!take.length) break;
+		const done = await mapLimit(take.flat(), 4, ({ variant, path }) =>
+			renderOne(did, variant, actor, path)
+		);
+		rendered.push(...done);
+		count += done.length;
+		spent += done.reduce((sum, page) => sum + page.ms, 0);
+	}
+	rest.push(...groups.slice(next).map((group) => group[0].path));
+
+	// Dependencies: every page of this site in this render (§2). Other sites' pages never count.
 	const merged = new Map<string, RecordedDep>();
 	for (const page of rendered) {
+		if (page.kind !== 'page') continue;
 		for (const entry of page.report?.deps ?? []) {
 			const key = depKey(entry.dep);
 			const found = merged.get(key);
@@ -303,61 +480,90 @@ export async function renderSite(
 			else if (entry.status === 'unavailable') found.status = 'unavailable';
 		}
 	}
-	const deps = [...merged.values()].sort((a, b) =>
-		depKey(a.dep) < depKey(b.dep) ? -1 : depKey(a.dep) > depKey(b.dep) ? 1 : 0
+	const deps = [...merged.values()].sort(byKey);
+	const hashes = new Map(
+		await Promise.all(
+			deps.map(async (entry) => [entry, await shortHash(depKey(entry.dep))] as const)
+		)
 	);
 	const failed = deps.filter((entry) => entry.status === 'unavailable');
 	const okBefore = new Set<string>(row?.ok_deps ? JSON.parse(row.ok_deps) : []);
-	const at = now();
 
-	// §9: may this render replace the stored one?
-	const failedHashes = await Promise.all(failed.map((entry) => shortHash(depKey(entry.dep))));
-	const regressed = failed.filter((_, i) => okBefore.has(failedHashes[i]));
+	// F3: since when each failing dependency fails. A partial render keeps the others' entries.
+	const failing: Record<string, number> = {};
+	if (partial) Object.assign(failing, failingBefore);
+	for (const entry of deps) delete failing[hashes.get(entry)!];
+	for (const entry of failed) {
+		const hash = hashes.get(entry)!;
+		failing[hash] = failingBefore[hash] ?? at;
+	}
+	delete failing[HOME];
+
+	// §9: may this render replace the stored one? Not when an own record is down, nor when a
+	// dependency that answered in the stored render fails now and has not been failing for a day.
+	const regressed = failed.filter(
+		(entry) =>
+			okBefore.has(hashes.get(entry)!) && at - failing[hashes.get(entry)!] < ACCEPT_AFTER_MS
+	);
 	const ownDown = failed.some((entry) => own(did, entry));
-	const failingSince = row?.failing_since ?? (failed.length ? at : null);
-	const tooLong = failingSince !== null && at - failingSince >= ACCEPT_AFTER_MS;
-	const homeFailed = homes.some((page) => page.status >= 500 || page.status === 0);
-	const keep = stored0 && (homeFailed || ownDown || (regressed.length > 0 && !tooLong));
+	const pagesFailed = rendered.filter((page) => page.kind === 'failed');
+	const keep = hasCopy && (ownDown || regressed.length > 0);
 
-	const failCount = failed.length || homeFailed ? (row?.fail_count ?? 0) + 1 : 0;
-	const due = nextDue(deps, { now: at, freshness, failures: Math.max(0, failCount - 1) }).getTime();
+	const failCount = failed.length || pagesFailed.length ? (row?.fail_count ?? 0) + 1 : 0;
+	let due = nextDue(
+		pagesFailed.length
+			? [...deps, { dep: { kind: 'clock', at: '' }, status: 'unavailable' }]
+			: deps,
+		{ now: at, freshness, failures: Math.max(0, failCount - 1) }
+	).getTime();
+	// A partial render covers only some pages: the rest may be due earlier.
+	if (partial && row && row.next_due > at) due = Math.min(due, row.next_due);
+
+	if (rest.length && store.queue) {
+		await store.queue.send({ did, reason: 'continue', paths: rest });
+	}
 
 	if (keep) {
 		await db
 			.prepare(
-				`UPDATE render_site SET next_due = ?, queued_at = NULL, fail_count = ?, failing_since = ?
-				 WHERE did = ?`
+				'UPDATE render_site SET next_due = ?, queued_at = NULL, fail_count = ?, failing = ? WHERE did = ?'
 			)
-			.bind(due, failCount, failingSince ?? at, did)
+			.bind(due, failCount, JSON.stringify(failing), did)
 			.run();
 		writes.d1++;
 		return result('kept', {
-			reason: homeFailed
-				? 'render failed'
-				: ownDown
-					? 'own records unavailable'
-					: `unavailable: ${regressed.map((entry) => depKey(entry.dep)).join(', ')}`,
+			reason: ownDown
+				? 'own records unavailable'
+				: `unavailable: ${regressed.map((entry) => depKey(entry.dep)).join(', ')}`,
 			pages: rendered.map(summary(false)),
 			deps: deps.length,
-			nextDue: due
+			nextDue: due,
+			continued: rest.length
 		});
 	}
 
-	// Write the pages that changed.
-	const previous = new Map(known.map((entry) => [`${entry.variant} ${entry.path}`, entry.etag]));
+	// Write the pages that changed. A page that failed keeps its stored copy (F1); a page this
+	// render did not do keeps it too (F2, and the rest of a large site); a page that is really
+	// not there any more, or that turned out to be something else, is deleted.
+	const previous = new Map(known.map((entry) => [`${entry.variant} ${entry.path}`, entry]));
+	const done = new Set(rendered.map((page) => `${page.variant} ${page.path}`));
 	const stored: StoredPath[] = [];
 	const pages: RenderSiteResult['pages'] = [];
+	const removed: StoredPath[] = [];
 	for (const page of rendered) {
-		if (page.html === undefined) {
+		const id = `${page.variant} ${page.path}`;
+		if (page.kind !== 'page') {
+			const old = previous.get(id);
+			if (old && page.kind === 'failed') stored.push(old);
+			else if (old) removed.push(old);
 			pages.push(summary(false)(page));
 			continue;
 		}
-		const etag = await sha256(page.html);
-		const id = `${page.variant} ${page.path}`;
-		const changed = previous.get(id) !== etag || row?.render_version !== RENDER_VERSION;
+		const etag = await sha256(page.html!);
+		const changed = previous.get(id)?.etag !== etag || row?.render_version !== RENDER_VERSION;
 		let size = 0;
 		if (changed) {
-			const body = await gzip(page.html);
+			const body = await gzip(page.html!);
 			size = body.byteLength;
 			const metadata: PageMetadata = {
 				did,
@@ -372,30 +578,39 @@ export async function renderSite(
 		stored.push({ variant: page.variant, path: page.path, etag });
 		pages.push({ ...summary(changed)(page), ...(changed ? { gzip: size } : {}) });
 	}
-	// Copies of paths the site no longer has.
-	const kept = new Set(stored.map((entry) => `${entry.variant} ${entry.path}`));
+	const pending = new Set(rest);
 	for (const entry of known) {
-		if (kept.has(`${entry.variant} ${entry.path}`)) continue;
+		const id = `${entry.variant} ${entry.path}`;
+		if (done.has(id)) continue;
+		// Not rendered now: kept when a partial render, a later message or a variant that is
+		// still there covers it; else (a variant or path the site no longer has) deleted.
+		const covered =
+			variants.includes(entry.variant) &&
+			(partial || pending.has(entry.path) || all.has(entry.path) || entry.path === NOT_FOUND);
+		if (covered) stored.push(entry);
+		else removed.push(entry);
+	}
+	for (const entry of removed) {
 		await kv.delete(pageKey(did, entry.variant, entry.path));
 		writes.kvDeletes++;
 	}
 
-	// D1: the site row, and the record dependencies when they changed.
+	// D1: the site row, and the record dependencies when they changed. A partial render adds to
+	// what the site already depends on.
 	const recordDeps = deps.filter((entry) => entry.dep.kind === 'records');
 	const depsHash = await sha256(recordDeps.map((entry) => depKey(entry.dep)).join('\n'));
-	const okDeps = await Promise.all(
-		deps.filter((entry) => entry.status === 'ok').map((entry) => shortHash(depKey(entry.dep)))
-	);
+	const okDeps = deps.filter((entry) => entry.status === 'ok').map((entry) => hashes.get(entry)!);
+	const okAll = partial ? [...new Set([...okBefore, ...okDeps])] : okDeps;
 	const statements = [
 		db
 			.prepare(
 				`INSERT INTO render_site (did, variants, paths, rendered_at, render_version, next_due,
-					queued_at, fail_count, failing_since, deps_hash, ok_deps, status)
+					queued_at, fail_count, failing, deps_hash, ok_deps, status)
 				 VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'ok')
 				 ON CONFLICT(did) DO UPDATE SET variants = excluded.variants, paths = excluded.paths,
 					rendered_at = excluded.rendered_at, render_version = excluded.render_version,
 					next_due = excluded.next_due, queued_at = NULL, fail_count = excluded.fail_count,
-					failing_since = excluded.failing_since, deps_hash = excluded.deps_hash,
+					failing = excluded.failing, deps_hash = excluded.deps_hash,
 					ok_deps = excluded.ok_deps`
 			)
 			.bind(
@@ -406,23 +621,26 @@ export async function renderSite(
 				RENDER_VERSION,
 				due,
 				failCount,
-				failed.length ? failingSince : null,
-				depsHash,
-				JSON.stringify(okDeps)
+				Object.keys(failing).length ? JSON.stringify(failing) : null,
+				partial ? (row?.deps_hash ?? null) : depsHash,
+				JSON.stringify(okAll)
 			)
 	];
-	if (row?.deps_hash !== depsHash) {
+	const insert = (dep: RecordedDep['dep']) =>
+		dep.kind === 'records'
+			? [
+					db
+						.prepare(
+							'INSERT OR IGNORE INTO render_dep (did, collection, rkey, site) VALUES (?, ?, ?, ?)'
+						)
+						.bind(dep.did, dep.collection, dep.rkey ?? '', did)
+				]
+			: [];
+	if (partial) {
+		statements.push(...recordDeps.flatMap(({ dep }) => insert(dep)));
+	} else if (row?.deps_hash !== depsHash) {
 		statements.push(db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did));
-		for (const { dep } of recordDeps) {
-			if (dep.kind !== 'records') continue;
-			statements.push(
-				db
-					.prepare(
-						'INSERT OR IGNORE INTO render_dep (did, collection, rkey, site) VALUES (?, ?, ?, ?)'
-					)
-					.bind(dep.did, dep.collection, dep.rkey ?? '', did)
-			);
-		}
+		statements.push(...recordDeps.flatMap(({ dep }) => insert(dep)));
 	}
 	await db.batch(statements);
 	writes.d1 += statements.length;
@@ -431,7 +649,8 @@ export async function renderSite(
 	return result(changed ? 'stored' : 'unchanged', {
 		pages,
 		deps: deps.length,
-		nextDue: due
+		nextDue: due,
+		continued: rest.length
 	});
 }
 
@@ -441,6 +660,7 @@ const summary =
 		variant: page.variant,
 		path: page.path,
 		status: page.status,
+		kind: page.kind,
 		...(page.html !== undefined ? { bytes: new TextEncoder().encode(page.html).length } : {}),
 		ms: page.ms,
 		written
