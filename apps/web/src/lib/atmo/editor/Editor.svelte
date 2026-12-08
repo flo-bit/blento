@@ -96,7 +96,9 @@
 	import SectionFrame from './ui/SectionFrame.svelte';
 
 	let {
-		data: loaded
+		data: loaded,
+		doc: shared,
+		pageKey
 	}: {
 		data: WebsiteData & {
 			atmo: AtmoView;
@@ -104,14 +106,20 @@
 			editorPds?: string;
 			atmoWrite?: boolean;
 		};
+		/** The site's document, when something above this editor holds it across pages. */
+		doc?: EditorDoc;
+		/** The record key of the page to edit; the first page when absent. */
+		pageKey?: string;
 	} = $props();
 
-	// The document: plain records, written into by `sync` and `writeSettings`, read by the save.
+	// The document: plain records, written into by the cards, the sections and `writeSettings`,
+	// read by the save. This editor edits one page of it; mount one per page to edit another.
 	// svelte-ignore state_referenced_locally
-	const doc: EditorDoc = structuredClone(loaded.editor);
-	const page = doc.pages[0];
+	const doc: EditorDoc = shared ?? structuredClone(loaded.editor);
+	const page = doc.pages.find((entry) => entry.rkey === pageKey) ?? doc.pages[0];
 	// What is stored already is only written again when it changed.
-	markStored(doc);
+	// svelte-ignore state_referenced_locally
+	if (!shared) markStored(doc);
 	// svelte-ignore state_referenced_locally
 	const view = loaded.atmo;
 
@@ -190,7 +198,9 @@
 	let ready = $state(false);
 	onMount(() => (ready = true));
 
-	const serialize = () => JSON.stringify([doc.site.value, page.value, doc.todo]);
+	// Every page of the site: a change on another page is still unsaved here.
+	const serialize = () =>
+		JSON.stringify([doc.site.value, doc.pages.map((entry) => entry.value), doc.todo]);
 	// Bumped by every edit of a section or the stack: what is shown is read from the tree again.
 	let rev = $state(0);
 	let saved = serialize();
