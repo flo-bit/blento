@@ -11,5 +11,3 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@atmo-dev/*'
   - '@svelte-atproto/*'
-patchedDependencies:
-  '@atmo-dev/contrail@0.39.0': patches/@atmo-dev__contrail@0.39.0.patch
