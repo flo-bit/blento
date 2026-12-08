@@ -13,6 +13,7 @@ import {
 	deletePage,
 	externalLink,
 	inNavigation,
+	linksTo,
 	isHome,
 	itemNode,
 	itemPageOf,
@@ -33,6 +34,7 @@ import {
 	toggleNavigation,
 	writeItemLook
 } from './pages.ts';
+import { route, type PageEntry } from '../route.ts';
 import { pageKind } from './stack.ts';
 import { PAGE, SITE, emptyDoc, sectionsOf, type EditorDoc } from './tree.ts';
 
@@ -85,6 +87,12 @@ describe('paths', () => {
 		}
 		expect(checkPath(doc, '/Edit').error).toMatch(/taken/);
 		expect(checkPath(doc, '/editor')).toEqual({});
+		// Static files, and an account's app routes, which win on a site's own domain too.
+		expect(checkPath(doc, '/og-default.png').error).toMatch(/taken/);
+		expect(checkPath(doc, '/alice.test/edit').error).toMatch(/taken/);
+		expect(checkPath(doc, '/alice.test/blog').error).toMatch(/taken/);
+		expect(checkPath(doc, '/alice.test/notes')).toEqual({});
+		expect(checkPath(doc, '/notes/edit')).toEqual({});
 		// The old blog and event routes still win on a site's own domain: refused until they go.
 		expect(checkPath(doc, '/blog').error).toMatch(/old blog/);
 		expect(checkPath(doc, '/Event/x').error).toMatch(/old event/);
@@ -198,7 +206,8 @@ describe('adding and deleting pages', () => {
 		const about = addPage(doc, { title: 'About', path: '/about' }, keys[0]);
 		setHome(doc, keys[0]);
 		expect(isHome(doc, about)).toBe(true);
-		expect(about.value.path).toBe('/');
+		// The new home keeps its path (served at / as the home page); the old one takes it.
+		expect(about.value.path).toBe('/about');
 		expect(oldHome.value.path).toBe('/about');
 		expect(oldHome.value.title).toBe('Home');
 		expect(doc.pages[0]).toBe(about);
@@ -439,6 +448,52 @@ describe('the Multipage fixture', () => {
 		expect(result.written).toEqual([]);
 		expect(result.deleted).toEqual([]);
 		expect(JSON.stringify([doc.site.value, doc.pages.map((page) => page.value)])).toBe(before);
+	});
+
+	/** What each address serves, from the records as stored. */
+	const served = (repo: FakeRepo, did: string) => {
+		const site = repo.get(SITE, 'self')!;
+		const pages: PageEntry[] = [...repo.records.entries()]
+			.filter(([key]) => key.startsWith(`${PAGE}/`))
+			.map(([key, record]) => ({ uri: `at://${did}/${key}`, value: record.value }));
+		return (path: string) => route(pages, String(site.home), path)?.page.uri.split('/').pop();
+	};
+	const seeded = () => {
+		const doc = fixture();
+		const repo = new FakeRepo(doc.did);
+		doc.site.cid = repo.seed(SITE, 'self', doc.site.value);
+		for (const page of doc.pages) page.cid = repo.seed(PAGE, page.rkey, page.value);
+		markStored(doc);
+		return { doc, repo };
+	};
+
+	it('make home page: a save that stops before the site record leaves every page reachable', async () => {
+		const { doc, repo } = seeded();
+		const about = doc.pages.find((page) => page.value.path === '/about')!;
+		const home = doc.pages[0];
+		const blog = doc.pages.find((page) => page.value.path === '/blog')!;
+		setHome(doc, about.rkey);
+		repo.fail = (call) => call === `putRecord ${SITE}/self`;
+		await expect(saveSite(doc, repo)).rejects.toThrow();
+		// The pages are written, the site record is not: the old home is still served at /.
+		const before = served(repo, doc.did);
+		expect(before('/')).toBe(home.rkey);
+		expect(before('/about')).toBe(about.rkey);
+		expect(before('/blog')).toBe(blog.rkey);
+		// The save is repeated and completes: About at /, the old home where About was.
+		repo.fail = () => false;
+		await saveSite(doc, repo);
+		const after = served(repo, doc.did);
+		expect(after('/')).toBe(about.rkey);
+		expect(after('/about')).toBe(home.rkey);
+		expect(after('/blog')).toBe(blog.rkey);
+	});
+
+	it('names the links that would lead nowhere after a delete', () => {
+		const doc = fixture();
+		const about = doc.pages.find((page) => page.value.path === '/about')!;
+		const links = linksTo(doc, about);
+		expect(links.map((link) => link.page)).toEqual([doc.pages[0]]);
 	});
 
 	it('editing the menu writes only the site record', async () => {

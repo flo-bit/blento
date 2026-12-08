@@ -5,6 +5,7 @@
  * (`tree.ts`) and nothing else; the save writes it (`write/save.ts`). Pure: no network, no clock
  * (new record keys come from the caller).
  */
+import { isActorIdentifier } from '@atcute/lexicons/syntax';
 import { isValidPath } from '@blento/atmo-page';
 import { isSafeUri } from '../write/check.ts';
 import type { AnyNode } from '../item.ts';
@@ -51,6 +52,8 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
 	'.well-known',
 	'_app',
 	'og-new.png',
+	'og-default.png',
+	'og-default.svg',
 	'refresh',
 	'embed-test',
 	'test-cards',
@@ -64,6 +67,16 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
 	'dino',
 	'embed',
 	'home'
+]);
+
+/** The app's routes under an account (`/<handle>/edit`): taken wherever a site is served. */
+const ACTOR_ROUTES: ReadonlySet<string> = new Set([
+	'edit',
+	'blog',
+	'event',
+	'refresh',
+	'og-new.png',
+	'.well-known'
 ]);
 
 /**
@@ -132,6 +145,14 @@ export function checkPath(
 	if (segments[0].startsWith(':')) return { error: 'Start the address with a word, like /blog.' };
 	const first = segments[0].toLowerCase();
 	if (RESERVED_SEGMENTS.has(first)) return { error: `/${first} is taken by atmo.page.` };
+	// `/<handle>/edit` and the like: the app's routes for an account, whatever the host.
+	if (
+		segments.length > 1 &&
+		isActorIdentifier(segments[0]) &&
+		ACTOR_ROUTES.has(segments[1].toLowerCase())
+	) {
+		return { error: `/${segments[0]}/${segments[1]} is taken by atmo.page.` };
+	}
 	const taken = doc.pages.find(
 		(other) =>
 			other !== page &&
@@ -353,8 +374,31 @@ function removePage(doc: EditorDoc, page: PageDoc): PageDoc[] {
 }
 
 /**
- * Makes `rkey` the home page. The home page is served at `/` whatever its path says; the two pages
- * swap paths, so the old home page stays reachable where the new one was.
+ * Links on the site's other pages that open `page` (`content#link` to its record): they would lead
+ * nowhere once it is deleted. Each as the page it is on and the link's title.
+ */
+export function linksTo(doc: EditorDoc, page: PageDoc): { page: PageDoc; title?: string }[] {
+	const uri = pageUri(doc, page.rkey);
+	const out: { page: PageDoc; title?: string }[] = [];
+	const walk = (on: PageDoc, nodes: unknown) => {
+		if (!Array.isArray(nodes)) return;
+		for (const node of nodes as AnyNode[]) {
+			const content = obj(node.content);
+			if (typeOf(content) === 'page.atmo.content#link' && content.uri === uri) {
+				out.push({ page: on, title: str(content.title) });
+			}
+			walk(on, node.children);
+		}
+	};
+	for (const other of doc.pages) if (other !== page) walk(other, other.value.sections);
+	return out;
+}
+
+/**
+ * Makes `rkey` the home page. The home page is served at `/` whatever its path says, so the new
+ * home keeps its path and the old one takes it: every state a save can stop in routes. Before the
+ * site record is written the old home is still served at `/` and the new one at its own path;
+ * after, the new home is at `/` and the old one where the new one was.
  */
 export function setHome(doc: EditorDoc, rkey: string): void {
 	const next = doc.pages.find((entry) => entry.rkey === rkey);
@@ -362,7 +406,6 @@ export function setHome(doc: EditorDoc, rkey: string): void {
 	if (isItemPage(next)) throw new Error('A post page cannot be the home page.');
 	const before = doc.pages.find((entry) => isHome(doc, entry));
 	const path = next.value.path;
-	next.value.path = '/';
 	if (before) {
 		if (typeof path === 'string' && path !== '/') before.value.path = path;
 		else before.value.path = uniquePath(doc, '/home', before);

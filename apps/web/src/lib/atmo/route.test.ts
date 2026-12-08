@@ -83,8 +83,13 @@ describe('paths', () => {
 			{ uri: uri('3c'), value: { path: '/blog/:rkey', sections: [] } },
 			{ uri: uri('3d'), value: { path: '/notes/:rkey', sections: [] } }
 		];
-		// The home page's grid lists them first (lowest record key), nested in a grid.
+		// The list's own page wins over the home page's list card (nested in a grid).
 		expect(listOf(site, uri('3a'), '/p/a.test', uri('3c'))).toEqual({
+			href: '/p/a.test/blog',
+			label: 'Blog'
+		});
+		// Only the home page lists them: back home.
+		expect(listOf([site[0], site[2]], uri('3a'), '/p/a.test', uri('3c'))).toEqual({
 			href: '/p/a.test',
 			label: 'Home'
 		});

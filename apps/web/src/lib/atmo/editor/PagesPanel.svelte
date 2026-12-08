@@ -30,6 +30,7 @@
 		isItemPage,
 		itemPageOf,
 		PAGE_KINDS,
+		linksTo,
 		listsOpeningOn,
 		moveNavigation,
 		navigationOf,
@@ -360,6 +361,15 @@
 								{/if}
 								{#if confirmDelete === page.rkey}
 									{@const companions = companionsOf(doc, page)}
+									{@const links = linksTo(doc, page)}
+									{#if links.length}
+										<p class={[muted, 'w-full text-xs']} data-atmo-dangling>
+											{links.length === 1 ? 'A link' : `${links.length} links`} to it will lead nowhere:
+											{links
+												.map((link) => `${link.title ?? 'a link'} on ${titleOf(doc, link.page)}`)
+												.join(', ')}.
+										</p>
+									{/if}
 									<Button
 										size="sm"
 										variant="secondary"
