@@ -109,6 +109,33 @@ function install(token = 'test-token') {
 	});
 }
 
+/**
+ * D1's limit: at most 100 bound parameters per statement ("too many SQL variables"). SQLite here
+ * allows far more, so the wrapper refuses what D1 would.
+ */
+function d1Limits(inner: D1Database): D1Database {
+	const check = (count: number) => {
+		if (count > 100) throw new Error('D1_ERROR: too many SQL variables');
+	};
+	return new Proxy(inner, {
+		get(target, key) {
+			if (key !== 'prepare') return Reflect.get(target, key);
+			return (sql: string) => {
+				const statement = target.prepare(sql);
+				return new Proxy(statement, {
+					get(stmt, name) {
+						if (name !== 'bind') return Reflect.get(stmt, name);
+						return (...values: unknown[]) => {
+							check(values.length);
+							return stmt.bind(...values);
+						};
+					}
+				});
+			};
+		}
+	});
+}
+
 let db: D1Database;
 let kv: ReturnType<typeof memoryKv>;
 let clock = NOW;
@@ -121,7 +148,7 @@ const row = () =>
 const keys = () => [...kv.data.keys()].sort();
 
 beforeEach(async () => {
-	db = createSqliteDatabase(':memory:') as unknown as D1Database;
+	db = d1Limits(createSqliteDatabase(':memory:') as unknown as D1Database);
 	kv = memoryKv();
 	clock = NOW;
 	renders = [];
@@ -482,6 +509,86 @@ describe('large sites: split across messages', () => {
 		// A full render again: the stored items are kept until their turn comes.
 		await run();
 		expect(keys()).toHaveLength(32);
+	});
+});
+
+describe('N1: partial renders and a handle that leads elsewhere', () => {
+	it('a continue message falls back to /p/<did> and never deletes on a foreign render', async () => {
+		claimed.handle = 'bob.example.com';
+		const many = Array.from({ length: 14 }, (_, i) => `/p/${DID}/item-${i}`);
+		site()['/'].links = many;
+		for (let i = 0; i < 14; i++) {
+			site()[`/item-${i}`] = { html: `<p>${i}</p>`, deps: [ok(own('page.atmo.page'))] };
+		}
+		await run();
+		expect(sent).toHaveLength(1);
+		const message = sent.shift() as { paths: string[] };
+		const next = await run({ paths: message.paths });
+		expect(next.pages.every((page) => page.kind === 'page')).toBe(true);
+		for (let guard = 0; sent.length && guard < 5; guard++) {
+			await run({ paths: (sent.shift() as { paths: string[] }).paths });
+		}
+		expect(keys()).toHaveLength(16);
+		for (const key of keys()) expect(html(key)).not.toContain('bob');
+	});
+
+	it('a partial render that comes out foreign keeps the stored copy', async () => {
+		await run();
+		const inner = (globalThis as { __atmoInternal?: { render: (r: Request) => Promise<Response> } })
+			.__atmoInternal!;
+		inner.render = async (request) => {
+			report(request, { did: BOB });
+			return new Response('<p>bob</p>', { status: 200 });
+		};
+		const result = await run({ paths: ['/about'] });
+		expect(result.writes.kvDeletes).toBe(0);
+		expect(html(pageKey(DID, 'c', '/about'))).toBe('<p>about</p>');
+	});
+
+	it('a partial render deletes a page that is really gone (404 of this site)', async () => {
+		await run();
+		delete site()['/about'];
+		await run({ paths: ['/about'] });
+		expect(kv.data.has(pageKey(DID, 'c', '/about'))).toBe(false);
+	});
+});
+
+describe('D1’s 100 parameters per statement', () => {
+	it('enqueues 500 sites', async () => {
+		const dids = Array.from({ length: 500 }, (_, i) => `did:plc:${String(i).padStart(24, '0')}`);
+		const batches: number[] = [];
+		const q = {
+			sendBatch: async (messages: unknown[]) => void batches.push(messages.length)
+		};
+		expect(await enqueue(db, q, dids, 'batch', { now: NOW })).toBe(500);
+		expect(Math.max(...batches)).toBeLessThanOrEqual(100);
+		expect(batches.reduce((a, b) => a + b, 0)).toBe(500);
+		const count = await db.prepare('SELECT COUNT(*) AS n FROM render_site').first<{ n: number }>();
+		expect(count!.n).toBe(500);
+		// All of them are queued now: none is sent again.
+		expect(await enqueue(db, q, dids, 'batch', { now: NOW + 1000 })).toBe(0);
+	});
+
+	it('stores a site with hundreds of record dependencies', async () => {
+		site()['/'].deps = [
+			ok(own('page.atmo.site')),
+			...Array.from({ length: 300 }, (_, i) =>
+				ok({
+					kind: 'records' as const,
+					did: `did:plc:${i}`,
+					collection: 'app.bsky.actor.profile',
+					rkey: 'self'
+				})
+			)
+		];
+		expect((await run()).outcome).toBe('stored');
+		const count = await db.prepare('SELECT COUNT(*) AS n FROM render_dep').first<{ n: number }>();
+		expect(count!.n).toBe(302);
+		// A partial render adds rows the same way.
+		await run({ paths: ['/about'] });
+		expect(
+			(await db.prepare('SELECT COUNT(*) AS n FROM render_dep').first<{ n: number }>())!.n
+		).toBe(302);
 	});
 });
 

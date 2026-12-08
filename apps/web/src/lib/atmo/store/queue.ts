@@ -57,6 +57,15 @@ export async function siteDids(
 }
 
 /**
+ * D1 refuses a statement with more than 100 bound parameters ("too many SQL variables"). An
+ * `IN (…)` list of DIDs is cut to this many, which leaves room for the other parameters; a
+ * Queues `sendBatch` (100 messages at most) gets the same chunk.
+ */
+export const IN_CHUNK = 90;
+/** Rows per `render_site` insert in `enqueue`: 3 parameters each. */
+const MARK_ROWS = 30;
+
+/**
  * Enqueues `dids` for a store render, skipping those already queued (`queued_at`, cleared by the
  * render) unless the mark is older than `stale` ms. Returns how many were sent.
  */
@@ -72,8 +81,8 @@ export async function enqueue(
 	const now = options.now ?? Date.now();
 	const stale = options.stale ?? 3600_000;
 	let sent = 0;
-	for (let i = 0; i < dids.length; i += 100) {
-		const chunk = dids.slice(i, i + 100);
+	for (let i = 0; i < dids.length; i += IN_CHUNK) {
+		const chunk = dids.slice(i, i + IN_CHUNK);
 		const placeholders = chunk.map(() => '?').join(',');
 		const { results } = await db
 			.prepare(
@@ -87,17 +96,21 @@ export async function enqueue(
 		if (!fresh.length) continue;
 		// A Queues batch holds at most 100 messages.
 		await queue.sendBatch(fresh.map((did) => ({ body: { did, reason } })));
-		await db.batch(
-			fresh.map((did) =>
+		// Many rows per statement, 3 parameters each, within D1's 100.
+		const statements = [];
+		for (let j = 0; j < fresh.length; j += MARK_ROWS) {
+			const rows = fresh.slice(j, j + MARK_ROWS);
+			statements.push(
 				db
 					.prepare(
 						`INSERT INTO render_site (did, variants, paths, next_due, queued_at)
-						 VALUES (?, '[]', '[]', ?, ?)
+						 VALUES ${rows.map(() => "(?, '[]', '[]', ?, ?)").join(', ')}
 						 ON CONFLICT(did) DO UPDATE SET queued_at = excluded.queued_at`
 					)
-					.bind(did, now, now)
-			)
-		);
+					.bind(...rows.flatMap((did) => [did, now, now]))
+			);
+		}
+		await db.batch(statements);
 		sent += fresh.length;
 	}
 	return sent;

@@ -281,6 +281,9 @@ const OWN = /^(page\.atmo\.|app\.blento\.|#identity$)/;
 const own = (did: string, entry: RecordedDep) =>
 	entry.dep.kind === 'records' && entry.dep.did === did && OWN.test(entry.dep.collection);
 
+/** Rows per `render_dep` insert: 4 parameters each, under D1's limit of 100 per statement. */
+export const DEP_ROWS = 22;
+
 const shortHash = async (text: string) => (await sha256(text)).slice(0, 12);
 /** The `failing` key for the site's home page itself (F4). */
 const HOME = 'home';
@@ -348,6 +351,22 @@ export async function renderSite(
 	} catch {
 		// The DID itself is a valid address.
 	}
+
+	// A partial render has no home render to test the handle with (N1): a page that shows another
+	// site, or none, under the claimed handle is rendered again as `/p/<did>`, and so is the rest.
+	const renderAs = async (variant: string, path: string) => {
+		const first = await renderOne(did, variant, actor, path);
+		if (
+			actor === did ||
+			variant !== 'c' ||
+			(first.kind !== 'foreign' && first.kind !== 'missing')
+		) {
+			return first;
+		}
+		const again = await renderOne(did, variant, did, path);
+		if (again.kind === 'page' || again.kind === 'missing') actor = did;
+		return again;
+	};
 
 	const rendered: Rendered[] = [];
 	let variants: string[];
@@ -460,9 +479,7 @@ export async function renderSite(
 			next++;
 		}
 		if (!take.length) break;
-		const done = await mapLimit(take.flat(), 4, ({ variant, path }) =>
-			renderOne(did, variant, actor, path)
-		);
+		const done = await mapLimit(take.flat(), 4, ({ variant, path }) => renderAs(variant, path));
 		rendered.push(...done);
 		count += done.length;
 		spent += done.reduce((sum, page) => sum + page.ms, 0);
@@ -554,7 +571,10 @@ export async function renderSite(
 		const id = `${page.variant} ${page.path}`;
 		if (page.kind !== 'page') {
 			const old = previous.get(id);
-			if (old && page.kind === 'failed') stored.push(old);
+			// A partial render cannot tell a path that left the site from a handle that moved:
+			// only a real 404 deletes there (N1).
+			const keepOld = page.kind === 'failed' || (partial && page.kind === 'foreign');
+			if (old && keepOld) stored.push(old);
 			else if (old) removed.push(old);
 			pages.push(summary(false)(page));
 			continue;
@@ -626,21 +646,31 @@ export async function renderSite(
 				JSON.stringify(okAll)
 			)
 	];
-	const insert = (dep: RecordedDep['dep']) =>
-		dep.kind === 'records'
-			? [
-					db
-						.prepare(
-							'INSERT OR IGNORE INTO render_dep (did, collection, rkey, site) VALUES (?, ?, ?, ?)'
-						)
-						.bind(dep.did, dep.collection, dep.rkey ?? '', did)
-				]
-			: [];
+	// Many rows per statement, within D1's 100 bound parameters (4 per row).
+	const insert = (list: RecordedDep[]) => {
+		const rows = list.flatMap(({ dep }) =>
+			dep.kind === 'records' ? [[dep.did, dep.collection, dep.rkey ?? '', did]] : []
+		);
+		const out = [];
+		for (let i = 0; i < rows.length; i += DEP_ROWS) {
+			const chunk = rows.slice(i, i + DEP_ROWS);
+			out.push(
+				db
+					.prepare(
+						`INSERT OR IGNORE INTO render_dep (did, collection, rkey, site) VALUES ${chunk
+							.map(() => '(?, ?, ?, ?)')
+							.join(', ')}`
+					)
+					.bind(...chunk.flat())
+			);
+		}
+		return out;
+	};
 	if (partial) {
-		statements.push(...recordDeps.flatMap(({ dep }) => insert(dep)));
+		statements.push(...insert(recordDeps));
 	} else if (row?.deps_hash !== depsHash) {
 		statements.push(db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did));
-		statements.push(...recordDeps.flatMap(({ dep }) => insert(dep)));
+		statements.push(...insert(recordDeps));
 	}
 	await db.batch(statements);
 	writes.d1 += statements.length;
