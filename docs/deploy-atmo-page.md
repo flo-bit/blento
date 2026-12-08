@@ -321,6 +321,41 @@ another app reaches the index with the next cron (5 min). `GET /<handle>/refresh
 that account) re-reads the account's records, `page.atmo` included, and drops indexed ones that
 are gone.
 
+## Page store, write side (page cache step 4)
+
+Pages are rendered into KV `PAGES` (`src/lib/atmo/store/`, planning/page-cache.md) but **not served
+from it** yet. Nothing changes for visitors.
+
+**Resources** (once, before deploying this change):
+
+```sh
+cd apps/web
+pnpm exec wrangler kv namespace create atmo-page-pages
+#   → put the id into env.atmo-page → kv_namespaces → PAGES (replaces the TODO placeholder)
+pnpm exec wrangler d1 create atmo-page-render --location weur
+#   → put the id into env.atmo-page → d1_databases → RENDER_DB (replaces the zero placeholder)
+pnpm exec wrangler queues create atmo-page-render
+pnpm exec wrangler secret put RENDER_SECRET --env atmo-page
+```
+
+The queue consumer is in `wrangler.jsonc` (`max_batch_size: 1`, `max_concurrency: 4`, 3 retries).
+A message renders at most 12 pages; a larger site sends itself a follow-up message with the rest.
+The D1 tables `render_site` and `render_dep` live in `RENDER_DB`, their own database, created on
+first use. It is not replaced with the index generations, so an index swap needs no step here.
+
+**Batch fill** (after the deploy, and after each `RENDER_VERSION` bump): enqueue every site, a
+slice at a time. Each answer names the last DID; pass it as `after` for the next slice.
+
+```sh
+curl -X POST 'https://atmo.page/api/render/all?limit=500' \
+  -H "X-Render-Secret: $RENDER_SECRET" -H 'content-type: application/json'
+curl -X POST 'https://atmo.page/api/render/all?limit=500&after=<last>' …
+```
+
+The `content-type: application/json` header is needed: SvelteKit refuses cross-site form posts.
+One site by hand: `POST /api/render/site` with `{"did":"did:…","reason":"manual"}` and the same
+headers. Logs: `render store <did> <reason>: <outcome> …`.
+
 ## Testing the page.atmo editor and write path (phase 2, PRs 6 and 7)
 
 Off on atmo.page: `PUBLIC_EDITOR`, `PUBLIC_ATMO_WRITE` and `PUBLIC_ATMO_WRITE_DIDS` are not in

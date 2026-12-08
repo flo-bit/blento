@@ -10,6 +10,8 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { span } from '#lib/helpers/timing.ts';
 import { loadView } from './view.server.ts';
 import { summary } from './deps.server.ts';
+import { isInternal, report, wantsNotFound } from './store/internal.ts';
+import { siteLinks } from './store/links.ts';
 
 export function loadSitePage(options: Parameters<typeof loadPage>[0]) {
 	// `Server-Timing` (hooks.server.ts): SSR is what follows this span.
@@ -39,6 +41,9 @@ async function loadPage({
 		})
 	);
 	if (!did) error(404, 'Page not found');
+	// A render for the page store: which site it is (store/render.ts refuses any other DID).
+	report(request, { did });
+	if (wantsNotFound(request)) error(404, 'Page not found');
 
 	const loaded = await loadView({
 		did,
@@ -54,10 +59,17 @@ async function loadPage({
 	locals.themeCss = loaded.view.theme.css;
 	// What this render depends on (planning/page-cache.md §2). Logged only, until the page store
 	// keeps it; in development also as a header, to look at.
-	if (loaded.render) {
-		const line = summary(loaded.render);
-		console.log(`render deps ${did} ${path}: ${line}`);
-		if (dev) setHeaders({ 'x-atmo-deps': line });
+	if (loaded.render && isInternal(request)) {
+		console.log(`render deps ${did} ${path}: ${summary(loaded.render)}`);
+		// What it read and the site's own links (store/render.ts).
+		report(request, {
+			did,
+			...loaded.render,
+			links: siteLinks(loaded.view),
+			canonical: loaded.view.canonical
+		});
+	} else if (loaded.render && dev) {
+		setHeaders({ 'x-atmo-deps': summary(loaded.render) });
 	}
 	// The same page for every visitor, signed in or not (planning/page-cache.md §7.1).
 	setHeaders({

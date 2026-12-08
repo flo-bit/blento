@@ -1,0 +1,517 @@
+/**
+ * The page store's write side (planning/page-cache.md §1, §2, §9), with a scripted renderer in
+ * place of the Worker: what is written to KV and D1, what is skipped, and when an old copy stays.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
+import { gunzipSync } from 'node:zlib';
+import type { D1Database } from '@cloudflare/workers-types';
+import type { RecordedDep } from '@blento/sources';
+
+const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const BOB = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+/** The handle the DID document claims; `actors` says which DID it really leads to. */
+const claimed = vi.hoisted(() => ({ handle: 'alice.example.com' as string | undefined }));
+
+vi.mock('#lib/atproto/did-documents.ts', () => ({
+	getDidDocument: async () => ({}),
+	claimedHandle: () => claimed.handle
+}));
+
+const { renderSite, pageKey, RENDER_VERSION, RENDERS_PER_MESSAGE } = await import('./render.ts');
+const { setInternal, report, INTERNAL_HEADER, NOT_FOUND_HEADER, isInternal } =
+	await import('./internal.ts');
+const { safePath } = await import('./links.ts');
+const { enqueue, isRenderMessage, siteDids } = await import('./queue.ts');
+const { ensureRenderTables } = await import('./schema.ts');
+
+const HOUR = 3_600_000;
+const NOW = Date.parse('2026-12-08T12:00:00Z');
+
+function memoryKv() {
+	const data = new Map<string, { value: ArrayBuffer; metadata: unknown }>();
+	return {
+		data,
+		writes: 0,
+		deletes: 0,
+		async put(key: string, value: ArrayBuffer, options?: { metadata?: unknown }) {
+			this.writes++;
+			data.set(key, { value, metadata: options?.metadata });
+		},
+		async delete(key: string) {
+			this.deletes++;
+			data.delete(key);
+		},
+		async get(key: string) {
+			return data.get(key)?.value ?? null;
+		}
+	};
+}
+
+const ok = (dep: RecordedDep['dep']): RecordedDep => ({ dep, status: 'ok' });
+const down = (dep: RecordedDep['dep']): RecordedDep => ({ dep, status: 'unavailable' });
+const own = (collection: string) => ({ kind: 'records' as const, did: DID, collection });
+const github = { kind: 'external' as const, origin: 'https://api.atmo.tools', method: 'gh' };
+const guestbook = { kind: 'backlinks' as const, subject: 'at://x', source: 'y' };
+
+interface Page {
+	status?: number;
+	html?: string;
+	deps?: RecordedDep[];
+	links?: string[];
+}
+
+/** Each DID's site, by path; `!404` is its not-found page. */
+let sites: Record<string, Record<string, Page>> = {};
+/** Which DID an actor in `/p/<actor>` resolves to (a DID resolves to itself). */
+let actors: Record<string, string> = {};
+let renders: string[] = [];
+const site = () => sites[DID];
+const html = (key: string) => gunzipSync(Buffer.from(kv.data.get(key)!.value)).toString();
+
+/** A stand-in for the app: `/p/<actor>/<path>` with the URL parser's normalisation, as Kit does. */
+function install(token = 'test-token') {
+	setInternal({
+		token,
+		render: async (request) => {
+			const url = new URL(request.url);
+			renders.push(
+				`${request.headers.get('x-custom-domain') ?? ''}${url.pathname}${request.headers.get(NOT_FOUND_HEADER) ? ' 404' : ''}`
+			);
+			const match = /^\/p\/([^/]+)(\/.*)?$/.exec(url.pathname);
+			if (!match) return new Response('{"did":null}', { status: 200 });
+			const did = match[1].startsWith('did:') ? match[1] : actors[match[1]];
+			// As `page.server.ts`: the DID is reported once the actor resolves, before the site loads.
+			if (!did) return new Response('no such actor', { status: 404 });
+			report(request, { did });
+			const pages = sites[did];
+			if (!pages) return new Response('no site', { status: 404 });
+			const notFound = request.headers.get(NOT_FOUND_HEADER) === '1' && isInternal(request);
+			const path = match[2] ?? '/';
+			const page = notFound ? pages['!404'] : pages[path];
+			if (!page) return new Response('not found', { status: 404 });
+			if (page.deps) {
+				report(request, {
+					did,
+					deps: page.deps,
+					nextDue: new Date(NOW + 24 * HOUR),
+					links: page.links ?? []
+				});
+			}
+			return new Response(page.html ?? '', {
+				status: notFound ? 404 : (page.status ?? 200),
+				headers: {
+					'content-type': 'text/html',
+					'content-security-policy-report-only': "script-src 'self' 'sha256-abc='"
+				}
+			});
+		}
+	});
+}
+
+let db: D1Database;
+let kv: ReturnType<typeof memoryKv>;
+let clock = NOW;
+let sent: unknown[] = [];
+const queue = { send: async (body: unknown) => void sent.push(body) };
+const run = (options: Parameters<typeof renderSite>[2] = {}) =>
+	renderSite(DID, { kv: kv as never, db, queue }, { now: () => clock, ...options });
+const row = () =>
+	db.prepare('SELECT * FROM render_site WHERE did = ?').bind(DID).first<Record<string, unknown>>();
+const keys = () => [...kv.data.keys()].sort();
+
+beforeEach(async () => {
+	db = createSqliteDatabase(':memory:') as unknown as D1Database;
+	kv = memoryKv();
+	clock = NOW;
+	renders = [];
+	sent = [];
+	claimed.handle = 'alice.example.com';
+	actors = { 'alice.example.com': DID, 'bob.example.com': BOB };
+	install();
+	sites = {
+		[DID]: {
+			'/': {
+				html: '<p>home</p>',
+				deps: [ok(own('page.atmo.site')), ok(own('page.atmo.page')), ok(github)],
+				links: ['/p/alice.example.com/about']
+			},
+			'/about': { html: '<p>about</p>', deps: [ok(own('page.atmo.page'))] },
+			'!404': { html: '<p>404</p>', deps: [ok(own('page.atmo.site'))] }
+		},
+		[BOB]: {
+			'/': { html: '<p>bob</p>', deps: [ok({ kind: 'records', did: BOB, collection: 'x' })] },
+			'!404': { html: '<p>bob 404</p>' }
+		}
+	};
+});
+afterEach(() => setInternal(undefined));
+
+describe('renderSite', () => {
+	it('stores every path gzip’d with its metadata, and the site’s rows', async () => {
+		const result = await run();
+		expect(result.outcome).toBe('stored');
+		expect(keys()).toEqual([
+			pageKey(DID, 'c', '!404'),
+			pageKey(DID, 'c', '/'),
+			pageKey(DID, 'c', '/about')
+		]);
+		expect(pageKey(DID, 'c', '/')).toBe(`page:${RENDER_VERSION}:${DID}:c:/`);
+		expect(html(pageKey(DID, 'c', '/'))).toBe('<p>home</p>');
+		expect(html(pageKey(DID, 'c', '!404'))).toBe('<p>404</p>');
+		expect(kv.data.get(pageKey(DID, 'c', '/'))!.metadata).toMatchObject({
+			did: DID,
+			renderedAt: NOW,
+			etag: expect.stringMatching(/^[0-9a-f]{64}$/),
+			csp: { scripts: ['sha256-abc='], styles: [], reportOnly: true }
+		});
+		expect(await row()).toMatchObject({
+			variants: '["c"]',
+			render_version: RENDER_VERSION,
+			fail_count: 0,
+			failing: null,
+			status: 'ok',
+			// GitHub: 6 h.
+			next_due: NOW + 6 * HOUR
+		});
+		const deps = await db.prepare('SELECT did, collection, rkey FROM render_dep').all();
+		expect(deps.results).toEqual([
+			{ did: DID, collection: 'page.atmo.page', rkey: '' },
+			{ did: DID, collection: 'page.atmo.site', rkey: '' }
+		]);
+	});
+
+	it('renders the not-found page with the internal header, not a reserved path', async () => {
+		await run();
+		expect(renders).toContain('/p/alice.example.com/404 404');
+	});
+
+	it('writes nothing to KV when nothing changed, and only the page that changed', async () => {
+		await run();
+		const writes = kv.writes;
+		expect((await run()).outcome).toBe('unchanged');
+		expect(kv.writes).toBe(writes);
+		site()['/about'] = { ...site()['/about'], html: '<p>about, edited</p>' };
+		const result = await run();
+		expect(result.outcome).toBe('stored');
+		expect(kv.writes).toBe(writes + 1);
+		expect(result.pages.filter((page) => page.written).map((page) => page.path)).toEqual([
+			'/about'
+		]);
+	});
+
+	it('deletes the copy of a path the site no longer has', async () => {
+		await run();
+		site()['/'].links = [];
+		delete site()['/about'];
+		await run();
+		expect(kv.data.has(pageKey(DID, 'c', '/about'))).toBe(false);
+	});
+
+	it('takes a first render even with a failed source', async () => {
+		site()['/'].deps = [ok(own('page.atmo.site')), down(github)];
+		expect((await run()).outcome).toBe('stored');
+		expect(await row()).toMatchObject({ fail_count: 1 });
+	});
+
+	it('a DID without a site stores nothing', async () => {
+		delete sites[DID];
+		expect((await run()).outcome).toBe('gone');
+		expect(kv.data.size).toBe(0);
+	});
+
+	it('skips a site that is gone or banned', async () => {
+		await ensureRenderTables(db);
+		await db
+			.prepare(
+				"INSERT INTO render_site (did, variants, paths, next_due, status) VALUES (?, '[]', '[]', 0, 'banned')"
+			)
+			.bind(DID)
+			.run();
+		expect((await run()).outcome).toBe('skipped');
+		expect(renders).toEqual([]);
+	});
+
+	it('renders through the internal renderer, with the isolate’s token', async () => {
+		let seen: string | null = null;
+		setInternal({
+			token: 'secret-token',
+			render: async (request) => {
+				seen = request.headers.get(INTERNAL_HEADER);
+				return new Response('', { status: 404 });
+			}
+		});
+		await run();
+		expect(seen).toBe('secret-token');
+	});
+});
+
+describe('B1: only this DID’s site is stored under its keys', () => {
+	it('a claimed handle that leads to another account: rendered as /p/<did> instead', async () => {
+		claimed.handle = 'bob.example.com';
+		const result = await run();
+		expect(result.outcome).toBe('stored');
+		expect(renders[0]).toBe('/p/bob.example.com');
+		expect(renders).toContain(`/p/${DID}`);
+		expect(html(pageKey(DID, 'c', '/'))).toBe('<p>home</p>');
+		// Nothing of bob's site, and none of its dependencies.
+		for (const key of keys()) expect(html(key)).not.toContain('bob');
+		const deps = await db.prepare('SELECT DISTINCT did FROM render_dep').all();
+		expect(deps.results).toEqual([{ did: DID }]);
+	});
+
+	it('a claimed handle that does not resolve: /p/<did>', async () => {
+		claimed.handle = 'nobody.example.com';
+		expect((await run()).outcome).toBe('stored');
+		expect(html(pageKey(DID, 'c', '/'))).toBe('<p>home</p>');
+	});
+
+	it('a render that reports another DID, or none, is not stored', async () => {
+		claimed.handle = undefined;
+		site()['/'].links = [`/p/${DID}/about`];
+		// `/about` now shows bob's site (as a path that leaves the site would).
+		site()['/about'] = sites[BOB]['/'];
+		const realRender = install;
+		realRender();
+		const inner = (globalThis as { __atmoInternal?: { render: (r: Request) => Promise<Response> } })
+			.__atmoInternal!;
+		const render = inner.render;
+		inner.render = async (request) => {
+			if (new URL(request.url).pathname.endsWith('/about')) {
+				report(request, { did: BOB, deps: [ok(own('page.atmo.page'))], links: [] });
+				return new Response('<p>bob</p>', { status: 200 });
+			}
+			return render(request);
+		};
+		const result = await run();
+		expect(result.pages.find((page) => page.path === '/about')).toMatchObject({
+			kind: 'foreign',
+			written: false
+		});
+		expect(kv.data.has(pageKey(DID, 'c', '/about'))).toBe(false);
+	});
+
+	it('links with dot segments, encoded dots or backslashes are never rendered', async () => {
+		site()['/'].links = [
+			'/p/alice.example.com/../bob.example.com',
+			'/p/alice.example.com/%2e%2e/%2e%2e/api/session',
+			'/p/alice.example.com/%2E%2E/x',
+			'/p/alice.example.com/./about',
+			'/p/alice.example.com/a\\..\\b',
+			'/p/alice.example.com/a%2fb',
+			'/p/alice.example.com/about'
+		];
+		await run();
+		expect(renders.filter((entry) => entry !== '/p/alice.example.com/404 404')).toEqual([
+			'/p/alice.example.com',
+			'/p/alice.example.com/about'
+		]);
+		expect(keys()).toEqual([
+			pageKey(DID, 'c', '!404'),
+			pageKey(DID, 'c', '/'),
+			pageKey(DID, 'c', '/about')
+		]);
+	});
+
+	it('safePath', () => {
+		expect(safePath('/p/a/blog/3k?x=1#y')).toBe('/p/a/blog/3k');
+		for (const bad of [
+			'/p/a/../b',
+			'/p/a/./b',
+			'/p/a/%2e%2e/b',
+			'/p/a/.%2E/b',
+			'/p/a/%2e/b',
+			'/p/a\\b',
+			'/p/a/%5c',
+			'/p/a/%2F',
+			'//evil.example',
+			'https://evil.example/',
+			'/p/a/%zz'
+		]) {
+			expect(safePath(bad), bad).toBeUndefined();
+		}
+	});
+});
+
+describe('F1: a failed page keeps its stored copy', () => {
+	it('a 5xx on another page or the not-found page: copy kept, retried soon', async () => {
+		await run();
+		site()['/about'] = { status: 500, html: 'boom' };
+		site()['!404'] = { status: 503, html: 'boom' } as Page;
+		const result = await run();
+		expect(result.writes.kvDeletes).toBe(0);
+		expect(html(pageKey(DID, 'c', '/about'))).toBe('<p>about</p>');
+		expect(kv.data.has(pageKey(DID, 'c', '!404'))).toBe(true);
+		expect(await row()).toMatchObject({ fail_count: 1, next_due: NOW + 15 * 60_000 });
+		expect(
+			JSON.parse(String((await row())!.paths))
+				.map((entry: { path: string }) => entry.path)
+				.sort()
+		).toEqual(['!404', '/', '/about']);
+	});
+
+	it('a renderer that throws counts as failed, not as gone', async () => {
+		await run();
+		const inner = (globalThis as { __atmoInternal?: { render: (r: Request) => Promise<Response> } })
+			.__atmoInternal!;
+		const render = inner.render;
+		inner.render = async (request) => {
+			if (new URL(request.url).pathname.endsWith('/about')) throw new Error('subrequest limit');
+			return render(request);
+		};
+		await run();
+		expect(html(pageKey(DID, 'c', '/about'))).toBe('<p>about</p>');
+	});
+});
+
+describe('F2: a paths message renders only those and keeps the rest', () => {
+	it('other paths, the home page and the not-found page stay', async () => {
+		site()['/'].links = ['/p/alice.example.com/about', '/p/alice.example.com/blog'];
+		site()['/blog'] = { html: '<p>blog</p>', deps: [ok(own('page.atmo.page'))] };
+		await run();
+		site()['/blog'] = { html: '<p>blog, edited</p>', deps: [ok(own('page.atmo.page'))] };
+		renders = [];
+		const result = await run({ paths: ['/blog'] });
+		expect(renders).toEqual(['/p/alice.example.com/blog']);
+		expect(result.writes.kvDeletes).toBe(0);
+		expect(keys()).toEqual([
+			pageKey(DID, 'c', '!404'),
+			pageKey(DID, 'c', '/'),
+			pageKey(DID, 'c', '/about'),
+			pageKey(DID, 'c', '/blog')
+		]);
+		expect(html(pageKey(DID, 'c', '/blog'))).toBe('<p>blog, edited</p>');
+		// The site's dependencies are kept, not replaced by the one page's.
+		const deps = await db.prepare('SELECT collection FROM render_dep ORDER BY collection').all();
+		expect(deps.results).toEqual([
+			{ collection: 'page.atmo.page' },
+			{ collection: 'page.atmo.site' }
+		]);
+	});
+});
+
+describe('F3: §9 counts the time per dependency', () => {
+	it('keeps the old copy when a source that answered before fails now', async () => {
+		await run();
+		site()['/'] = { ...site()['/'], html: '<p>home without github</p>' };
+		site()['/'].deps = [ok(own('page.atmo.site')), ok(own('page.atmo.page')), down(github)];
+		expect((await run()).outcome).toBe('kept');
+		expect(await row()).toMatchObject({ fail_count: 1, next_due: NOW + 15 * 60_000 });
+		clock += 15 * 60_000;
+		await run();
+		expect(await row()).toMatchObject({ fail_count: 2, next_due: clock + 30 * 60_000 });
+		// After a day of failures the new render is taken.
+		clock = NOW + 25 * HOUR;
+		expect((await run()).outcome).toBe('stored');
+		expect(html(pageKey(DID, 'c', '/'))).toBe('<p>home without github</p>');
+	});
+
+	it('a source failing for days does not let another one’s new failure through', async () => {
+		site()['/'].deps = [ok(own('page.atmo.site')), down(github), ok(guestbook)];
+		await run(); // stored with GitHub down
+		clock = NOW + 30 * HOUR;
+		site()['/'] = { ...site()['/'], html: '<p>no guestbook</p>' };
+		site()['/'].deps = [ok(own('page.atmo.site')), down(github), down(guestbook)];
+		const result = await run();
+		expect(result.outcome).toBe('kept');
+		expect(result.reason).toContain('b at://x y');
+		const failing = JSON.parse(String((await row())!.failing));
+		expect(Object.values(failing).sort()).toEqual([NOW, NOW + 30 * HOUR]);
+		// A day after the guestbook went down, it is taken.
+		clock = NOW + 55 * HOUR;
+		expect((await run()).outcome).toBe('stored');
+	});
+
+	it('keeps the old copy whenever the site’s own records cannot be read', async () => {
+		await run();
+		site()['/'].deps = [down(own('page.atmo.site')), ok(own('page.atmo.page'))];
+		clock = NOW + 48 * HOUR;
+		expect((await run()).outcome).toBe('kept');
+	});
+});
+
+describe('F4: the home page gone', () => {
+	it('a 5xx or a 404 keeps every copy for a day, then deletes all of them', async () => {
+		await run();
+		const before = keys();
+		site()['/'] = { status: 500, html: 'boom' };
+		expect((await run()).outcome).toBe('kept');
+		expect(keys()).toEqual(before);
+		delete sites[DID];
+		clock = NOW + HOUR;
+		expect((await run()).outcome).toBe('kept');
+		expect(keys()).toEqual(before);
+		clock = NOW + 25 * HOUR;
+		expect((await run()).outcome).toBe('gone');
+		expect(keys()).toEqual([]);
+		expect(await row()).toMatchObject({ status: 'gone', paths: '[]' });
+		expect((await db.prepare('SELECT COUNT(*) AS n FROM render_dep').first())!.n).toBe(0);
+	});
+
+	it('a home page back within the day clears the failure', async () => {
+		await run();
+		const home = site()['/'];
+		delete site()['/'];
+		await run();
+		site()['/'] = home;
+		clock = NOW + 2 * HOUR;
+		expect((await run()).outcome).toBe('unchanged');
+		expect(await row()).toMatchObject({ failing: null, fail_count: 0 });
+	});
+});
+
+describe('large sites: split across messages', () => {
+	it(`at most ${RENDERS_PER_MESSAGE} renders per message; the rest follow`, async () => {
+		const many = Array.from({ length: 30 }, (_, i) => `/p/alice.example.com/item-${i}`);
+		site()['/'].links = many;
+		for (let i = 0; i < 30; i++) {
+			site()[`/item-${i}`] = { html: `<p>${i}</p>`, deps: [ok(own('page.atmo.page'))] };
+		}
+		const first = await run();
+		expect(first.pages.length).toBeLessThanOrEqual(RENDERS_PER_MESSAGE);
+		expect(first.continued).toBeGreaterThan(0);
+		expect(sent).toHaveLength(1);
+		// Follow the messages as the queue would.
+		for (let guard = 0; sent.length && guard < 10; guard++) {
+			const message = sent.shift() as { paths: string[] };
+			const next = await run({ paths: message.paths });
+			expect(next.pages.length).toBeLessThanOrEqual(RENDERS_PER_MESSAGE);
+		}
+		expect(sent).toEqual([]);
+		expect(keys()).toHaveLength(32);
+		// A full render again: the stored items are kept until their turn comes.
+		await run();
+		expect(keys()).toHaveLength(32);
+	});
+});
+
+describe('queue', () => {
+	it('enqueues each site once until it was rendered', async () => {
+		const batch: unknown[] = [];
+		const q = { sendBatch: async (messages: { body: unknown }[]) => void batch.push(...messages) };
+		expect(await enqueue(db, q, [DID], 'batch', { now: NOW })).toBe(1);
+		expect(await enqueue(db, q, [DID], 'batch', { now: NOW + 1000 })).toBe(0);
+		expect(batch).toEqual([{ body: { did: DID, reason: 'batch' } }]);
+		expect((await run()).outcome).toBe('stored');
+		expect(await row()).toMatchObject({ queued_at: null });
+		expect(await enqueue(db, q, [DID], 'batch', { now: NOW + 2000 })).toBe(1);
+	});
+
+	it('checks messages', () => {
+		expect(isRenderMessage({ did: DID, reason: 'batch' })).toBe(true);
+		expect(isRenderMessage({ did: DID, reason: 'continue', paths: ['/a'] })).toBe(true);
+		expect(isRenderMessage({ did: DID, reason: 'other' })).toBe(false);
+		expect(isRenderMessage({ did: 'alice.example.com', reason: 'batch' })).toBe(false);
+		expect(isRenderMessage({ did: DID, reason: 'batch', paths: [1] })).toBe(false);
+	});
+
+	it('lists the DIDs with site records', async () => {
+		for (const table of ['records_card', 'records_page', 'records_atmoSite']) {
+			await db.prepare(`CREATE TABLE ${table} (did TEXT)`).run();
+		}
+		await db.prepare("INSERT INTO records_card VALUES ('did:plc:b'), ('did:plc:a')").run();
+		await db.prepare("INSERT INTO records_atmoSite VALUES ('did:plc:c'), ('did:plc:a')").run();
+		expect(await siteDids(db)).toEqual(['did:plc:a', 'did:plc:b', 'did:plc:c']);
+		expect(await siteDids(db, { after: 'did:plc:a', limit: 1 })).toEqual(['did:plc:b']);
+	});
+});

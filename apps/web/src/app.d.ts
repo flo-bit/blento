@@ -4,8 +4,10 @@ import type {
 	ExecutionContext,
 	CacheStorage,
 	AnalyticsEngineDataset,
+	Queue,
 	R2Bucket
 } from '@cloudflare/workers-types';
+import type { RenderMessage } from '#lib/atmo/store/queue.ts';
 import type { OAuthSession, Client, Did } from '@svelte-atproto/oauth/server';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
@@ -39,6 +41,14 @@ declare global {
 				CLIENT_ASSERTION_KEY: string;
 				COOKIE_SECRET: string;
 				CRON_SECRET: string;
+				/** The page store (lib/atmo/store/). Absent where it is not set up. */
+				PAGES?: KVNamespace;
+				/** The page store's state (`render_site`, `render_dep`); not rotated with `DB`. */
+				RENDER_DB?: D1Database;
+				/** Store renders, one site per message (lib/atmo/store/queue.ts). */
+				RENDER_QUEUE?: Queue<RenderMessage>;
+				/** `POST /api/render/all` (`X-Render-Secret`). */
+				RENDER_SECRET?: string;
 			};
 			ctx: Pick<ExecutionContext, 'waitUntil'>;
 			caches?: CacheStorage & { default: Cache };

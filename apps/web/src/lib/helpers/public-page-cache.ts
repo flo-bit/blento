@@ -1,3 +1,4 @@
+import { isInternal } from '#lib/atmo/store/internal.ts';
 import type { RequestEvent } from '@sveltejs/kit';
 import { SingleFlight } from './single-flight';
 import { siteHost } from '../subdomains/host';
@@ -83,6 +84,8 @@ export function pageCacheKey(
 		!publicRoutes.has(route.id ?? '') ||
 		bypassesCache(url) ||
 		ogLease ||
+		// A render for the page store must be a fresh render.
+		isInternal(request) ||
 		['authorization', 'range', 'x-sveltekit-invalidated', 'x-sveltekit-trailing-slash'].some(
 			(header) => request.headers.has(header)
 		) ||
