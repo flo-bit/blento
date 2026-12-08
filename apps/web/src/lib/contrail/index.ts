@@ -6,23 +6,23 @@ import {
 	PlcDidDocumentResolver,
 	WebDidDocumentResolver
 } from '@atcute/identity-resolver';
-import { PUBLIC_PLC_URL } from '$app/env/public';
+import { PLC_URL } from '#lib/atproto/settings.ts';
 import { config } from '../contrail.config';
 
 // On an isolated network (PUBLIC_PLC_URL, docs/Testing.md) the index resolves DIDs there too, so
 // `notify` and its read-through find the network's PDS, and it never asks the public Slingshot
 // about the network's accounts (that URL answers 404, and Contrail falls back to the PLC).
 // Unset: Contrail's defaults.
+const isolated = !!PLC_URL && new URL(PLC_URL).origin !== 'https://plc.directory';
 export const contrail = new Contrail(
-	PUBLIC_PLC_URL
+	isolated
 		? {
 				...config,
 				networkOverrides: {
-					slingshotUrl: new URL('/xrpc/com.bad-example.identity.resolveMiniDoc', PUBLIC_PLC_URL)
-						.href,
+					slingshotUrl: new URL('/xrpc/com.bad-example.identity.resolveMiniDoc', PLC_URL).href,
 					resolver: new CompositeDidDocumentResolver({
 						methods: {
-							plc: new PlcDidDocumentResolver({ apiUrl: PUBLIC_PLC_URL }),
+							plc: new PlcDidDocumentResolver({ apiUrl: PLC_URL }),
 							web: new WebDidDocumentResolver()
 						}
 					})
