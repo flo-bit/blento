@@ -6,6 +6,25 @@ import type { BlogItem } from './BlogEntry.svelte';
 import type { CardDefinition } from '../../types';
 import { is } from '@atcute/lexicons';
 
+/** The web address in a publication record, or undefined. */
+async function publicationUrl(
+	site: string
+): Promise<SiteStandardDocument.Main['site'] | undefined> {
+	const siteParts = parseUri(site);
+	if (!siteParts) return undefined;
+	try {
+		const publicationRecord = await getRecord({
+			did: siteParts.repo as `did:${string}:${string}`,
+			collection: siteParts.collection!,
+			rkey: siteParts.rkey
+		});
+		const url = publicationRecord.value?.url;
+		return isGenericUri(url) && url.startsWith('http') ? url : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export const StandardSiteDocumentListCardDefinition = {
 	type: 'publicationList',
 	contentComponent: StandardSiteDocumentListCard,
@@ -19,36 +38,21 @@ export const StandardSiteDocumentListCardDefinition = {
 		const records = await listRecords({ did, collection: 'site.standard.document' });
 		const itemsByHref = new Map<string, BlogItem>();
 
-		const publications: Record<string, SiteStandardDocument.Main['site']> = {};
-		for (const record of records) {
+		// Every distinct publication once, all at the same time; a missing one is asked for once too.
+		const documents = records.filter((record) => is(SiteStandardDocument.mainSchema, record.value));
+		const publications = new Map<string, Promise<SiteStandardDocument.Main['site'] | undefined>>();
+		for (const record of documents) {
+			const site = (record.value as SiteStandardDocument.Main).site;
+			if (site.startsWith('at://') && !publications.has(site)) {
+				publications.set(site, publicationUrl(site));
+			}
+		}
+
+		for (const record of documents) {
 			if (!is(SiteStandardDocument.mainSchema, record.value)) continue;
 
 			if (record.value.site.startsWith('at://')) {
-				if (!publications[record.value.site]) {
-					const siteParts = parseUri(record.value.site);
-
-					if (!siteParts) continue;
-
-					let publicationRecord;
-					try {
-						publicationRecord = await getRecord({
-							did: siteParts.repo as `did:${string}:${string}`,
-							collection: siteParts.collection!,
-							rkey: siteParts.rkey
-						});
-					} catch {
-						continue;
-					}
-
-					if (!publicationRecord.value) continue;
-					const { url } = publicationRecord.value;
-
-					if (isGenericUri(url) && url.startsWith('http')) {
-						publications[record.value.site] = url;
-					}
-				}
-
-				record.value.site = publications[record.value.site];
+				record.value.site = (await publications.get(record.value.site))!;
 				if (!record.value.site) continue;
 			}
 

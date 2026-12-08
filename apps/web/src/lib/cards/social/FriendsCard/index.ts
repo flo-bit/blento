@@ -1,6 +1,7 @@
 import type { CardDefinition } from '../../types';
 import type { Did } from '@atcute/lexicons';
-import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
+import type { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
+import { blentoOrBskyProfiles } from '#lib/atproto/profiles.ts';
 import FriendsCard from './FriendsCard.svelte';
 import FriendsCardSettings from './FriendsCardSettings.svelte';
 
@@ -17,7 +18,7 @@ export const FriendsCardDefinition = {
 		card.mobileH = 4;
 		card.cardData.friends = [];
 	},
-	loadData: async (items) => {
+	loadData: async (items, { db }) => {
 		const allDids = new Set<Did>();
 		for (const item of items) {
 			for (const did of item.cardData.friends ?? []) {
@@ -26,11 +27,13 @@ export const FriendsCardDefinition = {
 		}
 		if (allDids.size === 0) return [];
 
-		const profiles = await Promise.all(
-			Array.from(allDids).map((did) => getBlentoOrBskyProfile({ did }).catch(() => undefined))
-		);
-		return profiles.filter((p) => p && p.handle !== 'handle.invalid');
+		const profiles = await blentoOrBskyProfiles([...allDids], { db });
+		return [...allDids]
+			.map((did) => profiles.get(did))
+			.filter((p) => p && p.handle !== 'handle.invalid');
 	},
+	// Kept for an hour; a stale copy is shown while a new one loads in the background.
+	cacheLoadData: { ttl: 3600 },
 	allowSetColor: true,
 	defaultColor: 'base',
 	minW: 2,
