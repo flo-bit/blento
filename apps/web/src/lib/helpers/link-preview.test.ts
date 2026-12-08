@@ -37,13 +37,13 @@ const PAGE = `<!doctype html><html><head>
 </head><body><meta property="og:title" content="not this"></body></html>`;
 
 describe('parsePreview', () => {
-	it('reads og tags, description and icons, resolving relative URLs', () => {
+	it('reads og tags, description and the largest icon, resolving relative URLs', () => {
 		expect(parsePreview(PAGE, new URL('https://example.com/a/b'))).toEqual({
 			url: 'https://example.com/a/b',
 			title: 'Hello "world"',
 			description: 'A page',
 			images: ['https://example.com/og.png'],
-			favicons: ['https://example.com/favicon.png', 'https://cdn.example/touch.png']
+			favicons: ['https://cdn.example/touch.png']
 		});
 	});
 	it('falls back to <title>, twitter tags and /favicon.ico', () => {
@@ -62,6 +62,13 @@ describe('parsePreview', () => {
 		);
 		expect(preview.images).toEqual([]);
 		expect(preview.favicons).toEqual(['https://example.com/favicon.ico']);
+	});
+	it('decodes every named HTML entity', () => {
+		const preview = parsePreview(
+			'<head><meta property="og:title" content="Caf&eacute; &mdash; Men&uuml; &hellip;"></head>',
+			new URL('https://example.com/')
+		);
+		expect(preview.title).toBe('Café — Menü …');
 	});
 	it('stays fast on hostile markup', () => {
 		const start = performance.now();
@@ -140,6 +147,20 @@ describe('/api/links', () => {
 		upstream.mockResolvedValue(new Response(body, { headers: { 'content-type': 'text/html' } }));
 		expect((await GET(request())).status).toBe(200);
 		expect(pulled).toBeLessThan(2 * 1024 * 1024);
+	});
+	it('decodes the page in the charset its <meta> declares', async () => {
+		const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+		// "你好" in GBK; the header names no charset, as many Chinese sites send it.
+		const bytes = new Uint8Array([
+			...ascii('<html><head><meta charset="gbk"><title>'),
+			0xc4,
+			0xe3,
+			0xba,
+			0xc3,
+			...ascii('</title></head></html>')
+		]);
+		upstream.mockResolvedValue(new Response(bytes, { headers: { 'content-type': 'text/html' } }));
+		expect(await (await GET(request())).json()).toMatchObject({ title: '你好' });
 	});
 	it('does not read a body that is not HTML', async () => {
 		upstream.mockResolvedValue(
