@@ -1,0 +1,958 @@
+{
+	"generated": "2026-12-07",
+	"source": "Alluvium D1",
+	"sites": [
+		{
+			"did": "did:plc:s722v6a3fqiqrrjmor3lduvh",
+			"handle": "bracket.isageek.net",
+			"reasons": ["very large page (671 cards)", "pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:4fujedm756z5akpjavmv5xek",
+			"handle": "japan.selfhosted.social",
+			"reasons": [
+				"very large page (113 cards)",
+				"card type secretImage",
+				"28 sections on the main page"
+			]
+		},
+		{
+			"did": "did:plc:ucqxlf6m23vgykkqggcjuxii",
+			"handle": "trayceinspace.bsky.social",
+			"reasons": ["very large page (108 cards)", "theme accent=violet", "theme base=gray"]
+		},
+		{
+			"did": "did:plc:37kctl5zxqch7swq26x27fc3",
+			"handle": "lsell.eurosky.social",
+			"reasons": [
+				"very large page (103 cards)",
+				"theme accent=orange",
+				"theme layoutMode=desktop-leads"
+			]
+		},
+		{
+			"did": "did:plc:taqze4hf5zklhhw7mbmt5ixw",
+			"handle": "shamesoiree.harshnoise.social",
+			"reasons": [
+				"card type applePodcasts",
+				"card type bandsintown",
+				"card type kunaki",
+				"card type subscribe",
+				"card type bandcamp-codes",
+				"card type gated",
+				"card type openalias",
+				"card type button"
+			]
+		},
+		{
+			"did": "did:plc:5wanyg6hdn4ceor7cs3u4lzz",
+			"handle": "noise.harshnoise.social",
+			"reasons": [
+				"card type blueskyFeedGenerator",
+				"card type podcast",
+				"card type blogroll",
+				"card type apple-music-embed",
+				"card type button",
+				"custom domain https://harshnoise.online",
+				"dark mode: 24 coloured cards"
+			]
+		},
+		{
+			"did": "did:plc:73sizjziclisimbtlxqj57zb",
+			"handle": "rngoddess.harshnoise.social",
+			"reasons": [
+				"card type cactpot",
+				"card type ffxiv",
+				"card type huggingface",
+				"card type rngoddess-midi",
+				"card type rngoddess-raw",
+				"card type rngoddess-vis",
+				"card type xenodice",
+				"card type merch",
+				"custom domain https://rngoddess.com",
+				"theme accent=yellow",
+				"theme base=slate"
+			]
+		},
+		{
+			"did": "did:plc:4d3footpr6lgq6hy5m74xdmm",
+			"handle": "t1c.dev",
+			"reasons": [
+				"card type derakkumaCircle",
+				"card type derakkumaProfile",
+				"card type recentDerakkumaPlays",
+				"card type npmxLikes",
+				"card type recentRockskyPlays",
+				"card type vcard",
+				"card type friends"
+			]
+		},
+		{
+			"did": "did:plc:2qgcei4augq7n4ldxsdrcplx",
+			"handle": "zicklag.bsky.social",
+			"reasons": ["card type iframe", "card type section"]
+		},
+		{
+			"did": "did:plc:m2sjv3wncvsasdapla35hzwj",
+			"handle": "hipstersmoothie.com",
+			"reasons": [
+				"card type kichCookingLog",
+				"card type kichRecipeCollection",
+				"card type recentTealFMPlays"
+			]
+		},
+		{
+			"did": "did:plc:pb5ljbagtu6ubdoerlochrns",
+			"handle": "pitte.eurosky.social",
+			"reasons": [
+				"card type listenbrainzTopAlbums",
+				"card type listenbrainzTopArtists",
+				"card type listenbrainzTopSongs",
+				"card type listenbrainzNowPlaying"
+			]
+		},
+		{
+			"did": "did:plc:u5zp7npt5kpueado77kuihyz",
+			"handle": "npmx.dev",
+			"reasons": [
+				"card type npmxLikesLeaderboard",
+				"card type githubContributors",
+				"card type countdown"
+			]
+		},
+		{
+			"did": "did:plc:utg2b2kwr75v2oa3jfbsbv7m",
+			"handle": "like.selfhosted.social",
+			"reasons": ["card type producthunt", "card type gif", "card type fluid-text"]
+		},
+		{
+			"did": "did:plc:gezmsuy32xcaxguhveblhsz3",
+			"handle": "bigjb21.bsky.social",
+			"reasons": ["card type topEight", "card type text"]
+		},
+		{
+			"did": "did:plc:4fdwezqvlw4mu2qwn7wqsmej",
+			"handle": "blento.app",
+			"reasons": [
+				"card type updatedBlentos",
+				"card type video",
+				"card type recentTealFMPlays",
+				"card type friends",
+				"card type spotify-list-embed",
+				"card type blueskyMedia",
+				"card type statusphere",
+				"card type gif",
+				"2 sections on the main page",
+				"hero section",
+				"subpage owner (blento.support,blento.test,blento.test-map)",
+				"known: button with a #fragment href"
+			]
+		},
+		{
+			"did": "did:plc:cyqufxsezk33hqulcilckna6",
+			"handle": "roomy.space",
+			"reasons": ["card type baserow-form", "card type skyboard"]
+		},
+		{
+			"did": "did:plc:yqlclzckhxe3iuye6ehu7x2m",
+			"reasons": ["card type buttondown"]
+		},
+		{
+			"did": "did:plc:vgwisxkycmqoh7qzpowtktbf",
+			"handle": "glosse.me",
+			"reasons": [
+				"card type kichRecipe",
+				"card type lastfmTopTracks",
+				"card type sembleCollection",
+				"card type recentRockskyPlays",
+				"card type blueskyMedia",
+				"card type recentPopfeedReviews"
+			]
+		},
+		{
+			"did": "did:plc:5lg43ebtauyyaq7ynbav2itz",
+			"handle": "basicprototype.bsky.social",
+			"reasons": [
+				"card type livestreamEmbed",
+				"card type latestLivestream",
+				"pre-page cards (no `page` field)"
+			]
+		},
+		{
+			"did": "did:plc:ooucnsmwbhe7uupz5qlvlqj5",
+			"handle": "chenke.me",
+			"reasons": ["card type timer", "card type statusphere"]
+		},
+		{
+			"did": "did:plc:llfieel4z3erhrp3v4g4q3pg",
+			"handle": "burandby.bsky.social",
+			"reasons": ["card type roomy-chat", "card type lastfmRecentTracks"]
+		},
+		{
+			"did": "did:plc:ljlhzsoqytle2f4gdepkgibl",
+			"handle": "lucid00.com",
+			"reasons": [
+				"card type plyr-fm",
+				"card type apple-music-embed",
+				"card type spotify-list-embed",
+				"card type youtubeVideo"
+			]
+		},
+		{
+			"did": "did:plc:cqqtuv75m7e5s4uj6nw4czyu",
+			"handle": "woody.fm",
+			"reasons": ["card type plyr-fm-collection"]
+		},
+		{
+			"did": "did:plc:f5gyukvg7z2hwlu7n5eljqfb",
+			"handle": "wattcam77.eurosky.social",
+			"reasons": [
+				"card type listenbrainzRecentListens",
+				"card type bufoStatus",
+				"card type rpgActor"
+			]
+		},
+		{
+			"did": "did:plc:ima4slsvceo3pdl6als5kjug",
+			"handle": "hannahmaitland.bsky.social",
+			"reasons": ["card type embed", "pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:mpmfbwhevteq3vpsvxa3ujbi",
+			"handle": "yuyi919.bsky.social",
+			"reasons": ["card type soundcloud-embed", "card type publicationList"]
+		},
+		{
+			"did": "did:plc:o4lbrt2ay5ol3hzr4pysmt5s",
+			"handle": "thomasbrunet.fr",
+			"reasons": ["card type bandcamp-embed", "card type blueskyPost", "card type youtubeVideo"]
+		},
+		{
+			"did": "did:plc:gzw5o5blqqfd24p7xupvjd5n",
+			"handle": "rndm.blog",
+			"reasons": ["card type grain-gallery", "card type mapLocation", "card type publicationList"]
+		},
+		{
+			"did": "did:web:pds.atproto.la",
+			"handle": "atproto.la",
+			"reasons": ["card type event", "card type blueskyPost"]
+		},
+		{
+			"did": "did:plc:h7o2lcsgsfu2erkefsebetud",
+			"handle": "handpan.school",
+			"reasons": [
+				"card type upcomingRsvps",
+				"card type guestbook",
+				"card type mapLocation",
+				"card type blueskyFeed",
+				"2 sections on the main page"
+			]
+		},
+		{
+			"did": "did:plc:5diwfpqikk3jyttnki4onq5c",
+			"handle": "ccmountain.bsky.social",
+			"reasons": ["card type lastfmProfile", "card type bigsocial", "card type text"]
+		},
+		{
+			"did": "did:plc:2d5z3pnndsy7ma6pmzbthpzi",
+			"handle": "empthynesia.bsky.social",
+			"reasons": ["card type lastfmProfile"]
+		},
+		{
+			"did": "did:plc:zz64ddzoeyb4aayzs3qdsfij",
+			"handle": "johnkelly.selfhosted.social",
+			"reasons": ["card type lastfmTopAlbums", "card type latestPost"]
+		},
+		{
+			"did": "did:plc:cof3riea25kmz47hucxulptt",
+			"handle": "roshan.selfhosted.social",
+			"reasons": [
+				"card type lastfmTopAlbums",
+				"card type guestbook",
+				"card type recentPopfeedReviews",
+				"card type fluid-text"
+			]
+		},
+		{
+			"did": "did:plc:beoh2iaqautvwummkvrhc7gj",
+			"handle": "arnijs.bsky.social",
+			"reasons": ["card type bufoStatus", "card type tetris", "card type clock"]
+		},
+		{
+			"did": "did:plc:7qxtoeg67fw7rufttmzbhq5h",
+			"handle": "desertice.tv",
+			"reasons": ["card type latestLivestream", "card type githubProfile", "card type blueskyFeed"]
+		},
+		{
+			"did": "did:plc:ad5bwszsc5m5jpj2sfa6uzjk",
+			"handle": "erlend.sh",
+			"reasons": ["card type sembleCollection", "card type rpgActor"]
+		},
+		{
+			"did": "did:plc:2gpr35jnfsjy2elj3ysaov2c",
+			"handle": "cosmicfalcon.eurosky.social",
+			"reasons": [
+				"card type rssFeed",
+				"card type tetris",
+				"card type clock",
+				"theme accent=indigo",
+				"theme base=zinc",
+				"theme profilePosition=top",
+				"theme hideProfileSection=1"
+			]
+		},
+		{
+			"did": "did:plc:6po3zr4lkcn6qckbj5ewuycf",
+			"handle": "hmmr.fr",
+			"reasons": ["card type rssFeed", "card type image"]
+		},
+		{
+			"did": "did:plc:bf4ek5zf7jgflti73tpa55a4",
+			"handle": "is.tomcampbell.in",
+			"reasons": ["card type margin", "card type countdown", "card type dino-game"]
+		},
+		{
+			"did": "did:plc:ftlynuzp4aym7aryi2hf3yxw",
+			"handle": "nurjonas.eurosky.social",
+			"reasons": ["card type margin", "card type upcomingEvents", "card type atprotocollections"]
+		},
+		{
+			"did": "did:plc:7vckjdgokbtlyd4mh7tgn426",
+			"handle": "shindakun.net",
+			"reasons": ["card type germDM", "card type link"]
+		},
+		{
+			"did": "did:plc:fps67ulcdskaej2zvchlcmch",
+			"handle": "joshua.yakimapride.org",
+			"reasons": ["card type germDM", "card type section"]
+		},
+		{
+			"did": "did:plc:cfo32kiwdectu33qzoyvrxex",
+			"handle": "tompscanlan.bsky.social",
+			"reasons": [
+				"card type upcomingEvents",
+				"card type atprotocollections",
+				"card type githubProfile"
+			]
+		},
+		{
+			"did": "did:plc:a3x6vauieabywg5pnc5rm4gp",
+			"handle": "emjay23.bsky.social",
+			"reasons": ["card type vcard", "card type image"]
+		},
+		{
+			"did": "did:plc:hqrd74q5wj4i67iqpg263etw",
+			"handle": "aukje.eurosky.social",
+			"reasons": ["card type lastfmRecentTracks", "card type latestPost"]
+		},
+		{
+			"did": "did:plc:box24sspptgxx62fgxvhrvyc",
+			"handle": "sucoshi.bsky.social",
+			"reasons": ["card type draw", "card type bigsocial", "card type link"]
+		},
+		{
+			"did": "did:plc:xyd4poqjjaxeoym3l52xshzr",
+			"handle": "bplabombarda.com",
+			"reasons": ["card type draw", "card type dino-game"]
+		},
+		{
+			"did": "did:plc:x5nbkxxzdde7kxjfnrnpwknz",
+			"handle": "dneaves.com",
+			"reasons": ["3 sections on the main page"]
+		},
+		{
+			"did": "did:plc:yi3mv6oyftjonzvd3sarkoeb",
+			"handle": "francescabaldassarri.it",
+			"reasons": ["2 sections on the main page", "theme accent=pink"]
+		},
+		{
+			"did": "did:plc:wjjmofap7h5dsmq4ulmzo6mm",
+			"handle": "tay.cuties.cloud",
+			"reasons": ["2 sections on the main page"]
+		},
+		{
+			"did": "did:plc:kwbvglryxwkoidfw46vkcb6h",
+			"handle": "stevenanderson.eurosky.social",
+			"reasons": ["2 sections on the main page"]
+		},
+		{
+			"did": "did:plc:257wekqxg4hyapkq6k47igmp",
+			"handle": "flo-bit.dev",
+			"reasons": [
+				"hero section",
+				"subpage owner (blento.sections)",
+				"custom domain https://me.flo-bit.dev",
+				"theme accent=sky",
+				"theme base=stone",
+				"theme hideProfileSection=0"
+			]
+		},
+		{
+			"did": "did:plc:dacfxuonkf2qtqft22sc23tu",
+			"handle": "jyc.dev",
+			"reasons": [
+				"subpage owner (blento.npmx.dev,blento.npmx.dev2,blento.spieltage-im-rathaus)",
+				"known: status card without an emoji"
+			]
+		},
+		{
+			"did": "did:plc:hztzcyaatm32rbpxh2wihiam",
+			"handle": "geoffreycouet.bsky.social",
+			"reasons": ["subpage owner (blento.Marseille)"]
+		},
+		{
+			"did": "did:plc:kzkhnw36haiyqnkbvczjyera",
+			"handle": "davidterterian.bsky.social",
+			"reasons": ["subpage owner (blento.test,blento.test150)"]
+		},
+		{
+			"did": "did:plc:nw5n44qarl4gpoks2bw5doqr",
+			"handle": "polijn.org",
+			"reasons": ["subpage owner (blento.test)"]
+		},
+		{
+			"did": "did:plc:sikkld6dpsyglqy3wlimyket",
+			"handle": "sh-test.selfhosted.social",
+			"reasons": ["subpage owner (blento.test)"]
+		},
+		{
+			"did": "did:plc:wagibrgpkecbzrmbvpyi3kro",
+			"handle": "odafanclub.bsky.social",
+			"reasons": ["subpage owner (blento.test)"]
+		},
+		{
+			"did": "did:plc:2feimtea5r2wzcfgorpkd3ae",
+			"handle": "memuset.insyu.love",
+			"reasons": ["custom domain https://blento.insyu.love"]
+		},
+		{
+			"did": "did:plc:2umgeyxs4v3o2n4oqlp4wwkv",
+			"handle": "fly.nonsense.now",
+			"reasons": ["custom domain https://fly.nonsense.now", "theme profilePosition=side"]
+		},
+		{
+			"did": "did:plc:4hn3sanffwdj6wyf4odih2s7",
+			"handle": "2np.bordeaux.link",
+			"reasons": ["custom domain https://page.2np.bordeaux.link"]
+		},
+		{
+			"did": "did:plc:4r63iuy5cy4upfrdp3ww6gpd",
+			"handle": "danny.scot",
+			"reasons": ["custom domain https://blento.danny.scot"]
+		},
+		{
+			"did": "did:plc:5pclqfmf7hy5lpddn6ac5kzq",
+			"handle": "dinweek.eu",
+			"reasons": ["custom domain https://info.dinweek.eu", "theme layoutMode=independent"]
+		},
+		{
+			"did": "did:plc:5ymekmxioxylngprsvjkasns",
+			"handle": "nicolasparies.com",
+			"reasons": ["custom domain https://info.nicolasparies.com", "theme base=taupe"]
+		},
+		{
+			"did": "did:plc:6rxnbpnvwyxbek7ibfils35m",
+			"handle": "g.zilla.moe",
+			"reasons": ["custom domain https://blento.zilla.moe"]
+		},
+		{
+			"did": "did:plc:43aomkfqr37ih2d2yfiu2rrk",
+			"handle": "shimmersparkle.bsky.social",
+			"reasons": ["theme accent=red"]
+		},
+		{
+			"did": "did:plc:5dohdwv2gkv5h5ym35pcew7y",
+			"handle": "pknspace.com",
+			"reasons": ["theme accent=amber"]
+		},
+		{
+			"did": "did:plc:67xoggqjvonfavwatllu6f6x",
+			"handle": "mayers.eurosky.social",
+			"reasons": ["theme accent=green", "theme base=mist"]
+		},
+		{
+			"did": "did:plc:6bzmqkerj33oo7k4gm7zibmd",
+			"handle": "matter-collapsenik.bsky.social",
+			"reasons": ["theme accent=emerald"]
+		},
+		{
+			"did": "did:plc:6cmhsudhfdknx7qgyjzhcz3c",
+			"handle": "furry-hater.bsky.social",
+			"reasons": ["theme accent=blue"]
+		},
+		{
+			"did": "did:plc:73drlk7u5fymujtlyt26edxo",
+			"handle": "galaxygallimaufry.pckt.cafe",
+			"reasons": ["theme accent=fuchsia"]
+		},
+		{
+			"did": "did:plc:7hmoaezabau3oh4z7opy2rmq",
+			"handle": "rudiev.bsky.social",
+			"reasons": ["theme accent=lime"]
+		},
+		{
+			"did": "did:plc:ahk7uma2kp7wy5dnp3yohl4q",
+			"handle": "boulyprod.eurosky.social",
+			"reasons": ["theme accent=teal", "dark mode: 18 coloured cards"]
+		},
+		{
+			"did": "did:plc:aym6shlkp523y5cuoemvvefx",
+			"handle": "juliantwalsh.ie",
+			"reasons": ["theme accent=cyan"]
+		},
+		{
+			"did": "did:plc:hzaao3f743jp4gml56vopr3r",
+			"handle": "diberhaze.bsky.social",
+			"reasons": ["theme accent=rose"]
+		},
+		{
+			"did": "did:plc:kr5az4i372zxvoy6xc7kflvq",
+			"handle": "adaszpilka.eu",
+			"reasons": ["theme accent=purple"]
+		},
+		{
+			"did": "did:plc:lvqj3egdf6ljshezqzijx47p",
+			"handle": "fintant.bsky.social",
+			"reasons": ["theme accent=#2157a4"]
+		},
+		{
+			"did": "did:plc:2atly2y5kfyjcj5zap6pv4wd",
+			"handle": "nove-b.dev",
+			"reasons": ["theme base=olive"]
+		},
+		{
+			"did": "did:plc:63gs2ykrmw72aozvrmejxtrc",
+			"handle": "whoistobias.bsky.social",
+			"reasons": ["theme base=neutral"]
+		},
+		{
+			"did": "did:plc:asqrmd52bamluhk3k6ekkrox",
+			"handle": "treezy.eurosky.social",
+			"reasons": ["theme base=mauve"]
+		},
+		{
+			"did": "did:plc:lwnsysj5lsxe2nx6r42a6muo",
+			"handle": "marlesbian.eurosky.social",
+			"reasons": ["theme layoutMode=mobile-leads"]
+		},
+		{
+			"did": "did:plc:qszmjyebdqgofdja6frqrmvd",
+			"handle": "jmckennastories.bsky.social",
+			"reasons": ["dark mode: 35 coloured cards"]
+		},
+		{
+			"did": "did:plc:lmftezsq52hi53taz762s7pc",
+			"handle": "ubanis.com",
+			"reasons": ["dark mode: 18 coloured cards"]
+		},
+		{
+			"did": "did:plc:alwp3ovpx5yqurdzfqflwd46",
+			"handle": "dockoellewood.eurosky.social",
+			"reasons": ["known: empty friends card", "known: RSS card without a feed"]
+		},
+		{
+			"did": "did:plc:vfjumzliuukmbbzxaat6n3nu",
+			"handle": "carnayx.bsky.social",
+			"reasons": ["known: empty friends card"]
+		},
+		{
+			"did": "did:plc:4prrjspf6ieweo3uheayi7wp",
+			"handle": "scarletdeath.com",
+			"reasons": ["known: RSS card without a feed"]
+		},
+		{
+			"did": "did:plc:fpruhuo22xkm5o7ttr2ktxdo",
+			"handle": "danabra.mov",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:bgdy4yvsnhbormiqwvu7rhvx",
+			"handle": "marc.beninca.link",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:yh5ml6nunwqr7xjrqcf3orkm",
+			"handle": "jacobnicked.com",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:il2h5wt6la3mgd3qzyjgulra",
+			"handle": "skiaker.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:rw4s24frdephq4rjezyz4h7d",
+			"handle": "capacle.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:g5syo6r4kghrmw2764qaenyf",
+			"handle": "lescurateurs.fr",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:r2kz5kq7rfb6gpgj7udaxfz5",
+			"handle": "camilaloliveira.com",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:u57ugmveenw2uu3ns7pbcj4d",
+			"handle": "rmkubinec.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:i7f6imit3oje4mktoab4kpb4",
+			"handle": "adiron.me",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:3jmm6z5w2ljnkhfxhq5yglaj",
+			"handle": "mongo.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:xf4oz5nmtshgjgncgp7ynakz",
+			"handle": "bruff.gay",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:qaks7vutmie4nbw7b4i3sygn",
+			"handle": "heidiehaaland.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:y57casrk7drgzxe3aivsqvqq",
+			"handle": "greenmountainbear.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:o4l2q27qxbuudfmxxxns5s7n",
+			"handle": "octospacc.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:k36ehx5crjfw66bpesng3lkj",
+			"handle": "katlovecats.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:2sj6cmujpoqz6akbg6wxcvda",
+			"handle": "cjeggett.co.uk",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:rvfjpyltvfkaf5ggxaefylft",
+			"handle": "lavalva.dev",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:qvo7zrwec7suyfrhvjj6mpjq",
+			"handle": "lilworldcup.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:ppfaiafoxlwrsgwuimq4ewr5",
+			"handle": "amatern.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:bnx2tvnffi4wd2yxnu6s2xc5",
+			"handle": "mcnamara.dev",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:gvwg7fxzv3pvmtj67tvax4ue",
+			"handle": "ssnielsen.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:pn4wqjdxy7txf53zfl7rnr7l",
+			"handle": "ashleyvlt.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:kxytrkvhnambbjj5opmh3vql",
+			"handle": "codawithlime.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:l6hjp4cslb6tw25ik72wmafc",
+			"handle": "dbtek.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:4m3kouplb7s7xozjd3whinvl",
+			"handle": "apoena.dev",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:k644h4rq5bjfzcetgsa6tuby",
+			"handle": "natalie.sh",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:kxx74oyie4dx3apzmmd624at",
+			"handle": "herisson.dev",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:hixprtpgrurspjib5qfslozm",
+			"handle": "maemoon.me",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:ahuqe62xervrzu7dw2om7tff",
+			"handle": "thejamesbuckley.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:7cpt63d2jj3wzlnefaz3qtp6",
+			"handle": "antihistaminico.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:6o5ke4zi4gy2hvpzt3holyzv",
+			"handle": "drewster237.itch.io",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:7kfvujwy37mynhcumlwtnnp4",
+			"handle": "leilime-parma.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:4lnn4aghf52n2jxy4pfot5ha",
+			"handle": "thekevinmiller.com",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:4rqa3haaysso6ff5erhwtzdn",
+			"handle": "juanvic.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:3knqsmiekpqgq5tw3ipspaqp",
+			"handle": "k1nkprince.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:372nko27fz3yip33pycdcg73",
+			"handle": "heikowes.bsky.social",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:ttdrpj45ibqunmfhdsb4zdwq",
+			"handle": "nekomimi.pet",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:v7tbr6qxk6xanxzn6hjmbk7o",
+			"handle": "benharri.org",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:sfjxpxxyvewb2zlxwoz2vduw",
+			"handle": "indexx.dev",
+			"reasons": ["pre-page cards (no `page` field)"]
+		},
+		{
+			"did": "did:plc:6fsqeifigsc4hdac6b42d3t4",
+			"handle": "piza-sagi.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:56lvkl2sub3gvojlzknbwczb",
+			"handle": "mathildesaliou.com",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:aeiodzmg7urob4nd5gpck3hz",
+			"handle": "wingedredcat.tech",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:7fn7lanvinm6iq6nc5kdjlb4",
+			"handle": "yosugara.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:ois4cqnsylhfo4mwk6fcfxyi",
+			"handle": "pointandgeek.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:r6n74uerpl7ynhzgyretba26",
+			"handle": "jbenninghoff.com",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:2sqok7oqqrhtmmmb5sulkrw2",
+			"handle": "veryroundbird.house",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:huu2fhy7acz36c4ktqxaq6hj",
+			"handle": "clay.rip",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:pyar25eahawl4cs72grjswyt",
+			"handle": "rhinodem.selfhosted.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:ugs4qgsdg7parsaerszkrjia",
+			"handle": "jess.selfhosted.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:rpf7gjuxhtofe7ha2kcregoq",
+			"handle": "aazorx.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:nncebyouba4ex3775syiyvjy",
+			"handle": "atproto.science",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:b474pjnbjzatdhrsaxtkysvc",
+			"handle": "dimnls.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:2fd27yv57o6cyu5kcb6hedeo",
+			"handle": "loonpsd.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:3rl7rzhit4mjtfa7oyee5isj",
+			"handle": "festeringruin.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:benlro2gm7nk4vds6qoddpw5",
+			"handle": "ameliacervera.eurosky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:xznma3owab2kfp2dhmeg65sb",
+			"handle": "staffny.selfhosted.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:mggfiuvw3iz6dkxafrvsyfbx",
+			"handle": "spain-atmosphe.re",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:swl4rpupavvtp6qacfy7ut7e",
+			"handle": "wizardcm.com",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:5gusnngt5gidpubyqdquikux",
+			"handle": "sigumon.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:azg6j2oyjanqdblvkjqj7b4b",
+			"handle": "matteopellizzari.eurosky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:uthy5qqccx3hdwxo7sriplmh",
+			"handle": "kokirigla.de",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:aurnkk6uy6axy66uqaq6dqy6",
+			"handle": "jakesimonds.com",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:743geq2gtd72immpkx7weq4r",
+			"handle": "loveamerica.eurosky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:whjo5lzpnf7s3dqtk7ngkfpb",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:yi2r7sbcswyxzqyh6tbp24c2",
+			"handle": "jnsh.me",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:4ujy7663kdn7rygb373ze5y4",
+			"handle": "miso.eurosky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:kihw6vciavljraprl44ddft7",
+			"handle": "veg-hotwings.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:5z36ymimasds5sdfvj7outgx",
+			"handle": "evolo-villar.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:hnfqrqnffpthyfiakqgiy5bg",
+			"handle": "franck.selfhosted.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:ap23rx62lft4nujwb2iy7opf",
+			"handle": "starryvirtual.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:gyyc4eloyuqwybxedr6i3lcx",
+			"handle": "aariizinha.selfhosted.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:hog6lm54ac3kc4yi2abhfq6n",
+			"handle": "spenser.io",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:6i6n57nrkq6xavqbdo6bvkqr",
+			"handle": "byarielm.fyi",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:howo5qpbd5mbfvg2uckk6hod",
+			"handle": "pixxell.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:llwaui6k6xe6liek3ytj655w",
+			"handle": "zappybatz.bsky.social",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:d2hppyufh4dglqk354t5xet6",
+			"handle": "cummington.wang",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:e2nwnarqo7kdbt7ngr3gejp6",
+			"handle": "autumn.bsky.gay",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:5xt44kvdlgd4efdjgeaetgpd",
+			"handle": "joelwerner.me",
+			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:xvzzrfy23bkutm5ie5gelvr4",
+			"handle": "grishas.space",
+			"reasons": ["random ordinary site"]
+		}
+	]
+}

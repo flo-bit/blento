@@ -38,3 +38,4 @@ inlay
 **/scripts/backups
 
 theming/
+/packages/diff-harness/live-parity-runs/
