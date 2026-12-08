@@ -1,7 +1,7 @@
 /**
  * The legacy editor's read path for `app.blento.node` (an experimental format a few repositories
  * hold instead of cards and sections) and its round trip through the node graph. Moved here from
- * `@blento/schema` unchanged; goes with the legacy editor (docs/legacy-editor-removal.md).
+ * `@blento/schema` unchanged; goes with the legacy editor (`docs/legacy-editor-removal.md`).
  */
 import * as TID from '@atcute/tid';
 import { generateNKeysBetween } from 'fractional-indexing';

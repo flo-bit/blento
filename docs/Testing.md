@@ -42,8 +42,7 @@ Coverage:
 - Real OAuth password + consent at the test PDS, callback, authenticated reload, logout and
   signed-out editor access. No injected session cookie or authentication bypass.
 - Edit a seeded text card, save through Blento's remote function, inspect the actual PDS record,
-  then reload both editor and public page. This covers legacy card storage; node migration is
-  explicitly disabled for the suite.
+  then reload both editor and public page. This covers legacy card storage.
 - Select an event date and start/end times; edit time segments with the keyboard. These exercise
   Kit/bits-ui's shared date objects, not just static markup. This test does **not** publish an event.
 - Render a map using the real MapLibre worker and a deterministic GeoJSON style. Check pixels
