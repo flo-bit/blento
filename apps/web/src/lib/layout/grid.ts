@@ -1,4 +1,14 @@
 import { COLUMNS, margin, mobileMargin } from '#lib';
+
+/**
+ * The space around a card, as the cards use it (`GridBaseCard`): the theme's density when the
+ * grid is drawn in a theme (`--theme-card-margin`), else the fixed default.
+ */
+function marginOf(container: HTMLElement, isMobile: boolean): number {
+	const name = isMobile ? '--theme-card-margin' : '--theme-card-margin-wide';
+	const value = parseFloat(getComputedStyle(container).getPropertyValue(name));
+	return Number.isFinite(value) ? value : isMobile ? mobileMargin : margin;
+}
 import { clamp } from '#lib/helpers/utils.ts';
 import type { Item } from '#lib/types.ts';
 
@@ -38,7 +48,7 @@ export function getGridPosition(
 	const y = clientY + dragState.mouseDeltaY;
 
 	const rect = container.getBoundingClientRect();
-	const currentMargin = isMobile ? mobileMargin : margin;
+	const currentMargin = marginOf(container, isMobile);
 	const cellSize = (rect.width - currentMargin * 2) / COLUMNS;
 
 	// Get card dimensions based on current view mode
@@ -153,7 +163,7 @@ export function getViewportCenterGridY(
 	isMobile: boolean
 ): { gridY: number; isMobile: boolean } {
 	const rect = container.getBoundingClientRect();
-	const currentMargin = isMobile ? mobileMargin : margin;
+	const currentMargin = marginOf(container, isMobile);
 	const cellSize = (rect.width - currentMargin * 2) / COLUMNS;
 	const viewportCenterY = window.innerHeight / 2;
 	const gridY = (viewportCenterY - rect.top - currentMargin) / cellSize;
@@ -171,7 +181,7 @@ export function pixelToGrid(
 	cardW: number
 ): { gridX: number; gridY: number } {
 	const rect = container.getBoundingClientRect();
-	const currentMargin = isMobile ? mobileMargin : margin;
+	const currentMargin = marginOf(container, isMobile);
 	const cellSize = (rect.width - currentMargin * 2) / COLUMNS;
 
 	let gridX = clamp(

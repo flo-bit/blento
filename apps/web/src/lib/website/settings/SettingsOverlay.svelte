@@ -89,7 +89,7 @@
 			<Tabs items={tabs} bind:value={settingsOverlayState.activeSection} label="Settings">
 				{#snippet children(section)}
 					{#if section === 'page'}
-						<PageSection bind:data />
+						<PageSection bind:data colors={!atmoEditor} />
 					{:else if section === 'layout'}
 						<LayoutSection bind:data />
 					{:else if section === 'domain'}

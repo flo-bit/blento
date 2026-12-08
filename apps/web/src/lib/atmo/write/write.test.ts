@@ -21,6 +21,7 @@ import { isSafeSvg, isSafeUri, pageIssues, siteIssues } from './check.ts';
 import { FakeRepo } from './fake-repo.ts';
 import { atmoWriteRefusal } from './guard.ts';
 import { hasUnsent, markStored, saveSite } from './save.ts';
+import { setColor, setPreset, setScheme } from '../editor/look.ts';
 import { copyRefusalFor, decodeDataImage, runTasks, TASK_ORDER, WriteError } from './tasks.ts';
 
 const did = 'did:plc:alice';
@@ -752,6 +753,41 @@ describe('saving a site', () => {
 		(node(reloaded, '3a').content as { text: string }).text = 'Home, edited';
 		await saveSite(reloaded, repo);
 		expect(repo.log).toEqual([`putRecord ${PAGE}/${homeKey(doc)}`]);
+	});
+
+	it('a change of the look writes only the site record, and only its theme changed', async () => {
+		const { repo, doc } = site(
+			[
+				card('3a', 'text', { text: 'Home' }),
+				card('3b', 'text', { text: 'More' }, { page: 'blento.more' })
+			],
+			{ pages: [legacyPage] }
+		);
+		await saveSite(doc, repo);
+		const reloaded: EditorDoc = structuredClone(doc);
+		markStored(reloaded);
+		const before = structuredClone(repo.get(SITE, 'self')) as Record<string, unknown>;
+		repo.log = [];
+		setPreset(reloaded, 'playful-1');
+		setColor(reloaded, 'accent', 'violet');
+		setScheme(reloaded, 'dark');
+		await saveSite(reloaded, repo);
+		expect(repo.log).toEqual([`putRecord ${SITE}/self`]);
+		const after = repo.get(SITE, 'self') as Record<string, unknown>;
+		const { theme: _t1, updatedAt: _u1, ...rest } = after;
+		const { theme: _t2, updatedAt: _u2, ...restBefore } = before;
+		expect(rest).toEqual(restBefore);
+		expect(after.theme).toMatchObject({
+			preset: 'playful-1',
+			scheme: 'dark',
+			accent: { name: 'violet' },
+			// The legacy base colour is kept.
+			base: (before.theme as { base: unknown }).base,
+			bodyFont: { family: 'Nunito', generic: 'rounded' },
+			cardRadius: 'full',
+			surface: 'elevated'
+		});
+		expect(validateRecord(after)).toEqual([]);
 	});
 });
 

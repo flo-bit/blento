@@ -9,6 +9,8 @@ import {
 	nodeColorVars,
 	paletteName,
 	presets,
+	rampVars,
+	STEPS,
 	resolveTheme,
 	themeAttributes,
 	themeToCss,
@@ -29,6 +31,59 @@ export function siteTheme(site: unknown, page?: unknown, preview?: string | null
 	const css = themeToCss(theme, { dark: 'class' });
 	const { class: scheme, ...attributes } = themeAttributes(theme);
 	return { css, scheme, attributes };
+}
+
+/** The editor's page wrapper: the site's theme applies inside it, the edit chrome stays outside. */
+export const EDITOR_SCOPE = "[data-atmo-site='editor']";
+
+/**
+ * The site's theme for the editor. The variables go on the page wrapper, not on `:root`, so the
+ * bars and panels around the page keep a neutral base whatever the site's. Only the accent ramp
+ * is also set on `:root`: the chrome's buttons and focus rings use the site's accent, as before.
+ */
+export function editorTheme(site: unknown, page?: unknown): ThemeView {
+	const theme = resolveTheme(site as ThemeInput, page as ThemeInput);
+	const accent = Object.entries(rampVars(theme.accent.ramp, 'accent'))
+		.map(([name, value]) => `\t${name}: ${value};`)
+		.join('\n');
+	// Variables that are defined through the ramps on `:root` (Tailwind's `--color-base-*`, Kit's
+	// in-between shades) resolve there; inside the page they must follow the site's base.
+	const derived = [
+		...STEPS.map((step) => `\t--color-base-${step}: var(--base-${step});`),
+		'\t--base-925: color-mix(in srgb, var(--base-900) 50%, var(--base-950));',
+		'\t--base-975: color-mix(in srgb, var(--base-950) 80%, black);'
+	].join('\n');
+	const css =
+		themeToCss(theme, { selector: EDITOR_SCOPE, dark: 'class' }) +
+		`${EDITOR_SCOPE} {\n${derived}\n}\n:root {\n${accent}\n}\n`;
+	const { class: scheme, ...attributes } = themeAttributes(theme);
+	return { css, scheme, attributes };
+}
+
+/**
+ * The site's theme with another preset's look, its variables on `selector`: a small preview of
+ * each preset in the theme picker. The site's colours and scheme stay.
+ */
+export function previewTheme(site: unknown, preset: string, selector: string): ThemeView {
+	const look = isPresetId(preset) ? { preset, ...presets[preset].values } : {};
+	const theme = resolveTheme({ ...(site as ThemeInput), ...look });
+	const css = themeToCss(theme, { selector, dark: 'class' });
+	const { class: scheme, ...attributes } = themeAttributes(theme);
+	return { css, scheme, attributes };
+}
+
+/**
+ * Applies a stylesheet as a constructed sheet (not an inline `<style>`, which a CSP would have to
+ * allow), and removes the server's `<style data-atmo-theme>` it replaces. Returns the cleanup.
+ */
+export function adoptCss(css: string): () => void {
+	const sheet = new CSSStyleSheet();
+	sheet.replaceSync(css);
+	document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+	document.querySelector('style[data-atmo-theme]')?.remove();
+	return () => {
+		document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+	};
 }
 
 /** `sha256-…` of a `<style>` body, for a Content-Security-Policy. */

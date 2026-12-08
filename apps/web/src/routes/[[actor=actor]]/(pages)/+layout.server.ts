@@ -20,6 +20,7 @@ import type { AtmoView } from '#lib/atmo/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
 import { hasStoredSite, loadEditor, type PageView } from '#lib/atmo/editor/load.server.ts';
 import type { EditorDoc } from '#lib/atmo/editor/tree.ts';
+import { editorTheme } from '#lib/atmo/theme.ts';
 
 const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 import type { WebsiteData } from '#lib/types.ts';
@@ -90,6 +91,11 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		});
 		if (loaded) {
 			setHeaders({ 'Cache-Control': 'private, no-store' });
+			// The page in the site's theme from the first paint (hooks.server.ts adds the <style>).
+			locals.themeCss = editorTheme(
+				loaded.editor.site.value.theme,
+				loaded.editor.pages[0]?.value.theme
+			).css;
 			return {
 				...loaded.data,
 				authDid: locals.did,

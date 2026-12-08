@@ -1,7 +1,8 @@
 /*
  * The page.atmo renderer's theme: the existing components, mapped onto the `--theme-*` variables
- * that `themeToCss` sets (lib/atmo/theme.ts). Only inside `[data-atmo-site]`: the editor and the
- * legacy renderer are untouched.
+ * that `themeToCss` sets (lib/atmo/theme.ts). Only inside `[data-atmo-site]`: the published site,
+ * and the page in the page.atmo editor (`[data-atmo-site='editor']`, whose variables sit on that
+ * wrapper so the edit chrome around it keeps its own). The legacy renderer is untouched.
  *
  * In the utilities layer, after Tailwind's own, with `:where()` around the site selector: each rule
  * beats the plain utility it replaces (same specificity, later) but not a `hover:` state.
@@ -11,10 +12,15 @@
  */
 @layer utilities {
 	/* Page */
-	body:has([data-atmo-site]) {
+	body:has([data-atmo-site='stored'], [data-atmo-site='converted']) {
 		background-color: var(--theme-page-bg);
 		color: var(--theme-text);
 		font-family: var(--theme-font-body);
+	}
+	/* The editor's page paints its own background: the variables are not on <body> there. */
+	:where([data-atmo-site='editor']) {
+		background-color: var(--theme-page-bg);
+		color: var(--theme-text);
 	}
 	:where([data-atmo-site]) {
 		--blento-font-sans: var(--theme-font-body);
@@ -152,7 +158,8 @@
 		background-color: var(--theme-page-bg);
 		color: var(--theme-text);
 	}
-	:where([data-atmo-site]:not([data-preset='classic-1'])) .profile-avatar {
+	:where([data-atmo-site]:not([data-preset='classic-1']))
+		:is(.profile-avatar, .profile-avatar-frame) {
 		border-radius: var(--theme-avatar-radius);
 	}
 	:where([data-atmo-site]:not([data-preset='classic-1'])) .row-button {
