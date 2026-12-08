@@ -17,6 +17,7 @@ import {
 	BSKY_APPVIEW,
 	kvCache,
 	TOOLS_ATMO,
+	type DepRecorder,
 	type KnownRecords,
 	type ResolveContext,
 	type SourceCache
@@ -72,6 +73,8 @@ export function sourceContext(options: {
 	platform?: App.Platform;
 	routeParams?: Record<string, string>;
 	known?: KnownRecords;
+	/** Gets every dependency the render reads (`deps.server.ts`). */
+	deps?: DepRecorder;
 }): ResolveContext {
 	const kv = options.platform?.env?.USER_DATA_CACHE;
 	const waitUntil = options.platform?.ctx?.waitUntil?.bind(options.platform.ctx);
@@ -84,6 +87,7 @@ export function sourceContext(options: {
 		plcDirectory: PLC_URL,
 		handleResolver: PUBLIC_HANDLE_RESOLVER_URL || BSKY_API_URL,
 		known: options.known,
+		deps: options.deps,
 		// "Upcoming" lists keep past events: the page is the same whenever it is rendered, and the
 		// cards drop what is over in the browser (planning/page-cache.md §7.3).
 		keepPast: true

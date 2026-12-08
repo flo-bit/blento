@@ -6,6 +6,7 @@ import * as v from '@atcute/lexicons/validations';
 import { PageAtmoBinding, PageAtmoSource } from '@blento/atmo-page/lexicons';
 import { diagnostic, listRecords, resolveInputs, resolveSource } from './resolve.ts';
 import { now } from './net.ts';
+import { recordDep } from './record-deps.ts';
 import type {
 	BoundItem,
 	Diagnostic,
@@ -49,6 +50,20 @@ export function atPath(value: unknown, path: string): unknown {
 function upcoming(event: unknown, at: number): boolean {
 	const ends = time(field(event, 'endsAt'));
 	return Number.isNaN(ends) ? time(field(event, 'startsAt')) >= at : ends >= at;
+}
+
+/**
+ * When the next of these events stops being upcoming: its end, or its start when it has no end
+ * (the same rule as `upcoming`). Undefined when none is still ahead of `at`.
+ */
+export function nextEventChange(events: unknown[], at: number): number | undefined {
+	let next: number | undefined;
+	for (const value of events) {
+		const ends = time(field(value, 'endsAt'));
+		const t = Number.isNaN(ends) ? time(field(value, 'startsAt')) : ends;
+		if (t > at && (next === undefined || t < next)) next = t;
+	}
+	return next;
 }
 
 const bySoonest = (a: unknown, b: unknown) =>
@@ -198,6 +213,13 @@ async function generate(
 			items = items
 				.filter((entry) => ctx.keepPast || upcoming(event(entry), at))
 				.sort((a, b) => bySoonest(event(a), event(b)));
+			// The list changes when the next event is over (planning/page-cache.md §2). With
+			// `keepPast` the renderer filters, but the page is still due then: the stored data
+			// then drops nothing, and the next render starts from the new state.
+			const next = nextEventChange(items.map(event), at);
+			if (next !== undefined) {
+				recordDep(ctx, { kind: 'clock', at: new Date(next).toISOString() }, 'ok');
+			}
 		}
 		return {
 			status: diagnostics.length ? 'partial' : 'ok',

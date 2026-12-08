@@ -4,6 +4,8 @@
  */
 import { isDid, isHandle } from '@atcute/lexicons/syntax';
 import { getJson, publicOrigin, SourceError } from './net.ts';
+import { identityDep, recordDep } from './record-deps.ts';
+import { IDENTITY } from './deps.ts';
 import type { ResolveContext } from './types.ts';
 
 const DID_MAX_AGE = 3600;
@@ -52,8 +54,15 @@ export async function serviceOrigin(
 	id: string,
 	restricted: boolean
 ): Promise<string> {
-	const url = documentUrl(ctx, did);
-	const { value } = await getJson(ctx, url, DID_MAX_AGE, (json) => services(did, json));
+	let value: Service[];
+	try {
+		const url = documentUrl(ctx, did);
+		({ value } = await getJson(ctx, url, DID_MAX_AGE, (json) => services(did, json)));
+		identityDep(ctx, did);
+	} catch (error) {
+		identityDep(ctx, did, error);
+		throw error;
+	}
 	const wanted = id.startsWith('#') ? id : `#${id}`;
 	const service = value.find((entry) => entry.id === wanted);
 	if (!service) throw new SourceError('notFound', `${did} has no service ${wanted}`);
@@ -94,8 +103,16 @@ export async function repoDid(ctx: ResolveContext, repo: string): Promise<string
 			}
 			return did;
 		});
+		recordDep(ctx, { kind: 'records', did: value, collection: IDENTITY }, 'ok');
 		return value;
 	} catch (error) {
+		recordDep(
+			ctx,
+			{ kind: 'external', origin, method: 'com.atproto.identity.resolveHandle' },
+			error instanceof SourceError && (error.code === 'rejected' || error.code === 'notFound')
+				? 'ok'
+				: 'unavailable'
+		);
 		if (error instanceof SourceError) {
 			// A handle that does not resolve names no repository.
 			const code = error.code === 'rejected' ? 'notFound' : error.code;

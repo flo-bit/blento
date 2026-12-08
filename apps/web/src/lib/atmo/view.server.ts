@@ -53,6 +53,16 @@ import {
 } from './route.ts';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
+import {
+	depRecorder,
+	finish,
+	identityDep,
+	oldLoaderDeps,
+	recordsDep,
+	type DepRecorder,
+	type RenderDeps
+} from './deps.server.ts';
+import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import type { Reader } from './read.server.ts';
 import { siteTheme } from './theme.ts';
 import type { DocumentData, Leaf, ListEntry, LoadedView, NavItem, ViewNode } from './types.ts';
@@ -147,25 +157,45 @@ async function indexedPublication(db: D1Database, did: Did): Promise<Entry[] | u
 	return undefined;
 }
 
-const fromPds = (did: Did, collection: `${string}.${string}.${string}`) =>
+const fromPds = (did: Did, collection: `${string}.${string}.${string}`, deps?: DepRecorder) =>
 	listRecords({ did, collection, limit: 0 })
-		.then((records) => records as unknown as Entry[])
-		.catch(() => [] as Entry[]);
+		.then((records) => {
+			deps?.add(recordsDep(did, collection), 'ok');
+			return records as unknown as Entry[];
+		})
+		.catch(() => {
+			deps?.add(recordsDep(did, collection), 'unavailable');
+			return [] as Entry[];
+		});
+
+/** A failed read that means "there is no such record", not "could not read". */
+const notFound = (cause: unknown) =>
+	/could not locate record|RecordNotFound/i.test(String((cause as Error)?.message));
 
 /**
  * The legacy records of a repository: from the index when there is one, else from the PDS. With
  * `read` (the editor), from the PDS through it, and a failed read throws instead of counting as
  * no records.
  */
-export async function legacyRecords(did: Did, db: D1Database | undefined, read?: Reader) {
+export async function legacyRecords(
+	did: Did,
+	db: D1Database | undefined,
+	read?: Reader,
+	deps?: DepRecorder
+) {
 	const names = ['card', 'section', 'node', 'page'] as const;
 	const lists = db && !read ? await Promise.all(names.map((name) => indexed(db, did, name))) : null;
+	if (lists && lists[0]) {
+		names.forEach((name, i) =>
+			deps?.add(recordsDep(did, `app.blento.${name}`), lists[i] ? 'ok' : 'unavailable')
+		);
+	}
 	const [cards, sections, nodes, pages] =
 		lists && lists[0]
 			? lists.map((list) => list ?? [])
 			: await Promise.all(
 					names.map((name) =>
-						read ? read.list(`app.blento.${name}`) : fromPds(did, `app.blento.${name}`)
+						read ? read.list(`app.blento.${name}`) : fromPds(did, `app.blento.${name}`, deps)
 					)
 				);
 	// Older sites keep their settings in the publication record.
@@ -174,11 +204,21 @@ export async function legacyRecords(did: Did, db: D1Database | undefined, read?:
 			const record = await read.get(PUBLICATION, 'blento.self');
 			return record ? [record] : [];
 		}
+		const dep = recordsDep(did, PUBLICATION, 'blento.self');
 		const known = db ? await indexedPublication(db, did) : undefined;
-		if (known) return known;
+		if (known) {
+			deps?.add(dep, 'ok');
+			return known;
+		}
 		return getRecord({ did, collection: PUBLICATION, rkey: 'blento.self' })
-			.then((record) => [record as Entry])
-			.catch(() => [] as Entry[]);
+			.then((record) => {
+				deps?.add(dep, 'ok');
+				return [record as Entry];
+			})
+			.catch((cause) => {
+				deps?.add(dep, notFound(cause) ? 'ok' : 'unavailable');
+				return [] as Entry[];
+			});
 	};
 	const publications = pages.some((record) => record.uri.endsWith('/blento.self'))
 		? []
@@ -189,10 +229,21 @@ export async function legacyRecords(did: Did, db: D1Database | undefined, read?:
 	};
 }
 
-const stored = (did: Did, rkey: string, collection: typeof SITE | typeof PAGE) =>
+const stored = (
+	did: Did,
+	rkey: string,
+	collection: typeof SITE | typeof PAGE,
+	deps: DepRecorder | undefined
+) =>
 	getRecord({ did, collection, rkey })
-		.then((record) => record.value as Data)
-		.catch(() => undefined);
+		.then((record) => {
+			deps?.add(recordsDep(did, collection, rkey), 'ok');
+			return record.value as Data;
+		})
+		.catch((cause) => {
+			deps?.add(recordsDep(did, collection, rkey), notFound(cause) ? 'ok' : 'unavailable');
+			return undefined;
+		});
 
 /** Index databases seen to hold every `page.atmo` record (per isolate). */
 const bootstrapped = new WeakSet<D1Database>();
@@ -284,15 +335,24 @@ async function indexedSite(
  * repository without one is remembered for a few minutes (`site-absence.server.ts`); a failed
  * read is not.
  */
-async function siteRecord(did: Did, platform: App.Platform | undefined): Promise<Data | undefined> {
-	if (await siteAbsent(platform, did)) return undefined;
+async function siteRecord(
+	did: Did,
+	platform: App.Platform | undefined,
+	deps?: DepRecorder
+): Promise<Data | undefined> {
+	const dep = recordsDep(did, SITE, 'self');
+	if (await siteAbsent(platform, did)) {
+		deps?.add(dep, 'ok');
+		return undefined;
+	}
 	try {
 		const record = await getRecord({ did, collection: SITE, rkey: 'self' });
+		deps?.add(dep, 'ok');
 		return record.value as Data;
 	} catch (cause) {
-		if (/could not locate record|RecordNotFound/i.test(String((cause as Error)?.message))) {
-			siteMissing(platform, did);
-		}
+		const missing = notFound(cause);
+		if (missing) siteMissing(platform, did);
+		deps?.add(dep, missing ? 'ok' : 'unavailable');
 		return undefined;
 	}
 }
@@ -301,13 +361,24 @@ export async function loadSite(
 	did: Did,
 	db: D1Database | undefined,
 	path: string,
-	platform: App.Platform | undefined
+	platform: App.Platform | undefined,
+	deps?: DepRecorder
 ): Promise<Loaded> {
+	// The legacy records count only for a site they are converted from: a recorder of their own,
+	// merged into `deps` when they are used.
+	const legacyDeps = deps ? depRecorder() : undefined;
+	const useLegacy = <T>(records: T) => {
+		for (const entry of legacyDeps?.list() ?? []) deps?.add(entry.dep, entry.status);
+		return records;
+	};
 	// With an index, the legacy read is cheap and runs alongside; without one, only if needed.
-	const legacy = db ? legacyRecords(did, db) : undefined;
+	const legacy = db ? legacyRecords(did, db, undefined, legacyDeps) : undefined;
 	legacy?.catch(() => {});
 	const index = db ? await indexedSite(db, did) : null;
 	if (index) {
+		// The index answered for both collections: a site and its pages, or none.
+		deps?.add(recordsDep(did, SITE), 'ok');
+		deps?.add(recordsDep(did, PAGE), 'ok');
 		if (index.site && str(index.site.home)) {
 			return {
 				site: index.site,
@@ -318,9 +389,12 @@ export async function loadSite(
 				complete: true
 			};
 		}
-		return converted(did, await (legacy ?? legacyRecords(did, db)));
+		return converted(
+			did,
+			useLegacy(await (legacy ?? legacyRecords(did, db, undefined, legacyDeps)))
+		);
 	}
-	const site = await siteRecord(did, platform);
+	const site = await siteRecord(did, platform, deps);
 	if (site && str(site.home)) {
 		const siteUri = `at://${did}/${SITE}/self`;
 		const home = String(site.home);
@@ -328,11 +402,11 @@ export async function loadSite(
 		const direct = path === '/' && !(Array.isArray(site.navigation) && site.navigation.length);
 		const homeKey = home.slice(home.lastIndexOf('/') + 1);
 		const pages: PageEntry[] = direct
-			? [{ uri: home, value: (await stored(did, homeKey, PAGE)) ?? {} }]
-			: (await fromPds(did, PAGE)).filter((entry) => entry.value.site === siteUri);
+			? [{ uri: home, value: (await stored(did, homeKey, PAGE, deps)) ?? {} }]
+			: (await fromPds(did, PAGE, deps)).filter((entry) => entry.value.site === siteUri);
 		return { site, pages, migrated: true, todo: [], known: [] };
 	}
-	return converted(did, await (legacy ?? legacyRecords(did, db)));
+	return converted(did, useLegacy(await (legacy ?? legacyRecords(did, db, undefined, legacyDeps))));
 }
 
 /** A site without `page.atmo.site/self`: its legacy records through `migrate()`. */
@@ -373,7 +447,12 @@ function siteCanonicalUrl(site: Data): string | undefined {
 	}
 }
 
-async function loadIdentity(did: Did, db: D1Database | undefined) {
+const PROFILE = 'app.bsky.actor.profile';
+const PRONOUNS = 'app.nearhorizon.actor.pronouns';
+
+async function loadIdentity(did: Did, db: D1Database | undefined, deps?: DepRecorder) {
+	// The handle in links and the PDS: the DID document.
+	deps?.add(identityDep(did), 'ok');
 	let profile: WebsiteData['profile'] | undefined;
 	let pronounsRecord: PronounsRecord | undefined;
 	const records: KnownRecord[] = [];
@@ -386,6 +465,8 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 		});
 		if (profiles?.some((p) => p.did === did && p.collection === 'app.bsky.actor.profile')) {
 			const extracted = extractProfileData(did, profiles);
+			deps?.add(recordsDep(did, PROFILE, 'self'), 'ok');
+			deps?.add(recordsDep(did, PRONOUNS, 'self'), 'ok');
 			profile = extracted.profile;
 			pronounsRecord = extracted.pronounsRecord;
 			for (const entry of profiles) {
@@ -402,9 +483,22 @@ async function loadIdentity(did: Did, db: D1Database | undefined) {
 		try {
 			[profile, pronounsRecord] = await Promise.all([
 				getDetailedProfile({ did }) as Promise<WebsiteData['profile']>,
-				getPronounsFromPDS(did)
+				deps
+					? getRecord({ did, collection: PRONOUNS, rkey: 'self' }).then(
+							(record) => {
+								deps.add(recordsDep(did, PRONOUNS, 'self'), 'ok');
+								return record as unknown as PronounsRecord;
+							},
+							(cause) => {
+								deps.add(recordsDep(did, PRONOUNS, 'self'), notFound(cause) ? 'ok' : 'unavailable');
+								return undefined;
+							}
+						)
+					: getPronounsFromPDS(did)
 			]);
+			deps?.add(recordsDep(did, PROFILE, 'self'), 'ok');
 		} catch (err) {
+			deps?.add(recordsDep(did, PROFILE, 'self'), 'unavailable');
 			// A DID that does not resolve to a repository is not a site; anything else is an error.
 			if (!(await getPDS(did).catch(() => undefined))) error(404, 'Page not found');
 			throw err;
@@ -681,14 +775,20 @@ export interface ViewOptions {
 	preset?: string | null;
 }
 
-export async function loadView(options: ViewOptions): Promise<LoadedView> {
+/** A render's result, with what it depends on (absent for the editor, which passes `loaded`). */
+export type RenderedView = LoadedView & { render?: RenderDeps };
+
+export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const { did, base, cache, platform } = options;
 	const path = normalizePath(options.path);
 	const db = platform?.env?.DB;
+	// Every read of this render, for the page store (planning/page-cache.md §2). The editor hands
+	// in its records (`loaded`) and is never stored: nothing is recorded.
+	const recorder = options.loaded ? undefined : depRecorder();
 
 	const [loaded, identity] = await Promise.all([
-		options.loaded ?? span('site', () => loadSite(did, db, path, platform)),
-		span('identity', () => loadIdentity(did, db))
+		options.loaded ?? span('site', () => loadSite(did, db, path, platform, recorder)),
+		span('identity', () => loadIdentity(did, db, recorder))
 	]);
 	const { site, migrated, todo } = loaded;
 	const home = String(site.home);
@@ -701,7 +801,7 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	const direct = migrated && !loaded.complete && loaded.pages.length === 1 && path === '/';
 	const pages = memo(async () =>
 		direct
-			? (await fromPds(did, PAGE)).filter((entry) => entry.value.site === siteUri)
+			? (await fromPds(did, PAGE, recorder)).filter((entry) => entry.value.site === siteUri)
 			: loaded.pages
 	);
 
@@ -733,7 +833,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 		did,
 		platform,
 		routeParams: match.params,
-		known: { records: [...identity.records, ...loaded.known] }
+		known: { records: [...identity.records, ...loaded.known] },
+		deps: recorder
 	});
 	const dataContext: DataContext = { did, base, sources, pages };
 
@@ -746,13 +847,9 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	let pds: Promise<string | undefined> | undefined;
 
 	const sourced = all.filter((leaf) => leaf.body.kind === 'card' && hasAdapter(leaf.item.cardType));
+	const oldCards = cards.filter((card) => !hasAdapter(card.cardType));
 	const [oldData, cardData] = await Promise.all([
-		span('old', () =>
-			loadAdditionalData(
-				cards.filter((card) => !hasAdapter(card.cardType)),
-				{ did, handle, cache, platform }
-			)
-		),
+		span('old', () => loadAdditionalData(oldCards, { did, handle, cache, platform })),
 		span('sources', () =>
 			loadCardData(
 				sourced.flatMap((leaf) => {
@@ -785,7 +882,10 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 				await feedGenerator(leaf, feedUri(node)!, sources);
 			} else if (leaf.body.kind === 'image' && !leaf.body.src.includes(':')) {
 				// A blob the image CDN does not serve (SVG): straight from the PDS.
-				const host = await (pds ??= getPDS(did).catch(() => undefined));
+				const host = await (pds ??= getPDS(did).catch(() => {
+					recorder?.add(identityDep(did), 'unavailable');
+					return undefined;
+				}));
 				leaf.body.src = host
 					? `${host.replace(/\/$/, '')}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(leaf.body.src)}`
 					: '';
@@ -795,6 +895,13 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 
 	// In a fixed order (not the order the loads finished in), so the same data renders the same.
 	const additionalData = sortKeys({ ...oldData, ...cardData });
+	if (recorder) {
+		const loaders = oldCards.filter((card) => {
+			const definition = CardDefinitionsByType[card.cardType];
+			return !!(definition?.loadData || definition?.loadDataServer);
+		});
+		oldLoaderDeps(loaders, oldData, { did, now: Date.now() }, recorder);
+	}
 
 	// Links to a page of this site: the page's address here.
 	const local = all.filter((leaf) =>
@@ -881,5 +988,5 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 		sections,
 		empty: all.length === 0 && path === '/' && !migrated
 	};
-	return { view, data: legacy };
+	return { view, data: legacy, ...(recorder ? { render: finish(recorder) } : {}) };
 }
