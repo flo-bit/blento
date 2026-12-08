@@ -1,0 +1,21 @@
+// wrangler.e2e.jsonc plus a local app database: the index (Contrail) in the browser suite, for
+// e2e/index.spec.ts only (`E2E_INDEX=1`, docs/Testing.md). No scheduled ingestion: the index
+// learns of records only through `notify` and its read-through, as after a save on atmo.page.
+{
+	"name": "blento-e2e-index",
+	"compatibility_date": "2025-12-25",
+	"compatibility_flags": ["nodejs_als", "nodejs_compat"],
+	"vars": {},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "blento-e2e-index",
+			"database_id": "00000000-0000-4000-8000-0000000e2e01"
+		},
+		{
+			"binding": "OAUTH_DB",
+			"database_name": "blento-e2e-oauth",
+			"database_id": "00000000-0000-4000-8000-0000000e2e00"
+		}
+	]
+}

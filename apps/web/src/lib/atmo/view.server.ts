@@ -24,7 +24,7 @@ import {
 	listRecords,
 	getCDNImageBlobUrl
 } from '#lib/atproto/methods.ts';
-import { getServerClient } from '#lib/contrail/index.ts';
+import { contrail, ensureInit, getServerClient } from '#lib/contrail/index.ts';
 import { span } from '#lib/helpers/timing.ts';
 import { siteAbsent, siteMissing } from './site-absence.server.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
@@ -69,6 +69,8 @@ export interface Loaded {
 	todo: Todo[];
 	/** Records read for the site that sources may name again (the legacy page, publication). */
 	known: KnownRecord[];
+	/** `pages` is every page of the site (read from the index), not only the one served. */
+	complete?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -76,15 +78,25 @@ export interface Loaded {
 
 type Entry = { uri: string; cid?: string; value: Data };
 
-/** Every record of one legacy collection, from the index. */
-async function indexed(db: D1Database, actor: Did, name: string): Promise<Entry[] | null> {
+/**
+ * Every record of one indexed collection of `actor` (`contrail.config.ts`), or null when the index
+ * could not answer. With `actor`, Contrail first reads a (DID, collection) it has not backfilled
+ * yet from the PDS (its read-through, at most 3 s, once per DID and index generation); every later
+ * call is D1 only.
+ */
+async function indexed(
+	db: D1Database,
+	actor: Did,
+	name: string,
+	filter: Record<string, string> = {}
+): Promise<Entry[] | null> {
 	return tryContrail(`${name}.listRecords`, async () => {
 		const client = getServerClient(db);
 		const out: Entry[] = [];
 		let cursor: string | undefined;
 		do {
 			const res = await (client as any).get(`app.blento.${name}.listRecords`, {
-				params: { actor, limit: 200, cursor }
+				params: { actor, limit: 200, cursor, ...filter }
 			});
 			if (!res.ok) return null;
 			for (const record of res.data.records) {
@@ -174,9 +186,95 @@ const stored = (did: Did, rkey: string, collection: typeof SITE | typeof PAGE) =
 		.then((record) => record.value as Data)
 		.catch(() => undefined);
 
+/** Index databases seen to hold every `page.atmo` record (per isolate). */
+const bootstrapped = new WeakSet<D1Database>();
+
 /**
- * `page.atmo.site/self`, or undefined. A repository without one is remembered for a few minutes
- * (`site-absence.server.ts`); a failed read is not.
+ * Whether the index holds `did`'s `page.atmo` records, so that "none there" means none:
+ * - the index generation was loaded from an Alluvium export that included `page.atmo.site` and
+ *   `page.atmo.page` (the 5-minute ingest keeps it current from there), or
+ * - Contrail's read-through of both collections for this DID completed (`backfills`).
+ */
+async function indexHolds(db: D1Database, did: Did): Promise<boolean> {
+	if (bootstrapped.has(db)) return true;
+	const row = await db
+		.prepare(
+			`SELECT (SELECT value FROM _contrail_meta WHERE key = 'alluvium_bootstrap') AS bootstrap,
+				(SELECT COUNT(*) FROM backfills WHERE did = ? AND collection IN (?, ?) AND completed = 1) AS done`
+		)
+		.bind(did, SITE, PAGE)
+		.first<{ bootstrap: string | null; done: number }>();
+	try {
+		const state = JSON.parse(row?.bootstrap ?? 'null') as {
+			phase?: string;
+			collections?: string[];
+		} | null;
+		const loaded = state?.collections ?? [];
+		if (state?.phase === 'complete' && loaded.includes(SITE) && loaded.includes(PAGE)) {
+			bootstrapped.add(db);
+			return true;
+		}
+	} catch {
+		// Not an Alluvium generation.
+	}
+	return row?.done === 2;
+}
+
+/**
+ * `page.atmo.site/self` and its pages from the index (`records_atmoSite`, `records_atmoPage`, D1 only).
+ * Null when the index cannot answer for this DID; then the PDS is read instead (`siteRecord`):
+ * - a query failed;
+ * - the index was not loaded with `page.atmo.*` and Contrail's read-through of this DID (one
+ *   `listRecords` per collection, 3 s, the first time a DID is asked for) did not complete, for
+ *   example a DID it has never seen whose PDS was slow.
+ *
+ * A site saved on atmo.page is in the index at once: each `putRecord` of the save calls
+ * `contrail.notify` (`repo.remote.ts`), which reads the record back and stores it. Edits made
+ * elsewhere arrive with the next ingest (every 5 minutes).
+ */
+async function indexedSite(
+	db: D1Database,
+	did: Did
+): Promise<{ site: Data | undefined; pages: PageEntry[] } | null> {
+	const siteUri = `at://${did}/${SITE}/self`;
+	try {
+		await ensureInit(db);
+		const read = async (name: 'atmoSite' | 'atmoPage', filters?: Record<string, string>) => {
+			const out: Entry[] = [];
+			let cursor: string | undefined;
+			do {
+				const page = await contrail.query(name, { did, filters, limit: 200, cursor }, db);
+				for (const row of page.records) {
+					if (row.record) {
+						out.push({ uri: row.uri, cid: row.cid ?? undefined, value: JSON.parse(row.record) });
+					}
+				}
+				cursor = page.cursor;
+			} while (cursor && out.length < 1000);
+			if (cursor) console.warn(`page.atmo index: ${did} ${name} cut off at ${out.length} records`);
+			return out;
+		};
+		// Straight from D1 when the index holds this DID; otherwise through Contrail's read-through.
+		const direct = await indexHolds(db, did);
+		const [sites, pages] = direct
+			? await Promise.all([read('atmoSite'), read('atmoPage', { site: siteUri })])
+			: await Promise.all([
+					indexed(db, did, 'atmoSite'),
+					indexed(db, did, 'atmoPage', { site: siteUri })
+				]);
+		if (!sites || !pages) return null;
+		if (!direct && !(await indexHolds(db, did))) return null;
+		return { site: sites.find((entry) => entry.uri === siteUri)?.value, pages };
+	} catch (cause) {
+		console.error('page.atmo index read failed', cause);
+		return null;
+	}
+}
+
+/**
+ * `page.atmo.site/self` from the PDS, or undefined: only without an index, or when it failed. A
+ * repository without one is remembered for a few minutes (`site-absence.server.ts`); a failed
+ * read is not.
  */
 async function siteRecord(did: Did, platform: App.Platform | undefined): Promise<Data | undefined> {
 	if (await siteAbsent(platform, did)) return undefined;
@@ -191,7 +289,7 @@ async function siteRecord(did: Did, platform: App.Platform | undefined): Promise
 	}
 }
 
-async function loadSite(
+export async function loadSite(
 	did: Did,
 	db: D1Database | undefined,
 	path: string,
@@ -200,6 +298,20 @@ async function loadSite(
 	// With an index, the legacy read is cheap and runs alongside; without one, only if needed.
 	const legacy = db ? legacyRecords(did, db) : undefined;
 	legacy?.catch(() => {});
+	const index = db ? await indexedSite(db, did) : null;
+	if (index) {
+		if (index.site && str(index.site.home)) {
+			return {
+				site: index.site,
+				pages: index.pages,
+				migrated: true,
+				todo: [],
+				known: [],
+				complete: true
+			};
+		}
+		return converted(did, await (legacy ?? legacyRecords(did, db)));
+	}
 	const site = await siteRecord(did, platform);
 	if (site && str(site.home)) {
 		const siteUri = `at://${did}/${SITE}/self`;
@@ -212,7 +324,11 @@ async function loadSite(
 			: (await fromPds(did, PAGE)).filter((entry) => entry.value.site === siteUri);
 		return { site, pages, migrated: true, todo: [], known: [] };
 	}
-	const records = await (legacy ?? legacyRecords(did, db));
+	return converted(did, await (legacy ?? legacyRecords(did, db)));
+}
+
+/** A site without `page.atmo.site/self`: its legacy records through `migrate()`. */
+function converted(did: Did, records: Awaited<ReturnType<typeof legacyRecords>>): Loaded {
 	const known = [...records.pages, ...records.publications];
 	const result = migrate(records);
 	if (!result) {
@@ -574,7 +690,7 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 	const siteUri = `at://${did}/${SITE}/self`;
 
 	// Everything of the site's pages: already there, or one listing when a link needs it.
-	const direct = migrated && loaded.pages.length === 1 && path === '/';
+	const direct = migrated && !loaded.complete && loaded.pages.length === 1 && path === '/';
 	const pages = memo(async () =>
 		direct
 			? (await fromPds(did, PAGE)).filter((entry) => entry.value.site === siteUri)

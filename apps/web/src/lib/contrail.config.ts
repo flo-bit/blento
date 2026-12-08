@@ -1,4 +1,20 @@
 import type { ContrailConfig } from '@atmo-dev/contrail';
+import { validateRecord } from '@blento/atmo-page';
+
+/**
+ * Only records that `@blento/atmo-page` accepts are stored (Lexicon and the rules a Lexicon cannot
+ * express). A record that fails is dropped on every ingest path (Jetstream, PDS backfill, Alluvium,
+ * `notify`), and a stored version it replaces is removed: what the index holds renders.
+ */
+const validAtmo = (record: Record<string, unknown>) =>
+	validateRecord(record).length === 0 && !inFuture(record.updatedAt);
+
+/**
+ * `updatedAt` more than a day ahead: refused, or it would head the public listing by `updatedAt`
+ * (`app.blento.atmoSite.listRecords?sort=updatedAt`) for ever. A day covers clocks that are off.
+ */
+const inFuture = (value: unknown) =>
+	typeof value === 'string' && Date.parse(value) > Date.now() + 86_400_000;
 
 export const config: ContrailConfig = {
 	namespace: 'app.blento',
@@ -26,6 +42,21 @@ export const config: ContrailConfig = {
 				page: {},
 				sectionType: {}
 			}
+		},
+		// page.atmo (docs/phase-2.md, PR 4). `atmoSite` lists sites newest first by `updatedAt`
+		// (`app.blento.atmoSite.listRecords?sort=updatedAt`); `atmoPage` lists the pages of one site.
+		// The short names name the tables and XRPC methods: never rename them on a live index.
+		atmoSite: {
+			collection: 'page.atmo.site',
+			timeField: 'updatedAt',
+			queryable: { updatedAt: { type: 'range' } },
+			recordFilter: validAtmo
+		},
+		atmoPage: {
+			collection: 'page.atmo.page',
+			timeField: 'updatedAt',
+			queryable: { site: {} },
+			recordFilter: validAtmo
 		}
 	},
 	profiles: [
