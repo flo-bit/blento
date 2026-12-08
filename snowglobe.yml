@@ -21,6 +21,9 @@ accounts:
   - atmoeditor@main
   # The Links and Sections editor tests (e2e/kinds.spec.ts), on the same allowlist.
   - atmokinds@main
+  # The Multipage editor's browser test (e2e/multipage.spec.ts): an account of its own, so it can
+  # run beside the atmo.spec.ts tests, which clear atmoeditor's records.
+  - atmomultipage@main
 
 apps:
   - name: blento
@@ -42,7 +45,7 @@ apps:
       # The page.atmo editor and write path (docs/phase-2.md, "Flags"), for one account only.
       PUBLIC_EDITOR: atmo
       PUBLIC_ATMO_WRITE: '1'
-      PUBLIC_ATMO_WRITE_DIDS: ${accounts.atmoeditor.did},${accounts.atmokinds.did}
+      PUBLIC_ATMO_WRITE_DIDS: ${accounts.atmoeditor.did},${accounts.atmokinds.did},${accounts.atmomultipage.did}
       # The Domain tab's free address; the browser test stubs /api/subdomain (no D1 here).
       PUBLIC_SUBDOMAINS: 'true'
   - name: e2e
@@ -52,3 +55,5 @@ apps:
       E2E_ATMO_PASSWORD: ${accounts.atmoeditor.password}
       E2E_KINDS_HANDLE: ${accounts.atmokinds.handle}
       E2E_KINDS_PASSWORD: ${accounts.atmokinds.password}
+      E2E_MULTIPAGE_HANDLE: ${accounts.atmomultipage.handle}
+      E2E_MULTIPAGE_PASSWORD: ${accounts.atmomultipage.password}

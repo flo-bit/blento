@@ -106,6 +106,15 @@ export class FakeRepo implements WriteIO, RepoIO {
 		return { uri: `at://${this.did}/${key}`, cid };
 	}
 
+	async deleteRecord(input: { collection: string; rkey: string; swapRecord: string }) {
+		const key = `${input.collection}/${input.rkey}`;
+		this.call(`deleteRecord ${key}`);
+		const current = this.records.get(key)?.cid ?? null;
+		if (current === null) return;
+		if (current !== input.swapRecord) throw new WriteError('conflict', 'InvalidSwap');
+		this.records.delete(key);
+	}
+
 	now() {
 		return new Date(Date.UTC(2026, 11, 7, 0, 0, this.clock++)).toISOString();
 	}

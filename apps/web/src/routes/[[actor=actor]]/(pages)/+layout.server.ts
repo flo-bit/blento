@@ -20,7 +20,7 @@ import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import { showsHomepage } from '#lib/home/route.ts';
 import type { AtmoView } from '#lib/atmo/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
-import { hasStoredSite, loadEditor } from '#lib/atmo/editor/load.server.ts';
+import { hasStoredSite, loadEditor, type PageView } from '#lib/atmo/editor/load.server.ts';
 import type { EditorDoc } from '#lib/atmo/editor/tree.ts';
 
 const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
@@ -29,6 +29,7 @@ import type { WebsiteData } from '#lib/types.ts';
 export async function load({ params, request, locals, route, url, setHeaders }): Promise<
 	WebsiteData & {
 		atmo?: AtmoView;
+		pageViews?: Record<string, PageView>;
 		editor?: EditorDoc;
 		editorPds?: string;
 		atmoWrite?: boolean;
@@ -95,6 +96,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 				...loaded.data,
 				authDid: locals.did,
 				atmo: loaded.atmo,
+				pageViews: loaded.pageViews,
 				editor: loaded.editor,
 				editorPds: loaded.pds,
 				// Whether Save writes page.atmo records; without it this editor does not save.

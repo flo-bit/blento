@@ -36,6 +36,11 @@ export interface EditorDoc {
 	pages: PageDoc[];
 	/** What the write step still has to do (uploads, handles), by page key and node id. */
 	todo: Todo[];
+	/**
+	 * Pages deleted in this session. The save deletes their records last, after the site record and
+	 * every other page no longer refer to them (`write/save.ts`).
+	 */
+	deleted?: { rkey: string; cid: string | null }[];
 }
 
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -181,7 +186,9 @@ const str = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
 export function readSettings(doc: EditorDoc, page: PageDoc): SiteSettings {
 	const site = doc.site.value;
-	const theme = { ...obj(site.theme), ...obj(page.value.theme) };
+	// Colours are the site's: set from any page, for every page. A page's own theme (from an older
+	// subpage) is kept as stored and still drawn by the renderer, but not edited here.
+	const theme = obj(site.theme);
 	const profile = sectionsOf(page.value).find(isProfile);
 	const icon = obj(obj(site.icon).image);
 	return {
@@ -218,10 +225,7 @@ export function writeSettings(
 	for (const role of ['accent', 'base'] as const) {
 		const color = toColor(next[role]);
 		if (next[role] === before[role] || !color) continue;
-		// A page's own theme wins over the site's, so the change goes where the colour came from.
-		const own = obj(page.value.theme);
-		if (own[role] !== undefined) page.value.theme = { ...own, [role]: color };
-		else site.theme = { ...obj(site.theme), [role]: color };
+		site.theme = { ...obj(site.theme), [role]: color };
 	}
 	if (next.profile !== before.profile) {
 		const sections = sectionsOf(page.value);

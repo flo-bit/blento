@@ -455,6 +455,22 @@ describe('site settings', () => {
 		expect(validateRecord(doc.site.value)).toEqual([]);
 		expect(validateRecord(page.value)).toEqual([]);
 	});
+
+	it('sets colours for the whole site, and keeps a page’s own colours as stored', () => {
+		const doc = docOf([card('3text', 'text', { text: 'Hello' })]);
+		const page = doc.pages[0];
+		const own = { accent: { name: 'red' } };
+		page.value.theme = structuredClone(own);
+		const before = readSettings(doc, page);
+		// The site's colours are shown, whichever page is open.
+		expect(before.accent).toBe('pink');
+		writeSettings(doc, page, { ...before, accent: 'teal', base: 'zinc' }, before);
+		expect(doc.site.value.theme).toMatchObject({
+			accent: { name: 'teal' },
+			base: { name: 'zinc' }
+		});
+		expect(page.value.theme).toEqual(own);
+	});
 });
 
 describe('the site address (Domain tab)', () => {

@@ -135,9 +135,20 @@ export async function hasStoredSite(did: Did, read?: Reader): Promise<boolean | 
 	}
 }
 
+/** How the page draws another page of the site, for that page's editor. */
+export interface PageView {
+	atmo: AtmoView;
+	additionalData: WebsiteData['additionalData'];
+}
+
+/** At most this many other pages are drawn at load; the rest open without their read-only parts. */
+const PAGE_VIEWS = 12;
+
 export interface EditorData {
 	data: WebsiteData;
 	atmo: AtmoView;
+	/** Every other page with a path (not item pages), by record key. */
+	pageViews: Record<string, PageView>;
 	editor: EditorDoc;
 	/** The owner's PDS, for blobs the image CDN does not serve (SVG). */
 	pds?: string;
@@ -155,20 +166,43 @@ export async function loadEditor(options: {
 		error(502, 'Your page could not be loaded. Reload to try again.');
 	});
 	if (!editor) return null;
-	const { view, data } = await loadView({
-		...options,
-		path: '/',
-		loaded: {
-			site: editor.site.value,
-			pages: editor.pages.map((page) => ({
-				uri: `at://${editor.did}/${PAGE}/${page.rkey}`,
-				value: page.value
-			})),
-			migrated: editor.migrated,
-			todo: editor.todo,
-			known: []
+	const pages = editor.pages.map((page) => ({
+		uri: `at://${editor.did}/${PAGE}/${page.rkey}`,
+		value: page.value
+	}));
+	const loaded = (home: string) => ({
+		// Each page is drawn as if it were the home page: the same records, routed to it at `/`.
+		site: { ...editor.site.value, home },
+		pages,
+		migrated: editor.migrated,
+		todo: editor.todo,
+		known: []
+	});
+	const others = editor.pages
+		.slice(1)
+		.filter((page) => typeof page.value.path === 'string' && !String(page.value.path).includes(':'))
+		.slice(0, PAGE_VIEWS);
+	const [{ view, data }, pds, ...views] = await Promise.all([
+		loadView({ ...options, path: '/', loaded: loaded(String(editor.site.value.home)) }),
+		getPDS(options.did).catch(() => undefined),
+		...others.map((page) =>
+			loadView({
+				...options,
+				path: '/',
+				loaded: loaded(`at://${editor.did}/${PAGE}/${page.rkey}`)
+			}).catch((cause) => {
+				// A page that cannot be drawn opens without its read-only parts.
+				console.warn('loadEditor: page view', page.rkey, cause);
+				return undefined;
+			})
+		)
+	]);
+	const pageViews: Record<string, PageView> = {};
+	others.forEach((page, index) => {
+		const result = views[index];
+		if (result) {
+			pageViews[page.rkey] = { atmo: result.view, additionalData: result.data.additionalData };
 		}
 	});
-	const pds = await getPDS(options.did).catch(() => undefined);
-	return { data, atmo: view, editor, pds: pds?.replace(/\/$/, '') };
+	return { data, atmo: view, pageViews, editor, pds: pds?.replace(/\/$/, '') };
 }

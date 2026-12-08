@@ -108,7 +108,8 @@ async function editText(page: Page, from: string, to: string) {
 async function save(page: Page) {
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({
-		timeout: 30_000
+		// Uploads and several writes: slow on a busy machine.
+		timeout: 120_000
 	});
 	await page.keyboard.press('Escape');
 }

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { createPerson, records, seedPage, signIn, putRecord } from './network';
+import { BLENTO, createPerson, records, seedPage, signIn, putRecord } from './network';
 
 test('OAuth login survives reload; logout removes editor access', async ({ page, person }) => {
 	await page.goto(`/${person.handle}/edit`);
@@ -22,7 +22,7 @@ test('a session cookie from the previous sign-in is dropped and explained once',
 }) => {
 	// The old cookie held a bare signed DID; the new library never accepts one.
 	await context.addCookies([
-		{ name: 'did', value: `${person.did}.not-a-valid-signature`, url: 'http://127.0.0.1:5187' }
+		{ name: 'did', value: `${person.did}.not-a-valid-signature`, url: BLENTO }
 	]);
 	await page.goto(`/${person.handle}/edit`);
 	await expect(page).toHaveURL(/\/login$/);

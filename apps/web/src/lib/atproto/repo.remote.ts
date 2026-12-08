@@ -95,7 +95,9 @@ export const putRecord = command(
 export const deleteRecord = command(
 	v.object({
 		collection: collectionSchema,
-		rkey: rkeySchema
+		rkey: rkeySchema,
+		// Compare and swap: the CID the record must have now (a deleted page.atmo page).
+		swapRecord: v.optional(v.pipe(v.string(), v.regex(/^[a-z2-7]{20,128}$/)))
 	}),
 	async (input) => {
 		const { locals } = getRequestEvent();
@@ -112,9 +114,17 @@ export const deleteRecord = command(
 			input: {
 				collection: input.collection as `${string}.${string}.${string}`,
 				repo: locals.did,
-				rkey
+				rkey,
+				...(input.swapRecord ? { swapRecord: input.swapRecord } : {})
 			}
 		});
+		// A page.atmo delete is part of a save: the editor has to know it did not happen.
+		if (!response.ok && isAtmo(input.collection)) {
+			if ((response.data as { error?: string } | undefined)?.error === 'InvalidSwap') {
+				error(409, 'InvalidSwap');
+			}
+			error(response.status >= 400 ? response.status : 500, 'Failed to delete record');
+		}
 
 		// Tell contrail the record is gone — notify() re-fetches and removes on 404
 		const db = platform?.env?.DB;

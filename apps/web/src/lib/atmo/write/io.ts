@@ -92,6 +92,16 @@ export function browserIO(): WriteIO & RepoIO {
 			}
 		},
 
+		async deleteRecord(input) {
+			const { deleteRecord } = await import('#lib/atproto/repo.remote.ts');
+			try {
+				await deleteRecord(input);
+			} catch (err) {
+				if (statusOf(err) === 409) throw new WriteError('conflict', CHANGED_ELSEWHERE);
+				throw new WriteError('write', messageOf(err) || 'Could not delete the page. Try again.');
+			}
+		},
+
 		now: () => new Date().toISOString()
 	};
 }
