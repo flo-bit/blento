@@ -28,6 +28,7 @@
 		setIsCoarse,
 		setIsMobile,
 		setIsRealMobile,
+		setPanelSettings,
 		setSelectedCardId,
 		setSelectCard,
 		setToggleCardSettings
@@ -37,13 +38,12 @@
 	import SettingsOverlay from '#lib/website/settings/SettingsOverlay.svelte';
 	import SettingsSidebar from '#lib/website/edit/SettingsSidebar.svelte';
 	import MobileSelectionBar from '#lib/website/edit/MobileSelectionBar.svelte';
-	import SaveModal from '#lib/website/edit/SaveModal.svelte';
 	import StartHere from '#lib/website/edit/StartHere.svelte';
 	import { putRecord, user } from '#lib/atproto/index.ts';
 	import { launchConfetti } from '@atmo-dev/kit';
 	import { browserIO } from '../write/io.ts';
-	import { markStored, saveSite } from '../write/save.ts';
-	import type { EditorSession } from './session.ts';
+	import { hasUnsent, markStored, saveSite } from '../write/save.ts';
+	import { snapshotOf, type EditorSession } from './session.ts';
 	import { WriteError } from '../write/tasks.ts';
 
 	import { createImageCard, createVideoCard } from '#lib/website/data/file-processing.ts';
@@ -53,7 +53,6 @@
 	import { shouldMirror, mirrorLayout, fixCollisions, compactItems } from '#lib/layout/index.ts';
 	import EditingGridSection from '#lib/sections/GridSection/EditingGridSection.svelte';
 	import { addItemToGridSection } from '#lib/sections/GridSection/add-item.ts';
-	import MobileWarningModal from '#lib/components/modals/MobileWarningModal.svelte';
 	import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 	import type { AtmoView, Leaf, ViewNode } from '../types.ts';
 	import type { AnyNode } from '../item.ts';
@@ -73,12 +72,10 @@
 		pageKind,
 		removeSection,
 		sectionKind,
-		setPageKind,
 		setLabel,
 		setWidth,
 		widthOf,
 		type NewSection,
-		type PageKind,
 		type Width
 	} from './stack.ts';
 	import { setSource } from './lists.ts';
@@ -104,7 +101,8 @@
 		pages,
 		header,
 		revision = 0,
-		drawn = true
+		drawn = true,
+		saving = $bindable(false)
 	}: {
 		data: WebsiteData & {
 			atmo: AtmoView;
@@ -126,6 +124,8 @@
 		revision?: number;
 		/** False: `data.atmo` is not this page as the page draws it (a page added in this session). */
 		drawn?: boolean;
+		/** True while a save is writing: the site editor keeps its pages panel still meanwhile. */
+		saving?: boolean;
 	} = $props();
 
 	// The document: plain records, written into by the cards, the sections and `writeSettings`,
@@ -139,8 +139,8 @@
 	// svelte-ignore state_referenced_locally
 	const view = loaded.atmo;
 
-	// What the page is edited as. Switching only changes `preset`; the sections stay.
-	let kind: PageKind = $state(pageKind(page.value));
+	// What the page is edited as: set when the page was made, not changed here.
+	const kind = pageKind(page.value);
 
 	// Cards can only live in a grid. A Bento page without one gets one, stored with the next
 	// save; a page of another kind (links, sections) is not given a grid it never had.
@@ -224,8 +224,7 @@
 	onMount(() => (ready = true));
 
 	// Every page of the site: a change on another page is still unsaved here.
-	const serialize = () =>
-		JSON.stringify([doc.site.value, doc.pages.map((entry) => entry.value), doc.todo, doc.deleted]);
+	const serialize = () => snapshotOf(doc);
 	// Bumped by every edit of a section or the stack: what is shown is read from the tree again.
 	let rev = $state(0);
 	// svelte-ignore state_referenced_locally
@@ -312,6 +311,13 @@
 	};
 	collect(view.sections);
 
+	const FIRST_SECTIONS = [
+		{ kind: 'text', label: 'Text' },
+		{ kind: 'links', label: 'Links' },
+		{ kind: 'grid', label: 'Card grid' },
+		{ kind: 'list', label: 'Posts' }
+	] as const;
+
 	const NAMES: Record<string, string> = {
 		grid: 'Cards',
 		links: 'Links',
@@ -369,9 +375,9 @@
 	let showingMobileView = $state(false);
 	let isRealMobile = $derived((innerWidth.current ?? 1000) < 1024);
 	let isMobile = $derived(showingMobileView || isRealMobile);
-	let showMobileWarning = $state((innerWidth.current ?? 1000) < 1024);
 
 	setIsMobile(() => isMobile);
+	setPanelSettings(true);
 	setIsRealMobile(() => isRealMobile);
 
 	// Which arrangement leads, per grid, read from the layout itself (arrangements.ts).
@@ -408,8 +414,12 @@
 	const canAddCards = $derived(gridSectionIds.length > 0);
 
 	setSelectedCardId(() => selectedCardId);
+	// One click: the card is selected and, on a wide screen, its settings open. A phone shows the
+	// selection bar first, so the card can be dragged.
 	setSelectCard((id: string | null) => {
 		selectedCardId = id;
+		const card = id ? items.find((item) => item.id === id) : undefined;
+		if (card && !isRealMobile && !isLocked(card)) cardSettingsOpen = true;
 	});
 
 	let cardSettingsOpen = $state(false);
@@ -474,12 +484,58 @@
 	function deleteSelectedCard() {
 		const card = selectedCard;
 		if (!card) return;
+		// Where every card of its grid was (cards are views over nodes: copied field by field).
+		const before = items
+			.filter((it) => it.sectionId === card.sectionId)
+			.map(({ id, x, y, mobileX, mobileY }) => ({ id, x, y, mobileX, mobileY }));
+		// What the save still has to do for it (an upload): back with the card on undo.
+		const tasks = doc.todo.filter((task) => task.page === page.key && task.node === card.id);
+		// Its place among the grid's nodes, so Undo puts the node back where it was in the record.
+		const gridOf = () => sectionsOf(page.value).find((node) => node.id === card.sectionId);
+		const at = (gridOf()?.children ?? []).findIndex((node) => node.id === card.id);
 		items = items.filter((it) => it !== card);
 		const rest = items.filter((it) => it.sectionId === card.sectionId);
 		compactItems(rest, false);
 		compactItems(rest, true);
 		deselect();
 		onLayoutChanged(card.sectionId);
+		toast('Card deleted', {
+			id: 'card-deleted',
+			action: {
+				label: 'Undo',
+				onClick: () => {
+					if (isSaving) return;
+					if (!gridOf()) {
+						toast('Its section was removed: undo that first.', { id: 'card-deleted' });
+						return;
+					}
+					// The card and every card of its grid where they were.
+					const cells = new Map(before.map((cell) => [cell.id, cell]));
+					for (const item of items) {
+						const cell = cells.get(item.id);
+						if (!cell) continue;
+						item.x = cell.x;
+						item.y = cell.y;
+						item.mobileX = cell.mobileX;
+						item.mobileY = cell.mobileY;
+					}
+					items = [...items, card];
+					const have = new Set(doc.todo.map((task) => JSON.stringify(task)));
+					doc.todo.push(...tasks.filter((task) => !have.has(JSON.stringify(task))));
+					onLayoutChanged(card.sectionId);
+					// Into the tree now, then back to its old index among the grid's nodes.
+					commit();
+					const grid = gridOf();
+					const children = grid?.children ?? [];
+					const now = children.findIndex((node) => node.id === card.id);
+					if (grid && at >= 0 && now >= 0 && now !== at) {
+						const [restored] = children.splice(now, 1);
+						children.splice(Math.min(at, children.length), 0, restored);
+						commit();
+					}
+				}
+			}
+		});
 	}
 
 	let gridContainer = $derived(activeSectionId ? gridRefs.get(activeSectionId) : undefined);
@@ -570,8 +626,15 @@
 	}
 
 	let isSaving = $state(false);
-	let showSaveModal = $state(false);
-	let saveSuccess = $state(false);
+	$effect(() => {
+		saving = isSaving;
+	});
+	// Stored as page.atmo: the top bar links to the published page once nothing is unsaved.
+	let stored = $state(doc.migrated);
+	// svelte-ignore state_referenced_locally
+	const liveUrl =
+		(loaded as { canonicalUrl?: string }).canonicalUrl ??
+		`/p/${data.handle && data.handle !== 'handle.invalid' ? data.handle : data.did}`;
 
 	let newItem: { modal?: Component<CreationModalComponentProps>; item?: Item } = $state({});
 
@@ -586,9 +649,9 @@
 			toast.error('Saving is not turned on for this editor yet.');
 			return;
 		}
+		if (isSaving) return;
 		isSaving = true;
-		saveSuccess = false;
-		showSaveModal = true;
+		const first = !doc.migrated;
 
 		try {
 			// Files picked in this session become blobs first, so the tree can hold them.
@@ -603,6 +666,9 @@
 			commit();
 			// Cards that still cannot be stored (unfinished ones) stay in the editor, unsaved.
 			const unfinished = drafts;
+			// What this save sends. Anything changed after this point stays unsaved.
+			const sending = serialize();
+			const sendingPronouns = JSON.stringify(data.pronounsRecord);
 
 			const result = await saveSite(doc, browserIO());
 
@@ -620,8 +686,10 @@
 				});
 			}
 
-			saved = serialize();
-			savedPronouns = JSON.stringify(data.pronounsRecord);
+			// Saved is what was sent. An edit made while it was writing (a record that differs from
+			// what went out, a task added meanwhile) keeps the page unsaved.
+			saved = hasUnsent(doc) || doc.todo.length ? sending : serialize();
+			savedPronouns = sendingPronouns;
 			if (session) {
 				session.saved = saved;
 				session.savedPronouns = savedPronouns;
@@ -632,8 +700,14 @@
 				)
 			);
 			commit();
-			saveSuccess = true;
-			launchConfetti();
+			stored = true;
+			// The first save publishes the page: said once, with its address.
+			if (first) {
+				launchConfetti();
+				toast.success('Your page is live', {
+					action: { label: 'Open', onClick: () => window.open(liveUrl, '_blank', 'noopener') }
+				});
+			}
 
 			const notes = [
 				...result.skipped.map((entry) => entry.reason),
@@ -648,7 +722,6 @@
 			fetch(`/${data.did}/og-new.png`, { method: 'POST' }).catch(() => {});
 		} catch (error) {
 			console.error(error);
-			showSaveModal = false;
 			const detail = error instanceof WriteError ? error.details[0] : undefined;
 			const message =
 				error instanceof Error
@@ -657,11 +730,12 @@
 			if (error instanceof WriteError && error.kind === 'conflict') {
 				// Nothing was written; the way on is to load what is stored now.
 				toast.error(message, {
+					id: 'save-conflict',
 					duration: Infinity,
 					action: { label: 'Reload', onClick: reloadStored }
 				});
 			} else {
-				toast.error(message);
+				toast.error(message, { id: 'save-error' });
 			}
 		} finally {
 			isSaving = false;
@@ -730,18 +804,7 @@
 		newCard(cardDef.type);
 	}
 
-	// --- The page's kind and its sections --------------------------------------------------------
-
-	/**
-	 * Only `preset` changes; the sections stay. What the kind edits and the page does not have yet
-	 * (a grid, a column of links) is added with the first card or link.
-	 */
-	function changeKind(next: PageKind) {
-		if (next === kind) return;
-		kind = next;
-		setPageKind(page.value, next);
-		sectionChanged();
-	}
+	// --- The page's sections ------------------------------------------------------------------
 
 	/** The column new links go to; on a Links page without one, a new one after the profile. */
 	function linksColumn(): AnyNode | undefined {
@@ -805,6 +868,7 @@
 	}
 
 	function removeStack(id: string) {
+		const at = sectionsOf(page.value).findIndex((entry) => entry.id === id);
 		const node = removeSection(page.value, id);
 		if (!node) return;
 		if (gridSectionIds.includes(id)) {
@@ -816,11 +880,13 @@
 			activeLinks = sectionsOf(page.value).find((entry) => sectionKind(entry) === 'links')?.id;
 		}
 		sectionChanged();
-		toast(`Removed. Undo?`, {
+		toast('Section removed', {
+			id: 'section-removed',
 			action: {
 				label: 'Undo',
 				onClick: () => {
-					addSection(page.value, node, sectionsOf(page.value).length);
+					if (isSaving) return;
+					addSection(page.value, node, Math.min(at, sectionsOf(page.value).length));
 					if (sectionKind(node) === 'grid') {
 						gridSectionIds = [...gridSectionIds, node.id];
 						reopen(items.filter((item) => !nodeCard(item)?.node));
@@ -881,9 +947,27 @@
 
 <svelte:body
 	onkeydown={(e) => {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+			e.preventDefault();
+			if (hasUnsavedChanges) void save();
+			return;
+		}
+		// Nothing else changes while a save is writing: it would be lost or half-written.
+		if (isSaving) return;
 		if (e.key === 'Escape' && selectedCardId) deselect();
+		// The selected card, when nothing else has focus (not while typing, not in its settings).
+		const focus = document.activeElement;
+		const onCard =
+			!focus ||
+			focus === document.body ||
+			(!!selectedCardId && !!document.getElementById(selectedCardId)?.contains(focus));
+		if ((e.key === 'Delete' || e.key === 'Backspace') && selectedCard && onCard && !isTyping()) {
+			e.preventDefault();
+			deleteSelectedCard();
+		}
 	}}
 	onpaste={(event) => {
+		if (isSaving) return;
 		// A focused choice (the page kind, a look) is not typing.
 		const active = document.activeElement;
 		const choice = active instanceof HTMLInputElement && /^(radio|checkbox)$/.test(active.type);
@@ -935,143 +1019,85 @@
 
 <TopBar
 	{data}
-	{kind}
-	onkind={changeKind}
 	bind:showingMobileView
 	{isSaving}
 	{hasUnsavedChanges}
 	{save}
 	{pages}
+	liveUrl={stored ? liveUrl : undefined}
 />
 
 <!-- No layout mode in page.atmo. The Domain tab offers the free address only; it is stored as the
      site's canonicalUrl with the next save. -->
-<SettingsOverlay bind:data hide={['layout']} atmo={loaded.atmoWrite} atmoEditor />
+<!-- While a save is writing, nothing can be edited: what changes meanwhile would not be sent. -->
+<div inert={isSaving} aria-busy={isSaving} class="contents">
+	<SettingsOverlay bind:data hide={['layout']} atmo={loaded.atmoWrite} atmoEditor />
 
-<ContextProvider {data} isEditing={true}>
-	<ImageViewerProvider />
-	<CardCommand
-		bind:open={showCardCommand}
-		onselect={addCardOfType}
-		filter={(cardDef) => isOffered(cardDef.type)}
-		onlink={(url, cardDef) => {
-			addLink(url, cardDef);
-		}}
-	/>
-
-	{#if showingMobileView}
-		<div
-			class="bg-base-200 dark:bg-base-950 pointer-events-none fixed inset-0 -z-10 h-full w-full"
-		></div>
-	{/if}
-
-	{#if newItem.modal && newItem.item}
-		<newItem.modal
-			oncreate={() => {
-				saveNewItem();
-			}}
-			bind:item={newItem.item}
-			oncancel={async () => {
-				newItem = {};
-				await tick();
-				cleanupDialogArtifacts();
+	<ContextProvider {data} isEditing={true}>
+		<ImageViewerProvider />
+		<CardCommand
+			bind:open={showCardCommand}
+			onselect={addCardOfType}
+			filter={(cardDef) => isOffered(cardDef.type)}
+			onlink={(url, cardDef) => {
+				addLink(url, cardDef);
 			}}
 		/>
-	{/if}
 
-	<SaveModal
-		bind:open={showSaveModal}
-		success={saveSuccess}
-		handle={data.profile?.handle ?? data.handle}
-		did={data.did}
-	/>
+		{#if showingMobileView}
+			<div
+				class="bg-base-200 dark:bg-base-950 pointer-events-none fixed inset-0 -z-10 h-full w-full"
+			></div>
+		{/if}
 
-	<SettingsSidebar
-		open={cardSettingsOpen && !!selectedCard && !isLocked(selectedCard)}
-		item={selectedCard}
-		definition={nodeCard(selectedCard)?.kind.panel}
-		{isMobile}
-		onResize={resizeSelectedCard}
-		ondelete={deleteSelectedCard}
-		onclose={deselect}
-	/>
-
-	<MobileSelectionBar
-		{data}
-		visible={isRealMobile && selectedCard !== null && !cardSettingsOpen}
-		onopensettings={() => (cardSettingsOpen = true)}
-		ondelete={deleteSelectedCard}
-		ondeselect={deselect}
-	/>
-
-	<MobileWarningModal bind:showMobileWarning />
-
-	<div
-		data-atmo-editor={doc.migrated ? 'stored' : 'converted'}
-		data-ready={ready || undefined}
-		class={[
-			'group/wrapper @container/wrapper relative w-full overflow-x-hidden pt-14',
-			showingMobileView
-				? 'bg-base-50 dark:bg-base-900 my-4 min-h-[calc(100dvh-2em)] overflow-hidden rounded-2xl lg:mx-auto lg:w-90'
-				: ''
-		]}
-	>
-		{@render header?.()}
-		{#if !getHideProfileSection(data)}
-			<EditableProfile bind:data />
-		{:else}
-			{@const profilePos = getProfilePosition(data)}
-			<!-- Top reveal: shown on small screens, or when profile position is "top" -->
-			<button
-				type="button"
-				aria-label="Show profile"
-				title="Show profile"
-				onclick={() => {
-					data.publication.preferences ??= {};
-					data.publication.preferences.hideProfileSection = false;
-					data = { ...data };
+		{#if newItem.modal && newItem.item}
+			<newItem.modal
+				oncreate={() => {
+					saveNewItem();
 				}}
-				class={[
-					'group absolute left-1/2 z-30 -translate-x-1/2 cursor-pointer',
-					showingMobileView ? 'top-8' : 'top-12',
-					'bg-base-200/90 dark:bg-base-800/90 border-base-300 dark:border-base-700 backdrop-blur',
-					'text-base-600 dark:text-base-300 hover:text-base-900 dark:hover:text-base-50',
-					'flex items-center gap-1.5 rounded-b-xl border border-t-0 px-3 py-1.5 shadow-sm',
-					'pointer-coarse:gap-2 pointer-coarse:px-5 pointer-coarse:py-2.5',
-					'transition-transform duration-200',
-					'pointer-fine:-translate-y-1/3 pointer-fine:hover:translate-y-0',
-					profilePos === 'side' ? '@5xl/wrapper:hidden' : ''
-				]}
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke-width="2"
-					stroke="currentColor"
-					class="size-4 pointer-coarse:size-5"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-					></path>
-				</svg>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke-width="2.5"
-					stroke="currentColor"
-					class="size-3.5 pointer-coarse:size-4"
-				>
-					<path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"
-					></path>
-				</svg>
-			</button>
+				bind:item={newItem.item}
+				oncancel={async () => {
+					newItem = {};
+					await tick();
+					cleanupDialogArtifacts();
+				}}
+			/>
+		{/if}
 
-			{#if profilePos === 'side'}
-				<!-- Side reveal: only on large screens with side profile -->
+		<SettingsSidebar
+			open={cardSettingsOpen && !!selectedCard && !isLocked(selectedCard)}
+			item={selectedCard}
+			definition={nodeCard(selectedCard)?.kind.panel}
+			{isMobile}
+			onResize={resizeSelectedCard}
+			ondelete={deleteSelectedCard}
+			onclose={deselect}
+		/>
+
+		<MobileSelectionBar
+			{data}
+			visible={isRealMobile && selectedCard !== null && !cardSettingsOpen}
+			onopensettings={() => (cardSettingsOpen = true)}
+			ondelete={deleteSelectedCard}
+			ondeselect={deselect}
+		/>
+
+		<div
+			data-atmo-editor={doc.migrated ? 'stored' : 'converted'}
+			data-ready={ready || undefined}
+			class={[
+				'group/wrapper @container/wrapper relative w-full overflow-x-hidden pt-14',
+				showingMobileView
+					? 'bg-base-50 dark:bg-base-900 my-4 min-h-[calc(100dvh-2em)] overflow-hidden rounded-2xl lg:mx-auto lg:w-90'
+					: ''
+			]}
+		>
+			{@render header?.()}
+			{#if !getHideProfileSection(data)}
+				<EditableProfile bind:data />
+			{:else}
+				{@const profilePos = getProfilePosition(data)}
+				<!-- Top reveal: shown on small screens, or when profile position is "top" -->
 				<button
 					type="button"
 					aria-label="Show profile"
@@ -1082,12 +1108,15 @@
 						data = { ...data };
 					}}
 					class={[
-						'group fixed top-32 left-0 z-30 hidden cursor-pointer',
+						'group absolute left-1/2 z-30 -translate-x-1/2 cursor-pointer',
+						showingMobileView ? 'top-8' : 'top-12',
 						'bg-base-200/90 dark:bg-base-800/90 border-base-300 dark:border-base-700 backdrop-blur',
 						'text-base-600 dark:text-base-300 hover:text-base-900 dark:hover:text-base-50',
-						'flex-col items-center gap-1.5 rounded-r-xl border border-l-0 px-1.5 py-3 shadow-sm',
-						'transition-transform duration-200 @5xl/wrapper:flex',
-						'pointer-fine:-translate-x-1/3 pointer-fine:hover:translate-x-0'
+						'flex items-center gap-1.5 rounded-b-xl border border-t-0 px-3 py-1.5 shadow-sm',
+						'pointer-coarse:gap-2 pointer-coarse:px-5 pointer-coarse:py-2.5',
+						'transition-transform duration-200',
+						'pointer-fine:-translate-y-1/3 pointer-fine:hover:translate-y-0',
+						profilePos === 'side' ? '@5xl/wrapper:hidden' : ''
 					]}
 				>
 					<svg
@@ -1096,7 +1125,7 @@
 						viewBox="0 0 24 24"
 						stroke-width="2"
 						stroke="currentColor"
-						class="size-4"
+						class="size-4 pointer-coarse:size-5"
 					>
 						<path
 							stroke-linecap="round"
@@ -1110,203 +1139,265 @@
 						viewBox="0 0 24 24"
 						stroke-width="2.5"
 						stroke="currentColor"
-						class="size-3.5"
+						class="size-3.5 pointer-coarse:size-4"
 					>
-						<path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"
+						<path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"
 						></path>
 					</svg>
 				</button>
-			{/if}
-		{/if}
 
-		<div
-			class={[
-				'pointer-events-none relative mx-auto max-w-lg',
-				(!getHideProfileSection(data) && getProfilePosition(data) === 'side') || cardSettingsOpen
-					? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
-					: '@5xl/wrapper:max-w-4xl'
-			]}
-		>
-			<div class="pointer-events-none"></div>
-			<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-				{#each shown as section, index (section.id)}
-					{#snippet body()}
-						{#if section.grid}
-							<EditingGridSection
-								section={{
-									id: section.id,
-									sectionType: 'grid',
-									page: page.key,
-									index: 0,
-									sectionData: {}
-								}}
-								bind:items
-								{isMobile}
-								{selectedCardId}
-								{isCoarse}
-								onrefchange={(el) => {
-									if (el) gridRefs.set(section.id, el);
-									else gridRefs.delete(section.id);
-								}}
-								onlayoutchange={() => onLayoutChanged(section.id)}
-								ondeselect={deselect}
-								onrequestaddcard={() => {
-									activeSectionId = section.id;
-									requestAddCard();
-								}}
-								oncreatefilecards={createFileCards}
-								onactivate={() => {
-									activeSectionId = section.id;
-									activeSection = section.id;
-								}}
-								empty={items.length === 0 && kind === 'bento' ? startHere : undefined}
-								isReadonly={(item) => isLocked(item) || drawnAsPage(item)}
-								{readonlyCard}
-							/>
-						{:else if section.editor}
-							<div
-								class={[
-									'pointer-events-auto px-4 pt-6 pb-8 lg:px-10',
-									widthOf(section.node) === 'narrow' && 'mx-auto w-full max-w-xl'
-								]}
-							>
-								{#if section.kind !== 'text' && (kind === 'sections' || section.node.label)}
-									<input
-										class="section-heading text-base-900 dark:text-base-50 placeholder:text-base-400/70 mb-3 w-full border-0 bg-transparent px-2 text-lg font-semibold outline-none focus:ring-0"
-										placeholder="Heading"
-										aria-label="{section.name} heading"
-										value={(section.node.label as string | undefined) ?? ''}
-										oninput={(event) => {
-											setLabel(section.node, event.currentTarget.value);
-											commit();
+				{#if profilePos === 'side'}
+					<!-- Side reveal: only on large screens with side profile -->
+					<button
+						type="button"
+						aria-label="Show profile"
+						title="Show profile"
+						onclick={() => {
+							data.publication.preferences ??= {};
+							data.publication.preferences.hideProfileSection = false;
+							data = { ...data };
+						}}
+						class={[
+							'group fixed top-32 left-0 z-30 hidden cursor-pointer',
+							'bg-base-200/90 dark:bg-base-800/90 border-base-300 dark:border-base-700 backdrop-blur',
+							'text-base-600 dark:text-base-300 hover:text-base-900 dark:hover:text-base-50',
+							'flex-col items-center gap-1.5 rounded-r-xl border border-l-0 px-1.5 py-3 shadow-sm',
+							'transition-transform duration-200 @5xl/wrapper:flex',
+							'pointer-fine:-translate-x-1/3 pointer-fine:hover:translate-x-0'
+						]}
+					>
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke-width="2"
+							stroke="currentColor"
+							class="size-4"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
+							></path>
+						</svg>
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke-width="2.5"
+							stroke="currentColor"
+							class="size-3.5"
+						>
+							<path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"
+							></path>
+						</svg>
+					</button>
+				{/if}
+			{/if}
+
+			<div
+				class={[
+					'pointer-events-none relative mx-auto max-w-lg',
+					(!getHideProfileSection(data) && getProfilePosition(data) === 'side') || cardSettingsOpen
+						? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
+						: '@5xl/wrapper:max-w-4xl'
+				]}
+			>
+				<div class="pointer-events-none"></div>
+				<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
+					{#each shown as section, index (section.id)}
+						{#snippet body()}
+							{#if section.grid}
+								<EditingGridSection
+									section={{
+										id: section.id,
+										sectionType: 'grid',
+										page: page.key,
+										index: 0,
+										sectionData: {}
+									}}
+									bind:items
+									{isMobile}
+									{selectedCardId}
+									{isCoarse}
+									onrefchange={(el) => {
+										if (el) gridRefs.set(section.id, el);
+										else gridRefs.delete(section.id);
+									}}
+									onlayoutchange={() => onLayoutChanged(section.id)}
+									ondeselect={deselect}
+									onrequestaddcard={() => {
+										activeSectionId = section.id;
+										requestAddCard();
+									}}
+									oncreatefilecards={createFileCards}
+									onactivate={() => {
+										activeSectionId = section.id;
+										activeSection = section.id;
+									}}
+									empty={items.length === 0 && kind === 'bento' ? startHere : undefined}
+									isReadonly={(item) => isLocked(item) || drawnAsPage(item)}
+									{readonlyCard}
+								/>
+							{:else if section.editor}
+								<div
+									class={[
+										'pointer-events-auto px-4 pt-6 pb-8 lg:px-10',
+										widthOf(section.node) === 'narrow' && 'mx-auto w-full max-w-xl'
+									]}
+								>
+									{#if section.kind !== 'text' && (kind === 'sections' || section.node.label)}
+										<input
+											class="section-heading text-base-900 dark:text-base-50 placeholder:text-base-400/70 mb-3 w-full border-0 bg-transparent px-2 text-lg font-semibold outline-none focus:ring-0"
+											placeholder="Heading"
+											aria-label="{section.name} heading"
+											value={(section.node.label as string | undefined) ?? ''}
+											oninput={(event) => {
+												setLabel(section.node, event.currentTarget.value);
+												commit();
+											}}
+										/>
+									{/if}
+									<section.editor.component
+										node={section.node}
+										{doc}
+										{page}
+										view={readonlySections.get(section.id)}
+										leafOf={(id) => viewNodes.get(id)}
+										onchange={commit}
+										onactivate={() => {
+											activeSection = section.id;
+											if (section.kind === 'links') activeLinks = section.id;
 										}}
 									/>
-								{/if}
-								<section.editor.component
-									node={section.node}
-									{doc}
-									{page}
-									view={readonlySections.get(section.id)}
-									leafOf={(id) => viewNodes.get(id)}
-									onchange={commit}
-									onactivate={() => {
-										activeSection = section.id;
-										if (section.kind === 'links') activeLinks = section.id;
-									}}
-								/>
-							</div>
-						{:else if section.readonly}
-							<!-- Sections this editor does not edit are shown as published and kept as stored. -->
-							<div inert data-atmo-readonly={section.id}>
-								<Section
-									node={section.readonly as Exclude<ViewNode, { type: 'profile' }>}
-									{isMobile}
-								/>
-							</div>
-						{:else if section.placeholder}
-							<div
-								data-atmo-readonly={section.id}
-								class="border-base-300 dark:border-base-700 text-base-500 dark:text-base-400 mx-4 my-6 rounded-2xl border border-dashed px-6 py-10 text-center text-sm lg:mx-10"
+								</div>
+							{:else if section.readonly}
+								<!-- Sections this editor does not edit are shown as published and kept as stored. -->
+								<div inert data-atmo-readonly={section.id}>
+									<Section
+										node={section.readonly as Exclude<ViewNode, { type: 'profile' }>}
+										{isMobile}
+									/>
+								</div>
+							{:else if section.placeholder}
+								<div
+									data-atmo-readonly={section.id}
+									class="border-base-300 dark:border-base-700 text-base-500 dark:text-base-400 mx-4 my-6 rounded-2xl border border-dashed px-6 py-10 text-center text-sm lg:mx-10"
+								>
+									{section.label ?? (section.list ? 'Your posts' : 'Section')}
+									<span class="block text-xs">Shown on the published page</span>
+								</div>
+							{/if}
+						{/snippet}
+						{#if kind === 'sections'}
+							<SectionFrame
+								name={section.name}
+								{index}
+								count={shown.length}
+								width={section.grid ? undefined : widthOf(section.node)}
+								active={activeSection === section.id}
+								onmove={(by) => moveStack(section.id, by)}
+								onwidth={(width) => setStackWidth(section.id, width)}
+								onremove={() => removeStack(section.id)}
 							>
-								{section.label ?? (section.list ? 'Your posts' : 'Section')}
-								<span class="block text-xs">Shown on the published page</span>
-							</div>
-						{/if}
-					{/snippet}
-					{#if kind === 'sections'}
-						<SectionFrame
-							name={section.name}
-							{index}
-							count={shown.length}
-							width={section.grid ? undefined : widthOf(section.node)}
-							active={activeSection === section.id}
-							onmove={(by) => moveStack(section.id, by)}
-							onwidth={(width) => setStackWidth(section.id, width)}
-							onremove={() => removeStack(section.id)}
-						>
+								{@render body()}
+							</SectionFrame>
+						{:else}
 							{@render body()}
-						</SectionFrame>
-					{:else}
-						{@render body()}
-					{/if}
-				{/each}
-				{#if kind === 'links' && !shown.some((section) => section.kind === 'links')}
-					<form
-						class="pointer-events-auto mx-auto flex w-full max-w-xl items-center gap-2 px-4 py-8 lg:px-10"
-						onsubmit={(event) => {
-							event.preventDefault();
-							const input = event.currentTarget.elements.namedItem('link') as HTMLInputElement;
-							if (pasteLink(input.value)) input.value = '';
-							else toast.error('That is not a link this page can show.');
-						}}
-					>
-						<input
-							name="link"
-							class="field flex-1"
-							placeholder="Paste your first link"
-							aria-label="Add a link"
-							autocomplete="off"
-						/>
-						<button
-							type="submit"
-							aria-label="Add link"
-							class="bg-base-900 dark:bg-base-50 text-base-50 dark:text-base-900 rounded-xl px-3 py-2 text-sm font-medium"
+						{/if}
+					{/each}
+					{#if kind === 'links' && !shown.some((section) => section.kind === 'links')}
+						<form
+							class="pointer-events-auto mx-auto flex w-full max-w-xl items-center gap-2 px-4 py-8 lg:px-10"
+							onsubmit={(event) => {
+								event.preventDefault();
+								const input = event.currentTarget.elements.namedItem('link') as HTMLInputElement;
+								if (pasteLink(input.value)) input.value = '';
+								else toast.error('That is not a link this page can show.');
+							}}
 						>
-							Add
-						</button>
-					</form>
-				{/if}
-				{#if kind === 'sections' && shown.length === 0}
-					<div class="pointer-events-auto mx-auto max-w-md px-4 py-10 text-center">
-						<p class="text-base-600 dark:text-base-400 text-sm">This page has no sections yet.</p>
-					</div>
-				{/if}
-				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
-				<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
+							<input
+								name="link"
+								class="field flex-1"
+								placeholder="Paste your first link"
+								aria-label="Add a link"
+								autocomplete="off"
+							/>
+							<button
+								type="submit"
+								aria-label="Add link"
+								class="bg-base-900 dark:bg-base-50 text-base-50 dark:text-base-900 rounded-xl px-3 py-2 text-sm font-medium"
+							>
+								Add
+							</button>
+						</form>
+					{/if}
+					{#if kind === 'sections' && shown.length === 0}
+						<!-- An empty page: its first section in one click. -->
+						<div class="pointer-events-auto mx-auto flex max-w-md flex-col items-center px-4 py-12">
+							<p class="font-hand text-base-900 dark:text-base-100 mb-4 text-xl font-bold">
+								Start with
+							</p>
+							<div class="flex flex-wrap justify-center gap-2">
+								{#each FIRST_SECTIONS as entry (entry.kind)}
+									<button
+										type="button"
+										class="border-base-200 dark:border-base-800 hover:border-accent-500 dark:hover:border-accent-400 text-base-800 dark:text-base-100 rounded-xl border px-4 py-2 text-sm font-medium transition-colors"
+										onclick={() => addNewSection(entry.kind)}
+									>
+										{entry.label}
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
+					<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
+					<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
+				</div>
 			</div>
 		</div>
-	</div>
 
-	<input
-		type="file"
-		accept="image/*,video/*"
-		onchange={handleFileInputChange}
-		class="hidden"
-		id="file-input"
-		multiple
-	/>
+		<input
+			type="file"
+			accept="image/*,video/*"
+			onchange={handleFileInputChange}
+			class="hidden"
+			id="file-input"
+			multiple
+		/>
 
-	{#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
-		{#if kind === 'sections'}
-			<AddMenu
-				class={cardSettingsOpen && 'max-lg:hidden'}
-				oncard={canAddCards ? requestAddCard : undefined}
-				onsection={addNewSection}
-			/>
-		{:else if kind === 'bento'}
-			<button
-				type="button"
-				onclick={() => requestAddCard()}
-				class={[
-					'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
-					cardSettingsOpen && 'max-lg:hidden',
-					// An empty page offers its first cards in place; on a phone those start below the fold.
-					items.length === 0 && 'sm:hidden'
-				]}
-				aria-label="Add card"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke-width="2.5"
-					stroke="currentColor"
-					class="size-5"
+		{#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
+			{#if kind === 'sections'}
+				<AddMenu
+					class={(cardSettingsOpen || selectedCard) && 'max-lg:hidden'}
+					oncard={canAddCards ? requestAddCard : undefined}
+					onsection={addNewSection}
+				/>
+			{:else if kind === 'bento'}
+				<button
+					type="button"
+					onclick={() => requestAddCard()}
+					class={[
+						'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
+						(cardSettingsOpen || selectedCard) && 'max-lg:hidden',
+						// An empty page offers its first cards in place; on a phone those start below the fold.
+						items.length === 0 && 'sm:hidden'
+					]}
+					aria-label="Add card"
 				>
-					<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
-				</svg>
-				Add Card
-			</button>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke-width="2.5"
+						stroke="currentColor"
+						class="size-5"
+					>
+						<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
+					</svg>
+					Add card
+				</button>
+			{/if}
 		{/if}
-	{/if}
-</ContextProvider>
+	</ContextProvider>
+</div>

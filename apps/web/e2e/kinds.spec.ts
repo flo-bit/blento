@@ -20,12 +20,19 @@ async function open(page: Page, person: Person) {
 	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
 }
 
+/** Signed in on an account with nothing stored: the editor asks what the first page is. */
+async function start(page: Page, person: Person, kind: string) {
+	await signIn(page, person);
+	const choice = page.locator('[data-atmo-first-page][data-ready]');
+	await expect(choice).toBeVisible({ timeout: 120_000 });
+	await expect(page.locator('[data-atmo-editor]')).toHaveCount(0);
+	await choice.getByRole('button', { name: new RegExp(`^${kind}`) }).click();
+	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
+}
+
 async function save(page: Page) {
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({
-		timeout: 30_000
-	});
-	await page.keyboard.press('Escape');
+	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 30_000 });
 }
 
 async function home(person: Person) {
@@ -77,11 +84,12 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 }) => {
 	const person = await atmoPerson('KINDS');
 	await clearRecords(person, [...LEGACY, ...ATMO]);
-	await open(page, person);
+	await start(page, person, 'Links');
 	await stubPreviews(page);
 	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'converted');
+	// No way to change what the page is.
+	await expect(page.getByRole('radiogroup', { name: 'Page kind' })).toHaveCount(0);
 
-	await page.getByRole('radio', { name: 'Links', exact: true }).check();
 	// The page has no column yet: the first link makes one.
 	const add = page.getByRole('textbox', { name: 'Add a link' });
 	await add.fill('example.com/shop');
@@ -166,7 +174,7 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 	await page.reload();
 	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
 	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'stored');
-	await expect(page.getByRole('radio', { name: 'Links', exact: true })).toBeChecked();
+	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
 	await expect(page.locator('[data-section-editor=links] [data-link]').first()).toContainText(
 		'example.com/about'
 	);
@@ -235,7 +243,6 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 	);
 	await open(page, person);
 	await stubPreviews(page);
-	await expect(page.getByRole('radio', { name: 'Sections', exact: true })).toBeChecked();
 	await expect(page.locator('[data-atmo-readonly=carousel]')).toContainText('A slide');
 	await expect(page.locator('[data-atmo-readonly=widget]')).toContainText('A foreign widget');
 
@@ -251,6 +258,8 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('button', { name: 'List', exact: true }).click();
 	const list = page.locator('[data-section-editor=list]');
+	// Bluesky posts look the same in every view: no view to pick.
+	await expect(list.getByRole('radiogroup', { name: 'Look' })).toHaveCount(0);
 	await list.getByRole('radio', { name: 'Blog posts' }).check();
 	await list.getByRole('radio', { name: 'Compact' }).check();
 	await list.getByRole('combobox').selectOption('3');
@@ -328,63 +337,33 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 	await tab.close();
 });
 
-test('switching kinds keeps the sections; Bento editing still works on a switched page', async ({
-	page
-}) => {
+test('the first page: its kind is asked once, then it opens in that editor', async ({ page }) => {
 	const person = await atmoPerson('KINDS');
 	await clearRecords(person, [...LEGACY, ...ATMO]);
-	const column = {
-		id: 'links',
-		kind: 'container',
-		preset: 'links',
-		layout: { $type: 'page.atmo.layout#flow' },
-		children: [
-			{
-				id: 'shop',
-				kind: 'leaf',
-				content: { $type: 'page.atmo.content#link', uri: 'https://example.com/', title: 'Shop' },
-				presentation: { $type: 'page.atmo.presentation#button' }
-			}
-		]
-	};
-	await stored(person, [profile, column], 'links');
-	await open(page, person);
+	await start(page, person, 'Sections');
 	await stubPreviews(page);
+	// An empty Sections page offers its first sections in place.
+	await page.getByRole('button', { name: 'Text', exact: true }).click();
+	const text = page.locator('[data-section-editor=text]');
+	await text.getByRole('textbox', { name: 'Text' }).click();
+	await page.keyboard.type('Hello from a new site');
+	// Cmd/Ctrl+S saves.
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 30_000 });
 
-	// To Sections and back: only preset changes.
-	await page.getByRole('radio', { name: 'Sections', exact: true }).check();
-	await save(page);
-	let saved = await home(person);
-	expect(saved.page.value.preset).toBe('sections');
-	expect(saved.sections).toEqual([profile, column]);
+	const saved = await home(person);
+	expect(saved.page.value).toMatchObject({ path: '/', preset: 'sections' });
+	expect(saved.sections.map((node) => node.id)).toEqual(['profile', 'text']);
+	expect(saved.sections[0].presentation).toMatchObject({ position: 'top' });
 
-	// To Bento: the first card brings a grid, below the column.
-	await page.getByRole('radio', { name: 'Bento', exact: true }).check();
-	await page.evaluate(() => {
-		const data = new DataTransfer();
-		data.setData('text/plain', 'https://example.net/card');
-		document.body.dispatchEvent(
-			new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-		);
-	});
-	await expect(page.getByText('example.net').first()).toBeVisible();
-	await save(page);
-	saved = await home(person);
-	expect(saved.page.value.preset).toBe('bento');
-	expect(saved.sections.slice(0, 2)).toEqual([profile, column]);
-	const grid = saved.sections[2];
-	expect(grid.layout).toMatchObject({ $type: 'page.atmo.layout#grid', rows: 'square' });
-	expect((grid.children as Node[])[0]).toMatchObject({
-		content: { uri: 'https://example.net/card' },
-		placement: { $type: 'page.atmo.placement#gridCell' }
-	});
-
+	// Asked once: the stored page opens in its editor.
 	await page.reload();
 	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
-	await expect(page.getByRole('radio', { name: 'Bento', exact: true })).toBeChecked();
-	await expect(page.getByText('example.net').first()).toBeVisible();
+	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
+	await expect(page.locator('[data-section-editor=text]')).toContainText('Hello from a new site');
+	await expect(page.getByRole('radiogroup', { name: 'Page kind' })).toHaveCount(0);
+
 	const tab = await published(page, person);
-	await expect(tab.getByText('Shop', { exact: true })).toBeVisible();
-	await expect(tab.getByText('example.net').first()).toBeVisible();
+	await expect(tab.getByText('Hello from a new site')).toBeVisible();
 	await tab.close();
 });

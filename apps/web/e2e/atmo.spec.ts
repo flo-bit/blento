@@ -105,13 +105,20 @@ async function editText(page: Page, from: string, to: string) {
 	await page.locator('[contenteditable=true]').filter({ hasText: from }).fill(to);
 }
 
+/** Saves: the page.atmo editor says "Saved" in its bar, the legacy one in a dialog. */
 async function save(page: Page) {
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({
+	const legacy = page.getByRole('heading', { name: 'Saved', exact: true });
+	await expect(page.locator('[data-atmo-saved]').or(legacy)).toBeVisible({
 		// Uploads and several writes: slow on a busy machine.
 		timeout: 120_000
 	});
-	await page.keyboard.press('Escape');
+	if (await legacy.isVisible()) await page.keyboard.press('Escape');
+}
+
+/** A click on a card selects it and opens its settings. */
+async function select(page: Page, id: string) {
+	await page.locator(`#${id}`).getByRole('button', { name: 'Select card' }).click();
 }
 
 test('a legacy site is edited, saved as page.atmo, renders the same, and saves again', async ({
@@ -386,7 +393,9 @@ test('a save that fails before site/self leaves the site on legacy; a repeat com
 	});
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect.poll(() => failed).toBe(1);
-	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toHaveCount(0);
+	// The error is a toast; the page stays unsaved.
+	await expect(page.locator('[data-sonner-toast]').first()).toBeVisible();
+	await expect(page.locator('[data-atmo-saved]')).toHaveCount(0);
 	expect(await getRecord(person, 'page.atmo.site', 'self')).toBeUndefined();
 	const left = await records(person, 'page.atmo.page');
 	expect(left).toHaveLength(1);
@@ -515,28 +524,22 @@ test('grid editing and card settings write node fields; unknown nodes and sectio
 	// The text editors mount in the browser: from here on the page reacts to clicks.
 	await expect(page.locator('#first [contenteditable=true]')).toBeVisible();
 
-	// Size, from the card's own controls.
-	await page.locator('#first').hover();
-	await page.locator('#first').getByRole('button', { name: 'set size to 2x1' }).click();
-	// Colour, from the settings panel.
-	await page.locator('#first').hover();
-	await page.locator('#first').getByRole('button', { name: 'Card settings' }).click();
+	// One click on a card opens its settings: size and colour.
 	const panel = page.getByRole('complementary', { name: 'Card settings' });
+	await select(page, 'first');
+	await panel.getByRole('button', { name: 'Wide', exact: true }).click();
 	await panel.getByRole('button', { name: 'Accent', exact: true }).click();
 	await panel.getByRole('button', { name: 'Close card settings' }).click();
 	// A card's own setting, and a caption, from the settings panel.
-	await page.locator('#link').hover();
-	await page.locator('#link').getByRole('button', { name: 'Card settings' }).click();
+	await select(page, 'link');
 	await panel.getByPlaceholder('Link title').fill('A renamed link');
-	await panel.getByRole('button', { name: 'Close card settings' }).click();
-	await page.locator('#clock').hover();
-	await page.locator('#clock').getByRole('button', { name: 'Card settings' }).click();
+	// Another card's settings, straight from the open panel.
+	await select(page, 'clock');
 	await panel.getByPlaceholder('Shown on the card').fill('Berlin time');
 	await panel.getByRole('button', { name: 'Close card settings' }).click();
 	// An unknown card has no settings, but it can be selected.
-	await page.locator('#widget').hover();
-	await page.locator('#widget').getByRole('button', { name: 'Card settings' }).click();
-	await expect(panel.getByPlaceholder('Shown on the card')).toHaveCount(0);
+	await select(page, 'widget');
+	await expect(panel).not.toBeInViewport();
 	await page.keyboard.press('Escape');
 	// Delete.
 	await page.locator('#doomed').hover();
@@ -620,6 +623,55 @@ test('grid editing and card settings write node fields; unknown nodes and sectio
 	await expect(tab.getByText('Berlin time', { exact: true })).toBeVisible();
 	await expect(tab.getByText('To be deleted', { exact: true })).toHaveCount(0);
 	await tab.close();
+
+	// --- Delete and Undo: the card is back, at its place in the record ---------------------------
+	const order = (sections[0].children as Node[]).map((node) => node.id);
+	await select(page, 'clock');
+	await page
+		.getByRole('complementary', { name: 'Card settings' })
+		.getByRole('button', { name: 'Delete card' })
+		.click();
+	await expect(page.locator('#clock')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(page.locator('#clock')).toBeVisible();
+
+	// --- An edit made while the save is writing is not lost ------------------------------------
+	await select(page, 'link');
+	await panel.getByPlaceholder('Link title').fill('Edit one');
+	// The page's write waits until the edit below is made.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/remote/**', async (route) => {
+		const body = JSON.parse(route.request().postData() || '{}').payload ?? '';
+		const payload = Buffer.from(String(body), 'base64').toString('utf8');
+		if (payload.includes('"page.atmo.page"') && payload.includes('"record"')) await held;
+		return route.fallback();
+	});
+	await page.keyboard.press('ControlOrMeta+s');
+	// Everything is still while it writes: the open panel takes no input.
+	await expect(page.getByRole('button', { name: 'Saving…' })).toBeVisible();
+	await panel
+		.getByPlaceholder('Link title')
+		.fill('Typed during save', { timeout: 1500 })
+		.catch(() => {});
+	release();
+	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 60_000 });
+	await page.unroute('**/remote/**');
+	const during = (await getRecord(person, 'page.atmo.page', rkey))!;
+	const linkOf = (record: typeof during) =>
+		((record.value.sections as Node[])[0].children as Node[]).find((node) => node.id === 'link')!;
+	expect(linkOf(during).content).toMatchObject({ title: 'Edit one' });
+	expect(((during.value.sections as Node[])[0].children as Node[]).map((node) => node.id)).toEqual(
+		order
+	);
+	// Nothing was typed into the panel meanwhile; an edit after the save is a new change.
+	await expect(panel.getByPlaceholder('Link title')).toHaveValue('Edit one');
+	await panel.getByPlaceholder('Link title').fill('Edit two');
+	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+	await save(page);
+	expect(linkOf((await getRecord(person, 'page.atmo.page', rkey))!).content).toMatchObject({
+		title: 'Edit two'
+	});
 });
 
 test('cards that used to be read-only are edited in place: Germ, placeholder text, a plain embed, a list', async ({
@@ -709,9 +761,8 @@ test('cards that used to be read-only are edited in place: Germ, placeholder tex
 	await expect(page.locator('#placeholder [contenteditable=true]')).toBeVisible();
 	const panel = page.getByRole('complementary', { name: 'Card settings' });
 	const settings = async (id: string) => {
-		await page.locator(`#${id}`).hover();
-		await page.locator(`#${id}`).getByRole('button', { name: 'Card settings' }).click();
-		await expect(panel).toBeVisible();
+		await select(page, id);
+		await expect(panel).toBeInViewport();
 	};
 	const close = () => panel.getByRole('button', { name: 'Close card settings' }).click();
 
@@ -757,6 +808,10 @@ test('an account without any site saves its first page as page.atmo', async ({ p
 	const person = await atmoPerson();
 	await clearRecords(person, [...LEGACY, ...ATMO]);
 	await signIn(page, person);
+	// Asked once what the first page is.
+	const choice = page.locator('[data-atmo-first-page][data-ready]');
+	await expect(choice).toBeVisible({ timeout: 120_000 });
+	await choice.getByRole('button', { name: /^Bento/ }).click();
 	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'converted');
 	const name = page.locator('[contenteditable=true]').first();
 	await expect(name).toBeVisible();

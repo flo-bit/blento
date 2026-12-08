@@ -16,7 +16,7 @@ import { markStored, saveSite } from '../write/save.ts';
 import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';
 import { findLink, isLink, linkFields, lookOf, moveLink, setFields } from './links.ts';
 import { readList, setView } from './lists.ts';
-import { pageKind, prepare, sectionKind, setPageKind } from './stack.ts';
+import { prepare, sectionKind } from './stack.ts';
 import { readText, writeText } from './text.ts';
 import { PAGE, SITE, readSettings, sectionsOf, writeSettings, type EditorDoc } from './tree.ts';
 
@@ -194,25 +194,6 @@ describe('the Links, Sections and Multipage fixtures in the editor', () => {
 			}
 		}
 		expect(validateRecord(repo.get(PAGE, page.rkey))).toEqual([]);
-	});
-
-	it('switching the kind of a page writes preset only', async () => {
-		const { repo, doc } = load('sections');
-		markStored(doc);
-		open(doc);
-		const page = doc.pages[0];
-		const before = structuredClone(page.value);
-		expect(pageKind(page.value)).toBe('sections');
-		setPageKind(page.value, 'links');
-		await saveSite(doc, repo);
-		// The save stamps `updatedAt`; otherwise only the preset changed.
-		const { updatedAt, ...saved } = repo.get(PAGE, page.rkey)!;
-		expect(typeof updatedAt).toBe('string');
-		expect(saved).toEqual({ ...before, preset: 'links' });
-		// Opening it again as a Links page adds nothing.
-		const now = JSON.stringify(page.value);
-		prepare(page.value);
-		expect(JSON.stringify(page.value)).toBe(now);
 	});
 
 	it('multipage: a page whose grid is not a Bento grid is opened as stored, not given one', () => {

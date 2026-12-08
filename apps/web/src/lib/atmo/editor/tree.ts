@@ -41,6 +41,11 @@ export interface EditorDoc {
 	 * every other page no longer refer to them (`write/save.ts`).
 	 */
 	deleted?: { rkey: string; cid: string | null }[];
+	/**
+	 * Nothing is stored for this account, neither `page.atmo` nor legacy records: the editor asks
+	 * once what the first page is (`startSite` in `pages.ts`).
+	 */
+	blank?: boolean;
 }
 
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -53,6 +58,7 @@ export function emptyDoc(did: string): EditorDoc {
 	return {
 		did,
 		migrated: false,
+		blank: true,
 		site: {
 			cid: null,
 			value: {
@@ -170,7 +176,7 @@ export interface SiteSettings {
 	url?: string;
 }
 
-function profileNode(position: 'side' | 'top'): AnyNode {
+export function profileNode(position: 'side' | 'top'): AnyNode {
 	return {
 		id: 'profile',
 		kind: 'leaf',

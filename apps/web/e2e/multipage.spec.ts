@@ -32,10 +32,7 @@ async function multipagePerson(): Promise<Person> {
 
 async function save(page: Page) {
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({
-		timeout: 30_000
-	});
-	await page.keyboard.press('Escape');
+	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 30_000 });
 }
 
 /** Opens the pages panel; a click before the editor has hydrated does nothing, so it is repeated. */
@@ -137,7 +134,6 @@ test('a Bento site becomes a site with pages, a menu and post pages; a page is d
 	await openPages(page);
 	await newPage(page, 'Links', '/links', 'Links');
 	await page.getByRole('button', { name: 'Close pages' }).click();
-	await expect(page.getByRole('radio', { name: 'Links', exact: true })).toBeChecked();
 	const add = page.getByRole('textbox', { name: 'Add a link' });
 	await add.fill('example.com/shop');
 	await add.press('Enter');

@@ -54,6 +54,7 @@
 		doc,
 		current,
 		revision,
+		adding: startWithForm = false,
 		onchange,
 		onopen,
 		onclose
@@ -63,6 +64,8 @@
 		current: string;
 		/** Raised by the site editor on every change, so this panel reads the document again. */
 		revision: number;
+		/** Open with the new page form. */
+		adding?: boolean;
 		onchange: () => void;
 		onopen: (rkey: string) => void;
 		onclose: () => void;
@@ -114,7 +117,8 @@
 
 	// --- A new page ---------------------------------------------------------------------------
 
-	let adding = $state(false);
+	// svelte-ignore state_referenced_locally
+	let adding = $state(startWithForm);
 	let newTitle = $state('');
 	let newPath = $state('');
 	let pathTouched = $state(false);

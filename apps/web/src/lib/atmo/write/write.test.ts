@@ -20,7 +20,7 @@ import { COPY_LIMIT, prepareCopy } from './blob.ts';
 import { isSafeSvg, isSafeUri, pageIssues, siteIssues } from './check.ts';
 import { FakeRepo } from './fake-repo.ts';
 import { atmoWriteRefusal } from './guard.ts';
-import { markStored, saveSite } from './save.ts';
+import { hasUnsent, markStored, saveSite } from './save.ts';
 import { copyRefusalFor, decodeDataImage, runTasks, TASK_ORDER, WriteError } from './tasks.ts';
 
 const did = 'did:plc:alice';
@@ -710,6 +710,30 @@ describe('saving a site', () => {
 			await expect(saveSite(doc, repo)).rejects.toMatchObject({ kind: 'invalid' });
 			expect([...repo.records.keys()].filter((key) => key.startsWith('page.atmo'))).toEqual([]);
 		}
+	});
+
+	it('an edit made while the save is writing stays unsaved and goes out with the next save', async () => {
+		const { repo, doc } = start();
+		await saveSite(doc, repo);
+		const key = homeKey(doc);
+		const text = () => node(doc, '3text').content as { text: string };
+		text().text = 'Edit one';
+		// The page is written slowly; the text is edited again meanwhile.
+		const put = repo.putRecord.bind(repo);
+		repo.putRecord = async (input) => {
+			const result = await put(input);
+			if (input.collection === PAGE) text().text = 'Typed during the save';
+			return result;
+		};
+		await saveSite(doc, repo);
+		expect(JSON.stringify(repo.get(PAGE, key))).toContain('Edit one');
+		// The editor sees it as unsaved.
+		expect(hasUnsent(doc)).toBe(true);
+		repo.putRecord = put;
+		expect((await saveSite(doc, repo)).written).toEqual([`at://${did}/${PAGE}/${key}`]);
+		expect(JSON.stringify(repo.get(PAGE, key))).toContain('Typed during the save');
+		expect((await saveSite(doc, repo)).written).toEqual([]);
+		expect(hasUnsent(doc)).toBe(false);
 	});
 
 	it('only writes pages that changed on a stored site', async () => {

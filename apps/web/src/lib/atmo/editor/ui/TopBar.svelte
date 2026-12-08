@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * The page.atmo editor's bar: the account, the page's kind, the phone preview, settings and
-	 * save. The legacy editor keeps its own (`EditTopBar`).
+	 * The page.atmo editor's bar: the account, the pages, the phone preview, settings and save.
+	 * After a save, a link to the published page. The legacy editor keeps its own (`EditTopBar`).
 	 */
 	import { dev } from '$app/env';
 	import { AccountMenu, Button, Icon, IconButton } from '@atmo-dev/kit';
@@ -14,29 +14,27 @@
 	import { getName } from '#lib/helpers/website.ts';
 	import type { WebsiteData } from '#lib/types.ts';
 	import { settingsOverlayState } from '#lib/website/settings/SettingsOverlay.svelte';
-	import { PAGE_KINDS, type PageKind } from '../stack.ts';
-	import Segmented from './Segmented.svelte';
+	import ExternalLink from '@sketchyicons/svelte/icons/external-link';
 	import type { Snippet } from 'svelte';
 
 	let {
 		data,
-		kind,
-		onkind,
 		showingMobileView = $bindable(),
 		isSaving,
 		hasUnsavedChanges,
 		save,
-		pages
+		pages,
+		liveUrl
 	}: {
 		data: WebsiteData;
-		kind: PageKind;
-		onkind: (kind: PageKind) => void;
 		showingMobileView: boolean;
 		isSaving: boolean;
 		hasUnsavedChanges: boolean;
 		save: () => Promise<void>;
 		/** The page switcher (multipage editor), after the site name. */
 		pages?: Snippet;
+		/** Where the saved page is published; shown once it is saved. */
+		liveUrl?: string;
 	} = $props();
 
 	let avatarUrl = $derived(getImage(data.publication, data.did, 'icon') ?? data.profile.avatar);
@@ -55,7 +53,7 @@
 
 {#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
 	<header
-		class="border-base-200 dark:border-base-800 bg-base-50/90 dark:bg-base-950/90 fixed inset-x-0 top-0 z-40 grid h-13 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b px-2 backdrop-blur sm:px-3"
+		class="border-base-200 dark:border-base-800 bg-base-50/90 dark:bg-base-950/90 fixed inset-x-0 top-0 z-40 flex h-13 items-center justify-between gap-2 border-b px-2 backdrop-blur sm:px-3"
 	>
 		<div class="flex min-w-0 items-center gap-1.5">
 			<AccountMenu {name} {handle} avatar={avatarUrl} profileHref={siteHref} onsignout={signOut} />
@@ -67,8 +65,19 @@
 			</span>
 			{@render pages?.()}
 		</div>
-		<Segmented label="Page kind" options={PAGE_KINDS} value={kind} onchange={onkind} />
-		<div class="flex items-center justify-end gap-1">
+		<div class="flex shrink-0 items-center justify-end gap-1">
+			{#if liveUrl && !hasUnsavedChanges && !isSaving}
+				<a
+					href={liveUrl}
+					target="_blank"
+					rel="noopener"
+					class="text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50 mr-1 hidden items-center gap-1 text-sm sm:flex"
+					data-atmo-saved
+				>
+					Saved
+					<Icon img={ExternalLink} size={14} />
+				</a>
+			{/if}
 			<Toggle
 				class="hidden lg:inline-flex"
 				bind:pressed={showingMobileView}

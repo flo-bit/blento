@@ -9,7 +9,15 @@ import { isActorIdentifier } from '@atcute/lexicons/syntax';
 import { isValidPath } from '@blento/atmo-page';
 import { isSafeUri } from '../write/check.ts';
 import type { AnyNode } from '../item.ts';
-import { BENTO_COLUMNS, PAGE, SITE, sectionsOf, type EditorDoc, type PageDoc } from './tree.ts';
+import {
+	BENTO_COLUMNS,
+	PAGE,
+	SITE,
+	profileNode,
+	sectionsOf,
+	type EditorDoc,
+	type PageDoc
+} from './tree.ts';
 
 type Data = Record<string, unknown>;
 
@@ -264,6 +272,36 @@ export const PAGE_KINDS: PageKind[] = [
 	{ id: 'sections', preset: 'sections', label: 'Sections', sections: () => [] },
 	{ id: 'posts', preset: 'sections', label: 'Posts', sections: () => [postList()], posts: true }
 ];
+
+/** What the first page of a site can be: a page kind, or a site of several pages. */
+export const FIRST_KINDS = [
+	{ id: 'bento', label: 'Bento', description: 'Cards on a grid' },
+	{ id: 'links', label: 'Links', description: 'A column of links' },
+	{ id: 'sections', label: 'Sections', description: 'Text, links, cards and lists' },
+	{ id: 'posts', label: 'Posts', description: 'Your blog posts' },
+	{ id: 'multipage', label: 'Several pages', description: 'A home page and more, with a menu' }
+] as const;
+export type FirstKind = (typeof FIRST_KINDS)[number]['id'];
+
+/**
+ * Starts a site that has nothing stored (`doc.blank`): the home page becomes the chosen kind. A
+ * site of several pages starts with a Bento home page; its next pages are added in the pages
+ * panel. Every kind but Bento has its profile on top. `itemRkey`: a fresh TID for the post page
+ * of a Posts page.
+ */
+export function startSite(doc: EditorDoc, kind: FirstKind, itemRkey?: string): void {
+	if (!doc.blank) throw new Error('This site has pages already.');
+	const page = doc.pages[0];
+	const start = PAGE_KINDS.find((entry) => entry.id === kind) ?? PAGE_KINDS[0];
+	page.value.preset = start.preset;
+	if (start.id !== 'bento') {
+		page.value.sections = [profileNode('top'), ...start.sections()];
+	}
+	if (start.posts && itemRkey) {
+		for (const list of postLists(page)) openPostsHere(doc, page, list, itemRkey);
+	}
+	delete doc.blank;
+}
 
 export interface NewPage {
 	title: string;

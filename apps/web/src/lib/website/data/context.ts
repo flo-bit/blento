@@ -15,3 +15,8 @@ export const [getIsCoarse, setIsCoarse] = createContext<() => boolean>();
 export const [getSelectedCardId, setSelectedCardId] = createContext<() => string | null>();
 export const [getSelectCard, setSelectCard] = createContext<(id: string | null) => void>();
 export const [getToggleCardSettings, setToggleCardSettings] = createContext<(id: string) => void>();
+/**
+ * The page.atmo editor: a click on a card opens its settings panel, so the card's own toolbar of
+ * colour, size and settings buttons is left out. Unset (the legacy editor): shown as before.
+ */
+export const [getPanelSettings, setPanelSettings, hasPanelSettings] = createContext<boolean>();

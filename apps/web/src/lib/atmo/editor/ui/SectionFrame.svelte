@@ -35,10 +35,10 @@
 		children: Snippet;
 	} = $props();
 
+	// Full draws like Normal on the published page, so it is not offered; a stored one shows as Wide.
 	const WIDTHS = [
 		{ value: 'narrow', label: 'Narrow' },
-		{ value: 'normal', label: 'Normal' },
-		{ value: 'full', label: 'Full' }
+		{ value: 'normal', label: 'Wide' }
 	] as const;
 
 	const tool =
@@ -62,7 +62,6 @@
 			active && 'opacity-100'
 		]}
 	>
-		<span class="text-base-500 px-2 text-xs font-medium">{name}</span>
 		<button
 			type="button"
 			class={tool}
@@ -83,7 +82,13 @@
 		</button>
 		{#if width}
 			<span class="mx-0.5 hidden sm:inline-flex">
-				<Segmented size="xs" label="Width" options={WIDTHS} value={width} onchange={onwidth} />
+				<Segmented
+					size="xs"
+					label="Width"
+					options={WIDTHS}
+					value={width === 'full' ? 'normal' : width}
+					onchange={onwidth}
+				/>
 			</span>
 		{/if}
 		{#if onremove}

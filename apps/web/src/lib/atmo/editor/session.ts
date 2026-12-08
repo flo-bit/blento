@@ -11,3 +11,12 @@ export interface EditorSession {
 	pronounsRecord?: PronounsRecord;
 	pending: Record<string, Item[]>;
 }
+
+/** What a save would write, to tell whether anything changed: every page, the site, the tasks. */
+export const snapshotOf = (doc: {
+	site: { value: unknown };
+	pages: { value: unknown }[];
+	todo: unknown;
+	deleted?: unknown;
+}) =>
+	JSON.stringify([doc.site.value, doc.pages.map((entry) => entry.value), doc.todo, doc.deleted]);
