@@ -62,7 +62,7 @@ export function markStored(doc: EditorDoc): void {
 	for (const record of [doc.site, ...doc.pages]) {
 		if (record.cid) stored.set(record, body(record.value));
 	}
-	// Paths as stored are kept, even ones a new page could not use (`/blog` until PR 11).
+	// Paths as stored are kept, even ones a new page could not use (`/blog`, `/event/create`).
 	markPaths(doc);
 }
 

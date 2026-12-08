@@ -87,11 +87,23 @@ const ACTOR_ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * App routes that shadow a page on a site's own domain: the legacy blog and events. Under
- * `/p/<handle>` the page would show, on a custom domain or subdomain the app's route would: refused
- * until those routes go (PR 11). Stored paths there are kept (`pageProblems`).
+ * App routes that shadow a page on a site's own domain (a custom domain or subdomain), refused
+ * with everything under them: the old blog (`/blog`, `/blog/new`, `/blog/<rkey>`; it stays until
+ * its posts have a new home, docs/legacy-editor-removal.md) and the event pages (`/event/create`,
+ * `/event/r/<rkey>`). Under `/p/<handle>` the page would show; on its own domain it would not.
+ * Stored paths there are kept (`pageProblems`).
  */
-export const SHADOWED_SEGMENTS: ReadonlySet<string> = new Set(['blog', 'event']);
+const SHADOWED_PATHS: readonly { path: string; by: string }[] = [
+	{ path: '/blog', by: 'the old blog pages' },
+	{ path: '/event/create', by: 'the event pages' },
+	{ path: '/event/r', by: 'the event pages' }
+];
+
+/** The app route that shadows `path` on a site's own domain, if one does. */
+function shadowedBy(path: string) {
+	const lower = path.toLowerCase();
+	return SHADOWED_PATHS.find((entry) => lower === entry.path || lower.startsWith(`${entry.path}/`));
+}
 
 /** `about`, `/about/`, ` About ` → `/about`. Keeps parameters. */
 export function cleanPath(input: string): string {
@@ -168,9 +180,8 @@ export function checkPath(
 			shape(other.value.path) === shape(path)
 	);
 	if (taken) return { error: `${titleOf(doc, taken)} is already at ${taken.value.path}.` };
-	if (SHADOWED_SEGMENTS.has(first)) {
-		return { error: `/${first} is still taken by the old ${first} pages.` };
-	}
+	const shadowed = shadowedBy(path);
+	if (shadowed) return { error: `${shadowed.path} is still taken by ${shadowed.by}.` };
 	return {};
 }
 
