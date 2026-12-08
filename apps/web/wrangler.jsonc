@@ -144,8 +144,35 @@
 			"kv_namespaces": [
 				{ "binding": "USER_DATA_CACHE", "id": "092d968376d7483ca5437bb132c0b685" },
 				{ "binding": "CUSTOM_DOMAINS", "id": "7ec18281c8c74638910b0a0808180313" },
-				{ "binding": "OAUTH_STATES", "id": "f6f894ba64664258bfa1606f676de53b" }
+				{ "binding": "OAUTH_STATES", "id": "f6f894ba64664258bfa1606f676de53b" },
+				/**
+				 * The page store (planning/page-cache.md §1; lib/atmo/store/). Written by store renders
+				 * only; nothing serves from it yet.
+				 * TODO before deploying: `pnpm exec wrangler kv namespace create atmo-page-pages`
+				 * and put its id here. Until then this placeholder works locally only
+				 * (`wrangler dev`, `--dry-run`); a real deploy fails on it.
+				 */
+				{ "binding": "PAGES", "id": "TODO-atmo-page-pages-kv-namespace-id" }
 			],
+			/**
+			 * Store renders, one site per message (lib/atmo/store/queue.ts, the `queue` handler from
+			 * scripts/append-render-queue.mjs). `POST /api/render/all` (secret RENDER_SECRET) fills it.
+			 * TODO before deploying: `pnpm exec wrangler queues create atmo-page-render` and
+			 * `pnpm exec wrangler secret put RENDER_SECRET --env atmo-page`.
+			 */
+			"queues": {
+				"producers": [{ "binding": "RENDER_QUEUE", "queue": "atmo-page-render" }],
+				"consumers": [
+					{
+						"queue": "atmo-page-render",
+						"max_batch_size": 1,
+						"max_batch_timeout": 1,
+						"max_concurrency": 4,
+						"max_retries": 3,
+						"retry_delay": 60
+					}
+				]
+			},
 			"d1_databases": [
 				{
 					"binding": "DB",

@@ -6,6 +6,7 @@ import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isProbePath } from '#lib/helpers/probe-paths.ts';
 import { isPublicPageRoute, resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
 import { countPageview } from '#lib/helpers/pageview.ts';
+import { isInternal } from '#lib/atmo/store/internal.ts';
 import {
 	HINT_COOKIE,
 	SESSION_COOKIE,
@@ -94,6 +95,8 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			platform
 		);
 		// Counted where the page is served, so a cached copy counts too (lib/helpers/pageview.ts).
+		// A render for the page store is not a view; it keeps the tag for the stored copy.
+		if (isInternal(event.request)) return response;
 		return countPageview(event, response, platform);
 	};
 

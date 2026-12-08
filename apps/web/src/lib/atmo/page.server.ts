@@ -10,6 +10,8 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { span } from '#lib/helpers/timing.ts';
 import { loadView } from './view.server.ts';
 import { summary } from './deps.server.ts';
+import { report } from './store/internal.ts';
+import { siteLinks } from './store/links.ts';
 
 export function loadSitePage(options: Parameters<typeof loadPage>[0]) {
 	// `Server-Timing` (hooks.server.ts): SSR is what follows this span.
@@ -58,6 +60,12 @@ async function loadPage({
 		const line = summary(loaded.render);
 		console.log(`render deps ${did} ${path}: ${line}`);
 		if (dev) setHeaders({ 'x-atmo-deps': line });
+		// A render for the page store (store/render.ts): what it read and the site's own links.
+		report(request, {
+			...loaded.render,
+			links: siteLinks(loaded.view),
+			canonical: loaded.view.canonical
+		});
 	}
 	// The same page for every visitor, signed in or not (planning/page-cache.md §7.1).
 	setHeaders({
