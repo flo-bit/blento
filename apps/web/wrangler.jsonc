@@ -152,7 +152,7 @@
 				 * and put its id here. Until then this placeholder works locally only
 				 * (`wrangler dev`, `--dry-run`); a real deploy fails on it.
 				 */
-				{ "binding": "PAGES", "id": "TODO-atmo-page-pages-kv-namespace-id" }
+				{ "binding": "PAGES", "id": "df4dddce137f476095bc7eda6ca46cd0" }
 			],
 			/**
 			 * Store renders, one site per message (lib/atmo/store/queue.ts, the `queue` handler from
@@ -195,7 +195,7 @@
 				{
 					"binding": "RENDER_DB",
 					"database_name": "atmo-page-render",
-					"database_id": "00000000-0000-0000-0000-000000000000"
+					"database_id": "1e79185c-5fc9-49b1-85e3-36d0fbb70f82"
 				},
 				// Subdomain names (docs/Subdomains.md); its migrations arrive with the subdomains PR
 				// (0001 already applied to this database).
