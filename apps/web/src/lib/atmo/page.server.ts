@@ -9,6 +9,7 @@ import { createCache } from '#lib/helpers/cache.ts';
 import { getPlatform } from '#lib/server/platform.ts';
 import { span } from '#lib/helpers/timing.ts';
 import { loadView } from './view.server.ts';
+import { summary } from './deps.server.ts';
 
 export function loadSitePage(options: Parameters<typeof loadPage>[0]) {
 	// `Server-Timing` (hooks.server.ts): SSR is what follows this span.
@@ -51,6 +52,13 @@ async function loadPage({
 	});
 
 	locals.themeCss = loaded.view.theme.css;
+	// What this render depends on (planning/page-cache.md §2). Logged only, until the page store
+	// keeps it; in development also as a header, to look at.
+	if (loaded.render) {
+		const line = summary(loaded.render);
+		console.log(`render deps ${did} ${path}: ${line}`);
+		if (dev) setHeaders({ 'x-atmo-deps': line });
+	}
 	// The same page for every visitor, signed in or not (planning/page-cache.md §7.1).
 	setHeaders({
 		'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',

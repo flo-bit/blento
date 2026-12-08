@@ -7,6 +7,7 @@ import { collections, isKnownCollection, isKnownMethod, methods } from './contra
 import type { KnownCollection, KnownMethod, Output, RecordValue } from './contracts.ts';
 import { allowedOrigin, pdsOrigin, serviceOrigin, withDid } from './identity.ts';
 import { budget, getJson, now, SourceError } from './net.ts';
+import { queryDeps, recordDep, recordFailure } from './record-deps.ts';
 import type {
 	AnySource,
 	DataOf,
@@ -23,6 +24,7 @@ import type {
 
 const NS = 'page.atmo.source#';
 const MAX_ATTEMPTS = 3;
+const PAGE_BUDGET = 'Stopped';
 const RETRYABLE = new Set(['network', 'rateLimited']);
 
 const typeOf = (value: unknown): string | undefined => {
@@ -142,6 +144,24 @@ async function getRecord(
 	rkey: string,
 	maxAge: number
 ): Promise<Loaded<RecordEntry>> {
+	const dep = { kind: 'records', did: repo, collection, rkey } as const;
+	try {
+		const result = await readRecord(ctx, repo, collection, rkey, maxAge);
+		recordDep(ctx, dep, 'ok');
+		return result;
+	} catch (error) {
+		recordFailure(ctx, dep, error);
+		throw error;
+	}
+}
+
+async function readRecord(
+	ctx: ResolveContext,
+	repo: string,
+	collection: string,
+	rkey: string,
+	maxAge: number
+): Promise<Loaded<RecordEntry>> {
 	const uri = `at://${repo}/${collection}/${rkey}`;
 	const held =
 		ctx.known?.records?.find((record) => record.uri === uri) ??
@@ -186,6 +206,25 @@ export async function listRecords(
 	options: SourceOptions & { where?: (record: RecordEntry) => boolean } = {}
 ): Promise<Loaded<RecordList>> {
 	const repo = repoOf(ctx, source.repo);
+	const dep = { kind: 'records', did: repo, collection: source.collection } as const;
+	try {
+		const result = await readList(ctx, repo, source, options);
+		// A list cut at its page budget is cut the same way next time; a page that failed is not.
+		const failed = result.diagnostics.filter((entry) => !entry.message.startsWith(PAGE_BUDGET));
+		recordFailure(ctx, dep, failed.length ? failed : undefined);
+		return result;
+	} catch (error) {
+		recordFailure(ctx, dep, error);
+		throw error;
+	}
+}
+
+async function readList(
+	ctx: ResolveContext,
+	repo: string,
+	source: { repo?: string; collection: string; limit?: number; order?: string },
+	options: SourceOptions & { where?: (record: RecordEntry) => boolean }
+): Promise<Loaded<RecordList>> {
 	const wanted = source.limit ?? 50;
 	const held = options.cursor ? undefined : knownList(ctx, repo, source.collection);
 	if (held) {
@@ -214,7 +253,7 @@ export async function listRecords(
 		if (page >= limits.maxPages) {
 			diagnostics.push({
 				code: 'budgetExceeded',
-				message: `Stopped after ${page} pages with ${records.length} of ${wanted} records`,
+				message: `${PAGE_BUDGET} after ${page} pages with ${records.length} of ${wanted} records`,
 				endpoint: origin
 			});
 			break;
@@ -398,6 +437,8 @@ async function query(ctx: ResolveContext, source: unknown, options: SourceOption
 	}
 
 	const failed: Diagnostic[] = [];
+	const done = (origin: string, data: unknown, problems?: unknown) =>
+		queryDeps(ctx, { origin, method, params, data }, problems);
 	for (const origin of origins) {
 		try {
 			const { value, fetchedAt, cached } = await at(origin, () =>
@@ -423,6 +464,7 @@ async function query(ctx: ResolveContext, source: unknown, options: SourceOption
 				...(typeof cursor === 'string' && cursor ? { cursor } : {}),
 				diagnostics: failed
 			};
+			done(origin, value);
 			return loaded;
 		} catch (error) {
 			const problem = diagnostic(error);
@@ -430,6 +472,7 @@ async function query(ctx: ResolveContext, source: unknown, options: SourceOption
 			if (!RETRYABLE.has(problem.code)) break;
 		}
 	}
+	done(primary, undefined, failed);
 	throw failed;
 }
 

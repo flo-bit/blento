@@ -3,9 +3,21 @@
  * Runs wherever `fetch` does (Node, Cloudflare Workers, the browser).
  */
 export { resolveSource, resolveInputs, isMethod, isRecord } from './resolve.ts';
-export { resolveGenerated, resolveNode, atPath } from './bindings.ts';
+export { resolveGenerated, resolveNode, atPath, nextEventChange } from './bindings.ts';
 export type { NodeData } from './bindings.ts';
 export { memoryCache } from './cache.ts';
+export {
+	depKey,
+	depRecorder,
+	FRESHNESS,
+	IDENTITY,
+	isTransient,
+	maxAgeOf,
+	nextDue,
+	statusOf
+} from './deps.ts';
+export type { Dep, DepRecorder, DepStatus, Freshness, RecordedDep } from './deps.ts';
+export { LIKES, parseAtUri, REPLIES, RSVPS } from './record-deps.ts';
 export { kvCache, KV_MIN_TTL } from './kv.ts';
 export type { KvLike } from './kv.ts';
 export { cacheKey as requestCacheKey } from './net.ts';

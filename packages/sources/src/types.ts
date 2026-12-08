@@ -1,6 +1,7 @@
 /** Public types of `@blento/sources`: the caller's context, results and diagnostics. */
 import type { PageAtmoDefs } from '@blento/atmo-page/lexicons';
 import type { KnownMethod, Output } from './contracts.ts';
+import type { DepRecorder } from './deps.ts';
 
 /**
  * The source declarations, as loosely as TypeScript needs them to infer a result type. Stored
@@ -163,6 +164,12 @@ export interface ResolveContext {
 	 */
 	minMaxAge?: number;
 	budget?: Partial<Budget>;
+	/**
+	 * Gets every dependency the resolver reads, with its status (`deps.ts`): records and
+	 * listings (handed-in `known` records too), queries by what they read, the clock of
+	 * `upcoming` lists. Absent: nothing is recorded.
+	 */
+	deps?: DepRecorder;
 }
 
 export type DiagnosticCode =
