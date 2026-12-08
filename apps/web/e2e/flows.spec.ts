@@ -235,3 +235,23 @@ test('signing out clears the hint cookie', async ({ page, context, person }) => 
 	await page.goto(`/p/${person.handle}`, { waitUntil: 'networkidle' });
 	expect(sessions).toEqual([]);
 });
+
+test('a session without the hint, or a hint without a session, still loads and fixes the hint', async ({
+	page,
+	context,
+	person
+}) => {
+	await signIn(page, person);
+	// A session from before the hint existed.
+	await context.clearCookies({ name: 'signed_in' });
+	const page1 = await page.goto(`/p/${person.handle}`);
+	expect(page1!.status()).toBe(200);
+	expect((await context.cookies()).find((c) => c.name === 'signed_in')?.value).toBe('1');
+	// A hint whose session is gone.
+	await context.clearCookies({ name: 'did' });
+	for (const path of ['/api/session', '/login']) {
+		const response = await page.goto(path);
+		expect(response!.status()).toBe(200);
+	}
+	expect((await context.cookies()).some((c) => c.name === 'signed_in')).toBe(false);
+});
