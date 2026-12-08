@@ -4,8 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts",
-		"./legacy": "./src/legacy/index.ts"
+		".": "./src/index.ts"
 	},
 	"scripts": {
 		"generate": "lex-cli generate && prettier --write src/lexicons",
@@ -21,8 +20,7 @@
 		"@atcute/bluesky": "^4.0.27",
 		"@atcute/lexicons": "^2.1.1",
 		"@atcute/standard-site": "^2.0.2",
-		"@blento/atmo-page": "workspace:*",
-		"@blento/schema": "workspace:*"
+		"@blento/atmo-page": "workspace:*"
 	},
 	"devDependencies": {
 		"@atcute/lex-cli": "^3.3.0",

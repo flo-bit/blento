@@ -8,17 +8,9 @@ import {
 import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
-import { createEmptyCard } from '#lib/helpers/items.ts';
+
 import type { Item, PronounsRecord, SectionRecord, WebsiteData } from '#lib/types.ts';
-import { buildGraph, nodesToItems, recordToNode, type Node, type NodeRecord } from '@blento/schema';
-import {
-	resolveNodes,
-	type Source,
-	type SourceContext,
-	type CacheAdapter,
-	type ResolveResult,
-	type ResolvedNode
-} from '@blento/sources/legacy';
+import { buildGraph, nodesToItems, recordToNode, type Node, type NodeRecord } from './graph.ts';
 import { error } from '@sveltejs/kit';
 import type { ActorIdentifier, Did } from '@atcute/lexicons';
 
@@ -124,18 +116,6 @@ export async function tryContrail<T>(
 		console.error(`Contrail ${label} failed`, e);
 		return null;
 	}
-}
-
-/**
- * Fetch only the profile bundle (bsky profile + publication + pronouns) from contrail.
- * Used by single-card routes that don't need the full card list.
- */
-export function loadProfilesFromContrail(actor: ActorIdentifier, db: D1Database) {
-	return tryContrail('getProfile', async () => {
-		const res = await getServerClient(db).get('app.blento.getProfile', { params: { actor } });
-		if (!res.ok) return null;
-		return (res.data.profiles ?? []) as ContrailProfile[];
-	});
 }
 
 /** The only page Blento renders. Records on other pages (old subpages) are ignored. */
@@ -320,142 +300,22 @@ export async function loadData(
 
 	publication ??= defaultPublication(profile);
 
-	// Storage flows through the node graph. Dual-format read: prefer app.blento.node records; for
-	// not-yet-migrated pages, build the graph from card/section on read (no coord ladder — these
-	// records are already normalized). buildGraph subsumes ensureSections (synthesizes a grid
-	// container, adopts orphan cards). Either way, project back to v1-shaped sections/cards for render.
+	// Stored app.blento.node records when there are any; else the page's cards and sections. Either
+	// way through the node graph and back, as blento.app reads them.
 	const graph = nodesFromRecords.length
 		? nodesFromRecords
 		: buildGraph(sectionRecords, cards, fullPage, { order: 'input' });
-
-	// Declarative-source path: stamp/keep node.source, then resolve the graph by node id via
-	// @blento/sources. Loaded data is attached onto the nodes themselves (node.loaded); sourced cards
-	// skip the bespoke loadAdditionalData below. Only the source spec is persisted — loaded is
-	// runtime-only (schema's allowlist serialize drops it).
-	stampNodeSources(graph);
-	const sourcedIds = new Set(graph.filter((n) => n.source).map((n) => n.id));
-	const loadedPromise = loadNodeSources(graph, { did, cache });
-
 	const migrated = nodesToItems(graph);
 
-	const [additionalData, loaded] = await Promise.all([
-		loadAdditionalData(
-			migrated.cards.filter((c) => !sourcedIds.has(c.id)),
-			{ did, handle, cache, platform }
-		),
-		loadedPromise
-	]);
+	const additionalData = await loadAdditionalData(migrated.cards, { did, handle, cache, platform });
 
-	const result = checkData({
+	return checkData({
 		page: fullPage,
 		handle,
 		did,
 		cards: migrated.cards,
 		sections: migrated.sections,
 		publication,
-		additionalData,
-		profile,
-		pronouns: formatPronouns(pronounsRecord, profile),
-		pronounsRecord,
-		updatedAt: Date.now(),
-		version: 1
-	});
-	// Attach the canonical node graph for downstream consumers: the stored records when present,
-	// else the migrate-on-read graph rebuilt from the post-collision-fix state.
-	const nodes: ResolvedNode[] = nodesFromRecords.length
-		? nodesFromRecords
-		: buildGraph(result.sections, result.cards, fullPage, { order: 'input' });
-	// Hang the resolved data on each node (keyed by id) — renderers get source + loaded on one node.
-	for (const node of nodes) {
-		if (node.id in loaded) node.loaded = loaded[node.id];
-	}
-	result.nodes = nodes;
-	result.migratedStorage = nodesFromRecords.length > 0;
-	return result;
-}
-
-export async function loadCardTypeData(
-	handle: ActorIdentifier,
-	type: string,
-	cardData: Record<string, unknown>,
-	cache: CacheService | undefined,
-	platform?: App.Platform
-): Promise<WebsiteData> {
-	if (!handle) throw error(404);
-	if (handle === 'favicon.ico') throw error(404);
-
-	const cardDef = CardDefinitionsByType[type];
-	if (!cardDef) {
-		throw error(404, 'Card type not found');
-	}
-
-	const did = await resolveDid(handle);
-	if (!did) throw error(404);
-
-	const db = platform?.env?.DB;
-
-	let profile: WebsiteData['profile'] | undefined;
-	let publication: WebsiteData['publication'] | undefined;
-	let pronounsRecord: PronounsRecord | undefined;
-
-	if (db) {
-		const profiles = await loadProfilesFromContrail(handle, db);
-		if (profiles) {
-			const hasBskyProfile = profiles.some(
-				(p) => p.did === did && p.collection === 'app.bsky.actor.profile'
-			);
-			if (hasBskyProfile) {
-				const extracted = extractProfileData(did, profiles);
-				profile = extracted.profile;
-				publication = extracted.publication;
-				pronounsRecord = extracted.pronounsRecord;
-			} else {
-				const extracted = extractProfileData(did, profiles);
-				publication = extracted.publication;
-				pronounsRecord = extracted.pronounsRecord;
-			}
-		}
-	}
-
-	if (!profile) {
-		const [pubRecord, prof, pronouns] = await Promise.all([
-			getSelfPublicationFromPDS(did),
-			getDetailedProfile({ did }),
-			getPronounsFromPDS(did)
-		]);
-		profile = prof;
-		if (!publication) publication = pubRecord?.value as WebsiteData['publication'] | undefined;
-		if (!pronounsRecord) pronounsRecord = pronouns;
-	}
-
-	if (!profile) throw error(404);
-
-	const card = createEmptyCard('blento.self');
-	card.cardType = type;
-
-	cardDef.createNew?.(card);
-	card.cardData = {
-		...card.cardData,
-		...cardData
-	};
-
-	const cards = [card];
-	const resolvedHandle = profile?.handle || (isHandle(handle) ? handle : did);
-
-	const additionalData = await loadAdditionalData(cards, {
-		did,
-		handle: resolvedHandle,
-		cache,
-		platform
-	});
-
-	return checkData({
-		page: 'blento.self',
-		handle: resolvedHandle,
-		did,
-		cards,
-		sections: [],
-		publication: publication ?? defaultPublication(profile),
 		additionalData,
 		profile,
 		pronouns: formatPronouns(pronounsRecord, profile),
@@ -497,60 +357,6 @@ function hashCardData(items: Item[]): string {
 		hash = Math.imul(hash, 0x01000193);
 	}
 	return (hash >>> 0).toString(36);
-}
-
-/**
- * Migrate-on-read map: cardType → the declarative `Source` a legacy card implies. Stored nodes that
- * already carry `node.source` keep theirs; this only synthesizes a source for not-yet-migrated cards
- * (same spirit as the rest of buildGraph). `$self` → the page owner did. Extend as cards migrate.
- */
-const NODE_SOURCES: Record<string, () => Source> = {
-	// Mirrors LatestBlueskyPostCard.loadData: getAuthorFeed(filter: posts_no_replies, limit: 2).
-	latestPost: () => ({
-		$type: 'app.blento.source#atproto',
-		method: 'app.bsky.feed.getAuthorFeed',
-		params: { actor: '$self', filter: 'posts_no_replies', limit: 2 }
-	})
-};
-
-/** Bridge the app's KV-backed CacheService to the package's tiny injectable CacheAdapter. */
-function cacheServiceAdapter(cache: CacheService): CacheAdapter {
-	return {
-		get: (key) => cache.get('card-data', key),
-		set: (key, value, ttl) => cache.put('card-data', key, value, ttl)
-	};
-}
-
-/**
- * Resolve every node's declarative `source` through `@blento/sources`, keyed by node id. The loaded
- * data travels WITH the node (attached to `ResolvedNode.loaded`); we return a node-id map for the
- * current Item-based render path. Only the `source` spec is ever persisted — `loaded` is runtime-only.
- */
-async function loadNodeSources(
-	nodes: Node[],
-	{ did, cache }: { did: Did; cache?: CacheService }
-): Promise<Record<string, ResolveResult | null>> {
-	const sourced = nodes.filter((n) => n.source);
-	if (!sourced.length) return {};
-
-	const ctx: SourceContext = { self: did };
-	const resolved = await resolveNodes(sourced, ctx, {
-		cache: cache ? cacheServiceAdapter(cache) : undefined
-	});
-
-	const map: Record<string, ResolveResult | null> = {};
-	for (const node of resolved) map[node.id] = node.loaded ?? null;
-	return map;
-}
-
-/** Stamp a synthesized source onto nodes that lack one but whose cardType implies a known read. */
-function stampNodeSources(nodes: Node[]): void {
-	for (const node of nodes) {
-		if (node.source) continue;
-		const cardType = (node.content as { cardType?: string })?.cardType;
-		const build = cardType ? NODE_SOURCES[cardType] : undefined;
-		if (build) node.source = build();
-	}
 }
 
 export async function loadAdditionalData(

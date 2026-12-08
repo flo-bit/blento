@@ -62,9 +62,6 @@ importers:
       '@blento/atmo-theme':
         specifier: workspace:*
         version: link:../../packages/atmo-theme
-      '@blento/schema':
-        specifier: workspace:*
-        version: link:../../packages/schema
       '@blento/sources':
         specifier: workspace:*
         version: link:../../packages/sources
@@ -164,6 +161,9 @@ importers:
       fast-xml-parser:
         specifier: ^5.12.1
         version: 5.12.1
+      fractional-indexing:
+        specifier: ^4.0.0
+        version: 4.0.0
       hls.js:
         specifier: ^1.7.4
         version: 1.7.4
@@ -430,25 +430,6 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/schema:
-    dependencies:
-      '@atcute/tid':
-        specifier: ^1.1.4
-        version: 1.1.4
-      fractional-indexing:
-        specifier: ^4.0.0
-        version: 4.0.0
-      valibot:
-        specifier: ^1.6.0
-        version: 1.6.0(typescript@6.0.3)
-    devDependencies:
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   packages/sources:
     dependencies:
       '@atcute/atproto':
@@ -466,9 +447,6 @@ importers:
       '@blento/atmo-page':
         specifier: workspace:*
         version: link:../atmo-page
-      '@blento/schema':
-        specifier: workspace:*
-        version: link:../schema
     devDependencies:
       '@atcute/lex-cli':
         specifier: ^3.3.0
