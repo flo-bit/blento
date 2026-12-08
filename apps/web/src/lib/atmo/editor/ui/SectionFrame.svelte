@@ -49,7 +49,7 @@
 	aria-label={name}
 	class={[
 		'group/section pointer-events-auto relative rounded-3xl outline-offset-4 transition-[outline-color]',
-		'outline-2 outline-transparent focus-within:outline-base-200 hover:outline-base-200 dark:focus-within:outline-base-800 dark:hover:outline-base-800',
+		'focus-within:outline-base-200 hover:outline-base-200 dark:focus-within:outline-base-800 dark:hover:outline-base-800 outline-2 outline-transparent',
 		active && 'outline-base-200! dark:outline-base-800!'
 	]}
 >

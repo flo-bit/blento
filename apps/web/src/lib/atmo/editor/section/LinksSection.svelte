@@ -164,11 +164,7 @@
 					class="field"
 					value={link.uri}
 					onchange={(event) => {
-						const message = setFields(
-							node,
-							{ uri: event.currentTarget.value },
-							detectPlatform
-						);
+						const message = setFields(node, { uri: event.currentTarget.value }, detectPlatform);
 						if (message) {
 							toast.error(message);
 							event.currentTarget.value = linkFields(node).uri;

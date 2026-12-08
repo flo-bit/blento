@@ -36,7 +36,9 @@
 
 	const axis = (event: PointerEvent) => (horizontal ? event.clientX : event.clientY);
 	const entries = () =>
-		container ? Array.from(container.querySelectorAll<HTMLElement>(':scope > [data-sortable]')) : [];
+		container
+			? Array.from(container.querySelectorAll<HTMLElement>(':scope > [data-sortable]'))
+			: [];
 
 	function down(event: PointerEvent, id: string, index: number) {
 		if (event.button !== 0) return;
@@ -100,8 +102,10 @@
 			return horizontal ? `translateX(${offset}px)` : `translateY(${offset}px)`;
 		}
 		const size = horizontal ? (rects[from]?.width ?? 0) + 8 : (rects[from]?.height ?? 0) + 8;
-		if (from < index && target >= index) return horizontal ? `translateX(${-size}px)` : `translateY(${-size}px)`;
-		if (from > index && target <= index) return horizontal ? `translateX(${size}px)` : `translateY(${size}px)`;
+		if (from < index && target >= index)
+			return horizontal ? `translateX(${-size}px)` : `translateY(${-size}px)`;
+		if (from > index && target <= index)
+			return horizontal ? `translateX(${size}px)` : `translateY(${size}px)`;
 		return '';
 	}
 </script>

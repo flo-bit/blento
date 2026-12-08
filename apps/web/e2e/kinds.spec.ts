@@ -125,7 +125,9 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 	// Reorder by dragging: the newsletter below the shop... dragged to the bottom of the column.
 	const handle = column.getByRole('button', { name: 'Move example.com/newsletter' });
 	const from = (await handle.boundingBox())!;
-	const last = (await column.getByRole('button', { name: 'Move example.org/pasted' }).boundingBox())!;
+	const last = (await column
+		.getByRole('button', { name: 'Move example.org/pasted' })
+		.boundingBox())!;
 	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
 	await page.mouse.down();
 	await page.mouse.move(from.x + from.width / 2, last.y + last.height + 20, { steps: 12 });
@@ -140,7 +142,9 @@ test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, r
 	expect(record.value.preset).toBe('links');
 	const links = sections.find((node) => node.preset === 'links')!;
 	const children = links.children as Node[];
-	const uris = children.map((node) => (node.content as { uri?: string } | undefined)?.uri ?? node.id);
+	const uris = children.map(
+		(node) => (node.content as { uri?: string } | undefined)?.uri ?? node.id
+	);
 	expect(uris).toEqual([
 		'https://example.com/about',
 		'https://example.com/shop',
@@ -217,7 +221,11 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 					{
 						id: 'mail',
 						kind: 'leaf',
-						content: { $type: 'page.atmo.content#link', uri: 'mailto:a@example.com', title: 'Mail' },
+						content: {
+							$type: 'page.atmo.content#link',
+							uri: 'mailto:a@example.com',
+							title: 'Mail'
+						},
 						presentation: { $type: 'page.atmo.presentation#button' }
 					}
 				]
@@ -264,7 +272,13 @@ test('a Sections page: add, write, move, size and remove sections; unknown ones 
 	await save(page);
 
 	const { sections } = await home(person);
-	expect(sections.map((node) => node.id)).toEqual(['profile', 'text', 'carousel', 'contact', 'list']);
+	expect(sections.map((node) => node.id)).toEqual([
+		'profile',
+		'text',
+		'carousel',
+		'contact',
+		'list'
+	]);
 	const [, textNode, carouselNode, contact, listNode] = sections;
 	expect(textNode).toEqual({
 		id: 'text',

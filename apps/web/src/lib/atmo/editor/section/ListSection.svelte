@@ -80,7 +80,8 @@
 				label="Shows"
 				options={SOURCES}
 				value={list.source}
-				onchange={(value: Source) => change(() => setSource(node, value, { did: doc.did, publication }))}
+				onchange={(value: Source) =>
+					change(() => setSource(node, value, { did: doc.did, publication }))}
 			/>
 			{#if hasViews(list.source)}
 				<Segmented

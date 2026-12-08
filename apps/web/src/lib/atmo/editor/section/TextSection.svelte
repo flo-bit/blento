@@ -11,7 +11,6 @@
 	let text = $state(readText(node));
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div id={node.id} data-section-editor="text" onfocusin={onactivate}>
 	{#if isMarkdown(node)}
 		<Prose size="md">
@@ -34,7 +33,6 @@
 			oninput={() => {
 				writeText(node, text);
 				onchange();
-			}}
-		></textarea>
+			}}></textarea>
 	{/if}
 </div>

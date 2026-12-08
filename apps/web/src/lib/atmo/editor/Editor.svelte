@@ -116,7 +116,6 @@
 	const view = loaded.atmo;
 
 	// What the page is edited as. Switching only changes `preset`; the sections stay.
-	// svelte-ignore state_referenced_locally
 	let kind: PageKind = $state(pageKind(page.value));
 
 	// Cards can only live in a grid. A Bento page without one gets one, stored with the next
@@ -258,7 +257,9 @@
 	const readonlySections = new Map<string, ViewNode>(
 		view.sections.filter((node) => node.type !== 'profile').map((node) => [node.id, node])
 	);
-	// Leaves inside sections, as the page drew them (links the links editor does not know).
+	// Leaves inside sections, as the page drew them (links the links editor does not know). Read
+	// once, never changed: a plain Map.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const viewNodes = new Map<string, Leaf>();
 	const collect = (nodes: ViewNode[]) => {
 		for (const node of nodes) {
@@ -300,7 +301,8 @@
 	/** Shown in the stack: the profile is drawn above, the rest in order. */
 	const shown = $derived(
 		sections.filter(
-			(section) => section.kind !== 'profile' && (section.grid || section.editor || section.readonly)
+			(section) =>
+				section.kind !== 'profile' && (section.grid || section.editor || section.readonly)
 		)
 	);
 	// New links and pasted ones go to the links column used last.
@@ -779,7 +781,13 @@
 		if (!column) return false;
 		const taken = everyId(sectionsOf(page.value));
 		const look = lookFor(validateLink(url) ?? url, detectPlatform);
-		const node = newLink(column, url, look, { taken, detectPlatform }, look === 'icon' ? undefined : titleFor(validateLink(url) ?? url));
+		const node = newLink(
+			column,
+			url,
+			look,
+			{ taken, detectPlatform },
+			look === 'icon' ? undefined : titleFor(validateLink(url) ?? url)
+		);
 		if (!node) return false;
 		addToColumn(column, node, taken);
 		sectionChanged();

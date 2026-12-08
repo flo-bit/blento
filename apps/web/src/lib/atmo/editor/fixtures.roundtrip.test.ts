@@ -154,7 +154,13 @@ describe('the Links, Sections and Multipage fixtures in the editor', () => {
 		);
 		expect(lookOf(links.children!.find((node) => node.id === 'shop')!)).toBe('button');
 		const icons = links.children!.find((node) => node.id === 'socials')!.children!;
-		expect(icons.map((node) => node.id)).toEqual(['youtube', 'bluesky', 'instagram', 'mail', 'germ']);
+		expect(icons.map((node) => node.id)).toEqual([
+			'youtube',
+			'bluesky',
+			'instagram',
+			'mail',
+			'germ'
+		]);
 		expect(validateRecord(saved)).toEqual([]);
 	});
 

@@ -181,7 +181,12 @@ export function ensureIconRow(column: AnyNode, taken: Set<string>): AnyNode {
 	const row: AnyNode = {
 		id: freshId(column, taken, 'socials'),
 		kind: 'container',
-		layout: { $type: 'page.atmo.layout#flow', direction: 'horizontal', wrap: true, align: 'center' },
+		layout: {
+			$type: 'page.atmo.layout#flow',
+			direction: 'horizontal',
+			wrap: true,
+			align: 'center'
+		},
 		children: []
 	};
 	column.children = [...(column.children ?? []), row];

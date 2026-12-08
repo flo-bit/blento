@@ -169,5 +169,5 @@ body::-webkit-scrollbar-thumb:hover {
 
 /* A text field of the page.atmo editor's section editors. */
 @utility field {
-	@apply rounded-xl border border-base-200 bg-base-50 px-3 py-2 text-sm text-base-900 outline-none focus:border-accent-500 dark:border-base-800 dark:bg-base-900 dark:text-base-50;
+	@apply border-base-200 bg-base-50 text-base-900 focus:border-accent-500 dark:border-base-800 dark:bg-base-900 dark:text-base-50 rounded-xl border px-3 py-2 text-sm outline-none;
 }
