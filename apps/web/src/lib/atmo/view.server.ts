@@ -42,7 +42,15 @@ import {
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import { isPlaced, toLeaf, type AnyNode, type ItemContext } from './item.ts';
 import { repairGrid } from './repair.ts';
-import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } from './route.ts';
+import {
+	itemHref,
+	listOf,
+	normalizePath,
+	pageHref,
+	route,
+	sitePath,
+	type PageEntry
+} from './route.ts';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
 import type { Reader } from './read.server.ts';
@@ -768,6 +776,9 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 					error(404, 'Not found');
 				}
 				leaf.body.document = result?.document ?? null;
+				if (result && Object.keys(match.params).length) {
+					result.document.back = listOf(await pages(), home, base, match.page.uri);
+				}
 				canonical ??= result?.canonical;
 				documentTitle ??= result?.document.title;
 			} else if (/^at:\/\/[^/]+\/app\.bsky\.feed\.generator\//.test(feedUri(node) ?? '')) {

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { itemHref, normalizePath, pageHref, route, sitePath, type PageEntry } from './route.ts';
+import {
+	itemHref,
+	listOf,
+	normalizePath,
+	pageHref,
+	route,
+	sitePath,
+	type PageEntry
+} from './route.ts';
 
 const uri = (rkey: string) => `at://did:plc:alice/page.atmo.page/${rkey}`;
 const page = (rkey: string, path?: string): PageEntry => ({ uri: uri(rkey), value: { path } });
@@ -59,6 +67,32 @@ describe('paths', () => {
 		expect(pageHref(pages, uri('3a'), '', uri('3e'))).toBeUndefined();
 		expect(itemHref(pages, '/p/a.test', uri('3c'), '3k/x')).toBe('/p/a.test/blog/3k%2Fx');
 		expect(itemHref(pages, '', uri('3b'), '3k')).toBeUndefined();
+	});
+
+	it('leads a post page back to the page listing its posts', () => {
+		const list = (id: string, itemPage: string) => ({
+			id,
+			generatedChildren: { binding: { $type: 'page.atmo.binding#documents', itemPage } }
+		});
+		const site: PageEntry[] = [
+			{
+				uri: uri('3a'),
+				value: { path: '/', sections: [{ id: 'g', children: [list('l', uri('3c'))] }] }
+			},
+			{ uri: uri('3b'), value: { path: '/blog', title: 'Blog', sections: [list('l', uri('3c'))] } },
+			{ uri: uri('3c'), value: { path: '/blog/:rkey', sections: [] } },
+			{ uri: uri('3d'), value: { path: '/notes/:rkey', sections: [] } }
+		];
+		// The home page's grid lists them first (lowest record key), nested in a grid.
+		expect(listOf(site, uri('3a'), '/p/a.test', uri('3c'))).toEqual({
+			href: '/p/a.test',
+			label: 'Home'
+		});
+		expect(listOf(site.slice(1), uri('3a'), '', uri('3c'))).toEqual({
+			href: '/blog',
+			label: 'Blog'
+		});
+		expect(listOf(site, uri('3a'), '', uri('3d'))).toBeUndefined();
 	});
 });
 

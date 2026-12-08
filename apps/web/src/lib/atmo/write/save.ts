@@ -12,6 +12,7 @@
  */
 import type { EditorDoc, PageDoc, StoredRecord } from '../editor/tree.ts';
 import { PAGE, SITE } from '../editor/tree.ts';
+import { markPaths, navigationProblems, pageProblems } from '../editor/pages.ts';
 import { pageIssues, siteIssues } from './check.ts';
 import { runTasks, WriteError, type Skipped, type WriteIO } from './tasks.ts';
 
@@ -33,12 +34,19 @@ export interface RepoIO {
 		record: Data;
 		swapRecord: string | null;
 	}): Promise<{ uri: string; cid: string }>;
+	/**
+	 * `com.atproto.repo.deleteRecord` of a `page.atmo.page`, swapped on `swapRecord`. A record that
+	 * is already gone is not an error.
+	 */
+	deleteRecord(input: { collection: string; rkey: string; swapRecord: string }): Promise<void>;
 	now(): string;
 }
 
 export interface SaveResult {
 	/** URIs written, in order: pages, then the site. */
 	written: string[];
+	/** Page records deleted, after the site record. */
+	deleted: string[];
 	skipped: Skipped[];
 }
 
@@ -54,6 +62,8 @@ export function markStored(doc: EditorDoc): void {
 	for (const record of [doc.site, ...doc.pages]) {
 		if (record.cid) stored.set(record, body(record.value));
 	}
+	// Paths as stored are kept, even ones a new page could not use (`/blog` until PR 11).
+	markPaths(doc);
 }
 
 const changed = (record: StoredRecord) => !record.cid || stored.get(record) !== body(record.value);
@@ -81,6 +91,7 @@ export async function saveSite(
 	if (!doc.pages.some((page) => `at://${doc.did}/${PAGE}/${page.rkey}` === home)) {
 		problems.push('site: the home page is not one of the site’s pages');
 	}
+	problems.push(...pageProblems(doc), ...navigationProblems(doc));
 	if (problems.length) {
 		throw new WriteError('invalid', 'This page cannot be saved as it is.', problems);
 	}
@@ -109,6 +120,24 @@ export async function saveSite(
 	onstep?.('write');
 	for (const page of pages) await put(PAGE, (page as PageDoc).rkey, page);
 	if (writeSite) await put(SITE, 'self', doc.site);
+	const wasMigrated = doc.migrated;
 	doc.migrated = true;
-	return { written, skipped };
+
+	// Deleted pages go last: the site record and every page that pointed at them are written
+	// already, so nothing refers to a missing page at any moment. A page this editor holds no CID
+	// for was never stored, except the leftover of an interrupted first save, looked up by key.
+	const deleted: string[] = [];
+	for (const entry of [...(doc.deleted ?? [])]) {
+		if (doc.pages.some((page) => page.rkey === entry.rkey)) continue;
+		const swapRecord = entry.cid ?? (wasMigrated ? null : await io.recordCid(PAGE, entry.rkey));
+		if (swapRecord) {
+			onstep?.('delete');
+			await io.deleteRecord({ collection: PAGE, rkey: entry.rkey, swapRecord });
+			deleted.push(`at://${doc.did}/${PAGE}/${entry.rkey}`);
+		}
+		doc.deleted = (doc.deleted ?? []).filter((other) => other !== entry);
+	}
+	// What is stored now is never refused for its path later (`pageProblems`).
+	markPaths(doc);
+	return { written, deleted, skipped };
 }

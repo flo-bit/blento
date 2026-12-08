@@ -93,3 +93,37 @@ export function itemHref(
 	if (!hasParam(path)) return undefined;
 	return sitePath(base, String(path).replace(/:[A-Za-z][A-Za-z0-9]*/, encodeURIComponent(rkey)));
 }
+
+type Data = Record<string, unknown>;
+const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
+
+/** Whether a list among `nodes` (at any depth) opens its posts on `itemPage`. */
+const opensOn = (nodes: unknown, itemPage: string): boolean =>
+	Array.isArray(nodes) &&
+	(nodes as Data[]).some(
+		(node) =>
+			obj(obj(node.generatedChildren).binding).itemPage === itemPage ||
+			opensOn(node.children, itemPage)
+	);
+
+/**
+ * On an item page: the page whose list opens its posts there, as a link back to it. The first such
+ * page by record key; undefined when no page with an address lists them.
+ */
+export function listOf(
+	pages: PageEntry[],
+	home: string,
+	base: string,
+	itemPage: string
+): { href: string; label: string } | undefined {
+	const sorted = usablePages(pages, home).sort((a, b) => (rkeyOf(a.uri) < rkeyOf(b.uri) ? -1 : 1));
+	for (const entry of sorted) {
+		if (entry.uri === itemPage || !opensOn(entry.value.sections, itemPage)) continue;
+		const href = pageHref(pages, home, base, entry.uri);
+		if (!href) continue;
+		const title = entry.value.title;
+		const label = typeof title === 'string' && title.trim() ? title : 'Back';
+		return { href, label: entry.uri === home && label === 'Back' ? 'Home' : label };
+	}
+	return undefined;
+}

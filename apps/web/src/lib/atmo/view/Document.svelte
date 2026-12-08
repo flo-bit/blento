@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { safeHttpUrl } from '@atmo-dev/kit/urls';
+	import { safeHttpUrl, safeLinkHref } from '@atmo-dev/kit/urls';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import type { DocumentData } from '../types.ts';
 
@@ -12,6 +12,14 @@
 {#if !document}
 	<p class="text-base-500 dark:text-base-400 text-sm">Not found.</p>
 {:else}
+	{#if document.back}
+		<a
+			href={safeLinkHref(document.back.href)}
+			class="text-base-500 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50 mb-6 inline-block text-sm font-medium transition-colors"
+		>
+			← {document.back.label}
+		</a>
+	{/if}
 	<article>
 		{#if document.coverImage}
 			<img

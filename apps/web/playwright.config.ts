@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// E2E_PORT: another port than 5187, for a second suite on the same machine (e2e/server.mjs).
+const origin = `http://127.0.0.1:${process.env.E2E_PORT || '5187'}`;
+
 export default defineConfig({
 	testDir: './e2e',
 	fullyParallel: false,
@@ -10,7 +13,7 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	reporter: [['list'], ['html', { open: 'never' }]],
 	use: {
-		baseURL: 'http://127.0.0.1:5187',
+		baseURL: origin,
 		// Scoped to disposable browser contexts, for Snowglobe's local CA. Node uses
 		// NODE_EXTRA_CA_CERTS via snowglobe run; TLS verification is never disabled there.
 		ignoreHTTPSErrors: true,
@@ -26,7 +29,7 @@ export default defineConfig({
 	},
 	webServer: {
 		command: 'node e2e/server.mjs',
-		url: 'http://127.0.0.1:5187/healthz',
+		url: `${origin}/healthz`,
 		reuseExistingServer: false,
 		timeout: 120_000
 	}

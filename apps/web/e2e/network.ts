@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-export const BLENTO = 'http://127.0.0.1:5187';
+export const BLENTO = `http://127.0.0.1:${process.env.E2E_PORT || '5187'}`;
 
 // Refuse arbitrary endpoints: these helpers create accounts and write records.
 const pds = new URL(process.env.E2E_PDS || 'https://invalid.invalid');

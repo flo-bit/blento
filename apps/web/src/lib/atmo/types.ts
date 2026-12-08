@@ -29,6 +29,8 @@ export interface DocumentData {
 	/** Where the document lives, when this renderer cannot show its content. */
 	sourceUrl?: string;
 	coverImage?: string;
+	/** On an item page: the page listing it. */
+	back?: { href: string; label: string };
 }
 
 /**

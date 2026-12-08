@@ -16,6 +16,7 @@
 	import { settingsOverlayState } from '#lib/website/settings/SettingsOverlay.svelte';
 	import { PAGE_KINDS, type PageKind } from '../stack.ts';
 	import Segmented from './Segmented.svelte';
+	import type { Snippet } from 'svelte';
 
 	let {
 		data,
@@ -24,7 +25,8 @@
 		showingMobileView = $bindable(),
 		isSaving,
 		hasUnsavedChanges,
-		save
+		save,
+		pages
 	}: {
 		data: WebsiteData;
 		kind: PageKind;
@@ -33,6 +35,8 @@
 		isSaving: boolean;
 		hasUnsavedChanges: boolean;
 		save: () => Promise<void>;
+		/** The page switcher (multipage editor), after the site name. */
+		pages?: Snippet;
 	} = $props();
 
 	let avatarUrl = $derived(getImage(data.publication, data.did, 'icon') ?? data.profile.avatar);
@@ -61,6 +65,7 @@
 			>
 				{name}
 			</span>
+			{@render pages?.()}
 		</div>
 		<Segmented label="Page kind" options={PAGE_KINDS} value={kind} onchange={onkind} />
 		<div class="flex items-center justify-end gap-1">

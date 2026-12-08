@@ -20,7 +20,7 @@
 	import type { Item, PronounsRecord, WebsiteData } from '#lib/types.ts';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import { AllCardDefinitions, CardDefinitionsByType } from '#lib/cards/index.ts';
-	import { onMount, tick, untrack, type Component } from 'svelte';
+	import { onMount, tick, untrack, type Component, type Snippet } from 'svelte';
 	import type { CardDefinition, CreationModalComponentProps } from '#lib/cards/types.ts';
 	import { dev } from '$app/env';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
@@ -43,6 +43,7 @@
 	import { launchConfetti } from '@atmo-dev/kit';
 	import { browserIO } from '../write/io.ts';
 	import { markStored, saveSite } from '../write/save.ts';
+	import type { EditorSession } from './session.ts';
 	import { WriteError } from '../write/tasks.ts';
 
 	import { createImageCard, createVideoCard } from '#lib/website/data/file-processing.ts';
@@ -98,7 +99,12 @@
 	let {
 		data: loaded,
 		doc: shared,
-		pageKey
+		pageKey,
+		session,
+		pages,
+		header,
+		revision = 0,
+		drawn = true
 	}: {
 		data: WebsiteData & {
 			atmo: AtmoView;
@@ -106,10 +112,20 @@
 			editorPds?: string;
 			atmoWrite?: boolean;
 		};
-		/** The site's document, when something above this editor holds it across pages. */
+		/** The site's document, when a site editor (`SiteEditor.svelte`) holds it across pages. */
 		doc?: EditorDoc;
 		/** The record key of the page to edit; the first page when absent. */
 		pageKey?: string;
+		/** What outlives this page's editor: the state of the last save, the pronouns. */
+		session?: EditorSession;
+		/** The page switcher, in the top bar. */
+		pages?: Snippet;
+		/** Above the page: the site's menu. */
+		header?: Snippet;
+		/** Raised when the document changed outside this editor (pages, menu). */
+		revision?: number;
+		/** False: `data.atmo` is not this page as the page draws it (a page added in this session). */
+		drawn?: boolean;
 	} = $props();
 
 	// The document: plain records, written into by the cards, the sections and `writeSettings`,
@@ -145,8 +161,16 @@
 	const pageCards = new PageCards(doc, page, cardContext);
 	const opened = pageCards.open();
 
-	// The cards of every editable grid; a new card is a plain `Item` until its node exists.
-	let items: Item[] = $state(opened);
+	// The cards of every editable grid; a new card is a plain `Item` until its node exists. Cards
+	// that are not nodes yet (an image still to upload) wait in the session while another page is open.
+	// svelte-ignore state_referenced_locally
+	let items: Item[] = $state([...opened, ...(session?.pending[page.rkey] ?? [])]);
+	$effect(() => {
+		if (!session) return;
+		const pending = items.filter((item) => !nodeCard(item)?.node);
+		if (pending.length) session.pending[page.rkey] = pending;
+		else delete session.pending[page.rkey];
+	});
 	const nodeCard = (item: Item | null) => (item instanceof NodeCard ? item : null);
 	/** Unknown content: shown as the renderer shows it, moved and removed only. */
 	const isLocked = (item: Item) => nodeCard(item)?.editable === false;
@@ -160,6 +184,7 @@
 	// svelte-ignore state_referenced_locally
 	let data: WebsiteData = $state({
 		...loaded,
+		pronounsRecord: session?.pronounsRecord ?? loaded.pronounsRecord,
 		publication: {
 			name: settings.name,
 			description: settings.description,
@@ -200,12 +225,18 @@
 
 	// Every page of the site: a change on another page is still unsaved here.
 	const serialize = () =>
-		JSON.stringify([doc.site.value, doc.pages.map((entry) => entry.value), doc.todo]);
+		JSON.stringify([doc.site.value, doc.pages.map((entry) => entry.value), doc.todo, doc.deleted]);
 	// Bumped by every edit of a section or the stack: what is shown is read from the tree again.
 	let rev = $state(0);
-	let saved = serialize();
 	// svelte-ignore state_referenced_locally
-	let savedPronouns = JSON.stringify(loaded.pronounsRecord);
+	let saved = session?.saved ?? serialize();
+	// svelte-ignore state_referenced_locally
+	let savedPronouns = session?.savedPronouns ?? JSON.stringify(loaded.pronounsRecord);
+	// svelte-ignore state_referenced_locally
+	if (session) {
+		session.saved = saved;
+		session.savedPronouns = savedPronouns;
+	}
 	let hasUnsavedChanges = $state(false);
 	// Cards the tree cannot hold yet (an image card whose file is still to upload).
 	let drafts: Draft[] = [];
@@ -231,7 +262,9 @@
 		JSON.stringify(items);
 		JSON.stringify(data.publication);
 		JSON.stringify(data.pronounsRecord);
+		void revision;
 		untrack(commit);
+		if (session) session.pronounsRecord = $state.snapshot(data.pronounsRecord) as PronounsRecord;
 	});
 
 	/** A section wrote into its node (or the stack changed). */
@@ -304,7 +337,16 @@
 				readonly:
 					!grid && !editorFor(node) && kind !== 'profile'
 						? readonlySections.get(node.id)
-						: undefined
+						: undefined,
+				// Not drawn yet (a page added in this session): a placeholder until it is saved.
+				placeholder:
+					!drawn &&
+					!grid &&
+					!editorFor(node) &&
+					kind !== 'profile' &&
+					!readonlySections.has(node.id),
+				label: typeof node.label === 'string' ? node.label : undefined,
+				list: !!node.generatedChildren
 			};
 		});
 	});
@@ -312,7 +354,8 @@
 	const shown = $derived(
 		sections.filter(
 			(section) =>
-				section.kind !== 'profile' && (section.grid || section.editor || section.readonly)
+				section.kind !== 'profile' &&
+				(section.grid || section.editor || section.readonly || section.placeholder)
 		)
 	);
 	// New links and pasted ones go to the links column used last.
@@ -579,6 +622,10 @@
 
 			saved = serialize();
 			savedPronouns = JSON.stringify(data.pronounsRecord);
+			if (session) {
+				session.saved = saved;
+				session.savedPronouns = savedPronouns;
+			}
 			reopen(
 				items.filter(
 					(item) => !nodeCard(item)?.node && unfinished.some((draft) => draft.id === item.id)
@@ -894,6 +941,7 @@
 	{isSaving}
 	{hasUnsavedChanges}
 	{save}
+	{pages}
 />
 
 <!-- No layout mode in page.atmo. The Domain tab offers the free address only; it is stored as the
@@ -968,6 +1016,7 @@
 				: ''
 		]}
 	>
+		{@render header?.()}
 		{#if !getHideProfileSection(data)}
 			<EditableProfile bind:data />
 		{:else}
@@ -1153,6 +1202,14 @@
 									node={section.readonly as Exclude<ViewNode, { type: 'profile' }>}
 									{isMobile}
 								/>
+							</div>
+						{:else if section.placeholder}
+							<div
+								data-atmo-readonly={section.id}
+								class="border-base-300 dark:border-base-700 text-base-500 dark:text-base-400 mx-4 my-6 rounded-2xl border border-dashed px-6 py-10 text-center text-sm lg:mx-10"
+							>
+								{section.label ?? (section.list ? 'Your posts' : 'Section')}
+								<span class="block text-xs">Shown on the published page</span>
 							</div>
 						{/if}
 					{/snippet}
