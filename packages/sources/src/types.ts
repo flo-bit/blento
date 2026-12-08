@@ -120,8 +120,10 @@ export interface ResolveContext {
 	now?: () => Date;
 	/**
 	 * True: `view: 'upcoming'` keeps events that are over, so the result does not depend on when
-	 * it is resolved; the renderer filters by the time the page is shown. The list is still
-	 * soonest first, and a cut by `maxItems` drops the earliest events. Default false.
+	 * it is resolved; the renderer filters by the time the page is shown, then applies
+	 * `maxItems`. The list is soonest first and not cut by `maxItems` (only by the source's
+	 * `limit`): a cut made before knowing the time could drop the nearest upcoming events.
+	 * Default false.
 	 */
 	keepPast?: boolean;
 	/**

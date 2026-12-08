@@ -82,8 +82,9 @@ async function withSubjects(ctx: ResolveContext, rsvps: RecordEntry[], maxAge?: 
  *
  * - `#items` over a `#query`: the array at `path`, in output order.
  * - `#records` over `#repoRecords`: the records, in source order. `view: 'upcoming'`: events not
- *   yet over (all of them with `ctx.keepPast`), soonest first; for RSVPs the event is read too
- *   and returned as `subject`.
+ *   yet over, soonest first; for RSVPs the event is read too and returned as `subject`. With
+ *   `ctx.keepPast`: every event, soonest first, and no `maxItems` cut (the renderer filters by
+ *   the time it shows the list, then cuts).
  * - `#documents` over `#repoRecords`: `site.standard.document` records of `publication`, newest
  *   `publishedAt` first. The source's `limit` counts matching documents.
  *
@@ -183,6 +184,8 @@ async function generate(
 		if (result.status === 'unavailable') return failed(result.diagnostics);
 		let items = result.data.records.map(item);
 		const diagnostics = [...result.diagnostics];
+		const keepAll =
+			!!ctx.keepPast && view === 'upcoming' && (result.type === EVENT || result.type === RSVP);
 		if (view === 'upcoming' && (result.type === EVENT || result.type === RSVP)) {
 			const at = now(ctx).getTime();
 			if (result.type === RSVP) {
@@ -195,12 +198,12 @@ async function generate(
 			items = items
 				.filter((entry) => ctx.keepPast || upcoming(event(entry), at))
 				.sort((a, b) => bySoonest(event(a), event(b)));
-			// Past events kept: the cut drops the earliest ones, not the next ones.
-			if (ctx.keepPast) items = items.slice(-max);
 		}
 		return {
 			status: diagnostics.length ? 'partial' : 'ok',
-			items: items.slice(0, max),
+			// With `keepPast` no cut: which events are the next `max` depends on the time the list
+			// is shown, so the renderer cuts after filtering. The source's `limit` still bounds it.
+			items: keepAll ? items : items.slice(0, max),
 			...hint,
 			type: result.type,
 			validated: result.validated,

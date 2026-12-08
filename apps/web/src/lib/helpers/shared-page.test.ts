@@ -35,6 +35,7 @@ function event(url: string, cookie: string, route = '/p/[actor=actor]/[...path]'
 		headers: { accept: 'text/html', ...(cookie ? { cookie } : {}) }
 	});
 	const jar: Jar = new Map();
+	const locked = { done: false };
 	for (const part of cookie.split(';')) {
 		const [name, value] = part.trim().split('=');
 		if (name) jar.set(name, { value });
@@ -44,9 +45,11 @@ function event(url: string, cookie: string, route = '/p/[actor=actor]/[...path]'
 			const entry = jar.get(name);
 			return entry && entry.maxAge !== 0 ? entry.value : undefined;
 		},
-		set: vi.fn((name: string, value: string, options: { maxAge?: number }) =>
-			jar.set(name, { value, maxAge: options.maxAge })
-		),
+		set: vi.fn((name: string, value: string, options: { maxAge?: number }) => {
+			// As Kit: once `resolve` has finished, `cookies.set` throws (cookies_set_after_response).
+			if (locked.done) throw new Error('cookies_set_after_response');
+			jar.set(name, { value, maxAge: options.maxAge });
+		}),
 		delete: vi.fn((name: string) => jar.set(name, { value: '', maxAge: 0 })),
 		serialize: (name: string, value: string, options: { maxAge?: number }) =>
 			`${name}=${value}; Max-Age=${options.maxAge}; Path=/; SameSite=Lax; Secure`
@@ -58,8 +61,21 @@ function event(url: string, cookie: string, route = '/p/[actor=actor]/[...path]'
 		locals: {} as App.Locals,
 		cookies,
 		isDataRequest: false,
-		isSubRequest: false
+		isSubRequest: false,
+		locked
 	} as unknown as RequestEvent;
+}
+
+/** Calls `resolve` the way Kit does: the cookie jar is closed once it has finished. */
+async function kitResolve(
+	ev: RequestEvent,
+	resolve: (ev: RequestEvent) => Response | Promise<Response>
+) {
+	try {
+		return await resolve(ev);
+	} finally {
+		(ev as unknown as { locked: { done: boolean } }).locked.done = true;
+	}
 }
 
 /** What the page route renders: the same for everyone, named for the page-view count. */
@@ -78,7 +94,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	auth.handle.mockImplementation(async ({ event, resolve }) => {
 		event.locals.did = event.cookies.get('did') ? 'did:plc:bob' : null;
-		return resolve(event);
+		return kitResolve(event, resolve);
 	});
 });
 
@@ -131,6 +147,8 @@ describe('shared public pages', () => {
 		const url = 'https://atmo.page/p/alice.test';
 		const response = await handle({ event: event(url, 'did=bob.session'), resolve: render });
 		expect(auth.handle).toHaveBeenCalledOnce();
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain('viewer=did:plc:bob');
 		expect(response.headers.get('set-cookie')).toMatch(/^signed_in=1; Max-Age=15552000/);
 		expect(response.headers.get('cache-control')).toBe('private, no-store');
 		// Never stored: that response may carry cookies.
@@ -142,14 +160,29 @@ describe('shared public pages', () => {
 			// The library drops a session it cannot restore.
 			event.cookies.delete('did', { path: '/' });
 			event.locals.did = null;
-			return resolve(event);
+			return kitResolve(event, resolve);
 		});
 		const response = await handle({
 			event: event('https://atmo.page/api/session', 'did=gone; signed_in=1', '/api/session'),
 			resolve: vi.fn(async () => new Response('{"did":null}'))
 		});
+		expect(response.status).toBe(200);
 		expect(response.headers.get('set-cookie')).toMatch(/^signed_in=; Max-Age=0/);
 	});
+
+	it.each(['/api/session', '/login'])(
+		'a stale hint with no session: %s answers and clears the hint',
+		async (path) => {
+			const response = await handle({
+				event: event(`https://atmo.page${path}`, 'signed_in=1', path),
+				resolve: vi.fn(async () => new Response('ok'))
+			});
+			expect(response.status).toBe(200);
+			expect(await response.text()).toBe('ok');
+			expect(response.headers.get('set-cookie')).toMatch(/^signed_in=; Max-Age=0/);
+			expect(response.headers.get('cache-control')).toBe('private, no-store');
+		}
+	);
 
 	it('clears the hint on sign-out', async () => {
 		auth.handle.mockImplementation(async ({ event }) => {

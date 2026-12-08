@@ -221,6 +221,8 @@ test('a signed-in visitor sees the edit button on their own site only', async ({
 test('signing out clears the hint cookie', async ({ page, context, person }) => {
 	await signIn(page, person);
 	expect((await context.cookies()).some((cookie) => cookie.name === 'signed_in')).toBe(true);
+	// The account menu opens only once the editor has hydrated.
+	await page.reload({ waitUntil: 'networkidle' });
 	await page.getByRole('button', { name: 'Account menu', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await page.waitForURL('/');

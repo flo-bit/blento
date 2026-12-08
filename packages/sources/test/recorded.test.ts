@@ -315,6 +315,21 @@ describe('bindings', () => {
 		expect(early.slice(-4)).toEqual(['test once more', 'test', 'testing things', 'Test event']);
 	});
 
+	it('#records with view upcoming and keepPast: no maxItems cut, the nearest events stay', async () => {
+		const { ctx, scenario } = setup('upcomingEvents', { keepPast: true });
+		const node = structuredClone(scenario.node) as {
+			generatedChildren: { maxItems?: number };
+		};
+		node.generatedChildren.maxItems = 2;
+		const { generated } = await resolveNode(node as never, ctx);
+		const names = generated!.items.map(
+			(item) => (item.kind === 'record' && (item.record.value as { name: string }).name) || ''
+		);
+		// All of them: a cut made before the time is known could drop the next ones.
+		expect(names.length).toBeGreaterThan(2);
+		expect(names.slice(-4)).toEqual(['test once more', 'test', 'testing things', 'Test event']);
+	});
+
 	it('#records with view upcoming: RSVPs carry their event', async () => {
 		const { generated } = await node('upcomingRsvps', {
 			now: () => new Date('2026-12-06T00:00:00Z')

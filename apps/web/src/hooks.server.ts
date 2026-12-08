@@ -140,7 +140,7 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 	if (auth) {
 		// The `signed_in` hint follows the session the request ends with: set on sign-in, cleared
 		// on sign-out and when the session is gone. It carries nothing secret.
-		const syncHint = () => {
+		const hint = () => {
 			const change = hintChange(
 				cookieHeader,
 				sessionState({
@@ -149,24 +149,33 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 					sent: sentSession(cookieHeader)
 				})
 			);
-			if (!change) return undefined;
-			const options = { ...hintOptions(!dev), maxAge: change.maxAge };
-			// A thrown redirect (the OAuth callback) gets the jar's cookies from Kit.
-			event.cookies.set(HINT_COOKIE, change.value, options);
-			return event.cookies.serialize(HINT_COOKIE, change.value, options);
+			return change && { ...change, options: { ...hintOptions(!dev), maxAge: change.maxAge } };
 		};
 		let response: Response;
 		try {
 			response = await auth({ event, resolve: respond });
 		} catch (error) {
-			syncHint();
+			// A thrown redirect (the OAuth callback): Kit adds the jar's cookies to it. Kit refuses
+			// `cookies.set` once `resolve` has finished; then the hint waits for the next request.
+			const change = hint();
+			if (change) {
+				try {
+					event.cookies.set(HINT_COOKIE, change.value, change.options);
+				} catch {
+					// cookies_set_after_response
+				}
+			}
 			throw error;
 		}
-		// A returned response already went out of Kit's cookie handling: add it here.
-		const cookie = syncHint();
-		if (!cookie) return response;
+		// A returned response: Kit has already written its cookies, and `cookies.set` would throw
+		// (cookies_set_after_response). The hint goes onto the response itself.
+		const change = hint();
+		if (!change) return response;
 		const copy = new Response(response.body, response);
-		copy.headers.append('Set-Cookie', cookie);
+		copy.headers.append(
+			'Set-Cookie',
+			event.cookies.serialize(HINT_COOKIE, change.value, change.options)
+		);
 		copy.headers.set('Cache-Control', 'private, no-store');
 		return copy;
 	}
