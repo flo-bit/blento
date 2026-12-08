@@ -12,10 +12,14 @@
 	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 	import Profile from '#lib/website/view/Profile.svelte';
 	import type { AtmoView } from '../types.ts';
+	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
 	import Section from './Section.svelte';
 
 	let { view, data }: { view: AtmoView; data: WebsiteData } = $props();
+	// Every link inside the site is a full page load (`data-sveltekit-reload` below): each page
+	// is then served whole, from the page cache and later from the store, and never rendered
+	// again as client-side data (planning/page-cache.md §7.5).
 
 	let isMobile = $derived((innerWidth.current ?? 1000) < 1024);
 	setIsMobile(() => isMobile);
@@ -73,6 +77,7 @@
 			style:color-scheme={view.theme.scheme}
 			{...view.theme.attributes}
 			data-atmo-site={view.migrated ? 'stored' : 'converted'}
+			data-sveltekit-reload
 		>
 			{#if view.navigation.length && !side}
 				<Navigation {view} {home} />
@@ -113,6 +118,7 @@
 			</div>
 
 			<MadeWithBlento class="mx-auto block pb-8 text-center @5xl/wrapper:hidden" />
+			<EditButton did={view.did} handle={view.handle} />
 		</div>
 	</ContextProvider>
 {/key}

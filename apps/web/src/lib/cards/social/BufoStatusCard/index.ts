@@ -9,11 +9,27 @@ interface StatusRecord {
 	createdAt: string;
 }
 
-export type BufoStatusData = {
+export type BufoStatus = {
 	emoji: string;
 	text?: string;
+	expires?: string;
+	createdAt?: string;
 	rkey: string;
-} | null;
+};
+
+/** The recent statuses with an emoji, newest first. Which one is active is decided when shown. */
+export type BufoStatusData = { statuses: BufoStatus[] } | null;
+
+/**
+ * The newest status that has not expired at `now`. Also takes the single status that cached
+ * results from before held (`{ emoji, … }`).
+ */
+export function activeStatus(data: BufoStatusData | BufoStatus | undefined, now: number) {
+	const statuses = data && 'statuses' in data ? data.statuses : data ? [data] : [];
+	return (
+		statuses.find((status) => !status.expires || new Date(status.expires).getTime() > now) ?? null
+	);
+}
 
 export const BufoStatusCardDefinition = {
 	type: 'bufoStatus',
@@ -33,18 +49,19 @@ export const BufoStatusCardDefinition = {
 			limit: 10
 		});
 
-		const now = Date.now();
-		const active = records
+		// Every recent status with an emoji: expiry is checked in the browser, so the page does not
+		// depend on when it was rendered.
+		const statuses = records
 			.map((r) => {
 				const parts = r.uri.split('/');
 				const rkey = parts[parts.length - 1] ?? '';
 				const value = r.value as unknown as StatusRecord;
 				return { ...value, rkey };
 			})
-			.filter((r) => r.emoji && r.rkey && (!r.expires || new Date(r.expires).getTime() > now))
+			.filter((r) => r.emoji && r.rkey)
 			.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-		return active[0] ?? null;
+		return { statuses } satisfies BufoStatusData;
 	},
 	cacheLoadData: { ttl: 300 },
 

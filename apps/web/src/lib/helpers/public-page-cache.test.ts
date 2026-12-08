@@ -47,8 +47,14 @@ describe('public page cache eligibility', () => {
 		expect(pageCacheKey(otherHost)!.url).not.toBe(pageCacheKey(event())!.url);
 	});
 
-	it.each(['cookie', 'authorization', 'range'])('bypasses %s', (header) => {
+	it.each(['authorization', 'range'])('bypasses %s', (header) => {
 		expect(pageCacheKey(event({ [header]: 'value' }))).toBeUndefined();
+	});
+	it('shares the copy with visitors who have cookies: the page is the same for everyone', () => {
+		const key = pageCacheKey(event({ cookie: 'did=session; signed_in=1' }))!;
+		expect(key.url).toBe(pageCacheKey(event())!.url);
+		// Other routes still keep cookie-bearing requests out.
+		expect(pageCacheKey(event({ cookie: 'a=1' }, '/api/x', '/api/x'))).toBeUndefined();
 	});
 	it('bypasses auth, mutations, queries, data requests, invalid domains and interactive routes', () => {
 		const auth = event();
@@ -156,11 +162,22 @@ describe('public page cache reads and concurrent misses', () => {
 		]);
 		expect(await Promise.all(responses.map((r) => r.text()))).toEqual(['1', '2']);
 		expect(render).toHaveBeenCalledTimes(2);
+		for (const response of responses) {
+			expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+		}
 	});
-	it('makes cookie-bearing responses private even if the anonymous layout marks them public', async () => {
-		const e = event({ Cookie: 'harmless=1' });
-		const response = await resolvePublicPage(e, async () => html());
-		expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+	it('keeps public page responses public with cookies, and makes others private', async () => {
+		const page = await resolvePublicPage(event({ Cookie: 'signed_in=1' }), async () => html());
+		expect(page.headers.get('Cache-Control')).toBe('public, s-maxage=60');
+		const other = await resolvePublicPage(
+			event({ Cookie: 'harmless=1' }, '/x', '/api/x'),
+			async () => html()
+		);
+		expect(other.headers.get('Cache-Control')).toBe('private, no-store');
+		const setsCookie = await resolvePublicPage(event(), async () =>
+			html('x', { 'Set-Cookie': 'a=1' })
+		);
+		expect(setsCookie.headers.get('Cache-Control')).toBe('private, no-store');
 	});
 	it('allows generic browser/crawler accepts, but not JSON-only responses', () => {
 		expect(pageCacheKey(event({ accept: '*/*' }))).toBeDefined();

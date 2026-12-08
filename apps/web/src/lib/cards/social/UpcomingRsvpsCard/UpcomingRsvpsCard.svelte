@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { isUpcoming } from '#lib/events/upcoming.ts';
 	import Badge from '#lib/components/site/Badge.svelte';
 	import {
 		getAdditionalUserData,
@@ -21,6 +22,19 @@
 	let rsvps = $state<ResolvedRsvp[]>(
 		((data['upcomingRsvps'] as { rsvps?: ResolvedRsvp[] })?.rsvps ?? []) as ResolvedRsvp[]
 	);
+
+	// "Upcoming" by the time it is shown, never by the time the page was rendered: until then the
+	// card shows its loading state, and the page's HTML is the same whenever it is rendered.
+	let now = $state<number | undefined>(undefined);
+	const upcoming = $derived(
+		now === undefined ? [] : rsvps.filter((entry) => isUpcoming(entry.event, now!))
+	);
+
+	onMount(() => {
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 60_000);
+		return () => clearInterval(timer);
+	});
 
 	onMount(async () => {
 		try {
@@ -85,9 +99,9 @@
 	</div>
 
 	<div class="flex-1 overflow-y-auto">
-		{#if rsvps.length > 0}
+		{#if upcoming.length > 0}
 			<div class="flex flex-col gap-2">
-				{#each rsvps as rsvp, i (`${rsvp.eventUri}-${i}`)}
+				{#each upcoming as rsvp, i (`${rsvp.eventUri}-${i}`)}
 					<a
 						href="https://atmo.rsvp/p/{rsvp.hostDid}/e/{rsvp.rkey}"
 						target="_blank"
@@ -149,7 +163,7 @@
 					</a>
 				{/each}
 			</div>
-		{:else if isLoaded}
+		{:else if isLoaded && now !== undefined}
 			<div
 				class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
 			>

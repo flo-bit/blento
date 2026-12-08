@@ -6,7 +6,7 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { onMount } from 'svelte';
-	import { BufoStatusCardDefinition, type BufoStatusData } from '.';
+	import { BufoStatusCardDefinition, activeStatus, type BufoStatusData } from '.';
 
 	let { item }: ContentComponentProps = $props();
 
@@ -15,19 +15,22 @@
 	const handle = getHandleContext();
 
 	// svelte-ignore state_referenced_locally
-	let status = $state(data[item.cardType] as BufoStatusData | undefined);
-	// svelte-ignore state_referenced_locally
-	let loaded = $state(status !== undefined);
+	let statuses = $state(data[item.cardType] as BufoStatusData | undefined);
+	// Which status is active is decided when the card is shown, not when the page was rendered:
+	// until then it shows its loading state.
+	let now = $state<number | undefined>(undefined);
+	let loaded = $derived(statuses !== undefined && now !== undefined);
+	const status = $derived(now === undefined ? null : activeStatus(statuses, now));
 
 	onMount(async () => {
-		if (status === undefined) {
-			status = (await BufoStatusCardDefinition.loadData?.([item], {
+		now = Date.now();
+		if (statuses === undefined) {
+			statuses = (await BufoStatusCardDefinition.loadData?.([item], {
 				did,
 				handle
 			})) as BufoStatusData;
-			data[item.cardType] = status;
+			data[item.cardType] = statuses;
 		}
-		loaded = true;
 	});
 
 	const isCustom = $derived(status?.emoji?.startsWith('custom:') ?? false);

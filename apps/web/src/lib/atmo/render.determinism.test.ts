@@ -1,16 +1,26 @@
 /**
- * The same records and network answers render the same bytes, however the loads interleave: a
- * fixture site goes through `loadView` and SSR several times, with every network answer delayed at
- * random, and both the page and its data (what SvelteKit serializes into the HTML) must be
- * identical. Before, `additionalData` kept the order in which the loads finished.
+ * The same records and network answers render the same bytes, however the loads interleave, at
+ * whatever time and for whoever asks (planning/page-cache.md §7.7): a fixture site goes through
+ * `loadView` and SSR several times, with every network answer delayed at random, the clock set to
+ * different days and a different visitor signed in each time, and both the page and its data
+ * (what SvelteKit serializes into the HTML) must be identical. The fixture has the cards whose
+ * output used to depend on the time: relative times (posts, plays), upcoming events, a status
+ * that expires, a livestream's live state, now playing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { migrate, type LegacyRecord } from '@blento/atmo-page';
 
-vi.mock('$app/state', () => ({
-	page: { data: {}, url: new URL('https://atmo.page/p/alice.example.com'), params: {} }
+// The page state a render sees: a visitor who is signed in has `authDid` set on the editor only;
+// these tests set it anyway, to show the view does not read it.
+const state = vi.hoisted(() => ({
+	page: {
+		data: {} as Record<string, unknown>,
+		url: new URL('https://atmo.page/p/alice.example.com'),
+		params: {}
+	}
 }));
+vi.mock('$app/state', () => state);
 
 const { loadView } = await import('./view.server.ts');
 const { default: Site } = await import('./view/Site.svelte');
@@ -46,8 +56,19 @@ const cards = [
 	card('githubProfile', { user: 'octo' }),
 	card('publicationList'),
 	card('friends', { friends: FRIENDS }),
-	card('link', { href: 'https://example.com', title: 'Example' })
+	card('link', { href: 'https://example.com', title: 'Example' }),
+	card('upcomingEvents'),
+	card('bufoStatus'),
+	card('latestLivestream'),
+	card('listenbrainzNowPlaying', { username: 'alice' }),
+	card('recentTealFMPlays')
 ];
+
+const EVENTS = [
+	['past', '2026-11-01T18:00:00.000Z'],
+	['next', '2026-12-10T18:00:00.000Z'],
+	['later', '2027-01-15T18:00:00.000Z']
+] as const;
 
 const post = (i: number) => ({
 	uri: `at://${DID}/app.bsky.feed.post/3kpost${i}`,
@@ -89,7 +110,54 @@ function answer(url: URL): unknown {
 		};
 	}
 	if (path.endsWith('com.atproto.repo.listRecords')) {
-		if (params.get('collection') !== 'site.standard.document') return { records: [] };
+		const collection = params.get('collection');
+		const record = (rkey: string, value: object) => ({
+			uri: `at://${DID}/${collection}/${rkey}`,
+			cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
+			value: { $type: collection, ...value }
+		});
+		if (collection === 'community.lexicon.calendar.event') {
+			return {
+				records: EVENTS.map(([name, startsAt]) =>
+					record(`3kev${name}`, { name, startsAt, mode: 'inperson', createdAt: startsAt })
+				)
+			};
+		}
+		if (collection === 'io.zzstoatzz.status.record') {
+			return {
+				records: [
+					record('3kst2', {
+						emoji: '🐸',
+						expires: '2026-12-08T00:00:00.000Z',
+						createdAt: '2026-12-07T00:00:00.000Z'
+					}),
+					record('3kst1', { emoji: '🌱', createdAt: '2026-12-01T00:00:00.000Z' })
+				]
+			};
+		}
+		if (collection === 'place.stream.livestream') {
+			return {
+				records: [
+					record('3kls', {
+						title: 'Live',
+						url: 'https://stream.place/alice.example.com',
+						createdAt: '2026-12-07T11:58:00.000Z'
+					})
+				]
+			};
+		}
+		if (collection === 'fm.teal.alpha.feed.play') {
+			return {
+				records: [
+					record('3kpl', {
+						trackName: 'Song',
+						artists: [{ artistName: 'Band' }],
+						playedTime: '2026-12-07T11:00:00.000Z'
+					})
+				]
+			};
+		}
+		if (collection !== 'site.standard.document') return { records: [] };
 		return {
 			records: [1, 2, 3].map((i) => ({
 				uri: `at://${DID}/site.standard.document/3kdoc${i}`,
@@ -114,6 +182,13 @@ function answer(url: URL): unknown {
 			};
 		}
 	}
+	if (path.endsWith('place.stream.live.getSegments')) {
+		// A segment that started a minute before the first render's clock: "live" then, not later.
+		return { segments: [{ record: { startTime: '2026-12-07T11:59:00.000Z' } }] };
+	}
+	if (path.endsWith('tools.atmo.api.getListenbrainzNowPlaying')) {
+		return { listen: { track: 'Now', artist: 'Band', playedAt: '2026-12-07T12:00:00.000Z' } };
+	}
 	return undefined;
 }
 
@@ -135,10 +210,10 @@ function network() {
 	});
 }
 
-async function renderOnce() {
+async function renderOnce(at = '2026-12-07T12:00:00.000Z', visitor?: string) {
 	clearDidDocuments();
-	// The clock is data too (`githubProfile.updatedAt` is when it was fetched): pinned.
-	vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z'));
+	vi.setSystemTime(new Date(at));
+	state.page.data = visitor ? { authDid: visitor } : {};
 	vi.stubGlobal('fetch', network());
 	const result = migrate({ did: DID, cards })!;
 	const { view, data } = await loadView({
@@ -178,5 +253,40 @@ describe('deterministic render', () => {
 			expect(again.data).toBe(first.data);
 			expect(again.html).toBe(first.html);
 		}
+	});
+
+	it('renders the same bytes at different times and for different visitors', async () => {
+		const first = await renderOnce('2026-12-07T12:00:00.000Z');
+		// The time-dependent cards are on the page, with their data.
+		expect(first.data).toContain('"upcomingEvents"');
+		expect(first.data).toContain('"past"');
+		expect(first.data).toContain('🐸');
+		expect(first.data).toContain('"latestLivestream"');
+		expect(first.html).toContain('<time');
+		for (const [at, visitor] of [
+			// Hours later: the status has expired, the stream is over, the play is older.
+			['2026-12-08T09:00:00.000Z', DID],
+			// Weeks later, the next event over, someone else signed in.
+			['2027-01-01T00:00:00.000Z', FRIENDS[0]],
+			['2026-11-01T00:00:00.000Z', undefined]
+		] as const) {
+			const again = await renderOnce(at, visitor);
+			expect(again.data).toBe(first.data);
+			expect(again.html).toBe(first.html);
+		}
+	});
+
+	it('has no visitor and no clock in the page', async () => {
+		const { html, data } = await renderOnce('2026-12-07T12:00:00.000Z', DID);
+		for (const text of [html, data]) {
+			expect(text).not.toContain('authDid');
+			expect(text).not.toMatch(/"online"/);
+			expect(text).not.toContain('2026-12-07T12:00:00');
+			expect(text).not.toContain('listenbrainzNowPlaying:');
+		}
+		// Relative times ("3h ago") are filled in by the browser: the server writes only the
+		// instant. Absolute dates ("Nov 3, 2026") stay.
+		expect(html).toContain('<time datetime="2026-12-07T11:00:00.000Z"></time><!----> ago');
+		expect(html).not.toMatch(/<time[^>]*>\d+[a-z]+\s*<\/time>/);
 	});
 });

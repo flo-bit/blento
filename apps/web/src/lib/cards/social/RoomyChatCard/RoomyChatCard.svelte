@@ -83,6 +83,9 @@
 	});
 
 	const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+	// Relative times are filled in by the browser, never by the server (planning/page-cache.md §7.3).
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
 
 	function relativeTime(timestamp: string): string {
 		const then = new Date(timestamp).getTime();
@@ -172,7 +175,7 @@
 							>
 								{message.authorName}
 							</span>
-							{#if message.timestamp}
+							{#if message.timestamp && mounted}
 								<span
 									class="text-base-400 dark:text-base-500 accent:text-white/50 shrink-0 text-[10px]"
 								>

@@ -39,15 +39,19 @@
 	<header class="flex items-center justify-end px-5 py-4 sm:px-8">
 		<div class="flex items-center gap-1">
 			<ThemeToggle />
-			{#if !user.isLoggedIn}
-				<button
-					type="button"
-					class="hover:bg-base-200 dark:hover:bg-base-800 cursor-pointer rounded-xl px-3 py-2 text-sm font-medium"
-					onclick={() => atProtoLoginModalState.show()}
-				>
-					Sign in
-				</button>
-			{/if}
+			<!-- Hidden, not removed, once signed in: the header keeps its layout. -->
+			<button
+				type="button"
+				class={[
+					'hover:bg-base-200 dark:hover:bg-base-800 cursor-pointer rounded-xl px-3 py-2 text-sm font-medium',
+					(user.isLoggedIn || user.pending) && 'invisible'
+				]}
+				aria-hidden={user.isLoggedIn || user.pending}
+				tabindex={user.isLoggedIn || user.pending ? -1 : undefined}
+				onclick={() => atProtoLoginModalState.show()}
+			>
+				Sign in
+			</button>
 		</div>
 	</header>
 

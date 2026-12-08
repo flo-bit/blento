@@ -259,10 +259,12 @@ describe('card adapters', () => {
 				'listenbrainzRecentListens:v'
 			][0].track_metadata.additional_info
 		).toEqual({ release_mbid: undefined });
+		// Now playing changes by the minute: the card asks in the browser, the page has none.
 		const idle = await load(card('listenbrainzNowPlaying', { username: 'u' }), {
 			'tools.atmo.api.getListenbrainzNowPlaying': {}
 		});
-		expect(idle.data).toEqual({ 'listenbrainzNowPlaying:u': null });
+		expect(idle.data).toBeUndefined();
+		expect(idle.calls).toHaveLength(0);
 	});
 
 	it('rssFeed: items keyed by the normalised feed URL', async () => {
@@ -327,8 +329,13 @@ describe('card adapters', () => {
 				]
 			}
 		});
+		// Past events too, soonest first: the card drops what is over in the browser, so the page
+		// is the same whenever it is rendered.
 		expect(events.data).toEqual({
-			events: [{ name: 'Soon', startsAt: later, createdAt: later, rkey: '3ke' }]
+			events: [
+				{ name: 'Past', startsAt: '2020-01-01T00:00:00Z', createdAt: later, rkey: '3kd' },
+				{ name: 'Soon', startsAt: later, createdAt: later, rkey: '3ke' }
+			]
 		});
 	});
 

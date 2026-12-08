@@ -19,7 +19,6 @@ import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
 import { BSKY_API_URL } from '#lib/atproto/settings.ts';
 import type { Item } from '#lib/types.ts';
 import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
-import { STREAM_PLACE } from './sources.server.ts';
 import type { AnyNode } from './item.ts';
 
 type Data = Record<string, unknown>;
@@ -155,8 +154,8 @@ const ADAPTERS: Record<string, Adapter> = {
 						}))
 					}
 				},
-				followers: { totalCount: data.followers ?? 0 },
-				updatedAt: Date.parse(result.fetchedAt)
+				// No fetch time: nothing shows it, and the same data must render the same bytes.
+				followers: { totalCount: data.followers ?? 0 }
 			}
 		};
 	},
@@ -175,16 +174,6 @@ const ADAPTERS: Record<string, Adapter> = {
 					anonymous: false
 				};
 			})
-		};
-	},
-
-	async listenbrainzNowPlaying(node, item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const result = inputs[mainInput(node)];
-		if (!isMethod(result, 'tools.atmo.api.getListenbrainzNowPlaying')) return;
-		return {
-			key: `listenbrainzNowPlaying:${item.cardData.username}`,
-			value: result.data.listen ? listen(result.data.listen) : null
 		};
 	},
 
@@ -250,7 +239,8 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async bufoStatus(_node, _item, { ctx }) {
-		// The newest status that has an emoji and has not expired, among the last ten.
+		// The last ten statuses with an emoji, newest first. Which one is active (not expired) is
+		// decided in the browser, so the page does not depend on when it was rendered.
 		const result = await resolveSource(
 			{
 				$type: 'page.atmo.source#repoRecords',
@@ -260,13 +250,12 @@ const ADAPTERS: Record<string, Adapter> = {
 			ctx
 		);
 		if (result.status === 'unavailable') return;
-		const now = Date.now();
-		const active = result.data.records
+		const statuses = result.data.records
 			.map((record) => ({ ...(obj(record.value) as { emoji?: string }), rkey: record.rkey }))
 			.map((status) => status as Data & { rkey: string })
-			.filter((status) => str(status.emoji) && (!str(status.expires) || time(status.expires) > now))
+			.filter((status) => str(status.emoji))
 			.sort((a, b) => time(b.createdAt) - time(a.createdAt));
-		return { value: active[0] ?? null };
+		return { value: { statuses } };
 	},
 
 	async rpgActor(node, _item, { ctx, did }) {
@@ -289,19 +278,10 @@ const ADAPTERS: Record<string, Adapter> = {
 			createdAt: value.createdAt,
 			title: value.title,
 			thumb: obj(thumb.ref).$link ? getCDNImageBlobUrl({ blob: thumb as never, did }) : undefined,
-			href: value.canonicalUrl || value.url,
-			online: undefined
+			href: value.canonicalUrl || value.url
 		};
-		const segments = await resolveSource(
-			query('place.stream.live.getSegments', { userDID: did }, STREAM_PLACE),
-			ctx
-		);
-		const start = obj(
-			obj(obj((segments.data as Data | undefined)?.segments as never)[0]).record
-		).startTime;
-		if (segments.status !== 'unavailable' && typeof start === 'string') {
-			latest.online = Date.now() - Date.parse(start) <= 5 * 60 * 1000;
-		}
+		// Whether it is live now is minute-level data: the card asks stream.place in the browser
+		// (planning/page-cache.md §7.4).
 		return { value: latest };
 	},
 

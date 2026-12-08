@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { records, signIn, putRecord } from './network';
+import { createPerson, records, seedPage, signIn, putRecord } from './network';
 
 test('OAuth login survives reload; logout removes editor access', async ({ page, person }) => {
 	await page.goto(`/${person.handle}/edit`);
@@ -169,4 +169,89 @@ test('map worker renders a GeoJSON layer, not just an empty canvas', async ({ pa
 			{ timeout: 30_000 }
 		)
 		.toBe(true);
+});
+
+// Shared HTML (planning/page-cache.md §7.1): a page is the same for everyone; the browser asks
+// /api/session who is signed in, and only with the `signed_in` hint cookie.
+
+test('an anonymous visitor makes no session request', async ({ page, person }) => {
+	const sessions: string[] = [];
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname === '/api/session') sessions.push(request.url());
+	});
+	await page.goto(`/p/${person.handle}`, { waitUntil: 'networkidle' });
+	await expect(page.getByText('Original browser text', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+	expect(sessions).toEqual([]);
+	expect((await page.context().cookies()).some((cookie) => cookie.name === 'signed_in')).toBe(
+		false
+	);
+});
+
+test('a signed-in visitor sees the edit button on their own site only', async ({
+	page,
+	context,
+	person
+}) => {
+	await signIn(page, person);
+	const cookies = await context.cookies();
+	const hint = cookies.find((cookie) => cookie.name === 'signed_in');
+	expect(hint?.value).toBe('1');
+	expect(hint?.httpOnly).toBe(false);
+	// The OAuth session cookie stays HttpOnly.
+	expect(cookies.find((cookie) => cookie.name === 'did')?.httpOnly).toBe(true);
+
+	// Own site: the page is the shared copy, the button comes from /api/session.
+	const session = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/session');
+	const response = await page.goto(`/p/${person.handle}`);
+	expect(await response!.text()).not.toContain('authDid');
+	expect((await (await session).json()).did).toBe(person.did);
+	const edit = page.getByRole('link', { name: 'Edit', exact: true });
+	await expect(edit).toBeVisible();
+	await expect(edit).toHaveAttribute('href', `/${person.handle}/edit`);
+
+	// Someone else's site: no button.
+	const other = await createPerson();
+	await seedPage(other);
+	await page.goto(`/p/${other.handle}`, { waitUntil: 'networkidle' });
+	await expect(page.getByText('Original browser text', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+});
+
+test('signing out clears the hint cookie', async ({ page, context, person }) => {
+	await signIn(page, person);
+	expect((await context.cookies()).some((cookie) => cookie.name === 'signed_in')).toBe(true);
+	// The account menu opens only once the editor has hydrated.
+	await page.reload({ waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
+	await page.waitForURL('/');
+	expect((await context.cookies()).some((cookie) => cookie.name === 'signed_in')).toBe(false);
+	// And the next page asks nobody.
+	const sessions: string[] = [];
+	page.on('request', (r) => {
+		if (new URL(r.url()).pathname === '/api/session') sessions.push(r.url());
+	});
+	await page.goto(`/p/${person.handle}`, { waitUntil: 'networkidle' });
+	expect(sessions).toEqual([]);
+});
+
+test('a session without the hint, or a hint without a session, still loads and fixes the hint', async ({
+	page,
+	context,
+	person
+}) => {
+	await signIn(page, person);
+	// A session from before the hint existed.
+	await context.clearCookies({ name: 'signed_in' });
+	const page1 = await page.goto(`/p/${person.handle}`);
+	expect(page1!.status()).toBe(200);
+	expect((await context.cookies()).find((c) => c.name === 'signed_in')?.value).toBe('1');
+	// A hint whose session is gone.
+	await context.clearCookies({ name: 'did' });
+	for (const path of ['/api/session', '/login']) {
+		const response = await page.goto(path);
+		expect(response!.status()).toBe(200);
+	}
+	expect((await context.cookies()).some((c) => c.name === 'signed_in')).toBe(false);
 });

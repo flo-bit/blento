@@ -119,6 +119,14 @@ export interface ResolveContext {
 	signal?: AbortSignal;
 	now?: () => Date;
 	/**
+	 * True: `view: 'upcoming'` keeps events that are over, so the result does not depend on when
+	 * it is resolved; the renderer filters by the time the page is shown, then applies
+	 * `maxItems`. The list is soonest first and not cut by `maxItems` (only by the source's
+	 * `limit`): a cut made before knowing the time could drop the nearest upcoming events.
+	 * Default false.
+	 */
+	keepPast?: boolean;
+	/**
 	 * Origins that `#endpoint` and `#didService` queries may call. Absent: any public HTTPS origin
 	 * on the default port. A listed origin is used as given, port included. A PDS found in a DID
 	 * document only has to be a public HTTPS origin, unless `restrictPds` is set.

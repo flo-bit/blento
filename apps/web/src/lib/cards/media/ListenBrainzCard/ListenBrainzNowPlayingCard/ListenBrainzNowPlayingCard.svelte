@@ -2,23 +2,24 @@
 	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { nowPlaying } from './nowplaying.remote';
 	import type { Listen } from '../types.ts';
-	import { getAdditionalUserData } from '#lib/website/data/context.ts';
+	import { onMount } from 'svelte';
 
 	const { item }: ContentComponentProps = $props();
-	const data = getAdditionalUserData();
-	// Loaded with the page (`@blento/sources`), else asked for here.
-	const preloaded = (username: string) =>
-		(data[item.cardType] as Record<string, Listen | null> | undefined)?.[
-			`listenbrainzNowPlaying:${username}`
-		];
-	const playing = $derived(
-		item.cardData.username
-			? preloaded(item.cardData.username) !== undefined
-				? preloaded(item.cardData.username)
-				: // ListenBrainz down: nothing playing, not a failed page.
-					await nowPlaying(item.cardData.username).catch(() => null)
-			: null
-	);
+	// What is playing changes by the minute: asked here, in the browser, never in the page's HTML
+	// (planning/page-cache.md §7.4). Until it answers, the card is empty.
+	let playing = $state<Listen | null>(null);
+	let known = $state(false);
+	onMount(() => {
+		const username = item.cardData.username;
+		if (!username) return void (known = true);
+		// ListenBrainz down: nothing playing, not a failed page.
+		nowPlaying(username)
+			.then(
+				(listen) => (playing = listen),
+				() => {}
+			)
+			.finally(() => (known = true));
+	});
 
 	function getCoverArtUrl(listen: Listen): string | undefined {
 		const releaseMbid = listen.track_metadata?.additional_info?.release_mbid;
@@ -84,7 +85,7 @@
 	<div
 		class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
 	>
-		Not currently playing.
+		{#if known}Not currently playing.{/if}
 	</div>
 {/if}
 

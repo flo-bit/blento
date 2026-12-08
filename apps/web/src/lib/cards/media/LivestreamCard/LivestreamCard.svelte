@@ -11,6 +11,7 @@
 	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
 	import Badge from '#lib/components/site/Badge.svelte';
 	import { CardDefinitionsByType } from '../..';
+	import { isLive, type LatestLivestream } from '.';
 	import { browser } from '$app/env';
 
 	let { item = $bindable() }: ContentComponentProps = $props();
@@ -19,17 +20,9 @@
 
 	const data = getAdditionalUserData();
 
-	let latestLivestream = $state(
-		data[item.cardType] as
-			| {
-					createdAt: string;
-					title: string;
-					thumb?: string;
-					href: string;
-					online?: boolean;
-			  }
-			| undefined
-	);
+	let latestLivestream = $state(data[item.cardType] as LatestLivestream | undefined);
+	// Live or ended is asked here, when the card is shown: the page's HTML does not know it.
+	let online = $state<boolean | undefined>(undefined);
 
 	let did = getDidContext();
 	let handle = getHandleContext();
@@ -39,20 +32,13 @@
 			latestLivestream = (await CardDefinitionsByType[item.cardType]?.loadData?.([], {
 				did,
 				handle
-			})) as
-				| {
-						createdAt: string;
-						title: string;
-						thumb?: string;
-						href: string;
-						online?: boolean;
-				  }
-				| undefined;
+			})) as LatestLivestream | undefined;
 
 			data[item.cardType] = latestLivestream;
 
 			isLoaded = true;
 		}
+		if (latestLivestream) online = await isLive(did);
 	});
 </script>
 
@@ -69,7 +55,7 @@
 					<div class="text-xs font-medium">
 						started <RelativeTime date={new Date(latestLivestream.createdAt)} locale="en-US" /> ago
 					</div>
-					{#if latestLivestream.online === true}
+					{#if online === true}
 						<Badge size="sm">
 							<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
 								<circle cx="50" cy="50" r="30" fill="currentColor"></circle>
@@ -77,7 +63,7 @@
 
 							<span class="accent:text-base-900">live</span>
 						</Badge>
-					{:else if latestLivestream.online === false}
+					{:else if online === false}
 						<Badge size="sm" class="accent:text-base-900">ended</Badge>
 					{:else}
 						<div class="h-5.5"></div>

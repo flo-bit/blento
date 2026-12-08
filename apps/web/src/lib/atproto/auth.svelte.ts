@@ -6,15 +6,61 @@ import {
 	logout as oauthLogout,
 	signup as oauthSignup
 } from '@svelte-atproto/oauth/client';
+import { browser } from '$app/env';
 import { BSKY_API_URL, SITE } from './settings';
+import { clearHint, hasHint } from './session-hint';
 
 let cachedProfile = $state<AppBskyActorDefs.ProfileViewDetailed | null>(null);
 let cachedDid = $state<Did | null>(null);
 
-// Load profile client-side when authDid changes
+/**
+ * Who is signed in. Public pages carry no per-visitor data (planning/page-cache.md §7.1): the app
+ * routes (editor, login, event creation) pass `authDid` in their data, everywhere else the
+ * browser asks `/api/session`, and only when the `signed_in` hint cookie says there is a session.
+ * Until it knows, nobody is signed in; `pending` says an answer is on its way.
+ */
+const session = $state<{ did: Did | null; known: boolean; pending: boolean }>({
+	did: null,
+	known: false,
+	pending: false
+});
+
+function askSession() {
+	if (session.known || session.pending) return;
+	if (!hasHint(document.cookie)) {
+		session.known = true;
+		return;
+	}
+	session.pending = true;
+	fetch('/api/session', { headers: { accept: 'application/json' } })
+		.then((res) => (res.ok ? (res.json() as Promise<{ did: Did | null }>) : { did: null }))
+		.then(
+			({ did }) => {
+				if (!session.known) session.did = did ?? null;
+			},
+			() => {}
+		)
+		.finally(() => {
+			session.known = true;
+			session.pending = false;
+		});
+}
+
 $effect.root(() => {
 	$effect(() => {
-		const did = page.data?.authDid as Did | undefined;
+		if (!browser) return;
+		const data = page.data as { authDid?: Did | null } | undefined;
+		if (data && 'authDid' in data) {
+			session.did = data.authDid ?? null;
+			session.known = true;
+			return;
+		}
+		askSession();
+	});
+
+	// Load the profile client-side when the signed-in DID changes.
+	$effect(() => {
+		const did = session.did;
 
 		if (!did) {
 			cachedProfile = null;
@@ -51,15 +97,20 @@ export const user: {
 	profile: AppBskyActorDefs.ProfileViewDetailed | null | undefined;
 	isLoggedIn: boolean;
 	did: Did | undefined;
+	/** The browser is still asking who is signed in (the hint cookie is there). */
+	pending: boolean;
 } = {
 	get profile() {
 		return cachedProfile;
 	},
 	get isLoggedIn() {
-		return !!page.data?.authDid;
+		return !!session.did;
 	},
 	get did() {
-		return page.data?.authDid ?? undefined;
+		return session.did ?? undefined;
+	},
+	get pending() {
+		return session.pending || (!session.known && browser && hasHint(document.cookie));
 	}
 };
 
@@ -97,4 +148,9 @@ export async function signup() {
 }
 
 /** Signs out, then loads the start page. Rejects when the session could not be ended. */
-export const logout = () => oauthLogout();
+export const logout = async () => {
+	await oauthLogout();
+	// The server clears it too (hooks.server.ts); this covers the page until the start page loads.
+	clearHint();
+	session.did = null;
+};

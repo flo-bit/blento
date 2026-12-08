@@ -1,6 +1,9 @@
 import type { CardDefinition } from '../../types';
 import UpcomingRsvpsCard from './UpcomingRsvpsCard.svelte';
 import type { ResolvedRsvp } from '#lib/events/fetch-attendees.ts';
+import { bySoonest } from '#lib/events/upcoming.ts';
+
+const bySoonestRsvp = (a: ResolvedRsvp, b: ResolvedRsvp) => bySoonest(a.event, b.event);
 
 export type { ResolvedRsvp };
 
@@ -20,18 +23,9 @@ export const UpcomingRsvpsCardDefinition = {
 		const { fetchUserRsvps } = await import('#lib/events/fetch-attendees.ts');
 		const rsvps = await fetchUserRsvps(did, cache, db);
 
-		const now = new Date();
-		const upcoming = rsvps.filter((r) => {
-			const endsAt = r.event.endsAt ? new Date(r.event.endsAt) : null;
-			const startsAt = new Date(r.event.startsAt);
-			return (endsAt && endsAt >= now) || (!endsAt && startsAt >= now);
-		});
-
-		upcoming.sort(
-			(a, b) => new Date(a.event.startsAt).getTime() - new Date(b.event.startsAt).getTime()
-		);
-
-		return { rsvps: upcoming };
+		// Every RSVP, soonest first: the card drops what is over when it is shown, so the page does
+		// not depend on when it was rendered (lib/events/upcoming.ts).
+		return { rsvps: rsvps.toSorted(bySoonestRsvp) };
 	},
 	// Kept for an hour; a stale copy is shown while a new one loads in the background.
 	cacheLoadData: { ttl: 3600 },

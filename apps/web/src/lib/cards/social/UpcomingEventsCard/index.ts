@@ -2,6 +2,7 @@ import type { CardDefinition } from '../../types';
 import UpcomingEventsCard from './UpcomingEventsCard.svelte';
 import type { Did } from '@atcute/lexicons';
 import type { EventData } from '../EventCard';
+import { bySoonest } from '#lib/events/upcoming.ts';
 
 const EVENT_COLLECTION = 'community.lexicon.calendar.event';
 
@@ -25,22 +26,13 @@ export const UpcomingEventsCardDefinition = {
 			limit: 100
 		});
 
-		const now = new Date();
-		const events: Array<EventData & { rkey: string }> = [];
-
-		for (const record of records) {
-			const event = record.value as EventData;
-			const endsAt = event.endsAt ? new Date(event.endsAt) : null;
-			const startsAt = new Date(event.startsAt);
-
-			if ((endsAt && endsAt >= now) || (!endsAt && startsAt >= now)) {
-				const uri = record.uri as string;
-				const rkey = uri.split('/').pop() || '';
-				events.push({ ...event, rkey });
-			}
-		}
-
-		events.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+		// Every event, soonest first: the card drops what is over when it is shown, so the page
+		// does not depend on when it was rendered (lib/events/upcoming.ts).
+		const events: Array<EventData & { rkey: string }> = records.map((record) => ({
+			...(record.value as EventData),
+			rkey: (record.uri as string).split('/').pop() || ''
+		}));
+		events.sort(bySoonest);
 
 		return { events };
 	},
