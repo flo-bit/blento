@@ -21,5 +21,5 @@ export type GitHubContributionsData = {
 		totalCount: number;
 	};
 
-	updatedAt: number;
+	updatedAt?: number;
 };

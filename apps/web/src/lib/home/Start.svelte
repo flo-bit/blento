@@ -10,13 +10,28 @@
 	const big = 'min-h-13 px-7 text-base';
 </script>
 
-<div class={['flex flex-col items-center gap-4', className]}>
-	{#if user.isLoggedIn && actor}
-		<div class="flex flex-wrap justify-center gap-3">
+<!-- Both states share one grid cell, so the page does not move when the browser learns who is
+     signed in (/api/session): the cell is as tall as the taller one. -->
+<div class={['grid justify-items-center', className]}>
+	<div
+		class={[
+			'col-start-1 row-start-1 flex flex-wrap items-center justify-center gap-3',
+			!(user.isLoggedIn && actor) && 'invisible'
+		]}
+		aria-hidden={!(user.isLoggedIn && actor)}
+	>
+		{#if user.isLoggedIn && actor}
 			<Button size="lg" class={big} href="/{actor}/edit">Edit your website</Button>
 			<Button size="lg" variant="secondary" class={big} href="/p/{actor}">View it</Button>
-		</div>
-	{:else}
+		{/if}
+	</div>
+	<div
+		class={[
+			'col-start-1 row-start-1 flex flex-col items-center gap-4',
+			(user.isLoggedIn || user.pending) && 'invisible'
+		]}
+		aria-hidden={user.isLoggedIn || user.pending}
+	>
 		<div class="flex flex-col items-center gap-2">
 			<Button size="lg" class={big} onclick={() => atProtoLoginModalState.show()}>
 				Make your website
@@ -33,5 +48,5 @@
 				Sign in to edit it
 			</button>
 		</p>
-	{/if}
+	</div>
 </div>

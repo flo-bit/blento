@@ -82,7 +82,8 @@ async function withSubjects(ctx: ResolveContext, rsvps: RecordEntry[], maxAge?: 
  *
  * - `#items` over a `#query`: the array at `path`, in output order.
  * - `#records` over `#repoRecords`: the records, in source order. `view: 'upcoming'`: events not
- *   yet over, soonest first; for RSVPs the event is read too and returned as `subject`.
+ *   yet over (all of them with `ctx.keepPast`), soonest first; for RSVPs the event is read too
+ *   and returned as `subject`.
  * - `#documents` over `#repoRecords`: `site.standard.document` records of `publication`, newest
  *   `publishedAt` first. The source's `limit` counts matching documents.
  *
@@ -192,8 +193,10 @@ async function generate(
 			const event = (entry: BoundItem) =>
 				entry.kind === 'record' ? (entry.subject ?? entry.record).value : undefined;
 			items = items
-				.filter((entry) => upcoming(event(entry), at))
+				.filter((entry) => ctx.keepPast || upcoming(event(entry), at))
 				.sort((a, b) => bySoonest(event(a), event(b)));
+			// Past events kept: the cut drops the earliest ones, not the next ones.
+			if (ctx.keepPast) items = items.slice(-max);
 		}
 		return {
 			status: diagnostics.length ? 'partial' : 'ok',

@@ -1,10 +1,20 @@
 import type { Handle } from '@sveltejs/kit/hooks';
-import { building } from '$app/env';
+import { building, dev } from '$app/env';
 import { RELOGIN_COOKIE, getAuth } from '#lib/atproto/server/oauth.ts';
 import { getPlatform } from '#lib/server/platform.ts';
 import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isProbePath } from '#lib/helpers/probe-paths.ts';
-import { resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
+import { isPublicPageRoute, resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
+import { countPageview } from '#lib/helpers/pageview.ts';
+import {
+	HINT_COOKIE,
+	SESSION_COOKIE,
+	hasHint,
+	hintChange,
+	hintOptions,
+	sentSession,
+	sessionState
+} from '#lib/atproto/session-hint.ts';
 import {
 	isUnderSubdomainRoot,
 	onCanonical,
@@ -64,7 +74,8 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 				headers: { 'Cache-Control': 'private, no-store' }
 			});
 		}
-		return resolvePublicPage(
+		const platform = getPlatform();
+		const response = await resolvePublicPage(
 			event,
 			async () => {
 				// A page.atmo site's theme stylesheet (lib/atmo/page.server.ts), allowed by its hash.
@@ -80,8 +91,10 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 				const theme = event.locals.themeCss;
 				return theme ? withStyleHashes(response, [await sha256(theme)]) : response;
 			},
-			getPlatform()
+			platform
 		);
+		// Counted where the page is served, so a cached copy counts too (lib/helpers/pageview.ts).
+		return countPageview(event, response, platform);
 	};
 
 	// Free subdomains (<name>.atmo.page) only serve public pages. No session is ever restored or
@@ -98,16 +111,65 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 		return respond(event);
 	}
 
+	// A public page is the same for everyone (planning/page-cache.md §7.1): it needs no session,
+	// and the browser asks /api/session who is signed in. A session cookie without the `signed_in`
+	// hint (one from before the hint existed) goes through once, so the hint gets set.
+	// Remote functions called from such a page carry its route but need the session: only plain
+	// page loads take this path.
+	const cookieHeader = event.request.headers.get('cookie') ?? '';
+	if (
+		(event.request.method === 'GET' || event.request.method === 'HEAD') &&
+		isPublicPageRoute(event) &&
+		// `/[...path]` also matches the sign-in library's own routes (/oauth/…).
+		!/^\/(?:_app\/|oauth)/.test(new URL(event.request.url).pathname) &&
+		(!sentSession(cookieHeader) || hasHint(cookieHeader))
+	) {
+		event.locals.did = event.locals.session = event.locals.client = null;
+		return respond(event);
+	}
+
 	// A session cookie from before the switch to @svelte-atproto/oauth holds a bare DID. The
 	// library rejects and clears it; remember that, so the login page can say why.
-	if (event.cookies.get('did')?.startsWith('did:')) {
+	if (event.cookies.get(SESSION_COOKIE)?.startsWith('did:')) {
 		event.cookies.set(RELOGIN_COOKIE, '1', { path: '/', maxAge: 60 * 60 * 24 * 30 });
 	}
 
 	// The library owns the OAuth routes, the signed session cookie, restoration and revocation,
 	// and fills event.locals.{ did, session, client }.
 	const auth = authHandle();
-	if (auth) return auth({ event, resolve: respond });
+	if (auth) {
+		// The `signed_in` hint follows the session the request ends with: set on sign-in, cleared
+		// on sign-out and when the session is gone. It carries nothing secret.
+		const syncHint = () => {
+			const change = hintChange(
+				cookieHeader,
+				sessionState({
+					did: event.locals.did,
+					current: event.cookies.get(SESSION_COOKIE),
+					sent: sentSession(cookieHeader)
+				})
+			);
+			if (!change) return undefined;
+			const options = { ...hintOptions(!dev), maxAge: change.maxAge };
+			// A thrown redirect (the OAuth callback) gets the jar's cookies from Kit.
+			event.cookies.set(HINT_COOKIE, change.value, options);
+			return event.cookies.serialize(HINT_COOKIE, change.value, options);
+		};
+		let response: Response;
+		try {
+			response = await auth({ event, resolve: respond });
+		} catch (error) {
+			syncHint();
+			throw error;
+		}
+		// A returned response already went out of Kit's cookie handling: add it here.
+		const cookie = syncHint();
+		if (!cookie) return response;
+		const copy = new Response(response.body, response);
+		copy.headers.append('Set-Cookie', cookie);
+		copy.headers.set('Cache-Control', 'private, no-store');
+		return copy;
+	}
 
 	// Sign-in is not configured (no COOKIE_SECRET): public pages still render, signed out.
 	event.locals.did = event.locals.session = event.locals.client = null;

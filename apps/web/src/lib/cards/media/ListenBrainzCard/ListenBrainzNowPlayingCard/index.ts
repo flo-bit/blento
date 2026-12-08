@@ -1,6 +1,5 @@
 import ListenBrainzNowPlayingCard from './ListenBrainzNowPlayingCard.svelte';
 import CreateListenBrainzCardModal from '../CreateListenBrainzCardModal.svelte';
-import { nowPlaying } from './nowplaying.remote';
 import type { CardDefinition } from '../../../types';
 
 export const ListenBrainzNowPlayingCardDefinition = {
@@ -13,34 +12,8 @@ export const ListenBrainzNowPlayingCardDefinition = {
 		card.h = 2;
 		card.mobileH = 3;
 	},
-	loadData: async (items) => {
-		const allData: Record<string, unknown> = {};
-		for (const item of items) {
-			const username = item.cardData.username;
-			if (!username) continue;
-			try {
-				const data = await nowPlaying(username);
-				if (data && typeof data !== 'boolean') allData[`listenbrainzNowPlaying:${username}`] = data;
-			} catch (error) {
-				console.error('Failed to fetch ListenBrainz now playing:', error);
-			}
-		}
-		return allData;
-	},
-	loadDataServer: async (items) => {
-		const allData: Record<string, unknown> = {};
-		for (const item of items) {
-			const username = item.cardData.username;
-			if (!username) continue;
-			try {
-				const data = await nowPlaying(username);
-				if (data && typeof data !== 'boolean') allData[`listenbrainzNowPlaying:${username}`] = data;
-			} catch (error) {
-				console.error('Failed to fetch ListenBrainz now playing:', error);
-			}
-		}
-		return allData;
-	},
+	// No loadData: what is playing changes by the minute, so the card asks in the browser and the
+	// page's HTML has none of it (planning/page-cache.md §7.4).
 	migrate: (item) => {
 		if (!item.cardData.username && item.cardData.listenbrainzUsername) {
 			item.cardData.username = item.cardData.listenbrainzUsername;

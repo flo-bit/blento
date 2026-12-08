@@ -3,6 +3,33 @@ import type { CardDefinition } from '../../types';
 import LivestreamCard from './LivestreamCard.svelte';
 import LivestreamEmbedCard from './LivestreamEmbedCard.svelte';
 
+export type LatestLivestream = {
+	createdAt: string;
+	title: string;
+	thumb?: string;
+	href: string;
+};
+
+/**
+ * Whether `did` is live on stream.place now: its last segment started within five minutes.
+ * Minute-level data, asked in the browser only (planning/page-cache.md §7.4). Undefined when
+ * stream.place does not answer.
+ */
+export async function isLive(did: string): Promise<boolean | undefined> {
+	try {
+		const response = await fetch(
+			'https://stream.place/xrpc/place.stream.live.getSegments?userDID=' + encodeURIComponent(did)
+		);
+		if (!response.ok) return undefined;
+		const segments = await response.json();
+		const start = Date.parse(segments?.segments?.[0]?.record?.startTime);
+		if (Number.isNaN(start)) return false;
+		return Date.now() - start <= 5 * 60 * 1000;
+	} catch {
+		return undefined;
+	}
+}
+
 export const LivestreamCardDefitition = {
 	type: 'latestLivestream',
 	contentComponent: LivestreamCard,
@@ -17,15 +44,7 @@ export const LivestreamCardDefitition = {
 	loadData: async (items, { did }) => {
 		const records = await listRecords({ did, collection: 'place.stream.livestream', limit: 3 });
 
-		let latestLivestream:
-			| {
-					createdAt: string;
-					title: string;
-					thumb?: string;
-					href: string;
-					online?: boolean;
-			  }
-			| undefined;
+		let latestLivestream: LatestLivestream | undefined;
 
 		if (records?.length) {
 			const latest = JSON.parse(JSON.stringify(records?.[0]));
@@ -36,29 +55,8 @@ export const LivestreamCardDefitition = {
 				thumb: latest.value?.thumb?.ref?.$link
 					? getCDNImageBlobUrl({ blob: latest.value.thumb, did })
 					: undefined,
-				href: latest.value?.canonicalUrl || latest.value.url,
-				online: undefined
+				href: latest.value?.canonicalUrl || latest.value.url
 			};
-		}
-
-		if (latestLivestream) {
-			try {
-				const segmentsResponse = await fetch(
-					'https://stream.place/xrpc/place.stream.live.getSegments?userDID=' +
-						encodeURIComponent(did)
-				);
-				const segments = await segmentsResponse.json();
-
-				const lastSegment = segments.segments[0];
-				const startTime = new Date(lastSegment.record.startTime).getTime();
-
-				const FIVE_MINUTES = 5 * 60 * 1000;
-				const now = Date.now();
-
-				latestLivestream.online = now - startTime <= FIVE_MINUTES;
-			} catch (error) {
-				console.error(error);
-			}
 		}
 
 		return latestLivestream;

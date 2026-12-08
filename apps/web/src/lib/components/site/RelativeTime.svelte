@@ -30,15 +30,23 @@
 		class: className
 	}: { date: Date | number; locale: string; class?: string } = $props();
 
-	let now = $state(Date.now());
-
-	// Minutes are the finest step anyone reads on a card; re-render at that pace.
+	// "3d" depends on when it is read: the browser fills it in, so the page's HTML is the same
+	// whenever it is rendered (planning/page-cache.md §7.3). Minutes are the finest step anyone
+	// reads on a card; re-render at that pace.
+	let now = $state<number | undefined>(undefined);
 	$effect(() => {
+		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(timer);
 	});
+
+	const time = $derived(typeof date === 'number' ? date : date.getTime());
 </script>
 
-<span class={className} title={new Date(date).toLocaleString()}>
-	{relativeTime(date, locale, now)}
-</span>
+<time
+	class={className}
+	datetime={Number.isNaN(time) ? undefined : new Date(time).toISOString()}
+	title={now === undefined || Number.isNaN(time) ? undefined : new Date(time).toLocaleString()}
+>
+	{now === undefined || Number.isNaN(time) ? '' : relativeTime(time, locale, now)}
+</time>

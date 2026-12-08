@@ -11,6 +11,15 @@ const publicRoutes = new Set([
 	'/[...path]'
 ]);
 
+/**
+ * The routes that show a site (and atmo.page's homepage). Their HTML is the same for every
+ * visitor: nothing in it depends on who is signed in (the browser asks `/api/session`), so they
+ * neither restore a session (hooks.server.ts) nor separate cached copies by cookie.
+ */
+export function isPublicPageRoute(event: Pick<RequestEvent, 'route'>): boolean {
+	return publicRoutes.has(event.route.id ?? '');
+}
+
 export function effectiveDomain(request: Request): string | undefined {
 	// The same site resolution as getActor: on a subdomain the Host, never the header.
 	const domain = siteHost(request)?.host;
@@ -63,6 +72,9 @@ export function pageCacheKey(
 ): Request | undefined {
 	const { request, url, route } = event;
 	const accept = request.headers.get('accept')?.trim() ?? '*/*';
+	// Cookies do not change these pages (`isPublicPageRoute`): signed-in visitors share the copy.
+	// `locals.did` is only set here for a session without the `signed_in` hint, which goes
+	// through the sign-in library once (hooks.server.ts) and may change cookies: not cached.
 	if (
 		request.method !== 'GET' ||
 		event.locals.did ||
@@ -71,13 +83,9 @@ export function pageCacheKey(
 		!publicRoutes.has(route.id ?? '') ||
 		bypassesCache(url) ||
 		ogLease ||
-		[
-			'cookie',
-			'authorization',
-			'range',
-			'x-sveltekit-invalidated',
-			'x-sveltekit-trailing-slash'
-		].some((header) => request.headers.has(header)) ||
+		['authorization', 'range', 'x-sveltekit-invalidated', 'x-sveltekit-trailing-slash'].some(
+			(header) => request.headers.has(header)
+		) ||
 		(!accept.includes('text/html') && accept !== '*/*')
 	) {
 		return;
@@ -106,7 +114,10 @@ export function canStorePage(response: Response): boolean {
 	);
 }
 
-/** Only caches cookie-less public HTML. Auth, data requests and all interactive routes bypass. */
+/**
+ * Caches the HTML of public page routes, which is the same for every visitor (cookies included).
+ * Authorization, data requests and all interactive routes bypass.
+ */
 export async function resolvePublicPage(
 	event: RequestEvent,
 	resolve: () => Promise<Response>,
@@ -119,9 +130,9 @@ export async function resolvePublicPage(
 	if (!key || !cache) {
 		const response = await resolve();
 		if (
-			event.locals.did ||
-			event.request.headers.has('cookie') ||
-			event.request.headers.has('authorization')
+			(!publicRoutes.has(event.route.id ?? '') && event.request.headers.has('cookie')) ||
+			event.request.headers.has('authorization') ||
+			response.headers.has('set-cookie')
 		) {
 			const privateResponse = new Response(response.body, response);
 			privateResponse.headers.set('Cache-Control', 'private, no-store');
@@ -160,8 +171,16 @@ export async function resolvePublicPage(
 	});
 	// Never clone/share a Set-Cookie or private response between separate requests.
 	// Those responses should not be produced by eligible public routes, but fail closed if they are.
-	if (!canStorePage(response)) return leader ? response : resolve();
+	if (!canStorePage(response)) return privateIfCookies(leader ? response : await resolve());
 	const result = response.clone();
 	result.headers.set('X-Blento-Cache', 'MISS');
 	return result;
+}
+
+/** A response that sets cookies is never kept by a shared cache downstream. */
+function privateIfCookies(response: Response): Response {
+	if (!response.headers.has('set-cookie')) return response;
+	const privateResponse = new Response(response.body, response);
+	privateResponse.headers.set('Cache-Control', 'private, no-store');
+	return privateResponse;
 }

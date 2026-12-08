@@ -13,7 +13,7 @@ import {
 import { error, redirect } from '@sveltejs/kit';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getActor } from '#lib/helpers/actor.js';
-import { logPageview } from '#lib/helpers/analytics.ts';
+import { pageviewHeader } from '#lib/helpers/pageview.ts';
 import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
@@ -37,17 +37,15 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		storedAtmoSite?: boolean;
 		/** `/` on atmo.page: the product homepage, with no site data. */
 		homepage?: true;
+		/** The editor only: who is signed in (views ask `/api/session`). */
+		authDid?: string | null;
 	}
 > {
 	const isEditRoute = route.id?.endsWith('/edit') || false;
 
 	// `/` on atmo.page itself: the product homepage. Loads nothing.
 	if (showsHomepage({ PUBLIC_HOMEPAGE, isEditRoute, actor: params.actor, request })) {
-		setHeaders({
-			'Cache-Control': locals.did
-				? 'private, no-store'
-				: 'public, s-maxage=60, stale-while-revalidate=600'
-		});
+		setHeaders({ 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600' });
 		return { homepage: true } as WebsiteData & { homepage: true };
 	}
 
@@ -95,6 +93,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 			setHeaders({ 'Cache-Control': 'private, no-store' });
 			return {
 				...loaded.data,
+				authDid: locals.did,
 				atmo: loaded.atmo,
 				editor: loaded.editor,
 				editorPds: loaded.pds,
@@ -115,8 +114,6 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 
 	const data = await loadData(actor, cache, platform);
 
-	const isAnonymous = !locals.did;
-
 	if (isEditRoute && locals.did !== data.did) {
 		const customDomain = site;
 		const canonical = PUBLIC_DOMAIN || 'https://blento.app';
@@ -126,21 +123,14 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		});
 	}
 
-	if (isAnonymous && !isEditRoute) {
+	if (!isEditRoute) {
 		setHeaders({
-			'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600'
+			'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',
+			// Counted where the page is served (hooks.server.ts), cached copies included.
+			...pageviewHeader({ did: data.did, handle: data.handle, page: 'self' })
 		});
 	} else {
 		setHeaders({ 'Cache-Control': 'private, no-store' });
-	}
-
-	if (!isEditRoute) {
-		logPageview(platform, {
-			did: data.did,
-			handle: data.handle,
-			page: 'self',
-			request
-		});
 	}
 
 	// Served on a custom domain: that domain is bound to this account (getActor resolved it).
@@ -158,5 +148,10 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 	const storedAtmoSite =
 		isEditRoute && locals.did === data.did ? (await hasStoredSite(data.did)) === true : undefined;
 
-	return { ...data, canonicalUrl, ...(storedAtmoSite ? { storedAtmoSite } : {}) };
+	return {
+		...data,
+		canonicalUrl,
+		...(storedAtmoSite ? { storedAtmoSite } : {}),
+		...(isEditRoute ? { authDid: locals.did } : {})
+	};
 }

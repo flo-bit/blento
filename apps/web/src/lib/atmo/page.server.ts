@@ -4,7 +4,7 @@ import { dev } from '$app/env';
 import { THEME_PREVIEW } from '$app/env/private';
 import type { ActorIdentifier } from '@atcute/lexicons';
 import { getActor } from '#lib/helpers/actor.ts';
-import { logPageview } from '#lib/helpers/analytics.ts';
+import { pageviewHeader } from '#lib/helpers/pageview.ts';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getPlatform } from '#lib/server/platform.ts';
 import { span } from '#lib/helpers/timing.ts';
@@ -51,16 +51,15 @@ async function loadPage({
 	});
 
 	locals.themeCss = loaded.view.theme.css;
+	// The same page for every visitor, signed in or not (planning/page-cache.md §7.1).
 	setHeaders({
-		'Cache-Control': locals.did
-			? 'private, no-store'
-			: 'public, s-maxage=60, stale-while-revalidate=600'
-	});
-	logPageview(platform, {
-		did,
-		handle: loaded.view.handle,
-		page: path === '/' || path === '' ? 'self' : path,
-		request
+		'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',
+		// Counted where the page is served (hooks.server.ts), cached copies included.
+		...pageviewHeader({
+			did,
+			handle: loaded.view.handle,
+			page: path === '/' || path === '' ? 'self' : path
+		})
 	});
 	return { ...loaded.data, atmo: loaded.view };
 }

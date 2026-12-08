@@ -99,3 +99,136 @@ export function withStyleHashes(response: Response, hashes: readonly string[]): 
 		headers: changed
 	});
 }
+
+// ---------------------------------------------------------------------------------------------
+// A stored page's policy (planning/page-cache.md §7.6). The policy has no nonce: it is the
+// configured directives plus the hashes of the page's own inline scripts (Kit's hydration script)
+// and theme style. Those hashes are kept with a stored page and the header is rebuilt from them.
+
+/** The header Kit sets (report-only for now). */
+export const CSP_HEADER = 'content-security-policy-report-only';
+
+/** The hashes a policy has for one page, beyond the configured ones. */
+export interface PageCsp {
+	scripts: string[];
+	styles: string[];
+}
+
+/** Kit writes directives in the order of its config schema (`@sveltejs/kit` core/config/options). */
+const KIT_ORDER = [
+	'child-src',
+	'default-src',
+	'frame-src',
+	'worker-src',
+	'connect-src',
+	'font-src',
+	'img-src',
+	'manifest-src',
+	'media-src',
+	'object-src',
+	'prefetch-src',
+	'script-src',
+	'script-src-elem',
+	'script-src-attr',
+	'style-src',
+	'style-src-elem',
+	'style-src-attr',
+	'base-uri',
+	'sandbox',
+	'form-action',
+	'frame-ancestors',
+	'navigate-to',
+	'report-uri',
+	'report-to',
+	'require-trusted-types-for',
+	'trusted-types',
+	'upgrade-insecure-requests',
+	'require-sri-for',
+	'block-all-mixed-content',
+	'plugin-types',
+	'referrer'
+];
+
+/** Kit's quoting of keyword and hash sources. */
+const QUOTED = new Set([
+	'self',
+	'unsafe-eval',
+	'unsafe-hashes',
+	'unsafe-inline',
+	'none',
+	'strict-dynamic',
+	'report-sample',
+	'report-sha256',
+	'report-sha384',
+	'report-sha512',
+	'wasm-unsafe-eval',
+	'script'
+]);
+const quote = (source: string) =>
+	QUOTED.has(source) || /^(nonce|sha\d\d\d)-/.test(source) ? `'${source}'` : source;
+
+async function sha256(text: string): Promise<`sha256-${string}`> {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+	return `sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`;
+}
+
+let configured: Promise<CspDirectives> | undefined;
+/** The configured directives, as vite.config.ts passes them to Kit. */
+function configuredDirectives(): Promise<CspDirectives> {
+	return (configured ??= Promise.all(
+		[THEME_SCRIPT, MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
+	).then(reportOnlyDirectives));
+}
+
+function parse(header: string): Map<string, string[]> {
+	const out = new Map<string, string[]>();
+	for (const part of header.split(';')) {
+		const [name, ...sources] = part.trim().split(/\s+/);
+		if (name) out.set(name, sources);
+	}
+	return out;
+}
+
+const hashes = (sources: string[] | undefined) =>
+	(sources ?? []).filter((s) => /^'sha\d\d\d-/.test(s)).map((s) => s.slice(1, -1));
+
+/** The page's own hashes in a policy header: what to keep with a stored page. */
+export async function pageCsp(header: string): Promise<PageCsp> {
+	const configuredScripts = new Set<string>((await configuredDirectives())['script-src'] ?? []);
+	const directives = parse(header);
+	const styles = new Set([
+		...hashes(directives.get('style-src')),
+		...hashes(directives.get('style-src-elem'))
+	]);
+	return {
+		scripts: hashes(directives.get('script-src')).filter((h) => !configuredScripts.has(h)),
+		styles: [...styles]
+	};
+}
+
+/**
+ * The policy header for a page from its hashes: the same string Kit and `withStyleHashes` give
+ * the page when it is rendered (tested against a live page).
+ */
+export async function policyFor(page: PageCsp): Promise<string> {
+	const directives = { ...(await configuredDirectives()) } as Record<string, unknown>;
+	if (page.scripts.length) {
+		directives['script-src'] = [
+			...((directives['script-src'] as string[] | undefined) ??
+				(directives['default-src'] as string[] | undefined) ??
+				[]),
+			...page.scripts
+		];
+	}
+	for (const key of ['style-src', 'style-src-elem']) {
+		const sources = directives[key] as string[] | undefined;
+		if (sources) directives[key] = [...sources, ...page.styles.filter((h) => !sources.includes(h))];
+	}
+	const header: string[] = [];
+	for (const key of KIT_ORDER) {
+		const value = directives[key];
+		if (!value) continue;
+		header.push([key, ...(Array.isArray(value) ? value.map(quote) : [])].join(' '));
+	}
+	return header.join('; ');
+}

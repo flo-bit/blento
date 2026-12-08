@@ -83,6 +83,9 @@ export function sourceContext(options: {
 		minMaxAge: 60,
 		plcDirectory: PLC_URL,
 		handleResolver: PUBLIC_HANDLE_RESOLVER_URL || BSKY_API_URL,
-		known: options.known
+		known: options.known,
+		// "Upcoming" lists keep past events: the page is the same whenever it is rendered, and the
+		// cards drop what is over in the browser (planning/page-cache.md §7.3).
+		keepPast: true
 	};
 }
