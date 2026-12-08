@@ -2,7 +2,7 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { json } from '@sveltejs/kit';
 import { contrail, ensureInit } from '#lib/contrail/index.ts';
 import { listRecords } from '#lib/atproto/methods.ts';
-import { collections } from '#lib/atproto/settings.ts';
+import { atmoCollections, collections } from '#lib/atproto/settings.ts';
 import { getActor } from '#lib/helpers/actor.ts';
 import type { Did } from '@atcute/lexicons';
 import { dev } from '$app/env';
@@ -35,27 +35,35 @@ export async function GET({ params, locals, request }) {
 	const did = actor as Did;
 	await ensureInit(db);
 
-	// Fetch all records from the user's PDS across all tracked collections
-	const uris: string[] = [];
-
+	// Every record of the tracked collections on the PDS, and every page.atmo record the index
+	// holds for this account: notify reads each one back, so a record deleted elsewhere leaves too.
+	const uris = new Set<string>();
 	await Promise.all(
-		collections.map(async (collection) => {
+		[...collections, ...atmoCollections].map(async (collection) => {
 			try {
 				const records = await listRecords({ did, collection, limit: 0 });
-				for (const record of records) {
-					uris.push(record.uri);
-				}
+				for (const record of records) uris.add(record.uri);
 			} catch {
 				// Collection may not exist for this user — skip
 			}
 		})
 	);
-
-	if (uris.length === 0) {
-		return json({ ok: true, indexed: 0, deleted: 0 });
+	for (const name of ['site', 'atmoPage']) {
+		const rows = await db
+			.prepare(`SELECT uri FROM records_${name} WHERE did = ?`)
+			.bind(did)
+			.all<{ uri: string }>();
+		for (const row of rows.results) uris.add(row.uri);
 	}
 
-	const result = await contrail.notify(uris, db);
-
-	return json({ ok: true, indexed: result.indexed, deleted: result.deleted });
+	let indexed = 0;
+	let deleted = 0;
+	// notify takes at most 25 URIs per call.
+	const list = [...uris];
+	for (let i = 0; i < list.length; i += 25) {
+		const result = await contrail.notify(list.slice(i, i + 25), db);
+		indexed += result.indexed;
+		deleted += result.deleted;
+	}
+	return json({ ok: true, indexed, deleted });
 }

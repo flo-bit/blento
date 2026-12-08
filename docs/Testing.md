@@ -67,6 +67,12 @@ Coverage:
   - an account that is not on the list keeps the legacy editor and legacy saves (as does every
     other test in the suite, which runs with the flags on).
 
+- The published site from the index (`e2e/index.spec.ts`, docs/phase-2.md, PR 4), only with
+  `E2E_INDEX=1`: the app then gets a local index database (`wrangler.e2e-index.jsonc`). A save in
+  the editor shows on `/p/<handle>` at once, and the page is read from the index (a record changed
+  on the PDS without `notify` does not show). Run it on its own:
+  `E2E_INDEX=1 pnpm exec snowglobe run --app e2e -- pnpm --filter @blento/web exec playwright test e2e/index.spec.ts`.
+
 Every other test gets a fresh account and browser context. The write helper refuses any PDS other than
 `main.blentoe2e.local.snowglobe.at`; browser fixtures reject writes to other origins. Node trusts
 Snowglobe's CA through `NODE_EXTRA_CA_CERTS` (`snowglobe run`). Only the disposable Chromium

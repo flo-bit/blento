@@ -106,6 +106,7 @@ here; `blento_pageviews` when unset).
 4. **Index fresh** (above), if more than ~20 hours passed.
 5. `pnpm check`, `pnpm test`, `pnpm lint`, `pnpm build`, then
    `wrangler deploy --env atmo-page --dry-run`: every binding shows a real id.
+6. Since PR 4 the index holds `page.atmo.*` too: see "`page.atmo.*` in the index".
 
 ## Deploy sequence (from `flo-bit/atmo-page-deploy`)
 
@@ -229,16 +230,75 @@ The request body was checked with `--dry-run`. The build token must be allowed t
 `atmo-page`. Like `blento`, builds do not run `redact-worker-logs.mjs`; the setting persists
 across versions, so running it once after the first deploy is enough.
 
-## Later: `page.atmo.*` in the index (phase 2, PR 4)
+## `page.atmo.*` in the index (phase 2, PR 4)
 
-Adding `page.atmo.site` and `page.atmo.page` to `src/lib/contrail.config.ts` changes the
-collection set and the schema (new `records_*` tables and indexes, new XRPC lexicons via
-`pnpm generate`). The schema upgrades itself on the next `ensureInit`, but new collections have no
-history: run a new generation, as for a stale index (new D1 `atmo-page-g<date>`,
-`cost-guardrails.sql`, `contrail backfill --alluvium --remote --env atmo-page`, switch the id,
-deploy). Alluvium must export `page.atmo.*`; today it lists none (no records exist yet), and
-its `excludes` do not block them. Rerunning on the current database fails: a bootstrap is pinned
-to its collection set.
+Since PR 4 the index (`src/lib/contrail.config.ts`) holds `page.atmo.site` (short name `site`)
+and `page.atmo.page` (`atmoPage`) next to the legacy collections, and the renderer reads a site's
+`site/self` and pages from D1 (`indexedSite()` in `src/lib/atmo/view.server.ts`). Only records
+that `validateRecord()` of `@blento/atmo-page` accepts are stored. The editor still reads the PDS.
+
+New: `records_site`, `records_atmoPage` and their indexes, and the XRPC methods
+`app.blento.site.*` and `app.blento.atmoPage.*`. Contrail creates them on the first request after
+the deploy (`ensureInit`); no migration file and no manual SQL. Nothing existing changes.
+
+Sites, newest first, for any app:
+
+```sh
+curl 'https://atmo.page/xrpc/app.blento.site.listRecords?sort=updatedAt&order=desc&limit=50'
+# next page: &cursor=<cursor from the answer>; one account: &actor=<did or handle>
+```
+
+**Production: a new D1 generation, then deploy.** The schema would upgrade the current database
+by itself, but the new collections would have no history there: the renderer would then read
+each site's `page.atmo` records from its PDS once (Contrail's read-through, up to 3 s, the first
+time each DID is viewed) before serving them from D1. A new generation loads them from Alluvium
+with everything else. Order:
+
+1. Merge PR 4 (Workers Builds deploys it; that is fine, see "If the deploy comes first").
+2. Check that Alluvium carries both collections:
+   `curl -s https://backfill.atmo.tools/collections | jq '.collections[] | select(.nsid | startswith("page.atmo"))'`
+   (on 2026-12-08: one record each, the test account).
+3. From `apps/web` on `main` after the merge (the backfill reads the collection set from the
+   config, so it must be the merged one):
+
+   ```sh
+   wrangler d1 create atmo-page-g20261208 --location weur
+   # put its id into env.atmo-page → d1_databases → DB (wrangler.jsonc), database_name too
+   wrangler d1 execute atmo-page-g20261208 --remote --env atmo-page --file scripts/cost-guardrails.sql
+   pnpm exec contrail backfill --alluvium --remote --env atmo-page
+   wrangler d1 execute atmo-page-g20261208 --remote --env atmo-page \
+     --command "SELECT (SELECT COUNT(*) FROM records_site), (SELECT COUNT(*) FROM records_atmoPage), (SELECT COUNT(*) FROM records_card)"
+   # same counts as Alluvium's /collections
+   ```
+
+4. Commit the new id to `main` (Workers Builds deploys), or deploy by hand from that commit:
+   `pnpm build && wrangler deploy --env atmo-page`.
+5. Check: `curl -sI https://atmo.page/p/test1234321.eurosky.social` (200, `Server-Timing` `site`
+   in tens of ms), the `listRecords` call above (the test account's site), and after the next cron
+   `SELECT datetime(time_us/1000000,'unixepoch') FROM cursor` moves.
+6. Keep the previous database (`atmo-page`, `d2697f66-…`) until the new one has run for a day; it
+   is the rollback (put its id back and deploy). Then `wrangler d1 delete atmo-page`.
+
+The step "Index fresh" under "Before the first deploy" is the same procedure.
+
+**If the deploy comes first** (PR 4 merged and deployed on the old database): it works. The schema
+upgrades on the first request, and each site is read from its PDS once and from D1 after that.
+Checked locally on a copy of the old generation. Rebuild as above when convenient.
+
+When the loader falls back to the PDS for `page.atmo.site/self` (`siteRecord`, with the 5-minute
+"no site" cache from PR #383):
+
+- the index query fails (D1 unavailable): every request, until it answers again;
+- the index was not built from an Alluvium export that carried both `page.atmo` collections, and
+  Contrail's read-through for this DID did not complete (a DID never seen whose PDS was slow or
+  down): until a read-through completes;
+- no `DB` binding at all (self-hosting without D1).
+
+Freshness: a save on atmo.page writes each record through `putRecord` (`repo.remote.ts`), which
+calls `contrail.notify`, so the published site shows the save at once. A record written by
+another app reaches the index with the next cron (5 min). `GET /<handle>/refresh` (signed in as
+that account) re-reads the account's records, `page.atmo` included, and drops indexed ones that
+are gone.
 
 ## Testing the page.atmo editor and write path (phase 2, PRs 6 and 7)
 

@@ -159,6 +159,14 @@ itself: the two stay in sync while one is exactly the mirror of the other) and t
 (it still writes the legacy page record). Card types without a `page.atmo` form are not offered
 for new cards (`cards.ts`).
 
+## Index (PR 4)
+
+Contrail indexes `page.atmo.site` and `page.atmo.page` (only records `validateRecord()` accepts).
+The renderer reads a site's `site/self` and pages from D1; the PDS only when the index cannot
+answer (docs/deploy-atmo-page.md, "`page.atmo.*` in the index", lists when). A save shows at
+once: every `putRecord` calls `contrail.notify`. The editor keeps reading the PDS.
+`app.blento.site.listRecords?sort=updatedAt` lists sites, newest first.
+
 ## Write step
 
 Runs on save, in the browser with server commands, in this order. Each task is idempotent, so a

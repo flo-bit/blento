@@ -10,6 +10,8 @@ for (const name of ['.dev.vars', '.dev.vars.e2e']) {
 	}
 }
 
+// E2E_INDEX=1: the app gets a local index database (wrangler.e2e-index.jsonc), for index.spec.ts.
+const index = process.env.E2E_INDEX === '1';
 const env = Object.fromEntries(
 	Object.entries(process.env).filter(
 		([key]) => !key.startsWith('E2E_') && !key.startsWith('VITEST') && key !== 'NODE_ENV'
@@ -24,6 +26,7 @@ const child = spawn(
 		'--app',
 		'blento',
 		'--',
+		...(index ? ['env', 'DEV_WRANGLER_CONFIG=wrangler.e2e-index.jsonc'] : []),
 		'pnpm',
 		'--filter',
 		'@blento/web',
