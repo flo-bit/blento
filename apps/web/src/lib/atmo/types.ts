@@ -42,7 +42,12 @@ export interface Leaf {
 	body:
 		| { kind: 'card' }
 		| { kind: 'image'; src: string; alt: string; invertInDark: boolean; zoom?: boolean }
-		| { kind: 'list'; entries: ListEntry[] }
+		| {
+				kind: 'list';
+				entries: ListEntry[];
+				/** The binding's view hint, when it changes how entries look. */
+				view?: 'card' | 'compact';
+		  }
 		| { kind: 'document'; document: DocumentData | null }
 		| { kind: 'fallback'; title: string; description?: string };
 	/** Grid rows and columns to span when the parent grid places nodes in array order. */

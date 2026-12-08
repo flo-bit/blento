@@ -1,28 +1,46 @@
 /**
- * Section editors: where editors for sections other than the Bento grid plug in (links pages,
- * text sections, carousels). The Bento editor walks the page's top-level nodes in order: a Bento
- * grid is edited card by card (`document.svelte.ts`), a node one of these editors `edits` is
- * drawn by its `component`, which writes into the node directly, and every other section is
- * shown as published and kept as stored.
- *
- * None are registered yet.
+ * Section editors: how the editor edits each kind of top-level node (`stack.ts`, `sectionKind`).
+ * A Bento grid is edited card by card (`document.svelte.ts`) and the profile by the site settings;
+ * every other kind with an editor here is drawn by its `component`, which writes into the node
+ * directly and calls `onchange`. A section without an editor is shown as published and kept as
+ * stored.
  */
 import type { Component } from 'svelte';
 import type { AnyNode } from '../item.ts';
+import type { Leaf, ViewNode } from '../types.ts';
+import LinksSection from './section/LinksSection.svelte';
+import ListSection from './section/ListSection.svelte';
+import TextSection from './section/TextSection.svelte';
+import { sectionKind, type SectionKind } from './stack.ts';
 import type { EditorDoc, PageDoc } from './tree.ts';
 
 export interface SectionEditorProps {
-	/** The id of the top-level node it edits. */
-	node: string;
+	/** The top-level node it edits, in the page record. */
+	node: AnyNode;
 	doc: EditorDoc;
 	page: PageDoc;
-	isMobile: boolean;
+	/** After every change to the node. */
+	onchange: () => void;
+	/** How the published page drew this node when the editor opened, if it did. */
+	view?: ViewNode;
+	/** How the published page drew a node inside it (a link the editor does not know). */
+	leafOf: (id: string) => Leaf | undefined;
+	/** Selected: it gets new links and pasted ones. */
+	onactivate: () => void;
 }
 
 export interface SectionEditor {
-	/** True for a node this editor edits. */
-	edits: (node: AnyNode) => boolean;
+	kind: SectionKind;
 	component: Component<SectionEditorProps>;
 }
 
-export const sectionEditors: SectionEditor[] = [];
+export const sectionEditors: SectionEditor[] = [
+	{ kind: 'text', component: TextSection },
+	{ kind: 'links', component: LinksSection },
+	{ kind: 'list', component: ListSection }
+];
+
+export const editorFor = (node: AnyNode): SectionEditor | undefined => {
+	const kind = sectionKind(node);
+	return sectionEditors.find((editor) => editor.kind === kind);
+};

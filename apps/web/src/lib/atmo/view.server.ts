@@ -59,6 +59,7 @@ const SITE = 'page.atmo.site';
 const PUBLICATION = 'site.standard.publication';
 const PAGE = 'page.atmo.page';
 const DOCUMENT = 'site.standard.document';
+const EVENT = 'community.lexicon.calendar.event';
 
 /** The records of one site, as `loadView` renders them. */
 export interface Loaded {
@@ -402,6 +403,19 @@ async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]
 			}
 			continue;
 		}
+		if (entry.record.collection === EVENT) {
+			const value = obj(entry.record.value);
+			const title = str(value.name);
+			if (!title) continue;
+			out.push({
+				kind: 'link',
+				href: `https://atmo.rsvp/p/${entry.record.repo}/e/${entry.record.rkey}`,
+				title,
+				description: binding.view === 'compact' ? undefined : str(value.description),
+				date: str(value.startsAt)
+			});
+			continue;
+		}
 		if (entry.record.collection !== DOCUMENT) continue;
 		const value = obj(entry.record.value);
 		const internal = entry.itemPage
@@ -414,11 +428,31 @@ async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]
 			href,
 			internal: !!internal,
 			title: str(value.title) ?? 'Untitled',
-			description: str(value.description),
+			description: binding.view === 'compact' ? undefined : str(value.description),
 			date: str(value.publishedAt)
 		});
 	}
 	return out;
+}
+
+/** A list's view hint, when it changes how its entries look. */
+function listView(node: AnyNode): 'card' | 'compact' | undefined {
+	const view = obj(obj(node.generatedChildren).binding).view;
+	return view === 'card' || view === 'compact' ? view : undefined;
+}
+
+/**
+ * A list's entries for the editor's preview: the list as the page would show it, read with the
+ * owner's sources. Item pages are not resolved (the preview links nowhere).
+ */
+export async function previewList(
+	did: Did,
+	node: AnyNode,
+	platform?: App.Platform
+): Promise<{ entries: ListEntry[]; view?: 'card' | 'compact' }> {
+	const sources = sourceContext({ did, platform });
+	const entries = await listEntries(node, { did, base: '', sources, pages: async () => [] });
+	return { entries, view: listView(node) };
 }
 
 const escape = (text: string) =>
@@ -609,6 +643,8 @@ export async function loadView(options: ViewOptions): Promise<LoadedView> {
 			if (!node) return;
 			if (leaf.body.kind === 'list' && node.generatedChildren) {
 				leaf.body.entries = await listEntries(node, dataContext).catch(() => []);
+				const view = listView(node);
+				if (view) leaf.body.view = view;
 			} else if (leaf.body.kind === 'document') {
 				const result = await loadDocument(node, dataContext, str(site.publication));
 				// An item page without its record is not a page.

@@ -1,10 +1,14 @@
 <script lang="ts">
 	/**
-	 * The Bento editor on `page.atmo` (docs/phase-2.md, "The editor's four modes"). What it holds
-	 * and saves is the site record and the page's tree (`doc`). Every card of a grid is a live view
-	 * over its node (`document.svelte.ts`): moving, resizing and recolouring write the node at once,
-	 * and a card's settings are written into its node fields by the card's kind (`kinds.ts`). The
-	 * site settings and the profile are written by `tree.ts`. Nothing else in the tree is touched.
+	 * The `page.atmo` editor (docs/phase-2.md, "The editor's four modes"). What it holds and saves
+	 * is the site record and the page's tree (`doc`). A page's kind (`preset`) decides what is shown:
+	 * - Bento: the profile and a grid, edited card by card. Every card is a live view over its node
+	 *   (`document.svelte.ts`); its settings are written into node fields by its kind (`kinds.ts`).
+	 * - Links: the profile and a column of links (`section/LinksSection.svelte`).
+	 * - Sections: any stack of sections, each with its own editor (`sections.ts`), plus the
+	 *   section list itself: add, remove, move, width (`stack.ts`).
+	 * The site settings and the profile are written by `tree.ts`. Nothing else in the tree is
+	 * touched: sections and nodes the editor does not know are shown as published and kept.
 	 */
 	import { toast } from '#lib/components/ui/toast.ts';
 	import { checkAndUploadImage, getImage } from '#lib/helpers/images.ts';
@@ -32,7 +36,6 @@
 	import Head from '#lib/website/view/Head.svelte';
 	import SettingsOverlay from '#lib/website/settings/SettingsOverlay.svelte';
 	import SettingsSidebar from '#lib/website/edit/SettingsSidebar.svelte';
-	import EditTopBar from '#lib/website/edit/EditTopBar.svelte';
 	import MobileSelectionBar from '#lib/website/edit/MobileSelectionBar.svelte';
 	import SaveModal from '#lib/website/edit/SaveModal.svelte';
 	import StartHere from '#lib/website/edit/StartHere.svelte';
@@ -52,22 +55,45 @@
 	import MobileWarningModal from '#lib/components/modals/MobileWarningModal.svelte';
 	import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 	import type { AtmoView, Leaf, ViewNode } from '../types.ts';
+	import type { AnyNode } from '../item.ts';
+	import { toUri } from '@blento/atmo-page';
 	import Body from '../view/Body.svelte';
 	import Section from '../view/Section.svelte';
 	import { editedOnOf } from './arrangements.ts';
 	import { isOffered } from './cards.ts';
 	import { pronounsToWrite } from './pronouns.ts';
 	import { NodeCard, PageCards, type CardContext, type Draft } from './document.svelte.ts';
-	import { sectionEditors } from './sections.ts';
+	import { editorFor } from './sections.ts';
+	import {
+		addSection,
+		moveSection,
+		prepare,
+		newSection,
+		pageKind,
+		removeSection,
+		sectionKind,
+		setPageKind,
+		setLabel,
+		setWidth,
+		widthOf,
+		type NewSection,
+		type PageKind,
+		type Width
+	} from './stack.ts';
+	import { setSource } from './lists.ts';
+	import { addLink as addToColumn, newLink, lookFor, newLinksColumn, titleFor } from './links.ts';
+	import { everyId } from './stack.ts';
 	import {
 		bentoGrids,
-		ensureGrid,
 		readSettings,
 		sectionsOf,
 		writeSettings,
 		type EditorDoc,
 		type SiteSettings
 	} from './tree.ts';
+	import TopBar from './ui/TopBar.svelte';
+	import AddMenu from './ui/AddMenu.svelte';
+	import SectionFrame from './ui/SectionFrame.svelte';
 
 	let {
 		data: loaded
@@ -89,13 +115,19 @@
 	// svelte-ignore state_referenced_locally
 	const view = loaded.atmo;
 
+	// What the page is edited as. Switching only changes `preset`; the sections stay.
+	// svelte-ignore state_referenced_locally
+	let kind: PageKind = $state(pageKind(page.value));
+
 	// Cards can only live in a grid. A Bento page without one gets one, stored with the next
 	// save; a page of another kind (links, sections) is not given a grid it never had.
-	const others = sectionsOf(page.value).filter(
-		(node) =>
-			(node.content as { $type?: string } | undefined)?.$type !== 'page.atmo.content#profile'
-	);
-	if ((page.value.preset ?? 'bento') === 'bento' || others.length === 0) ensureGrid(page.value);
+	prepare(page.value);
+
+	function freeIdOf(base: string) {
+		const taken = everyId(sectionsOf(page.value));
+		if (!taken.has(base)) return base;
+		for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+	}
 
 	const cardContext: CardContext = {
 		did: doc.did,
@@ -113,8 +145,8 @@
 	const isLocked = (item: Item) => nodeCard(item)?.editable === false;
 	/** Shown as the published page shows it rather than by its card component. */
 	const drawnAsPage = (item: Item) => !!nodeCard(item)?.drawnAsPage;
-	const gridSectionIds = bentoGrids(page.value).map((node) => node.id);
-	const canAddCards = gridSectionIds.length > 0;
+	// The grids being edited; a grid added in this session joins them.
+	let gridSectionIds = $state(bentoGrids(page.value).map((node) => node.id));
 
 	// Identity, colours and the profile section in the shape the shared components edit.
 	let settings: SiteSettings = readSettings(doc, page);
@@ -156,6 +188,8 @@
 	}
 
 	const serialize = () => JSON.stringify([doc.site.value, page.value, doc.todo]);
+	// Bumped by every edit of a section or the stack: what is shown is read from the tree again.
+	let rev = $state(0);
 	let saved = serialize();
 	// svelte-ignore state_referenced_locally
 	let savedPronouns = JSON.stringify(loaded.pronounsRecord);
@@ -187,6 +221,12 @@
 		untrack(commit);
 	});
 
+	/** A section wrote into its node (or the stack changed). */
+	function sectionChanged() {
+		rev++;
+		commit();
+	}
+
 	/** A blob the image CDN does not serve (SVG) is shown straight from the owner's PDS. */
 	function bodyOf(leaf: Leaf): Leaf['body'] {
 		const body = leaf.body;
@@ -214,13 +254,56 @@
 	const readonlySections = new Map<string, ViewNode>(
 		view.sections.filter((node) => node.type !== 'profile').map((node) => [node.id, node])
 	);
-	const sections = sectionsOf(page.value)
-		.filter((node) => gridSectionIds.includes(node.id) || readonlySections.has(node.id))
-		.map((node) => ({
-			id: node.id,
-			grid: gridSectionIds.includes(node.id),
-			editor: sectionEditors.find((editor) => editor.edits(node))
-		}));
+	// Leaves inside sections, as the page drew them (links the links editor does not know).
+	const viewNodes = new Map<string, Leaf>();
+	const collect = (nodes: ViewNode[]) => {
+		for (const node of nodes) {
+			if (node.type === 'leaf') viewNodes.set(node.id, node);
+			else if (node.type !== 'profile') collect(node.children);
+		}
+	};
+	collect(view.sections);
+
+	const NAMES: Record<string, string> = {
+		grid: 'Cards',
+		links: 'Links',
+		text: 'Text',
+		list: 'List',
+		profile: 'Profile',
+		other: 'Section'
+	};
+
+	// The page's sections, in order, with what draws each one.
+	const sections = $derived.by(() => {
+		void rev;
+		return sectionsOf(page.value).map((node) => {
+			const kind = sectionKind(node);
+			const grid = gridSectionIds.includes(node.id);
+			return {
+				id: node.id,
+				node,
+				kind,
+				name: NAMES[grid ? 'grid' : kind],
+				grid,
+				editor: grid ? undefined : editorFor(node),
+				readonly:
+					!grid && !editorFor(node) && kind !== 'profile'
+						? readonlySections.get(node.id)
+						: undefined
+			};
+		});
+	});
+	/** Shown in the stack: the profile is drawn above, the rest in order. */
+	const shown = $derived(
+		sections.filter(
+			(section) => section.kind !== 'profile' && (section.grid || section.editor || section.readonly)
+		)
+	);
+	// New links and pasted ones go to the links column used last.
+	let activeLinks: string | undefined = $state(
+		sectionsOf(page.value).find((node) => sectionKind(node) === 'links')?.id
+	);
+	let activeSection: string | undefined = $state();
 
 	let gridRefs = new SvelteMap<string, HTMLDivElement>();
 
@@ -233,6 +316,7 @@
 	setIsRealMobile(() => isRealMobile);
 
 	// Which arrangement leads, per grid, read from the layout itself (arrangements.ts).
+	// svelte-ignore state_referenced_locally
 	const editedOn: Record<string, number> = Object.fromEntries(
 		gridSectionIds.map((id) => [id, editedOnOf(opened.filter((item) => item.sectionId === id))])
 	);
@@ -260,7 +344,9 @@
 	);
 
 	// New cards go to the grid section that was used last (most pages have exactly one).
+	// svelte-ignore state_referenced_locally
 	let activeSectionId = $state(gridSectionIds[0]);
+	const canAddCards = $derived(gridSectionIds.length > 0);
 
 	setSelectedCardId(() => selectedCardId);
 	setSelectCard((id: string | null) => {
@@ -340,6 +426,8 @@
 	let gridContainer = $derived(activeSectionId ? gridRefs.get(activeSectionId) : undefined);
 
 	function requestAddCard() {
+		// A page switched to Bento without a grid gets one with its first card.
+		if (!gridSectionIds.length) addGrid();
 		showCardCommand = true;
 	}
 
@@ -575,6 +663,122 @@
 		newCard(cardDef.type);
 	}
 
+	// --- The page's kind and its sections --------------------------------------------------------
+
+	/**
+	 * Only `preset` changes; the sections stay. What the kind edits and the page does not have yet
+	 * (a grid, a column of links) is added with the first card or link.
+	 */
+	function changeKind(next: PageKind) {
+		if (next === kind) return;
+		kind = next;
+		setPageKind(page.value, next);
+		sectionChanged();
+	}
+
+	/** The column new links go to; on a Links page without one, a new one after the profile. */
+	function linksColumn(): AnyNode | undefined {
+		const nodes = sectionsOf(page.value);
+		const column =
+			nodes.find((node) => node.id === activeLinks && sectionKind(node) === 'links') ??
+			nodes.find((node) => sectionKind(node) === 'links');
+		if (column || kind !== 'links') return column;
+		const created = newLinksColumn(freeIdOf('links'));
+		const profile = nodes.findIndex((node) => sectionKind(node) === 'profile');
+		addSection(page.value, created, profile + 1);
+		activeLinks = created.id;
+		return created;
+	}
+
+	function addGrid(at?: number) {
+		const grid = newSection(page.value, 'grid');
+		addSection(page.value, grid, at);
+		gridSectionIds = [...gridSectionIds, grid.id];
+		editedOn[grid.id] = 0;
+		activeSectionId = grid.id;
+		return grid;
+	}
+
+	async function addNewSection(type: NewSection) {
+		let id: string;
+		if (type === 'grid') {
+			id = addGrid().id;
+		} else {
+			const node = newSection(page.value, type);
+			if (type === 'list') setSource(node, 'posts', { did: doc.did });
+			addSection(page.value, node);
+			id = node.id;
+			if (type === 'links') activeLinks = id;
+		}
+		activeSection = id;
+		sectionChanged();
+		await tick();
+		const element = document.getElementById(id);
+		element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		element?.querySelector<HTMLElement>('[contenteditable], input, textarea')?.focus();
+	}
+
+	function moveStack(id: string, by: number) {
+		// The profile is drawn above the stack: moves skip it.
+		const order = sectionsOf(page.value);
+		const visible = order.filter((node) => sectionKind(node) !== 'profile');
+		const at = visible.findIndex((node) => node.id === id);
+		const target = visible[at + by];
+		if (!target) return;
+		moveSection(page.value, id, { index: order.indexOf(target) });
+		activeSection = id;
+		sectionChanged();
+	}
+
+	function setStackWidth(id: string, width: Width) {
+		const node = sectionsOf(page.value).find((entry) => entry.id === id);
+		if (!node) return;
+		setWidth(node, width);
+		sectionChanged();
+	}
+
+	function removeStack(id: string) {
+		const node = removeSection(page.value, id);
+		if (!node) return;
+		if (gridSectionIds.includes(id)) {
+			items = items.filter((item) => item.sectionId !== id);
+			gridSectionIds = gridSectionIds.filter((entry) => entry !== id);
+			if (activeSectionId === id) activeSectionId = gridSectionIds[0];
+		}
+		if (activeLinks === id) {
+			activeLinks = sectionsOf(page.value).find((entry) => sectionKind(entry) === 'links')?.id;
+		}
+		sectionChanged();
+		toast(`Removed. Undo?`, {
+			action: {
+				label: 'Undo',
+				onClick: () => {
+					addSection(page.value, node, sectionsOf(page.value).length);
+					if (sectionKind(node) === 'grid') {
+						gridSectionIds = [...gridSectionIds, node.id];
+						reopen(items.filter((item) => !nodeCard(item)?.node));
+					}
+					sectionChanged();
+				}
+			}
+		});
+	}
+
+	/** A pasted link on a Links page, or with a links column in use: a new link there. */
+	function pasteLink(url: string): boolean {
+		if (!validateLink(url) || !toUri(url)) return false;
+		const column = linksColumn();
+		if (!column) return false;
+		const taken = everyId(sectionsOf(page.value));
+		const look = lookFor(validateLink(url) ?? url, detectPlatform);
+		const node = newLink(column, url, look, { taken, detectPlatform }, look === 'icon' ? undefined : titleFor(validateLink(url) ?? url));
+		if (!node) return false;
+		addToColumn(column, node, taken);
+		sectionChanged();
+		toast('Link added');
+		return true;
+	}
+
 	// A first page in one click: a link to the person's Bluesky profile and their latest post.
 	function addStarterCards() {
 		const actor = data.handle && data.handle !== 'handle.invalid' ? data.handle : data.did;
@@ -607,13 +811,15 @@
 		if (e.key === 'Escape' && selectedCardId) deselect();
 	}}
 	onpaste={(event) => {
-		if (isTyping() || !canAddCards) return;
+		if (isTyping()) return;
 
 		const text = event.clipboardData?.getData('text/plain');
 		const link = validateLink(text, false);
 		if (!link) return;
 
-		addLink(link);
+		// A links page, or a links section in use: the link joins the column.
+		if ((kind === 'links' || activeSection === activeLinks) && pasteLink(link)) return;
+		if (canAddCards) addLink(link);
 	}}
 ></svelte:body>
 
@@ -648,7 +854,15 @@
 	<StartHere onadd={addCardOfType} onmore={requestAddCard} onstarter={addStarterCards} />
 {/snippet}
 
-<EditTopBar {data} bind:showingMobileView bind:isSaving {hasUnsavedChanges} {save} />
+<TopBar
+	{data}
+	{kind}
+	onkind={changeKind}
+	bind:showingMobileView
+	{isSaving}
+	{hasUnsavedChanges}
+	{save}
+/>
 
 <!-- No layout mode in page.atmo. The Domain tab offers the free address only; it is stored as the
      site's canonicalUrl with the next save. -->
@@ -833,50 +1047,129 @@
 		>
 			<div class="pointer-events-none"></div>
 			<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-				{#each sections as section (section.id)}
-					{#if section.grid}
-						<EditingGridSection
-							section={{
-								id: section.id,
-								sectionType: 'grid',
-								page: page.key,
-								index: 0,
-								sectionData: {}
-							}}
-							bind:items
-							{isMobile}
-							{selectedCardId}
-							{isCoarse}
-							onrefchange={(el) => {
-								if (el) gridRefs.set(section.id, el);
-								else gridRefs.delete(section.id);
-							}}
-							onlayoutchange={() => onLayoutChanged(section.id)}
-							ondeselect={deselect}
-							onrequestaddcard={() => {
-								activeSectionId = section.id;
-								requestAddCard();
-							}}
-							oncreatefilecards={createFileCards}
-							onactivate={() => {
-								activeSectionId = section.id;
-							}}
-							empty={items.length === 0 ? startHere : undefined}
-							isReadonly={(item) => isLocked(item) || drawnAsPage(item)}
-							{readonlyCard}
-						/>
-					{:else if section.editor}
-						<section.editor.component node={section.id} {doc} {page} {isMobile} />
-					{:else}
-						<!-- Sections this editor does not edit yet are shown as published and kept as stored. -->
-						<div inert data-atmo-readonly={section.id}>
-							<Section
-								node={readonlySections.get(section.id) as Exclude<ViewNode, { type: 'profile' }>}
+				{#each shown as section, index (section.id)}
+					{#snippet body()}
+						{#if section.grid}
+							<EditingGridSection
+								section={{
+									id: section.id,
+									sectionType: 'grid',
+									page: page.key,
+									index: 0,
+									sectionData: {}
+								}}
+								bind:items
 								{isMobile}
+								{selectedCardId}
+								{isCoarse}
+								onrefchange={(el) => {
+									if (el) gridRefs.set(section.id, el);
+									else gridRefs.delete(section.id);
+								}}
+								onlayoutchange={() => onLayoutChanged(section.id)}
+								ondeselect={deselect}
+								onrequestaddcard={() => {
+									activeSectionId = section.id;
+									requestAddCard();
+								}}
+								oncreatefilecards={createFileCards}
+								onactivate={() => {
+									activeSectionId = section.id;
+									activeSection = section.id;
+								}}
+								empty={items.length === 0 && kind === 'bento' ? startHere : undefined}
+								isReadonly={(item) => isLocked(item) || drawnAsPage(item)}
+								{readonlyCard}
 							/>
-						</div>
+						{:else if section.editor}
+							<div
+								class={[
+									'px-4 pt-6 pb-8 lg:px-10',
+									widthOf(section.node) === 'narrow' && 'mx-auto w-full max-w-xl'
+								]}
+							>
+								{#if section.kind !== 'text' && (kind === 'sections' || section.node.label)}
+									<input
+										class="section-heading text-base-900 dark:text-base-50 placeholder:text-base-400/70 mb-3 w-full bg-transparent px-2 text-lg font-semibold outline-none"
+										placeholder="Heading"
+										aria-label="{section.name} heading"
+										value={(section.node.label as string | undefined) ?? ''}
+										oninput={(event) => {
+											setLabel(section.node, event.currentTarget.value);
+											commit();
+										}}
+									/>
+								{/if}
+								<section.editor.component
+									node={section.node}
+									{doc}
+									{page}
+									view={readonlySections.get(section.id)}
+									leafOf={(id) => viewNodes.get(id)}
+									onchange={commit}
+									onactivate={() => {
+										activeSection = section.id;
+										if (section.kind === 'links') activeLinks = section.id;
+									}}
+								/>
+							</div>
+						{:else if section.readonly}
+							<!-- Sections this editor does not edit are shown as published and kept as stored. -->
+							<div inert data-atmo-readonly={section.id}>
+								<Section
+									node={section.readonly as Exclude<ViewNode, { type: 'profile' }>}
+									{isMobile}
+								/>
+							</div>
+						{/if}
+					{/snippet}
+					{#if kind === 'sections'}
+						<SectionFrame
+							name={section.name}
+							{index}
+							count={shown.length}
+							width={section.grid ? undefined : widthOf(section.node)}
+							active={activeSection === section.id}
+							onmove={(by) => moveStack(section.id, by)}
+							onwidth={(width) => setStackWidth(section.id, width)}
+							onremove={() => removeStack(section.id)}
+						>
+							{@render body()}
+						</SectionFrame>
+					{:else}
+						{@render body()}
 					{/if}
 				{/each}
+				{#if kind === 'links' && !shown.some((section) => section.kind === 'links')}
+					<form
+						class="pointer-events-auto mx-auto flex w-full max-w-xl items-center gap-2 px-4 py-8 lg:px-10"
+						onsubmit={(event) => {
+							event.preventDefault();
+							const input = event.currentTarget.elements.namedItem('link') as HTMLInputElement;
+							if (pasteLink(input.value)) input.value = '';
+							else toast.error('That is not a link this page can show.');
+						}}
+					>
+						<input
+							name="link"
+							class="field flex-1"
+							placeholder="Paste your first link"
+							aria-label="Add a link"
+							autocomplete="off"
+						/>
+						<button
+							type="submit"
+							class="bg-base-900 dark:bg-base-50 text-base-50 dark:text-base-900 rounded-xl px-3 py-2 text-sm font-medium"
+						>
+							Add
+						</button>
+					</form>
+				{/if}
+				{#if kind === 'sections' && shown.length === 0}
+					<div class="pointer-events-auto mx-auto max-w-md px-4 py-10 text-center">
+						<p class="text-base-600 dark:text-base-400 text-sm">This page has no sections yet.</p>
+					</div>
+				{/if}
 				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
 				<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
 			</div>
@@ -892,29 +1185,37 @@
 		multiple
 	/>
 
-	{#if canAddCards && (dev || (user.isLoggedIn && user.profile?.did === data.did))}
-		<button
-			type="button"
-			onclick={() => requestAddCard()}
-			class={[
-				'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
-				cardSettingsOpen && 'max-lg:hidden',
-				// An empty page offers its first cards in place; on a phone those start below the fold.
-				items.length === 0 && 'sm:hidden'
-			]}
-			aria-label="Add card"
-		>
-			<svg
-				xmlns="http://www.w3.org/2000/svg"
-				fill="none"
-				viewBox="0 0 24 24"
-				stroke-width="2.5"
-				stroke="currentColor"
-				class="size-5"
+	{#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
+		{#if kind === 'sections'}
+			<AddMenu
+				class={cardSettingsOpen && 'max-lg:hidden'}
+				oncard={canAddCards ? requestAddCard : undefined}
+				onsection={addNewSection}
+			/>
+		{:else if kind === 'bento'}
+			<button
+				type="button"
+				onclick={() => requestAddCard()}
+				class={[
+					'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
+					cardSettingsOpen && 'max-lg:hidden',
+					// An empty page offers its first cards in place; on a phone those start below the fold.
+					items.length === 0 && 'sm:hidden'
+				]}
+				aria-label="Add card"
 			>
-				<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
-			</svg>
-			Add Card
-		</button>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke-width="2.5"
+					stroke="currentColor"
+					class="size-5"
+				>
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
+				</svg>
+				Add Card
+			</button>
+		{/if}
 	{/if}
 </ContextProvider>
