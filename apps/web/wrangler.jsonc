@@ -149,8 +149,8 @@
 			"d1_databases": [
 				{
 					"binding": "DB",
-					"database_name": "atmo-page",
-					"database_id": "d2697f66-30c5-458a-aee0-a56ccb9ae0b5"
+					"database_name": "atmo-page-g20261208",
+					"database_id": "53c024ae-0840-4dcf-9a79-a3b7dcb948e2"
 				},
 				{
 					"binding": "OAUTH_DB",
