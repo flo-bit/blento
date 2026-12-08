@@ -1,0 +1,35 @@
+{
+	"at": "2026-12-08T20:11:39.000Z",
+	"responses": [
+		{
+			"url": "https://plc.directory/did:plc:y57igqldvutzs7gpmmrrqbw7",
+			"status": 200,
+			"body": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/multikey/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\",\"https://w3id.org/security/suites/ecdsa-2019/v1\"],\"id\":\"did:plc:y57igqldvutzs7gpmmrrqbw7\",\"alsoKnownAs\":[\"at://test1234321.eurosky.social\"],\"verificationMethod\":[{\"id\":\"did:plc:y57igqldvutzs7gpmmrrqbw7#atproto\",\"type\":\"Multikey\",\"controller\":\"did:plc:y57igqldvutzs7gpmmrrqbw7\",\"publicKeyMultibase\":\"zQ3shfKotbNJtUevPjGLzLQ2WYCJHaWSjLRAGdbt7T3tWqQsd\"},{\"id\":\"did:plc:y57igqldvutzs7gpmmrrqbw7#atproto_kem\",\"type\":\"Multikey\",\"controller\":\"did:plc:y57igqldvutzs7gpmmrrqbw7\",\"publicKeyMultibase\":\"zDnaebUj4ec2mPjVsWZehSkfGowEvuz5UFZpTw8dVSXjtQzQc\"}],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://eurosky.social\"}]}"
+		},
+		{
+			"url": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Ay57igqldvutzs7gpmmrrqbw7",
+			"status": 200,
+			"body": "{\"did\":\"did:plc:y57igqldvutzs7gpmmrrqbw7\",\"handle\":\"test1234321.eurosky.social\",\"displayName\":\"\",\"avatar\":\"https://cdn.bsky.app/img/avatar/plain/did:plc:y57igqldvutzs7gpmmrrqbw7/bafkreiffdr6u4o6kio6gcxeajgt7ti5rukfmaydfbcupjw2k4ejsth72bm\",\"associated\":{\"lists\":2,\"feedgens\":0,\"starterPacks\":1,\"labeler\":false,\"activitySubscription\":{\"allowSubscriptions\":\"followers\"}},\"labels\":[],\"createdAt\":\"2026-07-13T12:06:46.460Z\",\"indexedAt\":\"2026-07-13T12:06:46.460Z\",\"followersCount\":3,\"followsCount\":5,\"postsCount\":31}"
+		},
+		{
+			"url": "https://eurosky.social/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Ay57igqldvutzs7gpmmrrqbw7&collection=page.atmo.site&rkey=self",
+			"status": 200,
+			"body": "{\"uri\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.site/self\",\"cid\":\"bafyreifnbyqahulsh7ohltsi2myv2ncemumfjzpwsfvdqba5mme6cazlda\",\"value\":{\"home\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.page/3mben5mptybaq\",\"name\":\"test1234321.eurosky.social\",\"$type\":\"page.atmo.site\",\"theme\":{\"base\":{\"b\":107,\"g\":113,\"r\":121,\"name\":\"stone\"},\"accent\":{\"b\":154,\"g\":51,\"r\":246,\"name\":\"pink\"},\"preset\":\"classic-1\",\"scheme\":\"auto\",\"density\":\"normal\",\"surface\":\"flat\",\"bodyFont\":{\"generic\":\"sans\"},\"cardRadius\":\"xl\",\"headingFont\":{\"generic\":\"sans\"},\"buttonRadius\":\"xl\"},\"updatedAt\":\"2026-12-08T12:20:50.056Z\",\"navigation\":[{\"uri\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.page/3mben5mptybaq\",\"label\":\"Home\"},{\"uri\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.page/3n45tip3stsu7\",\"label\":\"hello there\"}]}}"
+		},
+		{
+			"url": "https://eurosky.social/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Ay57igqldvutzs7gpmmrrqbw7&collection=app.nearhorizon.actor.pronouns&rkey=self",
+			"status": 400,
+			"body": "{\"error\":\"RecordNotFound\",\"message\":\"Could not locate record: at://did:plc:y57igqldvutzs7gpmmrrqbw7/app.nearhorizon.actor.pronouns/self\"}"
+		},
+		{
+			"url": "https://eurosky.social/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Ay57igqldvutzs7gpmmrrqbw7&collection=page.atmo.page&limit=100",
+			"status": 200,
+			"body": "{\"records\":[{\"uri\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.page/3n45tip3stt3i\",\"cid\":\"bafyreihj6gyn4ou4drrr6upgcoouaqfnkt4uxj5loulh3n7pgdszlgutwe\",\"value\":{\"path\":\"/hello-there/:rkey\",\"site\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.site/self\",\"$type\":\"page.atmo.page\",\"preset\":\"sections\",\"sections\":[{\"id\":\"document\",\"kind\":\"leaf\",\"style\":{\"width\":\"narrow\"},\"content\":{\"$type\":\"page.atmo.content#recordRef\",\"context\":{\"$type\":\"page.atmo.source#routeRecord\",\"param\":\"rkey\",\"collection\":\"site.standard.document\"}}}],\"updatedAt\":\"2026-12-08T12:20:49.734Z\"}},{\"uri\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.page/3n45tip3stsu7\",\"cid\":\"bafyreicsei6xca7wab73kzxmasqjurrwarzz2sintayq7f75yh6cljvsai\",\"value\":{\"path\":\"/hello-there\",\"site\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.site/self\",\"$type\":\"page.atmo.page\",\"title\":\"hello there\",\"preset\":\"sections\",\"sections\":[{\"id\":\"posts\",\"kind\":\"container\",\"label\":\"hello\",\"style\":{\"width\":\"narrow\"},\"inputs\":[{\"name\":\"main\",\"source\":{\"$type\":\"page.atmo.source#repoRecords\",\"collection\":\"site.standard.document\"},\"freshness\":{\"maxAge\":300}}],\"layout\":{\"$type\":\"page.atmo.layout#flow\"},\"preset\":\"list\",\"generatedChildren\":{\"input\":\"main\",\"binding\":{\"$type\":\"page.atmo.binding#documents\"},\"maxItems\":5}}],\"updatedAt\":\"2026-12-08T12:22:16.487Z\"}},{\"uri\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.page/3mben5mptybaq\",\"cid\":\"bafyreiehi2ddbsepezwguixpxm3jxxvr764wdl3m6ptx7ovxtxemwa3x7a\",\"value\":{\"path\":\"/\",\"site\":\"at://did:plc:y57igqldvutzs7gpmmrrqbw7/page.atmo.site/self\",\"$type\":\"page.atmo.page\",\"preset\":\"links\",\"sections\":[{\"id\":\"links\",\"kind\":\"container\",\"style\":{\"width\":\"narrow\"},\"layout\":{\"$type\":\"page.atmo.layout#flow\"},\"preset\":\"links\",\"children\":[{\"id\":\"flo-bit-dev\",\"kind\":\"leaf\",\"content\":{\"uri\":\"https://flo-bit.dev\",\"$type\":\"page.atmo.content#link\",\"title\":\"te\"},\"presentation\":{\"$type\":\"page.atmo.presentation#button\"}},{\"id\":\"example-com\",\"kind\":\"leaf\",\"content\":{\"uri\":\"https://example.com\",\"$type\":\"page.atmo.content#link\",\"title\":\"Example Domain\",\"description\":\"hello there\"}}]},{\"id\":\"text\",\"kind\":\"leaf\",\"preset\":\"text\",\"content\":{\"text\":\"hello there this is a test\",\"$type\":\"page.atmo.content#text\",\"format\":\"markdown\"}}],\"updatedAt\":\"2026-12-08T12:20:48.850Z\"}}],\"cursor\":\"3mben5mptybaq\"}"
+		},
+		{
+			"url": "https://eurosky.social/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Ay57igqldvutzs7gpmmrrqbw7&collection=page.atmo.page&limit=100&cursor=3mben5mptybaq",
+			"status": 200,
+			"body": "{\"records\":[]}"
+		}
+	]
+}

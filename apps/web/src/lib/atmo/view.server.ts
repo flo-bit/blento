@@ -170,7 +170,9 @@ const fromPds = (did: Did, collection: `${string}.${string}.${string}`, deps?: D
 
 /** A failed read that means "there is no such record", not "could not read". */
 const notFound = (cause: unknown) =>
-	/could not locate record|RecordNotFound/i.test(String((cause as Error)?.message));
+	/could not locate record|RecordNotFound|record not found/i.test(
+		String((cause as Error)?.message)
+	);
 
 /**
  * The legacy records of a repository: from the index when there is one, else from the PDS. With
