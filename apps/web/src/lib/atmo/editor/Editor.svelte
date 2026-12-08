@@ -90,6 +90,9 @@
 		type SiteSettings
 	} from './tree.ts';
 	import TopBar from './ui/TopBar.svelte';
+	import LookPanel from './ui/LookPanel.svelte';
+	import { readLook, type Look } from './look.ts';
+	import { adoptCss, editorTheme } from '../theme.ts';
 	import AddMenu from './ui/AddMenu.svelte';
 	import SectionFrame from './ui/SectionFrame.svelte';
 
@@ -199,6 +202,45 @@
 			}
 		}
 	});
+
+	// The site's theme, drawn on the page as the published site draws it (`view/theme.css`), and
+	// recomputed on every change of the look. Bumped by `changeLook`.
+	let lookRev = $state(0);
+	const theme = $derived.by(() => {
+		void lookRev;
+		return editorTheme(doc.site.value.theme, page.value.theme);
+	});
+	const look: Look = $derived.by(() => {
+		void lookRev;
+		return readLook(doc);
+	});
+	$effect(() => adoptCss(theme.css));
+	// The look and the card settings share the place beside the page: one at a time.
+	let lookOpen = $state(false);
+	$effect(() => {
+		if (lookOpen) untrack(deselect);
+	});
+	$effect(() => {
+		if (cardSettingsOpen) lookOpen = false;
+	});
+
+	/** A change of the site's look: written into `site.theme` only, then shown at once. */
+	function changeLook(change: (doc: EditorDoc) => void) {
+		if (isSaving) return;
+		change(doc);
+		// The colour settings follow, so `writeSettings` has nothing left to write for them.
+		const next = readSettings(doc, page);
+		settings = { ...settings, accent: next.accent, base: next.base };
+		data.publication.preferences = {
+			...data.publication.preferences,
+			accentColor: next.accent,
+			baseColor: next.base
+		};
+		lookRev++;
+		commit();
+		// Cards drawn on a canvas read the colours again.
+		window.dispatchEvent(new CustomEvent('theme-changed'));
+	}
 
 	function settingsOf(publication: WebsiteData['publication']): SiteSettings {
 		const preferences = publication.preferences ?? {};
@@ -990,8 +1032,7 @@
 	favicon={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
 	title={getName(data)}
 	image={ogImageUrl}
-	accentColor={data.publication?.preferences?.accentColor}
-	baseColor={data.publication?.preferences?.baseColor}
+	palette={false}
 />
 
 {#snippet readonlyCard(item: Item)}
@@ -1025,6 +1066,7 @@
 	{save}
 	{pages}
 	liveUrl={stored ? liveUrl : undefined}
+	bind:lookOpen
 />
 
 <!-- No layout mode in page.atmo. The Domain tab offers the free address only; it is stored as the
@@ -1032,6 +1074,16 @@
 <!-- While a save is writing, nothing can be edited: what changes meanwhile would not be sent. -->
 <div inert={isSaving} aria-busy={isSaving} class="contents">
 	<SettingsOverlay bind:data hide={['layout']} atmo={loaded.atmoWrite} atmoEditor />
+
+	<LookPanel
+		open={lookOpen}
+		{look}
+		site={doc.site.value.theme}
+		avatar={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
+		name={getName(data) || data.handle}
+		onchange={changeLook}
+		onclose={() => (lookOpen = false)}
+	/>
 
 	<ContextProvider {data} isEditing={true}>
 		<ImageViewerProvider />
@@ -1082,14 +1134,19 @@
 			ondeselect={deselect}
 		/>
 
+		<!-- The page in the site's theme: its variables and `view/theme.css` apply inside. -->
 		<div
 			data-atmo-editor={doc.migrated ? 'stored' : 'converted'}
+			data-atmo-site="editor"
+			{...theme.attributes}
 			data-ready={ready || undefined}
+			style:color-scheme={theme.scheme}
 			class={[
 				'group/wrapper @container/wrapper relative w-full overflow-x-hidden pt-14',
+				theme.scheme,
 				showingMobileView
-					? 'bg-base-50 dark:bg-base-900 my-4 min-h-[calc(100dvh-2em)] overflow-hidden rounded-2xl lg:mx-auto lg:w-90'
-					: ''
+					? 'my-4 min-h-[calc(100dvh-2em)] overflow-hidden rounded-2xl lg:mx-auto lg:w-90'
+					: 'min-h-dvh'
 			]}
 		>
 			{@render header?.()}
@@ -1198,7 +1255,9 @@
 			<div
 				class={[
 					'pointer-events-none relative mx-auto max-w-lg',
-					(!getHideProfileSection(data) && getProfilePosition(data) === 'side') || cardSettingsOpen
+					(!getHideProfileSection(data) && getProfilePosition(data) === 'side') ||
+					cardSettingsOpen ||
+					lookOpen
 						? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
 						: '@5xl/wrapper:max-w-4xl'
 				]}

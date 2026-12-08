@@ -81,7 +81,7 @@
 			<button
 				type="button"
 				class={[
-					'group relative size-32 shrink-0 cursor-pointer overflow-hidden rounded-full',
+					'profile-avatar-frame group relative size-32 shrink-0 cursor-pointer overflow-hidden rounded-full',
 					profilePosition === 'side' && '@5xl/wrapper:size-44'
 				]}
 				onmouseenter={() => (isHoveringAvatar = true)}
@@ -91,7 +91,7 @@
 				<Avatar
 					src={getAvatarUrl()}
 					class={[
-						'border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',
+						'profile-avatar border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',
 						profilePosition === 'side' && '@5xl/wrapper:size-44'
 					]}
 				/>
@@ -99,7 +99,7 @@
 				<!-- Hover overlay -->
 				<div
 					class={[
-						'absolute inset-0 flex items-center justify-center rounded-full bg-black/50 transition-opacity duration-200',
+						'profile-avatar-frame absolute inset-0 flex items-center justify-center rounded-full bg-black/50 transition-opacity duration-200',
 						isHoveringAvatar ? 'opacity-100' : 'opacity-0'
 					]}
 				>
@@ -163,7 +163,7 @@
 
 		<!-- Editable Name -->
 		{#if data.publication}
-			<div class="text-4xl font-bold wrap-anywhere">
+			<div class="profile-name text-4xl font-bold wrap-anywhere">
 				<PlainTextEditor
 					bind:contentDict={data.publication}
 					key="name"
@@ -182,7 +182,7 @@
 					bind:contentDict={data.publication}
 					key="description"
 					placeholder="Something about me..."
-					class="text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline"
+					class="profile-description text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline"
 					onupdate={onTextUpdate}
 				/>
 			{/if}

@@ -812,6 +812,10 @@ test('an account without any site saves its first page as page.atmo', async ({ p
 	const choice = page.locator('[data-atmo-first-page][data-ready]');
 	await expect(choice).toBeVisible({ timeout: 120_000 });
 	await choice.getByRole('button', { name: /^Bento/ }).click();
+	await page
+		.locator('[data-atmo-first-look][data-ready]')
+		.getByRole('button', { name: 'Skip' })
+		.click();
 	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'converted');
 	const name = page.locator('[contenteditable=true]').first();
 	await expect(name).toBeVisible();

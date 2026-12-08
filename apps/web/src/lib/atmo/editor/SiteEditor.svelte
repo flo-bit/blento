@@ -16,6 +16,7 @@
 	import PagesPanel from './PagesPanel.svelte';
 	import { isHome, navigationOf, navPage, startSite, titleOf, type FirstKind } from './pages.ts';
 	import FirstPage from './ui/FirstPage.svelte';
+	import FirstLook from './ui/FirstLook.svelte';
 	import { snapshotOf, type EditorSession } from './session.ts';
 	import type { EditorDoc } from './tree.ts';
 
@@ -43,12 +44,20 @@
 	let blank = $state(!!doc.blank);
 	// The pages panel opens with its new page form (a site of several pages, just started).
 	let addingPage = $state(false);
+	// Then, once, its look: optional, the classic look stays when skipped.
+	let picking: FirstKind | undefined = $state();
 
 	function start(kind: FirstKind) {
 		// The choice is the first edit: the new page can be saved as it is.
 		session.saved = snapshotOf(doc);
 		startSite(doc, kind, kind === 'posts' ? TID.now() : undefined);
 		blank = false;
+		picking = kind;
+	}
+
+	function looked() {
+		const kind = picking;
+		picking = undefined;
 		revision++;
 		if (kind === 'multipage') {
 			addingPage = true;
@@ -153,6 +162,13 @@
 
 {#if blank}
 	<FirstPage onpick={start} />
+{:else if picking}
+	<FirstLook
+		{doc}
+		avatar={data.profile?.avatar}
+		name={data.profile?.displayName || data.handle}
+		ondone={looked}
+	/>
 {:else}
 	{#key current}
 		{@const shown = pageData(current)}

@@ -5,7 +5,14 @@
 	import { Checkbox, Label, Subheading } from '@atmo-dev/kit';
 	import Choices from '#lib/components/ui/Choices.svelte';
 
-	let { data = $bindable() }: { data: WebsiteData } = $props();
+	let {
+		data = $bindable(),
+		colors = true
+	}: {
+		data: WebsiteData;
+		/** False in the page.atmo editor: its colours are part of the look (top bar). */
+		colors?: boolean;
+	} = $props();
 
 	let hideProfile = $derived(getHideProfileSection(data));
 	let profilePosition = $derived(getProfilePosition(data));
@@ -52,19 +59,21 @@
 	/>
 {/if}
 
-<hr class="border-base-200 dark:border-base-800 my-8" />
+{#if colors}
+	<hr class="border-base-200 dark:border-base-800 my-8" />
 
-<Subheading level={3}>Colors</Subheading>
+	<Subheading level={3}>Colors</Subheading>
 
-<div class="mt-4">
-	<SelectTheme
-		accentColor={data.publication.preferences?.accentColor ?? 'pink'}
-		baseColor={data.publication.preferences?.baseColor ?? 'stone'}
-		onchanged={(accentColor, baseColor) => {
-			data.publication.preferences ??= {};
-			data.publication.preferences.accentColor = accentColor;
-			data.publication.preferences.baseColor = baseColor;
-			data = { ...data };
-		}}
-	/>
-</div>
+	<div class="mt-4">
+		<SelectTheme
+			accentColor={data.publication.preferences?.accentColor ?? 'pink'}
+			baseColor={data.publication.preferences?.baseColor ?? 'stone'}
+			onchanged={(accentColor, baseColor) => {
+				data.publication.preferences ??= {};
+				data.publication.preferences.accentColor = accentColor;
+				data.publication.preferences.baseColor = baseColor;
+				data = { ...data };
+			}}
+		/>
+	</div>
+{/if}

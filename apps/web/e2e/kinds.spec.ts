@@ -27,6 +27,10 @@ async function start(page: Page, person: Person, kind: string) {
 	await expect(choice).toBeVisible({ timeout: 120_000 });
 	await expect(page.locator('[data-atmo-editor]')).toHaveCount(0);
 	await choice.getByRole('button', { name: new RegExp(`^${kind}`) }).click();
+	// Then the look, which is optional.
+	const look = page.locator('[data-atmo-first-look][data-ready]');
+	await expect(look).toBeVisible();
+	await look.getByRole('button', { name: 'Skip' }).click();
 	await expect(page.locator('[data-atmo-editor][data-ready]')).toBeVisible({ timeout: 120_000 });
 }
 
@@ -365,5 +369,124 @@ test('the first page: its kind is asked once, then it opens in that editor', asy
 
 	const tab = await published(page, person);
 	await expect(tab.getByText('Hello from a new site')).toBeVisible();
+	await tab.close();
+});
+
+/** The theme the published page is drawn in: the wrapper's attributes and two of its colours. */
+async function publishedLook(tab: Page) {
+	const site = tab.locator('[data-atmo-site]');
+	return site.evaluate((element) => {
+		const style = getComputedStyle(element);
+		return {
+			preset: element.getAttribute('data-preset'),
+			surface: element.getAttribute('data-surface'),
+			dark: element.classList.contains('dark'),
+			accent: style.getPropertyValue('--accent-500').trim(),
+			font: style.getPropertyValue('--theme-font-body').trim()
+		};
+	});
+}
+
+test('a new site: kind, then a look, saved; the published page has that look', async ({ page }) => {
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	await signIn(page, person);
+	const choice = page.locator('[data-atmo-first-page][data-ready]');
+	await expect(choice).toBeVisible({ timeout: 120_000 });
+	await choice.getByRole('button', { name: /^Links/ }).click();
+
+	const look = page.locator('[data-atmo-first-look][data-ready]');
+	await expect(look).toBeVisible();
+	// Classic is chosen already.
+	await expect(look.getByRole('radio', { name: 'Classic' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+	await look.getByRole('radio', { name: 'Playful' }).click();
+	await look.getByRole('button', { name: 'Violet' }).click();
+	await look.getByRole('button', { name: 'Continue' }).click();
+
+	// The editor draws the page in that look at once.
+	const editor = page.locator('[data-atmo-editor][data-ready]');
+	await expect(editor).toBeVisible({ timeout: 120_000 });
+	await expect(editor).toHaveAttribute('data-preset', 'playful-1');
+	await save(page);
+
+	const saved = await home(person);
+	expect(saved.site.value.theme).toMatchObject({
+		preset: 'playful-1',
+		scheme: 'auto',
+		accent: { name: 'violet' },
+		base: { name: 'stone' },
+		bodyFont: { family: 'Nunito', generic: 'rounded' },
+		cardRadius: 'full',
+		surface: 'elevated'
+	});
+	expect(saved.page.value).toMatchObject({ preset: 'links' });
+	expect(saved.page.value).not.toHaveProperty('theme');
+
+	const tab = await published(page, person);
+	expect(await publishedLook(tab)).toMatchObject({
+		preset: 'playful-1',
+		surface: 'elevated',
+		// violet-500
+		accent: 'oklch(60.6% 0.25 292.717)'
+	});
+	expect((await publishedLook(tab)).font).toContain('Nunito');
+	await tab.close();
+});
+
+test('the look of a stored site: changed from the top bar, only the theme is written', async ({
+	page
+}) => {
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	await stored(
+		person,
+		[
+			profile,
+			{ id: 'intro', kind: 'leaf', content: { $type: 'page.atmo.content#text', text: 'Hi' } }
+		],
+		'sections'
+	);
+	const before = await home(person);
+	await open(page, person);
+	const editor = page.locator('[data-atmo-editor]');
+	// A site without a theme is classic, as it was drawn.
+	await expect(editor).toHaveAttribute('data-preset', 'classic-1');
+
+	await page.getByRole('button', { name: 'Look', exact: true }).click();
+	const panel = page.locator('[data-atmo-look]');
+	await panel.getByRole('radio', { name: 'Mono' }).click();
+	await expect(editor).toHaveAttribute('data-preset', 'mono-1');
+	await panel.getByRole('button', { name: 'Teal' }).click();
+	await panel.getByRole('button', { name: 'Zinc' }).click();
+	await panel.getByRole('radio', { name: 'Dark' }).click();
+	await expect(editor).toHaveClass(/\bdark\b/);
+	await save(page);
+
+	const after = await home(person);
+	// The page record was not written again.
+	expect(after.page.cid).toBe(before.page.cid);
+	const { theme, updatedAt: _updatedAt, ...rest } = after.site.value;
+	const { updatedAt: _before, ...restBefore } = before.site.value;
+	expect(rest).toEqual(restBefore);
+	expect(theme).toMatchObject({
+		preset: 'mono-1',
+		scheme: 'dark',
+		accent: { name: 'teal' },
+		base: { name: 'zinc' },
+		cardRadius: 'none',
+		surface: 'bordered'
+	});
+
+	const tab = await published(page, person);
+	expect(await publishedLook(tab)).toMatchObject({
+		preset: 'mono-1',
+		surface: 'bordered',
+		dark: true,
+		// teal-500
+		accent: 'oklch(70.4% 0.14 182.503)'
+	});
 	await tab.close();
 });

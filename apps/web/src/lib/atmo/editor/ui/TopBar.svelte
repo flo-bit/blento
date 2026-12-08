@@ -1,10 +1,12 @@
 <script lang="ts">
 	/**
-	 * The page.atmo editor's bar: the account, the pages, the phone preview, settings and save.
+	 * The page.atmo editor's bar: the account, the pages, the phone preview, the look, settings and
+	 * save.
 	 * After a save, a link to the published page. The legacy editor keeps its own (`EditTopBar`).
 	 */
 	import { dev } from '$app/env';
 	import { AccountMenu, Button, Icon, IconButton } from '@atmo-dev/kit';
+	import Palette from '@sketchyicons/svelte/icons/palette';
 	import Settings from '@sketchyicons/svelte/icons/settings';
 	import Smartphone from '@sketchyicons/svelte/icons/smartphone';
 	import { logout, user } from '#lib/atproto/index.ts';
@@ -24,7 +26,8 @@
 		hasUnsavedChanges,
 		save,
 		pages,
-		liveUrl
+		liveUrl,
+		lookOpen = $bindable(false)
 	}: {
 		data: WebsiteData;
 		showingMobileView: boolean;
@@ -35,6 +38,8 @@
 		pages?: Snippet;
 		/** Where the saved page is published; shown once it is saved. */
 		liveUrl?: string;
+		/** The site's look, beside the page. */
+		lookOpen?: boolean;
 	} = $props();
 
 	let avatarUrl = $derived(getImage(data.publication, data.did, 'icon') ?? data.profile.avatar);
@@ -53,7 +58,7 @@
 
 {#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
 	<header
-		class="border-base-200 dark:border-base-800 bg-base-50/90 dark:bg-base-950/90 fixed inset-x-0 top-0 z-40 flex h-13 items-center justify-between gap-2 border-b px-2 backdrop-blur sm:px-3"
+		class="border-base-200 dark:border-base-800 bg-base-50 dark:bg-base-950 fixed inset-x-0 top-0 z-40 flex h-13 items-center justify-between gap-2 border-b px-2 sm:px-3"
 	>
 		<div class="flex min-w-0 items-center gap-1.5">
 			<AccountMenu {name} {handle} avatar={avatarUrl} profileHref={siteHref} onsignout={signOut} />
@@ -85,6 +90,9 @@
 				title="Preview on a phone"
 			>
 				<Icon img={Smartphone} size={18} />
+			</Toggle>
+			<Toggle bind:pressed={lookOpen} aria-label="Look" title="Look">
+				<Icon img={Palette} size={18} />
 			</Toggle>
 			<IconButton label="Open settings" onclick={() => settingsOverlayState.show()}>
 				<Icon img={Settings} size={18} />
