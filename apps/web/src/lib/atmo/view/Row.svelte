@@ -29,7 +29,7 @@
 		{#if data.label}
 			<h2 class="text-base-900 dark:text-base-50 pb-4 text-lg font-semibold">{data.label}</h2>
 		{/if}
-		<List entries={leaf.body.entries} />
+		<List entries={leaf.body.entries} view={leaf.body.view} />
 	</div>
 {:else if leaf.body.kind === 'document'}
 	<div id={leaf.id}><Document document={leaf.body.document} /></div>

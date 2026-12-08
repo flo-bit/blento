@@ -39,7 +39,7 @@
 	{/if}
 {:else if body.kind === 'list'}
 	<div class={['h-full overflow-y-auto p-6', leaf.item.cardData.label && 'pt-12']}>
-		<List entries={body.entries} />
+		<List entries={body.entries} view={body.view} />
 	</div>
 {:else if body.kind === 'document'}
 	<div class="h-full overflow-y-auto p-6">

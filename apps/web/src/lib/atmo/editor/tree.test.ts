@@ -3,6 +3,7 @@ import { blobCid, migrate, validateRecord, type LegacyRecord } from '@blento/atm
 import type { Item } from '#lib/types.ts';
 import type { AnyNode } from '../item.ts';
 import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';
+import { addSection, newSection } from './stack.ts';
 import {
 	bentoGrids,
 	docFromMigration,
@@ -169,6 +170,35 @@ describe('the editor tree', () => {
 		editor.run(editor.items.slice(1));
 		expect(grid(doc).children!.map((n) => n.id)).toEqual(['3link', '3image']);
 		expect(doc.todo).toEqual([]);
+		expect(valid(doc)).toEqual([]);
+	});
+
+	it('moves a card to another grid: the same node, its cell and its tasks go along', () => {
+		const doc = docOf([
+			...cards,
+			card('3pic', 'link', { href: 'https://example.net/', image: 'https://example.net/a.png' })
+		]);
+		const page = doc.pages[0];
+		// A second grid, as a Sections page adds one.
+		const second = newSection(page.value, 'grid');
+		addSection(page.value, second);
+		const editor = open(doc);
+		const moving = editor.items.find((item) => item.id === '3pic')!;
+		const node = moving.node!;
+		const tasks = JSON.stringify(doc.todo);
+		moving.sectionId = second.id;
+		moving.y = 0;
+		moving.mobileY = 0;
+		editor.run(editor.items);
+		expect(grid(doc).children!.map((n) => n.id)).toEqual(['3text', '3link', '3image']);
+		expect(second.children).toEqual([node]);
+		expect(second.children![0]).toBe(node);
+		expect(node.placement).toMatchObject({ wide: { y: 0 }, default: { y: 0 } });
+		expect(JSON.stringify(doc.todo)).toBe(tasks);
+		// Committing again changes nothing.
+		const after = JSON.stringify(page.value);
+		editor.run(editor.items);
+		expect(JSON.stringify(page.value)).toBe(after);
 		expect(valid(doc)).toEqual([]);
 	});
 

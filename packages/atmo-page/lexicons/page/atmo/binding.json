@@ -42,6 +42,12 @@
 					"type": "string",
 					"format": "at-uri",
 					"description": "The site's item page for these records: a `page.atmo.page` whose path has a parameter. Items link to it with the record key as the parameter. Absent: items link to the record's own URL."
+				},
+				"view": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": ["card", "compact"],
+					"description": "Item rendering hint. `card`: each document as a card; `compact`: titles and dates only. Unknown or absent: the renderer's default list."
 				}
 			}
 		},

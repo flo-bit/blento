@@ -3,7 +3,7 @@
 	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
 	import type { ListEntry } from '../types.ts';
 
-	let { entries }: { entries: ListEntry[] } = $props();
+	let { entries, view }: { entries: ListEntry[]; view?: 'card' | 'compact' } = $props();
 
 	const day = (value: string | undefined) => {
 		const date = value ? new Date(value) : undefined;
@@ -14,13 +14,18 @@
 {#if entries.length === 0}
 	<p class="text-base-500 dark:text-base-400 text-sm">Nothing here yet.</p>
 {:else}
-	<div class="flex flex-col gap-8">
+	<div class={['flex flex-col', view === 'compact' ? 'gap-4' : 'gap-8']}>
 		{#each entries as entry, index (index)}
 			{#if entry.kind === 'post'}
 				<BlueskyPost showAvatar compact feedViewPost={entry.post} />
 			{:else}
 				{@const date = day(entry.date)}
-				<article class="group/article relative isolate flex flex-col">
+				<article
+					class={[
+						'group/article relative isolate flex flex-col',
+						view === 'card' && 'bg-base-200/50 dark:bg-base-950/50 rounded-card px-5 py-4'
+					]}
+				>
 					{#if date}
 						<time
 							datetime={date.toISOString()}
@@ -33,7 +38,14 @@
 							})}
 						</time>
 					{/if}
-					<div class="text-base-900 dark:text-base-50 mt-2 text-lg leading-6 font-semibold">
+					<div
+						class={[
+							'text-base-900 dark:text-base-50 leading-6 font-semibold',
+							view === 'compact' ? 'text-base' : 'text-lg',
+							// As before for a list without a view hint: published pages stay as they are.
+							view === 'compact' ? date && 'mt-0.5' : view === 'card' ? date && 'mt-2' : 'mt-2'
+						]}
+					>
 						<a
 							href={entry.internal ? safeLinkHref(entry.href) : safeHttpUrl(entry.href)}
 							target={entry.internal ? undefined : '_blank'}

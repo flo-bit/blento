@@ -391,7 +391,8 @@ function list(node: AnyNode): Mapped {
 				? generic
 				: card('publicationList');
 		}
-		return REPO_LISTS[collection] ? card(REPO_LISTS[collection]) : generic;
+		// A count of its own: a list section (the editor's), not one of the older cards.
+		return REPO_LISTS[collection] && !generated.maxItems ? card(REPO_LISTS[collection]) : generic;
 	}
 	if (typeOf(source) !== 'page.atmo.source#query') return generic;
 	const method = `${at(source, BSKY) ? 'bsky' : at(source, TOOLS) ? 'tools' : 'other'}:${source.method}`;

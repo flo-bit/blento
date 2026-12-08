@@ -511,14 +511,25 @@ export class PageCards {
 				(node) => byId(node.id) instanceof NodeCard && byId(node.id)!.sectionId === grid.id
 			);
 			if (kept.length !== children.length) {
-				for (const node of children) if (!kept.includes(node)) dropTasks(node.id);
+				// A card moved to another grid keeps its tasks; it is added there below.
+				for (const node of children) if (!kept.includes(node) && !byId(node.id)) dropTasks(node.id);
 				grid.children = kept;
 			}
 		}
+		// Local to this commit, never read reactively.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const placed = new Set(grids.flatMap((grid) => (grid.children ?? []).map((node) => node.id)));
 
 		let next: Item[] = cards;
 		cards.forEach((card, index) => {
 			if (card instanceof NodeCard && card.node) {
+				// Moved to another grid: the same node, in its new grid, with its cell as it is now.
+				const home = grids.find((grid) => grid.id === card.sectionId);
+				if (!placed.has(card.id) && home) {
+					writeCell(card.node, card.cell);
+					home.children = [...(home.children ?? []), card.node];
+					placed.add(card.id);
+				}
 				const message = this.#write(card);
 				if (message) drafts.push({ id: card.id, cardType: card.cardType, message });
 				return;
