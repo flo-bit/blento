@@ -1,11 +1,12 @@
+import { parseHTML, preview, type PreviewResult } from 'linkpeek';
 import { parseSafeUrl } from './ssrf';
 
 /**
  * Link previews for the editor: fetch a page and read its title, description, image and icon.
  *
- * A plain `fetch` plus a small meta-tag reader. `link-preview-js` 6 pins DNS through an `undici`
- * Agent, whose TLS connect uses `node:tls` options workerd does not implement, so every preview
- * failed on Workers with "fetch failed".
+ * A plain `fetch` loop; linkpeek reads the final page. `link-preview-js` 6 pins DNS through an
+ * `undici` Agent, whose TLS connect uses `node:tls` options workerd does not implement, so every
+ * preview failed on Workers with "fetch failed".
  *
  * Every hop (the link and each redirect) passes `parseSafeUrl` and must stay on the same host
  * (or its `www.` twin). Workers cannot resolve DNS before a fetch, so a public name that points
@@ -40,122 +41,19 @@ function sameSite(from: URL, to: URL) {
 	return a === b || b === 'www.' + a || 'www.' + b === a;
 }
 
-/** Reads at most `limit` bytes of the body; a longer page is cut, not refused. */
-async function readText(response: Response, limit: number): Promise<string> {
-	const reader = response.body?.getReader();
-	if (!reader) return '';
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	while (size < limit) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		chunks.push(value.byteLength + size > limit ? value.subarray(0, limit - size) : value);
-		size += value.byteLength;
-	}
-	if (size >= limit) await reader.cancel().catch(() => {});
-	const bytes = new Uint8Array(Math.min(size, limit));
-	let offset = 0;
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset);
-		offset += chunk.byteLength;
-	}
-	const charset = /charset=([^;\s]+)/i.exec(response.headers.get('content-type') ?? '')?.[1];
-	try {
-		return new TextDecoder(charset?.replace(/["']/g, '') || 'utf-8').decode(bytes);
-	} catch {
-		return new TextDecoder().decode(bytes);
-	}
-}
-
-const ENTITIES: Record<string, string> = {
-	amp: '&',
-	lt: '<',
-	gt: '>',
-	quot: '"',
-	apos: "'",
-	nbsp: '\u00a0'
-};
-
-function decodeEntities(text: string) {
-	return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
-		if (code[0] === '#') {
-			const n =
-				code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-			return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : match;
-		}
-		return ENTITIES[code.toLowerCase()] ?? match;
-	});
-}
-
-/** The attributes of every `<tag …>` in the document, names lowercased. */
-function tags(html: string, name: string): Record<string, string>[] {
-	const out: Record<string, string>[] = [];
-	// `[^<>]` keeps every attempt within one tag, so a page full of unclosed tags stays linear.
-	const tag = new RegExp(`<${name}\\b([^<>]*)>`, 'gi');
-	const attr = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
-	for (const [, body] of html.matchAll(tag)) {
-		const attrs: Record<string, string> = {};
-		for (const m of body.matchAll(attr)) {
-			const key = m[1].toLowerCase();
-			if (!(key in attrs)) attrs[key] = decodeEntities(m[2] ?? m[3] ?? m[4] ?? '');
-		}
-		out.push(attrs);
-	}
-	return out;
-}
-
-function absolute(href: string | undefined, base: URL): string | undefined {
-	if (!href) return undefined;
-	try {
-		const url = new URL(href.trim(), base);
-		return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined;
-	} catch {
-		return undefined;
-	}
+function toLinkPreview(page: PreviewResult, url: string): LinkPreview {
+	return {
+		url,
+		title: page.title ?? '',
+		description: page.description ?? '',
+		images: page.image ? [page.image] : [],
+		favicons: page.favicon ? [page.favicon] : []
+	};
 }
 
 /** Reads the preview from a page's HTML; relative URLs resolve against `base`. */
 export function parsePreview(html: string, base: URL): LinkPreview {
-	// Meta tags belong in the head; ignore the body so a long page cannot add work or noise.
-	const headEnd = html.search(/<\/head\s*>|<body\b/i);
-	const head = headEnd === -1 ? html : html.slice(0, headEnd);
-
-	const meta = new Map<string, string>();
-	for (const attrs of tags(head, 'meta')) {
-		const key = (attrs.property ?? attrs.name)?.toLowerCase();
-		const content = attrs.content?.trim();
-		if (key && content && !meta.has(key)) meta.set(key, content);
-	}
-	const titleTag = /<title\b[^<>]*>([^<]*)/i.exec(head)?.[1];
-
-	const title = meta.get('og:title') ?? meta.get('twitter:title') ?? decodeEntities(titleTag ?? '');
-	const description =
-		meta.get('og:description') ?? meta.get('description') ?? meta.get('twitter:description') ?? '';
-	const image = absolute(
-		meta.get('og:image') ??
-			meta.get('og:image:url') ??
-			meta.get('og:image:secure_url') ??
-			meta.get('twitter:image') ??
-			meta.get('twitter:image:src'),
-		base
-	);
-
-	const favicons: string[] = [];
-	for (const attrs of tags(head, 'link')) {
-		const rel = attrs.rel?.toLowerCase().split(/\s+/) ?? [];
-		if (!rel.includes('icon') && !rel.includes('apple-touch-icon')) continue;
-		const href = absolute(attrs.href, base);
-		if (href && !favicons.includes(href)) favicons.push(href);
-	}
-	if (favicons.length === 0) favicons.push(new URL('/favicon.ico', base).href);
-
-	return {
-		url: base.href,
-		title: title.replace(/\s+/g, ' ').trim(),
-		description: description.replace(/\s+/g, ' ').trim(),
-		images: image ? [image] : [],
-		favicons
-	};
+	return toLinkPreview(parseHTML(html, base.href), base.href);
 }
 
 /** Fetches `link` and reads its preview. Throws `LinkPreviewError` for refused or failed links. */
@@ -209,6 +107,9 @@ export async function fetchLinkPreview(
 			// Not a page (an image, a PDF…): nothing to read, but the link itself is fine.
 			return parsePreview('', url);
 		}
-		return parsePreview(await readText(response, MAX_BYTES), url);
+		// linkpeek reads this response (no second request): at most MAX_BYTES, stopping at </head>,
+		// in the charset from the header, a BOM or <meta charset>, with every HTML entity decoded.
+		const page = await preview(url.href, { fetch: async () => response, maxBytes: MAX_BYTES });
+		return toLinkPreview(page, url.href);
 	}
 }
