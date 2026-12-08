@@ -8,6 +8,7 @@ import { createIngestEvent, ingestRecords } from '@atmo-dev/contrail';
 import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Did } from '@atcute/lexicons';
+import { readFileSync } from 'node:fs';
 
 const { contrail, getServerClient } = await import('#lib/contrail/index.ts');
 const { loadSite } = await import('./view.server.ts');
@@ -271,5 +272,48 @@ describe('app.blento.site.listRecords', () => {
 			cursor = res.data.cursor;
 		} while (cursor);
 		expect(seen).toEqual([dids[1], dids[2], dids[0]]);
+	});
+});
+
+describe('the format fixtures', () => {
+	const bundles = ['bento', 'linktree', 'sections', 'multipage'].map(
+		(name) =>
+			JSON.parse(
+				readFileSync(
+					new URL(
+						`../../../../../packages/atmo-page/fixtures/${name}/bundle.json`,
+						import.meta.url
+					),
+					'utf8'
+				)
+			) as { did: Did; records: { uri: string; value: Value }[] }
+	);
+
+	it('pass ingest validation and come back from the index as stored', async () => {
+		const db = await index({ bootstrapped: true });
+		for (const bundle of bundles) {
+			const atmo = bundle.records.filter((record) => record.uri.includes('/page.atmo.'));
+			await ingestRecords(
+				db as never,
+				atmo.map((record) => {
+					const [, , did, collection, rkey] = record.uri.split('/');
+					return event(did, collection, rkey, record.value);
+				}),
+				contrail.config
+			);
+			network();
+			const loaded = await loadSite(bundle.did, db, '/', undefined);
+			const site = atmo.find((record) => record.uri.endsWith('/page.atmo.site/self'))!;
+			expect(loaded.migrated).toBe(true);
+			expect(loaded.site).toEqual(site.value);
+			const pages = atmo.filter(
+				(record) =>
+					record.uri.includes('/page.atmo.page/') &&
+					record.value.site === `at://${bundle.did}/page.atmo.site/self`
+			);
+			expect(Object.fromEntries(loaded.pages.map((entry) => [entry.uri, entry.value]))).toEqual(
+				Object.fromEntries(pages.map((record) => [record.uri, record.value]))
+			);
+		}
 	});
 });
