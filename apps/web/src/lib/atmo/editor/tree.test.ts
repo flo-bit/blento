@@ -2,19 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { blobCid, migrate, validateRecord, type LegacyRecord } from '@blento/atmo-page';
 import type { Item } from '#lib/types.ts';
 import type { AnyNode } from '../item.ts';
+import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';
 import {
-	baselineOf,
 	bentoGrids,
 	docFromMigration,
 	emptyDoc,
 	ensureGrid,
-	project,
 	readSettings,
 	sectionsOf,
-	sync,
 	writeSettings,
-	type EditorDoc,
-	type ProjectContext
+	type EditorDoc
 } from './tree.ts';
 
 const did = 'did:plc:alice';
@@ -24,7 +21,7 @@ const blob = {
 	mimeType: 'image/png',
 	size: 3
 };
-const ctx: ProjectContext = {
+const ctx: CardContext = {
 	did,
 	platformHex: (platform) => ({ github: '181717' })[platform],
 	detectPlatform: () => null,
@@ -56,14 +53,14 @@ const docOf = (cards: LegacyRecord[]): EditorDoc => docFromMigration(did, migrat
 
 function open(doc: EditorDoc) {
 	const page = doc.pages[0];
-	const projection = project(doc, page, ctx);
-	const base = baselineOf(projection.items);
+	const cards = new PageCards(doc, page, ctx);
+	const items: NodeCard[] = cards.open();
 	return {
 		page,
-		items: projection.items,
-		locked: projection.locked,
-		leaves: projection.leaves,
-		run: (items: Item[]) => sync(doc, page, items, base, projection.locked)
+		items,
+		locked: new Set(items.filter((card) => !card.editable).map((card) => card.id)),
+		leaves: new Map(items.filter((card) => !card.editable).map((card) => [card.id, card.leaf])),
+		run: (list: Item[]) => cards.commit(list)
 	};
 }
 
@@ -179,7 +176,7 @@ describe('the editor tree', () => {
 		const doc = docOf(cards);
 		const editor = open(doc);
 		const pending: Item = {
-			...editor.items[0],
+			...editor.items[0].toJSON(),
 			id: '3pending',
 			cardType: 'image',
 			cardData: { image: { objectUrl: 'blob:local' } }

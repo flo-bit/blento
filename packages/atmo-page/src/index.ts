@@ -12,9 +12,32 @@ export {
 	cardNode,
 	isPlaceholderTile,
 	TILES,
-	TOOLS_ATMO
+	TOOLS_ATMO,
+	ICON_PLATFORMS
+} from './migrate.ts';
+/** Node builders: the shapes `migrate()` writes, for editors that create nodes of their own. */
+export {
+	OWNER,
+	repoRecords,
+	query,
+	authorFeed,
+	list as listNode,
+	items as itemsBinding,
+	records as recordsBinding,
+	view as viewNode,
+	latestRecord,
+	fallback,
+	giphyPage,
+	TEXT_SIZES,
+	HEADING_SIZES,
+	truncate,
+	webUrl,
+	isBlob,
+	isImageBlob,
+	aspectRatio,
+	datetime
 } from './migrate.ts';
 export type { LegacyRecord, LegacyRepo, Migration, Todo, Note, EditorCard } from './migrate.ts';
 export { PAGE_BUDGET, withinBudget } from './validate.ts';
-export { blobCid } from './drawing.ts';
+export { blobCid, drawingBlob } from './drawing.ts';
 export { palette, toColor } from './palette.ts';

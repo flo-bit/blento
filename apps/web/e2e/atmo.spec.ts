@@ -621,6 +621,137 @@ test('grid editing and card settings write node fields; unknown nodes and sectio
 	await tab.close();
 });
 
+test('cards that used to be read-only are edited in place: Germ, placeholder text, a plain embed, a list', async ({
+	page
+}) => {
+	const person = await atmoPerson();
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	const site = `at://${person.did}/page.atmo.site/self`;
+	const rkey = '3lzzzzzzzzz23';
+	const at = (x: number) => ({
+		$type: 'page.atmo.placement#gridCell',
+		default: { x: (x % 4) * 2, y: Math.floor(x / 4) * 4, width: 4, height: 4 },
+		wide: { x, y: 0, width: 2, height: 2 }
+	});
+	const germ = {
+		id: 'germ',
+		kind: 'leaf',
+		content: {
+			$type: 'page.atmo.content#link',
+			uri: `https://landing.ger.mx/newUser/web#${person.did}`,
+			title: 'Message me'
+		},
+		presentation: { $type: 'page.atmo.presentation#icon', platform: 'germ' },
+		placement: at(0)
+	};
+	// What the migration keeps of a card it could not map: plain text without a format.
+	const placeholder = {
+		id: 'placeholder',
+		kind: 'leaf',
+		content: { $type: 'page.atmo.content#text', text: 'youtubeVideo' },
+		style: { surface: 'transparent' },
+		placement: at(2)
+	};
+	const embed = {
+		id: 'embed',
+		kind: 'leaf',
+		content: { $type: 'page.atmo.content#embed', uri: 'https://example.org/widget' },
+		placement: at(4)
+	};
+	const list = {
+		id: 'list',
+		kind: 'container',
+		preset: 'list',
+		layout: { $type: 'page.atmo.layout#flow' },
+		inputs: [
+			{
+				name: 'main',
+				source: {
+					$type: 'page.atmo.source#repoRecords',
+					collection: 'site.standard.document',
+					limit: 5
+				}
+			}
+		],
+		generatedChildren: {
+			input: 'main',
+			binding: { $type: 'page.atmo.binding#documents' },
+			maxItems: 3
+		},
+		placement: at(6)
+	};
+	await putRecord(person, 'page.atmo.page', rkey, {
+		site,
+		path: '/',
+		preset: 'bento',
+		sections: [
+			{
+				id: 'grid',
+				kind: 'container',
+				preset: 'grid',
+				layout: {
+					$type: 'page.atmo.layout#grid',
+					default: { columns: 8 },
+					wide: { columns: 8 },
+					rows: 'square'
+				},
+				children: [germ, placeholder, embed, list]
+			}
+		]
+	});
+	await putRecord(person, 'page.atmo.site', 'self', {
+		home: `at://${person.did}/page.atmo.page/${rkey}`
+	});
+
+	await signIn(page, person);
+	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'stored');
+	await expect(page.locator('#placeholder [contenteditable=true]')).toBeVisible();
+	const panel = page.getByRole('complementary', { name: 'Card settings' });
+	const settings = async (id: string) => {
+		await page.locator(`#${id}`).hover();
+		await page.locator(`#${id}`).getByRole('button', { name: 'Card settings' }).click();
+		await expect(panel).toBeVisible();
+	};
+	const close = () => panel.getByRole('button', { name: 'Close card settings' }).click();
+
+	// Germ: its caption is the link's title.
+	await settings('germ');
+	await panel.getByPlaceholder('Shown on the card').fill('Say hi on Germ');
+	await close();
+	// The placeholder: typed into like any text card.
+	await editText(page, 'youtubeVideo', 'My video is coming soon');
+	// The embed without a provider: shown and edited as a link card.
+	await settings('embed');
+	await panel.getByPlaceholder('Link title').fill('A widget');
+	await close();
+	// The list: drawn as the page draws it, with a caption and a colour.
+	await settings('list');
+	await panel.getByPlaceholder('Shown on the card').fill('Writing');
+	await panel.getByRole('button', { name: 'Accent', exact: true }).click();
+	await close();
+
+	await save(page);
+
+	const { nodes } = (await homePage(person))!;
+	expect(nodes.germ).toEqual({
+		...germ,
+		content: { ...germ.content, title: 'Say hi on Germ' }
+	});
+	expect(nodes.placeholder).toEqual({
+		...placeholder,
+		content: { ...placeholder.content, text: 'My video is coming soon' }
+	});
+	expect(nodes.embed).toEqual({ ...embed, content: { ...embed.content, title: 'A widget' } });
+	expect(nodes.list).toEqual({ ...list, label: 'Writing', style: { surface: 'accent' } });
+
+	const tab = await page.context().newPage();
+	await tab.goto(`/p/${person.handle}`);
+	await expect(tab.locator('[data-atmo-site]')).toHaveAttribute('data-atmo-site', 'stored');
+	await expect(tab.getByText('My video is coming soon', { exact: true })).toBeVisible();
+	await expect(tab.getByText('Writing', { exact: true })).toBeVisible();
+	await tab.close();
+});
+
 test('an account without any site saves its first page as page.atmo', async ({ page }) => {
 	const person = await atmoPerson();
 	await clearRecords(person, [...LEGACY, ...ATMO]);

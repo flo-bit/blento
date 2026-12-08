@@ -42,9 +42,9 @@ export function strictReader(client: Client, did: Did): Reader {
 			const nsid = 'com.atproto.repo.getRecord';
 			const response = await get(nsid, { repo: did, collection, rkey });
 			if (response.ok) return response.data as ReadEntry;
-			// Older PDS versions answer InvalidRequest with this message.
+			// Older PDS versions answer InvalidRequest with this message; some answer 404.
 			const missing =
-				response.status === 400 &&
+				(response.status === 400 || response.status === 404) &&
 				(response.data?.error === 'RecordNotFound' ||
 					/^could not locate record/i.test(String(response.data?.message ?? '')));
 			if (missing) return null;

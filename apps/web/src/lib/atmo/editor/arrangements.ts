@@ -17,7 +17,8 @@ export function editedOnOf(items: Item[]): number {
 		[false, 1],
 		[true, 2]
 	] as const) {
-		const copy = structuredClone(items);
+		// Plain copies: a card may be a live view over its node (`NodeCard`).
+		const copy = items.map((item) => JSON.parse(JSON.stringify(item)) as Item);
 		mirrorLayout(copy, fromMobile);
 		if (cells(copy) === cells(items)) return bits;
 	}
