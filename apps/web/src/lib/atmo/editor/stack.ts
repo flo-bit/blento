@@ -32,14 +32,14 @@ export function setPageKind(page: Data, kind: PageKind): void {
 }
 
 /**
- * What opening a page in the editor writes: a Bento page, or a page with nothing but a profile,
- * gets a grid for its cards (stored with the next save). A Links or Sections page is not given a
- * grid it never had; a Links page gets its column with its first link.
+ * What opening a page in the editor writes: a Bento or Sections page with nothing but a profile
+ * gets a grid for its first cards. Any other page is opened as stored; a grid or a column of links
+ * it needs is added with its first card or link, so a page opened and saved without edits stays
+ * the same record.
  */
 export function prepare(page: Data): void {
 	const others = sectionsOf(page).filter((node) => sectionKind(node) !== 'profile');
-	const kind = pageKind(page);
-	if (kind === 'bento' || (others.length === 0 && kind !== 'links')) ensureGrid(page);
+	if (others.length === 0 && pageKind(page) !== 'links') ensureGrid(page);
 }
 
 /**

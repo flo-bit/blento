@@ -116,11 +116,16 @@ export async function signIn(page: Page, person: Person) {
 // ---------------------------------------------------------------------------------------------
 // The page.atmo editor tests (atmo.spec.ts)
 
-/** The fixture account on the page.atmo allowlist (snowglobe.yml), signed in at the test PDS. */
-export async function atmoPerson(): Promise<Person> {
-	const handle = process.env.E2E_ATMO_HANDLE;
-	const password = process.env.E2E_ATMO_PASSWORD;
-	if (!handle || !password) throw new Error('E2E_ATMO_HANDLE/PASSWORD missing. Run pnpm test:e2e.');
+/**
+ * A fixture account on the page.atmo allowlist (snowglobe.yml), signed in at the test PDS:
+ * `atmoeditor` for atmo.spec.ts, `atmokinds` for kinds.spec.ts.
+ */
+export async function atmoPerson(which: 'ATMO' | 'KINDS' = 'ATMO'): Promise<Person> {
+	const handle = process.env[`E2E_${which}_HANDLE`];
+	const password = process.env[`E2E_${which}_PASSWORD`];
+	if (!handle || !password) {
+		throw new Error(`E2E_${which}_HANDLE/PASSWORD missing. Run pnpm test:e2e.`);
+	}
 	const { did, accessJwt } = await xrpc<{ did: string; accessJwt: string }>(
 		'com.atproto.server.createSession',
 		{ body: { identifier: handle, password } }

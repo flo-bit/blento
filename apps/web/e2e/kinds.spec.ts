@@ -1,0 +1,367 @@
+/**
+ * The Links and Sections editor (docs/phase-2.md, PR 8), end to end on the test PDS: per kind of
+ * page, a page is created or opened, edited, saved, reloaded, and the public page renders from
+ * `page.atmo` as edited. Unknown sections and nodes come back as stored.
+ *
+ * One fixture account (`atmokinds` in snowglobe.yml) on the allowlist; its records are cleared
+ * before each test.
+ */
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { atmoPerson, clearRecords, getRecord, putRecord, signIn, type Person } from './network';
+
+const LEGACY = ['app.blento.card', 'app.blento.page', 'app.blento.section'];
+const ATMO = ['page.atmo.site', 'page.atmo.page'];
+type Node = { id: string; [key: string]: unknown };
+
+async function save(page: Page) {
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible({
+		timeout: 30_000
+	});
+	await page.keyboard.press('Escape');
+}
+
+async function home(person: Person) {
+	const site = await getRecord(person, 'page.atmo.site', 'self');
+	const rkey = String(site!.value.home).split('/').pop()!;
+	const record = (await getRecord(person, 'page.atmo.page', rkey))!;
+	return { site: site!, rkey, page: record, sections: record.value.sections as Node[] };
+}
+
+/** The public site in a tab of its own. */
+async function published(page: Page, person: Person) {
+	const tab = await page.context().newPage();
+	await tab.goto(`/p/${person.handle}`);
+	await expect(tab.locator('[data-atmo-site]')).toHaveAttribute('data-atmo-site', 'stored');
+	return tab;
+}
+
+/** No title lookups leave the test network. */
+async function stubPreviews(page: Page) {
+	await page.route('**/api/links**', (route) =>
+		route.fulfill({ json: { title: '', description: '', images: [], favicons: [] } })
+	);
+}
+
+async function stored(person: Person, sections: Node[], preset: string) {
+	const rkey = '3lkindskinds2';
+	await putRecord(person, 'page.atmo.page', rkey, {
+		site: `at://${person.did}/page.atmo.site/self`,
+		path: '/',
+		preset,
+		sections
+	});
+	await putRecord(person, 'page.atmo.site', 'self', {
+		home: `at://${person.did}/page.atmo.page/${rkey}`,
+		name: 'Kinds test'
+	});
+}
+
+const profile = {
+	id: 'profile',
+	kind: 'leaf',
+	preset: 'profile',
+	content: { $type: 'page.atmo.content#profile' },
+	presentation: { $type: 'page.atmo.presentation#profile', position: 'top' }
+};
+
+test('a new Links page: add, edit, reorder by keyboard and drag, delete, save, reload', async ({
+	page
+}) => {
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	await signIn(page, person);
+	await stubPreviews(page);
+	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'converted');
+
+	await page.getByRole('radio', { name: 'Links', exact: true }).check();
+	// The page has no column yet: the first link makes one.
+	const add = page.getByRole('textbox', { name: 'Add a link' });
+	await add.fill('example.com/shop');
+	await add.press('Enter');
+	const column = page.locator('[data-section-editor=links]');
+	await expect(column).toBeVisible();
+	const field = column.getByRole('textbox', { name: 'Add a link' });
+	for (const link of [
+		'https://example.com/newsletter',
+		'mailto:me@example.com',
+		'https://bsky.app/profile/alice.test',
+		'https://github.com/alice'
+	]) {
+		await field.fill(link);
+		await field.press('Enter');
+	}
+	// A pasted link joins the column too.
+	await page.locator('body').click({ position: { x: 5, y: 300 } });
+	await page.evaluate(() => {
+		const data = new DataTransfer();
+		data.setData('text/plain', 'https://example.org/pasted');
+		document.body.dispatchEvent(
+			new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+		);
+	});
+	await expect(column.locator('[data-link]')).toHaveCount(6);
+	// Profiles on known platforms became icons.
+	await expect(column.getByRole('button', { name: /^github\.com\/alice:/ })).toBeVisible();
+
+	// Edit: a title and a look.
+	await column.getByRole('button', { name: 'Edit example.com/shop' }).click();
+	await column.getByRole('textbox', { name: 'Title' }).fill('My shop');
+	await column.getByRole('radio', { name: 'Card' }).click();
+	await column.getByRole('textbox', { name: 'Description' }).fill('Prints and posters');
+	await column.getByRole('button', { name: 'Edit My shop' }).click();
+
+	// Reorder with the keyboard: the mail link to the top.
+	const mail = column.getByRole('button', { name: 'Move me@example.com' });
+	await mail.focus();
+	await page.keyboard.press('Home');
+	// Reorder by dragging: the newsletter below the shop... dragged to the bottom of the column.
+	const handle = column.getByRole('button', { name: 'Move example.com/newsletter' });
+	const from = (await handle.boundingBox())!;
+	const last = (await column.getByRole('button', { name: 'Move example.org/pasted' }).boundingBox())!;
+	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(from.x + from.width / 2, last.y + last.height + 20, { steps: 12 });
+	await page.mouse.up();
+	// Delete one.
+	await column.locator('[data-link]').filter({ hasText: 'example.org/pasted' }).hover();
+	await column.getByRole('button', { name: 'Delete example.org/pasted' }).click();
+
+	await save(page);
+
+	const { page: record, sections } = await home(person);
+	expect(record.value.preset).toBe('links');
+	const links = sections.find((node) => node.preset === 'links')!;
+	const children = links.children as Node[];
+	const uris = children.map((node) => (node.content as { uri?: string } | undefined)?.uri ?? node.id);
+	expect(uris).toEqual([
+		'mailto:me@example.com',
+		'https://example.com/shop',
+		'https://example.com/newsletter',
+		children.at(-1)!.id
+	]);
+	const shop = children[1];
+	expect(shop.content).toMatchObject({ title: 'My shop', description: 'Prints and posters' });
+	expect(shop).not.toHaveProperty('presentation');
+	expect(children[0].presentation).toEqual({ $type: 'page.atmo.presentation#button' });
+	const icons = children.at(-1)!;
+	expect(icons.layout).toMatchObject({ $type: 'page.atmo.layout#flow', direction: 'horizontal' });
+	expect((icons.children as Node[]).map((node) => node.presentation)).toEqual([
+		{ $type: 'page.atmo.presentation#icon', platform: 'bluesky' },
+		{ $type: 'page.atmo.presentation#icon', platform: 'github' }
+	]);
+
+	// Reload: the editor shows what was stored.
+	await page.reload();
+	await expect(page.locator('[data-atmo-editor]')).toHaveAttribute('data-atmo-editor', 'stored');
+	await expect(page.getByRole('radio', { name: 'Links', exact: true })).toBeChecked();
+	await expect(page.locator('[data-section-editor=links] [data-link]').first()).toContainText(
+		'me@example.com'
+	);
+	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+
+	// The public page renders from page.atmo, in the new order.
+	const tab = await published(page, person);
+	const texts = await tab.locator('main a, a').allInnerTexts();
+	const order = ['me@example.com', 'My shop', 'example.com/newsletter'].map((text) =>
+		texts.findIndex((entry) => entry.includes(text))
+	);
+	expect(order.every((index) => index >= 0)).toBe(true);
+	expect([...order].sort((a, b) => a - b)).toEqual(order);
+	await expect(tab.getByText('Prints and posters')).toBeVisible();
+	await expect(tab.getByText('example.org/pasted')).toHaveCount(0);
+	await tab.close();
+});
+
+test('a Sections page: add, write, move, size and remove sections; unknown ones stay', async ({
+	page
+}) => {
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	// An unknown section and an unknown node inside a links column, both kept as stored.
+	const carousel = {
+		id: 'carousel',
+		kind: 'container',
+		label: 'Slides',
+		layout: { $type: 'com.example.layout#carousel', speed: 3 },
+		children: [
+			{ id: 'slide', kind: 'leaf', content: { $type: 'page.atmo.content#text', text: 'A slide' } }
+		]
+	};
+	const widget = {
+		id: 'widget',
+		kind: 'leaf',
+		content: { $type: 'com.example.widget', amount: 40 },
+		fallback: { title: 'A foreign widget', uri: 'https://example.com/widget' }
+	};
+	await stored(
+		person,
+		[
+			profile,
+			carousel,
+			{
+				id: 'contact',
+				kind: 'container',
+				preset: 'links',
+				layout: { $type: 'page.atmo.layout#flow' },
+				children: [
+					widget,
+					{
+						id: 'mail',
+						kind: 'leaf',
+						content: { $type: 'page.atmo.content#link', uri: 'mailto:a@example.com', title: 'Mail' },
+						presentation: { $type: 'page.atmo.presentation#button' }
+					}
+				]
+			}
+		],
+		'sections'
+	);
+	await signIn(page, person);
+	await stubPreviews(page);
+	await expect(page.getByRole('radio', { name: 'Sections', exact: true })).toBeChecked();
+	await expect(page.locator('[data-atmo-readonly=carousel]')).toContainText('A slide');
+	await expect(page.locator('[data-atmo-readonly=widget]')).toContainText('A foreign widget');
+
+	// A text section.
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await page.getByRole('button', { name: 'Text', exact: true }).click();
+	const text = page.locator('[data-section-editor=text]').last();
+	await text.getByRole('textbox', { name: 'Text' }).click();
+	await page.keyboard.type('## Hello there');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('We make **maps**.');
+	// A list section: blog posts, compact, 3 of them.
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await page.getByRole('button', { name: 'List', exact: true }).click();
+	const list = page.locator('[data-section-editor=list]');
+	await list.getByRole('radio', { name: 'Blog posts' }).check();
+	await list.getByRole('radio', { name: 'Compact' }).check();
+	await list.getByRole('combobox').selectOption('3');
+	// A heading for it.
+	await page.getByRole('textbox', { name: 'List heading' }).fill('Writing');
+
+	// Move the text section to the top, make it narrow; remove the links section.
+	const textFrame = page.getByRole('region', { name: 'Text' });
+	await textFrame.hover();
+	for (let i = 0; i < 2; i++) {
+		await textFrame.getByRole('button', { name: 'Move Text up' }).click();
+	}
+	await textFrame.getByRole('radio', { name: 'Narrow' }).check();
+	// The links section: one link edited, the unknown node moved below it.
+	const links = page.locator('[data-section-editor=links]');
+	await links.getByRole('button', { name: 'Move A foreign widget' }).focus();
+	await page.keyboard.press('ArrowDown');
+
+	await save(page);
+
+	const { sections } = await home(person);
+	expect(sections.map((node) => node.id)).toEqual(['profile', 'text', 'carousel', 'contact', 'list']);
+	const [, textNode, carouselNode, contact, listNode] = sections;
+	expect(textNode).toEqual({
+		id: 'text',
+		kind: 'leaf',
+		preset: 'text',
+		content: {
+			$type: 'page.atmo.content#text',
+			text: '## Hello there\n\nWe make **maps**.',
+			format: 'markdown'
+		},
+		style: { width: 'narrow' }
+	});
+	expect(carouselNode).toEqual(carousel);
+	expect((contact.children as Node[]).map((node) => node.id)).toEqual(['mail', 'widget']);
+	expect((contact.children as Node[])[1]).toEqual(widget);
+	expect(listNode).toMatchObject({
+		label: 'Writing',
+		preset: 'list',
+		inputs: [{ name: 'main', source: { collection: 'site.standard.document' } }],
+		generatedChildren: {
+			input: 'main',
+			binding: { $type: 'page.atmo.binding#documents', view: 'compact' },
+			maxItems: 3
+		}
+	});
+
+	// Reload, then remove a section and save again.
+	await page.reload();
+	await expect(page.locator('[data-section-editor=text]')).toContainText('We make maps.');
+	const contactFrame = page.getByRole('region', { name: 'Links' });
+	await contactFrame.hover();
+	await contactFrame.getByRole('button', { name: 'Remove Links' }).click();
+	await save(page);
+	expect((await home(person)).sections.map((node) => node.id)).toEqual([
+		'profile',
+		'text',
+		'carousel',
+		'list'
+	]);
+
+	const tab = await published(page, person);
+	await expect(tab.getByRole('heading', { name: 'Hello there' })).toBeVisible();
+	await expect(tab.getByText('Writing', { exact: true })).toBeVisible();
+	await expect(tab.getByText('A slide')).toBeVisible();
+	await expect(tab.getByText('Mail', { exact: true })).toHaveCount(0);
+	await tab.close();
+});
+
+test('switching kinds keeps the sections; Bento editing still works on a switched page', async ({
+	page
+}) => {
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	const column = {
+		id: 'links',
+		kind: 'container',
+		preset: 'links',
+		layout: { $type: 'page.atmo.layout#flow' },
+		children: [
+			{
+				id: 'shop',
+				kind: 'leaf',
+				content: { $type: 'page.atmo.content#link', uri: 'https://example.com/', title: 'Shop' },
+				presentation: { $type: 'page.atmo.presentation#button' }
+			}
+		]
+	};
+	await stored(person, [profile, column], 'links');
+	await signIn(page, person);
+	await stubPreviews(page);
+
+	// To Sections and back: only preset changes.
+	await page.getByRole('radio', { name: 'Sections', exact: true }).check();
+	await save(page);
+	let saved = await home(person);
+	expect(saved.page.value.preset).toBe('sections');
+	expect(saved.sections).toEqual([profile, column]);
+
+	// To Bento: the first card brings a grid, below the column.
+	await page.getByRole('radio', { name: 'Bento', exact: true }).check();
+	await page.evaluate(() => {
+		const data = new DataTransfer();
+		data.setData('text/plain', 'https://example.net/card');
+		document.body.dispatchEvent(
+			new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+		);
+	});
+	await expect(page.getByText('example.net').first()).toBeVisible();
+	await save(page);
+	saved = await home(person);
+	expect(saved.page.value.preset).toBe('bento');
+	expect(saved.sections.slice(0, 2)).toEqual([profile, column]);
+	const grid = saved.sections[2];
+	expect(grid.layout).toMatchObject({ $type: 'page.atmo.layout#grid', rows: 'square' });
+	expect((grid.children as Node[])[0]).toMatchObject({
+		content: { uri: 'https://example.net/card' },
+		placement: { $type: 'page.atmo.placement#gridCell' }
+	});
+
+	await page.reload();
+	await expect(page.getByRole('radio', { name: 'Bento', exact: true })).toBeChecked();
+	await expect(page.getByText('example.net').first()).toBeVisible();
+	const tab = await published(page, person);
+	await expect(tab.getByText('Shop', { exact: true })).toBeVisible();
+	await expect(tab.getByText('example.net').first()).toBeVisible();
+	await tab.close();
+});

@@ -10,7 +10,16 @@ const _documentsSchema = /*#__PURE__*/ v.object({
 	/**
 	 * Only documents whose `site` is this publication.
 	 */
-	publication: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.resourceUriString())
+	publication: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.resourceUriString()),
+	/**
+	 * Item rendering hint. `card`: each document as a card; `compact`: titles and dates only. Unknown or absent: the renderer's default list.
+	 * @maxLength 64
+	 */
+	view: /*#__PURE__*/ v.optional(
+		/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string<'card' | 'compact' | (string & {})>(), [
+			/*#__PURE__*/ v.stringLength(0, 64)
+		])
+	)
 });
 const _itemsSchema = /*#__PURE__*/ v.object({
 	$type: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.literal('page.atmo.binding#items')),

@@ -426,9 +426,13 @@
 	let gridContainer = $derived(activeSectionId ? gridRefs.get(activeSectionId) : undefined);
 
 	function requestAddCard() {
-		// A page switched to Bento without a grid gets one with its first card.
-		if (!gridSectionIds.length) addGrid();
+		cardGrid();
 		showCardCommand = true;
+	}
+
+	/** A page without a Bento grid gets one with its first card. */
+	function cardGrid() {
+		if (!gridSectionIds.length) addGrid();
 	}
 
 	function newCard(type: string = 'link', cardData?: any) {
@@ -819,7 +823,10 @@
 
 		// A links page, or a links section in use: the link joins the column.
 		if ((kind === 'links' || activeSection === activeLinks) && pasteLink(link)) return;
-		if (canAddCards) addLink(link);
+		if (kind !== 'links') {
+			cardGrid();
+			addLink(link);
+		}
 	}}
 ></svelte:body>
 
@@ -1159,6 +1166,7 @@
 						/>
 						<button
 							type="submit"
+							aria-label="Add link"
 							class="bg-base-900 dark:bg-base-50 text-base-50 dark:text-base-900 rounded-xl px-3 py-2 text-sm font-medium"
 						>
 							Add

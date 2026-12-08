@@ -376,6 +376,7 @@
 		/>
 		<button
 			type="submit"
+			aria-label="Add link"
 			class="bg-base-900 dark:bg-base-50 text-base-50 dark:text-base-900 disabled:bg-base-300 dark:disabled:bg-base-700 flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-medium"
 			disabled={!adding.trim()}
 		>
