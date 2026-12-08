@@ -1,7 +1,5 @@
 import type { Blob } from '@atcute/lexicons';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
-import type { StyleTokens } from '@blento/schema';
-import type { ResolvedNode } from '@blento/sources/legacy';
 
 export type Item = {
 	id: string;
@@ -92,23 +90,12 @@ export type WebsiteData = {
 			// explicit layout sync mode (overrides editedOn when set)
 			layoutMode?: 'desktop-leads' | 'mobile-leads' | 'independent';
 		};
-
-		/** Semantic design tokens (radius/space/font) applied as --blento-* CSS vars by ThemeScript. */
-		style?: StyleTokens;
 	};
 	profile: AppBskyActorDefs.ProfileViewDetailed;
 	pronouns?: string;
 	pronounsRecord?: PronounsRecord;
 
 	sections: SectionRecord[];
-
-	/** The node graph (migrate-on-read). Source of truth going forward; render still uses cards/sections.
-	 * Each node carries its resolved `source` data on `node.loaded` (runtime-only, never persisted). */
-	nodes?: ResolvedNode[];
-
-	/** True when `nodes` came from stored app.blento.node records (page already migrated), vs rebuilt
-	 * on read from legacy card/section. Save uses this to know whether to retire the legacy records. */
-	migratedStorage?: boolean;
 
 	additionalData: Record<string, unknown>;
 

@@ -1,13 +1,12 @@
 /**
- * Parity check for the page.atmo renderer (docs/phase-2.md): renders each site with the previous
- * renderer (`/<handle>`, needs PUBLIC_LEGACY_VIEW=1) and the new one (`/p/<handle>`) from the
- * same dev server, and compares screenshots and computed styles of every card.
+ * Before/after check for the page.atmo renderer (docs/phase-2.md): records `/p/<handle>` of each
+ * site (screenshots and `<handle>.<view>.json`), and with `--against <dir>` compares it with such
+ * a recording: computed styles of every card.
  *
- *   PUBLIC_LEGACY_VIEW=1 pnpm dev --port 5191
  *   pnpm exec tsx scripts/parity.ts --out <dir> [--origin http://127.0.0.1:5191] handle…
+ *   pnpm exec tsx scripts/parity.ts --out <dir> --against <earlier dir> handle…
  *
- * Before/after a change to the new renderer: `--new-only` records only `/p/<handle>` (screenshots
- * and `<handle>.<view>.json`); `--against <dir>` compares it with such a recording instead.
+ * Against the live site instead: the live parity harness (`--old https://atmo.page`).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, type Page } from '@playwright/test';
@@ -21,8 +20,7 @@ const flag = (name: string, fallback: string) => {
 const origin = flag('origin', 'http://127.0.0.1:5191');
 const out = flag('out', 'parity');
 const against = flag('against', '');
-const newOnly = args.includes('--new-only') || !!against;
-const handles = args.filter((arg) => arg !== '--new-only');
+const handles = args;
 
 async function capture(page: Page, url: string, file: string): Promise<Snapshot | undefined> {
 	const errors: string[] = [];
@@ -90,19 +88,17 @@ for (const handle of handles) {
 			const page = await context.newPage();
 			const file = (side: string) => `${out}/${handle}.${key}.${side}.png`;
 			const recorded = `${against}/${handle}.${key}.json`;
-			const before = !newOnly
-				? await capture(page, `${origin}/${handle}`, file('old'))
-				: against && existsSync(recorded)
+			const before =
+				against && existsSync(recorded)
 					? (JSON.parse(readFileSync(recorded, 'utf8')) as Snapshot)
 					: undefined;
 			const after = await capture(page, `${origin}/p/${handle}`, file('new'));
-			if (after && newOnly) writeFileSync(`${out}/${handle}.${key}.json`, JSON.stringify(after));
-			results[handle][key] =
-				newOnly && !against
-					? after
-						? []
-						: 'failed to load'
-					: before && after
+			if (after) writeFileSync(`${out}/${handle}.${key}.json`, JSON.stringify(after));
+			results[handle][key] = !after
+				? 'failed to load'
+				: !against
+					? []
+					: before
 						? compare(before, after)
 						: 'failed to load';
 			await context.close();

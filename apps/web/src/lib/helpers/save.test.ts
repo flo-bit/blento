@@ -8,7 +8,6 @@ const { putRecord, deleteRecord } = vi.hoisted(() => ({
 
 vi.mock('#lib/atproto/index.ts', () => ({ putRecord, deleteRecord }));
 vi.mock('../cards', () => ({ CardDefinitionsByType: {} }));
-vi.mock('$app/env/public', () => ({ PUBLIC_ENABLE_NODE_MIGRATION: 'false' }));
 
 import { savePage } from './save';
 
@@ -76,7 +75,7 @@ describe('savePage sections', () => {
 		const grid = { id: 'g1', sectionType: 'grid', page: 'blento.self', index: 0, sectionData: {} };
 		const hero = { id: 'h1', sectionType: 'hero', page: 'blento.self', index: -1, sectionData: {} };
 		data.sections = [grid, hero];
-		await savePage(data, [], [], [grid, hero, { ...grid, id: 'gone' }]);
+		await savePage(data, [], []);
 
 		const sectionPuts = putRecord.mock.calls
 			.map(([arg]) => arg)

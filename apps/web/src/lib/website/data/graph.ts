@@ -1,95 +1,75 @@
 /**
- * v1 → v2 migration. Reads v1 records (app.blento.card + app.blento.section + publication) and
- * produces v2 nodes + a page record. See plan §2 (mapping) and §10 (scar tissue to subsume).
- *
- *   section  -> container node   (id preserved; index -> rank)
- *   card     -> leaf node        (sectionId -> parent; coords + rotation -> layout; color -> style)
- *   no sections -> synthesize a default `grid` container (cf. v1 ensureSections)
- *
- * Subsumes v1's own card migration ladder (version<1 doubled coords; version<2 defaulted page).
+ * The legacy editor's read path for `app.blento.node` (an experimental format a few repositories
+ * hold instead of cards and sections) and its round trip through the node graph. Moved here from
+ * `@blento/schema` unchanged; goes with the legacy editor (`docs/legacy-editor-removal.md`).
  */
 import * as TID from '@atcute/tid';
 import { generateNKeysBetween } from 'fractional-indexing';
-import { CARD_CONTENT, CONTAINER_CONTENT, GRID_CELL_LAYOUT, type Node } from './node.js';
-import type { PageRecord, StyleTokens } from './records.js';
+import type { Item, SectionRecord } from '#lib/types.ts';
 
-export interface V1Card {
+export interface Node {
+	/** rkey (TID). */
 	id: string;
-	cardType: string;
-	sectionId?: string;
-	x: number;
-	y: number;
-	w: number;
-	h: number;
-	mobileX: number;
-	mobileY: number;
-	mobileW: number;
-	mobileH: number;
-	color?: string;
-	rotation?: number;
-	cardData: unknown;
-	page?: string;
-	version?: number;
-}
-
-export interface V1Section {
-	id: string;
-	sectionType: string;
+	kind: 'document' | 'container' | 'leaf';
+	/** Containing node id. null = page root. */
+	parent: string | null;
+	/** Order among siblings: a fractional-indexing key. */
+	rank: string;
 	page: string;
-	index: number;
-	sectionData: Record<string, unknown>;
+	content: { $type: string; [k: string]: unknown };
+	layout?: { $type: string; [k: string]: unknown };
+	style?: { tokens?: Record<string, string>; [k: string]: unknown };
+	source?: unknown;
+	version: number;
 }
 
-export interface V1Publication {
-	url?: string;
-	name?: string;
-	description?: string;
-	preferences?: {
-		accentColor?: string;
-		baseColor?: string;
-		hideProfileSection?: boolean;
-		profilePosition?: 'side' | 'top';
-		editedOn?: number;
-		layoutMode?: string;
-	};
-}
+/** A stored `app.blento.node` record. */
+export type NodeRecord = Omit<Node, 'id' | 'parent'> & {
+	$type: 'app.blento.node';
+	parent?: string;
+	updatedAt?: string;
+};
 
-export interface MigrateOptions {
-	/** Id generator for synthesized containers. Defaults to a TID; tests can inject a stable one. */
+type V1Card = Pick<
+	Item,
+	| 'id'
+	| 'cardType'
+	| 'sectionId'
+	| 'x'
+	| 'y'
+	| 'w'
+	| 'h'
+	| 'mobileX'
+	| 'mobileY'
+	| 'mobileW'
+	| 'mobileH'
+	| 'color'
+	| 'rotation'
+	| 'cardData'
+	| 'page'
+	| 'version'
+>;
+type V1Section = Pick<SectionRecord, 'id' | 'sectionType' | 'page' | 'index' | 'sectionData'>;
+
+const CARD_CONTENT = 'app.blento.defs#card';
+const CONTAINER_CONTENT = 'app.blento.defs#container';
+const GRID_CELL_LAYOUT = 'app.blento.defs#gridCell';
+
+interface MigrateOptions {
+	/** Id generator for synthesized containers. Defaults to a TID. */
 	genId?: () => string;
 	/**
 	 * Leaf ordering within a container.
-	 *  - 'document' (default): sort by (y, x, id) — canonical order for a fresh migration / write.
-	 *  - 'input': preserve the caller's array order — used on the read path so DOM order matches prod.
+	 *  - 'document' (default): sort by (y, x, id).
+	 *  - 'input': keep the caller's array order (the read path, so DOM order matches).
 	 */
 	order?: 'document' | 'input';
-}
-
-/** Apply v1's own card migration ladder so we ingest normalized coordinates. */
-function normalizeV1Card(input: V1Card): V1Card {
-	const c = { ...input };
-	if (!c.version) {
-		c.x *= 2;
-		c.y *= 2;
-		c.w *= 2;
-		c.h *= 2;
-		c.mobileX *= 2;
-		c.mobileY *= 2;
-		c.mobileW *= 2;
-		c.mobileH *= 2;
-		c.version = 1;
-	}
-	if (!c.version || c.version < 2) {
-		c.page ??= 'blento.self';
-		c.version = 2;
-	}
-	return c;
 }
 
 /**
  * Structural transform: v1 sections + cards -> node graph. Does NOT run the coordinate ladder, so
  * coordinates pass through verbatim — callers reading already-normalized records (the live load
- * path) get the same geometry as prod. `migrateV1` layers the ladder on top for raw ingestion.
+ * path) get the same geometry as stored.
  */
 export function buildGraph(
 	sections: V1Section[],
@@ -175,25 +155,6 @@ export function buildGraph(
 	return nodes;
 }
 
-/**
- * Full v1 -> node migration for INGESTING raw records (one-time / migrate-on-save): runs v1's
- * coordinate ladder, then builds the graph in canonical document order.
- */
-export function migrateV1(
-	sections: V1Section[],
-	cards: V1Card[],
-	page: string,
-	opts: MigrateOptions = {}
-): Node[] {
-	return buildGraph(sections, cards.map(normalizeV1Card), page, opts);
-}
-
-/** A v1-shaped container (section), reconstructed from a node for the existing render/editor. */
-export interface LegacySection extends V1Section {
-	name?: string;
-	version?: number;
-}
-
 const byRank = (a: Node, b: Node) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0);
 
 /**
@@ -201,10 +162,10 @@ const byRank = (a: Node, b: Node) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1
  * editor keep working while storage moves to nodes. Containers -> sections (rank order -> index),
  * leaves -> cards (layout -> coords, style.color -> color, parent -> sectionId).
  */
-export function nodesToItems(nodes: Node[]): { sections: LegacySection[]; cards: V1Card[] } {
+export function nodesToItems(nodes: Node[]): { sections: SectionRecord[]; cards: Item[] } {
 	const num = (v: unknown) => (typeof v === 'number' ? v : 0);
 
-	const sections: LegacySection[] = nodes
+	const sections: SectionRecord[] = nodes
 		.filter((n) => n.kind === 'container')
 		.sort(byRank)
 		.map((c, i) => {
@@ -222,7 +183,7 @@ export function nodesToItems(nodes: Node[]): { sections: LegacySection[]; cards:
 			};
 		});
 
-	const cards: V1Card[] = nodes
+	const cards: Item[] = nodes
 		.filter((n) => n.kind === 'leaf')
 		.sort(byRank)
 		.map((n) => {
@@ -231,7 +192,7 @@ export function nodesToItems(nodes: Node[]): { sections: LegacySection[]; cards:
 			delete cardData.$type;
 			delete cardData.cardType;
 			const l = (n.layout ?? {}) as Record<string, unknown>;
-			const card: V1Card = {
+			const card: Item = {
 				id: n.id,
 				cardType: cardType ?? 'text',
 				cardData,
@@ -256,21 +217,18 @@ export function nodesToItems(nodes: Node[]): { sections: LegacySection[]; cards:
 	return { sections, cards };
 }
 
-/**
- * Migrate a v1 publication into a v2 page record. Theme colors map to semantic token roles;
- * profile/layout prefs (hideProfileSection, profilePosition, editedOn) are handled when the profile
- * container is built in Phase 5 — preserved on the caller side until then.
- */
-export function migratePage(pub: V1Publication | undefined): PageRecord {
-	const prefs = pub?.preferences ?? {};
-	const colors: Record<string, string> = {};
-	if (prefs.accentColor) colors.accent = prefs.accentColor;
-	if (prefs.baseColor) colors.base = prefs.baseColor;
-	const style: StyleTokens | undefined = Object.keys(colors).length ? { colors } : undefined;
-
-	const record: PageRecord = { $type: 'app.blento.page', version: 1 };
-	if (pub?.name) record.name = pub.name;
-	if (pub?.description) record.description = pub.description;
-	if (style) record.style = style;
-	return record;
+export function recordToNode(rkey: string, rec: NodeRecord): Node {
+	const node: Node = {
+		id: rkey,
+		kind: rec.kind,
+		parent: rec.parent ?? null,
+		rank: rec.rank,
+		page: rec.page,
+		content: rec.content ?? { $type: 'app.blento.defs#card' },
+		version: rec.version ?? 1
+	};
+	if (rec.source !== undefined) node.source = rec.source;
+	if (rec.layout !== undefined) node.layout = rec.layout;
+	if (rec.style !== undefined) node.style = rec.style;
+	return node;
 }

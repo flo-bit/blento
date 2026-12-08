@@ -60,13 +60,11 @@
 		return `${PUBLIC_DOMAIN}/${data.did}/og-new.png${v}`;
 	});
 
-	// Snapshot the original cards and sections so savePage can detect deletions.
+	// Snapshot the original cards so savePage can detect deletions.
 	// Sections are read-only: cards can only be edited in grid sections, and sections are never
 	// added, removed or reordered.
 	// svelte-ignore state_referenced_locally
 	const originalCards: Item[] = structuredClone(data.cards);
-	// svelte-ignore state_referenced_locally
-	const originalSections: SectionRecord[] = structuredClone(data.sections);
 
 	// svelte-ignore state_referenced_locally
 	let items: Item[] = $state(data.cards);
@@ -317,7 +315,7 @@
 			data.publication.preferences.editedOn = editedOn;
 
 			data.sections = sections;
-			await savePage(data, items, originalCards, originalSections);
+			await savePage(data, items, originalCards);
 
 			publication = JSON.stringify(data.publication);
 			savedPronouns = JSON.stringify(data.pronounsRecord);

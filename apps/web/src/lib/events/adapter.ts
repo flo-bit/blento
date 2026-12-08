@@ -76,7 +76,7 @@ export function createBlentoEditorAdapter(opts: { viewer: EditorViewer }): Edito
 		},
 		onDeleted() {
 			const handle = handleOrDid(viewer);
-			goto(`/${handle}`);
+			goto(`/p/${handle}`);
 		},
 		requestLogin() {
 			atProtoLoginModalState.show();

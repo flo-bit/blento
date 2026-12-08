@@ -78,7 +78,6 @@ import { BufoStatusCardDefinition } from './social/BufoStatusCard';
 import { VideoCardDefinition } from './media/VideoCard';
 import { SkyboardCardDefinition } from './social/SkyboardCard';
 import { RoomyChatCardDefinition } from './social/RoomyChatCard';
-// import { Model3DCardDefinition } from './visual/Model3DCard';
 
 export const AllCardDefinitions = [
 	GuestbookCardDefinition,
@@ -130,7 +129,6 @@ export const AllCardDefinitions = [
 	AppleMusicCardDefinition,
 	SoundCloudCardDefinition,
 	BandcampCardDefinition,
-	// Model3DCardDefinition
 	FriendsCardDefinition,
 	GitHubContributorsCardDefinition,
 	ProductHuntCardDefinition,

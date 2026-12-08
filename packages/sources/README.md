@@ -230,7 +230,3 @@ pnpm generate    # validators for lexicons/ into src/lexicons/
 `node scripts/vendor-tools-atmo.mjs <tools-atmo>/lexicons` (it hoists nested objects, which
 atcute's generator refuses). `lexicons/rsvp` and `lexicons/community` are the atmo.rsvp query and
 the calendar records it returns.
-
-`src/legacy` is the resolver for the old `app.blento.source` shapes (`resolve`, `resolveNodes`,
-`MemoryCacheAdapter`), exported as `@blento/sources/legacy` for `apps/web`, so the main entry point
-does not depend on `@blento/schema`. Delete it with `@blento/schema`.

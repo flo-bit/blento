@@ -18,9 +18,9 @@
 		if (url && new URL(url).origin !== 'https://blento.app') {
 			return url;
 		} else if (profile.handle && profile.handle !== 'handle.invalid') {
-			return `/${profile.handle}`;
+			return `/p/${profile.handle}`;
 		} else {
-			return `/${profile.did}`;
+			return `/p/${profile.did}`;
 		}
 	}
 </script>

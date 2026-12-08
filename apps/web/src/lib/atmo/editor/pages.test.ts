@@ -95,10 +95,26 @@ describe('paths', () => {
 		expect(checkPath(doc, '/alice.test/blog').error).toMatch(/taken/);
 		expect(checkPath(doc, '/alice.test/notes')).toEqual({});
 		expect(checkPath(doc, '/notes/edit')).toEqual({});
-		// The old blog and event routes still win on a site's own domain: refused until they go.
+		// The old blog and the event pages still win on a site's own domain: refused, with
+		// everything under them.
 		expect(checkPath(doc, '/blog').error).toMatch(/old blog/);
-		expect(checkPath(doc, '/Event/x').error).toMatch(/old event/);
-		expect(checkPath(doc, '/blog/:rkey', { item: true }).error).toBeDefined();
+		expect(checkPath(doc, '/blog/:rkey', { item: true }).error).toMatch(/old blog/);
+		for (const path of [
+			'/event/create',
+			'/Event/Create',
+			'/event/create/x',
+			'/event/r',
+			'/event/r/x'
+		]) {
+			expect(checkPath(doc, path).error, path).toMatch(/event pages/);
+		}
+		expect(checkPath(doc, '/event/r/:rkey', { item: true }).error).toMatch(/event pages/);
+		// Nothing else under /event is an app route any more.
+		expect(checkPath(doc, '/event')).toEqual({});
+		expect(checkPath(doc, '/events')).toEqual({});
+		expect(checkPath(doc, '/event/rsvp')).toEqual({});
+		expect(checkPath(doc, '/event/creation')).toEqual({});
+		expect(checkPath(doc, '/event/:rkey', { item: true })).toEqual({});
 	});
 
 	it('refuses collisions, case and parameter names included', () => {

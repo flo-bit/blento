@@ -9,9 +9,6 @@ export const variables = defineEnvVars({
 	PUBLIC_HANDLE: { public: true, schema: (input) => input },
 	// "1": `/` on the canonical host is the product homepage (atmo.page), not PUBLIC_HANDLE's site.
 	PUBLIC_HOMEPAGE: { public: true, schema: (input) => input },
-	PUBLIC_ENABLE_NODE_MIGRATION: { public: true, schema: (input) => input },
-	// "1": /<handle> keeps the renderer from before page.atmo (docs/phase-2.md). For comparisons.
-	PUBLIC_LEGACY_VIEW: { public: true, schema: (input) => input },
 	// The page.atmo editor and write path (docs/phase-2.md, "Flags"; src/lib/atmo/flags.ts).
 	// "atmo": /<handle>/edit opens the page.atmo editor. Default: the legacy editor.
 	PUBLIC_EDITOR: { public: true, schema: (input) => input },

@@ -77,7 +77,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const lease = token;
 	const generate = async () => {
 		try {
-			const siteUrl = new URL(`/${encodeURIComponent(actor)}`, PUBLIC_DOMAIN);
+			const siteUrl = new URL(`/p/${encodeURIComponent(actor)}`, PUBLIC_DOMAIN);
 			// Bypass rendered HTML caching during owner-triggered generation, without creating cache keys.
 			siteUrl.searchParams.set('og-render', lease);
 

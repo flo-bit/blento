@@ -7,13 +7,11 @@ import {
 	PUBLIC_DOMAIN,
 	PUBLIC_EDITOR,
 	PUBLIC_HANDLE,
-	PUBLIC_HOMEPAGE,
-	PUBLIC_LEGACY_VIEW
+	PUBLIC_HOMEPAGE
 } from '$app/env/public';
 import { error, redirect } from '@sveltejs/kit';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getActor } from '#lib/helpers/actor.js';
-import { pageviewHeader } from '#lib/helpers/pageview.ts';
 import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
@@ -50,9 +48,8 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		return { homepage: true } as WebsiteData & { homepage: true };
 	}
 
-	// Viewing goes through the page.atmo renderer (docs/phase-2.md). PUBLIC_LEGACY_VIEW=1 keeps
-	// the previous renderer here, to compare the two.
-	if (!isEditRoute && PUBLIC_LEGACY_VIEW !== '1') {
+	// Viewing goes through the page.atmo renderer (docs/phase-2.md).
+	if (!isEditRoute) {
 		// Sites live at /p/<handle>. The query string stays (the OG screenshot uses one).
 		const atRoot = servesSiteAtRoot(request);
 		// Where one site is served at `/`, a first segment with a dot is a page path, not a handle.
@@ -70,6 +67,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		});
 	}
 
+	// `/<handle>/edit` and `/edit`: the editor, for the owner only.
 	const platform = getPlatform();
 	const cache = createCache(platform);
 
@@ -83,7 +81,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 
 	// The page.atmo editor (docs/phase-2.md, "Flags"), for the owner only. A site it cannot edit
 	// yet (see loadDoc) keeps the legacy editor.
-	if (isEditRoute && locals.did === actor && editorFor(flags, actor) === 'atmo') {
+	if (locals.did === actor && editorFor(flags, actor) === 'atmo') {
 		const loaded = await loadEditor({
 			did: actor,
 			base: params.actor ? `/p/${params.actor}` : '',
@@ -116,7 +114,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 
 	const data = await loadData(actor, cache, platform);
 
-	if (isEditRoute && locals.did !== data.did) {
+	if (locals.did !== data.did) {
 		const customDomain = site;
 		const canonical = PUBLIC_DOMAIN || 'https://blento.app';
 		// Custom domains and subdomains send people to the canonical site (an allowed origin).
@@ -125,15 +123,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		});
 	}
 
-	if (!isEditRoute) {
-		setHeaders({
-			'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',
-			// Counted where the page is served (hooks.server.ts), cached copies included.
-			...pageviewHeader({ did: data.did, handle: data.handle, page: 'self' })
-		});
-	} else {
-		setHeaders({ 'Cache-Control': 'private, no-store' });
-	}
+	setHeaders({ 'Cache-Control': 'private, no-store' });
 
 	// Served on a custom domain: that domain is bound to this account (getActor resolved it).
 	const canonicalUrl =
@@ -147,13 +137,12 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 				});
 
 	// The legacy editor on a site already stored as page.atmo: its saves would not show.
-	const storedAtmoSite =
-		isEditRoute && locals.did === data.did ? (await hasStoredSite(data.did)) === true : undefined;
+	const storedAtmoSite = (await hasStoredSite(data.did)) === true;
 
 	return {
 		...data,
 		canonicalUrl,
 		...(storedAtmoSite ? { storedAtmoSite } : {}),
-		...(isEditRoute ? { authDid: locals.did } : {})
+		authDid: locals.did
 	};
 }
