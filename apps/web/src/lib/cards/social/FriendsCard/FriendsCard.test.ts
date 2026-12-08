@@ -33,7 +33,7 @@ describe('third-party profile navigation', () => {
 		const friend = render(FriendsCard, { props: { item } }).body;
 		expect(friend).toContain('href="https://bsky.app/profile/friend.test"');
 		const updated = render(UpdatedBlentosCard, { props: { item } }).body;
-		expect(updated).toContain('href="/friend.test"');
+		expect(updated).toContain('href="/p/friend.test"');
 		for (const body of [friend, updated]) {
 			expect(body).not.toMatch(/href="(?:javascript|data|vbscript):/i);
 			expect(body).not.toContain('user:pass@');

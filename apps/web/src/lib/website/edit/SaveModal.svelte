@@ -23,7 +23,7 @@
 		if (pageState.data.canonicalUrl) return pageState.data.canonicalUrl as string;
 
 		const actor = handle && handle !== 'handle.invalid' ? handle : (did ?? handle);
-		return `${base}/${actor}`;
+		return `${base}/p/${actor}`;
 	}
 
 	async function copyShareLink() {
