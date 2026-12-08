@@ -24,7 +24,7 @@
 	const kinds = [
 		{ kind: 'text', label: 'Text', icon: Type },
 		{ kind: 'links', label: 'Links', icon: Link },
-		{ kind: 'grid', label: 'Cards', icon: LayoutGrid },
+		{ kind: 'grid', label: 'Card grid', icon: LayoutGrid },
 		{ kind: 'list', label: 'List', icon: List }
 	] as const;
 
@@ -60,7 +60,6 @@
 		</button>
 		<div class="bg-base-200 dark:bg-base-800 mx-2 my-1 h-px"></div>
 	{/if}
-	<p class="text-base-500 px-2.5 pt-1.5 pb-1 text-xs">New section</p>
 	{#each kinds as entry (entry.kind)}
 		<button
 			type="button"

@@ -28,6 +28,7 @@
 		setIsCoarse,
 		setIsMobile,
 		setIsRealMobile,
+		setPanelSettings,
 		setSelectedCardId,
 		setSelectCard,
 		setToggleCardSettings
@@ -37,13 +38,12 @@
 	import SettingsOverlay from '#lib/website/settings/SettingsOverlay.svelte';
 	import SettingsSidebar from '#lib/website/edit/SettingsSidebar.svelte';
 	import MobileSelectionBar from '#lib/website/edit/MobileSelectionBar.svelte';
-	import SaveModal from '#lib/website/edit/SaveModal.svelte';
 	import StartHere from '#lib/website/edit/StartHere.svelte';
 	import { putRecord, user } from '#lib/atproto/index.ts';
 	import { launchConfetti } from '@atmo-dev/kit';
 	import { browserIO } from '../write/io.ts';
 	import { markStored, saveSite } from '../write/save.ts';
-	import type { EditorSession } from './session.ts';
+	import { snapshotOf, type EditorSession } from './session.ts';
 	import { WriteError } from '../write/tasks.ts';
 
 	import { createImageCard, createVideoCard } from '#lib/website/data/file-processing.ts';
@@ -53,7 +53,6 @@
 	import { shouldMirror, mirrorLayout, fixCollisions, compactItems } from '#lib/layout/index.ts';
 	import EditingGridSection from '#lib/sections/GridSection/EditingGridSection.svelte';
 	import { addItemToGridSection } from '#lib/sections/GridSection/add-item.ts';
-	import MobileWarningModal from '#lib/components/modals/MobileWarningModal.svelte';
 	import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 	import type { AtmoView, Leaf, ViewNode } from '../types.ts';
 	import type { AnyNode } from '../item.ts';
@@ -73,12 +72,10 @@
 		pageKind,
 		removeSection,
 		sectionKind,
-		setPageKind,
 		setLabel,
 		setWidth,
 		widthOf,
 		type NewSection,
-		type PageKind,
 		type Width
 	} from './stack.ts';
 	import { setSource } from './lists.ts';
@@ -139,8 +136,8 @@
 	// svelte-ignore state_referenced_locally
 	const view = loaded.atmo;
 
-	// What the page is edited as. Switching only changes `preset`; the sections stay.
-	let kind: PageKind = $state(pageKind(page.value));
+	// What the page is edited as: set when the page was made, not changed here.
+	const kind = pageKind(page.value);
 
 	// Cards can only live in a grid. A Bento page without one gets one, stored with the next
 	// save; a page of another kind (links, sections) is not given a grid it never had.
@@ -224,8 +221,7 @@
 	onMount(() => (ready = true));
 
 	// Every page of the site: a change on another page is still unsaved here.
-	const serialize = () =>
-		JSON.stringify([doc.site.value, doc.pages.map((entry) => entry.value), doc.todo, doc.deleted]);
+	const serialize = () => snapshotOf(doc);
 	// Bumped by every edit of a section or the stack: what is shown is read from the tree again.
 	let rev = $state(0);
 	// svelte-ignore state_referenced_locally
@@ -312,6 +308,13 @@
 	};
 	collect(view.sections);
 
+	const FIRST_SECTIONS = [
+		{ kind: 'text', label: 'Text' },
+		{ kind: 'links', label: 'Links' },
+		{ kind: 'grid', label: 'Card grid' },
+		{ kind: 'list', label: 'Posts' }
+	] as const;
+
 	const NAMES: Record<string, string> = {
 		grid: 'Cards',
 		links: 'Links',
@@ -369,9 +372,9 @@
 	let showingMobileView = $state(false);
 	let isRealMobile = $derived((innerWidth.current ?? 1000) < 1024);
 	let isMobile = $derived(showingMobileView || isRealMobile);
-	let showMobileWarning = $state((innerWidth.current ?? 1000) < 1024);
 
 	setIsMobile(() => isMobile);
+	setPanelSettings(true);
 	setIsRealMobile(() => isRealMobile);
 
 	// Which arrangement leads, per grid, read from the layout itself (arrangements.ts).
@@ -408,8 +411,12 @@
 	const canAddCards = $derived(gridSectionIds.length > 0);
 
 	setSelectedCardId(() => selectedCardId);
+	// One click: the card is selected and, on a wide screen, its settings open. A phone shows the
+	// selection bar first, so the card can be dragged.
 	setSelectCard((id: string | null) => {
 		selectedCardId = id;
+		const card = id ? items.find((item) => item.id === id) : undefined;
+		if (card && !isRealMobile && !isLocked(card)) cardSettingsOpen = true;
 	});
 
 	let cardSettingsOpen = $state(false);
@@ -474,12 +481,40 @@
 	function deleteSelectedCard() {
 		const card = selectedCard;
 		if (!card) return;
+		// Where every card of its grid was (cards are views over nodes: copied field by field).
+		const before = items
+			.filter((it) => it.sectionId === card.sectionId)
+			.map(({ id, x, y, mobileX, mobileY }) => ({ id, x, y, mobileX, mobileY }));
+		// What the save still has to do for it (an upload): back with the card on undo.
+		const tasks = doc.todo.filter((task) => task.page === page.key && task.node === card.id);
 		items = items.filter((it) => it !== card);
 		const rest = items.filter((it) => it.sectionId === card.sectionId);
 		compactItems(rest, false);
 		compactItems(rest, true);
 		deselect();
 		onLayoutChanged(card.sectionId);
+		toast('Card deleted', {
+			id: 'card-deleted',
+			action: {
+				label: 'Undo',
+				onClick: () => {
+					// The card and every card of its grid where they were.
+					const cells = new Map(before.map((cell) => [cell.id, cell]));
+					for (const item of items) {
+						const cell = cells.get(item.id);
+						if (!cell) continue;
+						item.x = cell.x;
+						item.y = cell.y;
+						item.mobileX = cell.mobileX;
+						item.mobileY = cell.mobileY;
+					}
+					items = [...items, card];
+					const have = new Set(doc.todo.map((task) => JSON.stringify(task)));
+					doc.todo.push(...tasks.filter((task) => !have.has(JSON.stringify(task))));
+					onLayoutChanged(card.sectionId);
+				}
+			}
+		});
 	}
 
 	let gridContainer = $derived(activeSectionId ? gridRefs.get(activeSectionId) : undefined);
@@ -570,8 +605,12 @@
 	}
 
 	let isSaving = $state(false);
-	let showSaveModal = $state(false);
-	let saveSuccess = $state(false);
+	// Stored as page.atmo: the top bar links to the published page once nothing is unsaved.
+	let stored = $state(doc.migrated);
+	// svelte-ignore state_referenced_locally
+	const liveUrl =
+		(loaded as { canonicalUrl?: string }).canonicalUrl ??
+		`/p/${data.handle && data.handle !== 'handle.invalid' ? data.handle : data.did}`;
 
 	let newItem: { modal?: Component<CreationModalComponentProps>; item?: Item } = $state({});
 
@@ -586,9 +625,9 @@
 			toast.error('Saving is not turned on for this editor yet.');
 			return;
 		}
+		if (isSaving) return;
 		isSaving = true;
-		saveSuccess = false;
-		showSaveModal = true;
+		const first = !doc.migrated;
 
 		try {
 			// Files picked in this session become blobs first, so the tree can hold them.
@@ -632,8 +671,14 @@
 				)
 			);
 			commit();
-			saveSuccess = true;
-			launchConfetti();
+			stored = true;
+			// The first save publishes the page: said once, with its address.
+			if (first) {
+				launchConfetti();
+				toast.success('Your page is live', {
+					action: { label: 'Open', onClick: () => window.open(liveUrl, '_blank', 'noopener') }
+				});
+			}
 
 			const notes = [
 				...result.skipped.map((entry) => entry.reason),
@@ -648,7 +693,6 @@
 			fetch(`/${data.did}/og-new.png`, { method: 'POST' }).catch(() => {});
 		} catch (error) {
 			console.error(error);
-			showSaveModal = false;
 			const detail = error instanceof WriteError ? error.details[0] : undefined;
 			const message =
 				error instanceof Error
@@ -657,11 +701,12 @@
 			if (error instanceof WriteError && error.kind === 'conflict') {
 				// Nothing was written; the way on is to load what is stored now.
 				toast.error(message, {
+					id: 'save-conflict',
 					duration: Infinity,
 					action: { label: 'Reload', onClick: reloadStored }
 				});
 			} else {
-				toast.error(message);
+				toast.error(message, { id: 'save-error' });
 			}
 		} finally {
 			isSaving = false;
@@ -730,18 +775,7 @@
 		newCard(cardDef.type);
 	}
 
-	// --- The page's kind and its sections --------------------------------------------------------
-
-	/**
-	 * Only `preset` changes; the sections stay. What the kind edits and the page does not have yet
-	 * (a grid, a column of links) is added with the first card or link.
-	 */
-	function changeKind(next: PageKind) {
-		if (next === kind) return;
-		kind = next;
-		setPageKind(page.value, next);
-		sectionChanged();
-	}
+	// --- The page's sections ------------------------------------------------------------------
 
 	/** The column new links go to; on a Links page without one, a new one after the profile. */
 	function linksColumn(): AnyNode | undefined {
@@ -805,6 +839,7 @@
 	}
 
 	function removeStack(id: string) {
+		const at = sectionsOf(page.value).findIndex((entry) => entry.id === id);
 		const node = removeSection(page.value, id);
 		if (!node) return;
 		if (gridSectionIds.includes(id)) {
@@ -816,11 +851,12 @@
 			activeLinks = sectionsOf(page.value).find((entry) => sectionKind(entry) === 'links')?.id;
 		}
 		sectionChanged();
-		toast(`Removed. Undo?`, {
+		toast('Section removed', {
+			id: 'section-removed',
 			action: {
 				label: 'Undo',
 				onClick: () => {
-					addSection(page.value, node, sectionsOf(page.value).length);
+					addSection(page.value, node, Math.min(at, sectionsOf(page.value).length));
 					if (sectionKind(node) === 'grid') {
 						gridSectionIds = [...gridSectionIds, node.id];
 						reopen(items.filter((item) => !nodeCard(item)?.node));
@@ -881,7 +917,22 @@
 
 <svelte:body
 	onkeydown={(e) => {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+			e.preventDefault();
+			if (hasUnsavedChanges) void save();
+			return;
+		}
 		if (e.key === 'Escape' && selectedCardId) deselect();
+		// The selected card, when nothing else has focus (not while typing, not in its settings).
+		const focus = document.activeElement;
+		const onCard =
+			!focus ||
+			focus === document.body ||
+			(!!selectedCardId && !!document.getElementById(selectedCardId)?.contains(focus));
+		if ((e.key === 'Delete' || e.key === 'Backspace') && selectedCard && onCard && !isTyping()) {
+			e.preventDefault();
+			deleteSelectedCard();
+		}
 	}}
 	onpaste={(event) => {
 		// A focused choice (the page kind, a look) is not typing.
@@ -935,13 +986,12 @@
 
 <TopBar
 	{data}
-	{kind}
-	onkind={changeKind}
 	bind:showingMobileView
 	{isSaving}
 	{hasUnsavedChanges}
 	{save}
 	{pages}
+	liveUrl={stored ? liveUrl : undefined}
 />
 
 <!-- No layout mode in page.atmo. The Domain tab offers the free address only; it is stored as the
@@ -979,13 +1029,6 @@
 		/>
 	{/if}
 
-	<SaveModal
-		bind:open={showSaveModal}
-		success={saveSuccess}
-		handle={data.profile?.handle ?? data.handle}
-		did={data.did}
-	/>
-
 	<SettingsSidebar
 		open={cardSettingsOpen && !!selectedCard && !isLocked(selectedCard)}
 		item={selectedCard}
@@ -1004,11 +1047,11 @@
 		ondeselect={deselect}
 	/>
 
-	<MobileWarningModal bind:showMobileWarning />
-
 	<div
 		data-atmo-editor={doc.migrated ? 'stored' : 'converted'}
 		data-ready={ready || undefined}
+		inert={isSaving}
+		aria-busy={isSaving}
 		class={[
 			'group/wrapper @container/wrapper relative w-full overflow-x-hidden pt-14',
 			showingMobileView
@@ -1257,8 +1300,22 @@
 					</form>
 				{/if}
 				{#if kind === 'sections' && shown.length === 0}
-					<div class="pointer-events-auto mx-auto max-w-md px-4 py-10 text-center">
-						<p class="text-base-600 dark:text-base-400 text-sm">This page has no sections yet.</p>
+					<!-- An empty page: its first section in one click. -->
+					<div class="pointer-events-auto mx-auto flex max-w-md flex-col items-center px-4 py-12">
+						<p class="font-hand text-base-900 dark:text-base-100 mb-4 text-xl font-bold">
+							Start with
+						</p>
+						<div class="flex flex-wrap justify-center gap-2">
+							{#each FIRST_SECTIONS as entry (entry.kind)}
+								<button
+									type="button"
+									class="border-base-200 dark:border-base-800 hover:border-accent-500 dark:hover:border-accent-400 text-base-800 dark:text-base-100 rounded-xl border px-4 py-2 text-sm font-medium transition-colors"
+									onclick={() => addNewSection(entry.kind)}
+								>
+									{entry.label}
+								</button>
+							{/each}
+						</div>
 					</div>
 				{/if}
 				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
@@ -1279,7 +1336,7 @@
 	{#if dev || (user.isLoggedIn && user.profile?.did === data.did)}
 		{#if kind === 'sections'}
 			<AddMenu
-				class={cardSettingsOpen && 'max-lg:hidden'}
+				class={(cardSettingsOpen || selectedCard) && 'max-lg:hidden'}
 				oncard={canAddCards ? requestAddCard : undefined}
 				onsection={addNewSection}
 			/>
@@ -1289,7 +1346,7 @@
 				onclick={() => requestAddCard()}
 				class={[
 					'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
-					cardSettingsOpen && 'max-lg:hidden',
+					(cardSettingsOpen || selectedCard) && 'max-lg:hidden',
 					// An empty page offers its first cards in place; on a phone those start below the fold.
 					items.length === 0 && 'sm:hidden'
 				]}
@@ -1305,7 +1362,7 @@
 				>
 					<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
 				</svg>
-				Add Card
+				Add card
 			</button>
 		{/if}
 	{/if}

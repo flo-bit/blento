@@ -12,13 +12,8 @@ type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
 const typeOf = (value: unknown) => obj(value).$type;
 
-/** The page kinds the editor offers; `page.preset`. */
-export const PAGE_KINDS = [
-	{ value: 'bento', label: 'Bento', description: 'Cards on a grid.' },
-	{ value: 'links', label: 'Links', description: 'One column of links.' },
-	{ value: 'sections', label: 'Sections', description: 'Text, links, cards and lists, stacked.' }
-] as const;
-export type PageKind = (typeof PAGE_KINDS)[number]['value'];
+/** The page kinds the editor edits; `page.preset`. */
+export type PageKind = 'bento' | 'links' | 'sections';
 
 /** The page's kind; an unknown or absent preset is edited as Bento, and kept as stored. */
 export function pageKind(page: Data): PageKind {
@@ -26,20 +21,15 @@ export function pageKind(page: Data): PageKind {
 	return preset === 'links' || preset === 'sections' ? preset : 'bento';
 }
 
-/** Switching a page's kind only changes `preset`; the sections stay as they are. */
-export function setPageKind(page: Data, kind: PageKind): void {
-	page.preset = kind;
-}
-
 /**
- * What opening a page in the editor writes: a Bento or Sections page with nothing but a profile
- * gets a grid for its first cards. Any other page is opened as stored; a grid or a column of links
- * it needs is added with its first card or link, so a page opened and saved without edits stays
- * the same record.
+ * What opening a page in the editor writes: a Bento page with nothing but a profile gets a grid
+ * for its first cards. Any other page is opened as stored; a grid, a column of links or a section
+ * it needs is added with its first card, link or section, so a page opened and saved without
+ * edits stays the same record. A page's kind is set when it is made and not changed after.
  */
 export function prepare(page: Data): void {
 	const others = sectionsOf(page).filter((node) => sectionKind(node) !== 'profile');
-	if (others.length === 0 && pageKind(page) !== 'links') ensureGrid(page);
+	if (others.length === 0 && pageKind(page) === 'bento') ensureGrid(page);
 }
 
 /**

@@ -27,11 +27,12 @@ import {
 	removeSection,
 	sectionKind,
 	setLabel,
-	setPageKind,
+	prepare,
 	setWidth,
 	widthOf
 } from './stack.ts';
 import { readText, writeText } from './text.ts';
+import { sectionsOf } from './tree.ts';
 
 type Data = Record<string, unknown>;
 const did = 'did:plc:alice';
@@ -166,18 +167,22 @@ describe('the section stack', () => {
 		expect(list).toEqual(['b', 'c', 'a', 'd']);
 	});
 
-	it('switching the kind of a page only changes preset', () => {
-		const sections = [profile, column([link('a', 'https://a.example/')])];
-		const value = page(structuredClone(sections), 'links');
-		const before = JSON.stringify(value.sections);
-		expect(pageKind(value)).toBe('links');
-		setPageKind(value, 'sections');
-		expect(value.preset).toBe('sections');
-		setPageKind(value, 'bento');
-		expect(pageKind(value)).toBe('bento');
-		expect(JSON.stringify(value.sections)).toBe(before);
-		// An unknown preset is edited as Bento and kept until it is changed.
+	it('reads the kind of a page; an unknown preset is edited as Bento and kept', () => {
+		expect(pageKind(page([], 'links'))).toBe('links');
+		expect(pageKind(page([], 'sections'))).toBe('sections');
 		expect(pageKind({ preset: 'gallery' })).toBe('bento');
+	});
+
+	it('gives only an empty Bento page a grid when it opens', () => {
+		const bento = page([structuredClone(profile)], 'bento');
+		prepare(bento);
+		expect(sectionsOf(bento).map((node) => sectionKind(node))).toEqual(['profile', 'grid']);
+		for (const kind of ['links', 'sections']) {
+			const other = page([structuredClone(profile)], kind);
+			const before = JSON.stringify(other);
+			prepare(other);
+			expect(JSON.stringify(other)).toBe(before);
+		}
 	});
 });
 

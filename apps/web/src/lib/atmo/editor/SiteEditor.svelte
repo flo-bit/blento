@@ -6,6 +6,7 @@
 	 * from any page writes every changed page and the site record, and deletes removed pages last.
 	 */
 	import { Icon } from '@atmo-dev/kit';
+	import * as TID from '@atcute/tid';
 	import ChevronDown from '@sketchyicons/svelte/icons/chevron-down';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { AtmoView } from '../types.ts';
@@ -13,8 +14,9 @@
 	import Editor from './Editor.svelte';
 	import type { PageView } from './load.server.ts';
 	import PagesPanel from './PagesPanel.svelte';
-	import { isHome, navigationOf, navPage, titleOf } from './pages.ts';
-	import type { EditorSession } from './session.ts';
+	import { isHome, navigationOf, navPage, startSite, titleOf, type FirstKind } from './pages.ts';
+	import FirstPage from './ui/FirstPage.svelte';
+	import { snapshotOf, type EditorSession } from './session.ts';
 	import type { EditorDoc } from './tree.ts';
 
 	type Loaded = WebsiteData & {
@@ -35,6 +37,22 @@
 	let current = $state(doc.pages[0].rkey);
 	let revision = $state(0);
 	let panelOpen = $state(false);
+	// Nothing stored yet: what the first page is, asked once before the editor opens.
+	let blank = $state(!!doc.blank);
+	// The pages panel opens with its new page form (a site of several pages, just started).
+	let addingPage = $state(false);
+
+	function start(kind: FirstKind) {
+		// The choice is the first edit: the new page can be saved as it is.
+		session.saved = snapshotOf(doc);
+		startSite(doc, kind, kind === 'posts' ? TID.now() : undefined);
+		blank = false;
+		revision++;
+		if (kind === 'multipage') {
+			addingPage = true;
+			panelOpen = true;
+		}
+	}
 
 	const home = doc.pages[0].rkey;
 	const page = $derived.by(() => {
@@ -120,28 +138,33 @@
 		{doc}
 		{current}
 		{revision}
+		adding={addingPage}
 		onchange={() => revision++}
 		onopen={open}
 		onclose={() => (panelOpen = false)}
 	/>
 {/if}
 
-{#key current}
-	{@const shown = pageData(current)}
-	<div
-		data-atmo-page={current}
-		data-atmo-home={isHome(doc, page) ? '' : undefined}
-		class={[panelOpen && 'sm:pl-88']}
-	>
-		<Editor
-			data={shown.data}
-			{doc}
-			pageKey={current}
-			{session}
-			{revision}
-			drawn={shown.drawn}
-			{pages}
-			header={multipage ? header : undefined}
-		/>
-	</div>
-{/key}
+{#if blank}
+	<FirstPage onpick={start} />
+{:else}
+	{#key current}
+		{@const shown = pageData(current)}
+		<div
+			data-atmo-page={current}
+			data-atmo-home={isHome(doc, page) ? '' : undefined}
+			class={[panelOpen && 'sm:pl-88']}
+		>
+			<Editor
+				data={shown.data}
+				{doc}
+				pageKey={current}
+				{session}
+				{revision}
+				drawn={shown.drawn}
+				{pages}
+				header={multipage ? header : undefined}
+			/>
+		</div>
+	{/key}
+{/if}

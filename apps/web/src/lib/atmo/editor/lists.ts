@@ -78,8 +78,11 @@ export function readList(node: AnyNode): ListState {
 	};
 }
 
-/** Whether a view can be picked: an event list's view field says `upcoming`. */
-export const hasViews = (source: Source | null) => source === 'posts' || source === 'blog';
+/**
+ * Whether a view can be picked. Only blog posts look different per view; Bluesky posts are drawn
+ * as posts whatever the view says, and an event list's view says `upcoming`.
+ */
+export const hasViews = (source: Source | null) => source === 'blog';
 
 function bindingView(source: Source, view: View): string | undefined {
 	if (source === 'events') return 'upcoming';
@@ -166,7 +169,7 @@ export function setCount(node: AnyNode, count: number): void {
 
 export function setView(node: AnyNode, view: View): void {
 	const source = sourceOf(node);
-	if (!source || !hasViews(source)) return;
+	if (!source || source === 'events') return;
 	const generated = obj(node.generatedChildren);
 	const binding = { ...obj(generated.binding) };
 	const value = bindingView(source, view);

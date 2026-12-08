@@ -110,7 +110,12 @@ export async function signIn(page: Page, person: Person) {
 	await page.locator('button[type=submit]').last().click();
 	await page.getByRole('button', { name: /^authorize$/i }).click();
 	await page.waitForURL((url) => url.origin === BLENTO && url.pathname.endsWith('/edit'));
-	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+	// The editor, or on an account with nothing stored, the question what its first page is.
+	await expect(
+		page
+			.getByRole('button', { name: 'Save', exact: true })
+			.or(page.locator('[data-atmo-first-page]'))
+	).toBeVisible();
 }
 
 // ---------------------------------------------------------------------------------------------

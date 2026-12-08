@@ -31,12 +31,14 @@ import {
 	renameNavigation,
 	setHome,
 	slugify,
+	startSite,
+	FIRST_KINDS,
 	toggleNavigation,
 	writeItemLook
 } from './pages.ts';
 import { route, type PageEntry } from '../route.ts';
 import { pageKind } from './stack.ts';
-import { PAGE, SITE, emptyDoc, sectionsOf, type EditorDoc } from './tree.ts';
+import { PAGE, SITE, emptyDoc, readSettings, sectionsOf, type EditorDoc } from './tree.ts';
 
 const did = 'did:plc:alice';
 const keys = ['3mfaaaaaaaa2a', '3mfaaaaaaaa2b', '3mfaaaaaaaa2c', '3mfaaaaaaaa2d', '3mfaaaaaaaa2e'];
@@ -172,6 +174,43 @@ describe('adding and deleting pages', () => {
 			'bento'
 		]);
 		valid(doc);
+	});
+
+	it('starts a blank site as the kind picked, once', () => {
+		expect(FIRST_KINDS.map((kind) => kind.id)).toEqual([
+			'bento',
+			'links',
+			'sections',
+			'posts',
+			'multipage'
+		]);
+		const kinds = (doc: EditorDoc) => sectionsOf(doc.pages[0].value).map((node) => node.id);
+		for (const kind of ['bento', 'multipage'] as const) {
+			const doc = bento();
+			expect(doc.blank).toBe(true);
+			const before = JSON.stringify(doc.pages[0].value);
+			startSite(doc, kind);
+			// As before: a Bento page with its profile at the side; the grid comes when it opens.
+			expect(JSON.stringify(doc.pages[0].value)).toBe(before);
+			expect(doc.blank).toBeUndefined();
+			expect(doc.pages).toHaveLength(1);
+		}
+		const links = bento();
+		startSite(links, 'links');
+		expect(links.pages[0].value.preset).toBe('links');
+		expect(kinds(links)).toEqual(['profile']);
+		expect(readSettings(links, links.pages[0]).profile).toBe('top');
+		const sections = bento();
+		startSite(sections, 'sections');
+		expect(pageKind(sections.pages[0].value)).toBe('sections');
+		const posts = bento();
+		startSite(posts, 'posts', keys[0]);
+		expect(kinds(posts)).toEqual(['profile', 'posts']);
+		expect(posts.pages.map((page) => page.value.path)).toEqual(['/', '/posts/:rkey']);
+		expect(itemPageOf(posts, postLists(posts.pages[0])[0])?.rkey).toBe(keys[0]);
+		for (const doc of [links, sections, posts]) valid(doc);
+		// Asked once: a site that was started, or that has pages, is not started again.
+		expect(() => startSite(posts, 'links')).toThrow();
 	});
 
 	it('deletes a page, its menu item, the post page only it used, and list links to it', () => {
