@@ -23,10 +23,17 @@ vi.mock('#lib/atproto/did-documents.ts', () => ({
 	claimedHandle: () => claimed.handle
 }));
 
-const { renderSite, pageKey, RENDER_VERSION, RENDERS_PER_MESSAGE, variantsOf, domainKey } =
-	await import('./render.ts');
+const {
+	renderSite,
+	pageKey,
+	RENDER_VERSION,
+	RENDERS_PER_MESSAGE,
+	variantsOf,
+	domainKey,
+	markGone
+} = await import('./render.ts');
 const { domainActivated, domainRemoved } = await import('./domains.ts');
-const { setInternal, report, INTERNAL_HEADER, NOT_FOUND_HEADER, isInternal } =
+const { setInternal, internal, report, INTERNAL_HEADER, NOT_FOUND_HEADER, isInternal } =
 	await import('./internal.ts');
 const { safePath } = await import('./links.ts');
 const { enqueue, isRenderMessage, siteDids } = await import('./queue.ts');
@@ -632,6 +639,45 @@ describe('a deleted identity', () => {
 		expect(await row()).toMatchObject({ status: 'gone', paths: '[]' });
 		// Gone sites are skipped until a trigger revives them.
 		expect((await run()).outcome).toBe('skipped');
+	});
+
+	it('B1: an account gone while a render runs: the render deletes what it wrote', async () => {
+		await run();
+		// The cron marks the site gone while the next render is under way (after its status check).
+		const original = internal()!.render;
+		let raced = false;
+		setInternal({
+			token: 'test-token',
+			render: async (request) => {
+				if (!raced) {
+					raced = true;
+					await markGone(kv as never, db, DID);
+					expect(keys()).toEqual([]);
+				}
+				return original(request);
+			}
+		});
+		site()['/'].html = '<p>changed</p>';
+		const result = await run();
+		expect(result).toMatchObject({ outcome: 'gone', reason: 'gone during render' });
+		expect(keys()).toEqual([]);
+		expect(await row()).toMatchObject({ status: 'gone', paths: '[]' });
+	});
+
+	it('B1: markGone after the render finished also leaves no keys', async () => {
+		await run();
+		await markGone(kv as never, db, DID);
+		expect(keys()).toEqual([]);
+		expect((await run()).outcome).toBe('skipped');
+		expect(keys()).toEqual([]);
+	});
+
+	it('a did:web whose host answers 404 is not gone at once', async () => {
+		documentError.error = Object.assign(new Error('No DID document'), { notFound: true });
+		const web = 'did:web:alice.example.com';
+		sites[web] = sites[DID];
+		const result = await renderSite(web, { kv: kv as never, db, queue }, { now: () => clock });
+		expect(result.outcome).toBe('stored');
 	});
 
 	it('a failed lookup (network) renders as /p/<did>', async () => {

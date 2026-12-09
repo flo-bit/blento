@@ -11,8 +11,17 @@ vi.mock('#lib/atproto/did-documents.ts', () => ({
 	claimedHandle: () => undefined
 }));
 
-const { renderTick, enqueueSave, resetSaves, dailyLeft, TICK_BUDGET, EVENT_DELAY_S, SAVE_DELAY_S } =
-	await import('./triggers.ts');
+const {
+	renderTick,
+	enqueueSave,
+	resetSaves,
+	dailyLeft,
+	TICK_BUDGET,
+	EVENT_DELAY_S,
+	SAVE_DELAY_S,
+	SAVE_PER_DID,
+	GONE_PER_TICK
+} = await import('./triggers.ts');
 const { pageKey } = await import('./render.ts');
 const { ensureRenderTables } = await import('./schema.ts');
 
@@ -177,17 +186,15 @@ describe('changed records', () => {
 		]);
 	});
 
-	it('a change during a pending render is sent again after 5 minutes', async () => {
+	it('a change while a render is pending is sent again (that render may have read the old state)', async () => {
 		await tick(NOW);
 		await stored(A, NOW + 24 * HOUR);
 		await wrote(A, NOW + MIN);
 		await tick(NOW + 5 * MIN);
 		await wrote(A, NOW + 6 * MIN);
-		// Still queued (the render may have read the old state): within 5 min not again …
 		await tick(NOW + 7 * MIN);
-		expect(messages).toHaveLength(1);
-		// … after that, yes (the cursor did not skip it: it is only sent when unqueued or stale).
-		await wrote(A, NOW + 11 * MIN);
+		expect(sentDids()).toEqual([A, A]);
+		// No change: nothing.
 		await tick(NOW + 12 * MIN);
 		expect(messages).toHaveLength(2);
 	});
@@ -259,6 +266,112 @@ describe('save', () => {
 	it('no queue (blento.app): nothing', async () => {
 		const p = { env: { DB: index } } as unknown as App.Platform;
 		expect(await enqueueSave(p, A)).toBe(0);
+	});
+});
+
+describe('after review', () => {
+	it('F1: one account cannot use more than its own saves a day; others still can', async () => {
+		await stored(A, NOW + HOUR);
+		await stored(B, NOW + HOUR);
+		let sent = 0;
+		for (let i = 0; i < SAVE_PER_DID + 20; i++) {
+			resetSaves();
+			sent += (await enqueueSave(platform(), A)) ?? 0;
+			await rendered(A);
+		}
+		expect(sent).toBe(SAVE_PER_DID);
+		resetSaves();
+		expect(await enqueueSave(platform(), B)).toBe(1);
+		// The cron's daily budget is untouched by saves.
+		expect(await dailyLeft(db, Date.now())).toBe(10_000);
+	});
+
+	it('F1: a save that sends nothing (already queued) costs nothing', async () => {
+		await stored(A, NOW + HOUR);
+		await enqueueSave(platform(), A);
+		for (let i = 0; i < 5; i++) {
+			resetSaves();
+			expect(await enqueueSave(platform(), A)).toBe(0);
+		}
+		const day = new Date().toISOString().slice(0, 10);
+		const row = await db
+			.prepare('SELECT value FROM render_state WHERE key = ?')
+			.bind(`save:${day}:${A}`)
+			.first<{ value: number }>();
+		expect(row!.value).toBe(1);
+	});
+
+	it('F2: an account event the index took in late (old time_us) is still seen', async () => {
+		await tick(NOW);
+		await stored(A, NOW + 24 * HOUR);
+		// Deleted three hours ago, ingested only now.
+		await account(A, false, NOW - 3 * HOUR, 'deleted');
+		// Not in the event window; the hourly sweep finds it.
+		expect((await tick(NOW + 5 * MIN)).gone).toBe(0);
+		const result = await tick(NOW + 65 * MIN);
+		expect(result.gone).toBe(1);
+		expect((await site(A))!.status).toBe('gone');
+	});
+
+	it('F2: a due site whose account is gone is taken down, not renewed', async () => {
+		await tick(NOW);
+		await stored(A, NOW + 24 * HOUR);
+		await account(A, false, NOW - 3 * HOUR, 'takendown');
+		// The sweep ran (and missed nothing) within the hour; the timer catches it.
+		await db.prepare('UPDATE render_site SET next_due = ? WHERE did = ?').bind(NOW, A).run();
+		await db
+			.prepare("INSERT OR REPLACE INTO render_state VALUES ('last_sweep_ms', ?)")
+			.bind(NOW + 4 * MIN)
+			.run();
+		const result = await tick(NOW + 5 * MIN);
+		expect(result).toMatchObject({ gone: 1, timer: 0 });
+	});
+
+	it('F3: throttled and desynchronized accounts keep their site', async () => {
+		await tick(NOW);
+		await stored(A, NOW + 24 * HOUR);
+		await stored(B, NOW + 24 * HOUR);
+		await account(A, false, NOW + MIN, 'throttled');
+		await account(B, false, NOW + MIN, 'desynchronized');
+		await wrote(A, NOW + MIN);
+		const result = await tick(NOW + 5 * MIN);
+		expect(result).toMatchObject({ gone: 0, changed: 1 });
+		expect((await site(B))!.status).toBe('ok');
+	});
+
+	it('F5: with no budget left the cursor does not move', async () => {
+		await tick(NOW);
+		for (let i = 0; i < 6; i++) {
+			await stored(did(100 + i), NOW + 24 * HOUR);
+			await wrote(did(100 + i), NOW + MIN);
+		}
+		await db.prepare("INSERT INTO render_state VALUES ('enqueued:2026-12-09', 9997)").run();
+		expect((await tick(NOW + 5 * MIN)).changed).toBe(3);
+		// Capped: nothing sent, nothing passed over. The next day: the other three.
+		expect((await tick(NOW + 10 * MIN)).changed).toBe(0);
+		await tick(NOW + 24 * HOUR);
+		expect(new Set(sentDids()).size).toBe(6);
+	});
+
+	it('F5: one index batch is not passed over unless larger than a whole tick', async () => {
+		await tick(NOW);
+		for (let i = 0; i < 20; i++) {
+			await stored(did(100 + i), NOW + 24 * HOUR);
+			await wrote(did(100 + i), NOW + MIN);
+		}
+		// 250 due timers would use the rest of the budget; the batch still comes through.
+		const first = await tick(NOW + 5 * MIN);
+		expect(first.changed).toBe(20);
+	});
+
+	it(`F6: at most ${GONE_PER_TICK} sites taken down per tick; the rest next tick`, async () => {
+		await tick(NOW);
+		for (let i = 0; i < GONE_PER_TICK + 10; i++) {
+			await stored(did(100 + i), NOW + 24 * HOUR);
+			await account(did(100 + i), false, NOW + MIN, 'deleted');
+		}
+		expect((await tick(NOW + 5 * MIN)).gone).toBe(GONE_PER_TICK);
+		expect((await tick(NOW + 10 * MIN)).gone).toBe(10);
 	});
 });
 

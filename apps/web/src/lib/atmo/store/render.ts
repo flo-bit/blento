@@ -388,8 +388,10 @@ export async function renderSite(
 	try {
 		actor = claimedHandle(await getDidDocument(did)) ?? did;
 	} catch (error) {
-		// No DID document at all (404/410: a deleted or tombstoned identity): the site is gone.
-		if ((error as { notFound?: unknown } | null)?.notFound === true) {
+		// No DID document at all (404/410: a tombstoned did:plc): the site is gone. A did:web
+		// host answering 404 may be a passing misconfiguration: it renders as `/p/<did>`, and a
+		// home page missing for a day makes it gone (F4).
+		if ((error as { notFound?: unknown } | null)?.notFound === true && did.startsWith('did:plc:')) {
 			writes.kvDeletes += await markGone(kv, db, did);
 			return result('gone', { reason: 'no DID document' });
 		}
@@ -722,6 +724,18 @@ export async function renderSite(
 	await db.batch(statements);
 	writes.d1 += statements.length;
 
+	// The site may have gone while this render ran (the cron's `markGone`, a ban): the upsert above
+	// wrote this render's paths back but left the status. Delete what it put, so a gone site is
+	// never served. When `markGone` runs after this check instead, it reads these paths itself.
+	const after = await db
+		.prepare('SELECT status FROM render_site WHERE did = ?')
+		.bind(did)
+		.first<{ status: string }>();
+	if (after && after.status !== 'ok') {
+		writes.kvDeletes += await markGone(kv, db, did);
+		return result('gone', { reason: `${after.status} during render` });
+	}
+
 	const changed = pages.some((page) => page.written) || writes.kvDeletes > 0;
 	return result(changed ? 'stored' : 'unchanged', {
 		pages,
@@ -732,9 +746,9 @@ export async function renderSite(
 }
 
 /**
- * Deletes every stored copy of `did` and marks it `gone`: not served (no keys) and not rendered
- * again until a trigger revives it (§9: account deleted, deactivated or taken down). Returns how
- * many keys were deleted.
+ * Deletes every stored copy of `did` and marks it `gone` (§9: account deleted, deactivated or
+ * taken down): not served (no keys) and not rendered again until a trigger revives it. Returns
+ * how many keys were deleted.
  */
 export async function markGone(kv: KVNamespace | undefined, db: D1Database, did: string) {
 	await ensureRenderTables(db);
@@ -748,7 +762,9 @@ export async function markGone(kv: KVNamespace | undefined, db: D1Database, did:
 	await db.batch([
 		db
 			.prepare(
-				"UPDATE render_site SET status = 'gone', paths = '[]', queued_at = NULL WHERE did = ?"
+				// A site already not `ok` (`banned`) keeps its status.
+				`UPDATE render_site SET status = CASE WHEN status = 'ok' THEN 'gone' ELSE status END,
+				 paths = '[]', queued_at = NULL WHERE did = ?`
 			)
 			.bind(did),
 		db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did)

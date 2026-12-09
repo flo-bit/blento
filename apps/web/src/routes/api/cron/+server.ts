@@ -22,7 +22,14 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	const db = platform!.env.DB;
 	await ensureInit(db);
-	await contrail.ingest({}, db);
+	// The triggers run even when the ingest fails: the timer must keep copies (and the asset
+	// chunks they name) renewed. The failure is still reported (a 500) after them.
+	let ingestError: unknown;
+	try {
+		await contrail.ingest({}, db);
+	} catch (error) {
+		ingestError = error;
+	}
 
 	// Re-render triggers of the page store (lib/atmo/store/triggers.ts), after the ingest so the
 	// renders see what it wrote: changed site records, gone accounts, due sites.
@@ -52,5 +59,6 @@ export const POST: RequestHandler = async ({ request }) => {
 		await pruneD1Sessions(oauthDb).catch((error) => console.error('OAuth session prune', error));
 	}
 
+	if (ingestError) throw ingestError;
 	return new Response('OK');
 };

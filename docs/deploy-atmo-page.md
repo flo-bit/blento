@@ -458,9 +458,11 @@ first use.
      included; the cursor is `render_state.changed_since_us`). A DID not in `render_site` with site
      records is a new site and goes first (`new`); the others are `event`. Both wait 60 s
      (`delaySeconds`). This covers edits made on atmo.page and in any other app within ~7 min.
-  2. **Accounts:** an account the index saw deleted, deactivated or taken down (`account_state`,
-     from `#account`) with a stored site: all its keys are deleted and `status = 'gone'`. An account
-     active again is rendered again.
+  2. **Accounts:** an account the index saw deleted, deactivated, taken down or suspended
+     (`account_state`, from `#account`) with a stored site: all its keys are deleted and
+     `status = 'gone'` (at most 100 sites per tick). `throttled` and `desynchronized` don't count.
+     An account active again is rendered again. Events the index took in late are found by an
+     hourly sweep of every inactive account, and a due site is checked before its timer render.
   3. **Timer:** `status = 'ok'` sites whose `next_due` passed (24 h safety, external data, retries),
      at most 200, earliest first.
 - **Save:** every `putRecord`, `createRecord` and `deleteRecord` (`repo.remote.ts`) enqueues the
@@ -469,11 +471,17 @@ first use.
   yet (§6's 8 s inline render is a later step).
 - **A handle change:** `/p/<new handle>` with copies under the old one renders live and enqueues the
   site (reason `handle`) when the DID document claims the new handle.
-- **A deleted identity:** a render whose DID document is gone (404/410) deletes the keys and marks
-  the site `gone`.
-- **Budgets:** at most 300 messages per tick (events first, then timers) and 10,000 a day across
-  ticks and saves (`render_state`, key `enqueued:<date>`). A changed-records backlog over the budget
-  waits for the next tick (the log says `behind`).
+- **A deleted identity:** a render whose did:plc document is gone (404/410) deletes the keys and
+  marks the site `gone`. A did:web 404 is not trusted at once (the 24 h missing-home rule applies).
+- **A site gone while it renders:** the render checks the status after writing and deletes what it
+  wrote, so a gone site is never served from the store.
+- **Budgets:** at most 300 messages per tick (events first, then timers) and 10,000 a day for the
+  cron (`render_state`, key `enqueued:<date>`). Saves have their own: 100 a day per account
+  (`save:<date>:<did>`) and 3,000 in all (`save:<date>`), so one account can't starve the cron. A
+  changed-records backlog over the budget waits for the next tick (the log says `behind`); the
+  cursor never moves while nothing can be sent.
+- **A failing ingest** still runs the triggers (timers keep renewing copies); the cron then
+  answers 500.
 
 Log line per tick: `render triggers: new=… changed=… revived=… timer=… gone=… [behind] [capped]`.
 
