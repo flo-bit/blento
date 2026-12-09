@@ -163,16 +163,24 @@ const ADAPTERS: Record<string, Adapter> = {
 	async githubContributors(node, item, { ctx }) {
 		const { generated } = await resolveNode(node as never, ctx);
 		if (!generated || generated.status === 'unavailable') return;
+		// Pages cached at different times can list the same login twice (the order moved in
+		// between); the card keys by login, so only the first one is kept, in order.
+		const seen = new Set<string>();
 		return {
 			key: `${item.cardData.owner}/${item.cardData.repo}`,
-			value: values(generated.items).map((value) => {
+			value: values(generated.items).flatMap((value) => {
 				const contributor = obj(value);
-				return {
-					username: String(contributor.login),
-					avatarUrl: str(contributor.avatar) ?? null,
-					contributions: Number(contributor.contributions) || 0,
-					anonymous: false
-				};
+				const username = String(contributor.login);
+				if (seen.has(username)) return [];
+				seen.add(username);
+				return [
+					{
+						username,
+						avatarUrl: str(contributor.avatar) ?? null,
+						contributions: Number(contributor.contributions) || 0,
+						anonymous: false
+					}
+				];
 			})
 		};
 	},
