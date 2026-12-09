@@ -81,6 +81,7 @@ export function pageCacheKey(
 		event.locals.did ||
 		event.isDataRequest ||
 		event.isSubRequest ||
+		event.isRemoteRequest ||
 		!publicRoutes.has(route.id ?? '') ||
 		bypassesCache(url) ||
 		ogLease ||

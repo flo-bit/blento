@@ -387,7 +387,8 @@ not-found page (404). A page without a copy renders live as before (Cache API in
 site is enqueued. Never from the store: the editor, sign-in, API routes, data and remote-function
 requests, `?og-render`, the store's own renders, blocked DIDs. Each page response says which:
 `X-Atmo-Store: hit|miss|bypass`; the logs have `page store: hit=… miss=… bypass=…` per minute
-and isolate, and `page store miss <did> <variant> <path> <status>`.
+and isolate, and `page store miss <did> <variant> <path> <status>` (the live render's status; only a 200 is
+enqueued).
 
 **Asset URLs are absolute** (`/_app/…`, Kit `paths.relative: false`) since this step, so one
 stored not-found page fits any missing path. That changed the HTML: `RENDER_VERSION` is 2, and
@@ -436,11 +437,62 @@ curl -sI https://atmo.page/p/flo-bit.dev | grep -i 'x-atmo-store\|etag'   # hit,
 curl -sI https://atmo.page/p/flo-bit.dev/no-such-page | head -1           # 404
 ```
 
-Or set it in `wrangler.jsonc` (`env.atmo-page.vars.PAGE_STORE`) and deploy from `main`.
+Better: set `"PAGE_STORE": "1"` in `wrangler.jsonc` (`env.atmo-page.vars`) in a one-line commit and
+deploy from `main`, so a later deploy cannot turn it off by leaving out the `--var`. Only with the
+re-render triggers (next section) deployed: without them every stored copy stays as it was
+rendered.
 
 **Turning it off:** deploy again without `--var PAGE_STORE:1` (or with `PAGE_STORE` empty), or
 `wrangler rollback --env atmo-page` to the version before. Nothing else changes: pages render
 live through the Cache API, the store keeps being written.
+
+## Page store, re-render triggers (page cache step 6)
+
+What renders a stored site again (`src/lib/atmo/store/triggers.ts`, planning/page-cache.md §4,
+§6). No resources to create: the state is a small table `render_state` in `RENDER_DB`, made on
+first use.
+
+- **Each cron tick, after the ingest** (`api/cron`), in this order:
+  1. **Changed records:** DIDs whose `page.atmo.*`, `app.blento.*`, profile, pronouns or
+     publication records the index wrote since the last tick (Contrail's `record_versions`, deletes
+     included; the cursor is `render_state.changed_since_us`). A DID not in `render_site` with site
+     records is a new site and goes first (`new`); the others are `event`. Both wait 60 s
+     (`delaySeconds`). This covers edits made on atmo.page and in any other app within ~7 min.
+  2. **Accounts:** an account the index saw deleted, deactivated, taken down or suspended
+     (`account_state`, from `#account`) with a stored site: all its keys are deleted and
+     `status = 'gone'` (at most 100 sites per tick). `throttled` and `desynchronized` don't count.
+     An account active again is rendered again. Events the index took in late are found by an
+     hourly sweep of every inactive account, and a due site is checked before its timer render.
+  3. **Timer:** `status = 'ok'` sites whose `next_due` passed (24 h safety, external data, retries),
+     at most 200, earliest first.
+- **Save:** every `putRecord`, `createRecord` and `deleteRecord` (`repo.remote.ts`) enqueues the
+  owner's site after `contrail.notify` (reason `save`, 10 s delay, once per isolate per 10 s, so a
+  save of many records sends one message). The copy changes ~10–20 s after a save. No inline render
+  yet (§6's 8 s inline render is a later step).
+- **A handle change:** `/p/<new handle>` with copies under the old one renders live and enqueues the
+  site (reason `handle`) when the DID document claims the new handle.
+- **A deleted identity:** a render whose did:plc document is gone (404/410) deletes the keys and
+  marks the site `gone`. A did:web 404 is not trusted at once (the 24 h missing-home rule applies).
+- **A site gone while it renders:** the render checks the status after writing and deletes what it
+  wrote, so a gone site is never served from the store.
+- **Budgets:** at most 300 messages per tick (events first, then timers) and 10,000 a day for the
+  cron (`render_state`, key `enqueued:<date>`). Saves have their own: 100 a day per account
+  (`save:<date>:<did>`) and 3,000 in all (`save:<date>`), so one account can't starve the cron. A
+  changed-records backlog over the budget waits for the next tick (the log says `behind`); the
+  cursor never moves while nothing can be sent.
+- **A failing ingest** still runs the triggers (timers keep renewing copies); the cron then
+  answers 500.
+
+Log line per tick: `render triggers: new=… changed=… revived=… timer=… gone=… [behind] [capped]`.
+
+**Index swap** (a new `DB` generation): the cursor stays in `RENDER_DB`. Rows the backfill wrote
+before the last tick on the old index are not seen as changes; Jetstream's catch-up after the swap
+is (and is bounded by the budgets). Nothing to do by hand.
+
+**Not built yet (rest of §4):** the Jetstream stream for records of other accounts that pages
+show (events, friends' profiles, feed generators), `#identity` handle changes, own Bluesky posts,
+and the Constellation probes (guestbook replies, RSVPs). Until then those show within the
+site's timer (24 h, 6 h for posts, 1 h for backlinks).
 
 ## Testing the page.atmo editor and write path (phase 2, PRs 6 and 7)
 

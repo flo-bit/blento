@@ -35,7 +35,13 @@ export const RENDER_SCHEMA = [
 		PRIMARY KEY (did, collection, rkey, site)
 	) WITHOUT ROWID`,
 	'CREATE INDEX IF NOT EXISTS render_dep_site ON render_dep(site)',
-	'CREATE INDEX IF NOT EXISTS render_site_due ON render_site(next_due)'
+	'CREATE INDEX IF NOT EXISTS render_site_due ON render_site(next_due)',
+	// Small state of the re-render triggers (triggers.ts): the changed-records cursor and the
+	// daily enqueue counter.
+	`CREATE TABLE IF NOT EXISTS render_state (
+		key TEXT PRIMARY KEY,
+		value INTEGER NOT NULL
+	)`
 ];
 
 const ready = new WeakSet<D1Database>();
