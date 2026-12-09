@@ -752,6 +752,16 @@ export async function renderSite(
  */
 export async function markGone(kv: KVNamespace | undefined, db: D1Database, did: string) {
 	await ensureRenderTables(db);
+	// The status first (R1): a render that writes after this sees it on its own check and deletes
+	// what it wrote; one that wrote before has its paths in the row read below. A site already
+	// not `ok` (`banned`) keeps its status.
+	await db
+		.prepare(
+			`UPDATE render_site SET status = CASE WHEN status = 'ok' THEN 'gone' ELSE status END,
+			 queued_at = NULL WHERE did = ?`
+		)
+		.bind(did)
+		.run();
 	const row = await db
 		.prepare('SELECT paths FROM render_site WHERE did = ?')
 		.bind(did)
@@ -760,13 +770,7 @@ export async function markGone(kv: KVNamespace | undefined, db: D1Database, did:
 	const paths = JSON.parse(row.paths) as StoredPath[];
 	if (kv) for (const entry of paths) await kv.delete(pageKey(did, entry.variant, entry.path));
 	await db.batch([
-		db
-			.prepare(
-				// A site already not `ok` (`banned`) keeps its status.
-				`UPDATE render_site SET status = CASE WHEN status = 'ok' THEN 'gone' ELSE status END,
-				 paths = '[]', queued_at = NULL WHERE did = ?`
-			)
-			.bind(did),
+		db.prepare("UPDATE render_site SET paths = '[]' WHERE did = ?").bind(did),
 		db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did)
 	]);
 	return paths.length;

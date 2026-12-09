@@ -664,6 +664,60 @@ describe('a deleted identity', () => {
 		expect(await row()).toMatchObject({ status: 'gone', paths: '[]' });
 	});
 
+	it('R1: a render that finishes while markGone deletes keys leaves no orphan key', async () => {
+		await run();
+		expect(keys().length).toBeGreaterThan(0);
+		// Every page changes, so the render writes each key again.
+		site()['/'].html = '<p>new home</p>';
+		site()['/about'].html = '<p>new about</p>';
+		site()['!404'].html = '<p>new 404</p>';
+		const gate = () => {
+			let open!: () => void;
+			const promise = new Promise<void>((resolve) => (open = resolve));
+			return { promise, open };
+		};
+		// 1. The render starts (past its status check) and waits in its first page.
+		const renderStarted = gate();
+		const renderGo = gate();
+		const original = internal()!.render;
+		let first = true;
+		setInternal({
+			token: 'test-token',
+			render: async (request) => {
+				if (first) {
+					first = false;
+					renderStarted.open();
+					await renderGo.promise;
+				}
+				return original(request);
+			}
+		});
+		const rendering = run();
+		await renderStarted.promise;
+		// 2. markGone starts and pauses after its first key delete.
+		const gonePaused = gate();
+		const goneGo = gate();
+		const realDelete = kv.delete.bind(kv);
+		let deletes = 0;
+		kv.delete = async (key: string) => {
+			await realDelete(key);
+			if (++deletes === 1) {
+				gonePaused.open();
+				await goneGo.promise;
+			}
+		};
+		const going = markGone(kv as never, db, DID);
+		await gonePaused.promise;
+		// 3. The render finishes all its writes inside that pause, then markGone goes on.
+		renderGo.open();
+		const rendered = await rendering;
+		goneGo.open();
+		await going;
+		expect(rendered.outcome).toBe('gone');
+		expect(keys()).toEqual([]);
+		expect(await row()).toMatchObject({ status: 'gone', paths: '[]' });
+	});
+
 	it('B1: markGone after the render finished also leaves no keys', async () => {
 		await run();
 		await markGone(kv as never, db, DID);
