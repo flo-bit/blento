@@ -397,6 +397,23 @@ describe('B1: only this DID’s site is stored under its keys', () => {
 		expect(deps.results).toEqual([{ did: DID }]);
 	});
 
+	it('a claimed handle whose resolution fails (500): /p/<did>', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		setInternal({
+			token: 'test-token',
+			render: async (request) => {
+				if (new URL(request.url).pathname.startsWith('/p/alice.example.com'))
+					return new Response('handle resolution failed', { status: 500 });
+				report(request, { did: DID, deps: [], nextDue: new Date(NOW), links: [] });
+				return new Response('<p>home</p>', { headers: { 'content-type': 'text/html' } });
+			}
+		});
+		const result = await run();
+		expect(result.outcome).toBe('stored');
+		expect(kv.data.get(pageKey(DID, 'c', '/'))!.metadata).toMatchObject({ base: `/p/${DID}` });
+		error.mockRestore();
+	});
+
 	it('a claimed handle that does not resolve: /p/<did>', async () => {
 		claimed.handle = 'nobody.example.com';
 		expect((await run()).outcome).toBe('stored');

@@ -414,7 +414,9 @@ export async function renderSite(
 	let routes: string[] | undefined;
 	if (!partial) {
 		let home = await renderOne(did, 'c', actor, '/');
-		if (actor !== did && (home.kind === 'foreign' || home.kind === 'missing')) {
+		// A handle that leads elsewhere, nowhere, or whose resolution fails (a `.well-known` that
+		// errors is a 500): `/p/<did>` needs no handle.
+		if (actor !== did && home.kind !== 'page') {
 			actor = did;
 			home = await renderOne(did, 'c', actor, '/');
 		}

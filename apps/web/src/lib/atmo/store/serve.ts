@@ -342,13 +342,14 @@ function onMiss(
 	known: boolean,
 	status: number
 ) {
-	console.log(`page store miss ${target.did} ${target.variant} ${target.path} ${status}`);
 	const message = missMessage(target, known, status);
 	const queue = platform?.env?.RENDER_QUEUE;
 	if (!message || !queue) return;
 	const key = `${message.did} ${message.paths?.[0] ?? '*'} ${target.variant}`;
 	const now = Date.now();
 	if ((sent.get(key) ?? 0) > now) return;
+	// Once per site and path per isolate and ten minutes (the counts line has every miss).
+	console.log(`page store miss ${target.did} ${target.variant} ${target.path}`);
 	if (sent.size >= 1000) sent.delete(sent.keys().next().value!);
 	sent.set(key, now + MISS_TTL_MS);
 	const work = async () => {
