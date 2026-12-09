@@ -160,22 +160,22 @@ const ctx = {
 
 ## What is supported
 
-| Declaration                         | Behaviour                                                                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `source#repoRecords`                | `listRecords` on the repository's PDS; follows cursors up to `limit` (default 50); `order` `rkeyDesc` / `rkeyAsc`         |
-| `source#query` → `#endpoint`        | any public HTTPS origin, or only `allowedOrigins`                                                                         |
-| `source#query` → `#didService`      | the service in the DID document (`did:plc`, `did:web`)                                                                    |
-| `source#query` → `#pds`             | the PDS of `repo`, or of the owner                                                                                        |
-| query `params`                      | strings, integers, booleans and arrays of them; `#ownerDid`, `#routeRecord`, `#latestRecord` (the record's URI) as values |
-| `content#recordRef` with `uri`      | `getRecord` on that repository's PDS                                                                                      |
-| `recordRef` → `#routeRecord`        | the record at `routeParams[param ?? 'rkey']`; `#documentFilter`; an unknown filter is not found                           |
-| `recordRef` → `#latestRecord`       | the highest record key of the collection                                                                                  |
-| `binding#records`                   | records in source order; `itemPage`; `view` passed through                                                                |
-| `binding#records`, `view: upcoming` | events not yet over, soonest first; for RSVPs the event is read and returned as `subject`                                 |
-| `binding#documents`                 | `site.standard.document` of `publication`, newest `publishedAt` first; `limit` counts matching documents                  |
-| `binding#items`                     | the array at `path` of a query output, in output order                                                                    |
-| `generatedChildren.maxItems`        | caps the list; else the source's `limit`; else 50                                                                         |
-| `input.freshness.maxAge`            | cache lifetime of that input                                                                                              |
+| Declaration                         | Behaviour                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `source#repoRecords`                | `listRecords` on the repository's PDS; follows cursors up to `limit` (default 50); `order` `rkeyDesc` / `rkeyAsc`                    |
+| `source#query` → `#endpoint`        | any public HTTPS origin, or only `allowedOrigins`                                                                                    |
+| `source#query` → `#didService`      | the service in the DID document (`did:plc`, `did:web`)                                                                               |
+| `source#query` → `#pds`             | the PDS of `repo`, or of the owner                                                                                                   |
+| query `params`                      | strings, integers, booleans and arrays of them; `#ownerDid`, `#routeRecord`, `#latestRecord` (the record's URI) as values            |
+| `content#recordRef` with `uri`      | `getRecord` on that repository's PDS                                                                                                 |
+| `recordRef` → `#routeRecord`        | the record at `routeParams[param ?? 'rkey']`; `#documentFilter`; an unknown filter is not found                                      |
+| `recordRef` → `#latestRecord`       | the highest record key of the collection                                                                                             |
+| `binding#records`                   | records in source order; `itemPage`; `view` passed through                                                                           |
+| `binding#records`, `view: upcoming` | events not yet over, soonest first; for RSVPs the event is read and returned as `subject`                                            |
+| `binding#documents`                 | `site.standard.document` of `publication`, newest `publishedAt` first; `limit` counts matching documents                             |
+| `binding#items`                     | the array at `path` of a query output, in output order; with `maxItems` above the query's `limit`, follows its `cursor` (`maxPages`) |
+| `generatedChildren.maxItems`        | caps the list; else the source's `limit`; else 50                                                                                    |
+| `input.freshness.maxAge`            | cache lifetime of that input                                                                                                         |
 
 Validated methods (`methods` in `src/contracts.ts`): `app.bsky.actor.getProfile`, `getProfiles`,
 `app.bsky.feed.getAuthorFeed`, `getLikes`, `getPosts`, `getPostThread`,
