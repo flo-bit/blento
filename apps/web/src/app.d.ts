@@ -49,6 +49,10 @@ declare global {
 				RENDER_QUEUE?: Queue<RenderMessage>;
 				/** `POST /api/render/all` (`X-Render-Secret`). */
 				RENDER_SECRET?: string;
+				/** "1": public site pages are served from `PAGES` (lib/atmo/store/serve.ts). */
+				PAGE_STORE?: string;
+				/** `_app/immutable/*` of earlier builds, for stored pages (asset-archive.ts). */
+				ASSETS_ARCHIVE?: R2Bucket;
 			};
 			ctx: Pick<ExecutionContext, 'waitUntil'>;
 			caches?: CacheStorage & { default: Cache };

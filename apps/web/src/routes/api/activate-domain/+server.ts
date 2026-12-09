@@ -4,6 +4,7 @@ import { isDid } from '@atcute/lexicons/syntax';
 import { getRecord } from '#lib/atproto/methods.ts';
 import { verifyDomainDns } from '#lib/helpers/dns.ts';
 import type { Did } from '@atcute/lexicons';
+import { domainActivated, domainRemoved } from '#lib/atmo/store/domains.ts';
 
 const EXPECTED_TARGET = 'blento-proxy.fly.dev';
 
@@ -33,7 +34,11 @@ export async function DELETE({ request, locals }) {
 		// Idempotent: a domain not bound to this account (never activated, or activation failed
 		// because another account holds it) counts as removed, so the user can clear their url.
 		const owner = await kv.get(key);
-		if (owner === locals.did) await kv.delete(key);
+		if (owner === locals.did) {
+			await kv.delete(key);
+			// The reverse key, and a render that drops the domain's copies (lib/atmo/store/domains.ts).
+			await domainRemoved(kv, locals.did, key, platform.env.RENDER_QUEUE);
+		}
 		return json({ success: true });
 	} catch {
 		return json({ error: 'Failed to remove domain.' }, { status: 500 });
@@ -119,6 +124,8 @@ export async function POST({ request, locals }) {
 			return json({ error: 'Domain is already bound to a different account.' }, { status: 409 });
 		}
 		await kv.put(normalizedDomain, did);
+		// The reverse key, and a render of the site at the domain (lib/atmo/store/domains.ts).
+		await domainActivated(kv, did, normalizedDomain, platform.env.RENDER_QUEUE);
 	} catch {
 		return json({ error: 'Failed to register domain.' }, { status: 500 });
 	}

@@ -1,6 +1,6 @@
 /**
  * `renderSite(did)`: every variant and path of a site rendered into the page store
- * (planning/page-cache.md §1, §2, §9). Write side only: nothing serves from the store yet.
+ * (planning/page-cache.md §1, §2, §9). The read side is `serve.ts`.
  *
  * - KV `PAGES`, key `page:<RENDER_VERSION>:<did>:<variant>:<path>`, value the gzip'd HTML,
  *   metadata `{ did, renderedAt, etag, csp }`. `etag` is a hash of the HTML: an unchanged copy is
@@ -31,8 +31,11 @@ import {
 } from './internal.ts';
 import { safePath } from './links.ts';
 
-/** In every key: a change of the HTML format bumps it, and the store starts cold (§9). */
-export const RENDER_VERSION = 1;
+/**
+ * In every key: a change of the HTML format bumps it, and the store starts cold (§9).
+ * 2: absolute asset URLs (`/_app/…`, asset-archive.ts), `base` and `routes` in the metadata.
+ */
+export const RENDER_VERSION = 2;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */
@@ -47,7 +50,28 @@ export interface PageMetadata {
 	csp: PageCsp & { reportOnly?: boolean };
 	/** The page-view tag (`x-atmo-pageview`), counted where the copy is served. */
 	pageview?: string;
+	/**
+	 * The site's URL prefix the copy was rendered under: `/p/<handle>` (or `/p/<did>`) for `c`,
+	 * empty for `h:`. Its links use it, so it is served only at that address.
+	 */
+	base?: string;
+	/**
+	 * On the not-found copy: the paths of the site's pages (`/`, `/blog`, `/blog/:rkey`). A path
+	 * none of them matches is a 404 for sure and gets this copy (serve.ts).
+	 */
+	routes?: string[];
 }
+
+/** KV refuses metadata over 1,024 bytes; `routes` are left out of a copy they do not fit. */
+export const METADATA_LIMIT = 1024;
+
+/**
+ * Kit's relative asset URLs (`./_app/…`, `../_app/…`, `base: new URL("..", location)`) tie a
+ * page to the depth it was rendered at. Stored copies are served at other depths too (the
+ * not-found page), so a render with them is not stored (asset-archive.ts, `KIT_PATHS`).
+ */
+export const RELATIVE_ASSETS =
+	/(?:href|src)="\.{1,2}\/(?:\.\.\/)*_app\/|new URL\("\.{1,2}(?:\/\.\.)*",\s*location\)/;
 
 export interface StoredPath {
 	variant: string;
@@ -121,6 +145,9 @@ export async function variantsOf(
 		if (name) out.push(`h:${new URL(subdomainUrl(name)).hostname}`);
 	}
 	const candidates = [...(options.customDomains ?? [])];
+	// The reverse key the domain path writes (`domainKey`).
+	const bound = await options.platform?.env?.CUSTOM_DOMAINS?.get(domainKey(did)).catch(() => null);
+	if (bound) candidates.push(bound);
 	try {
 		if (options.canonical) candidates.push(new URL(options.canonical).hostname);
 	} catch {
@@ -135,6 +162,9 @@ export async function variantsOf(
 	}
 	return [...new Set(out)];
 }
+
+/** `CUSTOM_DOMAINS` maps a domain to its DID, and `did:<did>` back to the domain. */
+export const domainKey = (did: string) => `did:${did}`;
 
 const canonicalOrigin = () => (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 
@@ -182,6 +212,8 @@ interface Rendered {
 	csp?: PageCsp & { reportOnly?: boolean };
 	report?: RenderReport;
 	pageview?: string;
+	/** The site's URL prefix in this render (`PageMetadata.base`). */
+	base: string;
 	ms: number;
 }
 
@@ -199,6 +231,7 @@ async function renderOne(
 	request.headers.set(RENDER_ID_HEADER, id);
 	request.headers.set('accept', 'text/html');
 	const started = performance.now();
+	const base = variant === 'c' ? `/p/${actor}` : '';
 	let response: Response;
 	let html: string;
 	try {
@@ -212,6 +245,7 @@ async function renderOne(
 			path,
 			status: 0,
 			kind: 'failed',
+			base,
 			ms: Math.round(performance.now() - started)
 		};
 	}
@@ -230,7 +264,11 @@ async function renderOne(
 						? 'missing'
 						: 'foreign';
 	if (kind !== 'page')
-		return { variant, path, status, kind, report: ours ? report : undefined, ms };
+		return { variant, path, status, kind, report: ours ? report : undefined, base, ms };
+	if (RELATIVE_ASSETS.test(html)) {
+		console.error('store render has relative asset URLs; not stored', did, variant, path);
+		return { variant, path, status, kind: 'failed', base, ms };
+	}
 	// atmo.page's policy is report-only for now; the hashes are the same either way.
 	const enforced = response.headers.get('content-security-policy');
 	const header = enforced ?? response.headers.get('content-security-policy-report-only');
@@ -246,6 +284,7 @@ async function renderOne(
 		},
 		report,
 		pageview: response.headers.get(PAGEVIEW_HEADER) ?? undefined,
+		base,
 		ms
 	};
 }
@@ -372,14 +411,18 @@ export async function renderSite(
 	let variants: string[];
 	let homeKind: Rendered['kind'] = 'page';
 	let homeLinks: string[] = [];
+	let routes: string[] | undefined;
 	if (!partial) {
 		let home = await renderOne(did, 'c', actor, '/');
-		if (actor !== did && (home.kind === 'foreign' || home.kind === 'missing')) {
+		// A handle that leads elsewhere, nowhere, or whose resolution fails (a `.well-known` that
+		// errors is a 500): `/p/<did>` needs no handle.
+		if (actor !== did && home.kind !== 'page') {
 			actor = did;
 			home = await renderOne(did, 'c', actor, '/');
 		}
 		homeKind = home.kind;
 		homeLinks = home.report?.links ?? [];
+		routes = home.report?.routes;
 		variants = await variantsOf(did, { ...options, canonical: home.report?.canonical });
 		rendered.push(home);
 	} else {
@@ -579,7 +622,11 @@ export async function renderSite(
 			pages.push(summary(false)(page));
 			continue;
 		}
-		const etag = await sha256(page.html!);
+		// The not-found copy carries the site's routes: a change of them is a change of the copy.
+		const pageRoutes = page.path === NOT_FOUND ? routes : undefined;
+		const etag = await sha256(
+			pageRoutes ? `${page.html!}\n${JSON.stringify(pageRoutes)}` : page.html!
+		);
 		const changed = previous.get(id)?.etag !== etag || row?.render_version !== RENDER_VERSION;
 		let size = 0;
 		if (changed) {
@@ -590,8 +637,14 @@ export async function renderSite(
 				renderedAt: at,
 				etag,
 				csp: page.csp!,
-				...(page.pageview ? { pageview: page.pageview } : {})
+				...(page.pageview ? { pageview: page.pageview } : {}),
+				base: page.base
 			};
+			if (
+				pageRoutes &&
+				JSON.stringify({ ...metadata, routes: pageRoutes }).length <= METADATA_LIMIT
+			)
+				metadata.routes = pageRoutes;
 			await kv.put(pageKey(did, page.variant, page.path), body, { metadata });
 			writes.kv++;
 		}

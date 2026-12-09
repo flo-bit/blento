@@ -18,7 +18,9 @@ vi.mock('#lib/atproto/did-documents.ts', () => ({
 	claimedHandle: () => claimed.handle
 }));
 
-const { renderSite, pageKey, RENDER_VERSION, RENDERS_PER_MESSAGE } = await import('./render.ts');
+const { renderSite, pageKey, RENDER_VERSION, RENDERS_PER_MESSAGE, variantsOf, domainKey } =
+	await import('./render.ts');
+const { domainActivated, domainRemoved } = await import('./domains.ts');
 const { setInternal, report, INTERNAL_HEADER, NOT_FOUND_HEADER, isInternal } =
 	await import('./internal.ts');
 const { safePath } = await import('./links.ts');
@@ -59,6 +61,7 @@ interface Page {
 	html?: string;
 	deps?: RecordedDep[];
 	links?: string[];
+	routes?: string[];
 }
 
 /** Each DID's site, by path; `!404` is its not-found page. */
@@ -95,7 +98,8 @@ function install(token = 'test-token') {
 					did,
 					deps: page.deps,
 					nextDue: new Date(NOW + 24 * HOUR),
-					links: page.links ?? []
+					links: page.links ?? [],
+					...(page.routes ? { routes: page.routes } : {})
 				});
 			}
 			return new Response(page.html ?? '', {
@@ -273,6 +277,112 @@ describe('renderSite', () => {
 	});
 });
 
+describe('step 5: what the read side needs', () => {
+	it('each copy names the base it was rendered under; the not-found copy the site’s routes', async () => {
+		site()['/'].routes = ['/', '/about', '/blog/:rkey'];
+		await run();
+		expect(kv.data.get(pageKey(DID, 'c', '/'))!.metadata).toMatchObject({
+			base: '/p/alice.example.com'
+		});
+		expect(kv.data.get(pageKey(DID, 'c', '/'))!.metadata).not.toHaveProperty('routes');
+		expect(kv.data.get(pageKey(DID, 'c', '!404'))!.metadata).toMatchObject({
+			base: '/p/alice.example.com',
+			routes: ['/', '/about', '/blog/:rkey']
+		});
+	});
+
+	it('a change of the routes alone rewrites the not-found copy', async () => {
+		site()['/'].routes = ['/', '/about'];
+		await run();
+		site()['/'].routes = ['/', '/about', '/new'];
+		const result = await run();
+		expect(result.pages.filter((page) => page.written).map((page) => page.path)).toEqual(['!404']);
+		expect(kv.data.get(pageKey(DID, 'c', '!404'))!.metadata).toMatchObject({
+			routes: ['/', '/about', '/new']
+		});
+	});
+
+	it('routes too large for KV metadata are left out (the read side then renders misses live)', async () => {
+		site()['/'].routes = Array.from({ length: 80 }, (_, i) => `/a-fairly-long-page-path-${i}`);
+		await run();
+		const metadata = kv.data.get(pageKey(DID, 'c', '!404'))!.metadata as object;
+		expect(metadata).not.toHaveProperty('routes');
+		expect(JSON.stringify(metadata).length).toBeLessThanOrEqual(1024);
+	});
+
+	it('a /p/<did> fallback is stored with that base', async () => {
+		actors = {};
+		await run();
+		expect(kv.data.get(pageKey(DID, 'c', '/'))!.metadata).toMatchObject({ base: `/p/${DID}` });
+	});
+
+	it('a render with relative asset URLs is not stored (counts as failed)', async () => {
+		await run();
+		site()['/about'] = { ...site()['/about'], html: '<link href="../../_app/immutable/x.css">' };
+		const result = await run();
+		expect(result.pages.find((page) => page.path === '/about')?.kind).toBe('failed');
+		expect(html(pageKey(DID, 'c', '/about'))).toBe('<p>about</p>');
+	});
+
+	it('the reverse key `did:<did>` names the custom domain variant (when bound to the DID)', async () => {
+		const domains = new Map([
+			['alice.dev', DID],
+			[domainKey(DID), 'alice.dev'],
+			['stolen.dev', BOB],
+			[domainKey(BOB), 'stolen.dev']
+		]);
+		const platform = {
+			env: { CUSTOM_DOMAINS: { get: async (key: string) => domains.get(key) ?? null } }
+		} as unknown as App.Platform;
+		expect(await variantsOf(DID, { platform })).toEqual(['c', 'h:alice.dev']);
+		// A reverse key that points at a domain bound to someone else counts for nothing.
+		domains.set(domainKey(DID), 'stolen.dev');
+		expect(await variantsOf(DID, { platform })).toEqual(['c']);
+	});
+});
+
+describe('custom domains: reverse key and enqueue', () => {
+	const store = () => {
+		const data = new Map<string, string>();
+		return {
+			data,
+			get: async (key: string) => data.get(key) ?? null,
+			put: async (key: string, value: string) => void data.set(key, value),
+			delete: async (key: string) => void data.delete(key)
+		};
+	};
+
+	it('activation writes `did:<did>` and enqueues the site with the domain', async () => {
+		const kv = store();
+		await domainActivated(kv as never, DID, 'alice.dev', queue as never);
+		expect(kv.data.get(`did:${DID}`)).toBe('alice.dev');
+		expect(sent).toEqual([{ did: DID, reason: 'domain', customDomains: ['alice.dev'] }]);
+	});
+
+	it('removal deletes it (only when it names that domain) and enqueues the site', async () => {
+		const kv = store();
+		kv.data.set(`did:${DID}`, 'other.dev');
+		await domainRemoved(kv as never, DID, 'alice.dev', queue as never);
+		expect(kv.data.get(`did:${DID}`)).toBe('other.dev');
+		kv.data.set(`did:${DID}`, 'alice.dev');
+		await domainRemoved(kv as never, DID, 'alice.dev', queue as never);
+		expect(kv.data.has(`did:${DID}`)).toBe(false);
+		expect(sent).toEqual([
+			{ did: DID, reason: 'domain' },
+			{ did: DID, reason: 'domain' }
+		]);
+	});
+
+	it('a queue failure does not fail the domain change', async () => {
+		const kv = store();
+		const failing = { send: async () => Promise.reject(new Error('queue down')) };
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await domainActivated(kv as never, DID, 'alice.dev', failing as never);
+		expect(kv.data.get(`did:${DID}`)).toBe('alice.dev');
+		error.mockRestore();
+	});
+});
+
 describe('B1: only this DID’s site is stored under its keys', () => {
 	it('a claimed handle that leads to another account: rendered as /p/<did> instead', async () => {
 		claimed.handle = 'bob.example.com';
@@ -285,6 +395,23 @@ describe('B1: only this DID’s site is stored under its keys', () => {
 		for (const key of keys()) expect(html(key)).not.toContain('bob');
 		const deps = await db.prepare('SELECT DISTINCT did FROM render_dep').all();
 		expect(deps.results).toEqual([{ did: DID }]);
+	});
+
+	it('a claimed handle whose resolution fails (500): /p/<did>', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		setInternal({
+			token: 'test-token',
+			render: async (request) => {
+				if (new URL(request.url).pathname.startsWith('/p/alice.example.com'))
+					return new Response('handle resolution failed', { status: 500 });
+				report(request, { did: DID, deps: [], nextDue: new Date(NOW), links: [] });
+				return new Response('<p>home</p>', { headers: { 'content-type': 'text/html' } });
+			}
+		});
+		const result = await run();
+		expect(result.outcome).toBe('stored');
+		expect(kv.data.get(pageKey(DID, 'c', '/'))!.metadata).toMatchObject({ base: `/p/${DID}` });
+		error.mockRestore();
 	});
 
 	it('a claimed handle that does not resolve: /p/<did>', async () => {

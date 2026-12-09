@@ -53,7 +53,9 @@ async function loadPage({
 		platform,
 		// `?preset=minimal-1`: the page in another preset, to look at the presets without an editor.
 		preset:
-			dev || THEME_PREVIEW === '1' ? new URL(request.url).searchParams.get('preset') : undefined
+			dev || THEME_PREVIEW === '1' ? new URL(request.url).searchParams.get('preset') : undefined,
+		// A store render of the home page: the site's paths, for its not-found copy.
+		routes: isInternal(request) && (path === '/' || path === '')
 	});
 
 	locals.themeCss = loaded.view.theme.css;
@@ -66,7 +68,8 @@ async function loadPage({
 			did,
 			...loaded.render,
 			links: siteLinks(loaded.view),
-			canonical: loaded.view.canonical
+			canonical: loaded.view.canonical,
+			...(loaded.routes ? { routes: loaded.routes } : {})
 		});
 	} else if (loaded.render && dev) {
 		setHeaders({ 'x-atmo-deps': summary(loaded.render) });

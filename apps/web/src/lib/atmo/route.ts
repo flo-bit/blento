@@ -65,6 +65,18 @@ export function route(
 	return undefined;
 }
 
+/**
+ * Every path `route()` can serve: `/` and each usable page's own path (`/blog`, `/blog/:rkey`).
+ * The page store tells a path the site does not have from one it has not stored yet with it.
+ */
+export function sitePaths(pages: PageEntry[], home: string): string[] {
+	const out = new Set(['/']);
+	for (const entry of usablePages(pages, home)) {
+		if (entry.uri !== home && typeof entry.value.path === 'string') out.add(entry.value.path);
+	}
+	return [...out].sort();
+}
+
 /** A site path as a URL path under `base` (`/p/<handle>` or empty). */
 export function sitePath(base: string, path: string): string {
 	return path === '/' ? base || '/' : base + path;

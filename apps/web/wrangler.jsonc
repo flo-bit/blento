@@ -134,20 +134,34 @@
 				"PUBLIC_SUBDOMAINS": "true",
 				"PUBLIC_SUBDOMAIN_ROOT": "atmo.page",
 				// Read by the stats panel; must match analytics_engine_datasets below.
-				"ANALYTICS_DATASET": "atmo_page_pageviews"
+				"ANALYTICS_DATASET": "atmo_page_pageviews",
+				// "1": public site pages are served from the page store (PAGES), with a live render
+				// on a miss (src/lib/atmo/store/serve.ts). Off until the store is filled and checked;
+				// docs/deploy-atmo-page.md, "Page store, read side".
+				"PAGE_STORE": ""
 				// The page.atmo editor and write path are off: PUBLIC_EDITOR, PUBLIC_ATMO_WRITE and
 				// PUBLIC_ATMO_WRITE_DIDS are unset. Turning them on for a test account:
 				// docs/deploy-atmo-page.md, "Testing the page.atmo editor and write path".
 			},
-			"r2_buckets": [{ "binding": "OG_IMAGES", "bucket_name": "atmo-page-og-images" }],
+			"r2_buckets": [
+				{ "binding": "OG_IMAGES", "bucket_name": "atmo-page-og-images" },
+				/**
+				 * `_app/immutable/*` of every deploy, for stored pages of earlier builds
+				 * (src/lib/atmo/store/asset-archive.ts; filled by scripts/archive-assets.mjs).
+				 * TODO before deploying: `pnpm exec wrangler r2 bucket create atmo-page-assets` and
+				 * its 30-day lifecycle rule (docs/deploy-atmo-page.md, "Page store, read side").
+				 * Until then this binding works locally only; a real deploy fails on it.
+				 */
+				{ "binding": "ASSETS_ARCHIVE", "bucket_name": "atmo-page-assets" }
+			],
 			// No OAUTH_SESSIONS: sessions live in OAUTH_DB only (Wrangler warns about it; intended).
 			"kv_namespaces": [
 				{ "binding": "USER_DATA_CACHE", "id": "092d968376d7483ca5437bb132c0b685" },
 				{ "binding": "CUSTOM_DOMAINS", "id": "7ec18281c8c74638910b0a0808180313" },
 				{ "binding": "OAUTH_STATES", "id": "f6f894ba64664258bfa1606f676de53b" },
 				/**
-				 * The page store (planning/page-cache.md §1; lib/atmo/store/). Written by store renders
-				 * only; nothing serves from it yet.
+				 * The page store (planning/page-cache.md §1; lib/atmo/store/). Written by store renders;
+				 * served from with PAGE_STORE=1.
 				 * TODO before deploying: `pnpm exec wrangler kv namespace create atmo-page-pages`
 				 * and put its id here. Until then this placeholder works locally only
 				 * (`wrangler dev`, `--dry-run`); a real deploy fails on it.

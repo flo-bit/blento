@@ -7,6 +7,7 @@ import { isProbePath } from '#lib/helpers/probe-paths.ts';
 import { isPublicPageRoute, resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
 import { countPageview } from '#lib/helpers/pageview.ts';
 import { isInternal } from '#lib/atmo/store/internal.ts';
+import { fromStore, STORE_HEADER } from '#lib/atmo/store/serve.ts';
 import {
 	HINT_COOKIE,
 	SESSION_COOKIE,
@@ -76,7 +77,11 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			});
 		}
 		const platform = getPlatform();
-		const response = await resolvePublicPage(
+		// The page store (PAGE_STORE=1, lib/atmo/store/serve.ts): a stored copy needs no render and
+		// no Cache API. A miss renders live as before and enqueues the site.
+		const store = await fromStore(event, platform);
+		if (store?.response) return countPageview(event, store.response, platform);
+		const live = await resolvePublicPage(
 			event,
 			async () => {
 				// A page.atmo site's theme stylesheet (lib/atmo/page.server.ts), allowed by its hash.
@@ -94,6 +99,8 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			},
 			platform
 		);
+		store?.after?.(live);
+		const response = store ? marked(live, store.state) : live;
 		// Counted where the page is served, so a cached copy counts too (lib/helpers/pageview.ts).
 		// A render for the page store is not a view; it keeps the tag for the stored copy.
 		if (isInternal(event.request)) return response;
@@ -187,6 +194,18 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 	event.locals.did = event.locals.session = event.locals.client = null;
 	return respond(event);
 };
+
+/** `X-Atmo-Store: miss|bypass` on a live page (a hit sets `hit` itself). */
+function marked(response: Response, state: string): Response {
+	try {
+		response.headers.set(STORE_HEADER, state);
+		return response;
+	} catch {
+		const copy = new Response(response.body, response);
+		copy.headers.set(STORE_HEADER, state);
+		return copy;
+	}
+}
 
 function redirect(location: URL) {
 	return new Response(null, {

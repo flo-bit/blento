@@ -55,7 +55,8 @@ export function countPageview(
 		event.request.method === 'GET' &&
 		!event.isDataRequest &&
 		!event.isSubRequest &&
-		response.status === 200
+		// A 304 from the page store is a view of a copy the browser already has.
+		(response.status === 200 || response.status === 304)
 	) {
 		logPageview(platform, { ...tag, request: event.request });
 	}

@@ -12,6 +12,7 @@ import {
 	THEME_SCRIPT,
 	reportOnlyDirectives
 } from './src/lib/helpers/csp';
+import { KIT_PATHS } from './src/lib/atmo/store/asset-archive';
 
 const sha256 = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}` as const;
 
@@ -56,6 +57,9 @@ export default defineConfig({
 			compilerOptions: { experimental: { async: true } },
 			adapter: cloudflare,
 			experimental: { remoteFunctions: true },
+			// Absolute asset URLs (`/_app/…`): a stored page is served at more than one depth
+			// (src/lib/atmo/store/asset-archive.ts).
+			paths: KIT_PATHS,
 			// Report-only for now (src/lib/helpers/csp.ts). Hashes, not nonces: public HTML is cached,
 			// and SvelteKit adds the hashes of its own inline scripts per page.
 			csp: {
