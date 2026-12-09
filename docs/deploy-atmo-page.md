@@ -117,6 +117,9 @@ pnpm deploy-check            # fast (1440 px light, all 166 sample sites), ~25 m
 pnpm deploy-check --full     # all four views, ~50 min: for releases that change the look
 ```
 
+With `PAGE_STORE=1 pnpm deploy-check` it serves from the local page store; fill that first
+(`/api/render/all` against a local `wrangler dev`, see "Page store, read side").
+
 It builds the commit, serves it locally (`wrangler dev --env atmo-page --local`, local index
 only) and compares every sample site with production `https://atmo.page`. Both verdicts must
 pass: **content** (nothing lost, same order) and **visual** (no change that is not in
@@ -135,9 +138,11 @@ wrangler d1 execute atmo-page --remote --env atmo-page \
 wrangler d1 migrations apply atmo-page-oauth --remote --env atmo-page        # nothing pending
 wrangler d1 migrations apply atmo-page-subdomains --remote --env atmo-page   # 0002 update guard
 pnpm build
+node scripts/archive-assets.mjs --remote             # page store: keep this build's assets
 wrangler deploy --env atmo-page \
   --secrets-file /Users/florian/1-projects/11-atproto/01-blento/.secrets/atmo-page.secrets.json
 CLOUDFLARE_WORKER_NAME=atmo-page node scripts/redact-worker-logs.mjs
+# RENDER_VERSION bumped in this deploy: POST /api/render/all, every slice ("Page store, write side")
 cf dns records create -z atmo.page \
   --body '{"type":"AAAA","name":"*","content":"100::","proxied":true,"comment":"atmo-page subdomains"}'
 cf zones settings edit browser_cache_ttl -z atmo.page --body '{"value":0}'
@@ -340,8 +345,8 @@ are gone.
 
 ## Page store, write side (page cache step 4)
 
-Pages are rendered into KV `PAGES` (`src/lib/atmo/store/`, planning/page-cache.md) but **not served
-from it** yet. Nothing changes for visitors.
+Pages are rendered into KV `PAGES` (`src/lib/atmo/store/`, planning/page-cache.md). They are
+served from it only with `PAGE_STORE=1` (next section).
 
 **Resources** (once, before deploying this change):
 
@@ -372,6 +377,70 @@ curl -X POST 'https://atmo.page/api/render/all?limit=500&after=<last>' …
 The `content-type: application/json` header is needed: SvelteKit refuses cross-site form posts.
 One site by hand: `POST /api/render/site` with `{"did":"did:…","reason":"manual"}` and the same
 headers. Logs: `render store <did> <reason>: <outcome> …`.
+
+## Page store, read side (page cache step 5)
+
+With the var `PAGE_STORE=1`, public site pages (`/p/<handle>/…`, subdomains, custom domains, item
+pages) are served from `PAGES` (`src/lib/atmo/store/serve.ts`): the stored gzip, its ETag (304s),
+the CSP rebuilt from the stored hashes. A path the site does not have gets the site's stored
+not-found page (404). A page without a copy renders live as before (Cache API in front) and the
+site is enqueued. Never from the store: the editor, sign-in, API routes, data and remote-function
+requests, `?og-render`, the store's own renders, blocked DIDs. Each page response says which:
+`X-Atmo-Store: hit|miss|bypass`; the logs have `page store: hit=… miss=… bypass=…` per minute
+and isolate, and `page store miss <did> <variant> <path> <status>`.
+
+**Asset URLs are absolute** (`/_app/…`, Kit `paths.relative: false`) since this step, so one
+stored not-found page fits any missing path. That changed the HTML: `RENDER_VERSION` is 2, and
+the store must be filled again before the flag goes on.
+
+**Resources** (once, before deploying this change):
+
+```sh
+cd apps/web
+pnpm exec wrangler r2 bucket create atmo-page-assets
+pnpm exec wrangler r2 bucket lifecycle add atmo-page-assets expire-30d --expire-days 30 --force
+#   wrangler.jsonc already names it (env.atmo-page → r2_buckets → ASSETS_ARCHIVE)
+```
+
+**Custom domains, reverse keys** (once, after deploying this change): `CUSTOM_DOMAINS` gets
+`did:<did>` → domain for every bound domain, so the store renders the `h:<domain>` copy.
+Activating and removing a domain write and delete it from now on, and enqueue the site.
+
+```sh
+node scripts/backfill-domain-keys.mjs --remote --dry-run   # lists what it would write
+node scripts/backfill-domain-keys.mjs --remote             # writes them; prints the DIDs
+# then render those sites (each line of the output):
+curl -X POST https://atmo.page/api/render/site -H "X-Render-Secret: $RENDER_SECRET" \
+  -H 'content-type: application/json' -d '{"did":"<did>","reason":"domain"}'
+```
+
+**Every deploy, after `pnpm build` and before `wrangler deploy`:** archive this build's assets.
+Stored pages name the `_app/immutable/*` files of the build that rendered them; the Worker serves
+a file the current build lacks from this bucket (`x-atmo-asset: archive`).
+
+```sh
+node scripts/archive-assets.mjs --remote     # ~40 MB, every file again (resets its 30 days)
+```
+
+**After a deploy that bumps `RENDER_VERSION`** (`src/lib/atmo/store/render.ts`): fill the store
+again with the batch above (`/api/render/all`, all slices). Until a site is rendered, its pages
+are misses (live renders, as without the store). After any other deploy, nothing is needed:
+old copies keep working through the archive.
+
+**Turning it on:** after the batch for the current `RENDER_VERSION` has drained (the queue in
+the dashboard is empty, `render store` lines stop), deploy with the var:
+
+```sh
+wrangler deploy --env atmo-page --var PAGE_STORE:1 <the other --var flags in use>
+curl -sI https://atmo.page/p/flo-bit.dev | grep -i 'x-atmo-store\|etag'   # hit, an ETag
+curl -sI https://atmo.page/p/flo-bit.dev/no-such-page | head -1           # 404
+```
+
+Or set it in `wrangler.jsonc` (`env.atmo-page.vars.PAGE_STORE`) and deploy from `main`.
+
+**Turning it off:** deploy again without `--var PAGE_STORE:1` (or with `PAGE_STORE` empty), or
+`wrangler rollback --env atmo-page` to the version before. Nothing else changes: pages render
+live through the Cache API, the store keeps being written.
 
 ## Testing the page.atmo editor and write path (phase 2, PRs 6 and 7)
 

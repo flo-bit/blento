@@ -8,6 +8,8 @@
  *   … --new <preview URL>        # check a deployed preview instead of a local build
  *   … --fresh-index              # rebuild the local index from Alluvium first
  *   … --port 8840 --sites a,b --out <dir> --accepted <file>
+ *   PAGE_STORE=1 pnpm deploy-check   # serve from the local page store (fill it first:
+ *                                    # POST /api/render/all, docs/deploy-atmo-page.md)
  *
  * Exits 1 on a content or visual regression (README, "Deploy check").
  */
@@ -87,7 +89,9 @@ async function serve(): Promise<string> {
 			'--ip',
 			'127.0.0.1',
 			'--port',
-			port
+			port,
+			// The page store's read side (apps/web/src/lib/atmo/store/serve.ts), off by default.
+			...(process.env.PAGE_STORE ? ['--var', `PAGE_STORE:${process.env.PAGE_STORE}`] : [])
 		],
 		{ cwd: web, stdio: ['ignore', 'inherit', 'inherit'] }
 	);

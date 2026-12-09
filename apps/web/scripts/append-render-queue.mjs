@@ -8,6 +8,9 @@
  *   isolate knows the token.
  * - `queue(batch, env, ctx)`: one site per message, rendered through `POST /api/render/site` in
  *   this isolate. A failed render retries the message (Queues' backoff, wrangler.jsonc).
+ * - the asset archive: an `_app/immutable/*` file the current build does not have is served from
+ *   the R2 bucket `ASSETS_ARCHIVE` (`src/lib/atmo/store/asset-archive.ts`), so stored pages of
+ *   earlier builds keep their scripts and styles.
  *
  * Idempotent: a bundle that already has the marker is left as is.
  */
@@ -25,6 +28,7 @@ if (code.includes(MARKER)) {
 const patched = `${code}
 ${MARKER}, patched by scripts/append-render-queue.mjs
 import __atmo_store_worker__ from "./_worker.js";
+import { serveArchived as __atmo_serve_archived__ } from "../../src/lib/atmo/store/asset-archive.ts";
 const __atmo_store_fetch__ = __atmo_store_worker__.fetch;
 const __atmo_store_register__ = (env, ctx) => {
 	if (globalThis.__atmoInternal) return;
@@ -36,7 +40,9 @@ const __atmo_store_register__ = (env, ctx) => {
 };
 __atmo_store_worker__.fetch = function (request, env, ctx) {
 	__atmo_store_register__(env, ctx);
-	return __atmo_store_fetch__.call(this, request, env, ctx);
+	return __atmo_serve_archived__(request, env.ASSETS_ARCHIVE, () =>
+		__atmo_store_fetch__.call(this, request, env, ctx)
+	);
 };
 __atmo_store_worker__.queue = async function (batch, env, ctx) {
 	__atmo_store_register__(env, ctx);

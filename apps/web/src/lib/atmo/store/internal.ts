@@ -53,6 +53,8 @@ export interface RenderReport extends Partial<RenderDeps> {
 	links?: string[];
 	/** The site's canonical URL, when it names one (a custom domain candidate). */
 	canonical?: string;
+	/** On the home page: every path of the site (`sitePaths`), for its not-found copy. */
+	routes?: string[];
 }
 
 /** Adds to the report of this render; a report for another DID replaces it. */

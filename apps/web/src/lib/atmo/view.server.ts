@@ -49,6 +49,7 @@ import {
 	pageHref,
 	route,
 	sitePath,
+	sitePaths,
 	type PageEntry
 } from './route.ts';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
@@ -775,10 +776,16 @@ export interface ViewOptions {
 	loaded?: Loaded;
 	/** A preset id to preview in place of the stored look (local development only). */
 	preset?: string | null;
+	/** Also return `routes` (a store render of the home page). */
+	routes?: boolean;
 }
 
 /** A render's result, with what it depends on (absent for the editor, which passes `loaded`). */
-export type RenderedView = LoadedView & { render?: RenderDeps };
+export type RenderedView = LoadedView & {
+	render?: RenderDeps;
+	/** Every path of the site (`sitePaths`), for the page store. Only with `routes: true`. */
+	routes?: string[];
+};
 
 export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const { did, base, cache, platform } = options;
@@ -990,5 +997,11 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		sections,
 		empty: all.length === 0 && path === '/' && !migrated
 	};
-	return { view, data: legacy, ...(recorder ? { render: finish(recorder) } : {}) };
+	const routes = options.routes ? sitePaths(await pages(), home) : undefined;
+	return {
+		view,
+		data: legacy,
+		...(recorder ? { render: finish(recorder) } : {}),
+		...(routes ? { routes } : {})
+	};
 }
