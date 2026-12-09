@@ -39,9 +39,9 @@ export default defineConfig({
 	webServer: {
 		command: 'node baselines/server.mjs',
 		cwd: '..',
-		url: `${origin}/healthz`,
+		url: `http://127.0.0.1:${process.env.BASELINE_READY_PORT || '5190'}/`,
 		reuseExistingServer: false,
-		timeout: 180_000,
+		timeout: 900_000,
 		stdout: 'ignore',
 		stderr: 'pipe'
 	}

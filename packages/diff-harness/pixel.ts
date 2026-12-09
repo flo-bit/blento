@@ -50,5 +50,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		process.exit(2);
 	}
 	const r = pixelDiff(resolve(base, a), resolve(base, b), resolve(base, out));
-	console.log(`mismatch: ${(r.ratio * 100).toFixed(1)}% (${r.diffPixels}px of ${r.width}×${r.height})`);
+	console.log(
+		`mismatch: ${(r.ratio * 100).toFixed(1)}% (${r.diffPixels}px of ${r.width}×${r.height})`
+	);
 }

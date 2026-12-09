@@ -140,6 +140,8 @@ export interface VisualSnapshot {
 	pageMarks?: string[];
 	/** Page rectangles of the elements each rule's selector matches. */
 	markRects?: Record<string, number[][]>;
+	/** Page rectangles of images from third-party hosts. */
+	thirdParty?: number[][];
 	errors: string[];
 }
 
@@ -210,6 +212,23 @@ export async function visualSnapshot(
 				htmlClass: [...document.documentElement.classList].sort().join(' '),
 				body: describe(document.body),
 				pageMarks: matched.filter((mark) => mark.set.size).map((mark) => mark.id),
+				// Images from third parties (favicons, link previews): their pixels can change between
+				// two loads; the elements' size and place are still compared.
+				thirdParty: [...document.images]
+					.filter((img) => {
+						try {
+							const host = new URL(img.currentSrc || img.src).host;
+							return (
+								host !== location.host && host !== 'cdn.bsky.app' && !img.src.startsWith('data:')
+							);
+						} catch {
+							return false;
+						}
+					})
+					.map((img) => {
+						const rect = img.getBoundingClientRect();
+						return [rect.x, rect.y + scrollY, rect.width, rect.height].map(Math.round);
+					}),
 				markRects: Object.fromEntries(
 					matched
 						.filter((mark) => mark.set.size)
@@ -278,7 +297,8 @@ export async function contentSnapshot(
 			if (root instanceof HTMLAnchorElement && root.href) links.unshift(root.href);
 			const images: string[] = [];
 			for (const img of root.querySelectorAll<HTMLImageElement>('img')) {
-				const src = img.currentSrc || img.src;
+				// The attribute, not `currentSrc`: an https page upgrades `http:` images on its own.
+				const src = img.getAttribute('src') ? img.src : img.currentSrc;
 				if (src) images.push(src);
 			}
 			for (const image of root.querySelectorAll('image')) {

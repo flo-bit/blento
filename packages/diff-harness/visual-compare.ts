@@ -353,6 +353,13 @@ export function comparePixels(
 					acceptedArea[row * width + col] = 1;
 		}
 	}
+	// Pixels of third-party images (on either side): counted apart, as live data.
+	const thirdParty = new Uint8Array(width * height);
+	for (const [x, y, w, h] of [...(before.thirdParty ?? []), ...(after.thirdParty ?? [])]) {
+		for (let row = Math.max(0, y); row < Math.min(height, y + h); row++)
+			for (let col = Math.max(0, x); col < Math.min(width, x + w); col++)
+				thirdParty[row * width + col] = 1;
+	}
 	const usedPixelRules = pixelRules.filter(
 		(rule) => before.markRects?.[rule.id] || after.markRects?.[rule.id]
 	);
@@ -360,7 +367,8 @@ export function comparePixels(
 	const rects = Object.entries(before.cards).map(([id, card]) => ({
 		id,
 		rect: card.rect,
-		count: 0
+		count: 0,
+		external: 0
 	}));
 	const inside = new Uint8Array(width * height);
 	for (const entry of rects) {
@@ -369,7 +377,10 @@ export function comparePixels(
 			for (let col = Math.max(0, x); col < Math.min(width, x + w); col++) {
 				const at = row * width + col;
 				inside[at] = 1;
-				if (red(at) && !acceptedArea[at]) entry.count++;
+				if (red(at) && !acceptedArea[at]) {
+					if (thirdParty[at]) entry.external++;
+					else entry.count++;
+				}
 			}
 	}
 	let outside = 0;
@@ -378,7 +389,7 @@ export function comparePixels(
 	for (let index = 0; index < width * height; index++) {
 		if (inside[index]) continue;
 		outsideArea++;
-		if (red(index)) {
+		if (red(index) && !thirdParty[index]) {
 			if (acceptedArea[index]) outsideAccepted++;
 			else outside++;
 		}
@@ -401,7 +412,17 @@ export function comparePixels(
 	);
 	for (const entry of rects) {
 		const area = Math.max(1, entry.rect[2] * entry.rect[3]);
-		if (entry.count / area <= CARD_TOLERANCE) continue;
+		if (entry.count / area <= CARD_TOLERANCE) {
+			if ((entry.count + entry.external) / area > CARD_TOLERANCE)
+				push({
+					kind: 'live',
+					what: `pixels: ${((entry.external / area) * 100).toFixed(1)}% of the card differ, in third-party images`,
+					card: entry.id,
+					type: records?.cards.get(entry.id)?.type,
+					reason: 'third-party image'
+				});
+			continue;
+		}
 		const record = records?.cards.get(entry.id);
 		const type = record?.type;
 		const known = explained(entry.id);

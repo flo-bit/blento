@@ -83,12 +83,10 @@ async function isolatedContext(
 	return context;
 }
 
-test.beforeAll(async ({ browser, baseURL, request }) => {
-	// A fresh `vite dev` optimises dependencies on the first requests and reloads the page when
-	// it finds new ones: render each page on the server, then load each in a browser until a pass
-	// has no reload.
+test.beforeAll(async ({ browser, baseURL }) => {
+	// The server is warm (server.mjs); the browser side of `vite dev` may still find a dependency
+	// on the first loads and reload the page: load each page once before comparing anything.
 	test.setTimeout(600_000);
-	for (const { path } of PAGES) await request.get(path, { timeout: 120_000 }).catch(() => {});
 	const context = await isolatedContext(browser, new URL(baseURL!).origin, VIEWPORTS.desktop);
 	const page = await context.newPage();
 	for (let round = 0; round < 4; round++) {
