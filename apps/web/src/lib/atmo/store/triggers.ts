@@ -329,22 +329,20 @@ export async function changedDids(
 		return { dids: [], cursor: since, behind: false };
 	}
 	const dids = new Set<string>();
-	for (let i = 0; i < rows.length; i++) {
-		const { did, at } = rows[i];
+	const first = rows.length ? Number(rows[0].at) : 0;
+	// Stop before `at`, so its rows are read again next tick. Not when every row read so far has
+	// that time (one batch of the index, larger than the budget): that would never move, so the
+	// rest of the batch is passed over and left to the timer.
+	const before = (at: number) => (at === first ? at : at - 1);
+	for (const { did, at } of rows) {
 		if (dids.has(did)) continue;
-		if (dids.size >= max) {
-			// Stop before this row's timestamp; the rows of an earlier one are all taken. A batch
-			// that shares one timestamp and is larger than the budget is passed over (the timer
-			// covers it).
-			const cursor = Number(at) - 1;
-			return { dids: [...dids], cursor: cursor >= since ? cursor : Number(at), behind: true };
-		}
+		if (dids.size >= max) return { dids: [...dids], cursor: before(Number(at)), behind: true };
 		dids.add(did);
 	}
 	const full = rows.length >= CHANGED_ROWS;
 	return {
 		dids: [...dids],
-		cursor: full ? Number(rows[rows.length - 1].at) - 1 : until,
+		cursor: full ? before(Number(rows[rows.length - 1].at)) : until,
 		behind: full
 	};
 }

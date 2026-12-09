@@ -293,6 +293,21 @@ describe('budgets', () => {
 		expect(new Set(sentDids()).size).toBe(20);
 	});
 
+	it('one index batch (one timestamp) larger than the budget does not stall the cursor', async () => {
+		await tick(NOW);
+		for (let i = 0; i < 20; i++) {
+			await stored(did(100 + i), NOW + 24 * HOUR);
+			await wrote(did(100 + i), NOW + MIN);
+		}
+		await stored(A, NOW + 24 * HOUR);
+		await wrote(A, NOW + 2 * MIN);
+		const first = await tick(NOW + 5 * MIN, { budget: 8 });
+		expect(first.changed).toBe(8);
+		// The rest of that batch is passed over; the later change is not.
+		await tick(NOW + 10 * MIN, { budget: 8 });
+		expect(sentDids()).toContain(A);
+	});
+
 	it('the daily cap holds across ticks and save', async () => {
 		for (let i = 0; i < 30; i++) await stored(did(100 + i), NOW - MIN);
 		const first = await tick(NOW, { cap: 10 });
