@@ -1,0 +1,13 @@
+{
+	"$comment": "Format of accepted-changes.json, with one example rule (not in effect).",
+	"changes": [
+		{
+			"id": "footer-at-page-bottom",
+			"pr": 401,
+			"why": "The 'made with blento / Imprint · Privacy' footer moves from under the profile to the bottom of the page.",
+			"selector": "div:has(> div > a[href$='/imprint'])",
+			"properties": ["presence", "size", "padding-top", "pixels", "height"],
+			"sites": "*"
+		}
+	]
+}

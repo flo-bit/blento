@@ -16,7 +16,9 @@
 		"pixel": "tsx pixel.ts",
 		"measure": "tsx measure.ts",
 		"live-parity": "tsx live-parity.ts",
-		"live-parity:sites": "tsx live-parity-select.ts"
+		"live-parity:sites": "tsx live-parity-select.ts",
+		"archive": "tsx archive.ts",
+		"deploy-check": "tsx deploy-check.ts"
 	},
 	"dependencies": {
 		"node-html-parser": "^9.0.10",

@@ -28,6 +28,11 @@ const bundles: Bundle[] = ['bento', 'linktree', 'sections', 'multipage'].map((na
 }));
 const FIXTURE_CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 const byDid = (did: string) => bundles.find((bundle) => bundle.did === did);
+/** A 1×1 grey PNG, for CDN images that are not fixture blobs. */
+const GREY = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGO4BwAAzADLmNbsLwAAAABJRU5ErkJggg==',
+	'base64'
+);
 
 createServer((request, response) => {
 	const url = new URL(request.url ?? '/', origin);
@@ -50,6 +55,14 @@ createServer((request, response) => {
 			alsoKnownAs: [`at://${plc.handle}`],
 			service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: origin }]
 		});
+	}
+	// The image CDN (`PUBLIC_CDN_URL`): a fixture's blob, or a grey square for any other image.
+	const cdn = /^\/img\/[^/]+\/plain\/([^/]+)\/([a-z0-9]+)(@\w+)?$/.exec(url.pathname);
+	if (cdn) {
+		const owner = byDid(decodeURIComponent(cdn[1]));
+		const file = owner?.blobs?.[cdn[2]];
+		response.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*' });
+		return response.end(file ? readFileSync(owner.dir + file) : GREY);
 	}
 	switch (url.pathname) {
 		case '/xrpc/com.atproto.identity.resolveHandle': {

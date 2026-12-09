@@ -1,0 +1,4 @@
+{
+	"$comment": "Deliberate visual changes, accepted for the release check (live-parity.ts, README: 'Accepting a change'). One rule per change; remove rules once the release that made the change is in production.",
+	"changes": []
+}

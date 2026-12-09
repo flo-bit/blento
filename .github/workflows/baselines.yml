@@ -1,0 +1,46 @@
+name: Baselines
+
+# Screenshot baselines of the fixture sites (apps/web/baselines/README.md): every fixture page in
+# every theme preset, light and dark, desktop and phone, against the committed screenshots.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  baselines:
+    # arm64, like the Docker image on Apple silicon the baselines were written with.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable pnpm (corepack)
+        run: |
+          npm install --global corepack@latest --force
+          corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node baselines/run.mjs
+        working-directory: apps/web
+        env:
+          CI: '1'
+      - name: Differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baselines-diff
+          path: |
+            apps/web/test-results/baselines/
+            apps/web/playwright-report/baselines/
+          retention-days: 7
