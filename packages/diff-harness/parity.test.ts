@@ -52,6 +52,22 @@ describe('normalizeUrl', () => {
 			)
 		).toBe(`blob:${cid}`);
 	});
+	it('a link by DID, by the old handle or by the new handle is the same link', () => {
+		const identity = { did: 'did:plc:abc', handle: 'old.example', aliases: ['new.example'] };
+		const at = (url: string, origin: string) => normalizeUrl(url, origin, identity);
+		expect(at('https://blento.app/old.example', 'https://blento.app')).toBe(
+			at('https://atmo.page/p/new.example', 'https://atmo.page')
+		);
+		expect(at('https://atmo.page/p/did:plc:abc', 'https://atmo.page')).toBe(
+			at('https://blento.app/new.example', 'https://blento.app')
+		);
+		expect(at('https://bsky.app/profile/did:plc:abc', 'https://a.b')).toBe(
+			at('https://bsky.app/profile/old.example', 'https://a.b')
+		);
+		expect(at('https://atmo.page/p/other.example', 'https://atmo.page')).not.toBe(
+			at('https://atmo.page/p/new.example', 'https://atmo.page')
+		);
+	});
 	it('treats http and https as the same', () => {
 		expect(normalizeUrl('http://www.pixiv.net/favicon.ico', 'https://a.b')).toBe(
 			normalizeUrl('https://www.pixiv.net/favicon.ico', 'https://a.b')

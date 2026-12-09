@@ -26,8 +26,8 @@ export interface ContentOptions {
 	records?: Records;
 	/** The old side is blento.app (live or archived): the decided differences apply. */
 	legacy: boolean;
-	/** The site's DID and handle: links by either are the same. */
-	identity?: { did: string; handle?: string };
+	/** The site's DID and handles (the sample's and the current one): links by any are the same. */
+	identity?: { did: string; handle?: string; aliases?: string[] };
 }
 
 /**
@@ -38,7 +38,7 @@ export interface ContentOptions {
 export function normalizeUrl(
 	raw: string,
 	origin: string,
-	identity?: { did: string; handle?: string }
+	identity?: { did: string; handle?: string; aliases?: string[] }
 ): string {
 	let url: URL;
 	try {
@@ -60,13 +60,25 @@ export function normalizeUrl(
 		// http and https name the same thing here (browsers upgrade images on an https page).
 		out = `https://${url.host.toLowerCase()}${path}${url.search}${url.hash}`;
 	} else out = raw.trim();
-	// A profile link by DID and one by handle are the same link.
-	if (identity?.handle) out = out.split(identity.did).join(identity.handle);
+	// A link by DID, by the sample's handle or by the current handle is the same link.
+	if (identity) {
+		const names = [identity.did, identity.handle, ...(identity.aliases ?? [])].filter(
+			(name): name is string => !!name
+		);
+		for (const name of names) {
+			out = out.replace(
+				new RegExp(`(^site:/|/profile/|/)${escape(name)}(?=$|[/?#])`, 'i'),
+				'$1@self'
+			);
+		}
+	}
 	return out;
 }
 
 /** Against blento.app, content only the new render has is not a loss (listed, not failed). */
 const ADDED = 'added since blento.app; nothing lost';
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 

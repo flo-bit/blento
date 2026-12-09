@@ -83,6 +83,25 @@ const VIEWS = viewsFor(FAST);
 const pathOf = (origin: string, key: string) =>
 	new URL(origin).host === 'blento.app' ? `${origin}/${key}` : `${origin}/p/${key}`;
 
+/**
+ * Every handle a did:plc has had (the PLC audit log), so a link by an old handle still counts as
+ * a link to the site. Public PLC directory, read-only.
+ */
+async function currentHandles(did: string): Promise<string[]> {
+	if (!did.startsWith('did:plc:')) return [];
+	try {
+		const response = await fetch(`https://plc.directory/${did}/log/audit`, {
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!response.ok) return [];
+		const log = (await response.json()) as { operation?: { alsoKnownAs?: string[] } }[];
+		const handles = log.flatMap((entry) => entry.operation?.alsoKnownAs ?? []);
+		return [...new Set(handles.map((aka) => aka.replace(/^at:\/\//, '')))];
+	} catch {
+		return [];
+	}
+}
+
 // --- Run ---------------------------------------------------------------------------------------
 
 type Verdict = 'same' | 'live' | 'expected' | 'accepted' | 'index' | 'regression';
@@ -155,6 +174,8 @@ async function runSite(browser: Browser, site: Site): Promise<SiteResult> {
 			fetchRecords(NEW!, site.did).catch(() => undefined)
 		]);
 		const records: Records = siteRecords(base, other);
+		// Every handle the DID has had: blento.app's links may name an older one.
+		const aliases = await currentHandles(site.did);
 		for (const view of VIEWS) {
 			const opened = await Promise.all([
 				archiveDir ? undefined : openSide(browser, view, pathOf(OLD, key)),
@@ -198,7 +219,7 @@ async function runSite(browser: Browser, site: Site): Promise<SiteResult> {
 						newOrigin: NEW!,
 						records,
 						legacy: LEGACY,
-						identity: { did: site.did, handle: site.handle }
+						identity: { did: site.did, handle: site.handle, aliases }
 					});
 					for (const error of newSide!.errors)
 						if (!archiveDir && !oldSide!.errors.includes(error))
