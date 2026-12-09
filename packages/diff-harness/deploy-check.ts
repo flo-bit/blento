@@ -43,8 +43,10 @@ process.on('SIGINT', () => {
 });
 
 /**
- * True when the local index holds cards. The D1 directory alone says nothing: other commands
- * (build, tests) create an empty `metadata.sqlite` there.
+ * True when the local index is a complete Alluvium bootstrap. Cards alone are not enough: a
+ * `wrangler dev` on an empty index fills it per site (read-through), and such a partial index
+ * says "no Blento site" for accounts it never saw (Friends cards then link to bsky.app). The D1
+ * directory alone says nothing either: build and tests create an empty `metadata.sqlite`.
  */
 function indexLoaded(d1: string): boolean {
 	if (!existsSync(d1)) return false;
@@ -54,9 +56,11 @@ function indexLoaded(d1: string): boolean {
 	for (const file of files) {
 		try {
 			const db = new DatabaseSync(`${d1}/${file}`, { readOnly: true });
-			const row = db.prepare('SELECT COUNT(*) AS n FROM records_card').get() as { n: number };
+			const row = db
+				.prepare("SELECT value FROM _contrail_meta WHERE key = 'alluvium_bootstrap'")
+				.get() as { value: string } | undefined;
 			db.close();
-			if (row.n > 0) return true;
+			if (row && JSON.parse(row.value).phase === 'complete') return true;
 		} catch {
 			// another database of the Worker (OAuth, render store)
 		}
@@ -66,10 +70,18 @@ function indexLoaded(d1: string): boolean {
 
 async function serve(): Promise<string> {
 	const d1 = `${web}.wrangler/state/v3/d1`;
-	if (args.includes('--fresh-index') && existsSync(d1)) {
-		const aside = `${web}.wrangler/state/v3/d1.${Date.now()}`;
-		renameSync(d1, aside);
-		console.log(`local index moved aside to ${aside}`);
+	// A partial index (filled per site by an earlier `wrangler dev`) cannot be bootstrapped:
+	// Alluvium refuses a database with records. Move it aside like `--fresh-index`, with the
+	// local KV: loader results cached from the partial index (`card-data:*`, a day with
+	// stale-while-revalidate) would show its answers again, e.g. friends without their sites.
+	if ((args.includes('--fresh-index') || !indexLoaded(d1)) && existsSync(d1)) {
+		const stamp = Date.now();
+		for (const dir of ['d1', 'kv']) {
+			const path = `${web}.wrangler/state/v3/${dir}`;
+			if (!existsSync(path)) continue;
+			renameSync(path, `${path}.${stamp}`);
+			console.log(`local ${dir} moved aside to ${path}.${stamp}`);
+		}
 	}
 	if (!indexLoaded(d1)) {
 		// A local D1 only: `contrail backfill` without `--remote` never touches a remote database.
