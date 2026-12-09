@@ -57,7 +57,8 @@ export function normalizeUrl(
 		path = path.replace(/^\/p\//, '/');
 		out = `site:${path}${url.search}${url.hash}`;
 	} else if (url.protocol === 'http:' || url.protocol === 'https:') {
-		out = `${url.protocol}//${url.host.toLowerCase()}${path}${url.search}${url.hash}`;
+		// http and https name the same thing here (browsers upgrade images on an https page).
+		out = `https://${url.host.toLowerCase()}${path}${url.search}${url.hash}`;
 	} else out = raw.trim();
 	// A profile link by DID and one by handle are the same link.
 	if (identity?.handle) out = out.split(identity.did).join(identity.handle);

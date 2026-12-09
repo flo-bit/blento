@@ -51,6 +51,11 @@ describe('normalizeUrl', () => {
 			)
 		).toBe(`blob:${cid}`);
 	});
+	it('treats http and https as the same', () => {
+		expect(normalizeUrl('http://www.pixiv.net/favicon.ico', 'https://a.b')).toBe(
+			normalizeUrl('https://www.pixiv.net/favicon.ico', 'https://a.b')
+		);
+	});
 	it('treats links to the site itself as the same on both origins', () => {
 		expect(normalizeUrl('https://blento.app/jyc.dev', 'https://blento.app')).toBe(
 			normalizeUrl('https://atmo.page/p/jyc.dev', 'https://atmo.page')
