@@ -87,8 +87,9 @@ Every live check reports two verdicts per site, and both must pass:
 - **Visual** (`visual-compare.ts`): positions, sizes, 19 computed styles of every element, and a
   pixel diff split per card. Deliberate changes show here and pass only through an accepted change.
 
-Each finding is one of: **regression**, **index** (the two indexes hold different record
-versions; rerun later), **accepted** (a rule in `accepted-changes.json`), **expected** (a decided
+Each finding is one of: **regression**, **index** (the two indexes hold different versions of
+the site's cards, page.atmo records or profile, compared by CID; a local candidate's index is a
+snapshot, so `--fresh-index` or a rerun later clears it; does not fail the check), **accepted** (a rule in `accepted-changes.json`), **expected** (a decided
 difference from blento.app, only in the archive and blento.app modes), **live** (a card whose data
 changes between loads: feeds, plays, clocks…).
 

@@ -151,6 +151,8 @@ export interface Records {
 	stale: Set<string>;
 	/** The site's page.atmo records differ between the two indexes. */
 	siteStale: boolean;
+	/** The profile records (avatar, name, description) differ between the two indexes. */
+	profileStale: boolean;
 	/** Grid sections of the main page without cards. */
 	emptyGrids: number;
 	/** Cards whose cells overlap in the records (their order on blento.app is index time). */
@@ -161,16 +163,29 @@ export interface RawRecords {
 	cards: ListedRecord[];
 	sections: ListedRecord[];
 	atmo?: ListedRecord[];
+	/** CIDs of the profile records the index holds (`app.blento.getProfile`). */
+	profiles?: string[];
+}
+
+/** The profile records (Bluesky profile, publication…) an origin's index holds for a DID. */
+async function profileCids(origin: string, did: string): Promise<string[] | undefined> {
+	const url = new URL(`${origin}/xrpc/app.blento.getProfile`);
+	url.searchParams.set('actor', did);
+	const response = await fetch(url, { headers: { 'user-agent': 'blento-live-parity' } });
+	if (!response.ok) return undefined;
+	const data = (await response.json()) as { profiles?: { uri: string; cid: string }[] };
+	return (data.profiles ?? []).map((profile) => `${profile.uri}:${profile.cid}`).sort();
 }
 
 export async function fetchRecords(origin: string, did: string): Promise<RawRecords> {
-	const [cards, sections, site, pages] = await Promise.all([
+	const [cards, sections, site, pages, profiles] = await Promise.all([
 		listRecords(origin, did, 'app.blento.card'),
 		listRecords(origin, did, 'app.blento.section').catch(() => []),
 		listRecords(origin, did, 'app.blento.atmoSite').catch(() => []),
-		listRecords(origin, did, 'app.blento.atmoPage').catch(() => [])
+		listRecords(origin, did, 'app.blento.atmoPage').catch(() => []),
+		profileCids(origin, did).catch(() => undefined)
 	]);
-	return { cards, sections, atmo: [...site, ...pages] };
+	return { cards, sections, atmo: [...site, ...pages], profiles };
 }
 
 /**
@@ -181,6 +196,8 @@ export function siteRecords(base: RawRecords, other: RawRecords | undefined): Re
 	const { cards, sections } = base;
 	const stale = new Set<string>();
 	let siteStale = false;
+	const profileStale =
+		!!base.profiles && !!other?.profiles && base.profiles.join() !== other.profiles.join();
 	if (other) {
 		const newCids = new Map(other.cards.map((record) => [record.rkey, record.cid]));
 		const oldRkeys = new Set(cards.map((record) => record.rkey));
@@ -244,11 +261,20 @@ export function siteRecords(base: RawRecords, other: RawRecords | undefined): Re
 			}
 		}
 	}
-	return { cards: byId, heroSections, stale, siteStale, emptyGrids, tied };
+	return { cards: byId, heroSections, stale, siteStale, profileStale, emptyGrids, tied };
 }
 
 /** Regressions explained by the two indexes holding different records become `index`. */
 export function blameIndex(findings: Finding[], records: Records) {
+	if (records.profileStale) {
+		for (const finding of findings) {
+			if (finding.kind !== 'regression') continue;
+			if (/^(profile|title|pixels: .* outside the cards|page height)/.test(finding.what)) {
+				finding.kind = 'index';
+				finding.reason = 'the two indexes hold different profile records (avatar, name, bio)';
+			}
+		}
+	}
 	if (!records.stale.size && !records.siteStale) return;
 	const reason = records.siteStale
 		? "the new side's index holds other page.atmo records for this site"
