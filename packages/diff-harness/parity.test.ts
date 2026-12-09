@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ContentItem, ContentSnapshot, VisualSnapshot } from './capture.ts';
 import { compareContent, normalizeUrl } from './content-compare.ts';
-import { loadAccepted, siteRecords, type AcceptedChange } from './rules.ts';
-import { compareVisual } from './visual-compare.ts';
+import { blameIndex, loadAccepted, siteRecords, type AcceptedChange } from './rules.ts';
+import { comparePixels, compareVisual } from './visual-compare.ts';
+import { PNG } from 'pngjs';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
@@ -238,5 +239,189 @@ describe('accepted-changes file', () => {
 		};
 		expect(bad({ pr: undefined })).toThrow(/pr/);
 		expect(bad({ properties: ['colour'] })).toThrow(/unknown property/);
+		expect(bad({ properties: ['*'], sites: '*' })).toThrow(/narrow/);
+	});
+});
+
+describe('live cards may change values, not lose their content (review B1)', () => {
+	const records = siteRecords(
+		{
+			cards: [
+				['g', 'guestbook'],
+				['f', 'friends'],
+				['c', 'githubContributors'],
+				['m', 'gif'],
+				['s', 'statusphere']
+			].map(([id, cardType]) => ({
+				rkey: id,
+				cid: 'c',
+				// A status with an emoji: without one, blento.app → atmo.page is a decided change.
+				value: { id, cardType, cardData: cardType === 'statusphere' ? { emoji: '😀' } : {} }
+			})),
+			sections: []
+		},
+		undefined
+	);
+	const urls = (prefix: string, n: number) =>
+		Array.from({ length: n }, (_, i) => `https://${prefix}.example/${i}`);
+	const cases: [string, Partial<ContentItem>, Partial<ContentItem>][] = [
+		[
+			'guestbook: every link and image dropped',
+			{ links: urls('bsky', 4), images: urls('avatar', 4) },
+			{}
+		],
+		['friends: every friend dropped', { links: urls('friend', 23), images: urls('pfp', 23) }, {}],
+		[
+			'githubContributors: 324 → 30',
+			{ links: urls('gh', 324), images: urls('ghav', 324) },
+			{ links: urls('gh', 30), images: urls('ghav', 30) }
+		],
+		['gif: the video embed dropped', { embeds: ['https://media.giphy.com/x.mp4'] }, {}],
+		['statusphere: the emoji image dropped', { images: ['https://fonts.example/1f600.webp'] }, {}]
+	];
+	const ids = ['g', 'f', 'c', 'm', 's'];
+	cases.forEach(([name, old, now], index) => {
+		it(`${name} fails the content verdict`, () => {
+			const id = ids[index];
+			for (const options of [
+				{ ...release, records },
+				{ ...release, oldOrigin: 'https://blento.app', records, legacy: true }
+			]) {
+				const found = compareContent(
+					content([item(id, { text: 'same', ...old })]),
+					content([item(id, { text: 'same', ...now })]),
+					options
+				);
+				expect(found.some((finding) => finding.kind === 'regression')).toBe(true);
+			}
+		});
+	});
+	it('a live card with other values of the same size stays live', () => {
+		const found = compareContent(
+			content([item('c', { links: urls('a', 10) })]),
+			content([item('c', { links: urls('b', 10) })]),
+			{ ...release, records }
+		);
+		expect(found.length).toBeGreaterThan(0);
+		expect(found.every((finding) => finding.kind === 'live')).toBe(true);
+	});
+});
+
+describe('accepted rules explain only what they matched (review B2)', () => {
+	const records = siteRecords(
+		{
+			cards: [
+				{ rkey: 'a', cid: 'c', value: { id: 'a', cardType: 'link', cardData: {} } },
+				{ rkey: 'b', cid: 'c', value: { id: 'b', cardType: 'image', cardData: {} } }
+			],
+			sections: []
+		},
+		undefined
+	);
+	const footer: AcceptedChange = {
+		id: 'footer',
+		pr: 402,
+		why: 'footer',
+		selector: "div:has(> div > a[href$='/imprint'])",
+		properties: ['presence', 'size', 'padding-top', 'pixels', 'height'],
+		sites: '*'
+	};
+	const card = (y: number) => ({ rect: [0, y, 100, 100], text: 'x', elements: [line('8px')] });
+	const before = visual({ a: card(0), b: card(200) }, { height: 1000 });
+	const moved = visual({ a: card(0), b: card(700) }, { height: 1500 });
+	const kinds = (rules: AcceptedChange[], after = moved, base = before) =>
+		compareVisual(base, after, { view: 'v', records, legacy: false, rules }).map(
+			(finding) => finding.kind
+		);
+	it('a rule whose selector matched nothing accepts no move and no page height', () => {
+		expect(kinds([footer])).toEqual(['regression', 'regression']);
+	});
+	it('a rect rule for link cards does not accept an image card moving', () => {
+		const rule = { ...footer, selector: undefined, cardTypes: ['link'], properties: ['rect'] };
+		expect(kinds([rule])).toEqual(['regression', 'regression']);
+	});
+	it('an unrelated move above the matched element stays a regression', () => {
+		// The footer is at the bottom (y 900); card b moves at y 200.
+		const marks = { pageMarks: ['footer'], markRects: { footer: [[0, 900, 100, 50]] } };
+		expect(
+			kinds([footer], { ...moved, ...marks }, { ...before, ...marks }).filter(
+				(kind) => kind === 'regression'
+			).length
+		).toBeGreaterThan(0);
+	});
+	it('a card below the matched element that moved is accepted', () => {
+		const marks = { pageMarks: ['footer'], markRects: { footer: [[0, 100, 100, 50]] } };
+		expect(kinds([footer], { ...moved, ...marks }, { ...before, ...marks })).toEqual([
+			'accepted',
+			'accepted'
+		]);
+	});
+	it("a rule's height does not explain another card's pixels", () => {
+		const marks = { pageMarks: ['footer'], markRects: { footer: [[0, 900, 100, 50]] } };
+		const b1 = visual({ a: card(0), b: card(200) }, { height: 1000, ...marks });
+		const a1 = visual({ a: card(0), b: card(200) }, { height: 1050, ...marks });
+		const options = { view: 'v', records, legacy: false, rules: [footer] };
+		const dom = compareVisual(b1, a1, options);
+		const shot = (fill: number) => {
+			const png = new PNG({ width: 100, height: 1000 });
+			png.data.fill(255);
+			for (let y = 0; y < 100; y++)
+				for (let x = 0; x < 100; x++) {
+					const at = (y * 100 + x) * 4;
+					png.data[at] = png.data[at + 1] = png.data[at + 2] = fill;
+				}
+			return PNG.sync.write(png);
+		};
+		const pixels = comparePixels(shot(255), shot(0), b1, a1, options, dom);
+		expect(pixels.findings.find((finding) => finding.card === 'a')?.kind).toBe('regression');
+	});
+});
+
+describe('follow-ups', () => {
+	it('a change past the first 4,000 characters fails through the text hash', () => {
+		const a = content([item('a', { text: 'x', textLength: 9000, textHash: 'aaa' })]);
+		const b = content([item('a', { text: 'x', textLength: 9000, textHash: 'bbb' })]);
+		expect(compareContent(a, b, release).map((finding) => finding.kind)).toEqual(['regression']);
+	});
+	it('index lag blames only the stale card and what is below it', () => {
+		const records = siteRecords(
+			{
+				cards: ['a', 'b', 'c'].map((id) => ({
+					rkey: id,
+					cid: 'old',
+					value: { id, cardType: 'text', cardData: {} }
+				})),
+				sections: []
+			},
+			{
+				cards: ['a', 'b', 'c'].map((id) => ({
+					rkey: id,
+					cid: id === 'b' ? 'new' : 'old',
+					value: { id, cardType: 'text', cardData: {} }
+				})),
+				sections: []
+			}
+		);
+		const finding = (card: string, what: string) => ({
+			layer: 'visual' as const,
+			kind: 'regression' as const,
+			view: 'v',
+			what,
+			card
+		});
+		const findings = [
+			finding('a', 'rect 0,0 → 0,10'),
+			finding('b', 'rect 0,100 → 0,100,1'),
+			finding('c', 'rect 0,200 → 0,250')
+		];
+		blameIndex(findings, records, { a: 0, b: 100, c: 200 });
+		expect(findings.map((entry) => entry.kind)).toEqual(['regression', 'index', 'index']);
+		// An unrelated reorder is not blamed on the stale card: order leaves stale cards out.
+		const order = compareContent(
+			content([item('a'), item('b'), item('c')]),
+			content([item('c'), item('b'), item('a')]),
+			{ ...release, records }
+		);
+		expect(order.filter((entry) => entry.kind === 'regression').length).toBeGreaterThan(0);
 	});
 });

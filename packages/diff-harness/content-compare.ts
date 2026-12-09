@@ -70,6 +70,10 @@ const ADDED = 'added since blento.app; nothing lost';
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** A live card's category lost all of its entries, or more than half and at least 3. */
+export const shrunk = (before: number, after: number) =>
+	before > 0 && (after === 0 || (after < before / 2 && before - after >= 3));
+
 /** Items of `a` missing from `b`, counting duplicates. */
 function missingFrom(a: readonly string[], b: readonly string[]): string[] {
 	const left = new Map<string, number>();
@@ -167,14 +171,21 @@ export function compareContent(
 		}
 		compareItem(item, next);
 		function compareItem(old: ContentItem, now: ContentItem) {
-			const kindFor = (lost: boolean): Kind =>
-				decided
-					? 'expected'
-					: live && !(lost && newError(old.text, now.text))
-						? 'live'
-						: 'regression';
+			/**
+			 * A live card may change its values (other posts, other plays), not lose its content: a
+			 * category that ends up empty, or loses more than half (at least 3), is a regression.
+			 */
+			const kindFor = (lost: boolean, before = 0, after = 0): Kind => {
+				if (decided) return 'expected';
+				if (!live) return 'regression';
+				if (lost && newError(old.text, now.text)) return 'regression';
+				if (lost && shrunk(before, after)) return 'regression';
+				return 'live';
+			};
 			const extra = { card: old.id, type, reason: decided };
-			if (clean(old.text) !== clean(now.text)) {
+			// Past 4,000 characters only the hash of the whole text tells (archives before it have none).
+			const longChanged = !!old.textHash && !!now.textHash && old.textHash !== now.textHash;
+			if (clean(old.text) !== clean(now.text) || longChanged) {
 				push(
 					decided ? 'expected' : live && !newError(old.text, now.text) ? 'live' : 'regression',
 					`text "${old.text.slice(0, 70)}" → "${now.text.slice(0, 70)}"`,
@@ -188,7 +199,12 @@ export function compareContent(
 			] as const) {
 				const lost = missingFrom(left, right);
 				const added = missingFrom(right, left);
-				if (lost.length) push(kindFor(true), `${name} missing in new: ${list(lost)}`, extra);
+				if (lost.length)
+					push(
+						kindFor(true, left.length, right.length),
+						`${name} missing in new: ${list(lost)}${live ? ` (${left.length} → ${right.length})` : ''}`,
+						extra
+					);
 				if (added.length)
 					push(
 						legacy && !decided ? 'expected' : kindFor(false),
@@ -197,7 +213,11 @@ export function compareContent(
 					);
 			}
 			if (old.items !== now.items)
-				push(kindFor(now.items < old.items), `list items ${old.items} → ${now.items}`, extra);
+				push(
+					kindFor(now.items < old.items, old.items, now.items),
+					`list items ${old.items} → ${now.items}`,
+					extra
+				);
 		}
 	}
 	for (const item of after.items) {
@@ -209,8 +229,14 @@ export function compareContent(
 	}
 
 	// Order: the cards both renders have, in document order.
-	const common = before.items.filter((item) => b.has(item.id)).map((item) => item.id);
-	const commonAfter = after.items.filter((item) => a.has(item.id)).map((item) => item.id);
+	// Cards the two indexes hold in other versions are left out: their place is index lag.
+	const fresh = (id: string) => !records?.stale.has(id);
+	const common = before.items
+		.filter((item) => b.has(item.id) && fresh(item.id))
+		.map((item) => item.id);
+	const commonAfter = after.items
+		.filter((item) => a.has(item.id) && fresh(item.id))
+		.map((item) => item.id);
 	// Cards dropped by decision leave a gap the grid closes; the cards after them may change place.
 	const droppedGroups = new Set(
 		findings
@@ -284,16 +310,10 @@ export function compareContent(
 	] as const) {
 		const lost = missingFrom(left, right);
 		const added = missingFrom(right, left);
-		// Decided: on atmo.page the avatar links to the site's home, not to its custom domain or
-		// publication URL as on blento.app.
-		const home =
-			legacy &&
-			name === 'profile links' &&
-			lost.length === 1 &&
-			added.length === 1 &&
-			added[0] === normalizeUrl(after.url, options.newOrigin, options.identity);
-		const kind: Kind = home ? 'expected' : 'regression';
-		const reason = home ? "avatar links to the site's home" : undefined;
+		// Not decided: the avatar linking to the site's home instead of the custom domain is a
+		// product regression (being fixed), so it fails.
+		const kind: Kind = 'regression';
+		const reason = undefined;
 		if (lost.length) push(kind, `${name} missing in new: ${list(lost)}`, { reason });
 		if (added.length) push(kind, `${name} only in new: ${list(added)}`, { reason });
 	}

@@ -206,7 +206,11 @@ async function runSite(browser: Browser, site: Site): Promise<SiteResult> {
 								view: name,
 								what: `page error only in new: ${error}`
 							});
-					blameIndex(content, records);
+					blameIndex(
+						content,
+						records,
+						Object.fromEntries(before.items.map((item) => [item.id, item.at[0]]))
+					);
 					result.findings.push(...content);
 					if (CONTENT_ONLY) continue;
 					// Visual.
@@ -221,14 +225,17 @@ async function runSite(browser: Browser, site: Site): Promise<SiteResult> {
 					const dom = compareVisual(vBefore, vAfter, options);
 					// Page errors are content findings already.
 					const domOnly = dom.filter((finding) => !finding.what.startsWith('page error'));
-					blameIndex(domOnly, records);
+					const tops = Object.fromEntries(
+						Object.entries(vBefore.cards).map(([id, card]) => [id, card.rect[1]])
+					);
+					blameIndex(domOnly, records, tops);
 					result.findings.push(...domOnly);
 					if (oldSide!.status === 200 && newSide!.status === 200) {
 						// One at a time: two parallel full-page captures sometimes fail in headless Chromium.
 						const oldShot = await shoot(oldSide!.page);
 						const newShot = await shoot(newSide!.page);
 						const pixel = comparePixels(oldShot, newShot, vBefore, vAfter, options, domOnly);
-						blameIndex(pixel.findings, records);
+						blameIndex(pixel.findings, records, tops);
 						result.findings.push(...pixel.findings);
 						result.pixelRatio[name] = Number(pixel.ratio.toFixed(5));
 						if (
@@ -275,6 +282,17 @@ function verdictLine(results: SiteResult[], layer: Layer): string {
 			? `INCOMPLETE: no ${layer} regressions, ${failed} sites could not be checked`
 			: `PASS: ${results.length} sites, no ${layer} regressions`;
 	return `**${layer[0].toUpperCase()}${layer.slice(1)}: ${head}** (${counts})`;
+}
+
+/** Accepted rules that explained nothing in this run: remove them once their change is deployed. */
+function unusedRules(results: SiteResult[]) {
+	const used = new Set<string>();
+	for (const result of results)
+		for (const finding of result.findings)
+			if (finding.kind === 'accepted')
+				for (const match of (finding.reason ?? '').matchAll(/accepted: ([^\s(]+) \(/g))
+					used.add(match[1]);
+	return RULES.filter((rule) => !used.has(rule.id));
 }
 
 function report(results: SiteResult[], seconds: number): string {
@@ -349,6 +367,16 @@ function report(results: SiteResult[], seconds: number): string {
 	};
 	const is = (kind: Kind, layer?: Layer) => (finding: Finding) =>
 		finding.kind === kind && (!layer || finding.layer === layer);
+	const unused = unusedRules(results);
+	if (unused.length)
+		lines.push(
+			'## Accepted rules that matched nothing',
+			'',
+			'Remove them once the change they accept is in production (`accepted-changes.json`):',
+			'',
+			...unused.map((rule) => `- \`${rule.id}\` (${rule.pr}): ${rule.why}`),
+			''
+		);
 	section(
 		'Content regressions',
 		results.filter((result) => result.content === 'regression'),
@@ -421,11 +449,23 @@ writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, '\t'));
 writeFileSync(`${OUT}/report.md`, markdown);
 console.log(markdown.split('\n')[2]);
 console.log(markdown.split('\n')[4]);
+const unused = unusedRules(results);
+if (unused.length)
+	console.log(
+		`Accepted rules that matched nothing (remove after the deploy): ${unused.map((rule) => rule.id).join(', ')}`
+	);
 console.log(`${OUT}/report.md`);
-const failing = results.some(
-	(result) =>
-		result.failed ||
-		result.content === 'regression' ||
-		(!CONTENT_ONLY && result.visual === 'regression')
-);
+// --fail-unused (deploy-check): an accepted rule that explained nothing on any site has done its
+// job (the change is in production) or never matched; either way it must go.
+const failUnused =
+	args.includes('--fail-unused') && !flag('sites') && !flag('limit') && unused.length;
+if (failUnused) console.log('FAIL: accepted rules that matched nothing; remove them.');
+const failing =
+	!!failUnused ||
+	results.some(
+		(result) =>
+			result.failed ||
+			result.content === 'regression' ||
+			(!CONTENT_ONLY && result.visual === 'regression')
+	);
 process.exit(failing ? 1 : 0);

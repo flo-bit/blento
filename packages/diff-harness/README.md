@@ -80,10 +80,12 @@ Three checks guard published sites. Each answers a different question:
 
 Every live check reports two verdicts per site, and both must pass:
 
-- **Content** (`content-compare.ts`): every card, its text, link targets, image sources (by blob
-  CID or normalised URL), embeds and list items, the order of the cards, which section each is
-  in, the profile, navigation and footer links. Strict: a loss is a regression whatever the look.
-  Deliberate visual changes never touch it.
+- **Content** (`content-compare.ts`): every card, its text (and a hash of all of it, past the
+  4,000 characters kept), link targets, image sources (by blob CID or normalised URL), embeds and
+  list items, the order of the cards, which section each is in, the profile, navigation and footer
+  links. Strict: a loss is a regression whatever the look. Deliberate visual changes never touch
+  it. Live cards may show other values, but not lose their content: when a card's links, images,
+  embeds or list items end up empty, or lose more than half (at least 3), it is a regression.
 - **Visual** (`visual-compare.ts`): positions, sizes, 19 computed styles of every element, and a
   pixel diff split per card. Deliberate changes show here and pass only through an accepted change.
 
@@ -135,10 +137,14 @@ A PR that changes the look on purpose adds one rule per change to
 - `sites`: `"*"` or a list of handles/DIDs; `views` (optional): `desktop-light`, `phone-dark`…
 - `pr` and `why` are required. The file is validated on load (`parity.test.ts` checks it too).
 
-Cards that only move because an accepted change moved something above them count as accepted.
-Nothing else is expected in release mode: no rule, no pass. Content is never accepted: a rule
-cannot excuse a lost link or card. Once the change is in production, the next release compares
-against it, so remove the rule after the deploy.
+A rule explains only what it matched on that page: the elements its selector matched, or the
+cards of its `cardTypes`. Cards that start below a matched element (or below a card the rule
+accepted a move of) may move with it, and the page height may change; any other move, and the
+pixels of any card that did not move by a rule, stay regressions. Content is never accepted: a rule
+cannot excuse a lost link or card. `properties: ["*"]` with `sites: "*"` is refused.
+
+Remove a rule once its change is in production: the report lists rules that matched nothing, and
+`deploy-check` fails on them (`--fail-unused`).
 
 ### Archive mode (after the cutover)
 
@@ -152,10 +158,10 @@ pnpm --filter @blento/diff-harness live-parity --new https://atmo.page \
 
 Content only (the archive's visuals are blento.app's look, which atmo.page leaves on purpose).
 Loads only the new side. The decided differences apply (secret images gone, Last.fm and retired
-types become link cards, unknown types, hero sections, empty friends and RSS cards, the avatar
-link, cards moving up into a dropped card's place). Content only atmo.page has is listed as
+types become link cards, unknown types, hero sections, empty friends and RSS cards, cards moving up into a dropped card's place). Content only atmo.page has is listed as
 expected ("added since blento.app"): the check is about losses. Live cards are compared against
-their December data, so feeds and plays show as **live**, not as a failure.
+their December data, so feeds and plays show as **live**, not as a failure, unless a category
+empties or more than halves.
 
 A new archive of any origin: `pnpm --filter @blento/diff-harness archive --out <dir>
 [--origin https://blento.app] [--parallel 2] [--resume]`.

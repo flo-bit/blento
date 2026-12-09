@@ -62,10 +62,33 @@ const appEnv = {
 	VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
 };
 
+// The dead proxy at work: requests to the outside fail, by design. Their log lines (and the
+// stack lines after them) are dropped and counted, so a real error stands out.
+const NOISE =
+	/fetch failed|ECONNREFUSED 127\.0\.0\.1:9|Proxy environment variables detected|Failed to fetch GitHub contributions|^\s*at |^\s*$|^\s*\[cause\]|^\s*\}$|errno:|code: 'ECONNREFUSED'|syscall:|address: '127\.0\.0\.1'|port: 9/;
+let dropped = 0;
+const filter = (stream, out) => {
+	let rest = '';
+	stream.on('data', (chunk) => {
+		const lines = (rest + chunk).split('\n');
+		rest = lines.pop();
+		for (const line of lines) {
+			if (NOISE.test(line)) dropped++;
+			else out.write(line + '\n');
+		}
+	});
+};
+setInterval(() => {
+	if (dropped)
+		console.log(`baselines: ${dropped} log lines of refused outside requests (expected)`);
+	dropped = 0;
+}, 60_000).unref();
+
 const children = new Set();
 const run = (command, args, env) => {
-	const child = spawn(command, args, { cwd: web, env, stdio: ['ignore', 'pipe', 'inherit'] });
-	child.stdout.pipe(process.stdout);
+	const child = spawn(command, args, { cwd: web, env, stdio: ['ignore', 'pipe', 'pipe'] });
+	filter(child.stdout, process.stdout);
+	filter(child.stderr, process.stderr);
 	children.add(child);
 	child.on('exit', () => children.delete(child));
 	return child;

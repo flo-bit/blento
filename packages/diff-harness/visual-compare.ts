@@ -141,16 +141,29 @@ export function compareVisual(
 	const ids = new Set([...Object.keys(before.cards), ...Object.keys(after.cards)]);
 	const hexAccent = legacy && /(^|\s)#[0-9a-f]{6}(\s|$)/i.test(before.htmlClass);
 	const dropped: Kind[] = [];
-	// Rules that allow cards to move or resize, and the page height to change.
-	const layoutRules = rules.filter((rule) => allows(rule, 'rect') || allows(rule, 'height'));
+	// A rule applies on this page only where it matched: its selector matched an element (before
+	// or after), or a card of one of its types is on the page.
+	const types = new Set(
+		[...ids].map((id) => records?.cards.get(id)?.type).filter((type): type is string => !!type)
+	);
+	const selectorMatched = (rule: AcceptedChange) =>
+		!!rule.selector &&
+		(!!before.pageMarks?.includes(rule.id) || !!after.pageMarks?.includes(rule.id));
+	const typeMatched = (rule: AcceptedChange) => !!rule.cardTypes?.some((type) => types.has(type));
 	const pageRules = (property: string) =>
-		rules.filter(
-			(rule) =>
-				allows(rule, property) &&
-				(!rule.selector ||
-					before.pageMarks?.includes(rule.id) ||
-					after.pageMarks?.includes(rule.id))
-		);
+		rules.filter((rule) => allows(rule, property) && (selectorMatched(rule) || typeMatched(rule)));
+	// Where accepted changes may have moved what is below them: the top of each element a layout
+	// rule matched (before or after), and of each card a rule accepted a move or resize of.
+	const layoutTops: { y: number; rule: AcceptedChange }[] = [];
+	for (const rule of rules.filter(
+		(rule) => (allows(rule, 'rect') || allows(rule, 'height')) && selectorMatched(rule)
+	)) {
+		for (const [, y] of [
+			...(before.markRects?.[rule.id] ?? []),
+			...(after.markRects?.[rule.id] ?? [])
+		])
+			layoutTops.push({ y, rule });
+	}
 	// An empty grid section drew its padding on blento.app; atmo.page draws nothing (decided).
 	let layoutExplained = legacy && !!records?.emptyGrids;
 	for (const id of ids) {
@@ -188,6 +201,8 @@ export function compareVisual(
 				}
 			);
 			if (hero || tie) layoutExplained = true;
+			if (!expected && !tie && accepted.length)
+				for (const rule of accepted) layoutTops.push({ y: Math.min(a.rect[1], b.rect[1]), rule });
 		}
 		if (a.text === b.text && a.elements.join('\n') !== b.elements.join('\n')) {
 			const changed = a.elements.filter((line, index) => line !== b.elements[index]).length;
@@ -218,22 +233,26 @@ export function compareVisual(
 			);
 		}
 	}
-	// Cards that moved because a card above them is gone or a rule moved things: they follow
-	// that cause's kind.
+	// Cards that moved because a card above them is gone: they follow that cause's kind.
 	const shiftKind: Kind | undefined = dropped.includes('regression')
 		? 'regression'
 		: dropped.length || layoutExplained
 			? 'expected'
-			: layoutRules.length
-				? 'accepted'
-				: undefined;
-	if (shiftKind) {
-		for (const finding of findings) {
-			if (finding.kind === 'regression' && finding.what.startsWith('rect ')) {
-				finding.kind = shiftKind;
-				finding.reason =
-					shiftKind === 'accepted' ? `${SHIFTED}; ${ruleNames(layoutRules)}` : SHIFTED;
-			}
+			: undefined;
+	// Cards that moved because an accepted change above them moved or resized something: only
+	// cards that start below the top of a changed element.
+	const ruleTop = layoutTops.length ? Math.min(...layoutTops.map((top) => top.y)) : Infinity;
+	const shiftRules = [...new Set(layoutTops.map((top) => top.rule))];
+	let ruleShifted = false;
+	for (const finding of findings) {
+		if (finding.kind !== 'regression' || !finding.what.startsWith('rect ')) continue;
+		if (shiftKind) {
+			finding.kind = shiftKind;
+			finding.reason = SHIFTED;
+		} else if (finding.card && before.cards[finding.card].rect[1] >= ruleTop) {
+			finding.kind = 'accepted';
+			finding.reason = `${SHIFTED}; ${ruleNames(shiftRules)}`;
+			ruleShifted = true;
 		}
 	}
 	if (before.htmlClass !== after.htmlClass) {
@@ -289,20 +308,13 @@ export function compareVisual(
 		);
 	}
 	if (Math.abs(before.height - after.height) > 1) {
-		const accepted = pageRules('height');
+		// The page may grow or shrink by a matched element that allows `height`, or as a
+		// consequence of cards an accepted change moved.
+		const accepted = [...new Set([...pageRules('height'), ...(ruleShifted ? shiftRules : [])])];
 		push(
 			shiftKind ?? (accepted.length ? 'accepted' : 'regression'),
 			`page height ${before.height} → ${after.height}`,
-			{
-				reason:
-					shiftKind === 'expected'
-						? SHIFTED
-						: accepted.length
-							? ruleNames(accepted)
-							: shiftKind
-								? SHIFTED
-								: undefined
-			}
+			{ reason: shiftKind ? SHIFTED : accepted.length ? ruleNames(accepted) : undefined }
 		);
 	}
 	for (const error of after.errors) {
@@ -437,7 +449,6 @@ export function comparePixels(
 			[kind, reason] = ['expected', visualChangeFor(record)];
 		else if (typeRules.length) [kind, reason] = ['accepted', ruleNames(typeRules)];
 		else if (type && LIVE.has(type)) [kind, reason] = ['live', text ? 'live media' : undefined];
-		else if (shift) [kind, reason] = [shift.kind, shift.reason];
 		push({
 			kind,
 			what: `pixels: ${((entry.count / area) * 100).toFixed(1)}% of the card differ`,

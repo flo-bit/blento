@@ -12,9 +12,9 @@ import { presetIds } from '@blento/atmo-theme';
 
 /** The fixture sites of `@blento/atmo-page` (packages/atmo-page/fixtures) and their pages. */
 const PAGES = [
-	{ name: 'bento', path: '/p/jdhr.tl' },
+	{ name: 'bento', path: '/p/jdhr.tl', maps: [{ id: '3mjkdwu2tskwc', label: 'Chicago' }] },
 	{ name: 'links', path: '/p/mira.example.com', scheme: 'light' },
-	{ name: 'sections', path: '/p/studio.example.com', scheme: 'dark' },
+	{ name: 'sections', path: '/p/studio.example.com', scheme: 'dark', maps: [{ id: 'work-3' }] },
 	{ name: 'multipage', path: '/p/jonas.example.com' },
 	{ name: 'multipage-about', path: '/p/jonas.example.com/about' },
 	{ name: 'multipage-blog', path: '/p/jonas.example.com/blog' },
@@ -121,6 +121,9 @@ for (const preset of presetIds) {
 			test.afterAll(async () => context?.close());
 
 			for (const { name, path, ...site } of PAGES) {
+				// Map cards: WebGL is off here, so a map draws nothing worth comparing. The whole card is
+				// masked; its cell and label are checked instead.
+				const maps: { id: string; label?: string }[] = 'maps' in site ? [...site.maps] : [];
 				// A site with a fixed scheme looks the same whatever the system setting: once.
 				const schemes = 'scheme' in site ? [site.scheme] : (['light', 'dark'] as const);
 				for (const scheme of schemes) {
@@ -130,10 +133,20 @@ for (const preset of presetIds) {
 						const response = await page.goto(`${path}?preset=${preset}`);
 						expect(response?.status()).toBe(200);
 						await settle(page);
+						for (const { id, label } of maps) {
+							const card = page.locator(`[id="${id}"]`);
+							await expect(card, `map card ${id}`).toBeVisible();
+							if (label) await expect(card).toContainText(label);
+							const box = await card.boundingBox();
+							expect(box!.width * box!.height, `map card ${id} size`).toBeGreaterThan(10_000);
+						}
 						await expect(page).toHaveScreenshot(`${name}.${preset}.${width}-${scheme}.png`, {
 							fullPage: true,
 							// Drawn in a canvas or by a third party: not the renderer's output.
-							mask: [page.locator('canvas, iframe, video, .maplibregl-map')]
+							mask: [
+								page.locator('canvas, iframe, video, .maplibregl-map'),
+								...maps.map(({ id }) => page.locator(`[id="${id}"]`))
+							]
 						});
 						expect(errors).toEqual([]);
 					});

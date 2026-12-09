@@ -23,7 +23,8 @@ node baselines/run.mjs -g "bento"      # a subset (Playwright's --grep)
 
 The browser runs in Playwright's Docker image (`linux/arm64`), the same on a Mac with Apple
 silicon and in CI (`.github/workflows/baselines.yml`, `ubuntu-24.04-arm`), so fonts and rendering
-match. A full run takes 15–25 minutes, most of it `vite dev` compiling on the first loads.
+match. CI runs them on every push to `main`, and on PRs that touch what renders a page (`apps/web/src`,
+the baselines, the fixture server, `packages/atmo-*`, `packages/sources`, the lockfile). A full run takes 15–25 minutes, most of it `vite dev` compiling on the first loads.
 Differences land in `test-results/baselines/` (expected, actual and diff per screenshot) and in
 the HTML report (`pnpm exec playwright show-report playwright-report/baselines`).
 
@@ -44,6 +45,7 @@ A PR that changes the look on purpose updates the baselines in the same PR:
   grey square.
 - **Fixed clock**: 2026-12-01 12:00 UTC (`page.clock`), so the clock and countdown cards and
   relative dates never move. Time zone UTC, locale en-US.
-- Animations and the caret off, reduced motion. No WebGL: maps, canvases, iframes and videos are
-  masked (drawn by third parties, not by the renderer).
+- Animations and the caret off, reduced motion. No WebGL: canvases, iframes and videos are
+  masked (drawn by third parties, not by the renderer). Map cards are masked whole; the test checks
+  instead that each is on the page, with its size and label.
 - `?preset=<id>` (`THEME_PREVIEW=1`) renders a page in another preset with the site's colours.

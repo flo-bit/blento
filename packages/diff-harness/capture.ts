@@ -255,7 +255,11 @@ export interface ContentItem {
 	group: number;
 	/** Position on the page, for the reading order: [top, left]. */
 	at: [number, number];
+	/** The first 4,000 characters of the text. */
 	text: string;
+	/** Length and FNV-1a hash of the whole text, so a change past 4,000 characters shows. */
+	textLength?: number;
+	textHash?: string;
 	/** Absolute URLs as the browser resolved them; normalised when compared. */
 	links: string[];
 	images: string[];
@@ -281,6 +285,14 @@ export async function contentSnapshot(
 ): Promise<Omit<ContentSnapshot, 'status' | 'url'>> {
 	return page.evaluate(() => {
 		const clean = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+		const fnv = (text: string) => {
+			let hash = 0x811c9dc5;
+			for (let i = 0; i < text.length; i++) {
+				hash ^= text.charCodeAt(i);
+				hash = Math.imul(hash, 0x01000193) >>> 0;
+			}
+			return hash.toString(16);
+		};
 		// The text nodes, joined: independent of CSS (text-transform, hidden overflow, line breaks)
 		// and of block or inline markup, so only a change of words counts.
 		const textOf = (root: Element) => {
@@ -380,7 +392,11 @@ export async function contentSnapshot(
 				id: el.id,
 				group: groupOf(el),
 				at: [Math.round(rect.y + scrollY), Math.round(rect.x)] as [number, number],
-				text: textOf(el).slice(0, 4000),
+				...((full: string) => ({
+					text: full.slice(0, 4000),
+					textLength: full.length,
+					textHash: fnv(full)
+				}))(textOf(el)),
 				...urlsOf(el),
 				items: el.querySelectorAll('li, [role=listitem]').length
 			};

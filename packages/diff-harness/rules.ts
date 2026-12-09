@@ -66,7 +66,7 @@ export const LIVE = new Set(
 		'listenbrainzNowPlaying listenbrainzRecentListens recentPopfeedReviews margin npmxLikes ' +
 		'statusphere bufoStatus guestbook upcomingEvents upcomingRsvps latestLivestream livestreamEmbed ' +
 		'blueskyMedia publicationList githubProfile githubContributors atprotocollections ' +
-		'sembleCollection rpgActor friends blueskyPost event gif grain-gallery rssFeed'
+		'sembleCollection rpgActor blueskyPost event gif grain-gallery rssFeed'
 	).split(' ')
 );
 
@@ -264,8 +264,12 @@ export function siteRecords(base: RawRecords, other: RawRecords | undefined): Re
 	return { cards: byId, heroSections, stale, siteStale, profileStale, emptyGrids, tied };
 }
 
-/** Regressions explained by the two indexes holding different records become `index`. */
-export function blameIndex(findings: Finding[], records: Records) {
+/**
+ * Regressions explained by the two indexes holding different records become `index`: findings on
+ * the stale cards themselves, page-level layout, and moves of cards below a stale card (`tops`:
+ * each card's top on the old side). Order and grouping leave stale cards out already.
+ */
+export function blameIndex(findings: Finding[], records: Records, tops?: Record<string, number>) {
 	if (records.profileStale) {
 		for (const finding of findings) {
 			if (finding.kind !== 'regression') continue;
@@ -276,17 +280,31 @@ export function blameIndex(findings: Finding[], records: Records) {
 		}
 	}
 	if (!records.stale.size && !records.siteStale) return;
-	const reason = records.siteStale
-		? "the new side's index holds other page.atmo records for this site"
-		: `the new side's index has ${records.stale.size} cards in another version`;
+	// page.atmo: the whole page is one record, so another version explains anything on it.
+	if (records.siteStale) {
+		for (const finding of findings) {
+			if (finding.kind !== 'regression') continue;
+			finding.kind = 'index';
+			finding.reason = "the new side's index holds other page.atmo records for this site";
+		}
+		return;
+	}
+	const reason = `the new side's index has ${records.stale.size} cards in another version`;
+	// Cards below a stale card may move with it (it may have another size or place).
+	const staleTop = Math.min(
+		...[...records.stale].map((id) => tops?.[id] ?? Infinity),
+		...(tops ? [] : [-Infinity])
+	);
 	for (const finding of findings) {
 		if (finding.kind !== 'regression') continue;
-		if (
-			records.siteStale ||
-			!finding.card ||
-			records.stale.has(finding.card) ||
-			/^(rect |page height|pixels: |order|grouping)/.test(finding.what)
-		) {
+		const stale = !!finding.card && records.stale.has(finding.card);
+		// Without a card: page height and pixels outside the cards follow any card's size.
+		const layout = !finding.card && /^(page height|pixels: )/.test(finding.what);
+		const below =
+			!!finding.card &&
+			/^(rect |pixels: )/.test(finding.what) &&
+			(tops?.[finding.card] ?? -Infinity) >= staleTop;
+		if (stale || layout || below) {
 			finding.kind = 'index';
 			finding.reason = reason;
 		}
@@ -346,6 +364,8 @@ export function loadAccepted(file: string): AcceptedChange[] {
 				throw new Error(`${where}: unknown property "${property}"`);
 		if (change.sites !== '*' && !Array.isArray(change.sites))
 			throw new Error(`${where}: "sites" is "*" or a list`);
+		if (change.properties.includes('*') && change.sites === '*')
+			throw new Error(`${where}: properties "*" on every site accepts anything; narrow one`);
 	}
 	return data.changes;
 }

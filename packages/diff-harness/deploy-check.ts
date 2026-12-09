@@ -13,6 +13,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, renameSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
@@ -39,6 +40,28 @@ process.on('SIGINT', () => {
 	process.exit(130);
 });
 
+/**
+ * True when the local index holds cards. The D1 directory alone says nothing: other commands
+ * (build, tests) create an empty `metadata.sqlite` there.
+ */
+function indexLoaded(d1: string): boolean {
+	if (!existsSync(d1)) return false;
+	const files = readdirSync(d1, { recursive: true, encoding: 'utf8' }).filter(
+		(file) => file.endsWith('.sqlite') && !file.endsWith('metadata.sqlite')
+	);
+	for (const file of files) {
+		try {
+			const db = new DatabaseSync(`${d1}/${file}`, { readOnly: true });
+			const row = db.prepare('SELECT COUNT(*) AS n FROM records_card').get() as { n: number };
+			db.close();
+			if (row.n > 0) return true;
+		} catch {
+			// another database of the Worker (OAuth, render store)
+		}
+	}
+	return false;
+}
+
 async function serve(): Promise<string> {
 	const d1 = `${web}.wrangler/state/v3/d1`;
 	if (args.includes('--fresh-index') && existsSync(d1)) {
@@ -46,7 +69,7 @@ async function serve(): Promise<string> {
 		renameSync(d1, aside);
 		console.log(`local index moved aside to ${aside}`);
 	}
-	if (!existsSync(d1) || !readdirSync(d1).length) {
+	if (!indexLoaded(d1)) {
 		// A local D1 only: `contrail backfill` without `--remote` never touches a remote database.
 		run('pnpm', ['exec', 'contrail', 'backfill', '--alluvium', '--env', 'atmo-page'], web);
 	}
@@ -95,6 +118,7 @@ try {
 			'--old',
 			'https://atmo.page',
 			...(full ? [] : ['--fast']),
+			'--fail-unused',
 			...pass
 		],
 		{ cwd: harness, stdio: 'inherit' }
