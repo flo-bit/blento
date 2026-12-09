@@ -4,7 +4,7 @@
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "People who committed to a public GitHub repository, most commits first. Anonymous contributors (commits without a GitHub account) are left out.",
+			"description": "People who committed to a public GitHub repository, most commits first, a page at a time. Anonymous contributors (commits without a GitHub account) are left out.",
 			"parameters": {
 				"type": "params",
 				"required": ["owner", "repo"],
@@ -24,6 +24,11 @@
 						"minimum": 1,
 						"maximum": 100,
 						"default": 30
+					},
+					"cursor": {
+						"type": "string",
+						"maxLength": 8,
+						"description": "From a previous answer: the next page."
 					}
 				}
 			},
@@ -40,6 +45,11 @@
 								"type": "ref",
 								"ref": "tools.atmo.api.defs#githubContributorView"
 							}
+						},
+						"cursor": {
+							"type": "string",
+							"maxLength": 8,
+							"description": "Present when there are more contributors. Pass it back with the same owner, repo and limit."
 						}
 					}
 				}

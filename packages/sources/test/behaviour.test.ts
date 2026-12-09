@@ -599,3 +599,117 @@ describe('#documents', () => {
 		expect(calls).toEqual([]);
 	});
 });
+
+describe('#items over a query with a cursor', () => {
+	const TOOLS = 'https://api.atmo.tools';
+	const people = (page: number, size: number) =>
+		Array.from({ length: size }, (_, i) => ({
+			login: `p${page}-${i}`,
+			url: `https://github.com/p${page}-${i}`,
+			contributions: 1
+		}));
+	/** Three pages of `size`, the last one short. */
+	const github = (size: number) =>
+		server((url) => {
+			const page = Number(url.searchParams.get('cursor') ?? 1);
+			return json({
+				contributors: people(page, page === 3 ? 2 : size),
+				...(page < 3 ? { cursor: String(page + 1) } : {})
+			});
+		});
+	const node = (limit: number, maxItems?: number) => ({
+		inputs: [
+			{
+				name: 'main',
+				source: query(
+					'tools.atmo.api.getGithubContributors',
+					{ owner: 'o', repo: 'r', limit },
+					TOOLS
+				)
+			}
+		],
+		generatedChildren: {
+			input: 'main',
+			binding: { $type: 'page.atmo.binding#items', path: 'contributors' },
+			...(maxItems ? { maxItems } : {})
+		}
+	});
+	const logins = (result: { items: { kind: string; value?: unknown }[] }) =>
+		result.items.map((item) => (item.value as { login: string }).login);
+
+	it('follows the cursor while maxItems is above the page limit', async () => {
+		const { fetch, calls } = github(3);
+		const result = await resolveGenerated(node(3, 100) as never, { ownerDid: OWNER, fetch });
+		expect(result.status).toBe('ok');
+		expect(result.items).toHaveLength(8);
+		expect(logins(result).slice(2, 5)).toEqual(['p1-2', 'p2-0', 'p2-1']);
+		expect(calls.map((url) => new URL(url).searchParams.get('cursor'))).toEqual([null, '2', '3']);
+	});
+
+	it('stops once it has maxItems and cuts there', async () => {
+		const { fetch, calls } = github(3);
+		const result = await resolveGenerated(node(3, 5) as never, { ownerDid: OWNER, fetch });
+		expect(result.items).toHaveLength(5);
+		expect(calls).toHaveLength(2);
+	});
+
+	it('reads one page without maxItems, or when the limit already covers it', async () => {
+		for (const [limit, maxItems] of [
+			[3, undefined],
+			[3, 3]
+		] as const) {
+			const { fetch, calls } = github(3);
+			const result = await resolveGenerated(node(limit, maxItems) as never, {
+				ownerDid: OWNER,
+				fetch
+			});
+			expect(result.items).toHaveLength(3);
+			expect(calls).toHaveLength(1);
+		}
+	});
+
+	it('stops at the page budget and says so', async () => {
+		const { fetch, calls } = github(3);
+		const result = await resolveGenerated(node(3, 100) as never, {
+			ownerDid: OWNER,
+			fetch,
+			budget: { maxPages: 2 }
+		});
+		expect(result.items).toHaveLength(6);
+		expect(result.status).toBe('partial');
+		expect(codes(result)).toEqual(['budgetExceeded']);
+		expect(calls).toHaveLength(2);
+	});
+
+	it('keeps the pages it has when a later page fails', async () => {
+		const { fetch } = server((url) =>
+			url.searchParams.get('cursor')
+				? json({ error: 'UpstreamError' }, 502)
+				: json({ contributors: people(1, 3), cursor: '2' })
+		);
+		const result = await resolveGenerated(node(3, 100) as never, { ownerDid: OWNER, fetch });
+		expect(result.status).toBe('partial');
+		expect(result.items).toHaveLength(3);
+	});
+
+	it('stops on a repeated cursor', async () => {
+		const { fetch, calls } = server(() => json({ contributors: people(1, 3), cursor: 'same' }));
+		const result = await resolveGenerated(node(3, 100) as never, { ownerDid: OWNER, fetch });
+		expect(result.items).toHaveLength(6);
+		expect(calls).toHaveLength(2);
+	});
+
+	it('pages from the cache on the next render', async () => {
+		const cache = memoryCache();
+		const first = github(3);
+		await resolveGenerated(node(3, 100) as never, { ownerDid: OWNER, fetch: first.fetch, cache });
+		const again = github(3);
+		const result = await resolveGenerated(node(3, 100) as never, {
+			ownerDid: OWNER,
+			fetch: again.fetch,
+			cache
+		});
+		expect(result.items).toHaveLength(8);
+		expect(again.calls).toEqual([]);
+	});
+});

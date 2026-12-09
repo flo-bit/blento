@@ -6,6 +6,13 @@ import * as ToolsAtmoApiDefs from './defs.js';
 const _mainSchema = /*#__PURE__*/ v.query('tools.atmo.api.getGithubContributors', {
 	params: /*#__PURE__*/ v.object({
 		/**
+		 * From a previous answer: the next page.
+		 * @maxLength 8
+		 */
+		cursor: /*#__PURE__*/ v.optional(
+			/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [/*#__PURE__*/ v.stringLength(0, 8)])
+		),
+		/**
 		 * @minimum 1
 		 * @maximum 100
 		 * @default 30
@@ -40,7 +47,14 @@ const _mainSchema = /*#__PURE__*/ v.query('tools.atmo.api.getGithubContributors'
 					/*#__PURE__*/ v.array(ToolsAtmoApiDefs.githubContributorViewSchema),
 					[/*#__PURE__*/ v.arrayLength(0, 100)]
 				);
-			}
+			},
+			/**
+			 * Present when there are more contributors. Pass it back with the same owner, repo and limit.
+			 * @maxLength 8
+			 */
+			cursor: /*#__PURE__*/ v.optional(
+				/*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [/*#__PURE__*/ v.stringLength(0, 8)])
+			)
 		})
 	}
 });

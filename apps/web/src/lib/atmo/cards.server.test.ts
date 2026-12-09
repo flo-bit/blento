@@ -221,6 +221,65 @@ describe('card adapters', () => {
 		});
 	});
 
+	it('githubContributors: every contributor, a page of 100 at a time, as blento.app showed', async () => {
+		// 324 contributors (npmx.dev's repository), served 100 per page with a cursor.
+		const page = (url: URL) => {
+			const at = Number(url.searchParams.get('cursor') ?? 1);
+			const size = at === 4 ? 24 : 100;
+			return {
+				contributors: Array.from({ length: size }, (_, i) => ({
+					login: `u${(at - 1) * 100 + i}`,
+					url: `https://github.com/u${(at - 1) * 100 + i}`,
+					contributions: 1
+				})),
+				...(at < 4 ? { cursor: String(at + 1) } : {})
+			};
+		};
+		const { data, calls } = await load(card('githubContributors', { owner: 'o', repo: 'r' }), {
+			'tools.atmo.api.getGithubContributors': page
+		});
+		const list = (data as Record<string, { username: string }[]>)['o/r'];
+		expect(list).toHaveLength(324);
+		expect(list.at(-1)?.username).toBe('u323');
+		expect(calls.map((url) => new URL(url).searchParams.get('limit'))).toEqual([
+			'100',
+			'100',
+			'100',
+			'100'
+		]);
+	});
+
+	it('githubContributors: a login on two pages (cached at different times) is shown once', async () => {
+		const person = (login: string, contributions: number) => ({
+			login,
+			url: `https://github.com/${login}`,
+			contributions
+		});
+		// Page 1 cached before `b` moved up; page 2 cached after: `b` is on both pages.
+		const pages: Record<string, unknown> = {
+			'1': {
+				contributors: [
+					person('a', 9),
+					person('b', 5),
+					...Array.from({ length: 98 }, (_, i) => person(`x${i}`, 4))
+				],
+				cursor: '2'
+			},
+			'2': { contributors: [person('b', 6), person('c', 1)] }
+		};
+		const { data } = await load(card('githubContributors', { owner: 'o', repo: 'r' }), {
+			'tools.atmo.api.getGithubContributors': (url: URL) =>
+				pages[url.searchParams.get('cursor') ?? '1']
+		});
+		const list = (data as Record<string, { username: string; contributions: number }[]>)['o/r'];
+		const names = list.map((entry) => entry.username);
+		expect(new Set(names).size).toBe(names.length);
+		expect(names.slice(0, 2)).toEqual(['a', 'b']);
+		expect(names.at(-1)).toBe('c');
+		expect(list).toHaveLength(101);
+		expect(list[1].contributions).toBe(5);
+	});
+
 	it('ListenBrainz: listens in the ListenBrainz shape the cards read', async () => {
 		const COVER = 'f1418001-7f1e-46af-bfdb-95faeded8841';
 		const listen = {

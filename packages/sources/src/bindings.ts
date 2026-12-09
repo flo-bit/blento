@@ -5,7 +5,7 @@
 import * as v from '@atcute/lexicons/validations';
 import { PageAtmoBinding, PageAtmoSource } from '@blento/atmo-page/lexicons';
 import { diagnostic, listRecords, resolveInputs, resolveSource } from './resolve.ts';
-import { now } from './net.ts';
+import { budget, now } from './net.ts';
 import { recordDep } from './record-deps.ts';
 import type {
 	BoundItem,
@@ -93,6 +93,51 @@ async function withSubjects(ctx: ResolveContext, rsvps: RecordEntry[], maxAge?: 
 }
 
 /**
+ * The pages after `first` of a `#query` list, following its cursor until `wanted` items, the
+ * page budget, a repeated or missing cursor, or an empty page. Each page is its own cached
+ * request. A failed page ends the list with what it has.
+ */
+async function morePages(
+	ctx: ResolveContext,
+	source: unknown,
+	first: SourceResult,
+	path: string,
+	wanted: number,
+	maxAge: number | undefined
+): Promise<{ values: unknown[]; diagnostics: Diagnostic[] }> {
+	const values: unknown[] = [];
+	const diagnostics: Diagnostic[] = [];
+	if (first.status === 'unavailable') return { values, diagnostics };
+	let count = (atPath(first.data, path) as unknown[]).length;
+	let cursor = first.cursor;
+	const endpoint = first.endpoint;
+	const seen = new Set<string>();
+	const { maxPages } = budget(ctx);
+	for (let page = 1; cursor && count < wanted && !seen.has(cursor); page++) {
+		if (page >= maxPages) {
+			diagnostics.push({
+				code: 'budgetExceeded',
+				message: `Stopped after ${page} pages with ${count} of ${wanted} items`,
+				...(endpoint ? { endpoint } : {})
+			});
+			break;
+		}
+		seen.add(cursor);
+		const next = await resolveSource(source, ctx, { maxAge, cursor, endpoint });
+		if (next.status === 'unavailable') {
+			diagnostics.push(...next.diagnostics);
+			break;
+		}
+		const batch = atPath(next.data, path);
+		if (!Array.isArray(batch) || batch.length === 0) break;
+		values.push(...batch);
+		count += batch.length;
+		cursor = next.cursor;
+	}
+	return { values, diagnostics };
+}
+
+/**
  * Resolves the items of a node's `generatedChildren`.
  *
  * - `#items` over a `#query`: the array at `path`, in output order.
@@ -147,11 +192,26 @@ async function generate(
 			if (!Array.isArray(list)) {
 				diagnostics.push({ code: 'invalidResponse', message: `No array at "${path}"` });
 			}
+			const values = Array.isArray(list) ? [...list] : [];
+			// `maxItems` above the query's own `limit` asks for more pages: its cursor is followed.
+			const pageLimit = field(field(source, 'params'), 'limit');
+			if (
+				Array.isArray(list) &&
+				generated.maxItems !== undefined &&
+				typeof pageLimit === 'number' &&
+				generated.maxItems > pageLimit
+			) {
+				const more = await morePages(ctx, source, result, path, generated.maxItems, maxAge);
+				values.push(...more.values);
+				diagnostics.push(...more.diagnostics);
+			}
 			return {
-				status: Array.isArray(list) ? result.status : 'unavailable',
-				items: (Array.isArray(list) ? list : [])
-					.slice(0, max)
-					.map((value): BoundItem => ({ kind: 'item', value })),
+				status: !Array.isArray(list)
+					? 'unavailable'
+					: diagnostics.length > result.diagnostics.length
+						? 'partial'
+						: result.status,
+				items: values.slice(0, max).map((value): BoundItem => ({ kind: 'item', value })),
 				...hint,
 				type: result.type,
 				validated: result.validated,

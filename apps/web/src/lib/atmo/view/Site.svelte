@@ -12,6 +12,7 @@
 	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 	import Profile from '#lib/website/view/Profile.svelte';
 	import type { AtmoView } from '../types.ts';
+	import { avatarHref } from '../profile-link.ts';
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
 	import Section from './Section.svelte';
@@ -30,6 +31,8 @@
 
 	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
 	const home = $derived(view.base || '/');
+	// The avatar: the site's own address, as on blento.app (`profile-link.ts`).
+	const avatar = $derived(avatarHref(view.base, data.publication?.url));
 	// `?v=`: the page's last edit, when it has one.
 	const image = $derived(
 		`${PUBLIC_DOMAIN}/${view.did}/og-new.png${data.updatedAt ? `?v=${data.updatedAt}` : ''}`
@@ -83,7 +86,7 @@
 				<Navigation {view} {home} />
 			{/if}
 			{#if side}
-				<Profile {data} href={home} />
+				<Profile {data} href={avatar} />
 			{/if}
 
 			<div
@@ -107,7 +110,7 @@
 						{#each view.sections as node (node.id)}
 							{#if node.type === 'profile'}
 								{#if node.position !== 'side'}
-									<Profile {data} href={home} />
+									<Profile {data} href={avatar} />
 								{/if}
 							{:else}
 								<Section {node} {isMobile} />
