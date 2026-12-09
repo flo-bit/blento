@@ -125,17 +125,22 @@ async function startApp() {
 			if (vite.exitCode !== null) throw new Error('vite dev exited');
 			await sleep(1000);
 		}
-		// Load every page until a full pass sees no reload and no error.
+		// Load every page until a full pass sees no reload. A server that reloaded at all is
+		// restarted (a reload can break the registry after pages already answered 200); a server
+		// that did not must render every page.
 		for (let pass = 0; pass < 20; pass++) {
 			const before = reloads;
 			const statuses = [];
 			for (const path of PAGES) statuses.push(await status(path));
-			await sleep(2000);
-			if (reloads === before && statuses.every((code) => code === 200)) return vite;
-			if (reloads === before && pass > 2) break;
+			await sleep(3000);
+			if (reloads !== before) continue;
+			if (!reloads && statuses.every((code) => code === 200)) return vite;
+			break;
 		}
 		if (attempt === 3) throw new Error('the fixture pages do not render');
-		console.log(`baselines: restarting vite dev (dependency cache now complete)`);
+		console.log(
+			`baselines: restarting vite dev (${reloads} dependency reloads; the cache is now complete)`
+		);
 		vite.kill('SIGTERM');
 		await new Promise((done) => vite.on('exit', done));
 	}
