@@ -17,6 +17,7 @@ import type { D1Database, KVNamespace } from '@cloudflare/workers-types';
 import { dev } from '$app/env';
 import { THEME_PREVIEW } from '$app/env/private';
 import { getActor } from '#lib/helpers/actor.ts';
+import { claimedHandle, getDidDocument } from '#lib/atproto/did-documents.ts';
 import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isPublicPageRoute } from '#lib/helpers/public-page-cache.ts';
 import { PAGEVIEW_HEADER } from '#lib/helpers/pageview.ts';
@@ -63,14 +64,21 @@ const CANONICAL_ROUTE = '/p/[actor=actor]/[...path]';
 export function lookup(
 	event: Pick<
 		RequestEvent,
-		'request' | 'url' | 'route' | 'params' | 'locals' | 'isDataRequest' | 'isSubRequest'
+		| 'request'
+		| 'url'
+		| 'route'
+		| 'params'
+		| 'locals'
+		| 'isDataRequest'
+		| 'isSubRequest'
+		| 'isRemoteRequest'
 	>
 ): Lookup {
 	const { request, url } = event;
 	const bypass = (reason: string): Lookup => ({ state: 'bypass', reason });
 	if (request.method !== 'GET' && request.method !== 'HEAD') return bypass('method');
 	if (!isPublicPageRoute(event)) return bypass('route');
-	if (event.isDataRequest || event.isSubRequest) return bypass('data');
+	if (event.isDataRequest || event.isSubRequest || event.isRemoteRequest) return bypass('data');
 	// A session without the `signed_in` hint goes through the sign-in library once (hooks).
 	if (event.locals.did) return bypass('session');
 	if (isInternal(request)) return bypass('internal');
@@ -148,9 +156,30 @@ export function unknownPath(path: string, routes: string[]): boolean {
 
 type Stored = { value: ReadableStream | null; metadata: PageMetadata | null };
 
+/** A KV read slower than this is given up: the page renders live instead. */
+export const READ_TIMEOUT_MS = 1000;
+
 async function read(kv: KVNamespace, key: string): Promise<Stored> {
-	const result = await kv.getWithMetadata<PageMetadata>(key, { type: 'stream' });
-	return { value: result.value as ReadableStream | null, metadata: result.metadata };
+	const pending = kv.getWithMetadata<PageMetadata>(key, { type: 'stream' });
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error(`KV read over ${READ_TIMEOUT_MS} ms`)),
+			READ_TIMEOUT_MS
+		);
+	});
+	try {
+		const result = await Promise.race([pending, timeout]);
+		return { value: result.value as ReadableStream | null, metadata: result.metadata };
+	} catch (error) {
+		// A late answer's body is never read.
+		pending
+			.then((late) => (late.value as ReadableStream | null)?.cancel().catch(() => {}))
+			.catch(() => {});
+		throw error;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** The ETag header value of a stored copy. */
@@ -177,6 +206,8 @@ export async function storedResponse(
 	const headers = new Headers({
 		'content-type': 'text/html',
 		'x-sveltekit-page': 'true',
+		// The body is always gzip; a cache in between must not hand it to a client without it.
+		vary: 'Accept-Encoding',
 		[STORE_HEADER]: 'hit'
 	});
 	// As a live render: a page sets it in `load`, a not-found page has none.
@@ -222,7 +253,14 @@ export interface StoreResult {
 export async function fromStore(
 	event: Pick<
 		RequestEvent,
-		'request' | 'url' | 'route' | 'params' | 'locals' | 'isDataRequest' | 'isSubRequest'
+		| 'request'
+		| 'url'
+		| 'route'
+		| 'params'
+		| 'locals'
+		| 'isDataRequest'
+		| 'isSubRequest'
+		| 'isRemoteRequest'
 	>,
 	platform: App.Platform | undefined
 ): Promise<StoreResult | undefined> {
@@ -275,7 +313,9 @@ export async function fromStore(
 		return count({ state: 'bypass', reason: 'foreign copy' });
 	}
 	if (page.metadata && page.metadata.base !== target.base) {
-		// Another spelling of the site's address (`/p/<did>`, other case): rendered live.
+		// Another spelling of the site's address (`/p/<did>`, other case): rendered live. When it
+		// is the handle the DID document claims now, the copies name an old one: render again.
+		onBase(platform, target, found.actor);
 		return count({ state: 'bypass', reason: 'base' });
 	}
 
@@ -349,7 +389,7 @@ function onMiss(
 	const now = Date.now();
 	if ((sent.get(key) ?? 0) > now) return;
 	// Once per site and path per isolate and ten minutes (the counts line has every miss).
-	console.log(`page store miss ${target.did} ${target.variant} ${target.path}`);
+	console.log(`page store miss ${target.did} ${target.variant} ${target.path} ${status}`);
 	if (sent.size >= 1000) sent.delete(sent.keys().next().value!);
 	sent.set(key, now + MISS_TTL_MS);
 	const work = async () => {
@@ -362,6 +402,31 @@ function onMiss(
 		if (message.customDomains || !renderDb) return queue.send(message);
 		// De-duplicated with every other enqueue (`queued_at`).
 		return enqueue(renderDb, queue, [message.did], 'miss');
+	};
+	platform?.ctx?.waitUntil?.(
+		work().catch((error) => console.error('page store enqueue failed', error))
+	);
+}
+
+/**
+ * A `base` bypass with the handle the DID document claims now (a handle change): the site is
+ * enqueued, at most once per isolate per 10 minutes and de-duplicated by `queued_at`. Other
+ * spellings (`/p/<did>`, another case) never enqueue.
+ */
+function onBase(platform: App.Platform | undefined, target: Target, actor: string | undefined) {
+	const queue = platform?.env?.RENDER_QUEUE;
+	const renderDb = platform?.env?.RENDER_DB;
+	if (!queue || !renderDb || !actor || target.variant !== 'c' || actor.startsWith('did:')) return;
+	const key = `${target.did} base`;
+	const now = Date.now();
+	if ((sent.get(key) ?? 0) > now) return;
+	if (sent.size >= 1000) sent.delete(sent.keys().next().value!);
+	sent.set(key, now + MISS_TTL_MS);
+	const work = async () => {
+		const claimed = claimedHandle(await getDidDocument(target.did));
+		if (claimed !== actor) return;
+		console.log(`page store handle ${target.did} ${actor}`);
+		await enqueue(renderDb, queue, [target.did], 'handle');
 	};
 	platform?.ctx?.waitUntil?.(
 		work().catch((error) => console.error('page store enqueue failed', error))

@@ -1,0 +1,440 @@
+/**
+ * What re-renders a stored site (planning/page-cache.md §4, §6, §9). Run by the cron after
+ * `contrail.ingest` (`api/cron`), and by the write path after a save:
+ *
+ * 1. **Changed records:** the DIDs whose site records (`page.atmo.*`, `app.blento.*`, profile,
+ *    pronouns, publication) the index wrote since the last tick: Contrail's `record_versions`
+ *    (indexed on `operation, indexed_at`; it has deletes too, which `records_*` lose). A DID not
+ *    in `render_site` is a new site and goes first. Saved where the tick stopped (`render_state`).
+ * 2. **Accounts:** a site whose account the index saw deleted, deactivated or taken down
+ *    (Contrail's `account_state`, from `#account`) is `gone`: its keys are deleted, nothing
+ *    renders it. A site whose account is active again is rendered again.
+ * 3. **Timer:** sites whose `next_due` passed (the 24 h safety, external data, retries).
+ *
+ * Budgets: at most `TICK_BUDGET` messages per tick and `DAILY_CAP` a day (counted in
+ * `render_state`), so a bug cannot turn into a request storm towards PDSes. Event-driven messages
+ * wait `EVENT_DELAY_S` (the AppView indexes a few seconds after Jetstream).
+ *
+ * Not here yet (the rest of §4): the Jetstream stream of referenced accounts' records and
+ * `#identity`, and the Constellation probes. The 24 h timer covers them meanwhile.
+ */
+import type { D1Database, KVNamespace } from '@cloudflare/workers-types';
+import { ensureRenderTables } from './schema.ts';
+import { enqueue, IN_CHUNK, type RenderMessage, type RenderQueue } from './queue.ts';
+import { markGone } from './render.ts';
+
+/** Messages per cron tick (§4). */
+export const TICK_BUDGET = 300;
+/** Timer messages per tick, within `TICK_BUDGET`. */
+export const TIMER_BUDGET = 200;
+/** Messages a day from these triggers (§4's soft limit on renders). */
+export const DAILY_CAP = 10_000;
+/** Event-driven messages wait this long (§4). */
+export const EVENT_DELAY_S = 60;
+/**
+ * A save: the message waits this long, and another write of the same account within it adds no
+ * message. A save is many writes; the render starts after the last of them landed.
+ */
+export const SAVE_DELAY_S = 10;
+/** An event re-sends a site queued longer ago than this (backlog, or a render in flight). */
+const EVENT_STALE_MS = 5 * 60_000;
+/** A timer re-sends a site queued longer ago than this. */
+const TIMER_STALE_MS = 3600_000;
+/** On the first tick (no cursor): changes of this long ago. */
+const FIRST_LOOKBACK_MS = 10 * 60_000;
+/** Account events are looked at again this long after the last tick (they arrive late). */
+const ACCOUNT_LOOKBACK_MS = 3600_000;
+/** Rows of `record_versions` read per tick. */
+const CHANGED_ROWS = 2000;
+
+/** The collections a site's own render reads (§3, own records). */
+export const SITE_COLLECTIONS = [
+	'page.atmo.site',
+	'page.atmo.page',
+	'app.blento.card',
+	'app.blento.page',
+	'app.blento.section',
+	'app.blento.node',
+	'app.bsky.actor.profile',
+	'app.nearhorizon.actor.pronouns',
+	'site.standard.publication'
+];
+
+const CURSOR = 'changed_since_us';
+const LAST_TICK = 'last_tick_ms';
+const dayKey = (now: number) => `enqueued:${new Date(now).toISOString().slice(0, 10)}`;
+
+async function getState(db: D1Database, key: string): Promise<number | undefined> {
+	const row = await db
+		.prepare('SELECT value FROM render_state WHERE key = ?')
+		.bind(key)
+		.first<{ value: number }>();
+	return row ? Number(row.value) : undefined;
+}
+
+function setState(db: D1Database, key: string, value: number) {
+	return db
+		.prepare(
+			'INSERT INTO render_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+		)
+		.bind(key, value);
+}
+
+/** Messages sent today, and how many more the daily cap allows. */
+export async function dailyLeft(db: D1Database, now: number, cap = DAILY_CAP): Promise<number> {
+	await ensureRenderTables(db);
+	return Math.max(0, cap - ((await getState(db, dayKey(now))) ?? 0));
+}
+
+async function countSent(db: D1Database, now: number, sent: number) {
+	if (!sent) return;
+	await db
+		.prepare(
+			'INSERT INTO render_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = value + excluded.value'
+		)
+		.bind(dayKey(now), sent)
+		.run();
+}
+
+/** `enqueue` within the daily cap, counted. */
+async function capped(
+	db: D1Database,
+	queue: RenderQueue,
+	dids: string[],
+	reason: RenderMessage['reason'],
+	options: { now: number; max: number; stale?: number; delaySeconds?: number; cap?: number }
+): Promise<number> {
+	const max = Math.min(options.max, await dailyLeft(db, options.now, options.cap));
+	if (max <= 0 || !dids.length) return 0;
+	const sent = await enqueue(db, queue, dids, reason, { ...options, max });
+	await countSent(db, options.now, sent);
+	return sent;
+}
+
+// --- the cron tick ---------------------------------------------------------------------------------
+
+export interface TickResult {
+	/** Sites enqueued: new, changed, reactivated, timer. */
+	new: number;
+	changed: number;
+	revived: number;
+	timer: number;
+	/** Sites whose account went away (keys deleted). */
+	gone: number;
+	/** Daily cap reached: nothing more is sent today. */
+	capped: boolean;
+	/** True when there were more changed records than this tick took. */
+	behind: boolean;
+}
+
+export interface TickOptions {
+	/** The index (`DB`): `record_versions`, `account_state`, `records_*`. */
+	index: D1Database;
+	/** `RENDER_DB`. */
+	db: D1Database;
+	queue: RenderQueue;
+	/** `PAGES`, for deleting the copies of a gone site. */
+	kv?: KVNamespace;
+	now?: number;
+	budget?: number;
+	timerBudget?: number;
+	cap?: number;
+}
+
+/** One cron tick of the triggers. Never throws for an index that lacks a table. */
+export async function renderTick(options: TickOptions): Promise<TickResult> {
+	const { index, db, queue, kv } = options;
+	const now = options.now ?? Date.now();
+	await ensureRenderTables(db);
+	const result: TickResult = {
+		new: 0,
+		changed: 0,
+		revived: 0,
+		timer: 0,
+		gone: 0,
+		capped: false,
+		behind: false
+	};
+	let left = Math.min(options.budget ?? TICK_BUDGET, await dailyLeft(db, now, options.cap));
+	const lastTick = (await getState(db, LAST_TICK)) ?? now - FIRST_LOOKBACK_MS;
+
+	// 1. Changed records, up to the budget; the cursor stops where the budget did.
+	const since = (await getState(db, CURSOR)) ?? (now - FIRST_LOOKBACK_MS) * 1000;
+	const changed = await changedDids(index, since, now * 1000, left);
+	result.behind = changed.behind;
+	// An account the index knows as inactive is never rendered from here (step 2 handles it).
+	const inactive = await inactiveAccounts(index, changed.dids);
+	const active = changed.dids.filter((did) => !inactive.has(did));
+	if (active.length) {
+		const rows = await siteRows(db, active);
+		const known = active.filter((did) => rows.get(did) === 'ok');
+		const gone = active.filter((did) => rows.get(did) === 'gone');
+		const unknown = active.filter((did) => !rows.has(did));
+		// A DID the store has never seen, or gave up on, is a site only with site records.
+		const sites = await withSiteRecords(index, [...unknown, ...gone]);
+		const fresh = unknown.filter((did) => sites.has(did));
+		const back = gone.filter((did) => sites.has(did));
+		await revive(db, back);
+		const send = async (dids: string[], reason: RenderMessage['reason']) => {
+			const sent = await capped(db, queue, dids, reason, {
+				now,
+				max: left,
+				stale: EVENT_STALE_MS,
+				delaySeconds: EVENT_DELAY_S,
+				cap: options.cap
+			});
+			left -= sent;
+			return sent;
+		};
+		result.new = await send([...fresh, ...back], 'new');
+		result.changed = await send(known, 'event');
+	}
+	await setState(db, CURSOR, changed.cursor).run();
+
+	// 2. Accounts: gone, or back. Idempotent, so a window overlapping the last tick is fine.
+	const accounts = await accountChanges(index, (lastTick - ACCOUNT_LOOKBACK_MS) * 1000);
+	if (accounts.length) {
+		const rows = await siteRows(
+			db,
+			accounts.map((account) => account.did)
+		);
+		const back: string[] = [];
+		for (const account of accounts) {
+			const status = rows.get(account.did);
+			if (!account.active && status === 'ok') {
+				await markGone(kv, db, account.did);
+				console.log(`render gone ${account.did}: account ${account.status ?? 'inactive'}`);
+				result.gone++;
+			} else if (account.active && status === 'gone') back.push(account.did);
+		}
+		if (back.length) {
+			await revive(db, back);
+			const sent = await capped(db, queue, back, 'new', {
+				now,
+				max: left,
+				stale: EVENT_STALE_MS,
+				delaySeconds: EVENT_DELAY_S,
+				cap: options.cap
+			});
+			result.revived = sent;
+			left -= sent;
+		}
+	}
+
+	// 3. Timer.
+	const timerMax = Math.min(left, options.timerBudget ?? TIMER_BUDGET);
+	if (timerMax > 0) {
+		const { results } = await db
+			.prepare(
+				`SELECT did FROM render_site WHERE status = 'ok' AND next_due <= ?
+				 AND (queued_at IS NULL OR queued_at < ?) ORDER BY next_due LIMIT ?`
+			)
+			.bind(now, now - TIMER_STALE_MS, timerMax)
+			.all<{ did: string }>();
+		result.timer = await capped(
+			db,
+			queue,
+			results.map((row) => row.did),
+			'timer',
+			{ now, max: timerMax, stale: TIMER_STALE_MS, cap: options.cap }
+		);
+		left -= result.timer;
+	}
+
+	result.capped = (await dailyLeft(db, now, options.cap)) === 0;
+	await db.batch([
+		setState(db, LAST_TICK, now),
+		// The daily counters of the last week are enough.
+		db
+			.prepare("DELETE FROM render_state WHERE key LIKE 'enqueued:%' AND key < ?")
+			.bind(dayKey(now - 7 * 86_400_000))
+	]);
+	return result;
+}
+
+/** `render_site.status` of each of `dids` that has a row. */
+async function siteRows(db: D1Database, dids: string[]): Promise<Map<string, string>> {
+	const out = new Map<string, string>();
+	for (let i = 0; i < dids.length; i += IN_CHUNK) {
+		const chunk = dids.slice(i, i + IN_CHUNK);
+		const { results } = await db
+			.prepare(`SELECT did, status FROM render_site WHERE did IN (${chunk.map(() => '?')})`)
+			.bind(...chunk)
+			.all<{ did: string; status: string }>();
+		for (const row of results) out.set(row.did, row.status);
+	}
+	return out;
+}
+
+async function revive(db: D1Database, dids: string[]) {
+	for (let i = 0; i < dids.length; i += IN_CHUNK) {
+		const chunk = dids.slice(i, i + IN_CHUNK);
+		await db
+			.prepare(
+				`UPDATE render_site SET status = 'ok', fail_count = 0, failing = NULL
+				 WHERE status = 'gone' AND did IN (${chunk.map(() => '?')})`
+			)
+			.bind(...chunk)
+			.run();
+	}
+}
+
+/** The DIDs among `dids` with Blento or `page.atmo` records in the index (`siteDids`). */
+export async function withSiteRecords(index: D1Database, dids: string[]): Promise<Set<string>> {
+	const out = new Set<string>();
+	for (let i = 0; i < dids.length; i += IN_CHUNK) {
+		const chunk = dids.slice(i, i + IN_CHUNK);
+		const list = chunk.map((_, j) => `?${j + 1}`).join(',');
+		const sql = ['records_card', 'records_page', 'records_atmoSite']
+			.map((table) => `SELECT did FROM ${table} WHERE did IN (${list})`)
+			.join(' UNION ');
+		try {
+			const { results } = await index
+				.prepare(sql)
+				.bind(...chunk)
+				.all<{ did: string }>();
+			for (const row of results) out.add(row.did);
+		} catch (error) {
+			console.error('render triggers: site records', error);
+		}
+	}
+	return out;
+}
+
+/**
+ * Distinct DIDs of site records the index wrote after `since` (µs, Contrail's `indexed_at`) and
+ * up to `until`, at most `max` of them. `cursor` is where the next tick starts: past every row
+ * read when all fit, else before the first row whose DID did not fit (a DID seen twice is
+ * de-duplicated by `queued_at`).
+ */
+export async function changedDids(
+	index: D1Database,
+	since: number,
+	until: number,
+	max: number
+): Promise<{ dids: string[]; cursor: number; behind: boolean }> {
+	let rows: { did: string; at: number }[];
+	try {
+		const collections = SITE_COLLECTIONS.map(() => '?').join(',');
+		({ results: rows } = await index
+			.prepare(
+				`SELECT did, indexed_at AS at FROM record_versions
+				 WHERE operation IN ('create', 'update', 'delete') AND indexed_at > ? AND indexed_at <= ?
+				 AND collection IN (${collections}) ORDER BY indexed_at LIMIT ?`
+			)
+			.bind(since, until, ...SITE_COLLECTIONS, CHANGED_ROWS)
+			.all<{ did: string; at: number }>());
+	} catch (error) {
+		console.error('render triggers: record_versions', error);
+		return { dids: [], cursor: since, behind: false };
+	}
+	const dids = new Set<string>();
+	for (let i = 0; i < rows.length; i++) {
+		const { did, at } = rows[i];
+		if (dids.has(did)) continue;
+		if (dids.size >= max) {
+			// Stop before this row's timestamp; the rows of an earlier one are all taken. A batch
+			// that shares one timestamp and is larger than the budget is passed over (the timer
+			// covers it).
+			const cursor = Number(at) - 1;
+			return { dids: [...dids], cursor: cursor >= since ? cursor : Number(at), behind: true };
+		}
+		dids.add(did);
+	}
+	const full = rows.length >= CHANGED_ROWS;
+	return {
+		dids: [...dids],
+		cursor: full ? Number(rows[rows.length - 1].at) - 1 : until,
+		behind: full
+	};
+}
+
+/** The DIDs among `dids` whose account the index has as not active. */
+async function inactiveAccounts(index: D1Database, dids: string[]): Promise<Set<string>> {
+	const out = new Set<string>();
+	for (let i = 0; i < dids.length; i += IN_CHUNK) {
+		const chunk = dids.slice(i, i + IN_CHUNK);
+		try {
+			const { results } = await index
+				.prepare(
+					`SELECT did FROM account_state WHERE active = 0 AND did IN (${chunk.map(() => '?')})`
+				)
+				.bind(...chunk)
+				.all<{ did: string }>();
+			for (const row of results) out.add(row.did);
+		} catch (error) {
+			console.error('render triggers: account_state', error);
+		}
+	}
+	return out;
+}
+
+/** Accounts whose state the index wrote after `since` (µs of the event). */
+async function accountChanges(
+	index: D1Database,
+	since: number
+): Promise<{ did: string; active: boolean; status: string | null }[]> {
+	try {
+		const { results } = await index
+			.prepare('SELECT did, active, status FROM account_state WHERE time_us > ? LIMIT 2000')
+			.bind(since)
+			.all<{ did: string; active: number; status: string | null }>();
+		return results.map((row) => ({ did: row.did, active: !!row.active, status: row.status }));
+	} catch (error) {
+		console.error('render triggers: account_state', error);
+		return [];
+	}
+}
+
+// --- the save path (§6) ------------------------------------------------------------------------
+
+/** Isolate-local: a save is many writes at once; the first one sends, the others are covered. */
+const saving = new Map<string, number>();
+
+/**
+ * After a write of the signed-in account (`repo.remote.ts`, after `contrail.notify`): its site
+ * renders `SAVE_DELAY_S` later, so the edit shows within seconds. Only an account the store
+ * knows or the index has site records of; within the daily cap. Runs in `waitUntil`, so the
+ * write does not wait for it. Never throws.
+ *
+ * §6 renders inline before the save answers (8 s timeout); this is the simple version: a queued
+ * render, which lands about `SAVE_DELAY_S` + one render later.
+ */
+export function enqueueSave(platform: App.Platform | undefined, did: string) {
+	const now = Date.now();
+	if ((saving.get(did) ?? 0) > now) return;
+	if (saving.size >= 1000) saving.delete(saving.keys().next().value!);
+	saving.set(did, now + SAVE_DELAY_S * 1000);
+	const work = saveNow(platform, did, now);
+	if (platform?.ctx?.waitUntil) platform.ctx.waitUntil(work);
+	return work;
+}
+
+/** Tests only. */
+export const resetSaves = () => saving.clear();
+
+async function saveNow(platform: App.Platform | undefined, did: string, now: number) {
+	const env = platform?.env;
+	const db = env?.RENDER_DB;
+	const queue = env?.RENDER_QUEUE as RenderQueue | undefined;
+	if (!db || !queue || !env?.DB) return 0;
+	try {
+		await ensureRenderTables(db);
+		if ((await inactiveAccounts(env.DB, [did])).has(did)) return 0;
+		const status = (await siteRows(db, [did])).get(did);
+		// Unknown to the store, or given up on: a site only with site records (a new start).
+		if (status !== 'ok') {
+			if (!(await withSiteRecords(env.DB, [did])).has(did)) return 0;
+			if (status === 'gone') await revive(db, [did]);
+		}
+		return await capped(db, queue, [did], 'save', {
+			now,
+			max: 1,
+			stale: SAVE_DELAY_S * 1000,
+			delaySeconds: SAVE_DELAY_S
+		});
+	} catch (error) {
+		console.error('enqueue after save failed', error);
+		return 0;
+	}
+}

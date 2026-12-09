@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
+import type { D1Database } from '@cloudflare/workers-types';
+import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
 
 vi.mock('$app/env', () => ({ dev: false, building: false }));
 vi.mock('$app/env/private', () => ({ THEME_PREVIEW: '' }));
@@ -15,9 +17,11 @@ vi.mock('$app/env/public', async (original) => ({
 	PUBLIC_SUBDOMAIN_ROOT: 'atmo.page',
 	PUBLIC_DOMAIN: 'https://atmo.page'
 }));
+/** The handle the DID document claims now. */
+const claimedNow = vi.hoisted(() => ({ handle: undefined as string | undefined }));
 vi.mock('#lib/atproto/did-documents.ts', () => ({
 	getDidDocument: async () => ({}),
-	claimedHandle: () => undefined
+	claimedHandle: () => claimedNow.handle
 }));
 const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const BLOCKED = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -33,8 +37,16 @@ vi.mock('#lib/helpers/actor.ts', () => ({
 	}
 }));
 
-const { fromStore, lookup, unknownPath, missMessage, notModified, resetServeState, STORE_HEADER } =
-	await import('./serve.ts');
+const {
+	fromStore,
+	lookup,
+	unknownPath,
+	missMessage,
+	notModified,
+	resetServeState,
+	STORE_HEADER,
+	READ_TIMEOUT_MS
+} = await import('./serve.ts');
 const { pageKey, gzip, RELATIVE_ASSETS } = await import('./render.ts');
 const { setInternal, INTERNAL_HEADER } = await import('./internal.ts');
 const { archiveKey, serveArchived, contentType, KIT_PATHS } = await import('./asset-archive.ts');
@@ -68,6 +80,7 @@ function event(
 		locals: { did: null },
 		isDataRequest: false,
 		isSubRequest: false,
+		isRemoteRequest: false,
 		...rest
 	} as unknown as RequestEvent;
 }
@@ -148,6 +161,7 @@ beforeEach(() => {
 	actors.set('alice.atmo.page', DID);
 	actors.set('alice.dev', DID);
 	actors.set('banned.example.com', BLOCKED);
+	claimedNow.handle = undefined;
 	setInternal(undefined);
 	resetServeState();
 });
@@ -241,6 +255,13 @@ describe('bypass rules', () => {
 		[
 			'a remote-function or sub-request',
 			canonical('alice.example.com', '', { isSubRequest: true })
+		],
+		[
+			'a remote-function GET with a pathname header',
+			canonical('alice.example.com', '', {
+				isRemoteRequest: true,
+				headers: { 'x-sveltekit-pathname': '/p/alice.example.com' }
+			})
 		],
 		['a session being restored', canonical('alice.example.com', '', { locals: { did: DID } })],
 		['og-render', canonical('alice.example.com', '?og-render=lease')],
@@ -338,6 +359,7 @@ describe('a hit', () => {
 			'public, s-maxage=60, stale-while-revalidate=600'
 		);
 		expect(response.headers.get('x-sveltekit-page')).toBe('true');
+		expect(response.headers.get('vary')).toBe('Accept-Encoding');
 		expect(response.headers.get('etag')).toBe('"abc123"');
 		expect(response.headers.get(STORE_HEADER)).toBe('hit');
 		expect(response.headers.get('x-atmo-pageview')).toBe(`${DID} alice.example.com self`);
@@ -523,6 +545,18 @@ describe('the fallback', () => {
 		expect(result).toMatchObject({ state: 'bypass', reason: 'read' });
 	});
 
+	it('a KV read slower than a second falls back to a live render', async () => {
+		vi.useFakeTimers();
+		try {
+			kv.getWithMetadata = () => new Promise(() => {});
+			const pending = fromStore(canonical('alice.example.com'), platform());
+			await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + 10);
+			expect(await pending).toMatchObject({ state: 'bypass', reason: 'read' });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('no PAGES binding: bypass', async () => {
 		const result = await fromStore(canonical('alice.example.com'), platform({ PAGES: undefined }));
 		expect(result).toMatchObject({ state: 'bypass', reason: 'no store' });
@@ -613,5 +647,35 @@ describe('the asset archive', () => {
 		expect(contentType('a.css')).toBe('text/css; charset=utf-8');
 		expect(contentType('a.woff2')).toBe('font/woff2');
 		expect(contentType('a.unknown')).toBe('application/octet-stream');
+	});
+});
+
+describe('a handle change (base bypass)', () => {
+	const renderDb = () => createSqliteDatabase(':memory:') as unknown as D1Database;
+
+	it('the handle the DID document claims now, with copies under the old one: enqueued', async () => {
+		actors.set('alice.new', DID);
+		claimedNow.handle = 'alice.new';
+		await put(pageKey(DID, 'c', '/'), '<p>home</p>', meta({ base: '/p/alice.example.com' }));
+		const p = platform({ RENDER_DB: renderDb() });
+		const result = await fromStore(canonical('alice.new'), p);
+		expect(result).toMatchObject({ state: 'bypass', reason: 'base' });
+		await Promise.all(waits);
+		expect(sent).toEqual([{ did: DID, reason: 'handle' }]);
+		// Once per isolate and ten minutes.
+		await fromStore(canonical('alice.new'), p);
+		await Promise.all(waits);
+		expect(sent).toHaveLength(1);
+	});
+
+	it('another spelling (/p/<did>, a handle not claimed) is not enqueued', async () => {
+		claimedNow.handle = 'alice.example.com';
+		await put(pageKey(DID, 'c', '/'), '<p>home</p>', meta({ base: '/p/alice.example.com' }));
+		actors.set('ALICE.example.com', DID);
+		const p = platform({ RENDER_DB: renderDb() });
+		await fromStore(canonical(DID), p);
+		await fromStore(canonical('ALICE.example.com'), p);
+		await Promise.all(waits);
+		expect(sent).toEqual([]);
 	});
 });

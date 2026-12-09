@@ -48,6 +48,15 @@ describe('public page cache eligibility', () => {
 		expect(pageCacheKey(otherHost)!.url).not.toBe(pageCacheKey(event())!.url);
 	});
 
+	it('bypasses remote-function requests', () => {
+		expect(
+			pageCacheKey(
+				event({ 'x-sveltekit-pathname': '/' }, '/_app/remote/x/y', undefined, {
+					isRemoteRequest: true
+				})
+			)
+		).toBeUndefined();
+	});
 	it.each(['authorization', 'range'])('bypasses %s', (header) => {
 		expect(pageCacheKey(event({ [header]: 'value' }))).toBeUndefined();
 	});

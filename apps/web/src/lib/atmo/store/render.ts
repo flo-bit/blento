@@ -387,8 +387,13 @@ export async function renderSite(
 	let actor = did;
 	try {
 		actor = claimedHandle(await getDidDocument(did)) ?? did;
-	} catch {
-		// The DID itself is a valid address.
+	} catch (error) {
+		// No DID document at all (404/410: a deleted or tombstoned identity): the site is gone.
+		if ((error as { notFound?: unknown } | null)?.notFound === true) {
+			writes.kvDeletes += await markGone(kv, db, did);
+			return result('gone', { reason: 'no DID document' });
+		}
+		// Else the DID itself is a valid address.
 	}
 
 	// A partial render has no home render to test the handle with (N1): a page that shows another
@@ -437,18 +442,7 @@ export async function renderSite(
 			return result('gone', { reason: `home ${homeKind}`, pages: rendered.map(summary(false)) });
 		const since = failingBefore[HOME] ?? at;
 		if (homeKind === 'missing' && at - since >= ACCEPT_AFTER_MS) {
-			for (const entry of known) {
-				await kv.delete(pageKey(did, entry.variant, entry.path));
-				writes.kvDeletes++;
-			}
-			await db.batch([
-				db
-					.prepare(
-						"UPDATE render_site SET status = 'gone', paths = '[]', queued_at = NULL WHERE did = ?"
-					)
-					.bind(did),
-				db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did)
-			]);
+			writes.kvDeletes += await markGone(kv, db, did);
 			writes.d1 += 2;
 			return result('gone', {
 				reason: 'home missing for a day',
@@ -735,6 +729,31 @@ export async function renderSite(
 		nextDue: due,
 		continued: rest.length
 	});
+}
+
+/**
+ * Deletes every stored copy of `did` and marks it `gone`: not served (no keys) and not rendered
+ * again until a trigger revives it (§9: account deleted, deactivated or taken down). Returns how
+ * many keys were deleted.
+ */
+export async function markGone(kv: KVNamespace | undefined, db: D1Database, did: string) {
+	await ensureRenderTables(db);
+	const row = await db
+		.prepare('SELECT paths FROM render_site WHERE did = ?')
+		.bind(did)
+		.first<{ paths: string }>();
+	if (!row) return 0;
+	const paths = JSON.parse(row.paths) as StoredPath[];
+	if (kv) for (const entry of paths) await kv.delete(pageKey(did, entry.variant, entry.path));
+	await db.batch([
+		db
+			.prepare(
+				"UPDATE render_site SET status = 'gone', paths = '[]', queued_at = NULL WHERE did = ?"
+			)
+			.bind(did),
+		db.prepare('DELETE FROM render_dep WHERE site = ?').bind(did)
+	]);
+	return paths.length;
 }
 
 const summary =

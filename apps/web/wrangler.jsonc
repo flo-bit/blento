@@ -136,8 +136,10 @@
 				// Read by the stats panel; must match analytics_engine_datasets below.
 				"ANALYTICS_DATASET": "atmo_page_pageviews",
 				// "1": public site pages are served from the page store (PAGES), with a live render
-				// on a miss (src/lib/atmo/store/serve.ts). Off until the store is filled and checked;
-				// docs/deploy-atmo-page.md, "Page store, read side".
+				// on a miss (src/lib/atmo/store/serve.ts); re-rendered by lib/atmo/store/triggers.ts.
+				// Off until the store is filled and checked. Turn it on HERE (a one-line commit), not
+				// with --var, so a later deploy cannot drop it: docs/deploy-atmo-page.md, "Page store,
+				// read side". The editor flags below are still passed with --var.
 				"PAGE_STORE": ""
 				// The page.atmo editor and write path are off: PUBLIC_EDITOR, PUBLIC_ATMO_WRITE and
 				// PUBLIC_ATMO_WRITE_DIDS are unset. Turning them on for a test account:

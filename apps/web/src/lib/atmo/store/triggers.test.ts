@@ -1,0 +1,315 @@
+/**
+ * The re-render triggers (triggers.ts): changed records, new sites, gone accounts, the timer, the
+ * save path, and the budgets that keep a bug from becoming a request storm.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
+import type { D1Database } from '@cloudflare/workers-types';
+
+vi.mock('#lib/atproto/did-documents.ts', () => ({
+	getDidDocument: async () => ({}),
+	claimedHandle: () => undefined
+}));
+
+const { renderTick, enqueueSave, resetSaves, dailyLeft, TICK_BUDGET, EVENT_DELAY_S, SAVE_DELAY_S } =
+	await import('./triggers.ts');
+const { pageKey } = await import('./render.ts');
+const { ensureRenderTables } = await import('./schema.ts');
+
+const did = (n: number) => `did:plc:${String(n).padStart(24, 'a')}`;
+const A = did(1);
+const B = did(2);
+const C = did(3);
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const NOW = Date.parse('2026-12-09T12:00:00Z');
+
+let index: D1Database;
+let db: D1Database;
+let messages: { body: { did: string; reason: string }; delaySeconds?: number }[];
+let kv: { data: Map<string, string>; delete(key: string): Promise<void> };
+const queue = {
+	sendBatch: async (list: typeof messages) => void messages.push(...list)
+};
+const sentDids = () => messages.map((message) => message.body.did);
+const tick = (now: number, extra: Partial<Parameters<typeof renderTick>[0]> = {}) =>
+	renderTick({ index, db, queue, kv: kv as never, now, ...extra });
+
+async function indexSchema() {
+	await index.batch(
+		[
+			`CREATE TABLE record_versions (uri TEXT PRIMARY KEY, did TEXT, collection TEXT,
+				operation TEXT, indexed_at INTEGER)`,
+			'CREATE TABLE account_state (did TEXT PRIMARY KEY, active INTEGER, status TEXT, time_us INTEGER)',
+			'CREATE TABLE records_card (did TEXT)',
+			'CREATE TABLE records_page (did TEXT)',
+			'CREATE TABLE records_atmoSite (did TEXT)'
+		].map((sql) => index.prepare(sql))
+	);
+}
+
+/** Contrail wrote a record of `who` at `at` (ms). */
+async function wrote(
+	who: string,
+	at: number,
+	collection = 'app.blento.card',
+	operation = 'update'
+) {
+	await index
+		.prepare('INSERT OR REPLACE INTO record_versions VALUES (?, ?, ?, ?, ?)')
+		.bind(`at://${who}/${collection}/${at}`, who, collection, operation, at * 1000)
+		.run();
+}
+const hasSite = (who: string) =>
+	index.prepare('INSERT INTO records_card VALUES (?)').bind(who).run();
+const account = (who: string, active: boolean, at: number, status: string | null = null) =>
+	index
+		.prepare('INSERT OR REPLACE INTO account_state VALUES (?, ?, ?, ?)')
+		.bind(who, active ? 1 : 0, status, at * 1000)
+		.run();
+
+/** A rendered site in `render_site`, due at `due`, with stored copies. */
+async function stored(who: string, due: number, paths = ['/', '!404']) {
+	await ensureRenderTables(db);
+	const list = paths.map((path) => ({ variant: 'c', path, etag: 'e' }));
+	for (const entry of list) kv.data.set(pageKey(who, entry.variant, entry.path), 'html');
+	await db
+		.prepare(
+			`INSERT OR REPLACE INTO render_site (did, variants, paths, rendered_at, render_version,
+				next_due, queued_at, status) VALUES (?, '["c"]', ?, ?, 2, ?, NULL, 'ok')`
+		)
+		.bind(who, JSON.stringify(list), NOW - 2 * HOUR, due)
+		.run();
+}
+const site = (who: string) =>
+	db.prepare('SELECT * FROM render_site WHERE did = ?').bind(who).first<Record<string, unknown>>();
+/** The render consumed the message (`renderSite` clears `queued_at`). */
+const rendered = (who: string, due = NOW + 24 * HOUR) =>
+	db
+		.prepare('UPDATE render_site SET queued_at = NULL, next_due = ? WHERE did = ?')
+		.bind(due, who)
+		.run();
+
+beforeEach(async () => {
+	index = createSqliteDatabase(':memory:') as unknown as D1Database;
+	db = createSqliteDatabase(':memory:') as unknown as D1Database;
+	messages = [];
+	kv = {
+		data: new Map(),
+		async delete(key) {
+			this.data.delete(key);
+		}
+	};
+	resetSaves();
+	await indexSchema();
+});
+
+describe('timer', () => {
+	it('a due site is enqueued once; a site not due is not', async () => {
+		await stored(A, NOW - MIN);
+		await stored(B, NOW + 2 * HOUR);
+		const result = await tick(NOW);
+		expect(result.timer).toBe(1);
+		expect(messages).toEqual([{ body: { did: A, reason: 'timer' } }]);
+		// Queued: not again while the render is pending (an hour).
+		await tick(NOW + 5 * MIN);
+		expect(messages).toHaveLength(1);
+		expect((await site(A))!.queued_at).toBe(NOW);
+		// A render that never cleared the mark: sent again after an hour.
+		await tick(NOW + HOUR + MIN);
+		expect(sentDids()).toEqual([A, A]);
+	});
+
+	it('gone sites are not due', async () => {
+		await stored(A, NOW - MIN);
+		await db.prepare("UPDATE render_site SET status = 'gone' WHERE did = ?").bind(A).run();
+		expect((await tick(NOW)).timer).toBe(0);
+	});
+
+	it('at most 200 per tick, earliest first', async () => {
+		for (let i = 0; i < 250; i++) await stored(did(100 + i), NOW - (i + 1) * MIN);
+		const result = await tick(NOW);
+		expect(result.timer).toBe(200);
+		// The 200 most overdue: the last 200 made.
+		expect(new Set(sentDids())).toEqual(
+			new Set(Array.from({ length: 200 }, (_, i) => did(150 + i)))
+		);
+	});
+});
+
+describe('changed records', () => {
+	it('a changed record of a stored site enqueues its DID, delayed 60 s', async () => {
+		await tick(NOW); // first tick: sets the cursor
+		await stored(A, NOW + 24 * HOUR);
+		await wrote(A, NOW + MIN);
+		const result = await tick(NOW + 5 * MIN);
+		expect(result.changed).toBe(1);
+		expect(messages).toEqual([{ body: { did: A, reason: 'event' }, delaySeconds: EVENT_DELAY_S }]);
+		// The cursor moved: the same change is not seen twice.
+		await rendered(A);
+		await tick(NOW + 10 * MIN);
+		expect(messages).toHaveLength(1);
+	});
+
+	it('profile, publication, pronouns and page.atmo count; other collections do not', async () => {
+		await tick(NOW);
+		for (const who of [A, B, C]) await stored(who, NOW + 24 * HOUR);
+		await wrote(A, NOW + MIN, 'app.bsky.actor.profile');
+		await wrote(B, NOW + MIN, 'page.atmo.page', 'delete');
+		await wrote(C, NOW + MIN, 'community.lexicon.calendar.rsvp');
+		await tick(NOW + 5 * MIN);
+		expect(sentDids().sort()).toEqual([A, B]);
+	});
+
+	it('a DID not in render_site with site records is a new site, sent first', async () => {
+		await tick(NOW);
+		await stored(A, NOW + 24 * HOUR);
+		await wrote(A, NOW + MIN);
+		await wrote(B, NOW + 2 * MIN);
+		await hasSite(B);
+		// C only wrote a profile and has no site records: not a site.
+		await wrote(C, NOW + 2 * MIN, 'app.bsky.actor.profile');
+		const result = await tick(NOW + 5 * MIN);
+		expect(result).toMatchObject({ new: 1, changed: 1 });
+		expect(messages.map((m) => m.body)).toEqual([
+			{ did: B, reason: 'new' },
+			{ did: A, reason: 'event' }
+		]);
+	});
+
+	it('a change during a pending render is sent again after 5 minutes', async () => {
+		await tick(NOW);
+		await stored(A, NOW + 24 * HOUR);
+		await wrote(A, NOW + MIN);
+		await tick(NOW + 5 * MIN);
+		await wrote(A, NOW + 6 * MIN);
+		// Still queued (the render may have read the old state): within 5 min not again …
+		await tick(NOW + 7 * MIN);
+		expect(messages).toHaveLength(1);
+		// … after that, yes (the cursor did not skip it: it is only sent when unqueued or stale).
+		await wrote(A, NOW + 11 * MIN);
+		await tick(NOW + 12 * MIN);
+		expect(messages).toHaveLength(2);
+	});
+});
+
+describe('gone accounts', () => {
+	it('a deactivated or deleted account: keys deleted, status gone, never rendered', async () => {
+		await tick(NOW);
+		await stored(A, NOW - MIN, ['/', '/about', '!404']);
+		await stored(B, NOW + HOUR);
+		await account(A, false, NOW + MIN, 'deleted');
+		const result = await tick(NOW + 5 * MIN);
+		expect(result.gone).toBe(1);
+		expect([...kv.data.keys()].filter((key) => key.includes(A))).toEqual([]);
+		expect([...kv.data.keys()].filter((key) => key.includes(B))).toHaveLength(2);
+		expect(await site(A)).toMatchObject({ status: 'gone', paths: '[]' });
+		// Not due on the timer, and a record change of an inactive account sends nothing.
+		await wrote(A, NOW + 6 * MIN);
+		await tick(NOW + 10 * MIN);
+		expect(sentDids()).not.toContain(A);
+	});
+
+	it('an account active again is rendered again', async () => {
+		await tick(NOW);
+		await stored(A, NOW + HOUR);
+		await account(A, false, NOW + MIN, 'takendown');
+		await tick(NOW + 5 * MIN);
+		await account(A, true, NOW + 20 * MIN);
+		const result = await tick(NOW + 25 * MIN);
+		expect(result.revived).toBe(1);
+		expect(messages.map((m) => m.body)).toEqual([{ did: A, reason: 'new' }]);
+		expect((await site(A))!.status).toBe('ok');
+	});
+
+	it('a save of a gone account sends nothing while it is inactive', async () => {
+		await stored(A, NOW + HOUR);
+		await hasSite(A);
+		await account(A, false, NOW, 'deactivated');
+		const sent = await enqueueSave(platform(), A);
+		expect(sent).toBe(0);
+	});
+});
+
+const platform = () =>
+	({
+		env: { DB: index, RENDER_DB: db, RENDER_QUEUE: queue },
+		ctx: { waitUntil: () => {} }
+	}) as unknown as App.Platform;
+
+describe('save', () => {
+	it('a save enqueues the owner, a few seconds later; the other writes of the save add nothing', async () => {
+		await stored(A, NOW + HOUR);
+		expect(await enqueueSave(platform(), A)).toBe(1);
+		expect(messages).toEqual([{ body: { did: A, reason: 'save' }, delaySeconds: SAVE_DELAY_S }]);
+		expect(await enqueueSave(platform(), A)).toBeUndefined();
+		expect(messages).toHaveLength(1);
+	});
+
+	it('a first save of a new site (site records in the index) enqueues it', async () => {
+		await hasSite(B);
+		expect(await enqueueSave(platform(), B)).toBe(1);
+	});
+
+	it('an account with no site (a Bluesky post, an RSVP) is not enqueued', async () => {
+		expect(await enqueueSave(platform(), C)).toBe(0);
+		expect(messages).toEqual([]);
+	});
+
+	it('no queue (blento.app): nothing', async () => {
+		const p = { env: { DB: index } } as unknown as App.Platform;
+		expect(await enqueueSave(p, A)).toBe(0);
+	});
+});
+
+describe('budgets', () => {
+	it(`at most ${TICK_BUDGET} messages per tick, events first; the rest next tick`, async () => {
+		await tick(NOW);
+		// 250 changed sites and 250 due ones.
+		for (let i = 0; i < 250; i++) {
+			await stored(did(100 + i), NOW + 24 * HOUR);
+			await wrote(did(100 + i), NOW + MIN + i);
+			await stored(did(500 + i), NOW - MIN);
+		}
+		const first = await tick(NOW + 5 * MIN);
+		expect(first.changed).toBe(250);
+		expect(first.timer).toBe(50);
+		expect(messages).toHaveLength(TICK_BUDGET);
+		const second = await tick(NOW + 10 * MIN);
+		expect(second.timer).toBe(200);
+	});
+
+	it('changed records over the budget are left for the next tick (cursor)', async () => {
+		await tick(NOW);
+		for (let i = 0; i < 20; i++) {
+			await stored(did(100 + i), NOW + 24 * HOUR);
+			await wrote(did(100 + i), NOW + MIN + i);
+		}
+		const first = await tick(NOW + 5 * MIN, { budget: 8 });
+		expect(first).toMatchObject({ changed: 8, behind: true });
+		const second = await tick(NOW + 10 * MIN, { budget: 8 });
+		const third = await tick(NOW + 15 * MIN, { budget: 8 });
+		expect(second.changed + third.changed).toBe(12);
+		expect(new Set(sentDids()).size).toBe(20);
+	});
+
+	it('the daily cap holds across ticks and save', async () => {
+		for (let i = 0; i < 30; i++) await stored(did(100 + i), NOW - MIN);
+		const first = await tick(NOW, { cap: 10 });
+		expect(first).toMatchObject({ timer: 10, capped: true });
+		for (let i = 0; i < 30; i++) await rendered(did(100 + i), NOW);
+		expect((await tick(NOW + 5 * MIN, { cap: 10 })).timer).toBe(0);
+		expect(messages).toHaveLength(10);
+		expect(await dailyLeft(db, NOW, 10)).toBe(0);
+		// The next day: again.
+		expect((await tick(NOW + 24 * HOUR, { cap: 10 })).timer).toBe(10);
+	});
+
+	it('a broken index (no tables) does not throw; the timer still runs', async () => {
+		index = createSqliteDatabase(':memory:') as unknown as D1Database;
+		await stored(A, NOW - MIN);
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect((await tick(NOW)).timer).toBe(1);
+		error.mockRestore();
+	});
+});

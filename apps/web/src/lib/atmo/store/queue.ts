@@ -10,7 +10,17 @@ import { ensureRenderTables } from './schema.ts';
 
 export interface RenderMessage {
 	did: string;
-	reason: 'batch' | 'new' | 'event' | 'timer' | 'save' | 'manual' | 'continue' | 'miss' | 'domain';
+	reason:
+		| 'batch'
+		| 'new'
+		| 'event'
+		| 'timer'
+		| 'save'
+		| 'manual'
+		| 'continue'
+		| 'miss'
+		| 'domain'
+		| 'handle';
 	paths?: string[];
 	/**
 	 * Custom domains to check for this site (the domain path knows them; `CUSTOM_DOMAINS` maps a
@@ -30,7 +40,9 @@ const REASONS = new Set([
 	// A visitor asked for a page the store did not have (serve.ts).
 	'miss',
 	// A custom domain was activated or removed.
-	'domain'
+	'domain',
+	// A visitor used a handle the stored copies do not name (a handle change, serve.ts).
+	'handle'
 ]);
 const DID = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/;
 export const isRenderMessage = (value: unknown): value is RenderMessage => {
@@ -77,23 +89,30 @@ export const IN_CHUNK = 90;
 /** Rows per `render_site` insert in `enqueue`: 3 parameters each. */
 const MARK_ROWS = 30;
 
+export type RenderQueue = {
+	sendBatch(messages: { body: RenderMessage; delaySeconds?: number }[]): Promise<unknown>;
+};
+
 /**
  * Enqueues `dids` for a store render, skipping those already queued (`queued_at`, cleared by the
- * render) unless the mark is older than `stale` ms. Returns how many were sent.
+ * render) unless the mark is older than `stale` ms. At most `max` are sent; `delaySeconds` holds
+ * each message back that long (§4: event-driven renders wait for the AppView). Returns how many
+ * were sent.
  */
 export async function enqueue(
 	/** `RENDER_DB`. */
 	db: D1Database,
-	queue: { sendBatch(messages: { body: RenderMessage }[]): Promise<unknown> },
+	queue: RenderQueue,
 	dids: string[],
 	reason: RenderMessage['reason'],
-	options: { now?: number; stale?: number } = {}
+	options: { now?: number; stale?: number; max?: number; delaySeconds?: number } = {}
 ): Promise<number> {
 	await ensureRenderTables(db);
 	const now = options.now ?? Date.now();
 	const stale = options.stale ?? 3600_000;
+	const max = options.max ?? Infinity;
 	let sent = 0;
-	for (let i = 0; i < dids.length; i += IN_CHUNK) {
+	for (let i = 0; i < dids.length && sent < max; i += IN_CHUNK) {
 		const chunk = dids.slice(i, i + IN_CHUNK);
 		const placeholders = chunk.map(() => '?').join(',');
 		const { results } = await db
@@ -104,10 +123,11 @@ export async function enqueue(
 			.bind(...chunk, now - stale)
 			.all<{ did: string }>();
 		const queued = new Set(results.map((row) => row.did));
-		const fresh = chunk.filter((did) => !queued.has(did));
+		const fresh = chunk.filter((did) => !queued.has(did)).slice(0, max - sent);
 		if (!fresh.length) continue;
+		const delay = options.delaySeconds ? { delaySeconds: options.delaySeconds } : {};
 		// A Queues batch holds at most 100 messages.
-		await queue.sendBatch(fresh.map((did) => ({ body: { did, reason } })));
+		await queue.sendBatch(fresh.map((did) => ({ body: { did, reason }, ...delay })));
 		// Many rows per statement, 3 parameters each, within D1's 100.
 		const statements = [];
 		for (let j = 0; j < fresh.length; j += MARK_ROWS) {

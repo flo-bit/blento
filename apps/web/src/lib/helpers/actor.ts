@@ -73,6 +73,8 @@ async function resolveCachedHandle(
 	});
 }
 
+const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$/;
+
 export async function getActor({
 	request,
 	paramActor,
@@ -85,7 +87,8 @@ export async function getActor({
 	blockBoth?: boolean;
 }): Promise<Did | undefined> {
 	const site = siteHost(request);
-	const customDomain = site?.kind === 'custom' ? site.host : undefined;
+	// Only a host name: `CUSTOM_DOMAINS` also holds `did:<did>` → domain (lib/atmo/store/domains.ts).
+	const customDomain = site?.kind === 'custom' && HOSTNAME.test(site.host) ? site.host : undefined;
 	let actor = paramActor;
 
 	if (!actor) {
@@ -98,13 +101,16 @@ export async function getActor({
 			} catch (error) {
 				console.error('failed to resolve subdomain', error);
 			}
-		} else if (kv && customDomain) {
-			try {
-				const did = await kv.get(customDomain);
+		} else if (kv && site?.kind === 'custom') {
+			// A forwarded name that is not a host name (`did:…`, a port, a path) names no site.
+			if (customDomain) {
+				try {
+					const did = await kv.get(customDomain);
 
-				if (did) actor = did as ActorIdentifier;
-			} catch (error) {
-				console.error('failed to get custom domain kv', error);
+					if (did) actor = did as ActorIdentifier;
+				} catch (error) {
+					console.error('failed to get custom domain kv', error);
+				}
 			}
 		} else {
 			actor = (PUBLIC_HANDLE || 'blento.app') as ActorIdentifier;

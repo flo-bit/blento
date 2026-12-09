@@ -13,8 +13,13 @@ const BOB = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
 /** The handle the DID document claims; `actors` says which DID it really leads to. */
 const claimed = vi.hoisted(() => ({ handle: 'alice.example.com' as string | undefined }));
 
+/** Set: the DID document lookup fails with this (`notFound`: a 404/410). */
+const documentError = vi.hoisted(() => ({ error: undefined as unknown }));
 vi.mock('#lib/atproto/did-documents.ts', () => ({
-	getDidDocument: async () => ({}),
+	getDidDocument: async () => {
+		if (documentError.error) throw documentError.error;
+		return {};
+	},
 	claimedHandle: () => claimed.handle
 }));
 
@@ -158,6 +163,7 @@ beforeEach(async () => {
 	renders = [];
 	sent = [];
 	claimed.handle = 'alice.example.com';
+	documentError.error = undefined;
 	actors = { 'alice.example.com': DID, 'bob.example.com': BOB };
 	install();
 	sites = {
@@ -611,6 +617,26 @@ describe('F4: the home page gone', () => {
 		clock = NOW + 2 * HOUR;
 		expect((await run()).outcome).toBe('unchanged');
 		expect(await row()).toMatchObject({ failing: null, fail_count: 0 });
+	});
+});
+
+describe('a deleted identity', () => {
+	it('no DID document (404): every key deleted, gone, no render', async () => {
+		await run();
+		expect(keys().length).toBeGreaterThan(0);
+		renders = [];
+		documentError.error = Object.assign(new Error('No DID document'), { notFound: true });
+		expect(await run()).toMatchObject({ outcome: 'gone', reason: 'no DID document' });
+		expect(keys()).toEqual([]);
+		expect(renders).toEqual([]);
+		expect(await row()).toMatchObject({ status: 'gone', paths: '[]' });
+		// Gone sites are skipped until a trigger revives them.
+		expect((await run()).outcome).toBe('skipped');
+	});
+
+	it('a failed lookup (network) renders as /p/<did>', async () => {
+		documentError.error = new Error('timeout');
+		expect((await run()).outcome).toBe('stored');
 	});
 });
 

@@ -63,6 +63,17 @@ describe('bounded actor resolution caching', () => {
 		);
 		expect(resolveHandle).toHaveBeenCalledTimes(2);
 	});
+	it('a forwarded custom host that is not a host name names no site', async () => {
+		const { getActor } = await import('./actor');
+		const kv = { get: vi.fn(async () => 'one.example') };
+		const platform = { env: { CUSTOM_DOMAINS: kv } } as unknown as App.Platform;
+		for (const host of ['did:did:plc:one', 'one.example:8080', 'a/b']) {
+			const forwarded = new Request(request, { headers: { 'X-Custom-Domain': host } });
+			expect(await getActor({ request: forwarded, platform })).toBeUndefined();
+		}
+		expect(kv.get).not.toHaveBeenCalled();
+		expect(resolveHandle).not.toHaveBeenCalled();
+	});
 	it('preserves per-domain actor lookup and never resolves a supplied DID remotely', async () => {
 		const { getActor } = await import('./actor');
 		const kv = {

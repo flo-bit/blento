@@ -8,6 +8,7 @@ import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/e
 import { canWriteAtmo } from '#lib/atmo/flags.ts';
 import { atmoWriteRefusal } from '#lib/atmo/write/guard.ts';
 import { forgetSiteAbsence } from '#lib/atmo/site-absence.server.ts';
+import { enqueueSave } from '#lib/atmo/store/triggers.ts';
 
 const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 const isAtmo = (collection: string) => (atmoCollections as readonly string[]).includes(collection);
@@ -85,6 +86,8 @@ export const putRecord = command(
 			await ensureInit(db);
 			await contrail.notify(response.data.uri, db).catch(() => {});
 		}
+		// The page store renders the site again in a few seconds (lib/atmo/store/triggers.ts).
+		enqueueSave(platform, locals.did);
 		// A new page.atmo.site/self shows on the next render, not after the "no site" cache expires.
 		if (input.collection === 'page.atmo.site') await forgetSiteAbsence(platform, locals.did);
 
@@ -133,6 +136,7 @@ export const deleteRecord = command(
 			const uri = `at://${locals.did}/${input.collection}/${rkey}`;
 			await contrail.notify(uri, db).catch(() => {});
 		}
+		if (response.ok) enqueueSave(platform, locals.did);
 
 		return { ok: response.ok };
 	}
@@ -193,6 +197,7 @@ export const createRecord = command(
 			await ensureInit(db);
 			await contrail.notify(response.data.uri, db).catch(() => {});
 		}
+		enqueueSave(platform, locals.did);
 
 		return response.data;
 	}
