@@ -114,10 +114,11 @@
 							{/if}
 						{/each}
 					{/if}
+					<!-- At the end of the page, under the cards, whatever the profile's place. -->
+					<MadeWithBlento class="block pb-8 text-center" />
 				</div>
 			</div>
 
-			<MadeWithBlento class="mx-auto block pb-8 text-center @5xl/wrapper:hidden" />
 			<EditButton did={view.did} handle={view.handle} />
 		</div>
 	</ContextProvider>

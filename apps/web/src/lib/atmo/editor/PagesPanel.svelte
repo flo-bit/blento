@@ -49,6 +49,7 @@
 		writeItemLook
 	} from './pages.ts';
 	import type { EditorDoc, PageDoc } from './tree.ts';
+	import { closesPanel, focusOnMount } from './ui/panel.svelte.ts';
 
 	let {
 		doc,
@@ -183,14 +184,28 @@
 		'flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors';
 	const muted = 'text-base-500 dark:text-base-400';
 	const heading = 'text-base-500 dark:text-base-400 px-2.5 text-xs font-medium';
+
+	let panel: HTMLElement | undefined = $state();
+	let title: HTMLElement | undefined = $state();
+	focusOnMount(
+		() => panel,
+		() => (startWithForm ? undefined : title)
+	);
 </script>
 
+<svelte:window
+	onkeydowncapture={(event) => {
+		if (closesPanel(event)) onclose();
+	}}
+/>
+
 <aside
+	bind:this={panel}
 	aria-label="Pages"
 	class="border-base-200 dark:border-base-800 bg-base-50 dark:bg-base-950 fixed top-13 bottom-0 left-0 z-40 flex w-full flex-col overflow-y-auto border-r sm:w-88"
 >
 	<div class="flex items-center justify-between px-3 pt-3 pb-1">
-		<h2 class={heading}>Pages</h2>
+		<h2 bind:this={title} tabindex="-1" class={[heading, 'focus:outline-none']}>Pages</h2>
 		<IconButton label="Close pages" size="sm" variant="ghost" onclick={onclose}>
 			<Icon img={X} size={16} />
 		</IconButton>

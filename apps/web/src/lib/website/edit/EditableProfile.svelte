@@ -5,11 +5,9 @@
 	import PlainTextEditor from '#lib/components/PlainTextEditor.svelte';
 	import MarkdownTextEditor from '#lib/components/MarkdownTextEditor.svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
-	import MadeWithBlento from '../view/MadeWithBlento.svelte';
 	import Pronouns from '../../components/Pronouns.svelte';
 
-	let { data = $bindable(), hideBlento = false }: { data: WebsiteData; hideBlento?: boolean } =
-		$props();
+	let { data = $bindable() }: { data: WebsiteData } = $props();
 
 	let fileInput: HTMLInputElement;
 	let isHoveringAvatar = $state(false);
@@ -187,9 +185,5 @@
 				/>
 			{/if}
 		</div>
-
-		{#if !hideBlento}
-			<MadeWithBlento class="hidden pb-8 {profilePosition === 'side' && '@5xl/wrapper:block'}" />
-		{/if}
 	</div>
 </div>

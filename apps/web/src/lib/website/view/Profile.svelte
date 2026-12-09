@@ -6,7 +6,6 @@
 	import { getDescription, getName, getProfilePosition } from '#lib/helpers/website.ts';
 	import { page } from '$app/state';
 	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
-	import MadeWithBlento from './MadeWithBlento.svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import Pronouns from '../../components/Pronouns.svelte';
 
@@ -94,7 +93,5 @@
 				)}
 			</div>
 		</div>
-
-		<MadeWithBlento class="hidden pb-8 {profilePosition === 'side' && '@5xl/wrapper:block'}" />
 	</div>
 </div>
