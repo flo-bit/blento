@@ -8,6 +8,7 @@
 	import { validateLink } from '#lib/helpers/links.ts';
 	import { isTyping } from '#lib/helpers/utils.ts';
 	import EditableProfile from './EditableProfile.svelte';
+	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 	import type { Item, WebsiteData } from '../../types';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import { AllCardDefinitions, CardDefinitionsByType } from '../../cards';
@@ -674,6 +675,8 @@
 					{/if}
 				{/each}
 				<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
+				<!-- At the end of the page, as the published page has it. -->
+				<MadeWithBlento class="pointer-events-auto block pt-4 text-center" />
 				<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
 			</div>
 		</div>

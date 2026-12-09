@@ -5,10 +5,10 @@
 	 */
 	import { Icon, IconButton } from '@atmo-dev/kit';
 	import X from '@sketchyicons/svelte/icons/x';
-	import { tick } from 'svelte';
 	import { setColor, setPreset, setScheme, type Look } from '../look.ts';
 	import type { EditorDoc } from '../tree.ts';
 	import LookPicker from './LookPicker.svelte';
+	import { closesPanel, panelFocus } from './panel.svelte.ts';
 
 	let {
 		open,
@@ -28,19 +28,23 @@
 		onclose: () => void;
 	} = $props();
 
+	let panel: HTMLElement | undefined = $state();
 	let heading: HTMLElement | undefined = $state();
-	$effect(() => {
-		if (open) tick().then(() => heading?.focus({ preventScroll: true }));
-	});
+	panelFocus(
+		() => open,
+		() => panel,
+		() => heading
+	);
 </script>
 
 <svelte:window
-	onkeydown={(event) => {
-		if (open && event.key === 'Escape') onclose();
+	onkeydowncapture={(event) => {
+		if (open && closesPanel(event)) onclose();
 	}}
 />
 
 <aside
+	bind:this={panel}
 	aria-label="Look"
 	inert={!open}
 	data-atmo-look

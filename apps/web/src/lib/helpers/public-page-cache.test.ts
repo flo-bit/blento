@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env', () => ({ dev: false }));
@@ -146,6 +147,55 @@ describe('public page cache reads and concurrent misses', () => {
 		expect(await Promise.all(responses.map((r) => r.text()))).toEqual(Array(10).fill('public'));
 		expect(render).toHaveBeenCalledTimes(1);
 		expect(put).toHaveBeenCalledTimes(1);
+	});
+	it('gives each concurrent request a body it can read in its own context', async () => {
+		// Like a Worker: a response's body belongs to the request that rendered it. Reading or
+		// cloning it from another request throws.
+		const context = new AsyncLocalStorage<number>();
+		class Owned extends Response {
+			owner = context.getStore();
+			check() {
+				if (context.getStore() !== this.owner) {
+					throw new Error('Cannot perform I/O on behalf of a different request.');
+				}
+			}
+			override clone(): Response {
+				this.check();
+				return super.clone();
+			}
+			override get body() {
+				this.check();
+				return super.body;
+			}
+			override text() {
+				this.check();
+				return super.text();
+			}
+			override arrayBuffer() {
+				this.check();
+				return super.arrayBuffer();
+			}
+		}
+		const e = event({}, '/owned-body.test');
+		const put = vi.fn(async () => {});
+		const platform = cachePlatform({ match: async () => undefined, put });
+		const render = vi.fn(async () => {
+			await new Promise((r) => setTimeout(r, 5));
+			return new Owned('<p>page</p>', { headers: html().headers });
+		});
+		const responses = await Promise.all(
+			Array.from({ length: 8 }, (_, id) =>
+				context.run(id, async () => {
+					const response = await resolvePublicPage(e, render, platform);
+					// Read later, in this request's own context, as the runtime would.
+					await new Promise((r) => setTimeout(r, 1));
+					return { cache: response.headers.get('X-Blento-Cache'), text: await response.text() };
+				})
+			)
+		);
+		expect(render).toHaveBeenCalledTimes(1);
+		expect(put).toHaveBeenCalledTimes(1);
+		expect(responses).toEqual(Array(8).fill({ cache: 'MISS', text: '<p>page</p>' }));
 	});
 	it('never shares unexpected Set-Cookie responses; renders once per caller', async () => {
 		const e = event({}, '/cookie-response.test');

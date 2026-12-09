@@ -17,6 +17,7 @@
 	import { validateLink } from '#lib/helpers/links.ts';
 	import { isTyping } from '#lib/helpers/utils.ts';
 	import EditableProfile from '#lib/website/edit/EditableProfile.svelte';
+	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 	import type { Item, PronounsRecord, WebsiteData } from '#lib/types.ts';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import { AllCardDefinitions, CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -91,6 +92,7 @@
 	} from './tree.ts';
 	import TopBar from './ui/TopBar.svelte';
 	import LookPanel from './ui/LookPanel.svelte';
+	import { closesPanel } from './ui/panel.svelte.ts';
 	import { readLook, type Look } from './look.ts';
 	import { adoptCss, editorTheme } from '../theme.ts';
 	import AddMenu from './ui/AddMenu.svelte';
@@ -105,7 +107,8 @@
 		header,
 		revision = 0,
 		drawn = true,
-		saving = $bindable(false)
+		saving = $bindable(false),
+		pagesOpen = $bindable(false)
 	}: {
 		data: WebsiteData & {
 			atmo: AtmoView;
@@ -129,6 +132,8 @@
 		drawn?: boolean;
 		/** True while a save is writing: the site editor keeps its pages panel still meanwhile. */
 		saving?: boolean;
+		/** The site editor's pages panel: it shares the place beside the page with the others. */
+		pagesOpen?: boolean;
 	} = $props();
 
 	// The document: plain records, written into by the cards, the sections and `writeSettings`,
@@ -215,13 +220,29 @@
 		return readLook(doc);
 	});
 	$effect(() => adoptCss(theme.css));
-	// The look and the card settings share the place beside the page: one at a time.
+	// The pages, the look and the card settings share the place beside the page: one at a time.
+	// Whichever opens last stays; the others close.
 	let lookOpen = $state(false);
 	$effect(() => {
-		if (lookOpen) untrack(deselect);
+		if (!lookOpen) return;
+		untrack(() => {
+			deselect();
+			pagesOpen = false;
+		});
 	});
 	$effect(() => {
-		if (cardSettingsOpen) lookOpen = false;
+		if (!cardSettingsOpen) return;
+		untrack(() => {
+			lookOpen = false;
+			pagesOpen = false;
+		});
+	});
+	$effect(() => {
+		if (!pagesOpen) return;
+		untrack(() => {
+			lookOpen = false;
+			deselect();
+		});
 	});
 
 	/** A change of the site's look: written into `site.theme` only, then shown at once. */
@@ -996,7 +1017,7 @@
 		}
 		// Nothing else changes while a save is writing: it would be lost or half-written.
 		if (isSaving) return;
-		if (e.key === 'Escape' && selectedCardId) deselect();
+		if (selectedCardId && closesPanel(e)) deselect();
 		// The selected card, when nothing else has focus (not while typing, not in its settings).
 		const focus = document.activeElement;
 		const onCard =
@@ -1411,6 +1432,8 @@
 						</div>
 					{/if}
 					<!-- Room to scroll the last cards above the add button, or above the settings sheet. -->
+					<!-- At the end of the page, as the published page has it. -->
+					<MadeWithBlento class="pointer-events-auto block pt-4 text-center" />
 					<div class={['h-20', cardSettingsOpen && 'max-lg:h-[65dvh]']}></div>
 				</div>
 			</div>
@@ -1437,7 +1460,7 @@
 					type="button"
 					onclick={() => requestAddCard()}
 					class={[
-						'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
+						'bg-accent-400 hover:bg-accent-300 text-base-950 focus-visible:outline-accent-600 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
 						(cardSettingsOpen || selectedCard) && 'max-lg:hidden',
 						// An empty page offers its first cards in place; on a phone those start below the fold.
 						items.length === 0 && 'sm:hidden'

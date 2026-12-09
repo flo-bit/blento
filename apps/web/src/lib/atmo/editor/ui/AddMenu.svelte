@@ -38,7 +38,7 @@
 			{...props}
 			type="button"
 			class={[
-				'bg-accent-500 hover:bg-accent-600 focus-visible:outline-accent-500 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
+				'bg-accent-400 hover:bg-accent-300 text-base-950 focus-visible:outline-accent-600 fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2',
 				className
 			]}
 		>

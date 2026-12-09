@@ -185,6 +185,7 @@
 				{revision}
 				drawn={shown.drawn}
 				bind:saving
+				bind:pagesOpen={panelOpen}
 				{pages}
 				header={multipage ? header : undefined}
 			/>

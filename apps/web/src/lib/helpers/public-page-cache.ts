@@ -155,27 +155,31 @@ export async function resolvePublicPage(
 		return resolve();
 	}
 
-	// Every consumer gets its own body stream, including concurrent misses.
+	// Concurrent misses share one render. A body stream belongs to the request that rendered it:
+	// another request cannot read it (or a clone of it) on a Worker ("Cannot perform I/O on behalf
+	// of a different request"). So the leader reads it once into memory, and every request gets
+	// its own Response from those bytes.
 	let leader = false;
-	const response = await flight.run(key.url, async () => {
+	const shared = await flight.run(key.url, async () => {
 		leader = true;
 		const response = await resolve();
-		if (canStorePage(response)) {
-			const stored = new Response(response.clone().body, response);
-			// Cache API does not support stale-while-revalidate. Bounded freshness: 60 seconds.
-			stored.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
-			try {
-				await cache.put(key, stored);
-			} catch (err) {
-				console.error('Public page cache write failed', err);
-			}
+		if (!canStorePage(response)) return { response };
+		const body = await response.arrayBuffer();
+		const stored = new Response(body.slice(0), response);
+		// Cache API does not support stale-while-revalidate. Bounded freshness: 60 seconds.
+		stored.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
+		try {
+			await cache.put(key, stored);
+		} catch (err) {
+			console.error('Public page cache write failed', err);
 		}
-		return response;
+		const { status, statusText } = response;
+		return { response, body, init: { status, statusText, headers: [...response.headers] } };
 	});
 	// Never clone/share a Set-Cookie or private response between separate requests.
 	// Those responses should not be produced by eligible public routes, but fail closed if they are.
-	if (!canStorePage(response)) return privateIfCookies(leader ? response : await resolve());
-	const result = response.clone();
+	if (!shared.body) return privateIfCookies(leader ? shared.response : await resolve());
+	const result = new Response(shared.body.slice(0), shared.init);
 	result.headers.set('X-Blento-Cache', 'MISS');
 	return result;
 }
