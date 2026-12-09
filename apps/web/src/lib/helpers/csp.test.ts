@@ -11,6 +11,7 @@ import {
 	withStyleHashes
 } from './csp';
 import { parseCspReports, readReportBody, ReportLimiter } from './csp-report';
+import { kitInlineScriptHashes, kitInlineScripts } from '@atmo-dev/kit/csp';
 
 const inlineScripts = (html: string) =>
 	[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -63,6 +64,14 @@ describe('report-only policy', () => {
 		const { head } = render(ThemeToggle);
 		expect(inlineScripts(head)).toEqual([MODE_SCRIPT]);
 	});
+
+	it('allows Kit’s inline scripts (an event’s palette) by hash', async () => {
+		const d = reportOnlyDirectives([]);
+		for (const hash of kitInlineScriptHashes) expect(d['script-src']).toContain(hash);
+		const digest = async (s: string) =>
+			`sha256-${Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))).toString('base64')}`;
+		expect(await Promise.all(kitInlineScripts.map(digest))).toEqual([...kitInlineScriptHashes]);
+	});
 });
 
 describe('a stored page’s policy', () => {
@@ -75,13 +84,19 @@ describe('a stored page’s policy', () => {
 		expect(live).not.toMatch(/nonce-/);
 	});
 
-	it('keeps only the page’s own hashes and rebuilds the same header from them', async () => {
+	// Since Kit 0.33 the configured policy also allows Kit's own inline scripts by hash.
+	const current = live.replace(
+		"'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='",
+		`$& ${kitInlineScriptHashes.map((h) => `'${h}'`).join(' ')}`
+	);
+
+	it('keeps only the page’s own hashes and rebuilds the header from them', async () => {
 		const page = await pageCsp(live);
 		expect(page).toEqual({
 			scripts: ['sha256-8NjZBIxhbwRP9nBiizmKmSyzab8rMUHjA0eYD5i7OLQ='],
 			styles: []
 		});
-		expect(await policyFor(page)).toBe(live);
+		expect(await policyFor(page)).toBe(current);
 	});
 
 	it('carries a theme style hash once a style directive exists', async () => {
@@ -89,7 +104,7 @@ describe('a stored page’s policy', () => {
 		const page = await pageCsp(withStyle);
 		expect(page.styles).toEqual(['sha256-theme']);
 		// Today's configuration has no style directive: the hash is kept, the header unchanged.
-		expect(await policyFor(page)).toBe(live);
+		expect(await policyFor(page)).toBe(current);
 	});
 });
 

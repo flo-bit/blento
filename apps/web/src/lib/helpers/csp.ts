@@ -1,6 +1,7 @@
 // Content-Security-Policy, report-only for now. Imported by vite.config.ts (for SvelteKit's `csp`
-// option) and by the components that inject the inline scripts below, so keep it dependency-free.
+// option) and by the components that inject the inline scripts below, so keep its imports light.
 import type { sveltekit } from '@sveltejs/kit/vite';
+import { kitInlineScriptHashes } from '@atmo-dev/kit/csp';
 
 type CspDirectives = NonNullable<
 	NonNullable<NonNullable<Parameters<typeof sveltekit>[0]>['csp']>['reportOnly']
@@ -50,10 +51,17 @@ export const CSP_REPORT_PATH = '/api/csp-report';
 /**
  * `inlineHashes`: `sha256-…` sources for the scripts above (computed in vite.config.ts), the last
  * one for SVELTE_EVENT_REPLAY; `unsafe-hashes` lets that one hash match an event handler attribute.
+ * Kit's own inline scripts (event pages' palette) have constant bodies too: `kitInlineScriptHashes`.
  */
 export function reportOnlyDirectives(inlineHashes: `sha256-${string}`[]): CspDirectives {
 	return {
-		'script-src': ['self', 'unsafe-hashes', ...inlineHashes, ...SCRIPT_HOSTS],
+		'script-src': [
+			'self',
+			'unsafe-hashes',
+			...inlineHashes,
+			...(kitInlineScriptHashes as `sha256-${string}`[]),
+			...SCRIPT_HOSTS
+		],
 		'worker-src': ['self', 'blob:'],
 		'frame-src': ['self', ...FRAME_HOSTS],
 		'object-src': ['none'],
