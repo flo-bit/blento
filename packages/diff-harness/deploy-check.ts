@@ -14,9 +14,9 @@
  * Exits 1 on a content or visual regression (README, "Deploy check").
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, readdirSync, renameSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { existsSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { bootstrapComplete } from './index-state.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -45,27 +45,29 @@ process.on('SIGINT', () => {
 /**
  * True when the local index is a complete Alluvium bootstrap. Cards alone are not enough: a
  * `wrangler dev` on an empty index fills it per site (read-through), and such a partial index
- * says "no Blento site" for accounts it never saw (Friends cards then link to bsky.app). The D1
- * directory alone says nothing either: build and tests create an empty `metadata.sqlite`.
+ * says "no Blento site" for accounts it never saw (Friends cards then link to bsky.app). Asked
+ * through Wrangler, so it is the database `wrangler dev` serves (`env.atmo-page`'s `DB`): the D1
+ * directory also holds other databases (OAuth, render store, older index generations).
  */
-function indexLoaded(d1: string): boolean {
-	if (!existsSync(d1)) return false;
-	const files = readdirSync(d1, { recursive: true, encoding: 'utf8' }).filter(
-		(file) => file.endsWith('.sqlite') && !file.endsWith('metadata.sqlite')
+function indexLoaded(): boolean {
+	const result = spawnSync(
+		'pnpm',
+		[
+			'exec',
+			'wrangler',
+			'd1',
+			'execute',
+			'DB',
+			'--local',
+			'--env',
+			'atmo-page',
+			'--json',
+			'--command',
+			"SELECT value FROM _contrail_meta WHERE key = 'alluvium_bootstrap'"
+		],
+		{ cwd: web, encoding: 'utf8' }
 	);
-	for (const file of files) {
-		try {
-			const db = new DatabaseSync(`${d1}/${file}`, { readOnly: true });
-			const row = db
-				.prepare("SELECT value FROM _contrail_meta WHERE key = 'alluvium_bootstrap'")
-				.get() as { value: string } | undefined;
-			db.close();
-			if (row && JSON.parse(row.value).phase === 'complete') return true;
-		} catch {
-			// another database of the Worker (OAuth, render store)
-		}
-	}
-	return false;
+	return result.status === 0 && bootstrapComplete(result.stdout);
 }
 
 async function serve(): Promise<string> {
@@ -74,7 +76,7 @@ async function serve(): Promise<string> {
 	// Alluvium refuses a database with records. Move it aside like `--fresh-index`, with the
 	// local KV: loader results cached from the partial index (`card-data:*`, a day with
 	// stale-while-revalidate) would show its answers again, e.g. friends without their sites.
-	if ((args.includes('--fresh-index') || !indexLoaded(d1)) && existsSync(d1)) {
+	if (existsSync(d1) && (args.includes('--fresh-index') || !indexLoaded())) {
 		const stamp = Date.now();
 		for (const dir of ['d1', 'kv']) {
 			const path = `${web}.wrangler/state/v3/${dir}`;
@@ -83,7 +85,7 @@ async function serve(): Promise<string> {
 			console.log(`local ${dir} moved aside to ${path}.${stamp}`);
 		}
 	}
-	if (!indexLoaded(d1)) {
+	if (!indexLoaded()) {
 		// A local D1 only: `contrail backfill` without `--remote` never touches a remote database.
 		run('pnpm', ['exec', 'contrail', 'backfill', '--alluvium', '--env', 'atmo-page'], web);
 	}
