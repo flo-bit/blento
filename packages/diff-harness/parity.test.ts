@@ -296,6 +296,15 @@ describe('live cards may change values, not lose their content (review B1)', () 
 			}
 		});
 	});
+	it('the same cover art requested but not delivered by its host stays live', () => {
+		const art = urls('coverart', 13);
+		const found = compareContent(
+			content([item('c', { images: art })]),
+			content([item('c', { images: [] })], { failedImages: art }),
+			{ ...release, records }
+		);
+		expect(found.map((finding) => finding.kind)).toEqual(['live']);
+	});
 	it('a live card with other values of the same size stays live', () => {
 		const found = compareContent(
 			content([item('c', { links: urls('a', 10) })]),

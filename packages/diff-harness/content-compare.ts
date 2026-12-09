@@ -70,6 +70,13 @@ const ADDED = 'added since blento.app; nothing lost';
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** Live cards that show a single latest item. */
+const SINGLE_ITEM = new Set(
+	'latestPost latestLivestream livestreamEmbed listenbrainzNowPlaying statusphere bufoStatus blueskyPost'.split(
+		' '
+	)
+);
+
 /** A live card's category lost all of its entries, or more than half and at least 3. */
 export const shrunk = (before: number, after: number) =>
 	before > 0 && (after === 0 || (after < before / 2 && before - after >= 3));
@@ -192,16 +199,29 @@ export function compareContent(
 					extra
 				);
 			}
+			// Images the new render asked for but the network did not deliver (third-party hosts):
+			// not lost by the renderer.
+			const failed = new Set(newUrls(after.failedImages ?? []));
+			// A card that shows one latest item (a post, a status) showing another one: a category may
+			// empty with the new value.
+			const newValue = SINGLE_ITEM.has(type ?? '') && clean(old.text) !== clean(now.text);
 			for (const [name, left, right] of [
 				['links', oldUrls(old.links), newUrls(now.links)],
 				['images', oldUrls(old.images), newUrls(now.images)],
 				['embeds', oldUrls(old.embeds), newUrls(now.embeds)]
 			] as const) {
-				const lost = missingFrom(left, right);
+				const missing = missingFrom(left, right);
+				const unloaded = name === 'images' ? missing.filter((url) => failed.has(url)) : [];
+				const lost = missing.filter((url) => !unloaded.includes(url));
 				const added = missingFrom(right, left);
+				if (unloaded.length)
+					push('live', `images did not load in new: ${list(unloaded)}`, {
+						...extra,
+						reason: 'image failed to load (network, not the renderer)'
+					});
 				if (lost.length)
 					push(
-						kindFor(true, left.length, right.length),
+						newValue && live ? 'live' : kindFor(true, left.length - unloaded.length, right.length),
 						`${name} missing in new: ${list(lost)}${live ? ` (${left.length} → ${right.length})` : ''}`,
 						extra
 					);

@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, type Browser, type Page } from 'playwright';
 import {
 	contentSnapshot,
+	FAILED_IMAGES,
 	load,
 	shoot,
 	switchScheme,
@@ -121,6 +122,7 @@ async function openSide(browser: Browser, view: (typeof VIEWS)[number], url: str
 		reducedMotion: 'reduce'
 	});
 	await context.addInitScript('globalThis.__name = (fn) => fn');
+	await context.addInitScript(FAILED_IMAGES);
 	const page = await context.newPage();
 	const side: Side = { page, status: 0, errors: [] };
 	page.on('pageerror', (error) => side.errors.push(error.message));

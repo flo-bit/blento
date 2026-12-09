@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, type Browser } from 'playwright';
 import {
 	contentSnapshot,
+	FAILED_IMAGES,
 	load,
 	shoot,
 	switchScheme,
@@ -79,6 +80,7 @@ async function archiveSite(browser: Browser, site: Site): Promise<Entry> {
 			});
 			try {
 				await context.addInitScript('globalThis.__name = (fn) => fn');
+				await context.addInitScript(FAILED_IMAGES);
 				const page = await context.newPage();
 				const errors: string[] = [];
 				page.on('pageerror', (error) => errors.push(error.message));

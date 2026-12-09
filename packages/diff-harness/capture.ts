@@ -278,7 +278,18 @@ export interface ContentSnapshot {
 	chrome: string[];
 	/** The "made with blento · Imprint · Privacy" footer, wherever it is drawn. */
 	footer: { text: string; links: string[] }[];
+	/** Images that failed to load (`FAILED_IMAGES`): the render asked for them, the network did not deliver. */
+	failedImages?: string[];
 }
+
+/**
+ * Init script: remembers every image that fails to load, also when the card then removes it (cover
+ * art, for one, is swapped for a placeholder on error).
+ */
+export const FAILED_IMAGES = `globalThis.__failedImages = new Set();
+addEventListener('error', (event) => {
+	if (event.target instanceof HTMLImageElement) globalThis.__failedImages.add(event.target.src);
+}, true);`;
 
 export async function contentSnapshot(
 	page: Page
@@ -437,7 +448,8 @@ export async function contentSnapshot(
 			items: out,
 			profile,
 			chrome,
-			footer
+			footer,
+			failedImages: [...((globalThis as { __failedImages?: Set<string> }).__failedImages ?? [])]
 		};
 	});
 }

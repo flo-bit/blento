@@ -86,6 +86,8 @@ Every live check reports two verdicts per site, and both must pass:
   links. Strict: a loss is a regression whatever the look. Deliberate visual changes never touch
   it. Live cards may show other values, but not lose their content: when a card's links, images,
   embeds or list items end up empty, or lose more than half (at least 3), it is a regression.
+  Exceptions: a single-item card (latest post, status) that shows another item, and images the
+  new render requested that the network did not deliver (recorded in the page as they fail).
 - **Visual** (`visual-compare.ts`): positions, sizes, 19 computed styles of every element, and a
   pixel diff split per card. Deliberate changes show here and pass only through an accepted change.
 
