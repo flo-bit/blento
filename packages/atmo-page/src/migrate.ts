@@ -125,6 +125,13 @@ const DEFAULT_BASE = 'stone';
 const BSKY_APPVIEW = 'https://public.api.bsky.app';
 /** The `tools.atmo` XRPC service (decision 55). */
 export const TOOLS_ATMO = 'https://api.atmo.tools';
+/** Contributors per `getGithubContributors` page: the method's maximum. */
+export const CONTRIBUTORS_PAGE = 100;
+/**
+ * Contributors a card shows: every one GitHub lists (it lists at most 500), as blento.app did.
+ * Five pages at most, each cached on its own.
+ */
+export const MAX_CONTRIBUTORS = 500;
 /**
  * The dino game and tetris as DASL web tiles (decision 55). They are not published yet; these
  * record URIs are placeholders to replace with the real `ing.dasl.masl` records before any write.
@@ -1177,9 +1184,13 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 		const repo = str(card.data.repo);
 		if (!owner || !repo) return link(card, card.data.href, 'GitHub contributors', ctx);
 		return list(
-			query('tools.atmo.api.getGithubContributors', { owner, repo }, TOOLS_ATMO),
+			query(
+				'tools.atmo.api.getGithubContributors',
+				{ owner, repo, limit: CONTRIBUTORS_PAGE },
+				TOOLS_ATMO
+			),
 			items('contributors', card.data.layout === 'cinema' ? 'cinema' : 'profile'),
-			undefined,
+			MAX_CONTRIBUTORS,
 			fallback(
 				`${owner}/${repo} contributors`,
 				card.data.href ?? `https://github.com/${owner}/${repo}`

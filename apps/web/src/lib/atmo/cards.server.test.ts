@@ -221,6 +221,34 @@ describe('card adapters', () => {
 		});
 	});
 
+	it('githubContributors: every contributor, a page of 100 at a time, as blento.app showed', async () => {
+		// 324 contributors (npmx.dev's repository), served 100 per page with a cursor.
+		const page = (url: URL) => {
+			const at = Number(url.searchParams.get('cursor') ?? 1);
+			const size = at === 4 ? 24 : 100;
+			return {
+				contributors: Array.from({ length: size }, (_, i) => ({
+					login: `u${(at - 1) * 100 + i}`,
+					url: `https://github.com/u${(at - 1) * 100 + i}`,
+					contributions: 1
+				})),
+				...(at < 4 ? { cursor: String(at + 1) } : {})
+			};
+		};
+		const { data, calls } = await load(card('githubContributors', { owner: 'o', repo: 'r' }), {
+			'tools.atmo.api.getGithubContributors': page
+		});
+		const list = (data as Record<string, { username: string }[]>)['o/r'];
+		expect(list).toHaveLength(324);
+		expect(list.at(-1)?.username).toBe('u323');
+		expect(calls.map((url) => new URL(url).searchParams.get('limit'))).toEqual([
+			'100',
+			'100',
+			'100',
+			'100'
+		]);
+	});
+
 	it('ListenBrainz: listens in the ListenBrainz shape the cards read', async () => {
 		const COVER = 'f1418001-7f1e-46af-bfdb-95faeded8841';
 		const listen = {

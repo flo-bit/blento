@@ -13,6 +13,8 @@ export {
 	isPlaceholderTile,
 	TILES,
 	TOOLS_ATMO,
+	CONTRIBUTORS_PAGE,
+	MAX_CONTRIBUTORS,
 	ICON_PLATFORMS
 } from './migrate.ts';
 /** Node builders: the shapes `migrate()` writes, for editors that create nodes of their own. */

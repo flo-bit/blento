@@ -40,6 +40,8 @@ import {
 	toColor,
 	toUri,
 	TOOLS_ATMO,
+	CONTRIBUTORS_PAGE,
+	MAX_CONTRIBUTORS,
 	truncate,
 	viewNode,
 	webUrl,
@@ -741,9 +743,13 @@ const kinds: CardKind[] = [
 			const repo = str(data.repo);
 			if (!owner || !repo) return link(data.href, 'GitHub contributors');
 			return listNode(
-				query('tools.atmo.api.getGithubContributors', { owner, repo }, TOOLS_ATMO),
+				query(
+					'tools.atmo.api.getGithubContributors',
+					{ owner, repo, limit: CONTRIBUTORS_PAGE },
+					TOOLS_ATMO
+				),
 				itemsBinding('contributors', data.layout === 'cinema' ? 'cinema' : 'profile'),
-				undefined,
+				MAX_CONTRIBUTORS,
 				fallback(
 					`${owner}/${repo} contributors`,
 					data.href ?? `https://github.com/${owner}/${repo}`
