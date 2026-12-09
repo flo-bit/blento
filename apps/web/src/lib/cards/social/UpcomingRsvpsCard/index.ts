@@ -16,9 +16,9 @@ export const UpcomingRsvpsCardDefinition = {
 	minW: 2,
 	minH: 3,
 
-	loadData: async (_items, { did, cache }) => {
+	loadData: async (_items, { did, cache, db }) => {
 		const { fetchUserRsvps } = await import('#lib/events/fetch-attendees.ts');
-		const rsvps = await fetchUserRsvps(did, cache);
+		const rsvps = await fetchUserRsvps(did, cache, db);
 
 		const now = new Date();
 		const upcoming = rsvps.filter((r) => {
@@ -33,6 +33,8 @@ export const UpcomingRsvpsCardDefinition = {
 
 		return { rsvps: upcoming };
 	},
+	// Kept for an hour; a stale copy is shown while a new one loads in the background.
+	cacheLoadData: { ttl: 3600 },
 
 	name: 'Upcoming RSVPs',
 	keywords: ['rsvp', 'attending', 'going', 'interested', 'events'],

@@ -5,12 +5,21 @@ import { error, redirect } from '@sveltejs/kit';
 import { createCache } from '#lib/helpers/cache.ts';
 import { getActor } from '#lib/helpers/actor.js';
 import { logPageview } from '#lib/helpers/analytics.ts';
+import { span } from '#lib/helpers/timing.ts';
+import type { LayoutServerLoadEvent } from './$types';
 
-export async function load({ params, request, locals, route, setHeaders }) {
+export function load(event: LayoutServerLoadEvent) {
+	// `Server-Timing` (hooks.server.ts): SSR is what follows this span.
+	return span('load', () => loadPage(event));
+}
+
+async function loadPage({ params, request, locals, route, setHeaders }: LayoutServerLoadEvent) {
 	const platform = getPlatform();
 	const cache = createCache(platform);
 
-	const actor = await getActor({ request, paramActor: params.actor, platform });
+	const actor = await span('actor', () =>
+		getActor({ request, paramActor: params.actor, platform })
+	);
 
 	if (!actor) {
 		throw error(404, 'Page not found');

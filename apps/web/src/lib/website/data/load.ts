@@ -27,6 +27,7 @@ import { isDid, isHandle } from '@atcute/lexicons/syntax';
 import { fixAllCollisions, compactItems, hasOverlaps } from '#lib/layout/index.ts';
 import { getServerClient } from '#lib/contrail/index.ts';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
+import { span } from '#lib/helpers/timing.ts';
 
 function formatPronouns(
 	record: PronounsRecord | undefined,
@@ -211,6 +212,49 @@ function getPronounsFromPDS(did: Did) {
 	}).catch(() => undefined) as Promise<PronounsRecord | undefined>;
 }
 
+/**
+ * The page's publication as the index has it, so the PDS is not asked: `app.blento.page/blento.self`,
+ * else `site.standard.publication/blento.self` (the order `getSelfPublicationFromPDS` reads them
+ * in). `null` when the index has neither and Contrail found neither on the PDS (a not-found it
+ * remembers for a day); undefined when the index cannot tell (then the PDS is asked, as before).
+ * An edit made outside Blento shows after the index ingests it; Blento's own writes are indexed at
+ * once (`contrail.notify`).
+ */
+async function indexedPublication(
+	db: D1Database,
+	did: Did
+): Promise<WebsiteData['publication'] | null | undefined> {
+	const page = `at://${did}/app.blento.page/blento.self`;
+	const publication = `at://${did}/site.standard.publication/blento.self`;
+	try {
+		const [rows, misses] = await Promise.all([
+			db
+				.prepare(
+					`SELECT uri, record FROM records_page WHERE uri = ?1
+					 UNION ALL SELECT uri, record FROM records_publication WHERE uri = ?2`
+				)
+				.bind(page, publication)
+				.all<{ uri: string; record: string | null }>(),
+			db
+				.prepare('SELECT value FROM _contrail_meta WHERE key IN (?1, ?2)')
+				.bind(`profile-miss:${page}`, `profile-miss:${publication}`)
+				.all<{ value: string }>()
+		]);
+		const record = (uri: string) => {
+			const raw = rows.results?.find((row) => row.uri === uri)?.record;
+			return raw ? (JSON.parse(raw) as WebsiteData['publication']) : undefined;
+		};
+		const found = record(page) ?? record(publication);
+		if (found) return found;
+		// A not-found is remembered for a day, a failed read for an hour: only the first counts.
+		const now = Date.now() + 3_600_000;
+		if ((misses.results ?? []).filter((row) => Number(row.value) > now).length === 2) return null;
+	} catch {
+		// The index cannot tell.
+	}
+	return undefined;
+}
+
 async function getSelfPublicationFromPDS(did: Did) {
 	const page = await getRecord({ did, collection: 'app.blento.page', rkey: 'blento.self' }).catch(
 		() => undefined
@@ -238,7 +282,9 @@ export async function loadData(
 
 	const db = platform?.env?.DB;
 	const fullPage = MAIN_PAGE;
-	const contrailData = db ? await loadFromContrail(handle, db, fullPage) : null;
+	const contrailData = db
+		? await span('contrail', () => loadFromContrail(handle, db, fullPage))
+		: null;
 
 	let cards: Item[];
 	let sectionRecords: SectionRecord[] = [];
@@ -265,14 +311,18 @@ export async function loadData(
 			publication = extracted.publication;
 			pronounsRecord = extracted.pronounsRecord;
 		} else {
-			// Contrail didn't return profile data (e.g. no card records) — fetch from PDS
-			const [prof, mainPub, pronouns] = await Promise.all([
+			// Contrail didn't return profile data (e.g. no card records) — fetch from PDS. The
+			// publication only when the index cannot tell.
+			const known = indexedPublication(db!, did);
+			const [prof, mainPub, pronouns, fromIndex] = await Promise.all([
 				getDetailedProfile({ did }),
-				getSelfPublicationFromPDS(did),
-				getPronounsFromPDS(did)
+				known.then((value) => (value === undefined ? getSelfPublicationFromPDS(did) : undefined)),
+				getPronounsFromPDS(did),
+				known
 			]);
 			profile = prof;
-			publication = mainPub?.value as WebsiteData['publication'] | undefined;
+			publication =
+				fromIndex ?? (mainPub?.value as WebsiteData['publication'] | undefined) ?? undefined;
 			pronounsRecord = pronouns;
 
 			// Still extract publication/pronouns from contrail if available
@@ -336,11 +386,13 @@ export async function loadData(
 	const migrated = nodesToItems(graph);
 
 	const [additionalData, loaded] = await Promise.all([
-		loadAdditionalData(
-			migrated.cards.filter((c) => !sourcedIds.has(c.id)),
-			{ did, handle, cache, platform }
+		span('old', () =>
+			loadAdditionalData(
+				migrated.cards.filter((c) => !sourcedIds.has(c.id)),
+				{ did, handle, cache, platform }
+			)
 		),
-		loadedPromise
+		span('sources', () => loadedPromise)
 	]);
 
 	const result = checkData({
@@ -416,7 +468,8 @@ export async function loadCardTypeData(
 
 	if (!profile) {
 		const [pubRecord, prof, pronouns] = await Promise.all([
-			getSelfPublicationFromPDS(did),
+			// Only when the index did not have it: the result would not be used.
+			publication ? undefined : getSelfPublicationFromPDS(did),
 			getDetailedProfile({ did }),
 			getPronounsFromPDS(did)
 		]);
@@ -576,8 +629,12 @@ async function loadAdditionalData(
 					platform
 				});
 			} else if (cardDef?.loadData) {
-				const loader = () => cardDef.loadData!(items, { did, handle, cache });
+				const db = platform?.env?.DB;
+				const load = () => cardDef.loadData!(items, { did, handle, cache, db });
 				if (cache && cardDef.cacheLoadData) {
+					// As KV gives it back (no shared objects, no undefined fields): a fresh result
+					// serializes into the page the same as a cached one.
+					const loader = () => load().then((value) => JSON.parse(JSON.stringify(value ?? null)));
 					const opts = typeof cardDef.cacheLoadData === 'object' ? cardDef.cacheLoadData : {};
 					const key = `${cardType}:${did}:${hashCardData(items)}`;
 					additionDataPromises[cardType] = cache.swr('card-data', key, loader, {
@@ -586,7 +643,7 @@ async function loadAdditionalData(
 						waitUntil: platform?.ctx?.waitUntil
 					});
 				} else {
-					additionDataPromises[cardType] = loader();
+					additionDataPromises[cardType] = load();
 				}
 			}
 		} catch {
@@ -596,8 +653,11 @@ async function loadAdditionalData(
 
 	await Promise.all(Object.values(additionDataPromises));
 
+	// In a fixed order (not the order of the cards), so the same data renders the same.
 	const additionalData: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(additionDataPromises)) {
+	for (const [key, value] of Object.entries(additionDataPromises).sort(([a], [b]) =>
+		a < b ? -1 : a > b ? 1 : 0
+	)) {
 		try {
 			additionalData[key] = await value;
 		} catch (error) {

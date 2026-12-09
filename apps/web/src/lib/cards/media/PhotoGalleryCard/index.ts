@@ -44,6 +44,8 @@ export const PhotoGalleryCardDefinition = {
 	urlHandlerPriority: 2,
 
 	loadData: async (items) => loadGrainGalleryData(items),
+	// Kept for an hour; a stale copy is shown while a new one loads in the background.
+	cacheLoadData: { ttl: 3600 },
 
 	canHaveLabel: true,
 

@@ -5,8 +5,35 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isProbePath } from '#lib/helpers/probe-paths.ts';
 import { resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { installTiming, serverTiming, startTiming } from '#lib/helpers/timing.ts';
+import { useDidDocumentStore } from '#lib/atproto/did-documents.ts';
 
-export const handle: Handle = async ({ event, resolve }) => {
+installTiming(new AsyncLocalStorage());
+// DID documents are shared across isolates through KV (`#lib/atproto/did-documents.ts`).
+useDidDocumentStore(() => {
+	const platform = getPlatform();
+	return {
+		kv: platform?.env?.USER_DATA_CACHE,
+		waitUntil: platform?.ctx?.waitUntil?.bind(platform.ctx)
+	};
+});
+
+/** `Server-Timing` on page renders: the phases of `load` (lib/helpers/timing.ts) and SSR. */
+export const handle: Handle = async (input) => {
+	const { timing, result } = startTiming(() => handleRequest(input));
+	const response = await result;
+	const header = serverTiming(timing, performance.now() - timing.t0);
+	if (!header) return response;
+	try {
+		response.headers.set('Server-Timing', header);
+	} catch {
+		// Immutable headers: the response goes out without it.
+	}
+	return response;
+};
+
+const handleRequest: Handle = async ({ event, resolve }) => {
 	// Cheap fallback for alternate hosts/proxies that do not pass through the zone WAF.
 	if (isProbePath(event.url.pathname)) {
 		return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
