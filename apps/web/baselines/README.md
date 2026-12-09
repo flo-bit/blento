@@ -4,8 +4,8 @@ Screenshots of the fixture sites (`packages/atmo-page/fixtures`, served by
 `scripts/fixture-pds.ts`) in every theme preset, compared pixel for pixel with the committed
 ones in `screenshots/`. They catch any change in how a page looks, with nothing live in the way.
 
-| Pages (7)                                                       | Presets (4)                           | Views                                                   |
-| --------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
+| Pages (7)                                                       | Presets (4)                             | Views                                                             |
+| --------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------- |
 | Bento, Links, Sections, Multipage home, `/about`, `/blog`, post | classic-1, minimal-1, playful-1, mono-1 | 1440 and 390 px; light and dark where the site follows the system |
 
 Links (always light) and Sections (always dark) have a fixed scheme, so they are taken once per

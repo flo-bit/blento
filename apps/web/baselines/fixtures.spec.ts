@@ -83,7 +83,6 @@ async function isolatedContext(
 	return context;
 }
 
-
 test.beforeAll(async ({ browser, baseURL, request }) => {
 	// A fresh `vite dev` optimises dependencies on the first requests and reloads the page when
 	// it finds new ones: render each page on the server, then load each in a browser until a pass
