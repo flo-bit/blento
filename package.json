@@ -15,6 +15,7 @@
 		"lint": "turbo run lint",
 		"format": "prettier --write .",
 		"test": "turbo run test",
+		"deploy-check": "pnpm --filter @blento/diff-harness deploy-check",
 		"test:e2e": "snowglobe up && snowglobe run --app e2e -- pnpm --filter @blento/web exec playwright test",
 		"e2e:dev": "snowglobe up && snowglobe run --app blento -- pnpm --filter @blento/web dev --port 5187 --strictPort",
 		"e2e:down": "snowglobe down",

@@ -22,11 +22,19 @@ export function diffStruct(a: StructNode[], b: StructNode[], path = ''): Diverge
 		const here = `${path}/${i}`;
 
 		if (left && !right) {
-			out.push({ path: here, kind: 'missing', detail: describe(left) + ' present in live, absent in new' });
+			out.push({
+				path: here,
+				kind: 'missing',
+				detail: describe(left) + ' present in live, absent in new'
+			});
 			continue;
 		}
 		if (!left && right) {
-			out.push({ path: here, kind: 'extra', detail: describe(right) + ' present in new, absent in live' });
+			out.push({
+				path: here,
+				kind: 'extra',
+				detail: describe(right) + ' present in new, absent in live'
+			});
 			continue;
 		}
 		if (!left || !right) continue;
