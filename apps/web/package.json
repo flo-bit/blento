@@ -67,7 +67,7 @@
 		"@atcute/standard-site": "^3.0.0",
 		"@atcute/tid": "^1.1.4",
 		"@atmo-dev/contrail": "^0.41.0",
-		"@atmo-dev/kit": "^0.39.0",
+		"@atmo-dev/kit": "^0.40.0",
 		"@blento/legacy-migrate": "workspace:*",
 		"@blento/sources": "workspace:*",
 		"@cloudflare/workers-types": "^5.20261202.1",
