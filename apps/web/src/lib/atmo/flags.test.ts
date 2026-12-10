@@ -63,6 +63,8 @@ describe('page.atmo flags', () => {
 		expect(editorFor(flags, bob)).toBe('legacy');
 		expect(editorFor(flags, bob, 'atmo')).toBe('legacy');
 		expect(editorFor({ PUBLIC_EDITOR: 'atmo' }, alice, 'atmo')).toBe('atmo');
+		// Without a DID list, v3 is nobody's: the atmo editor, as PUBLIC_EDITOR=atmo would give.
+		expect(editorFor({ PUBLIC_EDITOR: 'v3' }, alice)).toBe('atmo');
 		expect(editorFor({}, alice, 'atmo')).toBe('legacy');
 	});
 });

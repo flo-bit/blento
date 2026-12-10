@@ -11,6 +11,10 @@ import { getPlatform } from '#lib/server/platform.ts';
 import { createCache } from '#lib/helpers/cache.ts';
 import { PAGE_BUDGET, recordBytes } from '@atmo-dev/kit/page';
 import { loadView } from '#lib/atmo/view.server.ts';
+import { editorFor } from '#lib/atmo/flags.ts';
+import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/env/public';
+
+const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 
 const record = v.record(v.string(), v.unknown());
 
@@ -30,6 +34,8 @@ export const previewPage = command(
 	async ({ site, pages, rkey, migrated, base }) => {
 		const { locals } = getRequestEvent();
 		if (!locals.did) error(401, 'Not authenticated');
+		// Only for accounts the v3 editor opens for.
+		if (editorFor(flags, locals.did) !== 'v3') error(403, 'Not available');
 		const did = locals.did as Did;
 		for (const page of pages) {
 			if (recordBytes(page.value) > PAGE_BUDGET.bytes) error(413, 'Page too large');

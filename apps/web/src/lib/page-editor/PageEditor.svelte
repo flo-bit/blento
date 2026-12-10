@@ -45,7 +45,7 @@
 	import type { Component } from 'svelte';
 	import { leafOf } from './bridge.ts';
 	import { loadStored } from './reload.ts';
-	import { cellOf, kindOf, openEditor, type Cell } from './document.ts';
+	import { cellOf, kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { blentoHost, resolveHandleTask } from './host.ts';
 	import type { PageView } from './load.server.ts';
@@ -191,6 +191,9 @@
 	let ready = $state(false);
 	onMount(() => {
 		ready = true;
+		// Section titles of cards became Heading elements on open: say so, the next publish writes it.
+		if (unlabelCalls(initial).some((call) => call.name === 'insertNode'))
+			ed.say('Section titles are Heading elements now. Publish to keep it.');
 		void ed.core.restoreDrafts().then(({ stale }) => (ed.stale = stale));
 	});
 

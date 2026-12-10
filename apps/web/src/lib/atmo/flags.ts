@@ -5,7 +5,9 @@
  * | Variable                 | Values              | Effect                                               |
  * | ------------------------ | ------------------- | ---------------------------------------------------- |
  * | `PUBLIC_EDITOR`          | `legacy`*, `atmo`,  | Which editor `/<handle>/edit` opens. `v3`: the new   |
- * |                          | `v3`                | editor; `?editor=atmo` still opens the atmo one.     |
+ * |                          | `v3`                | editor, for the DIDs in `PUBLIC_ATMO_WRITE_DIDS`     |
+ * |                          |                     | only (never for everyone, until spec §6.3 step 2);   |
+ * |                          |                     | `?editor=atmo` still opens the atmo one.             |
  * | `PUBLIC_ATMO_WRITE`      | unset*, `1`         | The atmo editor's save writes `page.atmo` records.   |
  * | `PUBLIC_ATMO_WRITE_DIDS` | unset*, `did,did,…` | When set, both of the above apply to these DIDs only |
  *
@@ -49,7 +51,11 @@ export function editorFor(
 	asked?: string | null
 ): EditorKind {
 	if (!allowed(flags, did)) return 'legacy';
-	if (flags.PUBLIC_EDITOR === 'v3') return asked === 'atmo' ? 'atmo' : 'v3';
+	if (flags.PUBLIC_EDITOR === 'v3') {
+		// v3 needs a DID list for now: without one, nobody gets it (the atmo editor instead).
+		if (!allowedDids(flags)) return 'atmo';
+		return asked === 'atmo' ? 'atmo' : 'v3';
+	}
 	return flags.PUBLIC_EDITOR === 'atmo' ? 'atmo' : 'legacy';
 }
 

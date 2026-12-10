@@ -27,7 +27,7 @@ import {
 	readRepo,
 	SNAPSHOT
 } from '../../../../../packages/legacy-migrate/scripts/snapshot.ts';
-import { openEditor } from './document.ts';
+import { kindOf, openEditor } from './document.ts';
 
 const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
 const sites = existsSync(`${SNAPSHOT}/repos`) ? listRepos() : [];
@@ -124,13 +124,16 @@ describe.skipIf(!sites.length)('v3 over the card-usage snapshot', () => {
 			await again.refreshWritable();
 			expect(isMigrated(stored)).toBe(true);
 			const second = await again.save();
-			// Only pages whose stored sections have labels are written: they become Heading
-			// elements (section labels are not edited in v3).
+			// Only pages with labelled grids or links columns are written: those labels become
+			// Heading elements. Lists and text sections keep theirs.
 			const labelled = new Set(
 				stored.pages
 					.filter((page) =>
 						(page.value.sections ?? []).some(
-							(node) => typeof node.label === 'string' && node.label.trim()
+							(node) =>
+								typeof node.label === 'string' &&
+								node.label.trim() &&
+								(kindOf(node) === 'grid' || kindOf(node) === 'links')
 						)
 					)
 					.map((page) => page.rkey)

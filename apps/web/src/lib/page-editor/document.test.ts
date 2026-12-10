@@ -124,11 +124,11 @@ describe('section labels become Heading elements', () => {
 		expect(childrenOf(section)[0].placement).toBeUndefined();
 	});
 
-	it('a list drops its label; nodes without one are untouched', () => {
+	it('a labelled list keeps its label: it is the published heading above the list', async () => {
 		const list = {
 			id: 'posts',
 			kind: 'container',
-			label: 'Posts',
+			label: 'On Bluesky',
 			layout: { $type: 'page.atmo.layout#flow' },
 			inputs: [
 				{
@@ -139,11 +139,35 @@ describe('section labels become Heading elements', () => {
 			generatedChildren: { input: 'main', binding: { $type: 'page.atmo.binding#documents' } }
 		};
 		const doc = docWith([grid(), list]);
-		const calls = unlabelCalls(doc);
-		expect(calls).toHaveLength(1);
-		const { doc: next } = applyCalls(doc, calls);
-		expect(sectionsOf(next.pages[0])[1].label).toBeUndefined();
-		expect(sectionsOf(next.pages[0])[0]).toBe(sectionsOf(doc.pages[0])[0]);
+		expect(kindOf(list as never)).toBe('list');
+		expect(unlabelCalls(doc)).toEqual([]);
+		// Opened and published without edits: nothing is written, the label stays.
+		const repo = new FakeRepo(did);
+		repo.seed('page.atmo.site', 'self', doc.site.value as never);
+		const cid = repo.seed('page.atmo.page', '3kpage', doc.pages[0].value as never);
+		const stored = {
+			...doc,
+			site: { ...doc.site, cid: repo.records.get('page.atmo.site/self')!.cid },
+			pages: [{ ...doc.pages[0], cid }]
+		};
+		const editor = openEditor(repo.host(), stored);
+		await editor.refreshWritable();
+		expect(editor.get().dirty).toBe(false);
+		expect(sectionsOf(editor.get().doc.pages[0])[1].label).toBe('On Bluesky');
+		expect(sectionName(sectionsOf(editor.get().doc.pages[0])[1])).toBe('On Bluesky');
+	});
+
+	it('a labelled text section keeps its label', () => {
+		const text = {
+			id: 'about',
+			kind: 'leaf',
+			preset: 'text',
+			label: 'About us',
+			content: { $type: 'page.atmo.content#text', text: 'We make maps.', format: 'markdown' }
+		};
+		const doc = docWith([text]);
+		expect(kindOf(text as never)).toBe('text');
+		expect(unlabelCalls(doc)).toEqual([]);
 	});
 
 	it('a converted legacy site keeps its labels (never shown; first save = migrate())', () => {
@@ -196,14 +220,20 @@ describe('section labels become Heading elements', () => {
 				deleted: []
 			};
 			const labelled = pages.filter((page) =>
-				sectionsOf(page).some((node) => typeof node.label === 'string' && node.label)
+				sectionsOf(page).some(
+					(node) =>
+						typeof node.label === 'string' &&
+						node.label &&
+						(kindOf(node) === 'grid' || kindOf(node) === 'links')
+				)
 			);
 			const editor = openEditor(repo.host(), doc);
 			await editor.refreshWritable();
 			const after = editor.get().doc;
 			for (const page of after.pages) {
 				for (const section of contentOf(page)) {
-					if (section.label) expect(kindOf(section)).toBe('other');
+					// Only grids and links columns give their label to a Heading element.
+					if (section.label) expect(['grid', 'links']).not.toContain(kindOf(section));
 				}
 			}
 			const before = new Map([...repo.records].map(([key, entry]) => [key, entry.cid]));
@@ -220,6 +250,18 @@ describe('section labels become Heading elements', () => {
 					);
 			}
 			expect(written.has('self')).toBe(false);
+			// Published headings v3 does not move are kept as stored (sections fixture: a grid of its own
+			// layout and two labelled lists); the links column's became a Heading element.
+			if (name === 'sections') {
+				const stored = [...repo.records.entries()]
+					.filter(([key]) => key.startsWith('page.atmo.page/'))
+					.flatMap(([, entry]) => (entry.value.sections as { label?: string }[]) ?? []);
+				expect(stored.map((node) => node.label).filter(Boolean)).toEqual([
+					'Selected work',
+					'On Bluesky',
+					'Field notes'
+				]);
+			}
 		}
 	});
 });

@@ -73,7 +73,9 @@ export function sectionName(node: PageNode): string {
 			? children.find((child) => cellOf(child, 'wide').y === 0 && cellOf(child, 'wide').x === 0)
 			: children[0];
 	const text = first && isHeading(first) ? String(obj(first.content).text ?? '').trim() : '';
-	return text || KIND_NAMES[kind];
+	// A list keeps its stored label (it is published above it): that is its name.
+	const label = typeof node.label === 'string' ? node.label.trim() : '';
+	return text || label || KIND_NAMES[kind];
 }
 
 export interface Cell {
@@ -106,9 +108,13 @@ export function cellOf(node: PageNode, arrangement: 'default' | 'wide'): Cell {
  * The commands that turn stored section labels into Heading elements, for one document:
  * - a grid with a label gets a full-width Heading at its top (both arrangements), every card one
  *   row lower; a links column gets one as its first row;
- * - the label is removed from the section (`setStyle` with `label: null`);
- * - on other sections (lists, text) the label is removed and not shown; a Heading element or a
- *   text section above does that job;
+ * - the label is then removed from that section (`setStyle` with `label: null`): the same text
+ *   now stands in the Heading;
+ * - lists and text sections keep their label as stored. A list's label is published (the `<h2>`
+ *   above it, `atmo/view/Row.svelte`), and neither a Heading element nor a text section above
+ *   would draw it the same, so nothing is moved and nothing is written for them. A text
+ *   section's label is not drawn; keeping it costs nothing. The editor shows a list's label as
+ *   its name;
  * - a site converted from legacy records (`origin: 'legacy'`) keeps its labels: they were never
  *   shown, and its first save writes exactly what `migrate()` gives.
  *
@@ -135,8 +141,9 @@ export function unlabelCalls(doc: PageDocument): CommandCall[] {
 			if (!label) continue;
 			const kind = kindOf(section);
 			const editable = kind === 'grid' ? isEditableGrid(section) : true;
-			if (kind === 'other' || kind === 'profile' || !editable) continue;
-			if (kind === 'grid' || kind === 'links') {
+			// Only grids and links columns move their label into a Heading; every other section keeps it.
+			if ((kind !== 'grid' && kind !== 'links') || !editable) continue;
+			{
 				let id = `${section.id}-heading`;
 				for (let n = 2; taken.has(id); n++) id = `${section.id}-heading-${n}`;
 				taken.add(id);
