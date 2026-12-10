@@ -117,8 +117,10 @@ pnpm deploy-check            # fast (1440 px light, all 166 sample sites), ~25 m
 pnpm deploy-check --full     # all four views, ~50 min: for releases that change the look
 ```
 
-With `PAGE_STORE=1 pnpm deploy-check` it serves from the local page store; fill that first
-(`/api/render/all` against a local `wrangler dev`, see "Page store, read side").
+The candidate runs with the page store off (`--var PAGE_STORE:`), although `wrangler.jsonc` turns
+it on: the local store may hold copies rendered by another build, whose `_app/immutable/*` files
+this build does not have. `pnpm deploy-check --page-store` serves from the store instead: it
+empties the local `PAGES` and `RENDER_DB` and renders the checked sites with this build first.
 
 It builds the commit, serves it locally (`wrangler dev --env atmo-page --local`, local index
 only) and compares every sample site with production `https://atmo.page`. Both verdicts must
@@ -346,7 +348,7 @@ are gone.
 ## Page store, write side (page cache step 4)
 
 Pages are rendered into KV `PAGES` (`src/lib/atmo/store/`, planning/page-cache.md). They are
-served from it only with `PAGE_STORE=1` (next section).
+served from it with `PAGE_STORE=1`, set in `wrangler.jsonc` (next section).
 
 **Resources** (once, before deploying this change):
 
@@ -442,8 +444,9 @@ deploy from `main`, so a later deploy cannot turn it off by leaving out the `--v
 re-render triggers (next section) deployed: without them every stored copy stays as it was
 rendered.
 
-**Turning it off:** deploy again without `--var PAGE_STORE:1` (or with `PAGE_STORE` empty), or
-`wrangler rollback --env atmo-page` to the version before. Nothing else changes: pages render
+**Turning it off:** it is on in `wrangler.jsonc` since #411, so set `"PAGE_STORE": ""` there and
+deploy (`--var PAGE_STORE:` works for one deploy only), or `wrangler rollback --env atmo-page` to
+the version before. Nothing else changes: pages render
 live through the Cache API, the store keeps being written.
 
 ## Page store, re-render triggers (page cache step 6)

@@ -110,6 +110,12 @@ it), and compares it with `https://atmo.page`, both sides loaded at the same mom
 content or visual regression. Other options: `--new <preview URL>` (skip the local build),
 `--sites a,b`, `--port`, `--out`, `--accepted <file>`.
 
+The page store is off for the candidate (`--var PAGE_STORE:`): the local KV `PAGES` may hold
+copies rendered by an earlier build, whose `_app/immutable/*` files 404 on this one.
+`--page-store` serves from the store: it empties the local `PAGES` and `RENDER_DB`, then renders
+the checked sites with this build before comparing. `--fresh-index` works as before (it moves
+the whole local KV aside, store included).
+
 The same by hand: `pnpm --filter @blento/diff-harness live-parity --new <candidate> [--fast]`.
 
 Output: `live-parity-runs/<time>-<mode>/report.md` (both verdict lines first, then regressions),
