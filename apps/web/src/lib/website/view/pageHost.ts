@@ -29,7 +29,8 @@ export function blentoPageHost(
 			const entry = additionalData[cardType];
 			return key === undefined ? entry : (entry as Record<string, unknown> | undefined)?.[key];
 		},
-		blobUrl: (owner, blob) => getCDNImageBlobUrl({ did: owner, blob }),
+		blobUrl: (owner, blob, opts) =>
+			getCDNImageBlobUrl({ did: owner, blob, type: opts?.format === 'jpeg' ? 'jpeg' : 'webp' }),
 		qr: qrOverlay as QrAction,
 		openImage: openImageViewer,
 		playVideo: (id) => videoPlayer.show(id),
@@ -47,6 +48,7 @@ export function blentoPageHost(
 			return getAuthorFeed({ did: target, filter: 'posts_no_replies', limit: 20, cursor });
 		},
 		post: BlueskyPost as PageViewHost['post'],
+		isOwner: () => user.isLoggedIn && user.did === did,
 		login() {
 			if (user.isLoggedIn && user.profile) {
 				goto('/' + getHandleOrDid(user.profile) + '/edit', {});

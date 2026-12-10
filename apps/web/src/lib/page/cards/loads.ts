@@ -13,7 +13,13 @@ const str = (value: unknown): string | undefined =>
 const time = (value: unknown) => (typeof value === 'string' ? Date.parse(value) || 0 : 0);
 
 type Item = { kind: string; value?: unknown; record?: RecordEntry };
-type RecordEntry = { repo: string; collection: string; uri: string; value: unknown };
+type RecordEntry = {
+	repo: string;
+	collection: string;
+	uri: string;
+	rkey?: string;
+	value: unknown;
+};
 
 const values = (items: readonly unknown[] | undefined) =>
 	(items ?? []).map((item) => ((item as Item).kind === 'item' ? (item as Item).value : undefined));
@@ -221,5 +227,21 @@ export async function rpgActor(node: PageNode, sources: SourceReader) {
 	return {
 		sprite,
 		url: `${endpoint}/xrpc/com.atproto.sync.getBlob?did=${sources.context.ownerDid}&cid=${blob}`
+	};
+}
+
+/** The record an event card names (its value), or undefined. */
+export async function event(node: PageNode, sources: SourceReader) {
+	const { record } = await sources.resolveNode(node);
+	if (!record || record.status === 'unavailable') return undefined;
+	return (record.data as RecordEntry).value;
+}
+
+/** The owner's events, soonest first; which are still upcoming is decided when shown. */
+export async function upcomingEvents(node: PageNode, sources: SourceReader) {
+	const { generated } = await sources.resolveNode(node);
+	if (!generated || generated.status === 'unavailable') return undefined;
+	return {
+		events: records(generated.items).map((record) => ({ ...obj(record.value), rkey: record.rkey }))
 	};
 }

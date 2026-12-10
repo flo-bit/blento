@@ -31,7 +31,10 @@
 						settings: item.cardData,
 						color: item.color,
 						loaded: LOADED_KEYS[item.cardType]
-							? host.loaded?.(item.cardType, LOADED_KEYS[item.cardType](item.cardData, host.did))
+							? host.loaded?.(
+									item.cardType,
+									LOADED_KEYS[item.cardType](item.cardData, host.did, item.id)
+								)
 							: undefined
 					},
 					live: undefined,

@@ -203,22 +203,13 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async event(node, item, { ctx }) {
-		const { record } = await resolveNode(node as never, ctx);
-		if (!record || record.status === 'unavailable') return;
-		return { key: item.id, value: record.data.value };
+		const value = await loads.event(node as never, reader(ctx));
+		return value === undefined ? undefined : { key: item.id, value };
 	},
 
 	async upcomingEvents(node, _item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		return {
-			value: {
-				events: records(generated.items).map((record) => ({
-					...obj(record.value),
-					rkey: record.rkey
-				}))
-			}
-		};
+		const value = await loads.upcomingEvents(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async statusphere(node, _item, { ctx }) {

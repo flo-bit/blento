@@ -39,6 +39,8 @@ import NpmxView from './npmx/NpmxView.svelte';
 import PopfeedView from './popfeed/PopfeedView.svelte';
 import BufoView from './bufo/BufoView.svelte';
 import RpgView from './rpg/RpgView.svelte';
+import EventView from './event/EventView.svelte';
+import UpcomingEventsView from './upcoming-events/UpcomingEventsView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -74,7 +76,9 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	npmxLikes: NpmxView,
 	recentPopfeedReviews: PopfeedView,
 	bufoStatus: BufoView,
-	rpgActor: RpgView
+	rpgActor: RpgView,
+	event: EventView,
+	upcomingEvents: UpcomingEventsView
 };
 
 /**
@@ -82,7 +86,7 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
  * under its legacy card type, or the whole entry. Types that load nothing are not listed.
  */
 export const LOADED_KEYS: Readonly<
-	Record<string, (settings: Record<string, any>, did: string) => string | undefined>
+	Record<string, (settings: Record<string, any>, did: string, id: string) => string | undefined>
 > = {
 	latestPost: () => undefined,
 	publicationList: () => undefined,
@@ -95,7 +99,9 @@ export const LOADED_KEYS: Readonly<
 	npmxLikes: () => undefined,
 	recentPopfeedReviews: () => undefined,
 	bufoStatus: () => undefined,
-	rpgActor: () => undefined
+	rpgActor: () => undefined,
+	event: (_settings, _did, id) => id,
+	upcomingEvents: () => undefined
 };
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
@@ -131,5 +137,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	npmxLikes: () => import('./npmx/NpmxView.svelte'),
 	recentPopfeedReviews: () => import('./popfeed/PopfeedView.svelte'),
 	bufoStatus: () => import('./bufo/BufoView.svelte'),
-	rpgActor: () => import('./rpg/RpgView.svelte')
+	rpgActor: () => import('./rpg/RpgView.svelte'),
+	event: () => import('./event/EventView.svelte'),
+	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte')
 };

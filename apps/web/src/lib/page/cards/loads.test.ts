@@ -80,6 +80,34 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 		});
 	}
 	if (method === 'app.bsky.feed.getPosts') return jsonResponse({ posts: [post(3)] });
+	const EVENT = {
+		$type: 'community.lexicon.calendar.event',
+		name: 'Meetup',
+		mode: 'community.lexicon.calendar.event#inperson',
+		status: 'community.lexicon.calendar.event#scheduled',
+		startsAt: '2026-12-10T18:00:00.000Z',
+		createdAt: '2026-12-01T00:00:00.000Z'
+	};
+	if (
+		method === 'com.atproto.repo.getRecord' &&
+		p.get('collection') === 'community.lexicon.calendar.event'
+	) {
+		return jsonResponse({
+			uri: `at://${DID}/community.lexicon.calendar.event/3kev`,
+			cid: CID,
+			value: EVENT
+		});
+	}
+	if (
+		method === 'com.atproto.repo.listRecords' &&
+		p.get('collection') === 'community.lexicon.calendar.event'
+	) {
+		return jsonResponse({
+			records: [
+				{ uri: `at://${DID}/community.lexicon.calendar.event/3kev`, cid: CID, value: EVENT }
+			]
+		});
+	}
 	const record = (collection: string, rkey: string, value: object) => ({
 		uri: `at://${DID}/${collection}/${rkey}`,
 		cid: CID,
@@ -257,6 +285,30 @@ describe('load through sources only', () => {
 			[
 			  "records self #identity",
 			  "records self actor.rpg.sprite self",
+			]
+		`);
+	});
+
+	it('event', async () => {
+		const uri = `at://${DID}/community.lexicon.calendar.event/3kev`;
+		const { data, deps } = await load('event', { uri }, loads.event);
+		expect((data as { name: string }).name).toBe('Meetup');
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self #identity",
+			  "records self community.lexicon.calendar.event 3kev",
+			]
+		`);
+	});
+
+	it('upcomingEvents', async () => {
+		const { data, deps } = await load('upcomingEvents', {}, loads.upcomingEvents);
+		expect(data?.events.map((event) => event.rkey)).toEqual(['3kev']);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "clock",
+			  "records self #identity",
+			  "records self community.lexicon.calendar.event",
 			]
 		`);
 	});

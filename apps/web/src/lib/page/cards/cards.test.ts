@@ -125,6 +125,11 @@ const LOADED: Record<string, { settings: Record<string, unknown>; loaded: unknow
 		}
 	},
 	bufoStatus: { settings: {}, loaded: { statuses: [] } },
+	event: {
+		settings: { uri: 'javascript:alert(1)' },
+		loaded: { name: 'Meetup', mode: 'inperson', status: 'scheduled', startsAt: '2026-12-10' }
+	},
+	upcomingEvents: { settings: {}, loaded: { events: [] } },
 	atprotocollections: { settings: {}, loaded: ['bsky.app'] },
 	blueskyMedia: {
 		settings: { image: { fullsize: 'javascript:alert(1)', alt: '' }, href: 'javascript:alert(1)' },

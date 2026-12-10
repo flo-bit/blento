@@ -16,11 +16,13 @@ export type QrAction = (
 export interface PageViewHost {
 	/** The site owner: blobs in its records are its blobs. */
 	did: string;
-	/** URL of a blob of `did` (the kit's `ImageHooks.blobUrl`). */
-	blobUrl(did: string, blob: BlobRef): string | undefined;
+	/** URL of a blob of `did` (the kit's `ImageHooks.blobUrl`). `jpeg`: a JPEG rendition. */
+	blobUrl(did: string, blob: BlobRef, opts?: { format?: 'jpeg' }): string | undefined;
 	qr?: QrAction;
 	/** Show an image full screen. */
 	openImage?(src: string): void;
+	/** Whether the signed-in account owns the site (owner-only controls). Read in the browser. */
+	isOwner?(): boolean;
 	/** A `#login` button: sign in, or go to the editor when signed in. */
 	login?(): void;
 	/** Whether the page is open in its editor, for its owner (Blento's `getCanEdit`): edit hints. */
