@@ -68,7 +68,9 @@ export function bridgeCards(env: BridgeEnv): Bridge {
 			type: kind.kind,
 			level: kind.level,
 			match: (node) => readOnce(node)?.kind === kind.kind,
-			// Off `Item` (step 4c): the staged view of its legacy card type; else the bridge.
+			// Off `Item` (step 4c): the staged view of its legacy card type; else the bridge. The two
+			// take different `data`: a staged view a `CardData`, a bridged one the `Leaf`. A caller of
+			// `view` builds `CardData` as `cards/CardView.svelte` does; nothing calls `view` yet.
 			view: (LAZY_VIEWS[kind.cardType] as unknown as BridgeEnv['view'] | undefined) ?? env.view,
 			read(node) {
 				const leaf = readOnce(node)?.leaf;
