@@ -8,8 +8,8 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
-	import Rating from './Rating.svelte';
-	import Button from '#lib/components/site/Button.svelte';
+	import Rating from '#lib/page/cards/popfeed/Rating.svelte';
+	import Button from '#lib/page/components/Button.svelte';
 
 	let { item }: { item: Item } = $props();
 

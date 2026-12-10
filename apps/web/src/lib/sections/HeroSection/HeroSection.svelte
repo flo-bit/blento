@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { user } from '#lib/atproto/index.ts';
 	import { getHandleOrDid } from '#lib/atproto/methods.ts';
-	import Badge from '#lib/components/site/Badge.svelte';
+	import Badge from '#lib/page/components/Badge.svelte';
 	import { cn } from '#lib/cn.ts';
 	import type { SectionContentProps } from '../types';
 	import {

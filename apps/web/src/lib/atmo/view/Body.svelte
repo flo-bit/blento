@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Card from '#lib/cards/_base/Card/Card.svelte';
+	import { CardDefinitionsByType } from '#lib/cards/index.ts';
+	import CardView from '#lib/page/cards/CardView.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import Document from './Document.svelte';
@@ -11,7 +12,7 @@
 </script>
 
 {#if body.kind === 'card'}
-	<Card item={leaf.item} />
+	<CardView item={leaf.item} legacy={(type) => CardDefinitionsByType[type]?.contentComponent} />
 {:else if body.kind === 'image'}
 	{#snippet image()}
 		<img

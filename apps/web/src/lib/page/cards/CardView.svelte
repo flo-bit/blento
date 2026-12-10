@@ -1,0 +1,58 @@
+<script lang="ts">
+	import type { Component } from 'svelte';
+	import type { Item } from '../types.ts';
+	import { getPageHost } from '../context.ts';
+	import { LOADED_KEYS, VIEWS } from './views.ts';
+
+	// One card's inside: its staged view (step 4c), or the app's legacy component for a type that
+	// is still bridged. The markup is the legacy `Card`'s, so a page renders the same bytes.
+	let {
+		item,
+		legacy
+	}: {
+		item: Item;
+		/** The app's component for a bridged card type (Blento: `CardDefinitionsByType`). */
+		legacy: (cardType: string) => Component<{ item: Item; isEditing?: boolean }> | undefined;
+	} = $props();
+
+	const host = getPageHost();
+	type AnyView = Component<Record<string, unknown>>;
+	const staged: AnyView | undefined = $derived(
+		VIEWS[item.cardType] as unknown as AnyView | undefined
+	);
+	const View: AnyView | undefined = $derived(
+		staged ?? (legacy(item.cardType) as AnyView | undefined)
+	);
+	const viewProps: Record<string, unknown> = $derived(
+		staged !== undefined
+			? {
+					node: { id: item.id, kind: 'leaf' },
+					data: {
+						settings: item.cardData,
+						color: item.color,
+						loaded: LOADED_KEYS[item.cardType]
+							? host.loaded?.(
+									item.cardType,
+									LOADED_KEYS[item.cardType](item.cardData, host.did, item.id)
+								)
+							: undefined
+					},
+					live: undefined,
+					editing: false
+				}
+			: { isEditing: false, item }
+	);
+</script>
+
+{#if View}
+	<svelte:boundary>
+		<View {...viewProps} />
+		{#snippet failed(error)}
+			<div class="text-base-600 dark:text-base-400 m-4 text-xs">
+				Failed to render <code>{item.cardType}</code>: {(error as Error)?.message ?? String(error)}
+			</div>
+		{/snippet}
+	</svelte:boundary>
+{:else}
+	<div class="m-4">Unsupported card type: {item.cardType}</div>
+{/if}

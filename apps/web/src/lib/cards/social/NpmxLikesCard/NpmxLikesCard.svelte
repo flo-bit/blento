@@ -7,7 +7,7 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { NpmxLikesCardDefinition } from '.';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
 
 	interface NpmxLike {
 		uri: string;

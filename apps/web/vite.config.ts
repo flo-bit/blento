@@ -20,6 +20,24 @@ import { KIT_PATHS } from './src/lib/atmo/store/asset-archive';
 // `pnpm kit:local` links a kit checkout that may live outside this workspace.
 const kitRoot = dirname(dirname(createRequire(import.meta.url).resolve('@atmo-dev/kit/theme.css')));
 
+/**
+ * Card views moved into `src/lib/page` (planning/page-editor-v3.md, step 4c) keep the scoped-CSS
+ * class of their old file (Svelte hashes the path), so published pages stay byte-identical. Goes
+ * with the move to the kit (step 5a), which changes every path and bumps `RENDER_VERSION` once.
+ */
+const CSS_HASH_PATHS: Record<string, string> = {
+	'src/lib/page/cards/link/LinkView.svelte': 'src/lib/cards/core/LinkCard/LinkCard.svelte',
+	'src/lib/page/cards/github-profile/GitHubProfileView.svelte':
+		'src/lib/cards/social/GitHubProfileCard/GitHubProfileCard.svelte',
+	'src/lib/page/cards/event/EventView.svelte': 'src/lib/cards/social/EventCard/EventCard.svelte',
+	'src/lib/page/cards/guestbook/GuestbookView.svelte':
+		'src/lib/cards/social/GuestbookCard/GuestbookCard.svelte',
+	'src/lib/page/cards/livestream/LatestLivestreamView.svelte':
+		'src/lib/cards/media/LivestreamCard/LivestreamCard.svelte',
+	'src/lib/page/cards/listenbrainz/NowPlayingView.svelte':
+		'src/lib/cards/media/ListenBrainzCard/ListenBrainzNowPlayingCard/ListenBrainzNowPlayingCard.svelte'
+};
+
 const sha256 = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}` as const;
 
 const cloudflare = adapter({
@@ -60,7 +78,14 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			preprocess: vitePreprocess(),
-			compilerOptions: { experimental: { async: true } },
+			compilerOptions: {
+				experimental: { async: true },
+				cssHash: ({ hash, css, filename }) => {
+					const file = filename && filename !== '(unknown)' ? filename : undefined;
+					const key = file && Object.keys(CSS_HASH_PATHS).find((path) => file.endsWith(path));
+					return `svelte-${hash(key ? CSS_HASH_PATHS[key] : (file ?? css))}`;
+				}
+			},
 			adapter: cloudflare,
 			experimental: { remoteFunctions: true },
 			// Absolute asset URLs (`/_app/…`): a stored page is served at more than one depth

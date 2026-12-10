@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { recentListens } from './listens.remote';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
-	import CoverArt from '../CoverArt.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
+	import CoverArt from '#lib/page/cards/listenbrainz/CoverArt.svelte';
 	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { Listen } from '../types.ts';
 

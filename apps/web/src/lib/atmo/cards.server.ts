@@ -20,6 +20,17 @@ import { BSKY_API_URL } from '#lib/atproto/settings.ts';
 import type { Item } from '#lib/types.ts';
 import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
+import * as loads from '#lib/page/cards/loads.ts';
+import { sourceReader } from '@atmo-dev/kit/page-sources';
+import type { SourceReader } from '@atmo-dev/kit/page';
+
+/** One reader per render context, so per-render caches (publications) are shared. */
+const readers = new WeakMap<ResolveContext, SourceReader>();
+function reader(ctx: ResolveContext): SourceReader {
+	let found = readers.get(ctx);
+	if (!found) readers.set(ctx, (found = sourceReader(ctx as never)));
+	return found;
+}
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -73,25 +84,6 @@ const time = (value: unknown) => (typeof value === 'string' ? Date.parse(value) 
 /** GitHub's own shading for a contribution level, as the old API sent it. */
 const GITHUB_COLORS = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
-const coverRelease = (url: unknown) =>
-	/^https:\/\/coverartarchive\.org\/release\/([0-9a-f-]{36})\//.exec(str(url) ?? '')?.[1];
-
-/** A `tools.atmo` listen in the ListenBrainz shape the cards were written for. */
-function listen(value: unknown) {
-	const entry = obj(value);
-	return {
-		listened_at: Math.floor(time(entry.playedAt) / 1000),
-		track_metadata: {
-			artist_name: str(entry.artist) ?? '',
-			track_name: str(entry.track) ?? '',
-			release_name: str(entry.release),
-			// The release of `coverArt`, which Cover Art Archive has. `releaseMbid` often names a
-			// release without art (404), which the card would show as a broken image.
-			additional_info: { release_mbid: coverRelease(entry.coverArt) }
-		}
-	};
-}
-
 interface Context {
 	ctx: ResolveContext;
 	did: string;
@@ -103,141 +95,56 @@ type Adapter = (node: AnyNode, item: Item, context: Context) => Promise<Result>;
 
 const ADAPTERS: Record<string, Adapter> = {
 	async latestPost(node, _item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		return { value: { feed: values(generated.items) } };
+		const value = await loads.latestPost(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async blueskyFeed(node, item, { ctx, did }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const feed = inputs[mainInput(node)];
-		if (!isMethod(feed, 'app.bsky.feed.getAuthorFeed')) return;
+		const value = await loads.blueskyFeed(node as never, reader(ctx));
 		const key = str(item.cardData.did) ?? str(item.cardData.handle) ?? did;
-		return { key, value: { feed: feed.data.feed, cursor: feed.data.cursor } };
+		return value && { key, value };
 	},
 
 	async guestbook(node, item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const thread = inputs[mainInput(node)];
-		if (!isMethod(thread, 'app.bsky.feed.getPostThread')) return;
-		const root = obj(thread.data.thread);
-		if (root.$type !== 'app.bsky.feed.defs#threadViewPost') return;
-		const replies = (Array.isArray(root.replies) ? root.replies : [])
-			.filter((reply) => obj(reply).$type === 'app.bsky.feed.defs#threadViewPost')
-			.sort(
-				(a, b) =>
-					time(obj(obj(obj(b).post).record).createdAt) -
-					time(obj(obj(obj(a).post).record).createdAt)
-			);
-		return { key: String(item.cardData.uri), value: replies };
+		const value = await loads.guestbook(node as never, reader(ctx));
+		return value && { key: String(item.cardData.uri), value };
 	},
 
 	async githubProfile(node, item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const result = inputs[mainInput(node)];
-		if (!isMethod(result, 'tools.atmo.api.getGithubProfile')) return;
-		const data = result.data;
-		return {
-			key: String(item.cardData.user),
-			value: {
-				login: data.login,
-				avatarUrl: data.avatar ?? '',
-				contributionsCollection: {
-					contributionCalendar: {
-						totalContributions: data.totalContributions,
-						weeks: data.weeks.map((week) => ({
-							contributionDays: week.days.map((day) => ({
-								date: day.date,
-								contributionCount: day.count,
-								color: GITHUB_COLORS[day.level] ?? GITHUB_COLORS[0]
-							}))
-						}))
-					}
-				},
-				// No fetch time: nothing shows it, and the same data must render the same bytes.
-				followers: { totalCount: data.followers ?? 0 }
-			}
-		};
+		const value = await loads.githubProfile(node as never, reader(ctx));
+		return value && { key: String(item.cardData.user), value };
 	},
 
 	async githubContributors(node, item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		// Pages cached at different times can list the same login twice (the order moved in
-		// between); the card keys by login, so only the first one is kept, in order.
-		const seen = new Set<string>();
-		return {
-			key: `${item.cardData.owner}/${item.cardData.repo}`,
-			value: values(generated.items).flatMap((value) => {
-				const contributor = obj(value);
-				const username = String(contributor.login);
-				if (seen.has(username)) return [];
-				seen.add(username);
-				return [
-					{
-						username,
-						avatarUrl: str(contributor.avatar) ?? null,
-						contributions: Number(contributor.contributions) || 0,
-						anonymous: false
-					}
-				];
-			})
-		};
+		const value = await loads.githubContributors(node as never, reader(ctx));
+		return value && { key: `${item.cardData.owner}/${item.cardData.repo}`, value };
 	},
 
 	async listenbrainzRecentListens(node, item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		return {
-			key: `listenbrainzRecentListens:${item.cardData.username}`,
-			value: values(generated.items).map(listen)
-		};
+		const value = await loads.listenbrainzRecentListens(node as never, reader(ctx));
+		return value && { key: `listenbrainzRecentListens:${item.cardData.username}`, value };
 	},
 
 	async rssFeed(node, item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
 		const key = normalizeFeedUrl(String(item.cardData.href ?? ''));
-		if (!key || !generated || generated.status === 'unavailable') return;
-		return {
-			key,
-			value: values(generated.items).map((value) => {
-				const entry = obj(value);
-				return {
-					title: String(entry.title),
-					href: String(entry.link),
-					date: str(entry.date) ?? '',
-					description: str(entry.summary)
-				};
-			})
-		};
+		if (!key) return;
+		const value = await loads.rssFeed(node as never, reader(ctx));
+		return value && { key, value };
 	},
 
 	async blueskyPost(node, item, { ctx }) {
-		// The card shows a post view, which only the AppView has; the record reference names it.
-		const uri = str(obj(node.content).uri);
-		if (!uri) return;
-		const result = await resolveSource(query('app.bsky.feed.getPosts', { uris: [uri] }), ctx);
-		if (!isMethod(result, 'app.bsky.feed.getPosts') || !result.data.posts[0]) return;
-		return { key: String(item.cardData.uri), value: result.data.posts[0] };
+		const value = await loads.blueskyPost(node as never, reader(ctx));
+		return value && { key: String(item.cardData.uri), value };
 	},
 
 	async event(node, item, { ctx }) {
-		const { record } = await resolveNode(node as never, ctx);
-		if (!record || record.status === 'unavailable') return;
-		return { key: item.id, value: record.data.value };
+		const value = await loads.event(node as never, reader(ctx));
+		return value === undefined ? undefined : { key: item.id, value };
 	},
 
 	async upcomingEvents(node, _item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		return {
-			value: {
-				events: records(generated.items).map((record) => ({
-					...obj(record.value),
-					rkey: record.rkey
-				}))
-			}
-		};
+		const value = await loads.upcomingEvents(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async statusphere(node, _item, { ctx }) {
@@ -246,111 +153,52 @@ const ADAPTERS: Record<string, Adapter> = {
 		return { value: raw(record.data) };
 	},
 
-	async bufoStatus(_node, _item, { ctx }) {
-		// The last ten statuses with an emoji, newest first. Which one is active (not expired) is
-		// decided in the browser, so the page does not depend on when it was rendered.
-		const result = await resolveSource(
-			{
-				$type: 'page.atmo.source#repoRecords',
-				collection: 'io.zzstoatzz.status.record',
-				limit: 10
-			},
-			ctx
-		);
-		if (result.status === 'unavailable') return;
-		const statuses = result.data.records
-			.map((record) => ({ ...(obj(record.value) as { emoji?: string }), rkey: record.rkey }))
-			.map((status) => status as Data & { rkey: string })
-			.filter((status) => str(status.emoji))
-			.sort((a, b) => time(b.createdAt) - time(a.createdAt));
-		return { value: { statuses } };
+	async bufoStatus(node, _item, { ctx }) {
+		const value = await loads.bufoStatus(node as never, reader(ctx));
+		return value && { value };
 	},
 
-	async rpgActor(node, _item, { ctx, did }) {
-		const { record } = await resolveNode(node as never, ctx);
-		if (!record || record.status === 'unavailable') return { value: null };
-		const sprite = obj(record.data.value);
-		const blob = obj(obj(sprite.spriteSheet).ref).$link;
-		if (typeof blob !== 'string') return { value: null };
-		// The PDS that answered serves the blob.
-		const url = `${record.endpoint}/xrpc/com.atproto.sync.getBlob?did=${did}&cid=${blob}`;
-		return { value: { sprite, url } };
+	async rpgActor(node, _item, { ctx }) {
+		return { value: await loads.rpgActor(node as never, reader(ctx)) };
 	},
 
 	async latestLivestream(node, _item, { ctx, did }) {
-		const { record } = await resolveNode(node as never, ctx);
-		if (!record || record.status === 'unavailable') return;
-		const value = obj(record.data.value);
-		const thumb = obj(value.thumb);
-		const latest: Data = {
-			createdAt: value.createdAt,
-			title: value.title,
-			thumb: obj(thumb.ref).$link ? getCDNImageBlobUrl({ blob: thumb as never, did }) : undefined,
-			href: value.canonicalUrl || value.url
-		};
 		// Whether it is live now is minute-level data: the card asks stream.place in the browser
 		// (planning/page-cache.md §7.4).
-		return { value: latest };
+		const value = await loads.latestLivestream(node as never, reader(ctx), (blob) =>
+			getCDNImageBlobUrl({ blob: blob as never, did })
+		);
+		return value && { value };
 	},
 
 	async atprotocollections(node, _item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const result = inputs.main;
-		if (!isMethod(result, 'com.atproto.repo.describeRepo')) return;
-		const collections = new Set<string>();
-		for (const collection of result.data.collections) {
-			const split = collection.split('.');
-			if (split.length > 1) collections.add(`${split[1]}.${split[0]}`);
-		}
-		return { value: [...collections] };
+		const value = await loads.atprotocollections(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async publicationList(node, _item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		const documents = records(generated.items).filter((record) =>
-			isRecord(record, 'site.standard.document')
-		);
-		// Every distinct publication once, all at the same time (shared by the whole render).
-		const sites = new Map(
-			[...new Set(documents.map((record) => str(obj(record.value).site)))].map((site) => [
-				site,
-				publicationUrl(ctx, site)
-			])
-		);
-		const byHref = new Map<
-			string,
-			{ href: string; title: string; description?: string; date: string }
-		>();
-		for (const record of documents) {
-			if (!isRecord(record, 'site.standard.document')) continue;
-			const value = record.value;
-			const site = await sites.get(str(value.site));
-			if (!site) continue;
-			const href = `${site}${value.path ?? ''}`;
-			const candidate = {
-				href,
-				title: value.title,
-				description: value.description,
-				date: value.publishedAt
-			};
-			const existing = byHref.get(href);
-			if (!existing || time(candidate.date) > time(existing.date)) byHref.set(href, candidate);
-		}
-		return { value: [...byHref.values()].sort((a, b) => time(b.date) - time(a.date)) };
+		const value = await loads.publicationList(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async npmxLikes(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
+
 	async recentTealFMPlays(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
+
 	async recentRockskyPlays(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
+
 	async recentPopfeedReviews(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async margin(node, _item, { ctx }) {
@@ -381,35 +229,12 @@ async function recordList(node: AnyNode, ctx: ResolveContext): Promise<Result> {
 	return { value: records(generated.items).map(raw) };
 }
 
-const publications = new WeakMap<ResolveContext, Map<string, Promise<string | undefined>>>();
-
 /**
- * The web address of a publication: a URL as is, or the `url` of the publication record. Each
- * publication is resolved once per render (per context), a missing one included.
+ * The web address of a publication (`#lib/page/cards/loads.ts`), once per render: the reader is
+ * one per context.
  */
-export function publicationUrl(
-	ctx: ResolveContext,
-	site: string | undefined
-): Promise<string | undefined> {
-	if (!site) return Promise.resolve(undefined);
-	if (/^https?:\/\//.test(site)) return Promise.resolve(site.replace(/\/$/, ''));
-	if (!site.startsWith('at://')) return Promise.resolve(undefined);
-	let known = publications.get(ctx);
-	if (!known) publications.set(ctx, (known = new Map()));
-	let url = known.get(site);
-	if (!url) {
-		url = resolveSource({ $type: 'page.atmo.content#recordRef', uri: site }, ctx).then(
-			(result) => {
-				if (result.status === 'unavailable') return undefined;
-				const value = str(obj((result.data as RecordEntry).value).url);
-				return value && /^https?:\/\//.test(value) ? value.replace(/\/$/, '') : undefined;
-			},
-			() => undefined
-		);
-		known.set(site, url);
-	}
-	return url;
-}
+export const publicationUrl = (ctx: ResolveContext, site: string | undefined) =>
+	loads.publicationUrl(reader(ctx), site);
 
 /** Card types that have an adapter. */
 export const hasAdapter = (cardType: string) => Object.hasOwn(ADAPTERS, cardType);

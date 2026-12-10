@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '#lib/page/cards/livestream/Icon.svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
-	import Badge from '#lib/components/site/Badge.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
+	import Badge from '#lib/page/components/Badge.svelte';
 	import { CardDefinitionsByType } from '../..';
 	import { isLive, type LatestLivestream } from '.';
 	import { browser } from '$app/env';
