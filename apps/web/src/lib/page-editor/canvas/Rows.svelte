@@ -4,7 +4,7 @@
 	import { Icon } from '@atmo-dev/kit';
 	import { Ellipsis, GripVertical, Plus } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import type { Leaf as LeafView } from '#lib/atmo/types.ts';
+	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
 	import { dragReorder } from './reorder.ts';

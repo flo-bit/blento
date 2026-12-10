@@ -5,7 +5,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
 	import Row from '#lib/atmo/view/Row.svelte';
-	import type { Leaf } from '#lib/atmo/types.ts';
+	import type { Leaf } from '#lib/page/types.ts';
 	import {
 		textAlignClasses,
 		textSizeClasses,

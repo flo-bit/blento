@@ -1,14 +1,14 @@
 /**
  * The thin adapter to Blento's renderer (spec E5 step 3): a node as the published site draws it,
- * through the `Item` bridge (`atmo/item.ts` → the card components). It goes when the renderer
+ * through the `Item` bridge (`page/bridge/item.ts` → the card components). It goes when the renderer
  * track moves the views off `Item` (R4c+) and into the kit (R5a); then the editor draws nodes with
  * `page-view`'s `NodeView`.
  */
 import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
-import { readNode, type AnyNode } from '#lib/atmo/item.ts';
-import type { Leaf } from '#lib/atmo/types.ts';
+import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
+import type { Leaf } from '#lib/page/types.ts';
 
 /** A node as the published page draws it, with what the server read for it (`published`). */
 export function leafOf(

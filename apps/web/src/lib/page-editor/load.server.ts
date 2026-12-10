@@ -14,11 +14,11 @@ import { blankDocument, type PageDocument } from '@atmo-dev/kit/page-editor/core
 import { getClient, getPDS } from '#lib/atproto/methods.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import type { WebsiteData } from '#lib/types.ts';
-import { isPlaced, type AnyNode } from '#lib/atmo/item.ts';
+import { isPlaced, type AnyNode } from '#lib/page/bridge/item.ts';
 import { strictReader, type Reader } from '#lib/atmo/read.server.ts';
 import { legacyRecords, loadView } from '#lib/atmo/view.server.ts';
 import { repairGrid } from '#lib/atmo/repair.ts';
-import type { AtmoView } from '#lib/atmo/types.ts';
+import type { AtmoView } from '#lib/page/types.ts';
 
 type Data = Record<string, unknown>;
 const SITE = 'page.atmo.site';

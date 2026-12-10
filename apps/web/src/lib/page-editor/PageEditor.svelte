@@ -29,7 +29,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
-	import type { Leaf as LeafView, ViewNode } from '#lib/atmo/types.ts';
+	import type { Leaf as LeafView, ViewNode } from '#lib/page/types.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
 	import { getImage } from '#lib/helpers/images.ts';
 	import { getDescription, getName } from '#lib/helpers/website.ts';

@@ -7,7 +7,7 @@
 	import { Icon } from '@atmo-dev/kit';
 	import { Ellipsis, Move, MoveDiagonal2, Plus } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import type { Leaf as LeafView } from '#lib/atmo/types.ts';
+	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { cellOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
