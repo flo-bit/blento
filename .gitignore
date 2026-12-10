@@ -20,6 +20,8 @@ test-results/
 Thumbs.db
 
 # Env
+# Per-worktree kit checkout for `pnpm kit:local` (docs/kit-local.md)
+.atmo-kit-path
 .env
 .env.*
 !.env.example

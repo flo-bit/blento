@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
+import { searchForWorkspaceRoot } from 'vite';
 import { sveltekitOG } from '@ethercorps/sveltekit-og/plugin';
 import { createHash } from 'node:crypto';
 import {
@@ -13,6 +16,9 @@ import {
 	reportOnlyDirectives
 } from './src/lib/helpers/csp';
 import { KIT_PATHS } from './src/lib/atmo/store/asset-archive';
+
+// `pnpm kit:local` links a kit checkout that may live outside this workspace.
+const kitRoot = dirname(dirname(createRequire(import.meta.url).resolve('@atmo-dev/kit/theme.css')));
 
 const sha256 = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}` as const;
 
@@ -113,7 +119,8 @@ export default defineConfig({
 	},
 	server: {
 		host: '127.0.0.1',
-		port: 5179
+		port: 5179,
+		fs: { allow: [searchForWorkspaceRoot(process.cwd()), kitRoot] }
 	},
 	build: {
 		sourcemap: true,

@@ -16,6 +16,8 @@ pnpm build
 
 `pnpm test` runs the workspace's unit and SSR regression tests, not the browser suite.
 
+To test against an unreleased kit, see [kit-local.md](kit-local.md).
+
 ## Browser tests on a private AT Protocol network
 
 Based on RSVP's Snowglobe setup, but `snowglobe.yml` owns a separate `blentoe2e` network.
