@@ -483,7 +483,12 @@ const SPECS: Spec[] = [
 	}
 ];
 
-const byType = new Map(coreCardTypes.map((type) => [type.cardType, type]));
+/** The type a new card of a legacy card type is (the creatable one of its kinds). */
+const byType = new Map(
+	coreCardTypes
+		.filter((type) => type.create && type.type === type.cardType)
+		.map((type) => [type.cardType, type])
+);
 
 /** The elements the chooser offers, in its order. */
 export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
@@ -550,7 +555,8 @@ function buildRegistry(types: readonly AnyPureCardType[]): CardRegistry {
 export const registry: CardRegistry = buildRegistry(coreCardTypes);
 
 /** The search words of an element: its name, its other names and its group. */
-export function matches(entry: Element, words: string[]): boolean {
+export function matches(entry: Element, query: string[]): boolean {
+	const words = query.flatMap((word) => word.split(/[^a-z0-9]+/)).filter(Boolean);
 	const hay = `${entry.name} ${entry.keywords} ${entry.group} ${entry.type.meta.name}`
 		.toLowerCase()
 		.split(/[^a-z0-9]+/);

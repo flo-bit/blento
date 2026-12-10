@@ -134,6 +134,10 @@ export class EditorState {
 			(page) => typeof page.value.path === 'string' && !page.value.path.includes(':')
 		);
 	}
+	/** Something to publish: an edit, or a site not stored yet (a legacy site migrates on its first save). */
+	get dirty() {
+		return this.snap.dirty || (this.doc.site.cid === null && !this.blank);
+	}
 	get blank() {
 		return isBlank(this.doc);
 	}
@@ -291,6 +295,8 @@ export class EditorState {
 			coreCardType(element.type.type) ??
 			element.type;
 		const values = settings ?? structuredClone(type.create?.blank?.() ?? {});
+		// A new text or heading starts empty and is typed into at once (round 3).
+		if (!settings && (type.type === 'text' || type.type === 'section')) values.text = '';
 		return this.addNode(type, values);
 	}
 
@@ -373,6 +379,7 @@ export class EditorState {
 	detect(text: string): { element: Element; settings: CardSettings } | null {
 		let url: URL;
 		try {
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
 			url = new URL(text.trim());
 		} catch {
 			return null;
@@ -729,6 +736,7 @@ export class EditorState {
 				};
 			} else {
 				const node = profileNode(position) as Data & { id: string };
+				// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
 				const taken = new Set(sections.map((entry) => entry.id));
 				for (let n = 2; taken.has(node.id); n++) node.id = `profile-${n}`;
 				sections.unshift(node);
@@ -773,7 +781,9 @@ export class EditorState {
 		}
 		const notes = result.simplified.map((entry) => entry.reason);
 		this.say(
-			notes.length ? `Published. Simplified: ${[...new Set(notes)].join('; ')}.` : 'Published'
+			notes.length
+				? `Published. Simplified: ${notes.filter((note, i) => notes.indexOf(note) === i).join('; ')}.`
+				: 'Published'
 		);
 	}
 	async save() {

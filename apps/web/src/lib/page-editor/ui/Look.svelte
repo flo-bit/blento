@@ -73,9 +73,10 @@
 	<ToggleGroup
 		class="w-fit"
 		aria-label="Mode"
-		value={look.scheme}
-		onValueChange={(value) =>
-			value && ed.setScheme(value as (typeof SCHEME_OPTIONS)[number]['value'])}
+		bind:value={
+			() => look.scheme,
+			(value) => void (value && ed.setScheme(value as (typeof SCHEME_OPTIONS)[number]['value']))
+		}
 	>
 		{#each SCHEME_OPTIONS as option (option.value)}
 			<ToggleGroupItem value={option.value}>{option.label}</ToggleGroupItem>

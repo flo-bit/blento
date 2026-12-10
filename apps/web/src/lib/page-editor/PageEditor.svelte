@@ -100,6 +100,7 @@
 	let site: WebsiteData = $derived(view?.data ?? data);
 	/** What the server read for each leaf (list entries, documents), by node id. */
 	let published = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
 		const out = new Map<string, LeafView>();
 		const walk = (nodes: ViewNode[]) => {
 			for (const node of nodes) {
@@ -111,6 +112,7 @@
 		return out;
 	});
 	let leaves = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
 		const out = new Map<string, LeafView | null>();
 		const walk = (nodes: PageNode[]) => {
 			for (const node of nodes) {
@@ -272,6 +274,8 @@
 		const id = ed.selected;
 		const node = id && document.querySelector<HTMLElement>(`[data-node="${id}"]`);
 		if (!node) return;
+		// Already typing into it: leave the cursor where it is.
+		if (node.contains(document.activeElement) && document.activeElement !== node) return;
 		node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		if (ed.settingsOpen) return;
 		node.focus({ preventScroll: true });
@@ -311,7 +315,7 @@
 		const key = event.key.toLowerCase();
 		if (mod && key === 's') {
 			event.preventDefault();
-			if (ed.snap.dirty) void ed.save();
+			if (ed.dirty) void ed.save();
 		} else if (mod && (key === 'z' || key === 'y') && !typing(event.target)) {
 			event.preventDefault();
 			if (key === 'y' || event.shiftKey) ed.redo();
@@ -342,7 +346,7 @@
 			? 'Publishing'
 			: !v3.write
 				? 'Saving is off'
-				: ed.snap.dirty
+				: ed.dirty
 					? 'Publish'
 					: 'Published'
 	);
@@ -360,7 +364,7 @@
 	onkeydown={keydown}
 	onpaste={paste}
 	onbeforeunload={(event) => {
-		if (ed.snap.dirty && v3.write) event.preventDefault();
+		if (ed.dirty && v3.write) event.preventDefault();
 	}}
 />
 
@@ -397,8 +401,7 @@
 		<span class="flex-1"></span>
 		<ToggleGroup
 			aria-label="Arrangement"
-			value={device}
-			onValueChange={(value) => value && (choice = value as 'desktop' | 'phone')}
+			bind:value={() => device, (value) => void (value && (choice = value as 'desktop' | 'phone'))}
 		>
 			<ToggleGroupItem value="desktop" aria-label="Desktop">
 				<Icon img={Monitor} size={16} />
@@ -412,7 +415,7 @@
 			size="sm"
 			class="min-w-22"
 			loading={ed.publish === 'saving'}
-			disabled={!v3.write || (!ed.snap.dirty && ed.publish !== 'saving')}
+			disabled={!v3.write || (!ed.dirty && ed.publish !== 'saving')}
 			onclick={() => ed.save()}
 		>
 			{label}
@@ -627,9 +630,17 @@
 							</section>
 						{/each}
 						{#if !ed.content.length}
-							<p class="text-base-500 py-10 text-center text-sm">
-								Nothing here yet. Add something with the +.
-							</p>
+							<!-- An empty page is an empty block grid: its slots add the first element (and the grid). -->
+							<section class="relative mx-4 mt-6 lg:mx-8">
+								<Grid
+									{ed}
+									section={{ id: 'grid', kind: 'container', children: [] }}
+									{leaves}
+									{touch}
+									{onslot}
+									{onkey}
+								/>
+							</section>
 						{/if}
 						<MadeWithBlento class="block pt-8 text-center" />
 					</div>

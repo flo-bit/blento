@@ -37,7 +37,6 @@
 	let list = $derived(kind === 'list' ? readList(node as never) : undefined);
 
 	// The element's settings as Blento's settings components edit them.
-	// svelte-ignore state_referenced_locally
 	let item = $state<Item>(shim());
 	function shim(): Item {
 		return {
@@ -83,9 +82,10 @@
 			<ToggleGroup
 				class="w-fit"
 				aria-label="Layout"
-				value={kind}
-				onValueChange={(value) =>
-					value && value !== kind && ed.setLayout(node, value as 'grid' | 'links')}
+				bind:value={
+					() => kind,
+					(value) => void (value && value !== kind && ed.setLayout(node, value as 'grid' | 'links'))
+				}
 			>
 				<ToggleGroupItem value="grid">Grid</ToggleGroupItem>
 				<ToggleGroupItem value="links">List</ToggleGroupItem>
@@ -116,9 +116,10 @@
 			<ToggleGroup
 				class="w-fit"
 				aria-label="Width"
-				value={node.style?.width === 'narrow' ? 'narrow' : 'wide'}
-				onValueChange={(value) =>
-					value && ed.setWidth(node, value === 'narrow' ? 'narrow' : 'normal')}
+				bind:value={
+					() => (node.style?.width === 'narrow' ? 'narrow' : 'wide'),
+					(value) => void (value && ed.setWidth(node, value === 'narrow' ? 'narrow' : 'normal'))
+				}
 			>
 				<ToggleGroupItem value="narrow">Narrow</ToggleGroupItem>
 				<ToggleGroupItem value="wide">Wide</ToggleGroupItem>
@@ -146,9 +147,10 @@
 		<ToggleGroup
 			class="w-fit"
 			aria-label="Colour"
-			value={surface === 'accent' || surface === 'transparent' ? surface : 'base'}
-			onValueChange={(value) =>
-				value && ed.setSurface(node, value as 'base' | 'accent' | 'transparent')}
+			bind:value={
+				() => (surface === 'accent' || surface === 'transparent' ? surface : 'base'),
+				(value) => void (value && ed.setSurface(node, value as 'base' | 'accent' | 'transparent'))
+			}
 		>
 			<ToggleGroupItem value="base">Plain</ToggleGroupItem>
 			<ToggleGroupItem value="accent">Accent</ToggleGroupItem>

@@ -36,7 +36,9 @@ export function idbDrafts(): NonNullable<PageHost['drafts']> {
 	return {
 		get: (key) => run('readonly', (store) => store.get(key)),
 		set: async (key, value) => {
-			await run('readwrite', (store) => store.put(JSON.parse(JSON.stringify(value)), key));
+			await run('readwrite', (store) =>
+				store.put(value === undefined ? null : JSON.parse(JSON.stringify(value)), key)
+			);
 		},
 		delete: async (key) => {
 			await run('readwrite', (store) => store.delete(key));

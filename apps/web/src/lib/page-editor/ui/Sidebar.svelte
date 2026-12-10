@@ -232,9 +232,11 @@
 									<ToggleGroup
 										class="w-fit"
 										aria-label="Profile"
-										value={ed.profileOf(item)}
-										onValueChange={(position) =>
-											position && ed.setProfile(item, position as ProfilePosition)}
+										bind:value={
+											() => ed.profileOf(item),
+											(position) =>
+												void (position && ed.setProfile(item, position as ProfilePosition))
+										}
 									>
 										<ToggleGroupItem value="top">Top</ToggleGroupItem>
 										<ToggleGroupItem value="side">Side</ToggleGroupItem>
