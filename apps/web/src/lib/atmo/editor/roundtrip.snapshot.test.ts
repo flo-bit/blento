@@ -1,5 +1,5 @@
 /**
- * The node-native editor over every site of the card-usage snapshot (packages/atmo-page/scripts/
+ * The node-native editor over every site of the card-usage snapshot (packages/legacy-migrate/scripts/
  * snapshot.ts). Skipped when the snapshot is not on this machine; `BLENTO_SNAPSHOT` points at it.
  *
  * 1. Opening a page and committing it without edits leaves the records exactly as `migrate()`
@@ -12,7 +12,8 @@
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cardNode, migrate, validateRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
+import { cardNode, migrate } from '@blento/legacy-migrate';
 import '#lib/cards/index.ts';
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
@@ -20,7 +21,7 @@ import {
 	listRepos,
 	readRepo,
 	SNAPSHOT
-} from '../../../../../../packages/atmo-page/scripts/snapshot.ts';
+} from '../../../../../../packages/legacy-migrate/scripts/snapshot.ts';
 import type { AnyNode } from '../item.ts';
 import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';
 import { docFromMigration, sectionsOf, type EditorDoc } from './tree.ts';

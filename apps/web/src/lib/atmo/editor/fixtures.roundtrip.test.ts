@@ -1,12 +1,14 @@
 /**
- * The Links, Sections and Multipage fixtures of `@blento/atmo-page` through the editor: opened as
+ * The Links, Sections and Multipage fixtures of `@atmo-dev/kit/page` through the editor: opened as
  * the editor opens a stored site (cards, settings, the section stack and every section editor's
  * reading), committed and saved without edits. Nothing may be written, and the records must be
  * byte for byte as stored. Then one edit per section kind changes that node only.
  */
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { validateRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
 // The card registry first: its modules import each other.
 import '#lib/cards/index.ts';
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
@@ -27,7 +29,12 @@ interface Bundle {
 	records: { uri: string; value: Data }[];
 }
 
-const root = new URL('../../../../../../packages/atmo-page/fixtures/', import.meta.url);
+const root = new URL(
+	'../',
+	pathToFileURL(
+		createRequire(import.meta.url).resolve('@atmo-dev/kit/page/fixtures/bento/bundle.json')
+	)
+);
 const bundle = (name: string): Bundle =>
 	JSON.parse(readFileSync(new URL(`${name}/bundle.json`, root), 'utf8'));
 

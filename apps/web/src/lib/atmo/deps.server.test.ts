@@ -3,6 +3,8 @@
  * the index as atmo.page reads them, and a legacy site converted on read, give the expected sets;
  * the editor (records handed in) records nothing.
  */
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createIngestEvent, ingestRecords } from '@atmo-dev/contrail';
 import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
@@ -10,6 +12,14 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { Did } from '@atcute/lexicons';
 import { readFileSync } from 'node:fs';
 import type { RecordedDep } from '@blento/sources';
+
+/** The kit's fixture sites (`@atmo-dev/kit/page/fixtures`). */
+const FIXTURES = new URL(
+	'../',
+	pathToFileURL(
+		createRequire(import.meta.url).resolve('@atmo-dev/kit/page/fixtures/bento/bundle.json')
+	)
+);
 
 const { contrail } = await import('#lib/contrail/index.ts');
 const { loadView } = await import('./view.server.ts');
@@ -24,12 +34,7 @@ type Value = Record<string, unknown>;
 type Bundle = { did: Did; handle: string; records: { uri: string; value: Value }[] };
 
 const bundle = (name: string): Bundle =>
-	JSON.parse(
-		readFileSync(
-			new URL(`../../../../../packages/atmo-page/fixtures/${name}/bundle.json`, import.meta.url),
-			'utf8'
-		)
-	);
+	JSON.parse(readFileSync(new URL(`${name}/bundle.json`, FIXTURES), 'utf8'));
 
 /** An index loaded from an Alluvium export that carried `page.atmo.*`, holding `records`. */
 async function index(bundles: Bundle[], extra: { uri: string; value: Value }[] = []) {
@@ -287,7 +292,10 @@ describe('render dependencies', () => {
 	it('a legacy site converted on read: its app.blento.* collections', async () => {
 		const legacy = JSON.parse(
 			readFileSync(
-				new URL('../../../../../packages/atmo-page/fixtures/bento/legacy.json', import.meta.url),
+				new URL(
+					'../../../../../packages/legacy-migrate/fixtures/bento/legacy.json',
+					import.meta.url
+				),
 				'utf8'
 			)
 		) as Record<string, { uri: string; value: Value }[]> & { did: Did };

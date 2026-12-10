@@ -3,12 +3,22 @@
  * site from D1 without asking the PDS, falls back to the PDS only when the index cannot answer,
  * stores only records the format accepts, and lists sites newest first.
  */
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIngestEvent, ingestRecords } from '@atmo-dev/contrail';
 import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Did } from '@atcute/lexicons';
 import { readFileSync } from 'node:fs';
+
+/** The kit's fixture sites (`@atmo-dev/kit/page/fixtures`). */
+const FIXTURES = new URL(
+	'../',
+	pathToFileURL(
+		createRequire(import.meta.url).resolve('@atmo-dev/kit/page/fixtures/bento/bundle.json')
+	)
+);
 
 const { contrail, getServerClient } = await import('#lib/contrail/index.ts');
 const { loadSite } = await import('./view.server.ts');
@@ -299,15 +309,10 @@ describe('app.blento.atmoSite.listRecords', () => {
 describe('the format fixtures', () => {
 	const bundles = ['bento', 'linktree', 'sections', 'multipage'].map(
 		(name) =>
-			JSON.parse(
-				readFileSync(
-					new URL(
-						`../../../../../packages/atmo-page/fixtures/${name}/bundle.json`,
-						import.meta.url
-					),
-					'utf8'
-				)
-			) as { did: Did; records: { uri: string; value: Value }[] }
+			JSON.parse(readFileSync(new URL(`${name}/bundle.json`, FIXTURES), 'utf8')) as {
+				did: Did;
+				records: { uri: string; value: Value }[];
+			}
 	);
 
 	it('pass ingest validation and come back from the index as stored', async () => {

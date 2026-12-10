@@ -260,7 +260,7 @@ across versions, so running it once after the first deploy is enough.
 Since PR 4 the index (`src/lib/contrail.config.ts`) holds `page.atmo.site` (short name
 `atmoSite`) and `page.atmo.page` (`atmoPage`) next to the legacy collections, and the renderer
 reads a site's `site/self` and pages from D1 (`indexedSite()` in `src/lib/atmo/view.server.ts`).
-Only records that `validateRecord()` of `@blento/atmo-page` accepts are stored, and none with an
+Only records that `validateRecord()` of `@atmo-dev/kit/page` accepts are stored, and none with an
 `updatedAt` more than a day ahead. The editor still reads the PDS.
 
 New: `records_atmoSite`, `records_atmoPage` and their indexes, and the XRPC methods

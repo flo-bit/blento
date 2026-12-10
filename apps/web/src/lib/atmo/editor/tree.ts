@@ -5,7 +5,8 @@
  * the site settings are written here. Nothing outside what is edited is ever touched, so unknown
  * nodes and sections go back to the repository as they came. Pure: no network, no clock.
  */
-import { pageKey, toColor, type Migration, type Todo } from '@blento/atmo-page';
+import { toColor } from '@atmo-dev/kit/page';
+import { pageKey, type Migration, type Todo } from '@blento/legacy-migrate';
 import { isPlaced, type AnyNode } from '../item.ts';
 
 type Data = Record<string, unknown>;

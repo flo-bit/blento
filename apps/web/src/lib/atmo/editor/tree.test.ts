@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blobCid, migrate, validateRecord, type LegacyRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
+import { blobCid, migrate, type LegacyRecord } from '@blento/legacy-migrate';
 import type { Item } from '#lib/types.ts';
 import type { AnyNode } from '../item.ts';
 import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';

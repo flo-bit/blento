@@ -1,5 +1,5 @@
 /** Public types of `@blento/sources`: the caller's context, results and diagnostics. */
-import type { PageAtmoDefs } from '@blento/atmo-page/lexicons';
+import type { lexicons } from '@atmo-dev/kit/page';
 import type { KnownMethod, Output } from './contracts.ts';
 import type { DepRecorder } from './deps.ts';
 
@@ -51,8 +51,8 @@ export type AnySource =
 	| OwnerDidSource
 	| RecordRefSource;
 
-export type Input = PageAtmoDefs.Input;
-export type GeneratedChildren = PageAtmoDefs.GeneratedChildren;
+export type Input = lexicons.PageAtmoDefs.Input;
+export type GeneratedChildren = lexicons.PageAtmoDefs.GeneratedChildren;
 
 /** A record the caller already holds, as `getRecord` or `listRecords` would return it. */
 export interface KnownRecord {

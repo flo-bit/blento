@@ -3,7 +3,7 @@
  * says. Rendering, links and display filtering stay with the application.
  */
 import * as v from '@atcute/lexicons/validations';
-import { PageAtmoBinding, PageAtmoSource } from '@blento/atmo-page/lexicons';
+import { lexicons } from '@atmo-dev/kit/page';
 import { diagnostic, listRecords, resolveInputs, resolveSource } from './resolve.ts';
 import { budget, now } from './net.ts';
 import { recordDep } from './record-deps.ts';
@@ -17,6 +17,8 @@ import type {
 	ResolveContext,
 	SourceResult
 } from './types.ts';
+
+const { PageAtmoBinding, PageAtmoSource } = lexicons;
 
 const BINDING = 'page.atmo.binding#';
 const DOCUMENT = 'site.standard.document';

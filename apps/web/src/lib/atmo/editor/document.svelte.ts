@@ -12,7 +12,8 @@
  * Grids are the only section this editor edits cards in; other sections are shown as published
  * and kept as stored (`sections.ts` is where other section editors plug in).
  */
-import { toColor, type Todo } from '@blento/atmo-page';
+import { toColor } from '@atmo-dev/kit/page';
+import type { Todo } from '@blento/legacy-migrate';
 import type { Item } from '#lib/types.ts';
 import { readNode, type AnyNode, type ItemContext } from '../item.ts';
 import type { Leaf } from '../types.ts';

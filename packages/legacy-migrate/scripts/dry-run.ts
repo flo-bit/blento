@@ -12,7 +12,7 @@ import {
 	recordBytes,
 	validateRecord,
 	withinBudget
-} from '../src/validate.ts';
+} from '@atmo-dev/kit/page';
 import { handleOf, listRepos, readRepo, SNAPSHOT } from './snapshot.ts';
 
 interface RepoResult {

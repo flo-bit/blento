@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveTheme } from '@atmo-dev/kit/page-theme';
-import { validateRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
 import { readLook, setColor, setPreset, setScheme } from './look.ts';
 import { emptyDoc, type EditorDoc } from './tree.ts';
 import { editorTheme, siteTheme } from '../theme.ts';

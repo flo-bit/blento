@@ -6,7 +6,7 @@
  */
 import type { Did } from '@atcute/lexicons';
 import { error } from '@sveltejs/kit';
-import { isPlaceholderTile, migrate } from '@blento/atmo-page';
+import { isPlaceholderTile, migrate } from '@blento/legacy-migrate';
 import { getClient, getPDS } from '#lib/atproto/methods.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import type { WebsiteData } from '#lib/types.ts';

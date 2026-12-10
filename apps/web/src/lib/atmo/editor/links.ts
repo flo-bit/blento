@@ -5,7 +5,7 @@
  * writes the node directly; children the editor does not know are moved and removed only, and
  * otherwise kept as stored. Pure.
  */
-import { toUri, truncate } from '@blento/atmo-page';
+import { toUri, truncate } from '@atmo-dev/kit/page';
 import type { AnyNode } from '../item.ts';
 import { everyId, move } from './stack.ts';
 

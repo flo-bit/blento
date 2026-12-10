@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { palette, toColor } from '@blento/atmo-page';
+import { palette, toColor } from '@atmo-dev/kit/page';
 import { nodeColor, sha256, siteTheme } from './theme.ts';
 
 const classic = {

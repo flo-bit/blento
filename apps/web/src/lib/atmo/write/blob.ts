@@ -9,7 +9,7 @@
  *
  * `video` (the `copyVideo` task): the bytes as they are, under the type they have.
  */
-import { isSafeSvg } from './check.ts';
+import { isSafeSvg } from '@atmo-dev/kit/page';
 import type { Bytes, CopyRefusal } from './tasks.ts';
 
 /**

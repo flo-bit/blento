@@ -9,7 +9,7 @@ import { marked } from 'marked';
 import type { Did } from '@atcute/lexicons';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
-import { migrate, type LegacyRecord, type Todo } from '@blento/atmo-page';
+import { migrate, type LegacyRecord, type Todo } from '@blento/legacy-migrate';
 import {
 	resolveNode,
 	resolveSource,
@@ -51,7 +51,7 @@ import {
 	sitePath,
 	sitePaths,
 	type PageEntry
-} from './route.ts';
+} from '@atmo-dev/kit/page';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
 import {

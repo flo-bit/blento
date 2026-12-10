@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardNode } from '@blento/atmo-page';
+import { cardNode } from '@blento/legacy-migrate';
 import { AllCardDefinitions } from '#lib/cards/index.ts';
 import { createEmptyCard } from '#lib/helpers/items.ts';
 import { toLeaf, type AnyNode, type ItemContext } from '../item.ts';

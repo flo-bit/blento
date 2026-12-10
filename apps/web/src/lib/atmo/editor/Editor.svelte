@@ -57,7 +57,7 @@
 	import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 	import type { AtmoView, Leaf, ViewNode } from '../types.ts';
 	import type { AnyNode } from '../item.ts';
-	import { toUri } from '@blento/atmo-page';
+	import { toUri } from '@atmo-dev/kit/page';
 	import Body from '../view/Body.svelte';
 	import Section from '../view/Section.svelte';
 	import { editedOnOf } from './arrangements.ts';

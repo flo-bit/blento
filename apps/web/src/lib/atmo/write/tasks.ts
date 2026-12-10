@@ -15,10 +15,10 @@
  *   image could not be uploaded): the task throws, nothing is written, and the save can be
  *   repeated.
  */
-import type { Todo } from '@blento/atmo-page';
+import type { Todo } from '@blento/legacy-migrate';
 import type { AnyNode } from '../item.ts';
 import { sectionsOf, type EditorDoc, type PageDoc } from '../editor/tree.ts';
-import { isSafeSvg } from './check.ts';
+import { isSafeSvg } from '@atmo-dev/kit/page';
 
 type Data = Record<string, unknown>;
 

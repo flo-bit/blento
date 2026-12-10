@@ -122,17 +122,17 @@ The grid, the card components and the card settings are the existing ones, which
 legacy `Item` shape. So each child of an editable grid gets a working `Item` (`project()`, through
 `toLeaf()`), and every change to one is written into its node at once (`sync()`):
 
-| Change                    | Written to                                                                    |
-| ------------------------- | ----------------------------------------------------------------------------- |
-| Drag, resize, either view | `placement#gridCell` (`default` and `wide`), other placement fields kept      |
-| Card colour               | `style.surface` and `style.color`                                             |
-| Caption                   | `label`                                                                       |
-| A card's own settings     | The difference between the card mapped before and after the change (below)    |
-| New card                  | A new node from the mapping (`cardNode()` in `@blento/atmo-page`), plus tasks |
-| Deleted card              | The node and its tasks removed                                                |
-| Name, description, icon   | `site.name`, `site.description`, `site.icon`                                  |
-| Colours                   | `site.theme.accent` / `.base` (or the page's own theme, if it has one)        |
-| Profile shown, side, top  | The `content#profile` section and its `presentation#profile.position`         |
+| Change                    | Written to                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| Drag, resize, either view | `placement#gridCell` (`default` and `wide`), other placement fields kept           |
+| Card colour               | `style.surface` and `style.color`                                                  |
+| Caption                   | `label`                                                                            |
+| A card's own settings     | The difference between the card mapped before and after the change (below)         |
+| New card                  | A new node from the mapping (`cardNode()` in `@blento/legacy-migrate`), plus tasks |
+| Deleted card              | The node and its tasks removed                                                     |
+| Name, description, icon   | `site.name`, `site.description`, `site.icon`                                       |
+| Colours                   | `site.theme.accent` / `.base` (or the page's own theme, if it has one)             |
+| Profile shown, side, top  | The `content#profile` section and its `presentation#profile.position`              |
 
 A card's settings are written as a difference: the card is mapped with `cardNode()` as it was
 and as it is, and only what differs between the two is set in the node. Fields the card does not
@@ -170,7 +170,8 @@ once: every `putRecord` calls `contrail.notify`. The editor keeps reading the PD
 ## Write step
 
 Runs on save, in the browser with server commands, in this order. Each task is idempotent, so a
-failed save can be repeated. Code: `src/lib/atmo/write/` (`tasks.ts`, `check.ts`, `save.ts`).
+failed save can be repeated. Code: `src/lib/atmo/write/` (`tasks.ts`, `save.ts`); the record checks are
+`@atmo-dev/kit/page`'s.
 
 | Task            | What                        | How                                                                                                                                                                                                                                |
 | --------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,14 +1,17 @@
 /**
  * Live smoke test: resolves every input, generated list and record reference of the four
- * `@blento/atmo-page` fixtures. `pnpm smoke`
+ * `@atmo-dev/kit/page` fixtures. `pnpm smoke`
  *
  * Queries go to the real services. The fixture accounts do not exist, so their own records come
  * from the bundle (see `bundle-fetch.ts`).
  * Read-only and unauthenticated.
  */
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolveNode, type Diagnostic, type ResolveContext } from '../src/index.ts';
 import { bundleFetch, type Bundle } from './bundle-fetch.ts';
+
+const require = createRequire(import.meta.url);
 
 interface Node {
 	id: string;
@@ -41,7 +44,7 @@ function note(where: string, what: string, status: string, detail: string, probl
 
 for (const name of fixtures) {
 	const bundle: Bundle = JSON.parse(
-		readFileSync(new URL(`../../atmo-page/fixtures/${name}/bundle.json`, import.meta.url), 'utf8')
+		readFileSync(require.resolve(`@atmo-dev/kit/page/fixtures/${name}/bundle.json`), 'utf8')
 	);
 	const pages = bundle.records.filter((record) => record.uri.includes('/page.atmo.page/'));
 	const documents = bundle.records.filter((r) => r.uri.includes('/site.standard.document/'));

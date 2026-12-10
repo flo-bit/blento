@@ -1,13 +1,13 @@
 /**
  * A `page.atmo` node as something the existing card components can draw: the legacy `Item` shape
  * (`cardType` + `cardData` + grid cell). This is the inverse of `cardMappers` in
- * `@blento/atmo-page`, so a site converted on read looks as it does today. Pure.
+ * `@blento/legacy-migrate`, so a site converted on read looks as it does today. Pure.
  *
  * New content that has no legacy card (generic lists, documents, unknown types with a fallback)
  * gets a `body` of its own instead.
  */
 import type { Item } from '#lib/types.ts';
-import { TILES, type Todo } from '@blento/atmo-page';
+import { TILES, type Todo } from '@blento/legacy-migrate';
 import { nodeColor } from './theme.ts';
 import type { Leaf } from './types.ts';
 

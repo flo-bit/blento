@@ -1,6 +1,6 @@
 # Fixture baselines
 
-Screenshots of the fixture sites (`packages/atmo-page/fixtures`, served by
+Screenshots of the fixture sites (`@atmo-dev/kit/page/fixtures`, served by
 `scripts/fixture-pds.ts`) in every theme preset, compared pixel for pixel with the committed
 ones in `screenshots/`. They catch any change in how a page looks, with nothing live in the way.
 

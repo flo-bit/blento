@@ -3,7 +3,7 @@
  * the reference PDS keeps them (the CID is the hash of the bytes; a CID it already has keeps the
  * type it was first stored with). Test code only.
  */
-import { blobCid } from '@blento/atmo-page';
+import { blobCid } from '@blento/legacy-migrate';
 import { prepareCopy } from './blob.ts';
 import type { RepoIO } from './save.ts';
 import { WriteError, copyRefusalFor, type BlobRef, type Bytes, type WriteIO } from './tasks.ts';

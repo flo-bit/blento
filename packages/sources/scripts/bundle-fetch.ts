@@ -1,5 +1,5 @@
 /**
- * A `fetch` that serves the repository of one `@blento/atmo-page` fixture bundle (DID document,
+ * A `fetch` that serves the repository of one `@atmo-dev/kit/page` fixture bundle (DID document,
  * `getRecord`, `listRecords`) and passes every other request on. The fixture accounts do not
  * exist, so their own records can only come from the bundle.
  */

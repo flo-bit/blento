@@ -10,7 +10,7 @@
 import { expect, test, type BrowserContext, type Frame, type Page } from '@playwright/test';
 import { presetIds } from '@atmo-dev/kit/page-theme';
 
-/** The fixture sites of `@blento/atmo-page` (packages/atmo-page/fixtures) and their pages. */
+/** The fixture sites of `@atmo-dev/kit/page` (`@atmo-dev/kit/page/fixtures`) and their pages. */
 const PAGES = [
 	{ name: 'bento', path: '/p/jdhr.tl', maps: [{ id: '3mjkdwu2tskwc', label: 'Chicago' }] },
 	{ name: 'links', path: '/p/mira.example.com', scheme: 'light' },

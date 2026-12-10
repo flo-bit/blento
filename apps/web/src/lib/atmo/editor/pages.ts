@@ -6,8 +6,8 @@
  * (new record keys come from the caller).
  */
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
-import { isValidPath } from '@blento/atmo-page';
-import { isSafeUri } from '../write/check.ts';
+import { isValidPath } from '@atmo-dev/kit/page';
+import { isSafeUri } from '@atmo-dev/kit/page';
 import type { AnyNode } from '../item.ts';
 import {
 	BENTO_COLUMNS,
@@ -271,8 +271,8 @@ const postList = (): AnyNode => ({
 });
 
 /**
- * What a new page can start as: the editor's three kinds (`stack.ts`), and Posts, a Sections page
- * listing the owner's posts, each post on its own page. A Bento page starts with an empty grid; a
+ * What a new page can start as: the editor's three kinds (`stack.ts`), and Posts (`preset: list`),
+ * a page of sections listing the owner's posts, each post on its own page. A Bento page starts with an empty grid; a
  * Links or Sections page starts empty, and its editor adds a links column or a section with the
  * first one.
  */
@@ -280,7 +280,7 @@ export const PAGE_KINDS: PageKind[] = [
 	{ id: 'bento', preset: 'bento', label: 'Bento', sections: () => [grid()] },
 	{ id: 'links', preset: 'links', label: 'Links', sections: () => [] },
 	{ id: 'sections', preset: 'sections', label: 'Sections', sections: () => [] },
-	{ id: 'posts', preset: 'sections', label: 'Posts', sections: () => [postList()], posts: true }
+	{ id: 'posts', preset: 'list', label: 'Posts', sections: () => [postList()], posts: true }
 ];
 
 /** What the first page of a site can be: a page kind, or a site of several pages. */
