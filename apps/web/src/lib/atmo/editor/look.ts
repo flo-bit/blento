@@ -14,7 +14,7 @@ import {
 	type PresetId,
 	type Scheme,
 	type ThemeColor
-} from '@blento/atmo-theme';
+} from '@atmo-dev/kit/page-theme';
 import { toColor } from '@blento/atmo-page';
 import type { EditorDoc } from './tree.ts';
 

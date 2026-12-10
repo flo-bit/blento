@@ -8,7 +8,7 @@
  *   node baselines/run.mjs --update     # accept the current rendering as the new baselines
  */
 import { expect, test, type BrowserContext, type Frame, type Page } from '@playwright/test';
-import { presetIds } from '@blento/atmo-theme';
+import { presetIds } from '@atmo-dev/kit/page-theme';
 
 /** The fixture sites of `@blento/atmo-page` (packages/atmo-page/fixtures) and their pages. */
 const PAGES = [
