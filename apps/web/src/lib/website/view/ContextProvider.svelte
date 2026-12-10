@@ -10,6 +10,8 @@
 	import { dev } from '$app/env';
 	import { user } from '#lib/atproto/index.ts';
 	import type { Did, Handle } from '@atcute/lexicons';
+	import { setPageHost } from '#lib/page/context.ts';
+	import { blentoPageHost } from './pageHost.ts';
 
 	let {
 		data,
@@ -34,6 +36,8 @@
 	setDidContext(data.did as Did);
 	// svelte-ignore state_referenced_locally
 	setHandleContext(data.handle as Handle);
+	// svelte-ignore state_referenced_locally
+	setPageHost(blentoPageHost(data.did));
 </script>
 
 {@render children()}

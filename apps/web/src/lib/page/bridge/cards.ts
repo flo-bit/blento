@@ -1,6 +1,10 @@
 /**
  * Every card type as a `CardType` drawn through the legacy `Item` bridge (spec §6.2, step 4a).
  *
+ * Ported types (step 4c, `cards/views.ts`) take their view from `lib/page`; their `data` is a
+ * `CardData`. The page itself still draws them through `CardView` from the leaf, so stored pages
+ * stay byte-identical until `PageData` carries nodes (step 5a).
+ *
  * One type per card kind (`kinds.ts`): it matches the nodes `readNode` reads as that kind, edits
  * them through the kind's `parts`, and draws the `Leaf` `readNode` builds, with the app's existing
  * card components (`view`, passed in: `lib/page` imports nothing of the app). Step 4c moves the
@@ -17,6 +21,7 @@ import type { Component } from 'svelte';
 import type { Leaf } from '../types.ts';
 import { readNode, type AnyNode, type ItemContext } from './item.ts';
 import { CARD_KINDS, type CardKind } from './kinds.ts';
+import { LAZY_VIEWS } from '../cards/views.ts';
 
 type Data = Record<string, unknown>;
 
@@ -63,7 +68,8 @@ export function bridgeCards(env: BridgeEnv): Bridge {
 			type: kind.kind,
 			level: kind.level,
 			match: (node) => readOnce(node)?.kind === kind.kind,
-			view: env.view,
+			// Off `Item` (step 4c): the staged view of its legacy card type; else the bridge.
+			view: (LAZY_VIEWS[kind.cardType] as unknown as BridgeEnv['view'] | undefined) ?? env.view,
 			read(node) {
 				const leaf = readOnce(node)?.leaf;
 				const data = { ...plain(leaf?.item.cardData), ...plain(kind.read?.(node as never)) };

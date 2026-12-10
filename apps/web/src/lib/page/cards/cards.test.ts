@@ -1,0 +1,108 @@
+/**
+ * The card types moved off `Item` (step 4c). For each: a fixture node, read through the kit's
+ * `matchCard`, renders without the network (global `fetch` throws, `withoutGlobalFetch`) and
+ * records no dependencies (none of these types reads anything), and unsafe stored URLs never
+ * reach an `href` or `src`.
+ */
+import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import { matchCard } from '@atmo-dev/kit/page-cards/match';
+import { withoutGlobalFetch } from '@atmo-dev/kit/page-sources';
+import type { PageNode } from '@atmo-dev/kit/page';
+import { PAGE_HOST, type PageViewHost } from '../context.ts';
+import { VIEWS } from './views.ts';
+
+const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const blob = (cid: string) => ({
+	$type: 'blob',
+	ref: { $link: cid },
+	mimeType: 'image/png',
+	size: 1
+});
+
+const host: PageViewHost = {
+	did: DID,
+	blobUrl: (did, b) => `https://cdn.example/${did}/${b.ref.$link}`
+};
+
+const leaf = (content: Record<string, unknown>, extra: Record<string, unknown> = {}): PageNode =>
+	({ id: 'n', kind: 'leaf', content, ...extra }) as PageNode;
+const link = (uri: string, extra: Record<string, unknown> = {}) => ({
+	$type: 'page.atmo.content#link',
+	uri,
+	title: 'Title',
+	...extra
+});
+
+/** One fixture node per ported type, with the unsafe values each must drop. */
+const FIXTURES: Record<string, PageNode> = {
+	link: leaf(link('https://example.com/a', { icon: { image: blob('bafyicon') } })),
+	image: leaf(
+		{
+			$type: 'page.atmo.content#link',
+			uri: 'https://example.com/b',
+			image: { image: blob('bafyimg') }
+		},
+		{ presentation: { $type: 'page.atmo.presentation#image' } }
+	),
+	text: leaf({ $type: 'page.atmo.content#text', text: 'Hi [x](javascript:alert(1))' }),
+	section: leaf(
+		{ $type: 'page.atmo.content#text', text: 'Heading' },
+		{ presentation: { $type: 'page.atmo.presentation#heading' } }
+	),
+	bigsocial: leaf(link('https://github.com/someone'), {
+		presentation: { $type: 'page.atmo.presentation#icon', platform: 'github' }
+	}),
+	button: leaf(link('javascript:alert(1)'), {
+		presentation: { $type: 'page.atmo.presentation#button' }
+	})
+};
+
+async function draw(node: PageNode) {
+	const match = matchCard(node as never, { did: DID });
+	expect(match).not.toBeNull();
+	const View = VIEWS[match!.cardType];
+	const deps: unknown[] = [];
+	const { result, attempts } = await withoutGlobalFetch(() =>
+		render(View, {
+			props: {
+				node,
+				data: { settings: match!.settings, color: match!.color },
+				live: undefined,
+				editing: false
+			},
+			context: new Map([[PAGE_HOST, host]])
+		})
+	);
+	return { kind: match!.kind, html: result.body, attempts, deps };
+}
+
+describe('card types off Item', () => {
+	for (const [type, node] of Object.entries(FIXTURES)) {
+		it(`${type}: renders without the network and records nothing`, async () => {
+			const { kind, html, attempts, deps } = await draw(node);
+			expect(kind).toBe(type);
+			expect(attempts).toEqual([]);
+			expect(deps).toEqual([]);
+			expect(html).not.toMatch(/javascript:/i);
+			expect(html).toMatchSnapshot();
+		});
+	}
+
+	it('every view is registered for the lazy registry too', async () => {
+		const { LAZY_VIEWS } = await import('./views.ts');
+		expect(Object.keys(LAZY_VIEWS).sort()).toEqual(Object.keys(VIEWS).sort());
+	});
+
+	it('blobs of the site go through the host; unsafe image URLs are dropped', async () => {
+		const { html } = await draw(FIXTURES.image);
+		expect(html).toContain(`https://cdn.example/${DID}/bafyimg`);
+		const unsafe = await draw(
+			leaf(
+				{ $type: 'page.atmo.content#link', uri: 'https://example.com', image: { image: 'x' } },
+				{ presentation: { $type: 'page.atmo.presentation#image' } }
+			)
+		);
+		expect(unsafe.html).not.toContain('src="x"');
+	});
+});

@@ -11,9 +11,9 @@ import path from 'node:path';
 
 const SAFE = {
 	href: ['safeHref', 'safeLinkHref', 'safeHttpUrl'],
-	src: ['safeSrc', 'safeHttpUrl'],
+	src: ['safeSrc', 'safeHttpUrl', 'imageSrc'],
 	style: ['cellStyle'],
-	html: ['sanitizedHtml', 'sanitize']
+	html: ['sanitizedHtml', 'sanitize', 'platformSvg']
 };
 
 const calleeName = (node) =>
@@ -25,14 +25,31 @@ const calleeName = (node) =>
 				: undefined
 		: undefined;
 
-/** True when the expression is a call of one of `names`. */
-const safeCall = (expression, names) => names.includes(calleeName(expression));
+/**
+ * True when the expression is a call of one of `names`, or a variable whose initializer is one
+ * (`const src = $derived(imageSrc(…))`), looked up in `scope`.
+ */
+function safeCall(expression, names, scope) {
+	if (names.includes(calleeName(expression))) return true;
+	if (expression?.type !== 'Identifier' || !scope) return false;
+	let current = scope;
+	while (current) {
+		const variable = current.set.get(expression.name);
+		if (variable) {
+			const init = variable.defs[0]?.node?.init;
+			const value = calleeName(init) === '$derived' ? init.arguments[0] : init;
+			return !!value && names.includes(calleeName(value));
+		}
+		current = current.upper;
+	}
+	return false;
+}
 
 /** A value of literal parts and `{…}`s: fine when static, a fixed https origin, or one safe call. */
-function safeValue(parts, names) {
+function safeValue(parts, names, scope) {
 	const dynamic = parts.filter((part) => part.type === 'SvelteMustacheTag');
 	if (!dynamic.length) return true;
-	if (parts.length === 1) return safeCall(dynamic[0].expression, names);
+	if (parts.length === 1) return safeCall(dynamic[0].expression, names, scope);
 	const first = parts[0];
 	return first.type === 'SvelteLiteral' && /^https:\/\/[^/{}\s]+\//.test(first.value);
 }
@@ -49,6 +66,7 @@ const safeAttributes = {
 		}
 	},
 	create(context) {
+		const scopeOf = (node) => context.sourceCode.getScope(node);
 		const report = (node, name, kind) =>
 			context.report({
 				node,
@@ -66,19 +84,22 @@ const safeAttributes = {
 		return {
 			SvelteAttribute(node) {
 				const kind = kindOf(node.key.name);
-				if (kind && !safeValue(node.value, SAFE[kind])) report(node, node.key.name, kind);
+				if (kind && !safeValue(node.value, SAFE[kind], scopeOf(node)))
+					report(node, node.key.name, kind);
 			},
 			SvelteShorthandAttribute(node) {
 				const kind = kindOf(node.key.name);
-				if (kind) report(node, node.key.name, kind);
+				if (kind && !safeCall(node.value, SAFE[kind], scopeOf(node))) {
+					report(node, node.key.name, kind);
+				}
 			},
 			SvelteStyleDirective(node) {
-				if (node.shorthand || !safeValue(node.value, SAFE.style)) {
+				if (node.shorthand || !safeValue(node.value, SAFE.style, scopeOf(node))) {
 					report(node, `style:${node.key.name.name}`, 'style');
 				}
 			},
 			SvelteMustacheTag(node) {
-				if (node.kind === 'raw' && !safeCall(node.expression, SAFE.html)) {
+				if (node.kind === 'raw' && !safeCall(node.expression, SAFE.html, scopeOf(node))) {
 					report(node, '@html', 'html');
 				}
 			}
