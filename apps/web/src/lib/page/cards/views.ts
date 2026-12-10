@@ -41,6 +41,8 @@ import BufoView from './bufo/BufoView.svelte';
 import RpgView from './rpg/RpgView.svelte';
 import EventView from './event/EventView.svelte';
 import UpcomingEventsView from './upcoming-events/UpcomingEventsView.svelte';
+import GuestbookView from './guestbook/GuestbookView.svelte';
+import LatestLivestreamView from './livestream/LatestLivestreamView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -78,7 +80,9 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	bufoStatus: BufoView,
 	rpgActor: RpgView,
 	event: EventView,
-	upcomingEvents: UpcomingEventsView
+	upcomingEvents: UpcomingEventsView,
+	guestbook: GuestbookView,
+	latestLivestream: LatestLivestreamView
 };
 
 /**
@@ -101,7 +105,9 @@ export const LOADED_KEYS: Readonly<
 	bufoStatus: () => undefined,
 	rpgActor: () => undefined,
 	event: (_settings, _did, id) => id,
-	upcomingEvents: () => undefined
+	upcomingEvents: () => undefined,
+	guestbook: (settings) => String(settings.uri),
+	latestLivestream: () => undefined
 };
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
@@ -139,5 +145,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	bufoStatus: () => import('./bufo/BufoView.svelte'),
 	rpgActor: () => import('./rpg/RpgView.svelte'),
 	event: () => import('./event/EventView.svelte'),
-	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte')
+	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte'),
+	guestbook: () => import('./guestbook/GuestbookView.svelte'),
+	latestLivestream: () => import('./livestream/LatestLivestreamView.svelte')
 };

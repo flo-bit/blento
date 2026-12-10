@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
-	import Icon from './Icon.svelte';
+	import Icon from '#lib/page/cards/livestream/Icon.svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,

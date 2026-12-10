@@ -80,6 +80,22 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 		});
 	}
 	if (method === 'app.bsky.feed.getPosts') return jsonResponse({ posts: [post(3)] });
+	if (method === 'place.stream.live.getSegments') {
+		return jsonResponse({ segments: [{ record: { startTime: '2026-12-07T11:58:00.000Z' } }] });
+	}
+	if (method === 'app.bsky.feed.getPostThread') {
+		const reply = (i: number, at: string) => ({
+			$type: 'app.bsky.feed.defs#threadViewPost',
+			post: { ...post(i), record: { ...post(i).record, createdAt: at } }
+		});
+		return jsonResponse({
+			thread: {
+				$type: 'app.bsky.feed.defs#threadViewPost',
+				post: post(9),
+				replies: [reply(1, '2026-12-01T00:00:00Z'), reply(2, '2026-12-02T00:00:00Z')]
+			}
+		});
+	}
 	const EVENT = {
 		$type: 'community.lexicon.calendar.event',
 		name: 'Meetup',
@@ -309,6 +325,33 @@ describe('load through sources only', () => {
 			  "clock",
 			  "records self #identity",
 			  "records self community.lexicon.calendar.event",
+			]
+		`);
+	});
+
+	it('guestbook', async () => {
+		const uri = `at://${DID}/app.bsky.feed.post/3kpost9`;
+		const { data, deps } = await load('guestbook', { uri }, loads.guestbook);
+		expect(data?.map((reply) => (reply as { post: { uri: string } }).post.uri)).toEqual([
+			`at://${DID}/app.bsky.feed.post/3kpost2`,
+			`at://${DID}/app.bsky.feed.post/3kpost1`
+		]);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "backlinks",
+			  "records self app.bsky.feed.post 3kpost9",
+			]
+		`);
+	});
+
+	it('isLive (live only): fetchJson on stream.place', async () => {
+		const { data, deps } = await load('latestLivestream', {}, (_node, sources) =>
+			loads.isLive(sources, Date.parse('2026-12-07T12:00:00.000Z'))
+		);
+		expect(data).toBe(true);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "external https://stream.place place.stream.live.getSegments",
 			]
 		`);
 	});

@@ -3,7 +3,7 @@
  * in the shape the views read. Moved from Blento's `atmo/cards.server.ts` adapters, which now call
  * these with a reader over the render's context, so the data and the recorded reads are the same.
  */
-import type { PageNode, SourceReader, SourceResult } from '@atmo-dev/kit/page';
+import type { BlobRef, PageNode, SourceReader, SourceResult } from '@atmo-dev/kit/page';
 import { isMethod, isRecord } from '@atmo-dev/kit/page-sources';
 
 type Data = Record<string, unknown>;
@@ -244,4 +244,58 @@ export async function upcomingEvents(node: PageNode, sources: SourceReader) {
 	return {
 		events: records(generated.items).map((record) => ({ ...obj(record.value), rkey: record.rkey }))
 	};
+}
+
+/** The replies to a guestbook's post, newest first (thread view posts only). */
+export async function guestbook(node: PageNode, sources: SourceReader) {
+	const { inputs } = await sources.resolveNode(node);
+	const thread = inputs[mainInput(node)];
+	if (!isMethod(thread as never, 'app.bsky.feed.getPostThread')) return undefined;
+	const root = obj(obj((thread as SourceResult<Data>).data).thread);
+	if (root.$type !== 'app.bsky.feed.defs#threadViewPost') return undefined;
+	return (Array.isArray(root.replies) ? root.replies : [])
+		.filter((reply) => obj(reply).$type === 'app.bsky.feed.defs#threadViewPost')
+		.sort(
+			(a, b) =>
+				time(obj(obj(obj(b).post).record).createdAt) - time(obj(obj(obj(a).post).record).createdAt)
+		);
+}
+
+/**
+ * The owner's latest stream.place stream: when it started, its title, thumbnail and link.
+ * `thumbUrl` turns the thumbnail blob into an address (the host's `blobUrl`).
+ */
+export async function latestLivestream(
+	node: PageNode,
+	sources: SourceReader,
+	thumbUrl: (blob: BlobRef) => string | undefined
+) {
+	const { record } = await sources.resolveNode(node);
+	if (!record || record.status === 'unavailable') return undefined;
+	const value = obj((record.data as RecordEntry).value);
+	const thumb = obj(value.thumb);
+	return {
+		createdAt: value.createdAt,
+		title: value.title,
+		thumb: obj(thumb.ref).$link ? thumbUrl(thumb as unknown as BlobRef) : undefined,
+		href: value.canonicalUrl || value.url
+	};
+}
+
+const STREAM_PLACE = 'https://stream.place';
+
+/**
+ * Whether the owner is live on stream.place now: its last segment started within five minutes
+ * of `now`. Browser only (`live`); undefined when stream.place does not answer.
+ */
+export async function isLive(sources: SourceReader, now: number): Promise<boolean | undefined> {
+	const result = await sources.fetchJson<{ segments?: { record?: { startTime?: string } }[] }>(
+		STREAM_PLACE,
+		'place.stream.live.getSegments',
+		{ userDID: sources.context.ownerDid }
+	);
+	if (result.status === 'unavailable') return undefined;
+	const start = Date.parse(result.data?.segments?.[0]?.record?.startTime ?? '');
+	if (Number.isNaN(start)) return false;
+	return now - start <= 5 * 60 * 1000;
 }

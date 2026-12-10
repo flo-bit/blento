@@ -125,19 +125,8 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async guestbook(node, item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const thread = inputs[mainInput(node)];
-		if (!isMethod(thread, 'app.bsky.feed.getPostThread')) return;
-		const root = obj(thread.data.thread);
-		if (root.$type !== 'app.bsky.feed.defs#threadViewPost') return;
-		const replies = (Array.isArray(root.replies) ? root.replies : [])
-			.filter((reply) => obj(reply).$type === 'app.bsky.feed.defs#threadViewPost')
-			.sort(
-				(a, b) =>
-					time(obj(obj(obj(b).post).record).createdAt) -
-					time(obj(obj(obj(a).post).record).createdAt)
-			);
-		return { key: String(item.cardData.uri), value: replies };
+		const value = await loads.guestbook(node as never, reader(ctx));
+		return value && { key: String(item.cardData.uri), value };
 	},
 
 	async githubProfile(node, item, { ctx }) {
@@ -228,19 +217,12 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async latestLivestream(node, _item, { ctx, did }) {
-		const { record } = await resolveNode(node as never, ctx);
-		if (!record || record.status === 'unavailable') return;
-		const value = obj(record.data.value);
-		const thumb = obj(value.thumb);
-		const latest: Data = {
-			createdAt: value.createdAt,
-			title: value.title,
-			thumb: obj(thumb.ref).$link ? getCDNImageBlobUrl({ blob: thumb as never, did }) : undefined,
-			href: value.canonicalUrl || value.url
-		};
 		// Whether it is live now is minute-level data: the card asks stream.place in the browser
 		// (planning/page-cache.md §7.4).
-		return { value: latest };
+		const value = await loads.latestLivestream(node as never, reader(ctx), (blob) =>
+			getCDNImageBlobUrl({ blob: blob as never, did })
+		);
+		return value && { value };
 	},
 
 	async atprotocollections(node, _item, { ctx }) {

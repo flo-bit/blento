@@ -10,21 +10,26 @@ export function useLive<T>(
 	host: PageViewHost,
 	read: (sources: SourceReader) => Promise<T | undefined>,
 	skip: () => boolean
-): { readonly value: T | undefined } {
+): { readonly value: T | undefined; readonly ready: Promise<void> } {
 	let value: T | undefined = $state();
+	let done: () => void = () => {};
+	const ready = new Promise<void>((resolve) => (done = resolve));
 	onMount(() => {
-		if (skip()) return;
-		const sources = host.liveSources?.();
-		if (!sources) return;
+		const sources = skip() ? undefined : host.liveSources?.();
+		if (!sources) return done();
 		read(sources).then(
-			(result) => (value = result),
-			() => {}
+			(result) => {
+				value = result;
+				done();
+			},
+			() => done()
 		);
 	});
 	return {
 		get value() {
 			return value;
-		}
+		},
+		ready
 	};
 }
 
