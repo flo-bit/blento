@@ -134,6 +134,21 @@ describe('card types off Item', () => {
 		});
 	}
 
+	it("edit hints follow the host's canEdit (the existing editor passes editing: false)", async () => {
+		const draw = (canEdit: boolean) =>
+			render(VIEWS.publicationList, {
+				props: {
+					node: { id: 'n', kind: 'leaf' },
+					data: { settings: {}, loaded: [] },
+					live: undefined,
+					editing: false
+				},
+				context: new Map([[PAGE_HOST, { ...host, canEdit: () => canEdit }]])
+			}).body;
+		expect(draw(true)).toContain('https://leaflet.pub');
+		expect(draw(false)).not.toContain('https://leaflet.pub');
+	});
+
 	it('every view is registered for the lazy registry too', async () => {
 		const { LAZY_VIEWS } = await import('./views.ts');
 		expect(Object.keys(LAZY_VIEWS).sort()).toEqual(Object.keys(VIEWS).sort());

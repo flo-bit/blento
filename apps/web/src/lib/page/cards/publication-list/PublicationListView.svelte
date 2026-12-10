@@ -17,7 +17,7 @@
 		() => !!data?.loaded
 	);
 	const feed = $derived((data?.loaded ?? live.value) as Entry[] | undefined);
-	const canEdit = () => editing;
+	const canEdit = () => editing || !!host.canEdit?.();
 </script>
 
 <div class="flex h-full flex-col gap-10 overflow-y-scroll p-8">

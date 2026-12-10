@@ -23,6 +23,8 @@ export interface PageViewHost {
 	openImage?(src: string): void;
 	/** A `#login` button: sign in, or go to the editor when signed in. */
 	login?(): void;
+	/** Whether the page is open in its editor, for its owner (Blento's `getCanEdit`): edit hints. */
+	canEdit?(): boolean;
 	/**
 	 * What the page loaded for a card (step 4c, until `PageData` carries it per node): Blento's
 	 * `additionalData`, keyed by legacy card type and the key each type uses. Absent: nothing.

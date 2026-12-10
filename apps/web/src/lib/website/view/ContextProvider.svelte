@@ -26,18 +26,17 @@
 	// svelte-ignore state_referenced_locally
 	setAdditionalUserData(data.additionalData);
 
-	setCanEdit(
-		() =>
-			(dev && isEditing === true) ||
-			(user.isLoggedIn && user.profile?.did === data.did && isEditing === true)
-	);
+	const canEdit = () =>
+		(dev && isEditing === true) ||
+		(user.isLoggedIn && user.profile?.did === data.did && isEditing === true);
+	setCanEdit(canEdit);
 
 	// svelte-ignore state_referenced_locally
 	setDidContext(data.did as Did);
 	// svelte-ignore state_referenced_locally
 	setHandleContext(data.handle as Handle);
 	// svelte-ignore state_referenced_locally
-	setPageHost(blentoPageHost(data.did, data.additionalData));
+	setPageHost(blentoPageHost(data.did, data.additionalData, canEdit));
 </script>
 
 {@render children()}

@@ -18,11 +18,13 @@ import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
 
 export function blentoPageHost(
 	did: string,
-	additionalData: Record<string, unknown> = {}
+	additionalData: Record<string, unknown> = {},
+	canEdit?: () => boolean
 ): PageViewHost {
 	let live: ReturnType<typeof sourceReader> | undefined;
 	return {
 		did,
+		canEdit,
 		loaded(cardType, key) {
 			const entry = additionalData[cardType];
 			return key === undefined ? entry : (entry as Record<string, unknown> | undefined)?.[key];
