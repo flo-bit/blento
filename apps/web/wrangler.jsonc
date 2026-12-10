@@ -140,7 +140,7 @@
 				// Off until the store is filled and checked. Turn it on HERE (a one-line commit), not
 				// with --var, so a later deploy cannot drop it: docs/deploy-atmo-page.md, "Page store,
 				// read side". The editor flags below are still passed with --var.
-				"PAGE_STORE": ""
+				"PAGE_STORE": "1"
 				// The page.atmo editor and write path are off: PUBLIC_EDITOR, PUBLIC_ATMO_WRITE and
 				// PUBLIC_ATMO_WRITE_DIDS are unset. Turning them on for a test account:
 				// docs/deploy-atmo-page.md, "Testing the page.atmo editor and write path".
