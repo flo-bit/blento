@@ -7,16 +7,19 @@
  *   pnpm deploy-check --full     # 1440 and 390, light and dark, ~50 min
  *   … --new <preview URL>        # check a deployed preview instead of a local build
  *   … --fresh-index              # rebuild the local index from Alluvium first
+ *   … --page-store               # serve from the local page store, emptied and filled by this build
  *   … --port 8840 --sites a,b --out <dir> --accepted <file>
- *   PAGE_STORE=1 pnpm deploy-check   # serve from the local page store (fill it first:
- *                                    # POST /api/render/all, docs/deploy-atmo-page.md)
  *
  * Exits 1 on a content or visual regression (README, "Deploy check").
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, renameSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bootstrapComplete } from './index-state.ts';
+import { bootstrapComplete, jsonOutput } from './index-state.ts';
+import { loadSites } from './sites-sample.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -28,12 +31,66 @@ const harness = fileURLToPath(new URL('./', import.meta.url));
 const port = flag('port') ?? '8840';
 const preview = flag('new');
 const full = args.includes('--full');
+const pageStore = args.includes('--page-store');
+const renderSecret = randomUUID();
 
 const run = (command: string, list: string[], cwd: string) => {
 	console.log(`$ ${command} ${list.join(' ')}`);
 	const result = spawnSync(command, list, { cwd, stdio: 'inherit' });
 	if (result.status !== 0) throw new Error(`${command} ${list.join(' ')} failed`);
 };
+
+/** A local `wrangler` command on `env.atmo-page`; its stdout. */
+const wrangler = (list: string[]) => {
+	const result = spawnSync('pnpm', ['exec', 'wrangler', ...list, '--local', '--env', 'atmo-page'], {
+		cwd: web,
+		encoding: 'utf8',
+		maxBuffer: 256 * 1024 * 1024
+	});
+	if (result.status !== 0) throw new Error(`wrangler ${list.join(' ')} failed\n${result.stderr}`);
+	return result.stdout;
+};
+
+/**
+ * Empties the local page store: every key of KV `PAGES` and the tables of `RENDER_DB` (made again
+ * on first use). Its copies name the `_app/immutable/*` files of the build that rendered them; a
+ * copy from an earlier run's build would load assets this build does not have.
+ */
+function clearPageStore() {
+	const keys = jsonOutput<{ name: string }[]>(
+		wrangler(['kv', 'key', 'list', '--binding', 'PAGES'])
+	);
+	if (!keys) throw new Error('could not list the local PAGES keys');
+	if (keys.length) {
+		const dir = mkdtempSync(join(tmpdir(), 'deploy-check-'));
+		const file = join(dir, 'keys.json');
+		writeFileSync(file, JSON.stringify(keys.map((key) => key.name)));
+		wrangler(['kv', 'bulk', 'delete', file, '--binding', 'PAGES', '--force']);
+		rmSync(dir, { recursive: true });
+	}
+	wrangler([
+		'd1',
+		'execute',
+		'RENDER_DB',
+		'--command',
+		'DROP TABLE IF EXISTS render_site; DROP TABLE IF EXISTS render_dep; DROP TABLE IF EXISTS render_state;'
+	]);
+	console.log(`local page store emptied (${keys.length} PAGES keys, RENDER_DB tables)`);
+}
+
+/** Renders the checked sites into the emptied store, one at a time (`/api/render/site`). */
+async function fillPageStore(origin: string) {
+	const sites = loadSites(flag('sites'), Number(flag('limit') ?? Infinity));
+	for (const site of sites) {
+		const response = await fetch(`${origin}/api/render/site`, {
+			method: 'POST',
+			headers: { 'X-Render-Secret': renderSecret, 'content-type': 'application/json' },
+			body: JSON.stringify({ did: site.did, reason: 'manual' })
+		});
+		const result = response.ok ? ((await response.json()) as { outcome: string }) : undefined;
+		console.log(`page store: ${site.handle ?? site.did} ${result?.outcome ?? response.status}`);
+	}
+}
 
 let server: ChildProcess | undefined;
 const stop = () => server?.kill('SIGTERM');
@@ -90,6 +147,7 @@ async function serve(): Promise<string> {
 		run('pnpm', ['exec', 'contrail', 'backfill', '--alluvium', '--env', 'atmo-page'], web);
 	}
 	run('pnpm', ['build'], web);
+	if (pageStore) clearPageStore();
 	const origin = `http://127.0.0.1:${port}`;
 	server = spawn(
 		'pnpm',
@@ -104,8 +162,10 @@ async function serve(): Promise<string> {
 			'127.0.0.1',
 			'--port',
 			port,
-			// The page store's read side (apps/web/src/lib/atmo/store/serve.ts), off by default.
-			...(process.env.PAGE_STORE ? ['--var', `PAGE_STORE:${process.env.PAGE_STORE}`] : [])
+			// The page store's read side (apps/web/src/lib/atmo/store/serve.ts) is on in
+			// wrangler.jsonc. Off here unless --page-store: the local store may hold copies of
+			// another build, whose `_app/immutable/*` files this build does not have.
+			...(pageStore ? ['--var', `RENDER_SECRET:${renderSecret}`] : ['--var', 'PAGE_STORE:'])
 		],
 		{ cwd: web, stdio: ['ignore', 'inherit', 'inherit'] }
 	);
@@ -114,7 +174,9 @@ async function serve(): Promise<string> {
 		const ok = await fetch(`${origin}/healthz`)
 			.then((response) => response.ok)
 			.catch(() => false);
-		if (ok) return origin;
+		if (!ok) continue;
+		if (pageStore) await fillPageStore(origin);
+		return origin;
 	}
 	throw new Error(`wrangler dev did not answer on ${origin}`);
 }
