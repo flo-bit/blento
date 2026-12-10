@@ -33,6 +33,12 @@ import BlueskyMediaView from './bluesky-media/BlueskyMediaView.svelte';
 import VideoView from './video/VideoView.svelte';
 import CollectionsView from './collections/CollectionsView.svelte';
 import BlueskyPostView from './bluesky-post/BlueskyPostView.svelte';
+import TealView from './teal/TealView.svelte';
+import RockskyView from './rocksky/RockskyView.svelte';
+import NpmxView from './npmx/NpmxView.svelte';
+import PopfeedView from './popfeed/PopfeedView.svelte';
+import BufoView from './bufo/BufoView.svelte';
+import RpgView from './rpg/RpgView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -62,7 +68,13 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	blueskyMedia: BlueskyMediaView,
 	video: VideoView,
 	atprotocollections: CollectionsView,
-	blueskyPost: BlueskyPostView
+	blueskyPost: BlueskyPostView,
+	recentTealFMPlays: TealView,
+	recentRockskyPlays: RockskyView,
+	npmxLikes: NpmxView,
+	recentPopfeedReviews: PopfeedView,
+	bufoStatus: BufoView,
+	rpgActor: RpgView
 };
 
 /**
@@ -77,7 +89,13 @@ export const LOADED_KEYS: Readonly<
 	githubProfile: (settings) => String(settings.user),
 	blueskyFeed: (settings, did) => settings.did || settings.handle || did,
 	atprotocollections: () => undefined,
-	blueskyPost: (settings) => String(settings.uri)
+	blueskyPost: (settings) => String(settings.uri),
+	recentTealFMPlays: () => undefined,
+	recentRockskyPlays: () => undefined,
+	npmxLikes: () => undefined,
+	recentPopfeedReviews: () => undefined,
+	bufoStatus: () => undefined,
+	rpgActor: () => undefined
 };
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
@@ -107,5 +125,11 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	blueskyMedia: () => import('./bluesky-media/BlueskyMediaView.svelte'),
 	video: () => import('./video/VideoView.svelte'),
 	atprotocollections: () => import('./collections/CollectionsView.svelte'),
-	blueskyPost: () => import('./bluesky-post/BlueskyPostView.svelte')
+	blueskyPost: () => import('./bluesky-post/BlueskyPostView.svelte'),
+	recentTealFMPlays: () => import('./teal/TealView.svelte'),
+	recentRockskyPlays: () => import('./rocksky/RockskyView.svelte'),
+	npmxLikes: () => import('./npmx/NpmxView.svelte'),
+	recentPopfeedReviews: () => import('./popfeed/PopfeedView.svelte'),
+	bufoStatus: () => import('./bufo/BufoView.svelte'),
+	rpgActor: () => import('./rpg/RpgView.svelte')
 };

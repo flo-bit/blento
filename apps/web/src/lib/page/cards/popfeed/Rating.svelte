@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '#lib/cn.ts';
+	import { cn } from '../../cn.ts';
 
 	let { rating, class: className }: { rating: number; class?: string } = $props();
 

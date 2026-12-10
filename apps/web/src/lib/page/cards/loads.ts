@@ -178,3 +178,48 @@ export async function blueskyPost(node: PageNode, sources: SourceReader) {
 	if (!isMethod(result as never, 'app.bsky.feed.getPosts')) return undefined;
 	return (result as SourceResult<{ posts: unknown[] }>).data!.posts[0] ?? undefined;
 }
+
+/** A record in the shape `listRecords` gave the old loaders. */
+const raw = (record: RecordEntry & { cid?: string }) => ({
+	uri: record.uri,
+	cid: record.cid,
+	value: record.value
+});
+
+/** A list of the owner's records (plays, likes, reviews), as `{ uri, cid, value }`. */
+export async function recordList(node: PageNode, sources: SourceReader) {
+	const { generated } = await sources.resolveNode(node);
+	if (!generated || generated.status === 'unavailable') return undefined;
+	return records(generated.items).map(raw);
+}
+
+/** The last ten Bufo statuses with an emoji, newest first; which is active is the browser's call. */
+export async function bufoStatus(_node: PageNode, sources: SourceReader) {
+	const result = await sources.resolveSource({
+		$type: 'page.atmo.source#repoRecords',
+		collection: 'io.zzstoatzz.status.record',
+		limit: 10
+	} as never);
+	if (result.status === 'unavailable') return undefined;
+	const statuses = (result.data as { records: { rkey: string; value: unknown }[] }).records
+		.map((record) => ({ ...(obj(record.value) as { emoji?: string }), rkey: record.rkey }))
+		.map((status) => status as Data & { rkey: string })
+		.filter((status) => str(status.emoji))
+		.sort((a, b) => time(b.createdAt) - time(a.createdAt));
+	return { statuses };
+}
+
+/** The owner's RPG sprite and its sheet, from the PDS that answered; null without one. */
+export async function rpgActor(node: PageNode, sources: SourceReader) {
+	const { record } = await sources.resolveNode(node);
+	if (!record || record.status === 'unavailable') return null;
+	const data = record.data as RecordEntry;
+	const sprite = obj(data.value);
+	const blob = obj(obj(sprite.spriteSheet).ref).$link;
+	if (typeof blob !== 'string') return null;
+	const endpoint = (record as { endpoint?: string }).endpoint;
+	return {
+		sprite,
+		url: `${endpoint}/xrpc/com.atproto.sync.getBlob?did=${sources.context.ownerDid}&cid=${blob}`
+	};
+}

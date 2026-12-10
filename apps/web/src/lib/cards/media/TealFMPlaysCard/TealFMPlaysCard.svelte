@@ -8,8 +8,8 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
-	import AlbumArt from './AlbumArt.svelte';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
+	import AlbumArt from '#lib/page/cards/teal/AlbumArt.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
 
 	interface Artist {
 		artistName: string;

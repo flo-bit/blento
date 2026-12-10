@@ -3,28 +3,8 @@ import { getRecord, getBlobURL } from '#lib/atproto/index.ts';
 import RPGActorCard from './RPGActorCard.svelte';
 import type { Did } from '@atcute/lexicons';
 
-export type RpgSpriteRecord = {
-	rows: number;
-	columns: number;
-	frames: number;
-	width: number;
-	height: number;
-	frameWidth: number;
-	frameHeight: number;
-	isCustom?: boolean;
-	createdAt?: string;
-	spriteSheet: {
-		$type: 'blob';
-		ref: { $link: string };
-		mimeType: string;
-		size: number;
-	};
-};
-
-export type RpgActorData = {
-	sprite: RpgSpriteRecord;
-	url: string;
-} | null;
+export type { RpgActorData, RpgSpriteRecord } from '#lib/page/cards/rpg/types.ts';
+import type { RpgActorData, RpgSpriteRecord } from '#lib/page/cards/rpg/types.ts';
 
 export const RPGActorCardDefinition = {
 	type: 'rpgActor',

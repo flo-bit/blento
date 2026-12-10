@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeSrc } from '../../safe.ts';
 	let { albumArtUrl, alt }: { albumArtUrl?: string; alt: string } = $props();
 
 	let isLoading = $state(true);
@@ -25,7 +26,7 @@
 	</div>
 {:else}
 	<img
-		src={albumArtUrl}
+		src={safeSrc(albumArtUrl)}
 		{alt}
 		class="h-10 w-10 rounded-lg object-cover {isLoading && 'hidden'}"
 		onload={() => {

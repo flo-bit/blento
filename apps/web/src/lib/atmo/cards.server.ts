@@ -227,35 +227,13 @@ const ADAPTERS: Record<string, Adapter> = {
 		return { value: raw(record.data) };
 	},
 
-	async bufoStatus(_node, _item, { ctx }) {
-		// The last ten statuses with an emoji, newest first. Which one is active (not expired) is
-		// decided in the browser, so the page does not depend on when it was rendered.
-		const result = await resolveSource(
-			{
-				$type: 'page.atmo.source#repoRecords',
-				collection: 'io.zzstoatzz.status.record',
-				limit: 10
-			},
-			ctx
-		);
-		if (result.status === 'unavailable') return;
-		const statuses = result.data.records
-			.map((record) => ({ ...(obj(record.value) as { emoji?: string }), rkey: record.rkey }))
-			.map((status) => status as Data & { rkey: string })
-			.filter((status) => str(status.emoji))
-			.sort((a, b) => time(b.createdAt) - time(a.createdAt));
-		return { value: { statuses } };
+	async bufoStatus(node, _item, { ctx }) {
+		const value = await loads.bufoStatus(node as never, reader(ctx));
+		return value && { value };
 	},
 
-	async rpgActor(node, _item, { ctx, did }) {
-		const { record } = await resolveNode(node as never, ctx);
-		if (!record || record.status === 'unavailable') return { value: null };
-		const sprite = obj(record.data.value);
-		const blob = obj(obj(sprite.spriteSheet).ref).$link;
-		if (typeof blob !== 'string') return { value: null };
-		// The PDS that answered serves the blob.
-		const url = `${record.endpoint}/xrpc/com.atproto.sync.getBlob?did=${did}&cid=${blob}`;
-		return { value: { sprite, url } };
+	async rpgActor(node, _item, { ctx }) {
+		return { value: await loads.rpgActor(node as never, reader(ctx)) };
 	},
 
 	async latestLivestream(node, _item, { ctx, did }) {
@@ -285,16 +263,23 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async npmxLikes(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
+
 	async recentTealFMPlays(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
+
 	async recentRockskyPlays(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
+
 	async recentPopfeedReviews(node, _item, { ctx }) {
-		return recordList(node, ctx);
+		const value = await loads.recordList(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async margin(node, _item, { ctx }) {

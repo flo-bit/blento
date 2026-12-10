@@ -80,6 +80,38 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 		});
 	}
 	if (method === 'app.bsky.feed.getPosts') return jsonResponse({ posts: [post(3)] });
+	const record = (collection: string, rkey: string, value: object) => ({
+		uri: `at://${DID}/${collection}/${rkey}`,
+		cid: CID,
+		value: { $type: collection, ...value }
+	});
+	if (
+		method === 'com.atproto.repo.listRecords' &&
+		p.get('collection') === 'fm.teal.alpha.feed.play'
+	) {
+		return jsonResponse({
+			records: [
+				record('fm.teal.alpha.feed.play', '3kplay', {
+					trackName: 'Song',
+					artists: [{ artistName: 'Band' }],
+					playedTime: '2026-12-01T00:00:00.000Z'
+				})
+			]
+		});
+	}
+	if (
+		method === 'com.atproto.repo.listRecords' &&
+		p.get('collection') === 'io.zzstoatzz.status.record'
+	) {
+		return jsonResponse({
+			records: [
+				record('io.zzstoatzz.status.record', '3kst1', {
+					emoji: '🐸',
+					createdAt: '2026-12-01T00:00:00.000Z'
+				})
+			]
+		});
+	}
 	if (method === 'com.atproto.repo.describeRepo') {
 		return jsonResponse({
 			handle: 'alice.example.com',
@@ -192,6 +224,39 @@ describe('load through sources only', () => {
 		expect(deps).toMatchInlineSnapshot(`
 			[
 			  "records self app.bsky.feed.post 3kpost3",
+			]
+		`);
+	});
+
+	it('recentTealFMPlays', async () => {
+		const { data, deps } = await load('recentTealFMPlays', {}, loads.recordList);
+		expect(data?.map((play) => play.uri)).toEqual([`at://${DID}/fm.teal.alpha.feed.play/3kplay`]);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self #identity",
+			  "records self fm.teal.alpha.feed.play",
+			]
+		`);
+	});
+
+	it('bufoStatus', async () => {
+		const { data, deps } = await load('bufoStatus', {}, loads.bufoStatus);
+		expect(data?.statuses.map((status) => status.emoji)).toEqual(['🐸']);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self #identity",
+			  "records self io.zzstoatzz.status.record",
+			]
+		`);
+	});
+
+	it('rpgActor without a sprite is null', async () => {
+		const { data, deps } = await load('rpgActor', {}, loads.rpgActor);
+		expect(data).toBeNull();
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self #identity",
+			  "records self actor.rpg.sprite self",
 			]
 		`);
 	});

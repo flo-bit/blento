@@ -12,7 +12,7 @@ import path from 'node:path';
 const SAFE = {
 	href: ['safeHref', 'safeLinkHref', 'safeHttpUrl'],
 	src: ['safeSrc', 'safeHttpUrl', 'imageSrc', 'frameSrc', 'safeEmbedSrc'],
-	style: ['cellStyle'],
+	style: ['cellStyle', 'cssUrl'],
 	html: ['sanitizedHtml', 'sanitize', 'platformSvg']
 };
 
@@ -29,8 +29,31 @@ const calleeName = (node) =>
  * True when the expression is a call of one of `names`, or a variable whose initializer is one
  * (`const src = $derived(imageSrc(…))`), looked up in `scope`.
  */
+/** A variable whose initializer (`$derived(…)` included) is numeric. */
+function numericVariable(expression, scope) {
+	if (expression?.type !== 'Identifier' || !scope) return false;
+	let current = scope;
+	while (current) {
+		const variable = current.set.get(expression.name);
+		if (variable) {
+			const init = variable.defs[0]?.node?.init;
+			const value = calleeName(init) === '$derived' ? init.arguments[0] : init;
+			return numeric(value);
+		}
+		current = current.upper;
+	}
+	return false;
+}
+
 function safeCall(expression, names, scope) {
 	if (names.includes(calleeName(expression))) return true;
+	// A static string, or a choice between safe values.
+	if (expression?.type === 'Literal' && typeof expression.value === 'string') return true;
+	if (expression?.type === 'ConditionalExpression') {
+		return (
+			safeCall(expression.consequent, names, scope) && safeCall(expression.alternate, names, scope)
+		);
+	}
 	if (expression?.type !== 'Identifier' || !scope) return false;
 	let current = scope;
 	while (current) {
@@ -53,9 +76,43 @@ function safeCall(expression, names, scope) {
 }
 
 /** A value of literal parts and `{…}`s: fine when static, a fixed https origin, or one safe call. */
-function safeValue(parts, names, scope) {
+/** Arithmetic on numbers only (`x * scale - width`): no stored text can reach the value. */
+const NUMERIC_OPERATORS = new Set(['-', '*', '/', '%', '**']);
+function numeric(expression) {
+	if (!expression) return false;
+	if (expression.type === 'Literal') return typeof expression.value === 'number';
+	if (expression.type === 'UnaryExpression')
+		return expression.operator === '-' && numeric(expression.argument);
+	if (expression.type === 'BinaryExpression') {
+		return NUMERIC_OPERATORS.has(expression.operator) || numeric(expression.left);
+	}
+	if (expression.type === 'ConditionalExpression') {
+		return numeric(expression.consequent) && numeric(expression.alternate);
+	}
+	if (expression.type === 'CallExpression') {
+		const callee = expression.callee;
+		return (
+			(callee.type === 'Identifier' && callee.name === 'Number') ||
+			(callee.type === 'MemberExpression' && callee.object.name === 'Math')
+		);
+	}
+	return false;
+}
+
+function safeValue(parts, names, scope, units = false) {
 	const dynamic = parts.filter((part) => part.type === 'SvelteMustacheTag');
 	if (!dynamic.length) return true;
+	// `style:width="{w}px"`: every expression a number, every literal a unit or space.
+	if (
+		units &&
+		parts.every((part) =>
+			part.type === 'SvelteLiteral'
+				? /^[a-z%\s()]*$/i.test(part.value)
+				: numeric(part.expression) || numericVariable(part.expression, scope)
+		)
+	) {
+		return true;
+	}
 	if (parts.length === 1) return safeCall(dynamic[0].expression, names, scope);
 	const first = parts[0];
 	return first.type === 'SvelteLiteral' && /^https:\/\/[^/{}\s]+\//.test(first.value);
@@ -101,7 +158,7 @@ const safeAttributes = {
 				}
 			},
 			SvelteStyleDirective(node) {
-				if (node.shorthand || !safeValue(node.value, SAFE.style, scopeOf(node))) {
+				if (node.shorthand || !safeValue(node.value, SAFE.style, scopeOf(node), true)) {
 					report(node, `style:${node.key.name.name}`, 'style');
 				}
 			},

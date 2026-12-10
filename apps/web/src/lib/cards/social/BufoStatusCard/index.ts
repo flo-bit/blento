@@ -1,34 +1,14 @@
 import type { CardDefinition } from '../../types';
 import { listRecords } from '#lib/atproto/index.ts';
 import BufoStatusCard from './BufoStatusCard.svelte';
+import type { BufoStatusData } from '#lib/page/cards/bufo/status.ts';
+export { activeStatus, type BufoStatus, type BufoStatusData } from '#lib/page/cards/bufo/status.ts';
 
 interface StatusRecord {
 	emoji: string;
 	text?: string;
 	expires?: string;
 	createdAt: string;
-}
-
-export type BufoStatus = {
-	emoji: string;
-	text?: string;
-	expires?: string;
-	createdAt?: string;
-	rkey: string;
-};
-
-/** The recent statuses with an emoji, newest first. Which one is active is decided when shown. */
-export type BufoStatusData = { statuses: BufoStatus[] } | null;
-
-/**
- * The newest status that has not expired at `now`. Also takes the single status that cached
- * results from before held (`{ emoji, … }`).
- */
-export function activeStatus(data: BufoStatusData | BufoStatus | undefined, now: number) {
-	const statuses = data && 'statuses' in data ? data.statuses : data ? [data] : [];
-	return (
-		statuses.find((status) => !status.expires || new Date(status.expires).getTime() > now) ?? null
-	);
 }
 
 export const BufoStatusCardDefinition = {

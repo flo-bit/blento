@@ -12,6 +12,7 @@
 		}));
 
 	/** "8mo", "3d", "in 2h": the narrow relative time, without "ago". */
+	// eslint-disable-next-line no-restricted-properties -- callers in render code pass `now`
 	export function relativeTime(date: Date | number, locale: string, now = Date.now()) {
 		const time = typeof date === 'number' ? date : date.getTime();
 		const seconds = Math.round((time - now) / 1000);
@@ -35,8 +36,10 @@
 	// reads on a card; re-render at that pace.
 	let now = $state<number | undefined>(undefined);
 	$effect(() => {
+		/* eslint-disable no-restricted-properties -- an effect: the browser only */
 		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 30_000);
+		/* eslint-enable no-restricted-properties */
 		return () => clearInterval(timer);
 	});
 

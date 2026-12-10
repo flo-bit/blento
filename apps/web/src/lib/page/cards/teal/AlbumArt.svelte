@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeSrc } from '../../safe.ts';
 	let { releaseMbid, alt }: { releaseMbid?: string; alt: string } = $props();
 
 	let isLoading = $state(true);
@@ -25,7 +26,7 @@
 	</div>
 {:else}
 	<img
-		src="https://coverartarchive.org/release/{releaseMbid}/front-250"
+		src={safeSrc(`https://coverartarchive.org/release/${releaseMbid}/front-250`)}
 		{alt}
 		class="h-10 w-10 rounded-lg object-cover {isLoading && 'hidden'}"
 		onload={() => {

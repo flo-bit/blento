@@ -98,6 +98,33 @@ const LOADED: Record<string, { settings: Record<string, unknown>; loaded: unknow
 		loaded: [{ href: 'javascript:alert(1)', title: 'Bad', date: '2026-11-01' }]
 	},
 	latestPost: { settings: {}, loaded: { feed: [] } },
+	recentTealFMPlays: {
+		settings: {},
+		loaded: [
+			{
+				uri: 'at://x/fm.teal.alpha.feed.play/1',
+				value: { trackName: 'Song', originUrl: 'javascript:alert(1)', releaseMbid: '"><x' }
+			}
+		]
+	},
+	recentPopfeedReviews: {
+		settings: {},
+		loaded: [{ uri: 'x', value: { posterUrl: 'javascript:alert(1)', title: 't', rating: 3 } }]
+	},
+	npmxLikes: {
+		settings: {},
+		loaded: [
+			{ uri: 'x', value: { subjectRef: 'https://npmx.dev/package/kit', createdAt: '2026-01-01' } }
+		]
+	},
+	rpgActor: {
+		settings: {},
+		loaded: {
+			url: 'javascript:alert(1)',
+			sprite: { frameWidth: 16, frameHeight: 16, columns: 3, rows: 4 }
+		}
+	},
+	bufoStatus: { settings: {}, loaded: { statuses: [] } },
 	atprotocollections: { settings: {}, loaded: ['bsky.app'] },
 	blueskyMedia: {
 		settings: { image: { fullsize: 'javascript:alert(1)', alt: '' }, href: 'javascript:alert(1)' },

@@ -7,7 +7,7 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
 	import { scoreMeta, scoreSubtitle, scoreTitle, type EnrichedDerakkumaScore } from './shared';
 
 	let { item }: { item: Item } = $props();

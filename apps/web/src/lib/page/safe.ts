@@ -47,3 +47,13 @@ export function cellStyle(declarations: Record<string, string | number | undefin
 		.map(([name, value]) => `${name}: ${value}`)
 		.join('; ');
 }
+
+/**
+ * A CSS `url()` for an image from data: only an http(s) URL `safeSrc` accepts, with characters
+ * that could end the value escaped. Undefined otherwise (the declaration is left out).
+ */
+export function cssUrl(value: unknown): string | undefined {
+	const src = safeSrc(value);
+	if (!src || !/^https?:/.test(src)) return undefined;
+	return `url(${src.replace(/[()'"\\\s]/g, (c) => `\\${c}`)})`;
+}

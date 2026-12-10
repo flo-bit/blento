@@ -9,7 +9,7 @@
 	import PostAction from './PostAction.svelte';
 	import type { Snippet } from 'svelte';
 	import { numberToHumanReadable } from '..';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
 	import PostEmbed from './PostEmbed.svelte';
 
 	let {

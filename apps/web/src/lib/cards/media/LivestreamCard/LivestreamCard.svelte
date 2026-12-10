@@ -8,7 +8,7 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
-	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
+	import RelativeTime from '#lib/page/components/RelativeTime.svelte';
 	import Badge from '#lib/page/components/Badge.svelte';
 	import { CardDefinitionsByType } from '../..';
 	import { isLive, type LatestLivestream } from '.';
