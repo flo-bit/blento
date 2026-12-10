@@ -103,6 +103,18 @@ describe('content verdict', () => {
 			'missing in new ("card b")'
 		]);
 	});
+	it('counts each navigation target once: a duplicate link is no loss, a lost target is', () => {
+		const home = 'https://atmo.page/p/alice.test';
+		const about = 'https://atmo.page/p/alice.test/about';
+		const a = content([], { chrome: [home, home, about] });
+		const ownHome = 'http://127.0.0.1:8840/p/alice.test';
+		const ownAbout = 'http://127.0.0.1:8840/p/alice.test/about';
+		expect(compareContent(a, content([], { chrome: [ownHome, ownAbout] }), release)).toEqual([]);
+		const found = compareContent(a, content([], { chrome: [ownHome] }), release);
+		expect(found.map((finding) => [finding.kind, finding.what])).toEqual([
+			['regression', 'navigation links missing in new: site:/alice.test/about']
+		]);
+	});
 	it('flags a change of order and of grouping', () => {
 		const a = content([item('a'), item('b'), item('c', { group: 1 })]);
 		const b = content([item('b'), item('a'), item('c', { group: 0 })]);
