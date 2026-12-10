@@ -191,6 +191,24 @@ describe('golden renders', () => {
 		);
 	});
 
+	it('a page over the budget renders only its fallback', async () => {
+		const bundle: Bundle = fixture('linktree/bundle.json');
+		const records = bundle.records.map((record) =>
+			record.uri.includes('/page.atmo.page/')
+				? {
+						...record,
+						value: {
+							...record.value,
+							sections: Array.from({ length: 1001 }, (_, i) => ({ id: `n${i}`, kind: 'leaf' }))
+						}
+					}
+				: record
+		);
+		network(records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html).toContain('This page is too large to show');
+	});
+
 	const sites = existsSync(`${SNAPSHOT}/repos`) ? listRepos() : [];
 	it.skipIf(!sites.length)(
 		'every site of the card-usage snapshot, converted on read',

@@ -41,6 +41,14 @@ import {
 // After the card registry (through load.ts): the registry has import cycles that need it first.
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
+import {
+	checkedPage,
+	listPages,
+	loadSite as loadPageSite,
+	own,
+	type SiteHost
+} from '#lib/page/load.ts';
+import type { IndexReader, RepoRecord } from '@atmo-dev/kit/page';
 import { bridgeCards } from '#lib/page/bridge/cards.ts';
 import { createCardRegistry } from '#lib/page/registry.ts';
 import { leaves, pageSections } from '#lib/page/layout.ts';
@@ -236,27 +244,19 @@ export async function legacyRecords(
 	const publications = pages.some((record) => record.uri.endsWith('/blento.self'))
 		? []
 		: await publication();
-	return { did, cards, sections, nodes, pages, publications } satisfies {
+	// Only this repository's records (#386 B1): an index or PDS may list another DID's.
+	return {
+		did,
+		cards: own(did, cards),
+		sections: own(did, sections),
+		nodes: own(did, nodes),
+		pages: own(did, pages),
+		publications: own(did, publications)
+	} satisfies {
 		did: string;
 		[key: string]: LegacyRecord[] | string;
 	};
 }
-
-const stored = (
-	did: Did,
-	rkey: string,
-	collection: typeof SITE | typeof PAGE,
-	deps: DepRecorder | undefined
-) =>
-	getRecord({ did, collection, rkey })
-		.then((record) => {
-			deps?.add(recordsDep(did, collection, rkey), 'ok');
-			return record.value as Data;
-		})
-		.catch((cause) => {
-			deps?.add(recordsDep(did, collection, rkey), notFound(cause) ? 'ok' : 'unavailable');
-			return undefined;
-		});
 
 /** Index databases seen to hold every `page.atmo` record (per isolate). */
 const bootstrapped = new WeakSet<D1Database>();
@@ -307,7 +307,7 @@ async function indexHolds(db: D1Database, did: Did): Promise<boolean> {
 async function indexedSite(
 	db: D1Database,
 	did: Did
-): Promise<{ site: Data | undefined; pages: PageEntry[] } | null> {
+): Promise<{ site: Data | undefined; pages: Entry[] } | null> {
 	const siteUri = `at://${did}/${SITE}/self`;
 	try {
 		await ensureInit(db);
@@ -343,32 +343,71 @@ async function indexedSite(
 	}
 }
 
-/**
- * `page.atmo.site/self` from the PDS, or undefined: only without an index, or when it failed. A
- * repository without one is remembered for a few minutes (`site-absence.server.ts`); a failed
- * read is not.
- */
-async function siteRecord(
-	did: Did,
-	platform: App.Platform | undefined,
-	deps?: DepRecorder
-): Promise<Data | undefined> {
-	const dep = recordsDep(did, SITE, 'self');
-	if (await siteAbsent(platform, did)) {
-		deps?.add(dep, 'ok');
-		return undefined;
-	}
-	try {
-		const record = await getRecord({ did, collection: SITE, rkey: 'self' });
-		deps?.add(dep, 'ok');
-		return record.value as Data;
-	} catch (cause) {
-		const missing = notFound(cause);
-		if (missing) siteMissing(platform, did);
-		deps?.add(dep, missing ? 'ok' : 'unavailable');
-		return undefined;
-	}
+/** `did`'s repository as `page-load` reads it: public reads from its PDS. */
+function pdsRepo(did: Did, platform: App.Platform | undefined): SiteHost['repo'] {
+	return {
+		async getRecord(repo, collection, rkey) {
+			// A repository without `site/self` is remembered for a few minutes
+			// (`site-absence.server.ts`); a failed read is not.
+			const site = collection === SITE && rkey === 'self';
+			if (site && (await siteAbsent(platform, did))) return null;
+			try {
+				const record = await getRecord({ did: repo as Did, collection: collection as never, rkey });
+				return record as RepoRecord;
+			} catch (cause) {
+				if (!notFound(cause)) throw cause;
+				if (site) siteMissing(platform, did);
+				return null;
+			}
+		},
+		// Today's listing: a page the PDS refuses ends it (no error), as before.
+		listRecords: async (repo, collection, opts) =>
+			(await listRecords({
+				did: repo as Did,
+				collection: collection as `${string}.${string}.${string}`,
+				limit: opts?.limit ?? 0
+			})) as unknown as RepoRecord[]
+	};
 }
+
+/** The index as `page-load` reads it: both `page.atmo` collections from one query, or nothing. */
+function indexReader(db: D1Database): IndexReader {
+	const sites = new Map<string, ReturnType<typeof indexedSite>>();
+	const read = (did: string) => {
+		if (!sites.has(did)) sites.set(did, indexedSite(db, did as Did));
+		return sites.get(did)!;
+	};
+	return {
+		async listRecords(did, collection) {
+			const index = await read(did);
+			if (!index) return { records: [], complete: false };
+			const siteUri = `at://${did}/${SITE}/self`;
+			const list: Entry[] =
+				collection === SITE
+					? index.site
+						? [{ uri: siteUri, value: index.site }]
+						: []
+					: collection === PAGE
+						? index.pages
+						: [];
+			return {
+				records: list.map((entry) => ({
+					uri: entry.uri,
+					cid: entry.cid ?? '',
+					value: entry.value
+				})),
+				complete: collection === SITE || collection === PAGE
+			};
+		}
+	};
+}
+
+/** Blento as a `page-load` host: its PDS reads, its index, and legacy sites converted here. */
+const siteHost = (did: Did, db: D1Database | undefined, platform?: App.Platform): SiteHost => ({
+	repo: pdsRepo(did, platform),
+	index: db ? indexReader(db) : undefined,
+	legacy: true
+});
 
 export async function loadSite(
 	did: Did,
@@ -387,37 +426,16 @@ export async function loadSite(
 	// With an index, the legacy read is cheap and runs alongside; without one, only if needed.
 	const legacy = db ? legacyRecords(did, db, undefined, legacyDeps) : undefined;
 	legacy?.catch(() => {});
-	const index = db ? await indexedSite(db, did) : null;
-	if (index) {
-		// The index answered for both collections: a site and its pages, or none.
-		deps?.add(recordsDep(did, SITE), 'ok');
-		deps?.add(recordsDep(did, PAGE), 'ok');
-		if (index.site && str(index.site.home)) {
-			return {
-				site: index.site,
-				pages: index.pages,
-				migrated: true,
-				todo: [],
-				known: [],
-				complete: true
-			};
-		}
-		return converted(
-			did,
-			useLegacy(await (legacy ?? legacyRecords(did, db, undefined, legacyDeps)))
-		);
-	}
-	const site = await siteRecord(did, platform, deps);
-	if (site && str(site.home)) {
-		const siteUri = `at://${did}/${SITE}/self`;
-		const home = String(site.home);
-		// One page is read directly; navigation or a path needs the listing.
-		const direct = path === '/' && !(Array.isArray(site.navigation) && site.navigation.length);
-		const homeKey = home.slice(home.lastIndexOf('/') + 1);
-		const pages: PageEntry[] = direct
-			? [{ uri: home, value: (await stored(did, homeKey, PAGE, deps)) ?? {} }]
-			: (await fromPds(did, PAGE, deps)).filter((entry) => entry.value.site === siteUri);
-		return { site, pages, migrated: true, todo: [], known: [] };
+	const loaded = await loadPageSite(siteHost(did, db, platform), { did, path, deps });
+	if (loaded.kind === 'site') {
+		return {
+			site: loaded.site,
+			pages: loaded.pages,
+			migrated: true,
+			todo: [],
+			known: [],
+			complete: loaded.complete
+		};
 	}
 	return converted(did, useLegacy(await (legacy ?? legacyRecords(did, db, undefined, legacyDeps))));
 }
@@ -438,7 +456,11 @@ function converted(did: Did, records: Awaited<ReturnType<typeof legacyRecords>>)
 	}
 	return {
 		site: result.site.value as unknown as Data,
-		pages: result.pages.map((page) => ({ uri: page.uri, value: page.value as unknown as Data })),
+		// Over the budget or depth limit, a converted page shows only its fallback too (§3.5).
+		pages: result.pages.map((page) => ({
+			uri: page.uri,
+			value: checkedPage(page.value as unknown as Data)
+		})),
 		migrated: false,
 		// `todo` names legacy pages; keep the tasks of every page, node ids are record keys.
 		todo: result.todo,
@@ -748,14 +770,11 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const match = route(loaded.pages, home, path);
 	if (!match) error(404, 'Page not found');
 	const page = match.page.value;
-	const siteUri = `at://${did}/${SITE}/self`;
 
 	// Everything of the site's pages: already there, or one listing when a link needs it.
 	const direct = migrated && !loaded.complete && loaded.pages.length === 1 && path === '/';
 	const pages = memo(async () =>
-		direct
-			? (await fromPds(did, PAGE, recorder)).filter((entry) => entry.value.site === siteUri)
-			: loaded.pages
+		direct ? await listPages(siteHost(did, db, platform), did, recorder) : loaded.pages
 	);
 
 	// Every card type through the legacy `Item` bridge (step 4a); the registry picks the type.
