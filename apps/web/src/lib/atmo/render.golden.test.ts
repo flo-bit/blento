@@ -1,0 +1,222 @@
+/**
+ * Golden renders: the HTML and the serialized data of fixed sites, as hashes. A renderer change
+ * that must not change published pages (planning/page-editor-v3.md §6.1, steps 4a/4b) keeps every
+ * hash; one that does updates them on purpose (`-u`) and decides `RENDER_VERSION`.
+ *
+ * - The kit's four format fixtures, read from a fake PDS (no index), every page of each.
+ * - The legacy fixture and a card set with every loader, converted on read.
+ * - Every site of the card-usage snapshot (packages/legacy-migrate/scripts/snapshot.ts), converted on
+ *   read, when the snapshot is on this machine. The network answers only identity reads, so each
+ *   card shows what it shows without its data.
+ */
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'svelte/server';
+import type { Did } from '@atcute/lexicons';
+import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
+import {
+	handleOf,
+	listRepos,
+	readRepo,
+	SNAPSHOT
+} from '../../../../../packages/legacy-migrate/scripts/snapshot.ts';
+
+const state = vi.hoisted(() => ({
+	page: {
+		data: {} as Record<string, unknown>,
+		url: new URL('https://atmo.page/p/alice.example.com'),
+		params: {}
+	}
+}));
+vi.mock('$app/state', () => state);
+
+const { loadView } = await import('./view.server.ts');
+const { default: Site } = await import('./view/Site.svelte');
+const { clearDidDocuments } = await import('#lib/atproto/did-documents.ts');
+
+const PDS = 'https://pds.example.com';
+const CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+const NOW = '2026-12-08T12:00:00.000Z';
+
+type Value = Record<string, unknown>;
+type Entry = { uri: string; value: Value };
+type Bundle = { did: Did; handle: string; records: Entry[] };
+
+/** The kit's fixture sites (`@atmo-dev/kit/page/fixtures`) and Blento's legacy one. */
+const require = createRequire(import.meta.url);
+const fixture = (path: string) =>
+	JSON.parse(
+		readFileSync(
+			path.endsWith('legacy.json')
+				? new URL(`../../../../../packages/legacy-migrate/fixtures/${path}`, import.meta.url)
+				: require.resolve(`@atmo-dev/kit/page/fixtures/${path}`),
+			'utf8'
+		)
+	);
+
+const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** A PDS with `records`, the PLC directory and the AppView's profile reads; 404 for the rest. */
+function network(records: Entry[], handles: Record<string, string>) {
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (input: RequestInfo | URL) => {
+			const url = new URL(input instanceof Request ? input.url : String(input));
+			const p = url.searchParams;
+			if (url.hostname === 'plc.directory') {
+				const id = decodeURIComponent(url.pathname.slice(1));
+				return json({
+					id,
+					alsoKnownAs: handles[id] ? [`at://${handles[id]}`] : [],
+					service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS }]
+				});
+			}
+			const method = url.pathname.split('/').pop();
+			if (method === 'com.atproto.repo.getRecord') {
+				const key = `at://${p.get('repo')}/${p.get('collection')}/${p.get('rkey')}`;
+				const found = records.find((record) => record.uri === key);
+				return found
+					? json({ uri: key, cid: CID, value: found.value })
+					: json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400);
+			}
+			if (method === 'com.atproto.repo.listRecords') {
+				const prefix = `at://${p.get('repo')}/${p.get('collection')}/`;
+				return json({
+					records: records
+						.filter((record) => record.uri.startsWith(prefix))
+						.map((record) => ({ uri: record.uri, cid: CID, value: record.value }))
+				});
+			}
+			if (method === 'app.bsky.actor.getProfile') {
+				const actor = p.get('actor')!;
+				const profile = records.find((r) => r.uri === `at://${actor}/app.bsky.actor.profile/self`);
+				return json({
+					did: actor,
+					handle: handles[actor] ?? 'handle.invalid',
+					displayName: profile?.value.displayName,
+					description: profile?.value.description
+				});
+			}
+			return json({ error: 'NotFound', message: 'not here' }, 404);
+		})
+	);
+}
+
+const hash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+async function draw(options: Parameters<typeof loadView>[0]) {
+	clearDidDocuments();
+	const { view, data } = await loadView(options);
+	const page = await render(Site, { props: { view, data } });
+	return {
+		html: page.head + page.body,
+		data: JSON.stringify({ ...data, atmo: view })
+	};
+}
+
+const both = async (options: Parameters<typeof loadView>[0]) => {
+	const { html, data } = await draw(options);
+	return `${hash(html)} ${hash(data)}`;
+};
+
+/** The legacy records of a repository, converted as a site without `page.atmo.site/self` is. */
+const converted = (repo: Parameters<typeof migrate>[0]) => {
+	const result = migrate(repo);
+	if (!result) return undefined;
+	return {
+		site: result.site.value as unknown as Value,
+		pages: result.pages.map((page) => ({ uri: page.uri, value: page.value as unknown as Value })),
+		migrated: false,
+		todo: result.todo,
+		known: [...(repo.pages ?? []), ...(repo.publications ?? [])] as never
+	};
+};
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date(NOW));
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+describe('golden renders', () => {
+	it('the format fixtures, every page', async () => {
+		const out: Record<string, string> = {};
+		for (const name of ['bento', 'linktree', 'sections', 'multipage']) {
+			const bundle: Bundle = fixture(`${name}/bundle.json`);
+			network(bundle.records, { [bundle.did]: bundle.handle });
+			const paths = bundle.records
+				.filter((record) => record.uri.includes('/page.atmo.page/'))
+				.map((record) => String(record.value.path ?? '/'))
+				.map((path) => {
+					// An item page: its first document.
+					const doc = bundle.records.find((r) => r.uri.includes('/site.standard.document/'));
+					return path.replace(/:[a-z]+/, doc?.uri.split('/').pop() ?? 'x');
+				});
+			for (const path of paths) {
+				out[`${name} ${path}`] = await both({
+					did: bundle.did,
+					path,
+					base: `/p/${bundle.handle}`
+				});
+			}
+		}
+		await expect(`${JSON.stringify(out, null, '\t')}\n`).toMatchFileSnapshot(
+			'__golden__/fixtures.json'
+		);
+	});
+
+	it('converted on read: the legacy fixture', async () => {
+		const legacy = fixture('bento/legacy.json');
+		const records = ['cards', 'sections', 'nodes', 'pages', 'publications'].flatMap(
+			(name) => legacy[name] ?? []
+		);
+		network(records, { [legacy.did]: 'legacy.example.com' });
+		const out = {
+			pds: await both({ did: legacy.did, path: '/', base: '/p/legacy.example.com' }),
+			loaded: await both({
+				did: legacy.did,
+				path: '/',
+				base: '/p/legacy.example.com',
+				loaded: converted(legacy)
+			})
+		};
+		await expect(`${JSON.stringify(out, null, '\t')}\n`).toMatchFileSnapshot(
+			'__golden__/legacy.json'
+		);
+	});
+
+	const sites = existsSync(`${SNAPSHOT}/repos`) ? listRepos() : [];
+	it.skipIf(!sites.length)(
+		'every site of the card-usage snapshot, converted on read',
+		{ timeout: 600_000 },
+		async () => {
+			const out: Record<string, string> = {};
+			for (const did of sites) {
+				const repo = readRepo(did);
+				const loaded = converted(repo);
+				if (!loaded) continue;
+				const handle = handleOf(did) ?? did;
+				const profile = JSON.parse(
+					existsSync(`${SNAPSHOT}/repos/${did}/app.bsky.actor.profile.json`)
+						? readFileSync(`${SNAPSHOT}/repos/${did}/app.bsky.actor.profile.json`, 'utf8')
+						: '{"records":[]}'
+				).records as LegacyRecord[];
+				network(profile as Entry[], { [did]: handle });
+				try {
+					out[did] = await both({ did: did as Did, path: '/', base: `/p/${handle}`, loaded });
+				} catch (cause) {
+					out[did] = `error ${String((cause as Error)?.message ?? cause).slice(0, 80)}`;
+				}
+			}
+			await expect(`${JSON.stringify(out, null, '\t')}\n`).toMatchFileSnapshot(
+				'__golden__/snapshot-sites.json'
+			);
+		}
+	);
+});
