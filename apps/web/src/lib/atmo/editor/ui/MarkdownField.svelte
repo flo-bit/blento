@@ -13,7 +13,7 @@
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import BubbleMenu from '@tiptap/extension-bubble-menu';
-	import { toUri } from '@blento/atmo-page';
+	import { toUri } from '@atmo-dev/kit/page';
 	import { fitsRichEditor, toHtml, toMarkdown } from '../markdown.ts';
 
 	let {

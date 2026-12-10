@@ -1,9 +1,11 @@
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { validateRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
 import { FakeRepo } from '../write/fake-repo.ts';
 import { markStored, saveSite } from '../write/save.ts';
-import { pageIssues, siteIssues } from '../write/check.ts';
+import { pageIssues, siteIssues } from '@atmo-dev/kit/page';
 import {
 	addExternal,
 	addPage,
@@ -36,9 +38,17 @@ import {
 	toggleNavigation,
 	writeItemLook
 } from './pages.ts';
-import { route, type PageEntry } from '../route.ts';
+import { route, type PageEntry } from '@atmo-dev/kit/page';
 import { pageKind } from './stack.ts';
 import { PAGE, SITE, emptyDoc, readSettings, sectionsOf, type EditorDoc } from './tree.ts';
+
+/** The kit's fixture sites (`@atmo-dev/kit/page/fixtures`). */
+const FIXTURES = new URL(
+	'../',
+	pathToFileURL(
+		createRequire(import.meta.url).resolve('@atmo-dev/kit/page/fixtures/bento/bundle.json')
+	)
+);
 
 const did = 'did:plc:alice';
 const keys = ['3mfaaaaaaaa2a', '3mfaaaaaaaa2b', '3mfaaaaaaaa2c', '3mfaaaaaaaa2d', '3mfaaaaaaaa2e'];
@@ -221,6 +231,8 @@ describe('adding and deleting pages', () => {
 		expect(pageKind(sections.pages[0].value)).toBe('sections');
 		const posts = bento();
 		startSite(posts, 'posts', keys[0]);
+		expect(posts.pages[0].value.preset).toBe('list');
+		expect(pageKind(posts.pages[0].value)).toBe('sections');
 		expect(kinds(posts)).toEqual(['profile', 'posts']);
 		expect(posts.pages.map((page) => page.value.path)).toEqual(['/', '/posts/:rkey']);
 		expect(itemPageOf(posts, postLists(posts.pages[0])[0])?.rkey).toBe(keys[0]);
@@ -446,15 +458,10 @@ describe('saving pages', () => {
 });
 
 describe('the Multipage fixture', () => {
-	const bundle = JSON.parse(
-		readFileSync(
-			new URL(
-				'../../../../../../packages/atmo-page/fixtures/multipage/bundle.json',
-				import.meta.url
-			),
-			'utf8'
-		)
-	) as { did: string; records: { uri: string; value: Record<string, unknown> }[] };
+	const bundle = JSON.parse(readFileSync(new URL('multipage/bundle.json', FIXTURES), 'utf8')) as {
+		did: string;
+		records: { uri: string; value: Record<string, unknown> }[];
+	};
 	const fixture = (): EditorDoc => {
 		const site = bundle.records.find((record) => record.uri.endsWith(`${SITE}/self`))!;
 		const home = String(site.value.home);

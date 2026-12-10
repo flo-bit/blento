@@ -10,17 +10,41 @@
  *   external image, re-upload a blob, resolve a handle) is returned in `todo`.
  */
 import type { GenericUri, Nsid, ResourceUri } from '@atcute/lexicons';
-import { drawingBlob } from './drawing.ts';
-import { toColor } from './palette.ts';
 import {
+	HEADING_SIZES,
+	ICON_PLATFORMS,
+	OWNER,
 	PAGE,
 	SITE,
+	TEXT_SIZES,
+	TOOLS_ATMO,
+	appLinkUri,
+	aspectRatio,
+	authorFeed,
+	datetime,
+	fallback,
+	imageSource,
+	isBlob,
+	isImageBlob,
+	itemsBinding as items,
+	latestRecord,
+	listNode as list,
+	query,
+	recordsBinding as records,
+	repoRecords,
+	toColor,
+	toUri,
+	truncate,
+	viewNode as view,
+	webUrl,
 	type Node,
+	type NodeParts as Parts,
 	type NodeStyle,
 	type Page,
 	type Site,
 	type Theme
-} from './types.ts';
+} from '@atmo-dev/kit/page';
+import { drawingBlob } from './drawing.ts';
 
 export interface LegacyRecord {
 	uri: string;
@@ -122,9 +146,6 @@ const MAIN_PAGE = 'blento.self';
 const GRID_COLUMNS = 8;
 const DEFAULT_ACCENT = 'pink';
 const DEFAULT_BASE = 'stone';
-const BSKY_APPVIEW = 'https://public.api.bsky.app';
-/** The `tools.atmo` XRPC service (decision 55). */
-export const TOOLS_ATMO = 'https://api.atmo.tools';
 /** Contributors per `getGithubContributors` page: the method's maximum. */
 export const CONTRIBUTORS_PAGE = 100;
 /**
@@ -159,134 +180,6 @@ const bool = (value: unknown): boolean | undefined =>
 function compact<T extends Data>(object: T): T {
 	for (const key of Object.keys(object)) if (object[key] === undefined) delete object[key];
 	return object;
-}
-
-export function truncate(value: string | undefined, graphemes: number): string | undefined {
-	if (value === undefined) return undefined;
-	const chars = Array.from(value);
-	return chars.length > graphemes ? chars.slice(0, graphemes - 1).join('') + '…' : value;
-}
-
-/**
- * The schemes a migrated link, embed or fallback may hold. `data:text/vcard` is added only by the
- * vCard mapper. See "Safe link schemes" in the README.
- */
-const LINK_SCHEMES = new Set(['https:', 'http:', 'mailto:', 'tel:']);
-
-/**
- * An absolute `https:`, `http:`, `mailto:` or `tel:` URI that passes Lexicon `uri` validation, or
- * undefined. Every other scheme (`javascript:`, `data:`, `file:`, app schemes, …) is undefined.
- */
-export function toUri(value: unknown): string | undefined {
-	let text = str(value)?.trim();
-	if (!text) return undefined;
-	if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) {
-		if (!/^[^\s/]+\.[^\s/]+/.test(text)) return undefined;
-		text = `https://${text}`;
-	}
-	try {
-		const url = new URL(text);
-		if (!LINK_SCHEMES.has(url.protocol)) return undefined;
-		if (/^https?:$/.test(url.protocol) && !url.hostname.includes('.')) return undefined;
-		return /\s/.test(text) || text.length > 8000 ? url.href : text;
-	} catch {
-		return undefined;
-	}
-}
-
-/** Schemes that never become a stored link, whatever card holds them. */
-const BLOCKED_SCHEMES = new Set([
-	'javascript',
-	'data',
-	'vbscript',
-	'file',
-	'blob',
-	'view-source',
-	'jar',
-	'intent',
-	'feed',
-	'about',
-	'filesystem'
-]);
-
-/**
- * An app link that is plain `scheme://host/rest`: a lowercase letter scheme, a host of letters,
- * digits, `.`, `_` and `-`, and a path, query or fragment of URL characters without another
- * scheme (`…javascript:`) or percent-encoding of one.
- */
-const APP_LINK = /^([a-z][a-z0-9+.-]{0,31}):\/\/[a-z0-9._-]+(?:[/?#][\w\-./?#=&~+,@!$'()*;%]*)?$/i;
-
-/**
- * A link card's URI with an app scheme (`bitchat://geohash/…`, `steam://run/1`), or undefined.
- * Stored only on `content#link` of a link card, so the card keeps what its author entered;
- * renderers show it as text and never navigate to it. An allowlist: only `scheme://host/…` with
- * nothing but URL characters, never a nested scheme, and never `javascript`, `data`, `vbscript`,
- * `file`, `blob`, `view-source`, `jar`, `intent`, `feed`, `about` or `filesystem`.
- */
-export function appLinkUri(value: unknown): string | undefined {
-	if (typeof value !== 'string' || value.length > 2000) return undefined;
-	const match = APP_LINK.exec(value);
-	const scheme = match?.[1].toLowerCase();
-	if (!scheme || BLOCKED_SCHEMES.has(scheme) || LINK_SCHEMES.has(`${scheme}:`)) return undefined;
-	// No second scheme anywhere after the first, plain or percent-encoded.
-	const rest = value.slice(match![1].length + 3);
-	let decoded = rest;
-	try {
-		decoded = decodeURIComponent(rest);
-	} catch {
-		return undefined;
-	}
-	if (/[a-z][a-z0-9+.-]*:/i.test(decoded)) return undefined;
-	return value;
-}
-
-/** An `https:` or `http:` URL, or undefined. */
-export const webUrl = (value: unknown): string | undefined => {
-	const uri = toUri(value);
-	return uri && /^https?:/i.test(uri) ? uri : undefined;
-};
-
-const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp|svg\+xml)(;[^,]*)?,\S/i;
-
-/** A URL a write step may turn into an image blob (see `Todo`), or undefined. */
-export function imageSource(value: unknown): string | undefined {
-	const text = str(value)?.trim();
-	if (text && /^data:/i.test(text)) return DATA_IMAGE.test(text) ? text : undefined;
-	return webUrl(text);
-}
-
-interface Blob {
-	$type: 'blob';
-	ref: { $link: string };
-	mimeType: string;
-	size: number;
-}
-
-export function isBlob(value: unknown): value is Blob {
-	const blob = value as Blob | undefined;
-	return (
-		blob?.$type === 'blob' &&
-		typeof blob.ref?.$link === 'string' &&
-		typeof blob.mimeType === 'string' &&
-		typeof blob.size === 'number'
-	);
-}
-
-export const isImageBlob = (value: unknown): value is Blob =>
-	isBlob(value) && value.mimeType.startsWith('image/') && value.size <= IMAGE_MAX_BYTES;
-
-export function aspectRatio(value: unknown): { width: number; height: number } | undefined {
-	const ratio = value as { width?: unknown; height?: unknown } | undefined;
-	const width = int(ratio?.width);
-	const height = int(ratio?.height);
-	return width && height && width > 0 && height > 0 ? { width, height } : undefined;
-}
-
-export function datetime(value: unknown): string | undefined {
-	const text = str(value);
-	if (!text) return undefined;
-	const time = Date.parse(text);
-	return Number.isNaN(time) ? undefined : new Date(time).toISOString();
 }
 
 /** FNV-1a, 32 bit. Enough to derive stable keys; not a security boundary. */
@@ -345,11 +238,6 @@ interface Context {
 	unmapped: { uri: string; cardType: string }[];
 }
 
-type Parts = Pick<
-	Node,
-	'content' | 'presentation' | 'fallback' | 'inputs' | 'generatedChildren' | 'children' | 'layout'
-> & { style?: NodeStyle; preset?: string; kind?: 'container' };
-
 /** The lexicon's bounds for `page.atmo.placement#cell`. */
 const CELL_MAX = { x: 47, y: 10000, width: 48, height: 1000 };
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
@@ -398,77 +286,6 @@ function cardFromNode(record: LegacyRecord, order: number): Card {
 		order
 	};
 }
-
-/** `limit`: as many records as the legacy card read (one `listRecords` page of up to 100). */
-export const repoRecords = (collection: string, limit?: number, name = 'main') => ({
-	name,
-	source: compact({
-		$type: 'page.atmo.source#repoRecords' as const,
-		collection: collection as Nsid,
-		limit
-	})
-});
-
-export const OWNER = { $type: 'page.atmo.source#ownerDid' };
-
-/** A public XRPC query, at the Bluesky AppView unless another origin is given. */
-export const query = (method: string, params: Data, origin = BSKY_APPVIEW, name = 'main') => ({
-	name,
-	source: {
-		$type: 'page.atmo.source#query' as const,
-		target: { $type: 'page.atmo.source#endpoint' as const, uri: origin as GenericUri },
-		method: method as Nsid,
-		params: compact(params)
-	}
-});
-
-export const authorFeed = (actor: unknown, limit: number, filter = 'posts_no_replies') =>
-	query('app.bsky.feed.getAuthorFeed', { actor, filter, limit });
-
-/** A list section: one input turned into generated children (decision 55: plain lists with an
- * item rendering hint, no per-card view types). */
-export function list(
-	input: ReturnType<typeof query> | ReturnType<typeof repoRecords>,
-	binding: Data,
-	maxItems?: number,
-	fallbackNode?: Node['fallback']
-): Parts {
-	return {
-		kind: 'container',
-		preset: 'list',
-		layout: { $type: 'page.atmo.layout#flow' },
-		inputs: [input as Node['inputs'] extends (infer T)[] | undefined ? T : never],
-		generatedChildren: compact({
-			input: input.name,
-			binding: compact(binding),
-			maxItems
-		}) as Node['generatedChildren'],
-		fallback: fallbackNode
-	};
-}
-
-export const items = (path: string, view?: string) => ({
-	$type: 'page.atmo.binding#items' as const,
-	path,
-	view
-});
-export const records = (view?: string) => ({ $type: 'page.atmo.binding#records' as const, view });
-
-/** One object from an input, for example a profile returned by a `tools.atmo` query. */
-export const view = (input: ReturnType<typeof query>, fallbackNode?: Node['fallback']): Parts => ({
-	content: { $type: 'page.atmo.content#view', input: input.name },
-	inputs: [input as never],
-	fallback: fallbackNode
-});
-
-/** The newest record of a collection in the page owner's repository. */
-export const latestRecord = (collection: string, fallbackNode?: Node['fallback']): Parts => ({
-	content: {
-		$type: 'page.atmo.content#recordRef',
-		context: { $type: 'page.atmo.source#latestRecord', collection: collection as Nsid }
-	},
-	fallback: fallbackNode
-});
 
 function link(
 	card: Card,
@@ -533,15 +350,6 @@ function preview(card: Card, content: Data, ctx: Context): void {
 	compact(content);
 }
 
-/** `presentation#icon.platform`'s known values. */
-export const ICON_PLATFORMS: ReadonlySet<string> = new Set(
-	`bluesky instagram youtube twitch discord linkedin github x tiktok mastodon tangled facebook kofi
-telegram mail threads spotify reddit signal patreon pinterest soundcloud germ`.split(/\s+/)
-);
-
-export const TEXT_SIZES = ['lg', 'xl', '2xl', '3xl', '4xl', '5xl'];
-export const HEADING_SIZES = ['lg', '2xl', '4xl', '5xl'];
-
 function textStyle(data: Data, sizes: string[], fallbackSize?: number): NodeStyle {
 	const size = int(data.textSize) ?? fallbackSize;
 	return compact({
@@ -573,9 +381,6 @@ function atUri(card: Card, value: unknown, field: string, ctx: Context): string 
 	}
 	return uri;
 }
-
-export const fallback = (title: string, uriValue?: unknown): Node['fallback'] =>
-	compact({ title, uri: toUri(uriValue) as GenericUri | undefined });
 
 function recordRef(card: Card, value: unknown, title: string, href: unknown, ctx: Context): Parts {
 	const uri = atUri(card, value, 'content.uri', ctx);

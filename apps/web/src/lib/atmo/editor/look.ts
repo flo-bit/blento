@@ -15,7 +15,7 @@ import {
 	type Scheme,
 	type ThemeColor
 } from '@atmo-dev/kit/page-theme';
-import { toColor } from '@blento/atmo-page';
+import { toColor } from '@atmo-dev/kit/page';
 import type { EditorDoc } from './tree.ts';
 
 type Data = Record<string, unknown>;

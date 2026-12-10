@@ -30,7 +30,7 @@ export type AllowedCollection = (typeof collections)[number] | 'page.atmo.site' 
 // page.atmo records (docs/phase-2.md, "Scopes"). Asked for at sign-in since the first deploy of
 // atmo.page, so nobody consents again for the write path. The server accepts writes to them only
 // where the write path is switched on (`canWriteAtmo`), and only records that pass
-// `recordIssues` (src/lib/atmo/write/check.ts).
+// `recordIssues` (`@atmo-dev/kit/page`, called in src/lib/atmo/write/guard.ts).
 export const atmoCollections = ['page.atmo.site', 'page.atmo.page'] as const;
 
 // What every sign-in asks for. Plain strings, so the login UI can share them with the server.

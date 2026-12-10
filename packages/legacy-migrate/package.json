@@ -1,0 +1,27 @@
+{
+	"name": "@blento/legacy-migrate",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "vitest run",
+		"lint": "prettier --check .",
+		"dry-run": "tsx scripts/dry-run.ts && prettier --write reports"
+	},
+	"dependencies": {
+		"@atcute/lexicons": "^3.0.0",
+		"@atmo-dev/kit": "^0.39.0",
+		"@noble/hashes": "^1.8.0",
+		"perfect-freehand": "^1.2.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"tsx": "^4.23.15",
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2"
+	}
+}

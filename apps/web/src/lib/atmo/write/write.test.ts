@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { validateRecord } from '@atmo-dev/kit/page';
 import {
 	TILES,
 	blobCid,
 	migrate,
-	validateRecord,
 	type LegacyRecord,
 	type LegacyRepo
-} from '@blento/atmo-page';
+} from '@blento/legacy-migrate';
 import type { AnyNode } from '../item.ts';
 import {
 	PAGE,
@@ -17,7 +17,7 @@ import {
 	type EditorDoc
 } from '../editor/tree.ts';
 import { COPY_LIMIT, prepareCopy } from './blob.ts';
-import { isSafeSvg, isSafeUri, pageIssues, siteIssues } from './check.ts';
+import { isSafeSvg, isSafeUri, pageIssues, siteIssues } from '@atmo-dev/kit/page';
 import { FakeRepo } from './fake-repo.ts';
 import { atmoWriteRefusal } from './guard.ts';
 import { hasUnsent, markStored, saveSite } from './save.ts';
@@ -926,5 +926,32 @@ describe('checks', () => {
 		).toBeNull();
 		expect(pageIssues(page.value, did)).toEqual([]);
 		expect(siteIssues(doc.site.value, did)).toEqual([]);
+	});
+
+	it('the server refuses placeholder tiles', () => {
+		const { doc } = site([card('3text', 'text', { text: 'Hello' })]);
+		node(doc, '3text').content = { $type: 'page.atmo.content#tile', uri: TILES.dino };
+		const page = doc.pages[0];
+		// The format accepts the record; only Blento's `forbiddenRecords` refuses it.
+		expect(pageIssues(page.value, did)).toEqual([]);
+		expect(
+			atmoWriteRefusal({
+				allowed: true,
+				did,
+				collection: PAGE,
+				rkey: page.rkey,
+				record: page.value
+			})
+		).toMatchObject({ status: 400, message: expect.stringContaining('must not write') });
+	});
+
+	it('the save refuses placeholder tiles before writing anything', async () => {
+		const { repo, doc } = site([card('3text', 'text', { text: 'Hello' })]);
+		node(doc, '3text').content = { $type: 'page.atmo.content#tile', uri: TILES.tetris };
+		expect(pageIssues(doc.pages[0].value, did)).toEqual([]);
+		const error = await saveSite(doc, repo).catch((caught: unknown) => caught);
+		expect(error).toMatchObject({ kind: 'invalid' });
+		expect((error as WriteError).details.join('\n')).toContain('must not write');
+		expect([...repo.records.keys()].filter((key) => key.startsWith('page.atmo'))).toEqual([]);
 	});
 });

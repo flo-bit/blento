@@ -1,5 +1,5 @@
 /**
- * A stand-in network for the four fixture sites of `@blento/atmo-page`: one local server that
+ * A stand-in network for the four fixture sites of `@atmo-dev/kit/page`: one local server that
  * answers as PLC directory, handle resolver, AppView profile lookup and PDS, so the app renders
  * the fixtures as if they were real accounts. Read-only.
  *
@@ -9,11 +9,13 @@
  */
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 
 const port = Number(process.env.FIXTURE_PORT ?? 5192);
 const origin = `http://127.0.0.1:${port}`;
-const root = fileURLToPath(new URL('../../../packages/atmo-page/fixtures/', import.meta.url));
+/** The kit's fixture sites (`@atmo-dev/kit/page/fixtures`). */
+const root = `${dirname(dirname(createRequire(import.meta.url).resolve('@atmo-dev/kit/page/fixtures/bento/bundle.json')))}/`;
 
 interface Bundle {
 	did: string;

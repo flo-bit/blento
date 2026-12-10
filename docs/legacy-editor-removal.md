@@ -78,7 +78,7 @@ Files that only the legacy editor uses:
   imports: `extractProfileData`, `formatPronouns`, `getPronounsFromPDS`, `loadAdditionalData`,
   `tryContrail`, `ContrailProfile`.
 - `lib/website/data/graph.ts` and `graph.test.ts` (the `app.blento.node` read for the legacy
-  editor; the renderer reads that format through `migrate()` in `@blento/atmo-page`).
+  editor; the renderer reads that format through `migrate()` in `@blento/legacy-migrate`).
 - The `layoutMode`/`editedOn` handling of the legacy editor. `LayoutSection.svelte` is shared
   through `SettingsOverlay` with the atmo editor; it stays until the layout-mode question
   (docs/phase-2.md) is answered.

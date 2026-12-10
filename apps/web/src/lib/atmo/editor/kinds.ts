@@ -21,9 +21,7 @@ import {
 	aspectRatio,
 	authorFeed,
 	datetime,
-	drawingBlob,
 	fallback,
-	giphyPage,
 	HEADING_SIZES,
 	ICON_PLATFORMS,
 	imageSource,
@@ -40,13 +38,17 @@ import {
 	toColor,
 	toUri,
 	TOOLS_ATMO,
-	CONTRIBUTORS_PAGE,
-	MAX_CONTRIBUTORS,
 	truncate,
 	viewNode,
-	webUrl,
+	webUrl
+} from '@atmo-dev/kit/page';
+import {
+	drawingBlob,
+	giphyPage,
+	CONTRIBUTORS_PAGE,
+	MAX_CONTRIBUTORS,
 	type Todo
-} from '@blento/atmo-page';
+} from '@blento/legacy-migrate';
 import type { AnyNode } from '../item.ts';
 
 type Data = Record<string, unknown>;

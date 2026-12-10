@@ -3,7 +3,7 @@
  * and back through `toLeaf()` must give the card component what it got before.
  */
 import { describe, expect, it } from 'vitest';
-import { migrate, type LegacyRecord } from '@blento/atmo-page';
+import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
 import { toLeaf, type AnyNode, type ItemContext } from './item.ts';
 
 const did = 'did:plc:alice';

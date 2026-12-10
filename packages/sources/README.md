@@ -222,7 +222,7 @@ only goes back to the origin that issued it.
 pnpm check       # types, and that the package bundles for the browser
 pnpm test        # recorded responses, no network
 pnpm record      # record test/recordings again from the live services (see test/scenarios.ts)
-pnpm smoke       # live: every source of the four @blento/atmo-page fixtures
+pnpm smoke       # live: every source of the four @atmo-dev/kit/page fixtures
 pnpm generate    # validators for lexicons/ into src/lexicons/
 ```
 

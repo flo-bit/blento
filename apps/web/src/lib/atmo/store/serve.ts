@@ -133,7 +133,7 @@ export function lookup(
 
 /**
  * True when `path` is no page of a site whose pages have these paths (`route()` in
- * lib/atmo/route.ts): not `/`, no static path, and no `/:param` pattern with as many segments.
+ * `@atmo-dev/kit/page`): not `/`, no static path, and no `/:param` pattern with as many segments.
  * Such a path is a 404 for sure; a path a pattern matches may be an item page not stored yet.
  */
 export function unknownPath(path: string, routes: string[]): boolean {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
 import type { AnyNode } from '../item.ts';
 import {
 	addLink,

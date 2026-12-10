@@ -4,7 +4,7 @@
  * shape the card component reads.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { migrate, type LegacyRecord } from '@blento/atmo-page';
+import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
 import type { ResolveContext } from '@blento/sources';
 import type { Item } from '#lib/types.ts';
 

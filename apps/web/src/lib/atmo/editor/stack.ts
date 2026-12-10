@@ -15,9 +15,13 @@ const typeOf = (value: unknown) => obj(value).$type;
 /** The page kinds the editor edits; `page.preset`. */
 export type PageKind = 'bento' | 'links' | 'sections';
 
-/** The page's kind; an unknown or absent preset is edited as Bento, and kept as stored. */
+/**
+ * The page's kind; an unknown or absent preset is edited as Bento, and kept as stored. A `list`
+ * page (one list section, started as Posts) is a stack of sections.
+ */
 export function pageKind(page: Data): PageKind {
 	const preset = page.preset;
+	if (preset === 'list') return 'sections';
 	return preset === 'links' || preset === 'sections' ? preset : 'bento';
 }
 

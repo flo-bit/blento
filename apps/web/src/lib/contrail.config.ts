@@ -1,8 +1,8 @@
 import type { ContrailConfig } from '@atmo-dev/contrail';
-import { validateRecord } from '@blento/atmo-page';
+import { validateRecord } from '@atmo-dev/kit/page';
 
 /**
- * Only records that `@blento/atmo-page` accepts are stored (Lexicon and the rules a Lexicon cannot
+ * Only records that `@atmo-dev/kit/page` accepts are stored (Lexicon and the rules a Lexicon cannot
  * express). A record that fails is dropped on every ingest path (Jetstream, PDS backfill, Alluvium,
  * `notify`), and a stored version it replaces is removed: what the index holds renders.
  */

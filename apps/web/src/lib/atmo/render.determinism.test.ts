@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import { migrate, type LegacyRecord } from '@blento/atmo-page';
+import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
 
 // The page state a render sees: a visitor who is signed in has `authDid` set on the editor only;
 // these tests set it anyway, to show the view does not read it.

@@ -1,8 +1,8 @@
 import { isTid } from '@atcute/lexicons/syntax';
 import { describe, expect, it } from 'vitest';
+import { appLinkUri, validateRecord, type Node } from '@atmo-dev/kit/page';
 import {
 	TILES,
-	appLinkUri,
 	cardMappers,
 	cardNode,
 	isPlaceholderTile,
@@ -11,8 +11,6 @@ import {
 	type LegacyRecord,
 	type LegacyRepo
 } from './migrate.ts';
-import type { Node } from './types.ts';
-import { validateRecord } from './validate.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const blob = (mimeType = 'image/png') => ({

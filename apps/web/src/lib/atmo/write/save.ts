@@ -2,7 +2,8 @@
  * The save of a `page.atmo` site (docs/phase-2.md, "Write step"), in this order:
  *
  * 1. the tasks in `todo` (tasks.ts);
- * 2. validation of every record that will be written (check.ts);
+ * 2. validation of every record that will be written (`@atmo-dev/kit/page`'s checks, refusing
+ *    placeholder tiles);
  * 3. the pages, each with `swapRecord`: the CID the editor loaded or last wrote, or "no record";
  * 4. `page.atmo.site/self`, last. Its presence is what makes a site migrated, so a save that
  *    stops anywhere before it leaves the site rendering from its legacy records, and a repeat
@@ -13,7 +14,8 @@
 import type { EditorDoc, PageDoc, StoredRecord } from '../editor/tree.ts';
 import { PAGE, SITE } from '../editor/tree.ts';
 import { markPaths, navigationProblems, pageProblems } from '../editor/pages.ts';
-import { pageIssues, siteIssues } from './check.ts';
+import { pageIssues, siteIssues } from '@atmo-dev/kit/page';
+import { isPlaceholderTile } from '@blento/legacy-migrate';
 import { runTasks, WriteError, type Skipped, type WriteIO } from './tasks.ts';
 
 type Data = Record<string, unknown>;
@@ -93,7 +95,9 @@ export async function saveSite(
 	const writeSite = changed(doc.site);
 	const problems = [
 		...pages.flatMap((page) =>
-			pageIssues(page.value, doc.did).map((issue) => `page ${page.rkey}: ${issue.message}`)
+			pageIssues(page.value, doc.did, { forbiddenRecords: isPlaceholderTile }).map(
+				(issue) => `page ${page.rkey}: ${issue.message}`
+			)
 		),
 		...siteIssues(doc.site.value, doc.did).map((issue) => `site: ${issue.message}`)
 	];

@@ -2,7 +2,7 @@
 import * as v from '@atcute/lexicons/validations';
 import { isDid, isNsid, isRecordKey } from '@atcute/lexicons/syntax';
 import { ComAtprotoRepoGetRecord, ComAtprotoRepoListRecords } from '@atcute/atproto';
-import { PageAtmoContent, PageAtmoSource } from '@blento/atmo-page/lexicons';
+import { lexicons } from '@atmo-dev/kit/page';
 import { collections, isKnownCollection, isKnownMethod, methods } from './contracts.ts';
 import type { KnownCollection, KnownMethod, Output, RecordValue } from './contracts.ts';
 import { allowedOrigin, pdsOrigin, serviceOrigin, withDid } from './identity.ts';
@@ -21,6 +21,8 @@ import type {
 	SourceOptions,
 	SourceResult
 } from './types.ts';
+
+const { PageAtmoContent, PageAtmoSource } = lexicons;
 
 const NS = 'page.atmo.source#';
 const MAX_ATTEMPTS = 3;

@@ -20,7 +20,7 @@
 		"@atcute/bluesky": "^5.0.1",
 		"@atcute/lexicons": "^3.0.0",
 		"@atcute/standard-site": "^3.0.0",
-		"@blento/atmo-page": "workspace:*"
+		"@atmo-dev/kit": "^0.39.0"
 	},
 	"devDependencies": {
 		"@atcute/lex-cli": "^3.4.0",
