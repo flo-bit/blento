@@ -218,6 +218,26 @@ describe('card types off Item', () => {
 		expect(result.body).not.toContain('evil.example');
 	});
 
+	it("a Teal play without releaseMbid keeps main's cover URL", async () => {
+		const { result } = await withoutGlobalFetch(() =>
+			render(VIEWS.recentTealFMPlays, {
+				props: {
+					node: { id: 'n', kind: 'leaf' },
+					data: {
+						settings: {},
+						loaded: [{ uri: 'at://x/fm.teal.alpha.feed.play/1', value: { trackName: 'Song' } }]
+					},
+					live: undefined,
+					editing: false
+				},
+				context: new Map([[PAGE_HOST, host]])
+			})
+		);
+		// main rendered the attribute template `release/{releaseMbid}/…`, where undefined is ''.
+		expect(result.body).toContain('src="https://coverartarchive.org/release//front-250"');
+		expect(result.body).not.toContain('undefined');
+	});
+
 	it('every view is registered for the lazy registry too', async () => {
 		const { LAZY_VIEWS } = await import('./views.ts');
 		expect(Object.keys(LAZY_VIEWS).sort()).toEqual(Object.keys(VIEWS).sort());

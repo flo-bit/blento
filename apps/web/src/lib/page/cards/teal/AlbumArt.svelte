@@ -26,7 +26,7 @@
 	</div>
 {:else}
 	<img
-		src={safeSrc(`https://coverartarchive.org/release/${releaseMbid}/front-250`)}
+		src={safeSrc(`https://coverartarchive.org/release/${releaseMbid ?? ''}/front-250`)}
 		{alt}
 		class="h-10 w-10 rounded-lg object-cover {isLoading && 'hidden'}"
 		onload={() => {
