@@ -33,7 +33,9 @@ const CSS_HASH_PATHS: Record<string, string> = {
 	'src/lib/page/cards/guestbook/GuestbookView.svelte':
 		'src/lib/cards/social/GuestbookCard/GuestbookCard.svelte',
 	'src/lib/page/cards/livestream/LatestLivestreamView.svelte':
-		'src/lib/cards/media/LivestreamCard/LivestreamCard.svelte'
+		'src/lib/cards/media/LivestreamCard/LivestreamCard.svelte',
+	'src/lib/page/cards/listenbrainz/NowPlayingView.svelte':
+		'src/lib/cards/media/ListenBrainzCard/ListenBrainzNowPlayingCard/ListenBrainzNowPlayingCard.svelte'
 };
 
 const sha256 = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}` as const;

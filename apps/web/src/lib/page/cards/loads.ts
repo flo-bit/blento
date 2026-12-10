@@ -170,6 +170,7 @@ export async function atprotocollections(node: PageNode, sources: SourceReader) 
 }
 
 const BSKY_APPVIEW = 'https://public.api.bsky.app';
+const TOOLS_ATMO = 'https://api.atmo.tools';
 
 /** The post a record reference names, as the AppView shows it (a post view). */
 export async function blueskyPost(node: PageNode, sources: SourceReader) {
@@ -347,4 +348,30 @@ export async function listenbrainzRecentListens(node: PageNode, sources: SourceR
 	const { generated } = await sources.resolveNode(node);
 	if (!generated || generated.status === 'unavailable') return undefined;
 	return values(generated.items).map(listen);
+}
+
+/** A feed's entries (title, link, date, summary), as `tools.atmo` reads them. */
+export async function rssFeed(node: PageNode, sources: SourceReader) {
+	const { generated } = await sources.resolveNode(node);
+	if (!generated || generated.status === 'unavailable') return undefined;
+	return values(generated.items).map((value) => {
+		const entry = obj(value);
+		return {
+			title: String(entry.title),
+			href: String(entry.link),
+			date: str(entry.date) ?? '',
+			description: str(entry.summary)
+		};
+	});
+}
+
+/** What a ListenBrainz user is playing now (browser only, `live`): a listen, or null. */
+export async function listenbrainzNowPlaying(sources: SourceReader, user: string) {
+	const result = await sources.fetchJson<{ listen?: unknown }>(
+		TOOLS_ATMO,
+		'tools.atmo.api.getListenbrainzNowPlaying',
+		{ user }
+	);
+	if (result.status === 'unavailable') throw new Error('unavailable');
+	return result.data?.listen ? listen(result.data.listen) : null;
 }

@@ -126,21 +126,10 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async rssFeed(node, item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
 		const key = normalizeFeedUrl(String(item.cardData.href ?? ''));
-		if (!key || !generated || generated.status === 'unavailable') return;
-		return {
-			key,
-			value: values(generated.items).map((value) => {
-				const entry = obj(value);
-				return {
-					title: String(entry.title),
-					href: String(entry.link),
-					date: str(entry.date) ?? '',
-					description: str(entry.summary)
-				};
-			})
-		};
+		if (!key) return;
+		const value = await loads.rssFeed(node as never, reader(ctx));
+		return value && { key, value };
 	},
 
 	async blueskyPost(node, item, { ctx }) {

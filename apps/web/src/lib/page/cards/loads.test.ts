@@ -99,6 +99,17 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 			]
 		});
 	}
+	if (method === 'tools.atmo.api.getListenbrainzNowPlaying') {
+		return jsonResponse({
+			listen: { track: 'Now', artist: 'Band', playedAt: '2026-12-07T12:00:00.000Z' }
+		});
+	}
+	if (method === 'tools.atmo.api.getRssFeed') {
+		return jsonResponse({
+			feed: { url: 'https://blog.example/feed.xml', title: 'Feed' },
+			items: [{ title: 'Post', link: 'https://blog.example/p', date: '2026-12-01T00:00:00.000Z' }]
+		});
+	}
 	if (method === 'tools.atmo.api.getListenbrainzRecentListens') {
 		return jsonResponse({
 			listens: [
@@ -413,6 +424,34 @@ describe('load through sources only', () => {
 		expect(deps).toMatchInlineSnapshot(`
 			[
 			  "external https://api.atmo.tools tools.atmo.api.getListenbrainzRecentListens",
+			]
+		`);
+	});
+
+	it('rssFeed', async () => {
+		const { data, deps } = await load(
+			'rssFeed',
+			{ href: 'https://blog.example/feed.xml' },
+			loads.rssFeed
+		);
+		expect(data?.map((entry) => entry.href)).toEqual(['https://blog.example/p']);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "external https://api.atmo.tools tools.atmo.api.getRssFeed",
+			]
+		`);
+	});
+
+	it('listenbrainzNowPlaying (live only): fetchJson on api.atmo.tools', async () => {
+		const { data, deps } = await load(
+			'listenbrainzNowPlaying',
+			{ username: 'u' },
+			(_node, sources) => loads.listenbrainzNowPlaying(sources, 'u')
+		);
+		expect(data?.track_metadata.track_name).toBe('Now');
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "external https://api.atmo.tools tools.atmo.api.getListenbrainzNowPlaying",
 			]
 		`);
 	});

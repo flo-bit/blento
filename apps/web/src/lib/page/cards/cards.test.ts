@@ -138,6 +138,8 @@ const LOADED: Record<string, { settings: Record<string, unknown>; loaded: unknow
 		]
 	},
 	listenbrainzRecentListens: { settings: { username: 'u' }, loaded: [] },
+	rssFeed: { settings: { href: 'https://blog.example/feed.xml' }, loaded: undefined },
+	listenbrainzNowPlaying: { settings: { username: 'u' }, loaded: undefined },
 	latestLivestream: {
 		settings: {},
 		loaded: {

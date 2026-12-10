@@ -8,6 +8,7 @@
 import type { Component } from 'svelte';
 import type { CardViewProps } from '@atmo-dev/kit/page';
 import type { CardData } from '../context.ts';
+import { normalizeFeedUrl } from './rss/util.ts';
 import BigSocialView from './bigsocial/BigSocialView.svelte';
 import ButtonView from './button/ButtonView.svelte';
 import ImageView from './image/ImageView.svelte';
@@ -45,6 +46,8 @@ import GuestbookView from './guestbook/GuestbookView.svelte';
 import LatestLivestreamView from './livestream/LatestLivestreamView.svelte';
 import GitHubContributorsView from './github-contributors/GitHubContributorsView.svelte';
 import RecentListensView from './listenbrainz/RecentListensView.svelte';
+import RssFeedView from './rss/RssFeedView.svelte';
+import NowPlayingView from './listenbrainz/NowPlayingView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -86,7 +89,9 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	guestbook: GuestbookView,
 	latestLivestream: LatestLivestreamView,
 	githubContributors: GitHubContributorsView,
-	listenbrainzRecentListens: RecentListensView
+	listenbrainzRecentListens: RecentListensView,
+	rssFeed: RssFeedView,
+	listenbrainzNowPlaying: NowPlayingView
 };
 
 /**
@@ -113,7 +118,8 @@ export const LOADED_KEYS: Readonly<
 	guestbook: (settings) => String(settings.uri),
 	latestLivestream: () => undefined,
 	githubContributors: (settings) => `${settings.owner}/${settings.repo}`,
-	listenbrainzRecentListens: (settings) => `listenbrainzRecentListens:${settings.username}`
+	listenbrainzRecentListens: (settings) => `listenbrainzRecentListens:${settings.username}`,
+	rssFeed: (settings) => normalizeFeedUrl(String(settings.href ?? ''))
 };
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
@@ -155,5 +161,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	guestbook: () => import('./guestbook/GuestbookView.svelte'),
 	latestLivestream: () => import('./livestream/LatestLivestreamView.svelte'),
 	githubContributors: () => import('./github-contributors/GitHubContributorsView.svelte'),
-	listenbrainzRecentListens: () => import('./listenbrainz/RecentListensView.svelte')
+	listenbrainzRecentListens: () => import('./listenbrainz/RecentListensView.svelte'),
+	rssFeed: () => import('./rss/RssFeedView.svelte'),
+	listenbrainzNowPlaying: () => import('./listenbrainz/NowPlayingView.svelte')
 };
