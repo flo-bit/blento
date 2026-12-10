@@ -1,0 +1,148 @@
+<script lang="ts">
+	// One element as the published site draws it (Blento's card components through the `Item`
+	// bridge), with its text edited in place: a text element is the markdown field with the
+	// format menu, a heading a single line.
+	import type { PageNode } from '@atmo-dev/kit/page';
+	import Body from '#lib/atmo/view/Body.svelte';
+	import Row from '#lib/atmo/view/Row.svelte';
+	import type { Leaf } from '#lib/atmo/types.ts';
+	import {
+		textAlignClasses,
+		textSizeClasses,
+		verticalAlignClasses
+	} from '#lib/cards/core/TextCard/styles.ts';
+	import { cn } from '#lib/cn.ts';
+	import MarkdownField from '../ui/MarkdownField.svelte';
+	import type { EditorState } from '../editor.svelte.ts';
+
+	let {
+		ed,
+		node,
+		leaf,
+		row = false,
+		armed = true
+	}: {
+		ed: EditorState;
+		node: PageNode;
+		leaf: Leaf | null;
+		/** A row of a links column instead of a grid cell. */
+		row?: boolean;
+		/** Whether a click edits text (on touch a card is selected first). */
+		armed?: boolean;
+	} = $props();
+
+	let type = $derived(ed.typeOf(node));
+	let kind = $derived(type?.type);
+	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
+	let editing = $state(false);
+	let headingInput = $state<HTMLInputElement>();
+
+	function start(event: MouseEvent | KeyboardEvent) {
+		if (!armed) return;
+		event.stopPropagation();
+		ed.select(node.id);
+		editing = true;
+	}
+	function leave() {
+		editing = false;
+		document.querySelector<HTMLElement>(`[data-node="${node.id}"]`)?.focus({ preventScroll: true });
+	}
+	$effect(() => {
+		if (editing && kind === 'section') headingInput?.focus();
+	});
+	/** Started from outside (a new Text or Heading): edit at once. */
+	export function edit() {
+		editing = true;
+	}
+	const text = (value: string) => {
+		const error = ed.editCard(node, { ...ed.settingsOf(node), text: value });
+		if (error) ed.say(error);
+	};
+</script>
+
+{#if kind === 'text' && !row && editing}
+	<div
+		class={cn(
+			'prose dark:prose-invert prose-neutral prose-sm prose-a:no-underline prose-a:text-accent-600 dark:prose-a:text-accent-400 accent:prose-p:text-base-900 prose-p:first:mt-0 prose-p:last:mb-0 inline-flex h-full w-full max-w-none cursor-text overflow-y-auto rounded-xl px-6 py-5 text-lg',
+			textAlignClasses[data.textAlign as string],
+			verticalAlignClasses[data.verticalAlign as string],
+			textSizeClasses[(data.textSize ?? 0) as number]
+		)}
+	>
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			class="w-full"
+			onclick={(event) => event.stopPropagation()}
+			onpointerdown={(event) => event.stopPropagation()}
+		>
+			<MarkdownField
+				value={String(data.text ?? '')}
+				label="Text"
+				placeholder="Write something"
+				focus
+				onchange={text}
+				onexit={leave}
+			/>
+		</div>
+	</div>
+{:else if kind === 'text' && !row}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div data-inline class={['h-full w-full', armed && 'cursor-text']} onclick={start}>
+		{#if String(data.text ?? '').trim() && leaf}
+			<Body {leaf} />
+		{:else}
+			<p class="px-6 py-5 text-lg opacity-45">Write something</p>
+		{/if}
+	</div>
+{:else if kind === 'section'}
+	<div
+		class={cn(
+			'section-card inline-flex h-full w-full rounded-md px-4 py-2 font-semibold',
+			textAlignClasses[data.textAlign as string],
+			verticalAlignClasses[(data.verticalAlign as string) ?? 'center'],
+			textSizeClasses[(data.textSize ?? 1) as number]
+		)}
+	>
+		{#if editing}
+			<input
+				bind:this={headingInput}
+				class="w-full min-w-0 border-0 bg-transparent p-0 font-semibold outline-none focus:ring-0"
+				aria-label="Heading"
+				placeholder="Heading"
+				value={String(data.text ?? '')}
+				oninput={(event) => text(event.currentTarget.value)}
+				onblur={() => (editing = false)}
+				onclick={(event) => event.stopPropagation()}
+				onpointerdown={(event) => event.stopPropagation()}
+				onkeydown={(event) => {
+					event.stopPropagation();
+					if (event.key === 'Enter' || event.key === 'Escape') {
+						event.preventDefault();
+						leave();
+					}
+				}}
+			/>
+		{:else}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<span
+				data-inline
+				class={['line-clamp-1', armed && 'cursor-text', !data.text && 'opacity-45']}
+				onclick={start}
+			>
+				{data.text || 'Heading'}
+			</span>
+		{/if}
+	</div>
+{:else if leaf}
+	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
+		{#if row}
+			<Row {leaf} />
+		{:else}
+			<Body {leaf} />
+		{/if}
+	</div>
+{:else}
+	<div class="text-base-500 grid h-full place-items-center p-4 text-sm">
+		{type?.meta.name ?? 'Made in another app'}
+	</div>
+{/if}

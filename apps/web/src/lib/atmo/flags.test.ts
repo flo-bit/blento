@@ -54,4 +54,15 @@ describe('page.atmo flags', () => {
 		expect(allowedDids({ PUBLIC_ATMO_WRITE_DIDS: undefined })).toBeNull();
 		expect(canWriteAtmo({ PUBLIC_ATMO_WRITE: '1' }, bob)).toBe(true);
 	});
+
+	it('v3 for the allowlist, the atmo editor on request', () => {
+		const flags = { PUBLIC_EDITOR: 'v3', PUBLIC_ATMO_WRITE: '1', PUBLIC_ATMO_WRITE_DIDS: alice };
+		expect(editorFor(flags, alice)).toBe('v3');
+		expect(editorFor(flags, alice, 'atmo')).toBe('atmo');
+		expect(editorFor(flags, alice, 'legacy')).toBe('v3');
+		expect(editorFor(flags, bob)).toBe('legacy');
+		expect(editorFor(flags, bob, 'atmo')).toBe('legacy');
+		expect(editorFor({ PUBLIC_EDITOR: 'atmo' }, alice, 'atmo')).toBe('atmo');
+		expect(editorFor({}, alice, 'atmo')).toBe('legacy');
+	});
 });

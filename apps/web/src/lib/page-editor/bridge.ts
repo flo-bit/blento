@@ -1,0 +1,42 @@
+/**
+ * The thin adapter to Blento's renderer (spec E5 step 3): a node as the published site draws it,
+ * through the `Item` bridge (`atmo/item.ts` → the card components). It goes when the renderer
+ * track moves the views off `Item` (R4c+) and into the kit (R5a); then the editor draws nodes with
+ * `page-view`'s `NodeView`.
+ */
+import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+import type { PageNode } from '@atmo-dev/kit/page';
+import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
+import { readNode, type AnyNode } from '#lib/atmo/item.ts';
+import type { Leaf } from '#lib/atmo/types.ts';
+
+/** A node as the published page draws it, with what the server read for it (`published`). */
+export function leafOf(
+	node: PageNode,
+	doc: PageDocument,
+	published: Leaf | undefined,
+	pds: string | undefined
+): Leaf | null {
+	const read = readNode(structuredClone(node) as unknown as AnyNode, {
+		did: doc.did,
+		todo: doc.tasks as never,
+		platformHex: (platform) => platformsData[platform]?.hex,
+		detectPlatform
+	});
+	if (!read) return null;
+	const leaf = read.leaf;
+	// Lists and documents keep what the server read; a card keeps its loaded data by id.
+	if (published && published.body.kind === leaf.body.kind) {
+		if (leaf.body.kind === 'list' || leaf.body.kind === 'document') leaf.body = published.body;
+	}
+	// A blob the image CDN does not serve (SVG): from the owner's PDS, shown through <img> only.
+	if (leaf.body.kind === 'image' && !leaf.body.src.includes(':')) {
+		leaf.body = {
+			...leaf.body,
+			src: pds
+				? `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(doc.did)}&cid=${encodeURIComponent(leaf.body.src)}`
+				: ''
+		};
+	}
+	return leaf;
+}

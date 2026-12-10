@@ -4,7 +4,8 @@
  *
  * | Variable                 | Values              | Effect                                               |
  * | ------------------------ | ------------------- | ---------------------------------------------------- |
- * | `PUBLIC_EDITOR`          | `legacy`*, `atmo`   | Which editor `/<handle>/edit` opens.                 |
+ * | `PUBLIC_EDITOR`          | `legacy`*, `atmo`,  | Which editor `/<handle>/edit` opens. `v3`: the new   |
+ * |                          | `v3`                | editor; `?editor=atmo` still opens the atmo one.     |
  * | `PUBLIC_ATMO_WRITE`      | unset*, `1`         | The atmo editor's save writes `page.atmo` records.   |
  * | `PUBLIC_ATMO_WRITE_DIDS` | unset*, `did,did,…` | When set, both of the above apply to these DIDs only |
  *
@@ -36,9 +37,20 @@ const allowed = (flags: AtmoFlags, did: string | undefined | null) => {
 	return !list || (!!did && list.has(did));
 };
 
-/** Which editor this account gets. */
-export function editorFor(flags: AtmoFlags, did: string | undefined | null): 'legacy' | 'atmo' {
-	return flags.PUBLIC_EDITOR === 'atmo' && allowed(flags, did) ? 'atmo' : 'legacy';
+export type EditorKind = 'legacy' | 'atmo' | 'v3';
+
+/**
+ * Which editor this account gets. With `PUBLIC_EDITOR=v3` an allowlisted account gets v3, and the
+ * current page.atmo editor when it asks for it (`?editor=atmo`, spec §6.3 step 1).
+ */
+export function editorFor(
+	flags: AtmoFlags,
+	did: string | undefined | null,
+	asked?: string | null
+): EditorKind {
+	if (!allowed(flags, did)) return 'legacy';
+	if (flags.PUBLIC_EDITOR === 'v3') return asked === 'atmo' ? 'atmo' : 'v3';
+	return flags.PUBLIC_EDITOR === 'atmo' ? 'atmo' : 'legacy';
 }
 
 /** Whether this account may write `page.atmo.site` and `page.atmo.page` records. */
