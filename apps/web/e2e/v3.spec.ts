@@ -403,3 +403,40 @@ test('a card gets a palette colour and a label; both are stored and published', 
 	await expect(tab.getByText('Berlin')).toBeVisible();
 	await tab.close();
 });
+
+test('phone: the move handle drags in row pairs; presets follow the type', async ({ page }) => {
+	test.setTimeout(300_000);
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	await twoTexts(person);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, person);
+	const second = page.locator('[data-node="second"]');
+	const hello = page.locator('[data-node="hello"]');
+	// Select the lower card by its frame (a tap on a card selects it on touch), then its handle.
+	await second.focus();
+	await second.click({ position: { x: 4, y: 4 } });
+	const handle = second.locator('[data-handle="move"]');
+	await expect(handle).toBeVisible();
+	const grip = (await handle.boundingBox())!;
+	const top = (await hello.boundingBox())!;
+	await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(grip.x + grip.width / 2, grip.y + 20, { steps: 3 });
+	await page.mouse.move(grip.x + grip.width / 2, top.y + 8, { steps: 15 });
+	await page.mouse.up();
+	await shot(page, '92-phone-drag');
+	// It went above the first card, at an even row.
+	await expect
+		.poll(async () => ((await second.boundingBox())!.y < (await hello.boundingBox())!.y ? 1 : 0))
+		.toBe(1);
+	const bar = page.getByRole('toolbar');
+	await expect(bar.getByRole('button', { name: 'Large' })).toBeVisible();
+	await publish(page);
+	const all = leaves((await stored(person)).sections);
+	const narrow = (id: string) =>
+		(all.find((node) => node.id === id)?.placement as { default: Record<string, number> }).default;
+	expect(narrow('second').y).toBe(0);
+	expect(narrow('hello').y % 2).toBe(0);
+	expect(narrow('hello').y).toBeGreaterThanOrEqual(narrow('second').height);
+});
