@@ -131,6 +131,13 @@ const LOADED: Record<string, { settings: Record<string, unknown>; loaded: unknow
 	},
 	upcomingEvents: { settings: {}, loaded: { events: [] } },
 	guestbook: { settings: { href: 'javascript:alert(1)' }, loaded: [] },
+	githubContributors: {
+		settings: { owner: 'o', repo: 'r' },
+		loaded: [
+			{ username: 'a', avatarUrl: 'javascript:alert(1)', contributions: 1, anonymous: false }
+		]
+	},
+	listenbrainzRecentListens: { settings: { username: 'u' }, loaded: [] },
 	latestLivestream: {
 		settings: {},
 		loaded: {

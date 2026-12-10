@@ -43,6 +43,8 @@ import EventView from './event/EventView.svelte';
 import UpcomingEventsView from './upcoming-events/UpcomingEventsView.svelte';
 import GuestbookView from './guestbook/GuestbookView.svelte';
 import LatestLivestreamView from './livestream/LatestLivestreamView.svelte';
+import GitHubContributorsView from './github-contributors/GitHubContributorsView.svelte';
+import RecentListensView from './listenbrainz/RecentListensView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -82,7 +84,9 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	event: EventView,
 	upcomingEvents: UpcomingEventsView,
 	guestbook: GuestbookView,
-	latestLivestream: LatestLivestreamView
+	latestLivestream: LatestLivestreamView,
+	githubContributors: GitHubContributorsView,
+	listenbrainzRecentListens: RecentListensView
 };
 
 /**
@@ -107,7 +111,9 @@ export const LOADED_KEYS: Readonly<
 	event: (_settings, _did, id) => id,
 	upcomingEvents: () => undefined,
 	guestbook: (settings) => String(settings.uri),
-	latestLivestream: () => undefined
+	latestLivestream: () => undefined,
+	githubContributors: (settings) => `${settings.owner}/${settings.repo}`,
+	listenbrainzRecentListens: (settings) => `listenbrainzRecentListens:${settings.username}`
 };
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
@@ -147,5 +153,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	event: () => import('./event/EventView.svelte'),
 	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte'),
 	guestbook: () => import('./guestbook/GuestbookView.svelte'),
-	latestLivestream: () => import('./livestream/LatestLivestreamView.svelte')
+	latestLivestream: () => import('./livestream/LatestLivestreamView.svelte'),
+	githubContributors: () => import('./github-contributors/GitHubContributorsView.svelte'),
+	listenbrainzRecentListens: () => import('./listenbrainz/RecentListensView.svelte')
 };

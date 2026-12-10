@@ -29,6 +29,24 @@ const calleeName = (node) =>
  * True when the expression is a call of one of `names`, or a variable whose initializer is one
  * (`const src = $derived(imageSrc(…))`), looked up in `scope`.
  */
+/** Every `return` of a `$derived.by` function is numeric (`Math.*`, `Number()`, arithmetic). */
+function derivedByNumeric(fn) {
+	if (!fn?.body || fn.body.type !== 'BlockStatement') return numeric(fn?.body);
+	const returns = [];
+	(function walk(node) {
+		if (!node || typeof node !== 'object') return;
+		if (node.type === 'ReturnStatement') returns.push(node.argument);
+		if (node !== fn.body && /Function/.test(node.type)) return;
+		for (const key of Object.keys(node)) {
+			if (key === 'parent') continue;
+			const child = node[key];
+			if (Array.isArray(child)) child.forEach(walk);
+			else if (child && typeof child.type === 'string') walk(child);
+		}
+	})(fn.body);
+	return returns.length > 0 && returns.every((value) => numeric(value));
+}
+
 /** A variable whose initializer (`$derived(…)` included) is numeric. */
 function numericVariable(expression, scope) {
 	if (expression?.type !== 'Identifier' || !scope) return false;
@@ -37,8 +55,17 @@ function numericVariable(expression, scope) {
 		const variable = current.set.get(expression.name);
 		if (variable) {
 			const init = variable.defs[0]?.node?.init;
+			// `$derived.by(() => …)`: a number when every `return` in it is numeric, which the rule
+			// does not track; a `Math.*` or `Number()` return is accepted, anything else is not.
+			if (
+				init?.type === 'CallExpression' &&
+				init.callee.type === 'MemberExpression' &&
+				init.callee.object.name === '$derived'
+			) {
+				return derivedByNumeric(init.arguments[0]);
+			}
 			const value = calleeName(init) === '$derived' ? init.arguments[0] : init;
-			return numeric(value);
+			return numeric(value) || numericVariable(value, scope);
 		}
 		current = current.upper;
 	}
@@ -107,7 +134,7 @@ function safeValue(parts, names, scope, units = false) {
 		units &&
 		parts.every((part) =>
 			part.type === 'SvelteLiteral'
-				? /^[a-z%\s()]*$/i.test(part.value)
+				? /^[a-z%\s();:-]*$/i.test(part.value)
 				: numeric(part.expression) || numericVariable(part.expression, scope)
 		)
 	) {
@@ -148,7 +175,7 @@ const safeAttributes = {
 		return {
 			SvelteAttribute(node) {
 				const kind = kindOf(node.key.name);
-				if (kind && !safeValue(node.value, SAFE[kind], scopeOf(node)))
+				if (kind && !safeValue(node.value, SAFE[kind], scopeOf(node), kind === 'style'))
 					report(node, node.key.name, kind);
 			},
 			SvelteShorthandAttribute(node) {

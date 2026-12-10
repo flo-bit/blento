@@ -84,25 +84,6 @@ const time = (value: unknown) => (typeof value === 'string' ? Date.parse(value) 
 /** GitHub's own shading for a contribution level, as the old API sent it. */
 const GITHUB_COLORS = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
-const coverRelease = (url: unknown) =>
-	/^https:\/\/coverartarchive\.org\/release\/([0-9a-f-]{36})\//.exec(str(url) ?? '')?.[1];
-
-/** A `tools.atmo` listen in the ListenBrainz shape the cards were written for. */
-function listen(value: unknown) {
-	const entry = obj(value);
-	return {
-		listened_at: Math.floor(time(entry.playedAt) / 1000),
-		track_metadata: {
-			artist_name: str(entry.artist) ?? '',
-			track_name: str(entry.track) ?? '',
-			release_name: str(entry.release),
-			// The release of `coverArt`, which Cover Art Archive has. `releaseMbid` often names a
-			// release without art (404), which the card would show as a broken image.
-			additional_info: { release_mbid: coverRelease(entry.coverArt) }
-		}
-	};
-}
-
 interface Context {
 	ctx: ResolveContext;
 	did: string;
@@ -135,37 +116,13 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async githubContributors(node, item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		// Pages cached at different times can list the same login twice (the order moved in
-		// between); the card keys by login, so only the first one is kept, in order.
-		const seen = new Set<string>();
-		return {
-			key: `${item.cardData.owner}/${item.cardData.repo}`,
-			value: values(generated.items).flatMap((value) => {
-				const contributor = obj(value);
-				const username = String(contributor.login);
-				if (seen.has(username)) return [];
-				seen.add(username);
-				return [
-					{
-						username,
-						avatarUrl: str(contributor.avatar) ?? null,
-						contributions: Number(contributor.contributions) || 0,
-						anonymous: false
-					}
-				];
-			})
-		};
+		const value = await loads.githubContributors(node as never, reader(ctx));
+		return value && { key: `${item.cardData.owner}/${item.cardData.repo}`, value };
 	},
 
 	async listenbrainzRecentListens(node, item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		return {
-			key: `listenbrainzRecentListens:${item.cardData.username}`,
-			value: values(generated.items).map(listen)
-		};
+		const value = await loads.listenbrainzRecentListens(node as never, reader(ctx));
+		return value && { key: `listenbrainzRecentListens:${item.cardData.username}`, value };
 	},
 
 	async rssFeed(node, item, { ctx }) {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
+	import { safeSrc } from '../safe.ts';
 	import { Tooltip } from 'bits-ui';
 
 	export type ImageGridItem = {
@@ -111,7 +112,7 @@
 {#snippet gridItem(item: ImageGridItem)}
 	{#if item.imageUrl}
 		<img
-			src={item.imageUrl}
+			src={safeSrc(item.imageUrl)}
 			alt={item.label}
 			class="{shapeClass} object-cover"
 			style="width: {computedSize}px; height: {computedSize}px;"

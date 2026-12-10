@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { fetchListenBrainzTopSongs } from './recordings.remote';
 	import type { ContentComponentProps } from '#lib/cards/types.ts';
-	import CoverArt from '../CoverArt.svelte';
+	import CoverArt from '#lib/page/cards/listenbrainz/CoverArt.svelte';
 
 	const { item }: ContentComponentProps = $props();
 	const recordings = $derived(

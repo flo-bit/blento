@@ -80,6 +80,37 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 		});
 	}
 	if (method === 'app.bsky.feed.getPosts') return jsonResponse({ posts: [post(3)] });
+	if (method === 'tools.atmo.api.getGithubContributors') {
+		return jsonResponse({
+			contributors: [
+				{
+					login: 'a',
+					url: 'https://github.com/a',
+					avatar: 'https://avatars.example/a',
+					contributions: 3
+				},
+				{
+					login: 'a',
+					url: 'https://github.com/a',
+					avatar: 'https://avatars.example/a',
+					contributions: 3
+				},
+				{ login: 'b', url: 'https://github.com/b', contributions: 1 }
+			]
+		});
+	}
+	if (method === 'tools.atmo.api.getListenbrainzRecentListens') {
+		return jsonResponse({
+			listens: [
+				{
+					track: 'Song',
+					artist: 'Band',
+					playedAt: '2026-12-01T00:00:00.000Z',
+					coverArt: 'https://coverartarchive.org/release/12345678-1234-1234-1234-123456789012/front'
+				}
+			]
+		});
+	}
 	if (method === 'place.stream.live.getSegments') {
 		return jsonResponse({ segments: [{ record: { startTime: '2026-12-07T11:58:00.000Z' } }] });
 	}
@@ -352,6 +383,36 @@ describe('load through sources only', () => {
 		expect(deps).toMatchInlineSnapshot(`
 			[
 			  "external https://stream.place place.stream.live.getSegments",
+			]
+		`);
+	});
+
+	it('githubContributors', async () => {
+		const { data, deps } = await load(
+			'githubContributors',
+			{ owner: 'o', repo: 'r' },
+			loads.githubContributors
+		);
+		expect(data?.map((c) => c.username)).toEqual(['a', 'b']);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "external https://api.atmo.tools tools.atmo.api.getGithubContributors",
+			]
+		`);
+	});
+
+	it('listenbrainzRecentListens', async () => {
+		const { data, deps } = await load(
+			'listenbrainzRecentListens',
+			{ username: 'u' },
+			loads.listenbrainzRecentListens
+		);
+		expect(data?.[0].track_metadata.additional_info.release_mbid).toBe(
+			'12345678-1234-1234-1234-123456789012'
+		);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "external https://api.atmo.tools tools.atmo.api.getListenbrainzRecentListens",
 			]
 		`);
 	});

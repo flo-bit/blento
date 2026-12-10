@@ -299,3 +299,52 @@ export async function isLive(sources: SourceReader, now: number): Promise<boolea
 	if (Number.isNaN(start)) return false;
 	return now - start <= 5 * 60 * 1000;
 }
+
+/** A repository's contributors, each login once, in order. */
+export async function githubContributors(node: PageNode, sources: SourceReader) {
+	const { generated } = await sources.resolveNode(node);
+	if (!generated || generated.status === 'unavailable') return undefined;
+	// Pages cached at different times can list the same login twice (the order moved in between);
+	// the card keys by login, so only the first one is kept, in order.
+	const seen = new Set<string>();
+	return values(generated.items).flatMap((value) => {
+		const contributor = obj(value);
+		const username = String(contributor.login);
+		if (seen.has(username)) return [];
+		seen.add(username);
+		return [
+			{
+				username,
+				avatarUrl: str(contributor.avatar) ?? null,
+				contributions: Number(contributor.contributions) || 0,
+				anonymous: false
+			}
+		];
+	});
+}
+
+const coverRelease = (url: unknown) =>
+	/^https:\/\/coverartarchive\.org\/release\/([0-9a-f-]{36})\//.exec(str(url) ?? '')?.[1];
+
+/** A `tools.atmo` listen in the ListenBrainz shape the cards were written for. */
+function listen(value: unknown) {
+	const entry = obj(value);
+	return {
+		listened_at: Math.floor(time(entry.playedAt) / 1000),
+		track_metadata: {
+			artist_name: str(entry.artist) ?? '',
+			track_name: str(entry.track) ?? '',
+			release_name: str(entry.release),
+			// The release of `coverArt`, which Cover Art Archive has. `releaseMbid` often names a
+			// release without art (404), which the card would show as a broken image.
+			additional_info: { release_mbid: coverRelease(entry.coverArt) }
+		}
+	};
+}
+
+/** A ListenBrainz user's recent listens. */
+export async function listenbrainzRecentListens(node: PageNode, sources: SourceReader) {
+	const { generated } = await sources.resolveNode(node);
+	if (!generated || generated.status === 'unavailable') return undefined;
+	return values(generated.items).map(listen);
+}

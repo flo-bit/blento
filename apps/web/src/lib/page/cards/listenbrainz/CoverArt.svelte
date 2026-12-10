@@ -1,11 +1,15 @@
 <script lang="ts">
+	import { safeSrc } from '../../safe.ts';
+
 	interface Props {
 		mbid?: string;
 		alt: string;
 	}
 
 	const { mbid, alt }: Props = $props();
-	const src = $derived(mbid ? `https://coverartarchive.org/release/${mbid}/front-250` : null);
+	const src = $derived(
+		safeSrc(mbid ? `https://coverartarchive.org/release/${mbid}/front-250` : undefined) ?? null
+	);
 </script>
 
 <div class="bg-base-200 size-12 shrink-0 overflow-hidden rounded-lg shadow-md">

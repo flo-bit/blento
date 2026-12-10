@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ContentComponentProps } from '#lib/cards/types.ts';
 	import { topAlbums } from './albums.remote';
-	import CoverArt from '../CoverArt.svelte';
+	import CoverArt from '#lib/page/cards/listenbrainz/CoverArt.svelte';
 
 	const { item }: ContentComponentProps = $props();
 	const albums = $derived(item.cardData.username ? await topAlbums(item.cardData.username) : []);
