@@ -1,0 +1,166 @@
+/**
+ * `load` of the staged card types (spec §3.2): each reads through `ctx.sources` only. The global
+ * `fetch` throws while it runs (`withoutGlobalFetch`); the sources context answers from a fake
+ * network; the reads it recorded are the type's deps snapshot.
+ */
+import { describe, expect, it } from 'vitest';
+import type { DepRecorder, PageNode } from '@atmo-dev/kit/page';
+import {
+	DEFAULT_ALLOWED_ORIGINS,
+	depRecorder,
+	jsonResponse,
+	memoryCache,
+	sourceReader,
+	withoutGlobalFetch
+} from '@atmo-dev/kit/page-sources';
+import { nodeFor } from './live.svelte.ts';
+import * as loads from './loads.ts';
+
+const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const PDS = 'https://pds.example.com';
+const CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+
+const post = (i: number) => ({
+	uri: `at://${DID}/app.bsky.feed.post/3kpost${i}`,
+	cid: CID,
+	author: { did: DID, handle: 'alice.example.com' },
+	record: { $type: 'app.bsky.feed.post', text: `post ${i}`, createdAt: '2026-12-01T00:00:00Z' },
+	indexedAt: '2026-12-01T00:00:00Z'
+});
+
+/** The fake network: PLC, the PDS, the AppView and api.atmo.tools. */
+async function network(input: RequestInfo | URL): Promise<Response> {
+	const url = new URL(String(input));
+	const p = url.searchParams;
+	if (url.hostname === 'plc.directory') {
+		return jsonResponse({
+			id: DID,
+			alsoKnownAs: ['at://alice.example.com'],
+			service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS }]
+		});
+	}
+	const method = url.pathname.split('/').pop();
+	if (method === 'app.bsky.feed.getAuthorFeed') {
+		return jsonResponse({ feed: [{ post: post(1) }, { post: post(2) }], cursor: 'c1' });
+	}
+	if (method === 'tools.atmo.api.getGithubProfile') {
+		return jsonResponse({
+			login: p.get('user'),
+			url: `https://github.com/${p.get('user')}`,
+			totalContributions: 3,
+			weeks: [{ days: [{ date: '2026-12-01', count: 3, level: 2 }] }]
+		});
+	}
+	if (
+		method === 'com.atproto.repo.listRecords' &&
+		p.get('collection') === 'site.standard.document'
+	) {
+		return jsonResponse({
+			records: [1, 2].map((i) => ({
+				uri: `at://${DID}/site.standard.document/3kdoc${i}`,
+				cid: CID,
+				value: {
+					$type: 'site.standard.document',
+					site: `at://${DID}/site.standard.publication/3kpub`,
+					path: `/doc${i}`,
+					title: `Doc ${i}`,
+					publishedAt: `2026-11-0${i}T00:00:00.000Z`
+				}
+			}))
+		});
+	}
+	if (
+		method === 'com.atproto.repo.getRecord' &&
+		p.get('collection') === 'site.standard.publication'
+	) {
+		return jsonResponse({
+			uri: `at://${DID}/site.standard.publication/3kpub`,
+			cid: CID,
+			value: { $type: 'site.standard.publication', name: 'Blog', url: 'https://blog.example/' }
+		});
+	}
+	return jsonResponse({ error: 'NotFound', message: 'not here' }, 404);
+}
+
+const short = (deps: ReturnType<typeof depRecorder>) =>
+	deps.list().map(({ dep, status }) => {
+		const text =
+			dep.kind === 'records'
+				? `records ${dep.did === DID ? 'self' : dep.did} ${dep.collection}${dep.rkey ? ` ${dep.rkey}` : ''}`
+				: dep.kind === 'external'
+					? `external ${dep.origin} ${dep.method}`
+					: dep.kind;
+		return status === 'ok' ? text : `${text} !`;
+	});
+
+async function load<T>(
+	kind: string,
+	settings: Record<string, unknown>,
+	run: (node: PageNode, sources: ReturnType<typeof sourceReader>) => Promise<T>
+) {
+	const deps = depRecorder();
+	const sources = sourceReader({
+		ownerDid: DID,
+		fetch: network as typeof fetch,
+		allowedOrigins: DEFAULT_ALLOWED_ORIGINS,
+		cache: memoryCache(),
+		deps: deps as DepRecorder
+	});
+	const node = nodeFor(kind, settings, DID);
+	const { result, attempts } = await withoutGlobalFetch(() => run(node, sources));
+	expect(attempts).toEqual([]);
+	return { data: result, deps: short(deps) };
+}
+
+describe('load through sources only', () => {
+	it('latestPost', async () => {
+		const { data, deps } = await load('latestPost', {}, loads.latestPost);
+		expect((data?.feed as { post: { uri: string } }[])[0].post.uri).toContain('3kpost1');
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self app.bsky.feed.post",
+			  "records self app.bsky.feed.repost",
+			]
+		`);
+	});
+
+	it('blueskyFeed', async () => {
+		const { data, deps } = await load('blueskyFeed', {}, loads.blueskyFeed);
+		expect(data?.cursor).toBe('c1');
+		expect(data?.feed).toHaveLength(2);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self app.bsky.feed.post",
+			  "records self app.bsky.feed.repost",
+			]
+		`);
+	});
+
+	it('githubProfile', async () => {
+		const { data, deps } = await load('githubProfile', { user: 'octo' }, loads.githubProfile);
+		expect(data?.login).toBe('octo');
+		expect(data?.contributionsCollection.contributionCalendar.weeks[0].contributionDays[0]).toEqual(
+			{ date: '2026-12-01', contributionCount: 3, color: '#40c463' }
+		);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "external https://api.atmo.tools tools.atmo.api.getGithubProfile",
+			]
+		`);
+	});
+
+	it('publicationList', async () => {
+		const { data, deps } = await load('publicationList', {}, loads.publicationList);
+		expect(data?.map((entry) => entry.href)).toEqual([
+			'https://blog.example/doc2',
+			'https://blog.example/doc1'
+		]);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self #identity",
+			  "records self site.standard.document",
+			  "records self site.standard.publication 3kpub",
+			]
+		`);
+	});
+});

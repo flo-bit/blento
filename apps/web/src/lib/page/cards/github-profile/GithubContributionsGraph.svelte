@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { cn } from '#lib/cn.ts';
-	import type { GitHubContributionsData } from './types';
+	import { cn } from '../../cn.ts';
+	import type { GitHubContributionsData } from './types.ts';
 
 	let { data, isBig = false }: { data: GitHubContributionsData; isBig: boolean } = $props();
 

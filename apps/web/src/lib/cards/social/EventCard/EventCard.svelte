@@ -2,7 +2,7 @@
 	import { CDN_URL } from '#lib/atproto/settings.ts';
 	import { onMount } from 'svelte';
 	import Badge from '#lib/components/site/Badge.svelte';
-	import Button from '#lib/components/site/Button.svelte';
+	import Button from '#lib/page/components/Button.svelte';
 	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { CardDefinitionsByType } from '../..';

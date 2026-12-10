@@ -2,7 +2,7 @@ import StandardSiteDocumentListCard from './StandardSiteDocumentListCard.svelte'
 import { getRecord, listRecords, parseUri } from '#lib/atproto/index.ts';
 import { SiteStandardDocument } from '@atcute/standard-site';
 import { isGenericUri } from '@atcute/lexicons/syntax';
-import type { BlogItem } from './BlogEntry.svelte';
+import type { BlogItem } from '#lib/page/cards/publication-list/BlogEntry.svelte';
 import type { CardDefinition } from '../../types';
 import { is } from '@atcute/lexicons';
 

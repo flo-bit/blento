@@ -55,7 +55,34 @@ const FIXTURES: Record<string, PageNode> = {
 	}),
 	button: leaf(link('javascript:alert(1)'), {
 		presentation: { $type: 'page.atmo.presentation#button' }
+	}),
+	youtubeVideo: leaf({
+		$type: 'page.atmo.content#embed',
+		uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+		provider: 'youtube'
+	}),
+	gif: leaf({
+		$type: 'page.atmo.content#embed',
+		uri: 'https://giphy.com/gifs/abc-XYZ123',
+		provider: 'giphy'
 	})
+};
+
+/** Loading types with what their `load` returned (`data.loaded`), and their fixture node. */
+const LOADED: Record<string, { settings: Record<string, unknown>; loaded: unknown }> = {
+	githubProfile: {
+		settings: { user: 'octo', href: 'javascript:alert(1)' },
+		loaded: {
+			login: 'octo',
+			contributionsCollection: { contributionCalendar: { totalContributions: 0, weeks: [] } }
+		}
+	},
+	publicationList: {
+		settings: {},
+		loaded: [{ href: 'javascript:alert(1)', title: 'Bad', date: '2026-11-01' }]
+	},
+	latestPost: { settings: {}, loaded: { feed: [] } },
+	blueskyFeed: { settings: {}, loaded: { feed: [] } }
 };
 
 async function draw(node: PageNode) {
@@ -86,6 +113,24 @@ describe('card types off Item', () => {
 			expect(deps).toEqual([]);
 			expect(html).not.toMatch(/javascript:/i);
 			expect(html).toMatchSnapshot();
+		});
+	}
+
+	for (const [type, { settings, loaded }] of Object.entries(LOADED)) {
+		it(`${type}: renders what load returned, without the network`, async () => {
+			const { result, attempts } = await withoutGlobalFetch(() =>
+				render(VIEWS[type], {
+					props: {
+						node: { id: 'n', kind: 'leaf' },
+						data: { settings, loaded },
+						live: undefined,
+						editing: false
+					},
+					context: new Map([[PAGE_HOST, host]])
+				})
+			);
+			expect(attempts).toEqual([]);
+			expect(result.body).not.toMatch(/javascript:/i);
 		});
 	}
 

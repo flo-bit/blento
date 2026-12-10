@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import type { Item } from '../types.ts';
-	import { VIEWS } from './views.ts';
+	import { getPageHost } from '../context.ts';
+	import { LOADED_KEYS, VIEWS } from './views.ts';
 
 	// One card's inside: its staged view (step 4c), or the app's legacy component for a type that
 	// is still bridged. The markup is the legacy `Card`'s, so a page renders the same bytes.
@@ -14,6 +15,7 @@
 		legacy: (cardType: string) => Component<{ item: Item; isEditing?: boolean }> | undefined;
 	} = $props();
 
+	const host = getPageHost();
 	type AnyView = Component<Record<string, unknown>>;
 	const staged: AnyView | undefined = $derived(
 		VIEWS[item.cardType] as unknown as AnyView | undefined
@@ -25,7 +27,13 @@
 		staged !== undefined
 			? {
 					node: { id: item.id, kind: 'leaf' },
-					data: { settings: item.cardData, color: item.color },
+					data: {
+						settings: item.cardData,
+						color: item.color,
+						loaded: LOADED_KEYS[item.cardType]
+							? host.loaded?.(item.cardType, LOADED_KEYS[item.cardType](item.cardData, host.did))
+							: undefined
+					},
 					live: undefined,
 					editing: false
 				}

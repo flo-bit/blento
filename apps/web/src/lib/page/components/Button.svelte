@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-	import { cn } from '#lib/cn.ts';
+	import { cn } from '../cn.ts';
 
 	// The soft tinted button of published sites (cards, profile, blog). Editor and dialog buttons
 	// use Kit's Button instead.
@@ -55,6 +55,7 @@
 </script>
 
 {#if href}
+	<!-- eslint-disable-next-line page/safe-attributes -- a passthrough: callers pass a safe href -->
 	<a bind:this={ref} class={cn(buttonClass({ variant, size }), className)} {href} {...rest}>
 		{@render children?.()}
 	</a>

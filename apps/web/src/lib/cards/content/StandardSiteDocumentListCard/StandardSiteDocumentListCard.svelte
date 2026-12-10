@@ -8,8 +8,8 @@
 	import { onMount } from 'svelte';
 	import { CardDefinitionsByType } from '../..';
 	import type { ContentComponentProps } from '../../types';
-	import BlogEntry from './BlogEntry.svelte';
-	import Button from '#lib/components/site/Button.svelte';
+	import BlogEntry from '#lib/page/cards/publication-list/BlogEntry.svelte';
+	import Button from '#lib/page/components/Button.svelte';
 
 	let { item }: ContentComponentProps = $props();
 

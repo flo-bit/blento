@@ -20,6 +20,17 @@ import { BSKY_API_URL } from '#lib/atproto/settings.ts';
 import type { Item } from '#lib/types.ts';
 import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
+import * as loads from '#lib/page/cards/loads.ts';
+import { sourceReader } from '@atmo-dev/kit/page-sources';
+import type { SourceReader } from '@atmo-dev/kit/page';
+
+/** One reader per render context, so per-render caches (publications) are shared. */
+const readers = new WeakMap<ResolveContext, SourceReader>();
+function reader(ctx: ResolveContext): SourceReader {
+	let found = readers.get(ctx);
+	if (!found) readers.set(ctx, (found = sourceReader(ctx as never)));
+	return found;
+}
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -103,17 +114,14 @@ type Adapter = (node: AnyNode, item: Item, context: Context) => Promise<Result>;
 
 const ADAPTERS: Record<string, Adapter> = {
 	async latestPost(node, _item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		return { value: { feed: values(generated.items) } };
+		const value = await loads.latestPost(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async blueskyFeed(node, item, { ctx, did }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const feed = inputs[mainInput(node)];
-		if (!isMethod(feed, 'app.bsky.feed.getAuthorFeed')) return;
+		const value = await loads.blueskyFeed(node as never, reader(ctx));
 		const key = str(item.cardData.did) ?? str(item.cardData.handle) ?? did;
-		return { key, value: { feed: feed.data.feed, cursor: feed.data.cursor } };
+		return value && { key, value };
 	},
 
 	async guestbook(node, item, { ctx }) {
@@ -133,31 +141,8 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async githubProfile(node, item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const result = inputs[mainInput(node)];
-		if (!isMethod(result, 'tools.atmo.api.getGithubProfile')) return;
-		const data = result.data;
-		return {
-			key: String(item.cardData.user),
-			value: {
-				login: data.login,
-				avatarUrl: data.avatar ?? '',
-				contributionsCollection: {
-					contributionCalendar: {
-						totalContributions: data.totalContributions,
-						weeks: data.weeks.map((week) => ({
-							contributionDays: week.days.map((day) => ({
-								date: day.date,
-								contributionCount: day.count,
-								color: GITHUB_COLORS[day.level] ?? GITHUB_COLORS[0]
-							}))
-						}))
-					}
-				},
-				// No fetch time: nothing shows it, and the same data must render the same bytes.
-				followers: { totalCount: data.followers ?? 0 }
-			}
-		};
+		const value = await loads.githubProfile(node as never, reader(ctx));
+		return value && { key: String(item.cardData.user), value };
 	},
 
 	async githubContributors(node, item, { ctx }) {
@@ -306,38 +291,8 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async publicationList(node, _item, { ctx }) {
-		const { generated } = await resolveNode(node as never, ctx);
-		if (!generated || generated.status === 'unavailable') return;
-		const documents = records(generated.items).filter((record) =>
-			isRecord(record, 'site.standard.document')
-		);
-		// Every distinct publication once, all at the same time (shared by the whole render).
-		const sites = new Map(
-			[...new Set(documents.map((record) => str(obj(record.value).site)))].map((site) => [
-				site,
-				publicationUrl(ctx, site)
-			])
-		);
-		const byHref = new Map<
-			string,
-			{ href: string; title: string; description?: string; date: string }
-		>();
-		for (const record of documents) {
-			if (!isRecord(record, 'site.standard.document')) continue;
-			const value = record.value;
-			const site = await sites.get(str(value.site));
-			if (!site) continue;
-			const href = `${site}${value.path ?? ''}`;
-			const candidate = {
-				href,
-				title: value.title,
-				description: value.description,
-				date: value.publishedAt
-			};
-			const existing = byHref.get(href);
-			if (!existing || time(candidate.date) > time(existing.date)) byHref.set(href, candidate);
-		}
-		return { value: [...byHref.values()].sort((a, b) => time(b.date) - time(a.date)) };
+		const value = await loads.publicationList(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async npmxLikes(node, _item, { ctx }) {
@@ -381,35 +336,12 @@ async function recordList(node: AnyNode, ctx: ResolveContext): Promise<Result> {
 	return { value: records(generated.items).map(raw) };
 }
 
-const publications = new WeakMap<ResolveContext, Map<string, Promise<string | undefined>>>();
-
 /**
- * The web address of a publication: a URL as is, or the `url` of the publication record. Each
- * publication is resolved once per render (per context), a missing one included.
+ * The web address of a publication (`#lib/page/cards/loads.ts`), once per render: the reader is
+ * one per context.
  */
-export function publicationUrl(
-	ctx: ResolveContext,
-	site: string | undefined
-): Promise<string | undefined> {
-	if (!site) return Promise.resolve(undefined);
-	if (/^https?:\/\//.test(site)) return Promise.resolve(site.replace(/\/$/, ''));
-	if (!site.startsWith('at://')) return Promise.resolve(undefined);
-	let known = publications.get(ctx);
-	if (!known) publications.set(ctx, (known = new Map()));
-	let url = known.get(site);
-	if (!url) {
-		url = resolveSource({ $type: 'page.atmo.content#recordRef', uri: site }, ctx).then(
-			(result) => {
-				if (result.status === 'unavailable') return undefined;
-				const value = str(obj((result.data as RecordEntry).value).url);
-				return value && /^https?:\/\//.test(value) ? value.replace(/\/$/, '') : undefined;
-			},
-			() => undefined
-		);
-		known.set(site, url);
-	}
-	return url;
-}
+export const publicationUrl = (ctx: ResolveContext, site: string | undefined) =>
+	loads.publicationUrl(reader(ctx), site);
 
 /** Card types that have an adapter. */
 export const hasAdapter = (cardType: string) => Object.hasOwn(ADAPTERS, cardType);

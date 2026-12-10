@@ -4,7 +4,8 @@
  * without a hook leaves the feature out (no QR long-press, no full-screen image, no sign-in).
  */
 import { getContext, setContext } from 'svelte';
-import type { BlobRef } from '@atmo-dev/kit/page';
+import type { Component } from 'svelte';
+import type { BlobRef, SourceReader } from '@atmo-dev/kit/page';
 
 /** A Svelte action on a link: long-press shows its QR code (Blento's `qrOverlay`). */
 export type QrAction = (
@@ -22,6 +23,33 @@ export interface PageViewHost {
 	openImage?(src: string): void;
 	/** A `#login` button: sign in, or go to the editor when signed in. */
 	login?(): void;
+	/**
+	 * What the page loaded for a card (step 4c, until `PageData` carries it per node): Blento's
+	 * `additionalData`, keyed by legacy card type and the key each type uses. Absent: nothing.
+	 */
+	loaded?(cardType: string, key?: string): unknown;
+	/**
+	 * Browser reads for `live` (spec §3.2): a reader without a recorder, with the host's allowed
+	 * origins. Absent (or `features.live: false`): views show what the page loaded.
+	 */
+	liveSources?(): SourceReader;
+	/** The next page of an account's posts after `cursor` (a feed card scrolled to its end). */
+	morePosts?(
+		actor: string,
+		cursor: string
+	): Promise<{ feed?: unknown[]; cursor?: string } | undefined>;
+	/** Play a YouTube video (by id) in the host's player. Absent: the card plays inline only. */
+	playVideo?(id: string): void;
+	/**
+	 * The app's Bluesky post (Blento: `BlueskyPost`, with embeds and video), so post rendering
+	 * stays one shared component. Absent: post cards show their link only.
+	 */
+	post?: Component<{
+		feedViewPost?: unknown;
+		showLogo?: boolean;
+		showAvatar?: boolean;
+		compact?: boolean;
+	}>;
 }
 
 /** The context key; tests pass `new Map([[PAGE_HOST, host]])` to `render`. */
@@ -40,4 +68,6 @@ export const noAction: QrAction = () => {};
 export interface CardData {
 	settings: Record<string, any>;
 	color?: string;
+	/** What the type's `load` returned for this node, when it loads anything. */
+	loaded?: unknown;
 }

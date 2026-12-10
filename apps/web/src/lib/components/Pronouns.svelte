@@ -4,7 +4,7 @@
 	import X from '@sketchyicons/svelte/icons/x';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Badge from '#lib/components/site/Badge.svelte';
-	import Button from '#lib/components/site/Button.svelte';
+	import Button from '#lib/page/components/Button.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 
 	let {

@@ -28,7 +28,7 @@ import KichRecipeCard from './social/KichRecipeCard/KichRecipeCard.svelte';
 import KichRecipeCollectionCard from './social/KichRecipeCollectionCard/KichRecipeCollectionCard.svelte';
 import KichCookingLogCard from './social/KichCookingLogCard/KichCookingLogCard.svelte';
 import GermDMCard from './social/GermDMCard/GermDMCard.svelte';
-import BlogEntry from './content/StandardSiteDocumentListCard/BlogEntry.svelte';
+import BlogEntry from '#lib/page/cards/publication-list/BlogEntry.svelte';
 import External from '#lib/components/post/embeds/External.svelte';
 import BlogListPage from '../../routes/[[actor=actor]]/blog/+page.svelte';
 import BlogPostPage from '../../routes/[[actor=actor]]/blog/[rkey]/+page.svelte';

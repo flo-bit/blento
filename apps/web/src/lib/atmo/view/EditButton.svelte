@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { user } from '#lib/atproto/auth.svelte.ts';
-	import Button from '#lib/components/site/Button.svelte';
+	import Button from '#lib/page/components/Button.svelte';
 
 	// The page is the same for everyone; the button appears once the browser knows the owner is
 	// signed in (`/api/session`). Fixed in a corner, so nothing on the page moves when it does.

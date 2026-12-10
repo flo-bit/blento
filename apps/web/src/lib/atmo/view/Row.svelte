@@ -3,7 +3,7 @@
 	import { marked } from 'marked';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
-	import { buttonClass } from '#lib/components/site/Button.svelte';
+	import { buttonClass } from '#lib/page/components/Button.svelte';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { Leaf } from '#lib/page/types.ts';

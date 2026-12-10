@@ -26,7 +26,9 @@ const kitRoot = dirname(dirname(createRequire(import.meta.url).resolve('@atmo-de
  * with the move to the kit (step 5a), which changes every path and bumps `RENDER_VERSION` once.
  */
 const CSS_HASH_PATHS: Record<string, string> = {
-	'src/lib/page/cards/link/LinkView.svelte': 'src/lib/cards/core/LinkCard/LinkCard.svelte'
+	'src/lib/page/cards/link/LinkView.svelte': 'src/lib/cards/core/LinkCard/LinkCard.svelte',
+	'src/lib/page/cards/github-profile/GitHubProfileView.svelte':
+		'src/lib/cards/social/GitHubProfileCard/GitHubProfileCard.svelte'
 };
 
 const sha256 = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}` as const;
