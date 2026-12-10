@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import {
 	MODE_SCRIPT,
 	SVELTE_EVENT_REPLAY,
+	SYSTEM_MODE_SCRIPT,
 	THEME_SCRIPT,
 	reportOnlyDirectives
 } from './src/lib/helpers/csp';
@@ -96,7 +97,7 @@ export default defineConfig({
 			csp: {
 				mode: 'hash',
 				reportOnly: reportOnlyDirectives(
-					[THEME_SCRIPT, MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
+					[THEME_SCRIPT, MODE_SCRIPT, SYSTEM_MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
 				)
 			}
 		}),

@@ -230,7 +230,7 @@ describe('key per host, path and variant', () => {
 		expect(found).toMatchObject({ state: 'target', target: { variant, path, base } });
 		await fromStore(request, platform());
 		expect(kv.reads[0]).toBe(pageKey(DID, variant, path));
-		expect(kv.reads[0]).toBe(`page:2:${DID}:${variant}:${path}`);
+		expect(kv.reads[0]).toBe(`page:3:${DID}:${variant}:${path}`);
 	});
 
 	it('the query string is not part of the key', async () => {

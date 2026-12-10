@@ -15,12 +15,17 @@ export const THEME_SCRIPT =
 	'(function(){var d=JSON.parse(document.currentScript.dataset.theme),e=document.documentElement;' +
 	'e.classList.add(d.a,d.b);for(var k in d.t)e.style.setProperty("--blento-"+k,d.t[k])})()';
 
-/** mode-watcher's light/dark setup for `defaultMode="system"`, as a constant body. */
+/** mode-watcher's light/dark setup for `defaultMode="system"`, as a constant body (the homepage). */
 export const MODE_SCRIPT =
 	'(function(){var e=document.documentElement,m=localStorage.getItem("mode-watcher-mode")||"system",' +
 	'l=m==="light"||(m==="system"&&matchMedia("(prefers-color-scheme: light)").matches);' +
 	'e.classList[l?"remove":"add"]("dark");e.style.colorScheme=l?"light":"dark";' +
 	'localStorage.setItem("mode-watcher-mode",m)})()';
+
+/** Light or dark as the system has it, for every other page (SystemMode.svelte). */
+export const SYSTEM_MODE_SCRIPT =
+	'(function(){var e=document.documentElement,l=matchMedia("(prefers-color-scheme: light)").matches;' +
+	'e.classList[l?"remove":"add"]("dark");e.style.colorScheme=l?"light":"dark"})()';
 
 /** Svelte's SSR adds this handler to elements with `onload`/`onerror` to replay early events. */
 export const SVELTE_EVENT_REPLAY = 'this.__e=event';
@@ -184,7 +189,7 @@ let configured: Promise<CspDirectives> | undefined;
 /** The configured directives, as vite.config.ts passes them to Kit. */
 function configuredDirectives(): Promise<CspDirectives> {
 	return (configured ??= Promise.all(
-		[THEME_SCRIPT, MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
+		[THEME_SCRIPT, MODE_SCRIPT, SYSTEM_MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
 	).then(reportOnlyDirectives));
 }
 

@@ -5,8 +5,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { Popover } from '@atmo-dev/kit';
-	import { mode } from 'mode-watcher';
 
 	// Kit has this panel inside its post composer but does not export it.
 	let {
@@ -18,6 +18,9 @@
 		onpicked: (emoji: string) => void;
 		trigger: Snippet<[{ props: Record<string, unknown> }]>;
 	} = $props();
+
+	// The editor follows the system's light or dark (SystemMode.svelte).
+	const light = new MediaQuery('prefers-color-scheme: light');
 
 	// The picker and its emoji data are only fetched when a picker is first opened.
 	let ready = $state(loaded);
@@ -47,7 +50,7 @@
 			{@attach attach}
 			class={[
 				'emoji',
-				mode.current === 'dark' ? 'dark' : 'light',
+				light.current ? 'light' : 'dark',
 				'[--button-active-background:var(--base-300)] [--button-hover-background:var(--base-200)] [--input-border-color:var(--base-300)] [--input-font-color:var(--base-950)] [--input-placeholder-color:var(--base-600)] dark:[--button-active-background:var(--base-700)] dark:[--button-hover-background:var(--base-800)] dark:[--input-border-color:var(--base-800)] dark:[--input-font-color:var(--base-50)] dark:[--input-placeholder-color:var(--base-400)]'
 			]}
 		></emoji-picker>

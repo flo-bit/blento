@@ -29,7 +29,7 @@ describe('siteTheme', () => {
 		expect(theme.css).toContain('--theme-card-radius: 1.5rem;');
 		expect(theme.css).toContain('--theme-card-margin: 12px;');
 		expect(theme.css).toContain('--theme-card-margin-wide: 16px;');
-		// Dark follows the class mode-watcher sets on <html>, not the browser preference.
+		// Dark follows the class set on <html> (SystemMode.svelte), not the browser preference.
 		expect(theme.css).toContain(":root:where(.dark, [data-theme='dark'])");
 		expect(theme.css).not.toContain('@media');
 	});

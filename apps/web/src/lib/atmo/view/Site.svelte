@@ -30,7 +30,6 @@
 	setHandleContext(view.handle as Handle);
 
 	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
-	const home = $derived(view.base || '/');
 	// The avatar: the site's own address, as on blento.app (`profile-link.ts`).
 	const avatar = $derived(avatarHref(view.base, data.publication?.url));
 	// `?v=`: the page's last edit, when it has one.
@@ -83,7 +82,7 @@
 			data-sveltekit-reload
 		>
 			{#if view.navigation.length && !side}
-				<Navigation {view} {home} />
+				<Navigation {view} />
 			{/if}
 			{#if side}
 				<Profile {data} href={avatar} />
@@ -100,7 +99,7 @@
 				<div></div>
 				<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
 					{#if view.navigation.length && side}
-						<Navigation {view} {home} />
+						<Navigation {view} />
 					{/if}
 					{#if view.empty}
 						<div class="@container/grid relative px-2 py-8 lg:px-8">
