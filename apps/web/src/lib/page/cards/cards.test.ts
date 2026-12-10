@@ -61,6 +61,18 @@ const FIXTURES: Record<string, PageNode> = {
 		uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
 		provider: 'youtube'
 	}),
+	'spotify-list-embed': leaf({
+		$type: 'page.atmo.content#embed',
+		uri: 'https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy',
+		provider: 'spotify'
+	}),
+	'soundcloud-embed': leaf({
+		$type: 'page.atmo.content#embed',
+		uri: 'https://soundcloud.com/someone/track',
+		provider: 'soundcloud'
+	}),
+	clock: leaf({ $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' }),
+	countdown: leaf({ $type: 'page.atmo.card#countdown', target: '2027-01-01T00:00:00.000Z' }),
 	gif: leaf({
 		$type: 'page.atmo.content#embed',
 		uri: 'https://giphy.com/gifs/abc-XYZ123',
@@ -147,6 +159,27 @@ describe('card types off Item', () => {
 			}).body;
 		expect(draw(true)).toContain('https://leaflet.pub');
 		expect(draw(false)).not.toContain('https://leaflet.pub');
+	});
+
+	it("a frame outside its type's origins is never drawn", async () => {
+		const { frameSrc } = await import('../embeds.ts');
+		expect(frameSrc('https://open.spotify.com/embed/album/x', 'spotify-list-embed')).toBe(
+			'https://open.spotify.com/embed/album/x'
+		);
+		expect(frameSrc('https://evil.example/embed', 'spotify-list-embed')).toBeUndefined();
+		expect(frameSrc('javascript:alert(1)', 'bandcamp-embed')).toBeUndefined();
+		const { result } = await withoutGlobalFetch(() =>
+			render(VIEWS['spotify-list-embed'], {
+				props: {
+					node: { id: 'n', kind: 'leaf' },
+					data: { settings: { spotifyType: 'album/../../x', spotifyId: '@evil.example' } },
+					live: undefined,
+					editing: false
+				},
+				context: new Map([[PAGE_HOST, host]])
+			})
+		);
+		expect(result.body).not.toContain('evil.example');
 	});
 
 	it('every view is registered for the lazy registry too', async () => {

@@ -11,7 +11,7 @@ import path from 'node:path';
 
 const SAFE = {
 	href: ['safeHref', 'safeLinkHref', 'safeHttpUrl'],
-	src: ['safeSrc', 'safeHttpUrl', 'imageSrc'],
+	src: ['safeSrc', 'safeHttpUrl', 'imageSrc', 'frameSrc', 'safeEmbedSrc'],
 	style: ['cellStyle'],
 	html: ['sanitizedHtml', 'sanitize', 'platformSvg']
 };
@@ -37,7 +37,14 @@ function safeCall(expression, names, scope) {
 		const variable = current.set.get(expression.name);
 		if (variable) {
 			const init = variable.defs[0]?.node?.init;
-			const value = calleeName(init) === '$derived' ? init.arguments[0] : init;
+			let value = calleeName(init) === '$derived' ? init.arguments[0] : init;
+			// `helper(…) ?? null`: the helper's result or nothing.
+			if (
+				value?.type === 'LogicalExpression' &&
+				value.right.type === 'Literal' &&
+				value.right.value === null
+			)
+				value = value.left;
 			return !!value && names.includes(calleeName(value));
 		}
 		current = current.upper;

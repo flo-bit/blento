@@ -21,6 +21,14 @@ import LatestPostView from './latest-post/LatestPostView.svelte';
 import BlueskyFeedView from './bluesky-feed/BlueskyFeedView.svelte';
 import GitHubProfileView from './github-profile/GitHubProfileView.svelte';
 import PublicationListView from './publication-list/PublicationListView.svelte';
+import SpotifyView from './spotify/SpotifyView.svelte';
+import AppleMusicView from './apple-music/AppleMusicView.svelte';
+import BandcampView from './bandcamp/BandcampView.svelte';
+import SoundCloudView from './soundcloud/SoundCloudView.svelte';
+import PlyrView from './plyr/PlyrView.svelte';
+import LivestreamView from './livestream/LivestreamView.svelte';
+import ClockView from './clock/ClockView.svelte';
+import CountdownView from './countdown/CountdownView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -37,7 +45,16 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	latestPost: LatestPostView,
 	blueskyFeed: BlueskyFeedView,
 	githubProfile: GitHubProfileView,
-	publicationList: PublicationListView
+	publicationList: PublicationListView,
+	'spotify-list-embed': SpotifyView,
+	'apple-music-embed': AppleMusicView,
+	'bandcamp-embed': BandcampView,
+	'soundcloud-embed': SoundCloudView,
+	'plyr-fm': PlyrView,
+	livestreamEmbed: LivestreamView,
+	'plyr-fm-collection': PlyrView,
+	clock: ClockView,
+	countdown: CountdownView
 };
 
 /**
@@ -67,5 +84,14 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	latestPost: () => import('./latest-post/LatestPostView.svelte'),
 	blueskyFeed: () => import('./bluesky-feed/BlueskyFeedView.svelte'),
 	githubProfile: () => import('./github-profile/GitHubProfileView.svelte'),
-	publicationList: () => import('./publication-list/PublicationListView.svelte')
+	publicationList: () => import('./publication-list/PublicationListView.svelte'),
+	'spotify-list-embed': () => import('./spotify/SpotifyView.svelte'),
+	'apple-music-embed': () => import('./apple-music/AppleMusicView.svelte'),
+	'bandcamp-embed': () => import('./bandcamp/BandcampView.svelte'),
+	'soundcloud-embed': () => import('./soundcloud/SoundCloudView.svelte'),
+	'plyr-fm': () => import('./plyr/PlyrView.svelte'),
+	livestreamEmbed: () => import('./livestream/LivestreamView.svelte'),
+	'plyr-fm-collection': () => import('./plyr/PlyrView.svelte'),
+	clock: () => import('./clock/ClockView.svelte'),
+	countdown: () => import('./countdown/CountdownView.svelte')
 };
