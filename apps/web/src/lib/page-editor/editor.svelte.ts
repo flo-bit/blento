@@ -1,0 +1,823 @@
+/**
+ * The v3 editor's state: the kit's headless core (`createPageEditor`) in `$state.raw`, plus what
+ * only the UI knows (the page open, the current section, the arrangement shown, choosers, the
+ * publish state). Every change to the records is a core command, so undo, drafts and the save
+ * pipeline see all of them.
+ */
+import * as TID from '@atcute/tid';
+import {
+	cellsOf,
+	coreCardForNew,
+	coreCardType,
+	editCalls,
+	everyId,
+	locate,
+	matchCoreCard,
+	newCardNode,
+	pageOf,
+	pasteFile,
+	profileNode,
+	setPositionOfNewItem,
+	slugify,
+	uniquePath,
+	addPage as addDraftPage,
+	deletePage as deleteDraftPage,
+	setDraftHome,
+	toggleNavigation,
+	navigationOf,
+	setTitle,
+	setPreset,
+	setColor,
+	setScheme,
+	setSource,
+	setCount,
+	startSite,
+	isBlank,
+	type CardSettings,
+	type CommandCall,
+	type CoreCardType,
+	type CorePageEditor,
+	type EditorSnapshot,
+	type FirstKind,
+	type GridItem,
+	type PageDocument,
+	type PageTask,
+	type RecordDraft,
+	type SaveResult,
+	type Source,
+	type StoredPage
+} from '@atmo-dev/kit/page-editor/core';
+import type { PageNode } from '@atmo-dev/kit/page';
+import {
+	cellOf,
+	contentOf,
+	holdsCards,
+	kindOf,
+	profileOf,
+	profilePosition,
+	sectionName,
+	sectionsOf,
+	type Cell,
+	type ProfilePosition
+} from './document.ts';
+import { elements, registry, type Element } from './registry.ts';
+
+type Data = Record<string, unknown>;
+const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
+
+export type Arrangement = 'default' | 'wide';
+export type PublishState = 'idle' | 'saving' | 'conflict';
+export type AddKind = 'elements' | 'sections' | 'page';
+
+const SEVERAL_KEY = 'page-editor:several-sections';
+
+export class EditorState {
+	core: CorePageEditor;
+	snap = $state.raw<EditorSnapshot>(null!);
+	/** Record key of the page shown. */
+	open = $state('');
+	/** The section new elements go to, when it still exists. */
+	currentId = $state<string | null>(null);
+	/** A free place in a grid picked for the next element. */
+	slot = $state<({ section: string } & Cell) | null>(null);
+	/** The arrangement edited. */
+	arrangement = $state<Arrangement>('wide');
+	/** How much smaller the page is drawn (the desktop arrangement on a phone). */
+	zoom = $state(1);
+	/** The selected element's settings are open. */
+	settingsOpen = $state(false);
+	/** This device asked for several sections (a page that has several shows them anyway). */
+	severalPreferred = $state(false);
+	publish = $state<PublishState>('idle');
+	/** Drafts whose base changed: offered to reapply. */
+	stale = $state.raw<RecordDraft[]>([]);
+	/** A short message at the bottom, with an optional action. */
+	note = $state<{ text: string; action?: { label: string; run: () => void } } | null>(null);
+	#noteTimer: ReturnType<typeof setTimeout> | undefined;
+	#load: () => Promise<PageDocument>;
+
+	constructor(core: CorePageEditor, load: () => Promise<PageDocument>) {
+		this.core = core;
+		this.#load = load;
+		this.snap = core.get();
+		this.open = this.home?.rkey ?? core.get().doc.pages[0].rkey;
+		core.subscribe((snapshot) => {
+			this.snap = snapshot;
+			if (!pageOf(snapshot.doc, this.open))
+				this.open = this.home?.rkey ?? snapshot.doc.pages[0].rkey;
+		});
+		try {
+			this.severalPreferred = localStorage.getItem(SEVERAL_KEY) === '1';
+		} catch {
+			// No storage: the choice lasts for this visit.
+		}
+	}
+
+	// --- Reading -----------------------------------------------------------------------------
+
+	get doc() {
+		return this.snap.doc;
+	}
+	get did() {
+		return this.doc.did;
+	}
+	get home(): StoredPage | undefined {
+		const home = String(this.doc.site.value.home ?? '');
+		return this.doc.pages.find((page) => home.endsWith(`/${page.rkey}`));
+	}
+	get page(): StoredPage {
+		return pageOf(this.doc, this.open) ?? this.doc.pages[0];
+	}
+	/** Pages with an address of their own (not item pages). */
+	get pages(): StoredPage[] {
+		return this.doc.pages.filter(
+			(page) => typeof page.value.path === 'string' && !page.value.path.includes(':')
+		);
+	}
+	/** Something to publish: an edit, or a site not stored yet (a legacy site migrates on its first save). */
+	get dirty() {
+		return this.snap.dirty || (this.doc.site.cid === null && !this.blank);
+	}
+	get blank() {
+		return isBlank(this.doc);
+	}
+	get sections() {
+		return sectionsOf(this.page);
+	}
+	get content() {
+		return contentOf(this.page);
+	}
+	get profile() {
+		return profileOf(this.page);
+	}
+	/** Section controls show once a page has several sections, or when the device asked. */
+	get several() {
+		return this.severalPreferred || this.content.length > 1;
+	}
+	setSeveral(on: boolean) {
+		this.severalPreferred = on;
+		try {
+			localStorage.setItem(SEVERAL_KEY, on ? '1' : '0');
+		} catch {
+			// See the constructor.
+		}
+	}
+	/** The current section: the one last worked in, else the last that holds cards, else the last. */
+	get section(): PageNode | undefined {
+		return (
+			this.content.find((node) => node.id === this.currentId) ??
+			this.content.findLast((node) => holdsCards(node)) ??
+			this.content.at(-1)
+		);
+	}
+	get selection() {
+		return this.snap.selection?.page === this.open ? this.snap.selection : null;
+	}
+	get selected(): string | null {
+		return this.selection?.nodes[0] ?? null;
+	}
+	find(id: string) {
+		return locate(this.doc, this.open, id);
+	}
+	get selectedNode(): PageNode | undefined {
+		return this.selected ? this.find(this.selected)?.node : undefined;
+	}
+	typeOf(node: PageNode): CoreCardType | undefined {
+		return matchCoreCard(node, { did: this.did, tasks: this.doc.tasks } as never);
+	}
+	elementOf(node: PageNode): Element | undefined {
+		const type = this.typeOf(node);
+		return type && elements.find((entry) => entry.type.type === type.type);
+	}
+	/** What a node is called in titles. */
+	nameOf(node: PageNode): string {
+		if (!this.find(node.id)?.parent) return sectionName(node);
+		return this.elementOf(node)?.name ?? this.typeOf(node)?.meta.name ?? 'Element';
+	}
+	sectionName = sectionName;
+	pageTitle(page: StoredPage): string {
+		const title = typeof page.value.title === 'string' ? page.value.title.trim() : '';
+		if (title) return title;
+		if (page === this.home) return 'Home';
+		return typeof page.value.path === 'string' ? page.value.path : 'Page';
+	}
+	get menu() {
+		return navigationOf(this.doc);
+	}
+	inMenu(page: StoredPage) {
+		return this.menu.some((item) => item.uri.endsWith(`/${page.rkey}`));
+	}
+	profileOf(page: StoredPage): ProfilePosition {
+		return profilePosition(page);
+	}
+	/** Elements that fit where the next one goes: some only fit a card grid. */
+	get fitting(): Element[] {
+		const target = this.content.find((node) => node.id === this.slot?.section) ?? this.section;
+		const links = !!target && kindOf(target) === 'links';
+		return elements.filter((entry) => !(links && entry.gridOnly));
+	}
+
+	// --- Running -----------------------------------------------------------------------------
+
+	#run(calls: CommandCall[]) {
+		if (!calls.length) return true;
+		const { failed } = this.core.runAll(calls);
+		if (failed.length) console.warn('v3: commands failed', failed);
+		return !failed.length;
+	}
+	/** Runs a draft edit (pages, sections, look) as one undo step. */
+	edit(change: (draft: Parameters<Parameters<typeof editCalls>[1]>[0]) => void) {
+		try {
+			const { calls } = editCalls(this.doc, change);
+			return this.#run(calls);
+		} catch (error) {
+			this.say(error instanceof Error ? error.message : String(error));
+			return false;
+		}
+	}
+	select(id: string | null, settings = false) {
+		this.core.select(id ? { page: this.open, nodes: [id] } : null);
+		this.settingsOpen = !!id && settings;
+		const where = id ? this.find(id) : undefined;
+		if (!where) return;
+		// The section it is in (a top-level node is its own section).
+		const top = sectionsOf(this.page).find(
+			(node) => node.id === (where.path.length > 1 ? sectionsOf(this.page)[where.path[0]].id : id)
+		);
+		if (top && kindOf(top) !== 'profile') this.currentId = top.id;
+	}
+	undo() {
+		this.core.undo();
+	}
+	redo() {
+		this.core.redo();
+	}
+	say(text: string, action?: { label: string; run: () => void }) {
+		clearTimeout(this.#noteTimer);
+		this.note = { text, action };
+		this.#noteTimer = setTimeout(() => (this.note = null), 5000);
+	}
+	openPage(rkey: string) {
+		this.open = rkey;
+		this.currentId = null;
+		this.slot = null;
+		this.select(null);
+	}
+
+	// --- Elements ----------------------------------------------------------------------------
+
+	/** Where an element goes: the picked slot's section, the current one, or a new cards section. */
+	#target(): { section: PageNode; calls: CommandCall[] } {
+		const picked = this.content.find((node) => node.id === this.slot?.section);
+		if (picked && holdsCards(picked)) return { section: picked, calls: [] };
+		const current = this.section;
+		if (current && holdsCards(current)) return { section: current, calls: [] };
+		const id = this.#freeSectionId('grid');
+		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
+		return {
+			section: { id } as PageNode,
+			calls: [{ name: 'addSection', args: { page: this.open, preset: 'grid', id, index } }]
+		};
+	}
+	#freeSectionId(base: string) {
+		const taken = everyId(sectionsOf(this.page));
+		if (!taken.has(base)) return base;
+		for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+	}
+
+	/**
+	 * Adds an element: a new node of its type with `settings` (else its blank settings), placed in
+	 * the picked slot or the first free place. Returns the new node's id, or an error to show.
+	 */
+	addElement(element: Element, settings?: CardSettings): { id: string } | { error: string } {
+		const type =
+			coreCardForNew(element.type.cardType, settings ?? {}) ??
+			coreCardType(element.type.type) ??
+			element.type;
+		const values = settings ?? structuredClone(type.create?.blank?.() ?? {});
+		// A new text or heading starts empty and is typed into at once (round 3).
+		if (!settings && (type.type === 'text' || type.type === 'section')) values.text = '';
+		return this.addNode(type, values);
+	}
+
+	addNode(type: CoreCardType, settings: CardSettings): { id: string } | { error: string } {
+		const slot = this.slot;
+		this.slot = null;
+		const { section, calls } = this.#target();
+		const id = this.core.freeId(this.open);
+		const grid = calls.length > 0 || kindOf(section) === 'grid';
+		const size = type.size;
+		const item: GridItem = {
+			id,
+			x: 0,
+			y: 0,
+			w: size?.wide?.default?.width ?? 4,
+			h: size?.wide?.default?.height ?? 4,
+			mobileX: 0,
+			mobileY: 0,
+			mobileW: size?.default?.width ?? 4,
+			mobileH: size?.default?.height ?? 4
+		};
+		if (grid && kindOf(section) === 'grid') setPositionOfNewItem(item, cellsOf(section));
+		const made = newCardNode(type, settings, {
+			id,
+			page: this.page.key ?? this.open,
+			did: this.did,
+			...(type.defaultColor ? { color: type.defaultColor } : {}),
+			...(grid
+				? {
+						placement: {
+							$type: 'page.atmo.placement#gridCell',
+							default: {
+								x: item.mobileX,
+								y: item.mobileY,
+								width: item.mobileW,
+								height: item.mobileH
+							},
+							wide: { x: item.x, y: item.y, width: item.w, height: item.h }
+						} as PageNode['placement']
+					}
+				: {})
+		});
+		if ('error' in made) return made;
+		const all: CommandCall[] = [
+			...calls,
+			{
+				name: 'insertNode',
+				args: {
+					page: this.open,
+					node: made.node,
+					parent: section.id,
+					...(made.tasks.length ? { tasks: made.tasks } : {})
+				}
+			}
+		];
+		if (grid && slot && slot.section === section.id) {
+			const own =
+				this.arrangement === 'wide'
+					? { w: item.w, h: item.h }
+					: { w: item.mobileW, h: item.mobileH };
+			const width = Math.min(slot.width > 1 ? slot.width : own.w, 8);
+			const height = slot.height > 1 ? slot.height : own.h;
+			all.push({
+				name: 'setCell',
+				args: {
+					page: this.open,
+					node: id,
+					arrangement: this.arrangement,
+					cell: { x: Math.min(slot.x, 8 - width), y: slot.y, width, height }
+				}
+			});
+		}
+		if (!this.#run(all)) return { error: 'Could not add it here.' };
+		this.currentId = section.id;
+		this.select(id);
+		return { id };
+	}
+
+	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
+	detect(text: string): { element: Element; settings: CardSettings } | null {
+		let url: URL;
+		try {
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
+			url = new URL(text.trim());
+		} catch {
+			return null;
+		}
+		if (!/^https?:$/.test(url.protocol)) return null;
+		const fitting = this.fitting;
+		const found = registry.fromUrl(url);
+		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
+		if (found && element) return { element, settings: found.settings as CardSettings };
+		const link = fitting.find((entry) => entry.type.cardType === 'link');
+		return link ? { element: link, settings: { href: url.href } } : null;
+	}
+
+	addFromUrl(text: string) {
+		const found = this.detect(text);
+		if (!found) return null;
+		return this.addElement(found.element, found.settings);
+	}
+
+	/** A picked image file: an image card that uploads the file when the site is published. */
+	addImageFile(file: File, replace?: PageNode) {
+		const url = URL.createObjectURL(file);
+		if (replace) {
+			const where = this.find(replace.id);
+			const call = pasteFile(this.doc, file, url, {
+				page: this.open,
+				id: `${replace.id}-swap`
+			});
+			if (!call || call.name !== 'insertNode' || !where) return;
+			const node = { ...call.args.node, id: replace.id, placement: replace.placement };
+			this.#run([
+				{
+					name: 'replaceNode',
+					args: {
+						page: this.open,
+						node,
+						tasks: (call.args.tasks ?? []).map(
+							(task) => ({ ...task, node: replace.id }) as PageTask
+						)
+					}
+				}
+			]);
+			return;
+		}
+		const image = elements.find((entry) => entry.type.cardType === 'image');
+		if (!image) return;
+		const { section, calls } = this.#target();
+		const id = this.core.freeId(this.open);
+		const call = pasteFile(this.doc, file, url, { page: this.open, id, parent: section.id });
+		if (!call || call.name !== 'insertNode') return;
+		const size = image.type.size;
+		const item: GridItem = {
+			id,
+			x: 0,
+			y: 0,
+			w: size?.wide?.default?.width ?? 4,
+			h: size?.wide?.default?.height ?? 4,
+			mobileX: 0,
+			mobileY: 0,
+			mobileW: size?.default?.width ?? 4,
+			mobileH: size?.default?.height ?? 4
+		};
+		const grid = calls.length > 0 || kindOf(section) === 'grid';
+		if (grid && kindOf(section) === 'grid') setPositionOfNewItem(item, cellsOf(section));
+		const node = grid
+			? {
+					...call.args.node,
+					placement: {
+						$type: 'page.atmo.placement#gridCell',
+						default: {
+							x: item.mobileX,
+							y: item.mobileY,
+							width: item.mobileW,
+							height: item.mobileH
+						},
+						wide: { x: item.x, y: item.y, width: item.w, height: item.h }
+					}
+				}
+			: call.args.node;
+		this.#run([...calls, { ...call, args: { ...call.args, node } } as CommandCall]);
+		this.select(id);
+	}
+
+	/** New settings for an element; typing joins one undo step per element. */
+	editCard(node: PageNode, settings: CardSettings) {
+		const tx = this.core.transaction({ key: `card:${node.id}` });
+		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
+		tx.commit();
+		return 'error' in outcome ? outcome.error.message : undefined;
+	}
+	settingsOf(node: PageNode): CardSettings {
+		const type = this.typeOf(node);
+		return type ? type.read(node, { did: this.did, tasks: this.doc.tasks } as never) : {};
+	}
+	/** A card's colour: `base` (plain), `accent`, or `transparent` (none). */
+	setSurface(node: PageNode, surface: 'base' | 'accent' | 'transparent') {
+		this.core.run('setStyle', {
+			page: this.open,
+			node: node.id,
+			style: { surface, color: null }
+		});
+	}
+	remove(id: string) {
+		const name = this.find(id) ? this.nameOf(this.find(id)!.node) : 'Element';
+		if ('error' in this.core.run('removeNode', { page: this.open, node: id })) return;
+		this.select(null);
+		this.say(`${name} deleted`, { label: 'Undo', run: () => this.undo() });
+	}
+	setCell(id: string, cell: Cell, tx?: ReturnType<CorePageEditor['transaction']>) {
+		const args = { page: this.open, node: id, arrangement: this.arrangement, cell };
+		return tx ? tx.run('setCell', args) : this.core.run('setCell', args);
+	}
+	resize(node: PageNode, width: number, height: number) {
+		const cell = cellOf(node, this.arrangement);
+		this.setCell(node.id, { ...cell, width, height, x: Math.min(cell.x, 8 - width) });
+	}
+	/** Move by cells, or resize, without dragging. */
+	nudge(node: PageNode, dx: number, dy: number, resize = false) {
+		const cell = cellOf(node, this.arrangement);
+		const next = resize
+			? {
+					...cell,
+					width: Math.max(1, Math.min(8 - cell.x, cell.width + dx)),
+					height: Math.max(1, cell.height + dy)
+				}
+			: {
+					...cell,
+					x: Math.max(0, Math.min(8 - cell.width, cell.x + dx)),
+					y: Math.max(0, cell.y + dy)
+				};
+		const tx = this.core.transaction({ key: `nudge:${node.id}` });
+		this.setCell(node.id, next, tx);
+		tx.commit();
+	}
+	/** Moves a row of a links column (or any child) by `by`. */
+	moveChild(node: PageNode, by: number) {
+		const where = this.find(node.id);
+		if (!where?.parent) return;
+		const index = where.index + by;
+		if (index < 0 || index >= (where.parent.children?.length ?? 0)) return;
+		this.core.run('moveNode', { page: this.open, node: node.id, parent: where.parent.id, index });
+	}
+
+	// --- Sections ----------------------------------------------------------------------------
+
+	addSection(kind: 'grid' | 'links' | 'text') {
+		const current = this.section;
+		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
+		const id = this.#freeSectionId(kind);
+		this.core.run('addSection', { page: this.open, preset: kind, id, index });
+		this.currentId = id;
+		this.select(null);
+		return id;
+	}
+	addList(source: Source) {
+		const current = this.section;
+		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
+		const id = this.#freeSectionId('list');
+		const did = this.did;
+		const publication =
+			typeof this.doc.site.value.publication === 'string'
+				? this.doc.site.value.publication
+				: undefined;
+		const ok = this.edit((draft) => {
+			const page = draft.pages.find((entry) => entry.rkey === this.open)!;
+			const node: Data & { id: string } = {
+				id,
+				kind: 'container',
+				preset: 'list',
+				layout: { $type: 'page.atmo.layout#flow' },
+				style: { width: 'narrow' }
+			};
+			setSource(node as never, source, { did, publication });
+			const sections = Array.isArray(page.value.sections) ? (page.value.sections as Data[]) : [];
+			sections.splice(index, 0, node);
+			page.value.sections = sections;
+		});
+		if (ok) this.currentId = id;
+	}
+	editList(section: PageNode, change: { source?: Source; count?: number }) {
+		const did = this.did;
+		this.edit((draft) => {
+			const page = draft.pages.find((entry) => entry.rkey === this.open)!;
+			const node = (page.value.sections as (Data & { id: string })[]).find(
+				(entry) => entry.id === section.id
+			);
+			if (!node) return;
+			if (change.source) setSource(node as never, change.source, { did });
+			if (change.count) setCount(node as never, change.count);
+		});
+	}
+	moveSection(section: PageNode, by: number) {
+		const sections = this.sections;
+		const content = this.content;
+		const at = content.indexOf(section);
+		const target = content[at + by];
+		if (!target) return;
+		this.core.run('moveSection', {
+			page: this.open,
+			section: section.id,
+			index: sections.indexOf(target)
+		});
+	}
+	/** Grid or links: what a cards section is shown as. */
+	setLayout(section: PageNode, layout: 'grid' | 'links') {
+		if (layout === 'links') {
+			const children = (section.children ?? []).map((child) => {
+				const copy = { ...child };
+				delete copy.placement;
+				return copy;
+			});
+			this.core.run('replaceNode', {
+				page: this.open,
+				node: {
+					...section,
+					preset: 'links',
+					layout: { $type: 'page.atmo.layout#flow' },
+					style: { ...obj(section.style), width: 'narrow' },
+					children
+				} as PageNode
+			});
+			return;
+		}
+		const items: GridItem[] = [];
+		const children = (section.children ?? []).map((child) => {
+			const type = this.typeOf(child);
+			const item: GridItem = {
+				id: child.id,
+				x: 0,
+				y: 0,
+				w: type?.size?.wide?.default?.width ?? 4,
+				h: type?.size?.wide?.default?.height ?? 2,
+				mobileX: 0,
+				mobileY: 0,
+				mobileW: type?.size?.default?.width ?? 8,
+				mobileH: type?.size?.default?.height ?? 2
+			};
+			setPositionOfNewItem(item, items);
+			items.push(item);
+			return {
+				...child,
+				placement: {
+					$type: 'page.atmo.placement#gridCell',
+					default: { x: item.mobileX, y: item.mobileY, width: item.mobileW, height: item.mobileH },
+					wide: { x: item.x, y: item.y, width: item.w, height: item.h }
+				}
+			};
+		});
+		const style = { ...obj(section.style) };
+		delete style.width;
+		this.core.run('replaceNode', {
+			page: this.open,
+			node: {
+				...section,
+				preset: 'grid',
+				layout: {
+					$type: 'page.atmo.layout#grid',
+					default: { columns: 8 },
+					wide: { columns: 8 },
+					rows: 'square'
+				},
+				...(Object.keys(style).length ? { style } : { style: undefined }),
+				children
+			} as PageNode
+		});
+	}
+	setWidth(section: PageNode, width: 'narrow' | 'normal') {
+		this.core.run('setStyle', {
+			page: this.open,
+			node: section.id,
+			style: { width: width === 'narrow' ? 'narrow' : null }
+		});
+	}
+	setText(node: PageNode, text: string) {
+		const content = obj(node.content);
+		if (content.text === text) return;
+		const tx = this.core.transaction({ key: `text:${node.id}` });
+		tx.run('replaceNode', {
+			page: this.open,
+			node: { ...node, content: { ...content, text } } as PageNode
+		});
+		tx.commit();
+	}
+
+	// --- Pages -------------------------------------------------------------------------------
+
+	addPage(title: string) {
+		const name = title.trim() || 'New page';
+		const rkey = TID.now();
+		const ok = this.edit((draft) => {
+			const path = uniquePath(draft, slugify(name) || '/page');
+			addDraftPage(draft, { title: name, path }, rkey);
+		});
+		if (ok) this.openPage(rkey);
+		return ok ? rkey : undefined;
+	}
+	rename(page: StoredPage, title: string) {
+		const tx = this.core.transaction({ key: `title:${page.rkey}` });
+		const draft = editCalls(this.doc, (doc) => {
+			const target = doc.pages.find((entry) => entry.rkey === page.rkey)!;
+			setTitle(target, title);
+			const items = navigationOf(this.doc).map((item) =>
+				item.uri.endsWith(`/${page.rkey}`) && title.trim()
+					? { ...item, label: Array.from(title.trim()).slice(0, 64).join('') }
+					: item
+			);
+			if (items.length) doc.site.value.navigation = items;
+		});
+		for (const call of draft.calls) tx.run(call.name, call.args as never);
+		tx.commit();
+	}
+	setPath(page: StoredPage, input: string) {
+		const path = slugify(input.replace(/^\//, ''));
+		if (!path || path === page.value.path) return;
+		this.edit((draft) => {
+			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
+			target.value.path = uniquePath(draft, path, target);
+		});
+	}
+	setHome(page: StoredPage) {
+		this.edit((draft) => setDraftHome(draft, page.rkey));
+	}
+	setInMenu(page: StoredPage, on: boolean) {
+		this.edit((draft) => {
+			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
+			toggleNavigation(draft, target, on);
+		});
+	}
+	removePage(page: StoredPage) {
+		if (page === this.home) return;
+		if (this.open === page.rkey) this.openPage(this.home?.rkey ?? this.doc.pages[0].rkey);
+		this.edit((draft) => void deleteDraftPage(draft, page.rkey));
+		this.say(`${this.pageTitle(page)} deleted`, { label: 'Undo', run: () => this.undo() });
+	}
+	setProfile(page: StoredPage, position: ProfilePosition) {
+		this.edit((draft) => {
+			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
+			const sections = Array.isArray(target.value.sections)
+				? (target.value.sections as (Data & { id: string })[])
+				: [];
+			const at = sections.findIndex(
+				(node) => obj(node.content).$type === 'page.atmo.content#profile'
+			);
+			if (position === 'none') {
+				if (at >= 0) sections.splice(at, 1);
+			} else if (at >= 0) {
+				sections[at] = {
+					...sections[at],
+					presentation: {
+						...obj(sections[at].presentation),
+						$type: 'page.atmo.presentation#profile',
+						position
+					}
+				};
+			} else {
+				const node = profileNode(position) as Data & { id: string };
+				// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
+				const taken = new Set(sections.map((entry) => entry.id));
+				for (let n = 2; taken.has(node.id); n++) node.id = `profile-${n}`;
+				sections.unshift(node);
+			}
+			target.value.sections = sections;
+		});
+	}
+	setSiteText(field: 'name' | 'description', value: string) {
+		const tx = this.core.transaction({ key: `site:${field}` });
+		tx.run('setSite', { patch: { [field]: value.trim() ? value : null } });
+		tx.commit();
+	}
+	start(kind: FirstKind) {
+		this.edit((draft) => startSite(draft, kind, kind === 'posts' ? TID.now() : undefined));
+		if (kind === 'multipage') this.addPage('About');
+		this.open = this.home?.rkey ?? this.doc.pages[0].rkey;
+	}
+
+	// --- Look --------------------------------------------------------------------------------
+
+	setPreset(id: Parameters<typeof setPreset>[1]) {
+		this.edit((draft) => setPreset(draft, id));
+	}
+	setColor(role: 'accent' | 'base', name: string) {
+		this.edit((draft) => setColor(draft, role, name));
+	}
+	setScheme(scheme: Parameters<typeof setScheme>[1]) {
+		this.edit((draft) => setScheme(draft, scheme));
+	}
+
+	// --- Publishing --------------------------------------------------------------------------
+
+	#after(result: SaveResult) {
+		if (result.error?.kind === 'conflict') {
+			this.publish = 'conflict';
+			return;
+		}
+		this.publish = 'idle';
+		if (result.error) {
+			this.say(result.error.message, { label: 'Try again', run: () => void this.save() });
+			return;
+		}
+		const notes = result.simplified.map((entry) => entry.reason);
+		this.say(
+			notes.length
+				? `Published. Simplified: ${notes.filter((note, i) => notes.indexOf(note) === i).join('; ')}.`
+				: 'Published'
+		);
+	}
+	async save() {
+		if (this.publish === 'saving' || this.snap.saving) return;
+		this.publish = 'saving';
+		this.#after(await this.core.save());
+	}
+	async overwrite() {
+		this.publish = 'saving';
+		this.#after(await this.core.overwrite());
+	}
+	/** After a conflict: keep these edits as drafts and load the other version. */
+	async reload() {
+		this.publish = 'saving';
+		try {
+			const { stale } = await this.core.reload(this.#load);
+			this.stale = stale;
+		} catch {
+			this.say('Could not load the site. Try again.');
+		}
+		this.publish = 'idle';
+	}
+	async reapply() {
+		const drafts = this.stale;
+		this.stale = [];
+		const dropped: string[] = [];
+		for (const draft of drafts) {
+			const result = await this.core.reapply(draft);
+			dropped.push(...result.dropped.map((entry) => entry.reason));
+		}
+		if (dropped.length) this.say(`Reapplied. ${dropped.length} edits no longer had a place.`);
+	}
+	async discardStale() {
+		for (const draft of this.stale) await this.core.drafts.discard(draft.collection, draft.rkey);
+		this.stale = [];
+	}
+}

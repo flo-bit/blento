@@ -1,0 +1,187 @@
+/**
+ * Loads a site for the v3 editor as the kit's `PageDocument`: the stored `page.atmo` records with
+ * their CIDs, a legacy site through `migrate()` (`origin: 'legacy'`, pages keyed by their legacy
+ * page, `StoredPage.key`), or a blank document for an account with neither. Always from the
+ * owner's PDS through a strict reader: a failed read stops the load, it never looks like "no site".
+ *
+ * Plus the profile and the card data of every page, as the published site draws them, so the
+ * editor shows the site as it will look.
+ */
+import type { Did } from '@atcute/lexicons';
+import * as TID from '@atcute/tid';
+import { isPlaceholderTile, migrate } from '@blento/legacy-migrate';
+import { blankDocument, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+import { getClient, getPDS } from '#lib/atproto/methods.ts';
+import type { CacheService } from '#lib/helpers/cache.ts';
+import type { WebsiteData } from '#lib/types.ts';
+import { isPlaced, type AnyNode } from '#lib/page/bridge/item.ts';
+import { strictReader, type Reader } from '#lib/atmo/read.server.ts';
+import { legacyRecords, loadView } from '#lib/atmo/view.server.ts';
+import { repairGrid } from '#lib/atmo/repair.ts';
+import type { AtmoView } from '#lib/page/types.ts';
+
+type Data = Record<string, unknown>;
+const SITE = 'page.atmo.site';
+const PAGE = 'page.atmo.page';
+const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+
+const sectionsOf = (value: Data): AnyNode[] =>
+	Array.isArray(value.sections) ? (value.sections as AnyNode[]) : [];
+
+/** A page holds a tile whose record is not published yet: never written (`forbiddenRecords`). */
+function hasPlaceholderTile(pages: { value: unknown }[]): boolean {
+	const walk = (nodes: AnyNode[]): boolean =>
+		nodes.some(
+			(node) =>
+				isPlaceholderTile((node.content as Data | undefined)?.uri) ||
+				walk(Array.isArray(node.children) ? node.children : [])
+		);
+	return pages.some((page) => walk(sectionsOf(page.value as Data)));
+}
+
+async function storedDocument(did: Did, read: Reader): Promise<PageDocument | null> {
+	const site = await read.get(SITE, 'self');
+	if (!site) return null;
+	if (typeof site.value?.home !== 'string') throw new Error('page.atmo.site/self has no home');
+	const siteUri = `at://${did}/${SITE}/self`;
+	const homeKey = rkeyOf(String(site.value.home));
+	const pages = (await read.list(PAGE))
+		.filter((record) => record.value.site === siteUri)
+		.map((record) => ({
+			rkey: rkeyOf(record.uri),
+			cid: record.cid ?? null,
+			value: record.value as PageDocument['pages'][number]['value']
+		}))
+		.sort((a, b) => Number(b.rkey === homeKey) - Number(a.rkey === homeKey));
+	if (pages[0]?.rkey !== homeKey) {
+		const home = await read.get(PAGE, homeKey);
+		pages.unshift({
+			rkey: homeKey,
+			cid: home?.cid ?? null,
+			value: (home?.value ?? {
+				$type: PAGE,
+				site: siteUri,
+				path: '/',
+				preset: 'bento',
+				sections: []
+			}) as PageDocument['pages'][number]['value']
+		});
+	}
+	return {
+		did,
+		origin: 'stored',
+		site: { cid: site.cid ?? null, value: site.value as PageDocument['site']['value'] },
+		pages,
+		tasks: [],
+		deleted: []
+	};
+}
+
+/**
+ * A legacy site as `migrate()` converts it (`host.legacy.migrate`), or null when it has to stay
+ * with the legacy editor: an unmapped card type, or a placeholder tile (never written).
+ */
+export async function legacyDocument(did: Did, read: Reader): Promise<PageDocument | null> {
+	const result = migrate(await legacyRecords(did, undefined, read));
+	if (!result) return null;
+	if (result.unmapped.length || hasPlaceholderTile(result.pages)) return null;
+	const doc: PageDocument = {
+		did,
+		origin: 'legacy',
+		site: { cid: null, value: result.site.value as unknown as PageDocument['site']['value'] },
+		pages: result.pages.map((page) => ({
+			rkey: rkeyOf(page.uri),
+			key: page.legacyPage,
+			cid: null,
+			value: page.value as unknown as PageDocument['pages'][number]['value']
+		})),
+		tasks: result.todo as PageDocument['tasks'],
+		deleted: []
+	};
+	// What the renderer shows for a converted site, and what gets stored.
+	for (const page of doc.pages) {
+		for (const section of sectionsOf(page.value as unknown as Data)) {
+			const children = Array.isArray(section.children) ? section.children : [];
+			if (
+				(section.layout as Data | undefined)?.$type === 'page.atmo.layout#grid' &&
+				children.length &&
+				children.every(isPlaced)
+			) {
+				repairGrid(children);
+			}
+		}
+	}
+	return doc;
+}
+
+export type Loaded =
+	| { kind: 'document'; doc: PageDocument }
+	/** A legacy site v3 cannot open yet: the legacy editor keeps it. */
+	| { kind: 'legacy-only' };
+
+export async function loadDocument(did: Did, read?: Reader): Promise<Loaded> {
+	read ??= strictReader(await getClient({ did }), did);
+	const stored = await storedDocument(did, read);
+	if (stored) return { kind: 'document', doc: stored };
+	const hasLegacy =
+		(await read.list('app.blento.page')).length > 0 ||
+		(await read.list('app.blento.card')).length > 0;
+	if (hasLegacy) {
+		const doc = await legacyDocument(did, read);
+		return doc ? { kind: 'document', doc } : { kind: 'legacy-only' };
+	}
+	return { kind: 'document', doc: blankDocument(did, TID.now()) };
+}
+
+/** How the published site draws one page: its sections, profile data and card data. */
+export interface PageView {
+	atmo: AtmoView;
+	data: WebsiteData;
+}
+
+const PAGE_VIEWS = 12;
+
+/** The pages as the site draws them, by record key (the home page and up to 12 more). */
+export async function loadPageViews(
+	doc: PageDocument,
+	options: { base: string; cache?: CacheService; platform?: App.Platform }
+): Promise<{ views: Record<string, PageView>; pds?: string }> {
+	const pages = doc.pages.map((page) => ({
+		uri: `at://${doc.did}/${PAGE}/${page.rkey}`,
+		value: page.value as unknown as Data
+	}));
+	const loaded = (home: string) => ({
+		site: { ...(doc.site.value as unknown as Data), home },
+		pages,
+		migrated: doc.site.cid !== null,
+		todo: doc.tasks as never,
+		known: []
+	});
+	const drawn = doc.pages
+		.filter((page) => typeof page.value.path === 'string' && !page.value.path.includes(':'))
+		.slice(0, PAGE_VIEWS + 1);
+	const [pds, ...results] = await Promise.all([
+		getPDS(doc.did as Did).catch(() => undefined),
+		...drawn.map((page) =>
+			loadView({
+				did: doc.did as Did,
+				base: options.base,
+				cache: options.cache,
+				platform: options.platform,
+				path: '/',
+				loaded: loaded(`at://${doc.did}/${PAGE}/${page.rkey}`)
+			}).catch((cause) => {
+				console.warn('v3 loadPageViews:', page.rkey, cause);
+				return undefined;
+			})
+		)
+	]);
+	const views: Record<string, PageView> = {};
+	drawn.forEach((page, index) => {
+		const result = results[index];
+		if (result) views[page.rkey] = { atmo: result.view, data: result.data };
+	});
+	return { views, pds: pds?.replace(/\/$/, '') };
+}
+
+export { isPlaceholderTile };

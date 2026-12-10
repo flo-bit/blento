@@ -14,6 +14,8 @@ for (const name of ['.dev.vars', '.dev.vars.e2e']) {
 const index = process.env.E2E_INDEX === '1';
 // E2E_PORT: another port than 5187, for a second suite on the same machine.
 const port = process.env.E2E_PORT || '5187';
+// E2E_EDITOR=v3: the v3 editor for the allowlisted accounts (v3.spec.ts), else snowglobe.yml's.
+const editor = process.env.E2E_EDITOR;
 const env = Object.fromEntries(
 	Object.entries(process.env).filter(
 		([key]) => !key.startsWith('E2E_') && !key.startsWith('VITEST') && key !== 'NODE_ENV'
@@ -32,6 +34,7 @@ const child = spawn(
 		`DEV_OAUTH_PORT=${port}`,
 		`PUBLIC_DOMAIN=http://127.0.0.1:${port}`,
 		...(index ? ['DEV_WRANGLER_CONFIG=wrangler.e2e-index.jsonc'] : []),
+		...(editor ? [`PUBLIC_EDITOR=${editor}`] : []),
 		'pnpm',
 		'--filter',
 		'@blento/web',
