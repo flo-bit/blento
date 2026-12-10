@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { marked } from 'marked';
-	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { ContentComponentProps } from '../../types';
 	import { textAlignClasses, textSizeClasses, verticalAlignClasses } from './styles';
 	import { cn } from '#lib/cn.ts';

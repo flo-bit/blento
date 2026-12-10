@@ -6,7 +6,7 @@
  */
 import { marked } from 'marked';
 import TurndownService from 'turndown';
-import { sanitize } from '#lib/helpers/sanitize.ts';
+import { sanitize } from '#lib/page/sanitize.ts';
 
 const turndown = new TurndownService({
 	headingStyle: 'atx',

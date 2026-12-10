@@ -1,0 +1,116 @@
+/**
+ * A page's stored nodes as the view tree the renderer draws (`ViewNode`): sections become grids,
+ * flows and the profile; every other node becomes a leaf through the card registry.
+ *
+ * A leaf is drawn by the card type the registry matches. Until step 4c moves the views off `Item`,
+ * every type is bridged: its leaf is the one `readNode` builds (`bridge/cards.ts`). A node no type
+ * matches shows its stored fallback, or nothing (spec §2.4).
+ */
+import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
+import type { AnyNode } from './bridge/item.ts';
+import { isPlaced } from './bridge/item.ts';
+import type { Leaf, ViewNode } from './types.ts';
+
+type Data = Record<string, unknown>;
+const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
+const str = (value: unknown): string | undefined =>
+	typeof value === 'string' && value !== '' ? value : undefined;
+const typeOf = (value: unknown) => str(obj(value).$type);
+
+export interface LayoutContext {
+	cards: CardRegistry;
+	/** The leaf a node of a matched type is drawn as (bridged types: `readNode`'s). */
+	leaf(node: PageNode, type: AnyCardType): Leaf | null;
+	/** The leaf of a node no type matches: its stored fallback, or null for nothing. */
+	fallback(node: PageNode): Leaf | null;
+	/**
+	 * The page was converted from legacy records: its grids get the legacy renderer's overlap
+	 * repair, and its section labels stay hidden (a legacy section's name was never shown).
+	 */
+	repair?: (children: AnyNode[]) => void;
+}
+
+const widthOf = (node: AnyNode) => {
+	const width = obj(node.style).width;
+	return width === 'narrow' || width === 'full' ? width : undefined;
+};
+
+/** A node as a leaf: its card type's, or its fallback's when no type matches. */
+function toLeaf(node: AnyNode, ctx: LayoutContext): Leaf | null {
+	const page = node as unknown as PageNode;
+	const { type } = ctx.cards.match(page);
+	return type ? ctx.leaf(page, type) : ctx.fallback(page);
+}
+
+function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | null {
+	if (typeOf(node.content) === 'page.atmo.content#profile') {
+		return {
+			type: 'profile',
+			id: node.id,
+			position: obj(node.presentation).position === 'side' ? 'side' : 'top'
+		};
+	}
+	const repair = !!ctx.repair;
+	const children = Array.isArray(node.children) ? node.children : undefined;
+	const container = node.kind === 'container' || (node.kind !== 'leaf' && !!children);
+	// A list, or a container inside a grid cell, is drawn as one unit.
+	if (!container || node.generatedChildren || !top) return toLeaf(node, ctx);
+
+	const layout = obj(node.layout);
+	if (typeOf(layout) === 'page.atmo.layout#grid') {
+		const placed = (children ?? []).every(isPlaced);
+		if (placed && children) ctx.repair?.(children);
+		const narrow = Number(obj(layout.default).columns) || 4;
+		return {
+			type: 'grid',
+			id: node.id,
+			label: repair ? undefined : str(node.label),
+			rows: layout.rows === 'square' ? 'square' : 'auto',
+			columns: { narrow, wide: Number(obj(layout.wide).columns) || narrow },
+			placed,
+			children: (children ?? [])
+				.map((child) => toLeaf(child, ctx))
+				.filter((leaf): leaf is Leaf => leaf !== null),
+			width: widthOf(node)
+		};
+	}
+	// `#flow`, and the fallback for a layout this renderer does not know.
+	const flow = typeOf(layout) === 'page.atmo.layout#flow' ? layout : {};
+	const align = flow.align;
+	return {
+		type: 'flow',
+		id: node.id,
+		label: repair ? undefined : str(node.label),
+		horizontal: flow.direction === 'horizontal',
+		wrap: flow.wrap === true,
+		align: align === 'start' || align === 'center' || align === 'end' ? align : undefined,
+		children: (children ?? [])
+			.map((child) =>
+				Array.isArray(child.children) && !child.generatedChildren
+					? toView(child, ctx, true)
+					: toLeaf(child, ctx)
+			)
+			.filter((child): child is ViewNode => child !== null),
+		width: widthOf(node)
+	};
+}
+
+/** The sections of a page as the view draws them. */
+export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
+	return (
+		nodes
+			.map((node) => toView(node, ctx, true))
+			.filter((node): node is ViewNode => node !== null)
+			// A grid without cards or a heading draws nothing, as the legacy renderer did.
+			.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label)
+	);
+}
+
+/** Every leaf of a view tree, in page order. */
+export function leaves(nodes: ViewNode[], out: Leaf[] = []): Leaf[] {
+	for (const node of nodes) {
+		if (node.type === 'leaf') out.push(node);
+		else if (node.type !== 'profile') leaves(node.children, out);
+	}
+	return out;
+}

@@ -1,0 +1,122 @@
+/**
+ * Lint rules of the staged renderer (`src/lib/page/**`, planning/page-editor-v3.md §1.3, §3.2,
+ * §3.5). Config in eslint.config.js.
+ *
+ * - `page/safe-attributes`: no `href={…}`, `src={…}`, `style={…}`, `style:…={…}` or `{@html …}`
+ *   unless the value comes straight from one of the helpers that make it safe. Static values and
+ *   URLs with a fixed `https://` origin are allowed.
+ * - `page/boundary`: relative imports stay inside `src/lib/page/` (it moves to the kit as a whole).
+ */
+import path from 'node:path';
+
+const SAFE = {
+	href: ['safeHref', 'safeLinkHref', 'safeHttpUrl'],
+	src: ['safeSrc', 'safeHttpUrl'],
+	style: ['cellStyle'],
+	html: ['sanitizedHtml', 'sanitize']
+};
+
+const calleeName = (node) =>
+	node?.type === 'CallExpression'
+		? node.callee.type === 'Identifier'
+			? node.callee.name
+			: node.callee.type === 'MemberExpression' && !node.callee.computed
+				? node.callee.property.name
+				: undefined
+		: undefined;
+
+/** True when the expression is a call of one of `names`. */
+const safeCall = (expression, names) => names.includes(calleeName(expression));
+
+/** A value of literal parts and `{…}`s: fine when static, a fixed https origin, or one safe call. */
+function safeValue(parts, names) {
+	const dynamic = parts.filter((part) => part.type === 'SvelteMustacheTag');
+	if (!dynamic.length) return true;
+	if (parts.length === 1) return safeCall(dynamic[0].expression, names);
+	const first = parts[0];
+	return first.type === 'SvelteLiteral' && /^https:\/\/[^/{}\s]+\//.test(first.value);
+}
+
+const safeAttributes = {
+	meta: {
+		type: 'problem',
+		docs: { description: 'href, src, style and {@html} only through the safe helpers' },
+		schema: [],
+		messages: {
+			attribute:
+				'`{{name}}` from stored data must go through {{helpers}} (planning/page-editor-v3.md §3.5).',
+			html: '`{@html}` only for sanitised HTML: {{helpers}} (planning/page-editor-v3.md §2.6).'
+		}
+	},
+	create(context) {
+		const report = (node, name, kind) =>
+			context.report({
+				node,
+				messageId: kind === 'html' ? 'html' : 'attribute',
+				data: { name, helpers: SAFE[kind].map((helper) => `${helper}()`).join(', ') }
+			});
+		const kindOf = (name) =>
+			name === 'href' || name === 'xlink:href'
+				? 'href'
+				: name === 'src' || name === 'poster' || name === 'srcset'
+					? 'src'
+					: name === 'style'
+						? 'style'
+						: undefined;
+		return {
+			SvelteAttribute(node) {
+				const kind = kindOf(node.key.name);
+				if (kind && !safeValue(node.value, SAFE[kind])) report(node, node.key.name, kind);
+			},
+			SvelteShorthandAttribute(node) {
+				const kind = kindOf(node.key.name);
+				if (kind) report(node, node.key.name, kind);
+			},
+			SvelteStyleDirective(node) {
+				if (node.shorthand || !safeValue(node.value, SAFE.style)) {
+					report(node, `style:${node.key.name.name}`, 'style');
+				}
+			},
+			SvelteMustacheTag(node) {
+				if (node.kind === 'raw' && !safeCall(node.expression, SAFE.html)) {
+					report(node, '@html', 'html');
+				}
+			}
+		};
+	}
+};
+
+const boundary = {
+	meta: {
+		type: 'problem',
+		docs: { description: 'relative imports stay inside src/lib/page' },
+		schema: [],
+		messages: {
+			outside:
+				'`{{source}}` is outside src/lib/page; the renderer must not import the app (planning/page-editor-v3.md §1.3).'
+		}
+	},
+	create(context) {
+		const file = context.filename;
+		const root = file.slice(0, file.indexOf(`${path.sep}lib${path.sep}page${path.sep}`) + 9);
+		const check = (node) => {
+			const source = node.source?.value;
+			if (typeof source !== 'string' || !source.startsWith('.')) return;
+			const target = path.resolve(path.dirname(file), source);
+			if (!target.startsWith(root + path.sep)) {
+				context.report({ node: node.source, messageId: 'outside', data: { source } });
+			}
+		};
+		return {
+			ImportDeclaration: check,
+			ExportNamedDeclaration: check,
+			ExportAllDeclaration: check,
+			ImportExpression: check
+		};
+	}
+};
+
+export default {
+	meta: { name: 'page' },
+	rules: { 'safe-attributes': safeAttributes, boundary }
+};

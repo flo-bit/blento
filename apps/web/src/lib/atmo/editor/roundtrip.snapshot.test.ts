@@ -22,7 +22,7 @@ import {
 	readRepo,
 	SNAPSHOT
 } from '../../../../../../packages/legacy-migrate/scripts/snapshot.ts';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';
 import { docFromMigration, sectionsOf, type EditorDoc } from './tree.ts';
 

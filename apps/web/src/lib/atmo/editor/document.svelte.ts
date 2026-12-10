@@ -15,8 +15,8 @@
 import { toColor } from '@atmo-dev/kit/page';
 import type { Todo } from '@blento/legacy-migrate';
 import type { Item } from '#lib/types.ts';
-import { readNode, type AnyNode, type ItemContext } from '../item.ts';
-import type { Leaf } from '../types.ts';
+import { readNode, type AnyNode, type ItemContext } from '#lib/page/bridge/item.ts';
+import type { Leaf } from '#lib/page/types.ts';
 import {
 	CARD_KINDS,
 	kindForNew,
@@ -26,7 +26,7 @@ import {
 	UNKNOWN,
 	type CardKind,
 	type Parts
-} from './kinds.ts';
+} from '#lib/page/bridge/kinds.ts';
 import { bentoGrids, type EditorDoc, type PageDoc } from './tree.ts';
 
 type Data = Record<string, unknown>;

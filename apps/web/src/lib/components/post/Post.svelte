@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Embed from './embeds/Embed.svelte';
-	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import { sanitize } from '#lib/page/sanitize.ts';
 	import { cn } from '#lib/cn.ts';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import type { WithChildren, WithElementRef } from 'bits-ui';

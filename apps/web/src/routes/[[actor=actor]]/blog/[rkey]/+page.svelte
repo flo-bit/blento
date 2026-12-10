@@ -3,7 +3,7 @@
 	import { getCDNImageBlobUrl } from '#lib/atproto/index.ts';
 	import FoxAvatar from '#lib/components/site/Avatar.svelte';
 	import { marked } from 'marked';
-	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import { sanitize } from '#lib/page/sanitize.ts';
 	import { all, createLowlight } from 'lowlight';
 
 	const lowlight = createLowlight(all);

@@ -2,8 +2,38 @@
  * What the `page.atmo` renderer receives: one page of one site, already routed, with every
  * network read done on the server. Plain data, so it survives the server → client hop.
  */
-import type { Item, WebsiteData } from '#lib/types.ts';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
+
+/** The legacy card shape (`app.blento.card`) that the existing card components draw. */
+export type Item = {
+	id: string;
+
+	w: number;
+	h: number;
+	x: number;
+	y: number;
+
+	mobileW: number;
+	mobileH: number;
+	mobileX: number;
+	mobileY: number;
+
+	cardType: string;
+
+	color?: string;
+
+	cardData: any;
+
+	updatedAt?: string;
+
+	version?: number;
+
+	page?: string;
+
+	sectionId?: string;
+
+	rotation?: number;
+};
 
 /** One row of a list section. */
 export type ListEntry =
@@ -122,10 +152,4 @@ export interface AtmoView {
 	sections: ViewNode[];
 	/** The owner has not added anything yet. */
 	empty: boolean;
-}
-
-/** `data`: identity and card data in the shape the existing profile and card components expect. */
-export interface LoadedView {
-	view: AtmoView;
-	data: WebsiteData;
 }

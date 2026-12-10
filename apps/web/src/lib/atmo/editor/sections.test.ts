@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateRecord } from '@atmo-dev/kit/page';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import {
 	addLink,
 	changeLook,

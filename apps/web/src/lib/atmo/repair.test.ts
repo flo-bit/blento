@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AnyNode } from './item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { repairGrid } from './repair.ts';
 
 const node = (id: string, x: number, y: number, h: number, mobileY: number, mobileH: number) =>

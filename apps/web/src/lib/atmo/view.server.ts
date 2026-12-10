@@ -28,7 +28,7 @@ import { contrail, ensureInit, getServerClient } from '#lib/contrail/index.ts';
 import { span } from '#lib/helpers/timing.ts';
 import { siteAbsent, siteMissing } from './site-absence.server.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
-import { sanitize } from '#lib/helpers/sanitize.ts';
+import { sanitize } from '#lib/page/sanitize.ts';
 import type { PronounsRecord, WebsiteData } from '#lib/types.ts';
 import {
 	extractProfileData,
@@ -40,7 +40,10 @@ import {
 } from '#lib/website/data/load.ts';
 // After the card registry (through load.ts): the registry has import cycles that need it first.
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
-import { isPlaced, toLeaf, type AnyNode, type ItemContext } from './item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
+import { bridgeCards } from '#lib/page/bridge/cards.ts';
+import { createCardRegistry } from '#lib/page/registry.ts';
+import { leaves, pageSections } from '#lib/page/layout.ts';
 import { repairGrid } from './repair.ts';
 import {
 	itemHref,
@@ -66,7 +69,14 @@ import {
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import type { Reader } from './read.server.ts';
 import { siteTheme } from './theme.ts';
-import type { DocumentData, Leaf, ListEntry, LoadedView, NavItem, ViewNode } from './types.ts';
+import type {
+	AtmoView,
+	DocumentData,
+	Leaf,
+	ListEntry,
+	NavItem,
+	ViewNode
+} from '#lib/page/types.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -511,78 +521,6 @@ async function loadIdentity(did: Did, db: D1Database | undefined, deps?: DepReco
 }
 
 // ---------------------------------------------------------------------------------------------
-// Layout
-
-const widthOf = (node: AnyNode) => {
-	const width = obj(node.style).width;
-	return width === 'narrow' || width === 'full' ? width : undefined;
-};
-
-/**
- * `repair`: the page was converted from legacy records. Its grids get the legacy renderer's
- * overlap repair, and its section labels stay hidden (a legacy section's name was never shown).
- */
-function toView(node: AnyNode, ctx: ItemContext, repair: boolean, top: boolean): ViewNode | null {
-	if (typeOf(node.content) === 'page.atmo.content#profile') {
-		return {
-			type: 'profile',
-			id: node.id,
-			position: obj(node.presentation).position === 'side' ? 'side' : 'top'
-		};
-	}
-	const children = Array.isArray(node.children) ? node.children : undefined;
-	const container = node.kind === 'container' || (node.kind !== 'leaf' && !!children);
-	// A list, or a container inside a grid cell, is drawn as one unit.
-	if (!container || node.generatedChildren || !top) return toLeaf(node, ctx);
-
-	const layout = obj(node.layout);
-	if (typeOf(layout) === 'page.atmo.layout#grid') {
-		const placed = (children ?? []).every(isPlaced);
-		if (placed && repair && children) repairGrid(children);
-		const narrow = Number(obj(layout.default).columns) || 4;
-		return {
-			type: 'grid',
-			id: node.id,
-			label: repair ? undefined : str(node.label),
-			rows: layout.rows === 'square' ? 'square' : 'auto',
-			columns: { narrow, wide: Number(obj(layout.wide).columns) || narrow },
-			placed,
-			children: (children ?? [])
-				.map((child) => toLeaf(child, ctx))
-				.filter((leaf): leaf is Leaf => leaf !== null),
-			width: widthOf(node)
-		};
-	}
-	// `#flow`, and the fallback for a layout this renderer does not know.
-	const flow = typeOf(layout) === 'page.atmo.layout#flow' ? layout : {};
-	const align = flow.align;
-	return {
-		type: 'flow',
-		id: node.id,
-		label: repair ? undefined : str(node.label),
-		horizontal: flow.direction === 'horizontal',
-		wrap: flow.wrap === true,
-		align: align === 'start' || align === 'center' || align === 'end' ? align : undefined,
-		children: (children ?? [])
-			.map((child) =>
-				Array.isArray(child.children) && !child.generatedChildren
-					? toView(child, ctx, repair, true)
-					: toLeaf(child, ctx)
-			)
-			.filter((child): child is ViewNode => child !== null),
-		width: widthOf(node)
-	};
-}
-
-function leaves(nodes: ViewNode[], out: Leaf[] = []): Leaf[] {
-	for (const node of nodes) {
-		if (node.type === 'leaf') out.push(node);
-		else if (node.type !== 'profile') leaves(node.children, out);
-	}
-	return out;
-}
-
-// ---------------------------------------------------------------------------------------------
 // Data for lists and documents, through `@blento/sources`
 
 interface DataContext {
@@ -780,6 +718,12 @@ export interface ViewOptions {
 	routes?: boolean;
 }
 
+/** `data`: identity and card data in the shape the existing profile and card components expect. */
+export interface LoadedView {
+	view: AtmoView;
+	data: WebsiteData;
+}
+
 /** A render's result, with what it depends on (absent for the editor, which passes `loaded`). */
 export type RenderedView = LoadedView & {
 	render?: RenderDeps;
@@ -814,19 +758,22 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 			: loaded.pages
 	);
 
-	const itemContext: ItemContext = {
+	// Every card type through the legacy `Item` bridge (step 4a); the registry picks the type.
+	const bridge = bridgeCards({
 		did,
 		todo,
 		platformHex: (platform) => platformsData[platform]?.hex,
-		detectPlatform
-	};
+		detectPlatform,
+		view: () => import('./view/Bridged.svelte')
+	});
 	const stored = (Array.isArray(page.sections) ? page.sections : []) as AnyNode[];
 	const nodes = structuredClone(stored);
-	const sections = nodes
-		.map((node) => toView(node, itemContext, !migrated, true))
-		.filter((node): node is ViewNode => node !== null)
-		// A grid without cards or a heading draws nothing, as the legacy renderer did.
-		.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label);
+	const sections = pageSections(nodes, {
+		cards: createCardRegistry(bridge.types),
+		leaf: bridge.leaf,
+		fallback: bridge.leaf,
+		repair: migrated ? undefined : repairGrid
+	});
 	const all = leaves(sections);
 	const byId = new Map<string, AnyNode>();
 	const index = (list: AnyNode[]) => {

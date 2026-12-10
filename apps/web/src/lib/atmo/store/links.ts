@@ -1,5 +1,5 @@
 /** The site's own paths a rendered page links to: navigation, page links, list item pages. */
-import type { AtmoView, ViewNode } from '../types.ts';
+import type { AtmoView, ViewNode } from '#lib/page/types.ts';
 
 export function siteLinks(view: AtmoView): string[] {
 	const out = new Set<string>();

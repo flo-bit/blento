@@ -49,7 +49,7 @@ import {
 	MAX_CONTRIBUTORS,
 	type Todo
 } from '@blento/legacy-migrate';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from './item.ts';
 
 type Data = Record<string, unknown>;
 

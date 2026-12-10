@@ -55,8 +55,8 @@
 	import EditingGridSection from '#lib/sections/GridSection/EditingGridSection.svelte';
 	import { addItemToGridSection } from '#lib/sections/GridSection/add-item.ts';
 	import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
-	import type { AtmoView, Leaf, ViewNode } from '../types.ts';
-	import type { AnyNode } from '../item.ts';
+	import type { AtmoView, Leaf, ViewNode } from '#lib/page/types.ts';
+	import type { AnyNode } from '#lib/page/bridge/item.ts';
 	import { toUri } from '@atmo-dev/kit/page';
 	import Body from '../view/Body.svelte';
 	import Section from '../view/Section.svelte';

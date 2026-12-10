@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { marked } from 'marked';
-import { sanitize } from './sanitize';
+import { sanitize } from './sanitize.ts';
 
 const markdown = (text: string) => sanitize(marked.parse(text) as string);
 

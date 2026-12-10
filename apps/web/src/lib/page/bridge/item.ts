@@ -6,10 +6,9 @@
  * New content that has no legacy card (generic lists, documents, unknown types with a fallback)
  * gets a `body` of its own instead.
  */
-import type { Item } from '#lib/types.ts';
 import { TILES, type Todo } from '@blento/legacy-migrate';
-import { nodeColor } from './theme.ts';
-import type { Leaf } from './types.ts';
+import { nodeColor } from '../theme.ts';
+import type { Item, Leaf } from '../types.ts';
 
 type Data = Record<string, unknown>;
 export type AnyNode = Data & { id: string; children?: AnyNode[] };

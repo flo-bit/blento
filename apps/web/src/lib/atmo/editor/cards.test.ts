@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { cardNode } from '@blento/legacy-migrate';
 import { AllCardDefinitions } from '#lib/cards/index.ts';
 import { createEmptyCard } from '#lib/helpers/items.ts';
-import { toLeaf, type AnyNode, type ItemContext } from '../item.ts';
+import { toLeaf, type AnyNode, type ItemContext } from '#lib/page/bridge/item.ts';
 import { isOffered, NOT_OFFERED } from './cards.ts';
 import { PageCards } from './document.svelte.ts';
-import { isCreatable } from './kinds.ts';
+import { isCreatable } from '#lib/page/bridge/kinds.ts';
 import { emptyDoc, ensureGrid } from './tree.ts';
 
 const did = 'did:plc:alice';

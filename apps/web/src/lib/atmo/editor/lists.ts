@@ -4,7 +4,7 @@
  * and kept as stored. Changing the source writes `inputs` and `generatedChildren` anew; the count
  * and the view change only their own fields. Pure.
  */
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 
 type Data = Record<string, unknown>;
 

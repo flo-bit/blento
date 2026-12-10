@@ -2,7 +2,7 @@
 	import { sortItems } from '#lib/helpers/items.ts';
 	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
-	import type { Flow, Grid, Leaf } from '../types.ts';
+	import type { Flow, Grid, Leaf } from '#lib/page/types.ts';
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
 	import Self from './Section.svelte';

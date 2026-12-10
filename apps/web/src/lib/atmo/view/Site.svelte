@@ -11,7 +11,7 @@
 	import Head from '#lib/website/view/Head.svelte';
 	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 	import Profile from '#lib/website/view/Profile.svelte';
-	import type { AtmoView } from '../types.ts';
+	import type { AtmoView } from '#lib/page/types.ts';
 	import { avatarHref } from '../profile-link.ts';
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';

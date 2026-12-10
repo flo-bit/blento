@@ -2,7 +2,7 @@
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount, tick } from 'svelte';
 	import { marked } from 'marked';
-	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import { sanitize } from '#lib/page/sanitize.ts';
 	import { getAdditionalUserData } from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import type { RoomyRoomData, RoomyLoadedData } from './types';

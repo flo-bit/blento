@@ -6,7 +6,7 @@
  * otherwise kept as stored. Pure.
  */
 import { toUri, truncate } from '@atmo-dev/kit/page';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { everyId, move } from './stack.ts';
 
 type Data = Record<string, unknown>;

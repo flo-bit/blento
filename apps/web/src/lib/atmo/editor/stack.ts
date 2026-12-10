@@ -4,7 +4,7 @@
  * kind (`page.preset`). Every edit writes the page record directly and touches nothing else, so a
  * section the editor does not know goes back to the repository as it came. Pure.
  */
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { BENTO_COLUMNS, ensureGrid, isBentoGrid, sectionsOf } from './tree.ts';
 
 type Data = Record<string, unknown>;

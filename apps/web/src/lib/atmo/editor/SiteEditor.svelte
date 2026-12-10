@@ -9,7 +9,7 @@
 	import * as TID from '@atcute/tid';
 	import ChevronDown from '@sketchyicons/svelte/icons/chevron-down';
 	import type { WebsiteData } from '#lib/types.ts';
-	import type { AtmoView } from '../types.ts';
+	import type { AtmoView } from '#lib/page/types.ts';
 	import { markStored } from '../write/save.ts';
 	import Editor from './Editor.svelte';
 	import type { PageView } from './load.server.ts';

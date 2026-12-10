@@ -16,7 +16,7 @@
  *   repeated.
  */
 import type { Todo } from '@blento/legacy-migrate';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { sectionsOf, type EditorDoc, type PageDoc } from '../editor/tree.ts';
 import { isSafeSvg } from '@atmo-dev/kit/page';
 
