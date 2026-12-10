@@ -73,7 +73,7 @@ export default [
 				'error',
 				{
 					patterns: [
-						{ regex: '^#lib(/|$)', message: 'src/lib/page must not import the app.' },
+						{ regex: '^(#|\\$)lib(/|$)', message: 'src/lib/page must not import the app.' },
 						{ regex: '^\\$(app|env)(/|$)', message: 'src/lib/page runs outside SvelteKit.' }
 					]
 				}
@@ -84,6 +84,9 @@ export default [
 			],
 			'no-restricted-properties': [
 				'error',
+				{ object: 'globalThis', property: 'fetch', message: 'Read through ctx.sources.' },
+				{ object: 'window', property: 'fetch', message: 'Read through ctx.sources.' },
+				{ object: 'self', property: 'fetch', message: 'Read through ctx.sources.' },
 				{ object: 'Date', property: 'now', message: 'Render time comes as ctx.now.' },
 				{ object: 'Math', property: 'random', message: 'Renders must be deterministic.' }
 			],

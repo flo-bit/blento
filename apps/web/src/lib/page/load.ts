@@ -77,9 +77,10 @@ const repoOf = (uri: string) => /^at:\/\/([^/]+)\//.exec(uri)?.[1];
 export const own = <T extends { uri: string }>(did: string, list: readonly T[]): T[] =>
 	list.filter((record) => repoOf(record.uri) === did);
 
-/** How deeply nodes nest: 1 for a page of leaves. */
+/** How deeply nodes nest: 1 for a page of leaves. Stops counting past `MAX_DEPTH`. */
 export function depth(nodes: unknown, level = 1): number {
 	if (!Array.isArray(nodes) || !nodes.length) return level - 1;
+	if (level > MAX_DEPTH) return level;
 	let max = level;
 	for (const node of nodes) {
 		const children = (node as Data | null)?.children;
@@ -89,11 +90,20 @@ export function depth(nodes: unknown, level = 1): number {
 	return max;
 }
 
-/** A page record as it may be shown: over the budget or depth limit, only its fallback. */
+/**
+ * A page record as it may be shown: over the budget or depth limit, or not a tree of nodes, only
+ * its fallback. `sections` that is not a list renders nothing, as before.
+ */
 export function checkedPage(value: Data): Data {
 	const sections = value.sections;
-	if (withinBudget(value as { sections?: PageNode[] }) && depth(sections) <= MAX_DEPTH) {
-		return value;
+	if (!Array.isArray(sections)) return value;
+	try {
+		// Depth first: the budget's walk never sees a deep tree.
+		if (depth(sections) <= MAX_DEPTH && withinBudget(value as { sections?: PageNode[] })) {
+			return value;
+		}
+	} catch {
+		// Not a tree of nodes (a null node): the fallback.
 	}
 	return { ...value, sections: [TOO_LARGE] };
 }

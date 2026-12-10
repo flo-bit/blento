@@ -31,6 +31,15 @@ const state = vi.hoisted(() => ({
 	}
 }));
 vi.mock('$app/state', () => state);
+// Remote functions a card calls during SSR when its data was not loaded with the page: they fail,
+// as they do without their API, and the card shows its empty state.
+vi.mock('$app/server', async (original) => ({
+	...(await original<object>()),
+	query: () =>
+		Object.assign(() => Promise.reject(new Error('no remote functions in this test')), {
+			__: { type: 'query' }
+		})
+}));
 
 const { loadView } = await import('./view.server.ts');
 const { default: Site } = await import('./view/Site.svelte');
@@ -209,6 +218,27 @@ describe('golden renders', () => {
 		expect(html).toContain('This page is too large to show');
 	});
 
+	it('a malformed page renders nothing or its fallback, and never hides the site', async () => {
+		const bundle: Bundle = fixture('multipage/bundle.json');
+		const pages = bundle.records.filter((record) => record.uri.includes('/page.atmo.page/'));
+		const home = String(
+			bundle.records.find((record) => record.uri.endsWith('/page.atmo.site/self'))!.value.home
+		);
+		const sibling = pages.find((record) => record.uri !== home)!;
+		for (const sections of ['x', { a: 1 }, [null]]) {
+			const broken = (uri: string) =>
+				bundle.records.map((record) =>
+					record.uri === uri ? { ...record, value: { ...record.value, sections } } : record
+				);
+			network(broken(sibling.uri), { [bundle.did]: bundle.handle });
+			const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+			expect(html).toContain('data-atmo-site');
+			network(broken(home), { [bundle.did]: bundle.handle });
+			const own = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+			expect(own.html).toContain('data-atmo-site');
+		}
+	});
+
 	const sites = existsSync(`${SNAPSHOT}/repos`) ? listRepos() : [];
 	it.skipIf(!sites.length)(
 		'every site of the card-usage snapshot, converted on read',
@@ -229,7 +259,7 @@ describe('golden renders', () => {
 				try {
 					out[did] = await both({ did: did as Did, path: '/', base: `/p/${handle}`, loaded });
 				} catch (cause) {
-					out[did] = `error ${String((cause as Error)?.message ?? cause).slice(0, 80)}`;
+					throw new Error(`${did}: ${String((cause as Error)?.message ?? cause)}`, { cause });
 				}
 			}
 			await expect(`${JSON.stringify(out, null, '\t')}\n`).toMatchFileSnapshot(

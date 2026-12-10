@@ -174,6 +174,36 @@ describe('budget and depth on read', () => {
 		}
 	});
 
+	it('malformed sections never throw', () => {
+		for (const sections of ['x', { a: 1 }, undefined]) {
+			const value = { ...page(VICTIM, 'x'), sections };
+			expect(checkedPage(value as never)).toBe(value);
+		}
+		const value = { ...page(VICTIM, 'x'), sections: [null] };
+		expect(checkedPage(value)).toEqual({ ...value, sections: [TOO_LARGE] });
+		const deep = { ...page(VICTIM, 'x'), sections: [nested(5000)] };
+		expect(depth(deep.sections)).toBe(MAX_DEPTH + 1);
+		expect(checkedPage(deep)).toEqual({ ...deep, sections: [TOO_LARGE] });
+	});
+
+	it('one malformed page does not hide the others', async () => {
+		const { repo } = fakeRepo([
+			record(
+				u(VICTIM, SITE, 'self'),
+				site(VICTIM, '3home', { navigation: [{ label: 'x', uri: 'https://x.example' }] })
+			),
+			record(u(VICTIM, PAGE, '3home'), page(VICTIM, 'home')),
+			record(u(VICTIM, PAGE, '3null'), { ...page(VICTIM, 'x', { path: '/a' }), sections: [null] }),
+			record(u(VICTIM, PAGE, '3str'), { ...page(VICTIM, 'x', { path: '/b' }), sections: 'x' })
+		]);
+		const loaded = await loadSite({ repo }, { did: VICTIM, path: '/' });
+		expect(loaded.kind === 'site' && loaded.pages.map((entry) => entry.uri)).toEqual([
+			u(VICTIM, PAGE, '3home'),
+			u(VICTIM, PAGE, '3null'),
+			u(VICTIM, PAGE, '3str')
+		]);
+	});
+
 	it('loadSite checks every page it returns', async () => {
 		const { repo } = fakeRepo([
 			record(u(VICTIM, SITE, 'self'), site(VICTIM)),
