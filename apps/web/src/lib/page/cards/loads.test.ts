@@ -79,6 +79,16 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 			value: { $type: 'site.standard.publication', name: 'Blog', url: 'https://blog.example/' }
 		});
 	}
+	if (method === 'app.bsky.feed.getPosts') return jsonResponse({ posts: [post(3)] });
+	if (method === 'com.atproto.repo.describeRepo') {
+		return jsonResponse({
+			handle: 'alice.example.com',
+			did: DID,
+			didDoc: {},
+			collections: ['app.bsky.feed.post', 'site.standard.document'],
+			handleIsCorrect: true
+		});
+	}
 	return jsonResponse({ error: 'NotFound', message: 'not here' }, 404);
 }
 
@@ -160,6 +170,28 @@ describe('load through sources only', () => {
 			  "records self #identity",
 			  "records self site.standard.document",
 			  "records self site.standard.publication 3kpub",
+			]
+		`);
+	});
+
+	it('atprotocollections', async () => {
+		const { data, deps } = await load('atprotocollections', {}, loads.atprotocollections);
+		expect(data).toEqual(['bsky.app', 'standard.site']);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self #collections",
+			  "records self #identity",
+			]
+		`);
+	});
+
+	it('blueskyPost', async () => {
+		const uri = `at://${DID}/app.bsky.feed.post/3kpost3`;
+		const { data, deps } = await load('blueskyPost', { uri }, loads.blueskyPost);
+		expect((data as { uri: string }).uri).toBe(uri);
+		expect(deps).toMatchInlineSnapshot(`
+			[
+			  "records self app.bsky.feed.post 3kpost3",
 			]
 		`);
 	});

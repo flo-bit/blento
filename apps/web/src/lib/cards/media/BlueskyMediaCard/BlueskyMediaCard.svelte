@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import type { ContentComponentProps } from '../../types';
-	import Video from './Video.svelte';
+	import Video from '#lib/page/cards/bluesky-media/Video.svelte';
 
 	let { item = $bindable() }: ContentComponentProps = $props();
 </script>

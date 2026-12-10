@@ -198,12 +198,8 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async blueskyPost(node, item, { ctx }) {
-		// The card shows a post view, which only the AppView has; the record reference names it.
-		const uri = str(obj(node.content).uri);
-		if (!uri) return;
-		const result = await resolveSource(query('app.bsky.feed.getPosts', { uris: [uri] }), ctx);
-		if (!isMethod(result, 'app.bsky.feed.getPosts') || !result.data.posts[0]) return;
-		return { key: String(item.cardData.uri), value: result.data.posts[0] };
+		const value = await loads.blueskyPost(node as never, reader(ctx));
+		return value && { key: String(item.cardData.uri), value };
 	},
 
 	async event(node, item, { ctx }) {
@@ -279,15 +275,8 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async atprotocollections(node, _item, { ctx }) {
-		const { inputs } = await resolveNode(node as never, ctx);
-		const result = inputs.main;
-		if (!isMethod(result, 'com.atproto.repo.describeRepo')) return;
-		const collections = new Set<string>();
-		for (const collection of result.data.collections) {
-			const split = collection.split('.');
-			if (split.length > 1) collections.add(`${split[1]}.${split[0]}`);
-		}
-		return { value: [...collections] };
+		const value = await loads.atprotocollections(node as never, reader(ctx));
+		return value && { value };
 	},
 
 	async publicationList(node, _item, { ctx }) {

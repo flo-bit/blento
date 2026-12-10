@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { isUpcoming } from '#lib/events/upcoming.ts';
-	import Badge from '#lib/components/site/Badge.svelte';
+	import Badge from '#lib/page/components/Badge.svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,

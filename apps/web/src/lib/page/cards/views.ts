@@ -29,6 +29,10 @@ import PlyrView from './plyr/PlyrView.svelte';
 import LivestreamView from './livestream/LivestreamView.svelte';
 import ClockView from './clock/ClockView.svelte';
 import CountdownView from './countdown/CountdownView.svelte';
+import BlueskyMediaView from './bluesky-media/BlueskyMediaView.svelte';
+import VideoView from './video/VideoView.svelte';
+import CollectionsView from './collections/CollectionsView.svelte';
+import BlueskyPostView from './bluesky-post/BlueskyPostView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -54,7 +58,11 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	livestreamEmbed: LivestreamView,
 	'plyr-fm-collection': PlyrView,
 	clock: ClockView,
-	countdown: CountdownView
+	countdown: CountdownView,
+	blueskyMedia: BlueskyMediaView,
+	video: VideoView,
+	atprotocollections: CollectionsView,
+	blueskyPost: BlueskyPostView
 };
 
 /**
@@ -67,7 +75,9 @@ export const LOADED_KEYS: Readonly<
 	latestPost: () => undefined,
 	publicationList: () => undefined,
 	githubProfile: (settings) => String(settings.user),
-	blueskyFeed: (settings, did) => settings.did || settings.handle || did
+	blueskyFeed: (settings, did) => settings.did || settings.handle || did,
+	atprotocollections: () => undefined,
+	blueskyPost: (settings) => String(settings.uri)
 };
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
@@ -93,5 +103,9 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	livestreamEmbed: () => import('./livestream/LivestreamView.svelte'),
 	'plyr-fm-collection': () => import('./plyr/PlyrView.svelte'),
 	clock: () => import('./clock/ClockView.svelte'),
-	countdown: () => import('./countdown/CountdownView.svelte')
+	countdown: () => import('./countdown/CountdownView.svelte'),
+	blueskyMedia: () => import('./bluesky-media/BlueskyMediaView.svelte'),
+	video: () => import('./video/VideoView.svelte'),
+	atprotocollections: () => import('./collections/CollectionsView.svelte'),
+	blueskyPost: () => import('./bluesky-post/BlueskyPostView.svelte')
 };

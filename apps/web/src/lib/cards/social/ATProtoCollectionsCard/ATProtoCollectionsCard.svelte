@@ -7,7 +7,7 @@
 		getDidContext,
 		getHandleContext
 	} from '#lib/website/data/context.ts';
-	import Badge from '#lib/components/site/Badge.svelte';
+	import Badge from '#lib/page/components/Badge.svelte';
 	import Button from '#lib/page/components/Button.svelte';
 
 	let { item }: ContentComponentProps = $props();

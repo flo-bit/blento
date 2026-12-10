@@ -3,7 +3,7 @@
 	import { Button as KitButton, Checkbox, Icon, IconButton, Label } from '@atmo-dev/kit';
 	import X from '@sketchyicons/svelte/icons/x';
 	import Input from '#lib/components/ui/Input.svelte';
-	import Badge from '#lib/components/site/Badge.svelte';
+	import Badge from '#lib/page/components/Badge.svelte';
 	import Button from '#lib/page/components/Button.svelte';
 	import Modal from '#lib/components/modal/Modal.svelte';
 

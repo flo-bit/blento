@@ -149,3 +149,32 @@ export async function publicationList(node: PageNode, sources: SourceReader) {
 	}
 	return [...byHref.values()].sort((a, b) => time(b.date) - time(a.date));
 }
+
+/** The repository's collections, as `tld.name` pairs reversed (`app.bsky` → `bsky.app`). */
+export async function atprotocollections(node: PageNode, sources: SourceReader) {
+	const { inputs } = await sources.resolveNode(node);
+	const result = inputs.main;
+	if (!isMethod(result as never, 'com.atproto.repo.describeRepo')) return undefined;
+	const collections = new Set<string>();
+	for (const collection of (result as SourceResult<{ collections: string[] }>).data!.collections) {
+		const split = collection.split('.');
+		if (split.length > 1) collections.add(`${split[1]}.${split[0]}`);
+	}
+	return [...collections];
+}
+
+const BSKY_APPVIEW = 'https://public.api.bsky.app';
+
+/** The post a record reference names, as the AppView shows it (a post view). */
+export async function blueskyPost(node: PageNode, sources: SourceReader) {
+	const uri = str(obj(node.content).uri);
+	if (!uri) return undefined;
+	const result = await sources.resolveSource({
+		$type: 'page.atmo.source#query',
+		target: { $type: 'page.atmo.source#endpoint', uri: BSKY_APPVIEW },
+		method: 'app.bsky.feed.getPosts',
+		params: { uris: [uri] }
+	} as never);
+	if (!isMethod(result as never, 'app.bsky.feed.getPosts')) return undefined;
+	return (result as SourceResult<{ posts: unknown[] }>).data!.posts[0] ?? undefined;
+}

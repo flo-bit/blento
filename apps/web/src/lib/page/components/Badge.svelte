@@ -18,7 +18,7 @@
 
 <script lang="ts">
 	import type { HTMLAttributes } from 'svelte/elements';
-	import { cn } from '#lib/cn.ts';
+	import { cn } from '../cn.ts';
 
 	let {
 		class: className,

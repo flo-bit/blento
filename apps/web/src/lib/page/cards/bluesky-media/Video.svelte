@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Hls from 'hls.js';
+	import { safeSrc } from '../../safe.ts';
 
 	const {
 		video
@@ -42,7 +43,11 @@
 	let element: HTMLVideoElement;
 </script>
 
-<img src={video.thumbnail} class="absolute inset-0 -z-10 h-full w-full object-cover" alt="" />
+<img
+	src={safeSrc(video.thumbnail)}
+	class="absolute inset-0 -z-10 h-full w-full object-cover"
+	alt=""
+/>
 <video
 	bind:this={element}
 	muted

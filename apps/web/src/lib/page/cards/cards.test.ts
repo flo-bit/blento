@@ -73,6 +73,10 @@ const FIXTURES: Record<string, PageNode> = {
 	}),
 	clock: leaf({ $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' }),
 	countdown: leaf({ $type: 'page.atmo.card#countdown', target: '2027-01-01T00:00:00.000Z' }),
+	video: leaf({
+		$type: 'page.atmo.card#video',
+		video: { $type: 'blob', ref: { $link: 'bafyvid' }, mimeType: 'video/mp4', size: 1 }
+	}),
 	gif: leaf({
 		$type: 'page.atmo.content#embed',
 		uri: 'https://giphy.com/gifs/abc-XYZ123',
@@ -94,6 +98,11 @@ const LOADED: Record<string, { settings: Record<string, unknown>; loaded: unknow
 		loaded: [{ href: 'javascript:alert(1)', title: 'Bad', date: '2026-11-01' }]
 	},
 	latestPost: { settings: {}, loaded: { feed: [] } },
+	atprotocollections: { settings: {}, loaded: ['bsky.app'] },
+	blueskyMedia: {
+		settings: { image: { fullsize: 'javascript:alert(1)', alt: '' }, href: 'javascript:alert(1)' },
+		loaded: undefined
+	},
 	blueskyFeed: { settings: {}, loaded: { feed: [] } }
 };
 

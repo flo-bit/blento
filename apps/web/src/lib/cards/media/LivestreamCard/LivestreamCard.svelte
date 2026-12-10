@@ -9,7 +9,7 @@
 	} from '#lib/website/data/context.ts';
 	import type { ContentComponentProps } from '../../types';
 	import RelativeTime from '#lib/components/site/RelativeTime.svelte';
-	import Badge from '#lib/components/site/Badge.svelte';
+	import Badge from '#lib/page/components/Badge.svelte';
 	import { CardDefinitionsByType } from '../..';
 	import { isLive, type LatestLivestream } from '.';
 	import { browser } from '$app/env';
