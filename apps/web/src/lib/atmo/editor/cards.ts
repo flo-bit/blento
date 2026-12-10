@@ -1,4 +1,4 @@
-import { isCreatable } from './kinds.ts';
+import { isCreatable } from '#lib/page/bridge/kinds.ts';
 
 /**
  * Card types the `page.atmo` editor does not offer for new cards: the format has no card for

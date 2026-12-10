@@ -8,7 +8,7 @@
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 import { isValidPath } from '@atmo-dev/kit/page';
 import { isSafeUri } from '@atmo-dev/kit/page';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import {
 	BENTO_COLUMNS,
 	PAGE,

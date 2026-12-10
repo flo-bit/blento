@@ -1,6 +1,6 @@
 import { compactItems, fixAllCollisions } from '#lib/layout/algorithms.ts';
 import type { Item } from '#lib/types.ts';
-import type { AnyNode } from './item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});

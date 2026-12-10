@@ -6,8 +6,8 @@
  * stored.
  */
 import type { Component } from 'svelte';
-import type { AnyNode } from '../item.ts';
-import type { Leaf, ViewNode } from '../types.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
+import type { Leaf, ViewNode } from '#lib/page/types.ts';
 import LinksSection from './section/LinksSection.svelte';
 import ListSection from './section/ListSection.svelte';
 import TextSection from './section/TextSection.svelte';

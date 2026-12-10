@@ -1,35 +1,9 @@
 import type { Blob } from '@atcute/lexicons';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
 
-export type Item = {
-	id: string;
-
-	w: number;
-	h: number;
-	x: number;
-	y: number;
-
-	mobileW: number;
-	mobileH: number;
-	mobileX: number;
-	mobileY: number;
-
-	cardType: string;
-
-	color?: string;
-
-	cardData: any;
-
-	updatedAt?: string;
-
-	version?: number;
-
-	page?: string;
-
-	sectionId?: string;
-
-	rotation?: number;
-};
+/** The legacy card shape, defined with the staged renderer's types. */
+import type { Item } from './page/types.ts';
+export type { Item };
 
 export type PronounSet = {
 	forms: string[];

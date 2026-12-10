@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeHttpUrl, safeLinkHref } from '@atmo-dev/kit/urls';
 	import Prose from '#lib/components/site/Prose.svelte';
-	import type { DocumentData } from '../types.ts';
+	import type { DocumentData } from '#lib/page/types.ts';
 
 	let { document }: { document: DocumentData | null } = $props();
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { marked } from 'marked';
-	import { sanitize } from '#lib/helpers/sanitize.ts';
+	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { WebsiteData } from '#lib/types.ts';
 	import { getImage } from '#lib/helpers/images.ts';
 	import { getDescription, getName, getProfilePosition } from '#lib/helpers/website.ts';

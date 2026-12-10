@@ -19,7 +19,7 @@ import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
 import { BSKY_API_URL } from '#lib/atproto/settings.ts';
 import type { Item } from '#lib/types.ts';
 import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
-import type { AnyNode } from './item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});

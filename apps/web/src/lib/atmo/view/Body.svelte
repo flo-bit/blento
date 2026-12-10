@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from '#lib/cards/_base/Card/Card.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
-	import type { Leaf } from '../types.ts';
+	import type { Leaf } from '#lib/page/types.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
 

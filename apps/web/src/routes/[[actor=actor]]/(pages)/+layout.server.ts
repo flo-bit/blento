@@ -16,7 +16,7 @@ import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import { showsHomepage } from '#lib/home/route.ts';
-import type { AtmoView } from '#lib/atmo/types.ts';
+import type { AtmoView } from '#lib/page/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
 import { hasStoredSite, loadEditor, type PageView } from '#lib/atmo/editor/load.server.ts';
 import type { EditorDoc } from '#lib/atmo/editor/tree.ts';

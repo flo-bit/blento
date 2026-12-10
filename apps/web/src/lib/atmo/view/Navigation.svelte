@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import Avatar from '#lib/components/site/Avatar.svelte';
-	import type { AtmoView } from '../types.ts';
+	import type { AtmoView } from '#lib/page/types.ts';
 
 	let { view, home }: { view: AtmoView; home: string } = $props();
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeHttpUrl, safeLinkHref } from '@atmo-dev/kit/urls';
 	import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
-	import type { ListEntry } from '../types.ts';
+	import type { ListEntry } from '#lib/page/types.ts';
 
 	let { entries, view }: { entries: ListEntry[]; view?: 'card' | 'compact' } = $props();
 

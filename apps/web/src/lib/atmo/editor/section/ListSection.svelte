@@ -6,7 +6,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import List from '../../view/List.svelte';
-	import type { ListEntry } from '../../types.ts';
+	import type { ListEntry } from '#lib/page/types.ts';
 	import {
 		COUNTS,
 		hasViews,

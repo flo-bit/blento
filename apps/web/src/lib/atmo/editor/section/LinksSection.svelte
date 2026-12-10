@@ -14,7 +14,7 @@
 	import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 	import { buttonClass } from '#lib/components/site/Button.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
-	import type { AnyNode } from '../../item.ts';
+	import type { AnyNode } from '#lib/page/bridge/item.ts';
 	import Row from '../../view/Row.svelte';
 	import {
 		addLink,

@@ -7,7 +7,7 @@ import {
 	type LegacyRecord,
 	type LegacyRepo
 } from '@blento/legacy-migrate';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import {
 	PAGE,
 	SITE,

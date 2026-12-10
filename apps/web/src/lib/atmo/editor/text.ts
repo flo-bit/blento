@@ -1,5 +1,5 @@
 /** A text section: one `content#text` leaf. Only its text is written; every other field stays. */
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});

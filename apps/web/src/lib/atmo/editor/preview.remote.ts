@@ -7,7 +7,7 @@ import { command, getRequestEvent } from '$app/server';
 import type { Did } from '@atcute/lexicons';
 import * as v from 'valibot';
 import { getPlatform } from '#lib/server/platform.ts';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { previewList as preview } from '../view.server.ts';
 import { readList, setCount, setSource, setView } from './lists.ts';
 

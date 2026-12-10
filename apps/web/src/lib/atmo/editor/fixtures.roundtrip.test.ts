@@ -12,7 +12,7 @@ import { validateRecord } from '@atmo-dev/kit/page';
 // The card registry first: its modules import each other.
 import '#lib/cards/index.ts';
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
-import type { AnyNode } from '../item.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { FakeRepo } from '../write/fake-repo.ts';
 import { markStored, saveSite } from '../write/save.ts';
 import { NodeCard, PageCards, type CardContext } from './document.svelte.ts';
