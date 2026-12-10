@@ -4,7 +4,7 @@
 	 * colours, avatar and name), the accent and base colours, and light/dark. Every choice is
 	 * passed up at once; the editor writes it into `site.theme` and redraws the page.
 	 */
-	import { accentNames, baseNames } from '@blento/atmo-theme';
+	import { accentNames, baseNames } from '@atmo-dev/kit/page-theme';
 	import { PRESETS, SCHEME_OPTIONS, type Look } from '../look.ts';
 	import { adoptCss, previewTheme } from '../../theme.ts';
 	import LookPreview from './LookPreview.svelte';

@@ -1,5 +1,5 @@
 /**
- * The site's theme through `@blento/atmo-theme`: stored `page.atmo.theme` values in, one stylesheet
+ * The site's theme through `@atmo-dev/kit/page-theme`: stored `page.atmo.theme` values in, one stylesheet
  * of CSS variables out (`--accent-*`, `--base-*`, `--theme-*` on `:root`). The renderer's
  * stylesheet (`view/theme.css`) maps the components onto the `--theme-*` variables.
  */
@@ -15,7 +15,7 @@ import {
 	themeAttributes,
 	themeToCss,
 	type ThemeInput
-} from '@blento/atmo-theme';
+} from '@atmo-dev/kit/page-theme';
 import type { ThemeView } from './types.ts';
 
 const ACCENTS = new Set<string>(accentNames);

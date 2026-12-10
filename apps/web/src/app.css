@@ -5,9 +5,9 @@
 
 @plugin 'tailwindcss-animate';
 
-/* The theme package's font set (Geist, Geist Mono, Nunito, Source Serif 4), self-hosted. A browser
+/* The page theme's font set (Geist, Geist Mono, Nunito, Source Serif 4), self-hosted. A browser
    loads a file only when the page uses that font and script. */
-@import '@blento/atmo-theme/fonts.css';
+@import '@atmo-dev/kit/page-theme/fonts/all.css';
 /* Hand lettering for the homepage's headings (as on atmo.rsvp); loaded only where it is used. */
 @import '@fontsource-variable/shantell-sans/wght.css';
 @import '@atmo-dev/kit/theme.css';
