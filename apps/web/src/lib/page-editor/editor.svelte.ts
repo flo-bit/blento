@@ -33,6 +33,7 @@ import {
 	setCount,
 	startSite,
 	isBlank,
+	writeColor,
 	type CardSettings,
 	type CommandCall,
 	type CoreCardType,
@@ -474,13 +475,34 @@ export class EditorState {
 		const type = this.typeOf(node);
 		return type ? type.read(node, { did: this.did, tasks: this.doc.tasks } as never) : {};
 	}
-	/** A card's colour: `base` (plain), `accent`, or `transparent` (none). */
-	setSurface(node: PageNode, surface: 'base' | 'accent' | 'transparent') {
+	/**
+	 * A card's colour, as the current editors set it: `base`, `accent`, `transparent` (none), or a
+	 * palette name (an accent surface of that colour). Stored by the kit's `writeColor` rule
+	 * (`style.surface` and `style.color`), written through `setStyle`.
+	 */
+	setCardColor(node: PageNode, color: string) {
+		const next = { ...node, style: { ...obj(node.style) } } as Data;
+		writeColor(next, color);
+		const style = obj(next.style);
 		this.core.run('setStyle', {
 			page: this.open,
 			node: node.id,
-			style: { surface, color: null }
+			style: {
+				surface: (style.surface as string | undefined) ?? null,
+				color: (style.color as never) ?? null
+			}
 		});
+	}
+	/** A card's caption (`label`); typing joins one undo step. */
+	setLabel(node: PageNode, label: string) {
+		const tx = this.core.transaction({ key: `label:${node.id}` });
+		tx.run('setStyle', {
+			page: this.open,
+			node: node.id,
+			style: {},
+			label: label.trim() ? label : null
+		});
+		tx.commit();
 	}
 	remove(id: string) {
 		const name = this.find(id) ? this.nameOf(this.find(id)!.node) : 'Element';
@@ -496,22 +518,10 @@ export class EditorState {
 		const cell = cellOf(node, this.arrangement);
 		this.setCell(node.id, { ...cell, width, height, x: Math.min(cell.x, 8 - width) });
 	}
-	/** Move by cells, or resize, without dragging. */
-	nudge(node: PageNode, dx: number, dy: number, resize = false) {
-		const cell = cellOf(node, this.arrangement);
-		const next = resize
-			? {
-					...cell,
-					width: Math.max(1, Math.min(8 - cell.x, cell.width + dx)),
-					height: Math.max(1, cell.height + dy)
-				}
-			: {
-					...cell,
-					x: Math.max(0, Math.min(8 - cell.width, cell.x + dx)),
-					y: Math.max(0, cell.y + dy)
-				};
+	/** A move or resize without dragging (the arrow keys); quick steps join one undo step. */
+	place(node: PageNode, cell: Cell) {
 		const tx = this.core.transaction({ key: `nudge:${node.id}` });
-		this.setCell(node.id, next, tx);
+		this.setCell(node.id, cell, tx);
 		tx.commit();
 	}
 	/** Moves a row of a links column (or any child) by `by`. */

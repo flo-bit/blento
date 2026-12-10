@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { FakeRepo, childrenOf, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+import type { PageNode } from '@atmo-dev/kit/page';
+import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
+import { cellOf, openEditor, sectionsOf } from './document.ts';
+import { EditorState } from './editor.svelte.ts';
+import { boundsOf, dropOf, nudged, presetsFor, resized, type Hysteresis } from './canvas/rules.ts';
+
+const did = 'did:plc:fixture';
+const cell = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
+const leaf = (id: string, wide: ReturnType<typeof cell>, extra: Record<string, unknown> = {}) => ({
+	id,
+	kind: 'leaf',
+	content: { $type: 'page.atmo.content#text', text: id, format: 'markdown' },
+	placement: {
+		$type: 'page.atmo.placement#gridCell',
+		default: { x: wide.x * 2 > 4 ? 4 : 0, y: wide.y * 2, width: 8, height: wide.height * 2 },
+		wide
+	},
+	...extra
+});
+
+function docWith(children: unknown[]): PageDocument {
+	return {
+		did,
+		origin: 'stored',
+		site: {
+			cid: 'bafysite',
+			value: {
+				$type: 'page.atmo.site',
+				home: `at://${did}/page.atmo.page/3kpage`
+			} as PageDocument['site']['value']
+		},
+		pages: [
+			{
+				rkey: '3kpage',
+				cid: 'bafypage',
+				value: {
+					$type: 'page.atmo.page',
+					site: `at://${did}/page.atmo.site/self`,
+					path: '/',
+					sections: [
+						{
+							id: 'grid',
+							kind: 'container',
+							preset: 'grid',
+							layout: {
+								$type: 'page.atmo.layout#grid',
+								default: { columns: 8 },
+								wide: { columns: 8 },
+								rows: 'square'
+							},
+							children
+						}
+					]
+				} as PageDocument['pages'][number]['value']
+			}
+		],
+		tasks: [],
+		deleted: []
+	};
+}
+
+const memory = (): Hysteresis => ({ target: null, placement: null });
+
+describe('where a dragged card lands (the current editors’ rules)', () => {
+	const a = { id: 'a', cell: cell(0, 0, 2, 2) };
+	const b = { id: 'b', cell: cell(2, 0, 2, 2) };
+	const wide = { id: 'w', cell: cell(0, 2, 4, 2) };
+
+	it('snaps x to column pairs', () => {
+		expect(dropOf(a, { x: 5.4, y: 6 }, [a], false, memory())).toMatchObject({ x: 4, y: 6 });
+		expect(dropOf(a, { x: 0.6, y: 6 }, [a], false, memory())).toMatchObject({ x: 0 });
+	});
+
+	it('snaps y to row pairs on the phone', () => {
+		expect(dropOf(a, { x: 0, y: 3 }, [a], true, memory()).y).toBe(2);
+	});
+
+	it('swaps with a card of its size on its row', () => {
+		expect(dropOf(a, { x: 2, y: 0 }, [a, b, wide], false, memory())).toEqual({
+			x: 2,
+			y: 0,
+			swap: 'b',
+			placement: null
+		});
+	});
+
+	it('goes above a card when dragged up, below when dragged down past its middle', () => {
+		const low = { id: 'low', cell: cell(0, 4, 2, 2) };
+		expect(dropOf(low, { x: 0, y: 2 }, [a, wide, low], false, memory())).toMatchObject({
+			y: 2,
+			placement: 'above'
+		});
+		expect(dropOf(a, { x: 0, y: 2.4 }, [a, wide], false, memory())).toMatchObject({
+			y: 4,
+			placement: 'below'
+		});
+	});
+});
+
+describe('resizing and keys', () => {
+	it('snaps widths to pairs and keeps the type’s limits', () => {
+		const bounds = boundsOf(undefined, false);
+		expect(resized(cell(0, 0, 2, 2), 0.4, 0, bounds, false).width).toBe(2);
+		expect(resized(cell(0, 0, 2, 2), 1.2, 0, bounds, false).width).toBe(4);
+		expect(resized(cell(0, 0, 2, 2), -3, -3, bounds, false)).toMatchObject({ width: 2, height: 2 });
+		expect(resized(cell(0, 0, 2, 2), 0, 20, bounds, false).height).toBe(6);
+		expect(resized(cell(6, 0, 2, 2), 4, 0, bounds, false)).toMatchObject({ x: 2, width: 6 });
+		// Phone: widths in fours, twice the minimum.
+		const phone = boundsOf(undefined, true);
+		expect(resized(cell(0, 0, 4, 4), 1.4, 0, phone, true).width).toBe(4);
+		expect(resized(cell(0, 0, 4, 4), 2.1, 0, phone, true).width).toBe(8);
+		expect(resized(cell(0, 0, 4, 4), 0, -3, phone, true).height).toBe(4);
+	});
+
+	it('arrow keys move by a column pair and resize by one', () => {
+		const bounds = boundsOf(undefined, false);
+		expect(nudged(cell(0, 0, 2, 2), 1, 0, false, bounds, false)).toEqual(cell(2, 0, 2, 2));
+		expect(nudged(cell(6, 0, 2, 2), 1, 0, false, bounds, false)).toEqual(cell(6, 0, 2, 2));
+		expect(nudged(cell(0, 0, 2, 2), 1, 1, true, bounds, false)).toEqual(cell(0, 0, 4, 3));
+	});
+
+	it('offers only the presets a type allows', () => {
+		expect(presetsFor(undefined, false).map((size) => size.label)).toEqual([
+			'Small',
+			'Wide',
+			'Tall',
+			'Large'
+		]);
+		expect(presetsFor(undefined, true)[3]).toMatchObject({ width: 8, height: 8 });
+		expect(presetsFor({ minW: 8, maxH: 1, canResize: false }, false)).toEqual([]);
+		expect(presetsFor({ minH: 3 }, false).map((size) => size.label)).toEqual(['Tall', 'Large']);
+	});
+});
+
+describe('the card colour, through the core', () => {
+	const open = () => {
+		const doc = docWith([leaf('a', cell(0, 0, 2, 2))]);
+		const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+		const node = () => childrenOf(sectionsOf(ed.page)[0])[0] as PageNode;
+		const shown = () =>
+			readNode(node() as unknown as AnyNode, {
+				did,
+				todo: [],
+				platformHex: () => undefined,
+				detectPlatform: () => null
+			})!.leaf.item.color;
+		return { ed, node, shown };
+	};
+
+	it('stores a palette colour as an accent surface with that colour, as the old editors did', () => {
+		const { ed, node, shown } = open();
+		ed.setCardColor(node(), 'emerald');
+		expect(node().style).toMatchObject({
+			surface: 'accent',
+			color: { name: 'emerald', r: 0, g: 188, b: 125 }
+		});
+		expect(shown()).toBe('emerald');
+		ed.setCardColor(node(), 'transparent');
+		expect(node().style).toEqual({ surface: 'transparent' });
+		expect(shown()).toBe('transparent');
+		ed.undo();
+		expect(shown()).toBe('emerald');
+	});
+
+	it('a caption is the node’s label, through setStyle', () => {
+		const { ed, node } = open();
+		ed.setLabel(node(), 'Berlin');
+		expect(node().label).toBe('Berlin');
+		ed.setLabel(node(), '');
+		expect(node().label).toBeUndefined();
+	});
+
+	it('a drag-sized cell goes through setCell: one undo step', () => {
+		const { ed, node } = open();
+		ed.place(node(), cell(2, 0, 4, 2));
+		expect(cellOf(node(), 'wide')).toEqual(cell(2, 0, 4, 2));
+		ed.undo();
+		expect(cellOf(node(), 'wide')).toEqual(cell(0, 0, 2, 2));
+	});
+});
