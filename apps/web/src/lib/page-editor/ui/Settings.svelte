@@ -4,22 +4,36 @@
 	// into the node through the core (`editCard`, a difference write: fields it does not know stay).
 	// Then the colour and Delete. Sections: their layout, list source, width, order.
 	import { untrack } from 'svelte';
-	import { Icon, IconButton, Label, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import {
+		Icon,
+		IconButton,
+		Input,
+		Label,
+		Select,
+		ToggleGroup,
+		ToggleGroupItem
+	} from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
+	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
+	import { nodeColor } from '#lib/page/theme.ts';
 	import type { Item } from '#lib/types.ts';
-	import { kindOf } from '../document.ts';
+	import { cellOf, kindOf } from '../document.ts';
+	import { presetsFor } from '../canvas/rules.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let {
 		ed,
 		node,
-		fixed = false
+		fixed = false,
+		touch = false
 	}: {
 		ed: EditorState;
 		node: PageNode;
+		/** Sizes are in the card bar on touch. */
+		touch?: boolean;
 		/** The node stays where it is: no moving, no deleting. */
 		fixed?: boolean;
 	} = $props();
@@ -34,6 +48,50 @@
 	let surface = $derived(
 		(node.style?.surface as string | undefined) ?? type?.defaultColor ?? 'base'
 	);
+	// The card's colour as the current editors name it: a role, or a palette colour (`custom`).
+	const PALETTE = [
+		'red',
+		'orange',
+		'amber',
+		'yellow',
+		'lime',
+		'green',
+		'emerald',
+		'teal',
+		'cyan',
+		'sky',
+		'blue',
+		'indigo',
+		'violet',
+		'purple',
+		'fuchsia',
+		'pink',
+		'rose'
+	].map((label) => ({ label, class: `text-${label}-500` }));
+	let own = $derived(node.style?.color ? nodeColor(node.style.color) : {});
+	let colorMode = $derived(
+		own.name || own.style
+			? 'custom'
+			: surface === 'accent' || surface === 'transparent'
+				? surface
+				: 'base'
+	);
+	let lastCustom = $state('rose');
+	let custom = $derived(PALETTE.find((entry) => entry.label === own.name));
+	function setMode(mode: string) {
+		if (mode === colorMode) return;
+		if (mode === 'custom') return ed.setCardColor(node, lastCustom);
+		if (own.name) lastCustom = own.name;
+		ed.setCardColor(node, mode);
+	}
+	// Size presets on a mouse (touch has them in the card bar), as the current editors offer them.
+	let inGrid = $derived(!!where?.parent && kindOf(where.parent) === 'grid');
+	let presets = $derived(
+		inGrid && type?.size?.resizable !== false
+			? presetsFor(definition, ed.arrangement === 'default')
+			: []
+	);
+	let cell = $derived(cellOf(node, ed.arrangement));
 	let list = $derived(kind === 'list' ? readList(node as never) : undefined);
 
 	// The element's settings as Blento's settings components edit them.
@@ -143,18 +201,83 @@
 		<p role="alert" class="text-[.8125rem] text-red-700 dark:text-red-400">{error}</p>
 	{/if}
 
+	{#if !isSection && type && definition?.canHaveLabel && type.level !== 'cell'}
+		<div class="grid gap-1.5">
+			<Label for="{id}-label">Label</Label>
+			{#if editable && type.caption === 'title'}
+				<Input
+					id="{id}-label"
+					bind:value={
+						() => String(item.cardData.label ?? ''), (value) => (item.cardData.label = value)
+					}
+					placeholder="Shown on the card"
+				/>
+			{:else}
+				<Input
+					id="{id}-label"
+					value={node.label ?? ''}
+					placeholder="Shown on the card"
+					oninput={(event) => ed.setLabel(node, event.currentTarget.value)}
+				/>
+			{/if}
+		</div>
+	{/if}
+
 	{#if !isSection && type && definition?.allowSetColor !== false}
+		<div class="grid gap-2">
+			<ToggleGroup
+				class="w-fit"
+				aria-label="Colour"
+				bind:value={() => colorMode, (value) => void (value && setMode(value))}
+			>
+				<ToggleGroupItem value="base">Plain</ToggleGroupItem>
+				<ToggleGroupItem value="accent">Accent</ToggleGroupItem>
+				<ToggleGroupItem value="transparent">None</ToggleGroupItem>
+				<ToggleGroupItem value="custom">Custom</ToggleGroupItem>
+			</ToggleGroup>
+			{#if colorMode === 'custom'}
+				<ColorSelect
+					label="Card colour"
+					selected={custom}
+					colors={PALETTE}
+					onselected={(color) => {
+						lastCustom = color.label;
+						ed.setCardColor(node, color.label);
+					}}
+					class="gap-1.5"
+				/>
+			{/if}
+		</div>
+	{/if}
+
+	{#if presets.length > 1 && !touch}
 		<ToggleGroup
 			class="w-fit"
-			aria-label="Colour"
+			aria-label="Size"
 			bind:value={
-				() => (surface === 'accent' || surface === 'transparent' ? surface : 'base'),
-				(value) => void (value && ed.setSurface(node, value as 'base' | 'accent' | 'transparent'))
+				() =>
+					presets.find((size) => size.width === cell.width && size.height === cell.height)?.label ??
+					'',
+				(value) => {
+					const size = presets.find((entry) => entry.label === value);
+					if (size) ed.resize(node, size.width, size.height);
+				}
 			}
 		>
-			<ToggleGroupItem value="base">Plain</ToggleGroupItem>
-			<ToggleGroupItem value="accent">Accent</ToggleGroupItem>
-			<ToggleGroupItem value="transparent">None</ToggleGroupItem>
+			{#each presets as size (size.label)}
+				<ToggleGroupItem
+					value={size.label}
+					aria-label={size.label}
+					title={size.label}
+					class="grid size-8 place-items-center p-0"
+				>
+					<span
+						class="block rounded-[3px] bg-current"
+						style:width="{size.w * 5}px"
+						style:height="{size.h * 5}px"
+					></span>
+				</ToggleGroupItem>
+			{/each}
 		</ToggleGroup>
 	{/if}
 

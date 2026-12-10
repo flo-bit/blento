@@ -12,6 +12,8 @@
 	import { cellOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import { CardDefinitionsByType } from '#lib/cards/index.ts';
+	import { boundsOf, dropOf, nudged, resized, type Hysteresis } from './rules.ts';
 
 	let {
 		ed,
@@ -31,6 +33,7 @@
 
 	const COLS = 8;
 	let width = $state(0);
+	let grid = $state<HTMLDivElement>();
 	let wide = $derived(ed.arrangement === 'wide');
 	// The published grid's margins (`#lib` margin / mobileMargin, as `GridBaseCard` draws it).
 	let gap = $derived(wide ? 32 : 24);
@@ -80,59 +83,160 @@
 	const box = (cell: Cell, inset = gap / 2) =>
 		`left:${cell.x * unit + inset}px;top:${cell.y * unit + inset}px;width:${cell.width * unit - inset * 2}px;height:${cell.height * unit - inset * 2}px`;
 
+	/** The card type's size limits (Blento's definition): what a resize and the presets allow. */
+	const limitsOf = (node: PageNode) => {
+		const type = ed.typeOf(node);
+		return type ? CardDefinitionsByType[type.cardType] : undefined;
+	};
+	const phone = () => ed.arrangement === 'default';
+	/** Window auto-scroll near the top and bottom edge while dragging, as the current editors do. */
+	const EDGE = 100;
+	const SPEED = 10;
+
+	/**
+	 * Moves or resizes a card with the pointer. A drag starts after a few pixels anywhere on the
+	 * card, text included: only text being edited (the caret's field), inputs and the controls keep
+	 * the pointer. A click without movement still selects, or puts the caret into a text. Where a
+	 * dragged card lands follows the current editors (`rules.ts`): columns in pairs, a swap with a
+	 * card of its size on its row, else above or below the card under it. The cards are reset to
+	 * where they were at the start on every step, so neighbours aren't pushed further and further.
+	 */
 	function gesture(event: PointerEvent, node: PageNode, mode: 'move' | 'resize') {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || !grid) return;
 		const onHandle = !!(event.currentTarget as HTMLElement).dataset.handle;
 		// A finger on the card itself scrolls the page; its handle moves it.
 		if (touch && !onHandle) return;
 		const target = event.target as HTMLElement;
-		if (target.closest('[contenteditable=true], input, textarea, [data-inline]') && !onHandle)
-			return;
+		if (!onHandle && target.closest('[contenteditable=true], input, textarea, select')) return;
 		if (onHandle) event.preventDefault();
 		event.stopPropagation();
+		const box = grid;
 		const start = { x: event.clientX, y: event.clientY };
 		const from = cellOf(node, ed.arrangement);
-		const type = ed.typeOf(node);
-		const resizable = type?.size?.resizable !== false;
+		const resizable = ed.typeOf(node)?.size?.resizable !== false;
+		const limits = limitsOf(node);
+		const bounds = boundsOf(limits, phone());
+		// Where every card was when the drag started, in both arrangements (one may mirror the other).
+		const before = cards.map((card) => ({
+			id: card.id,
+			wide: cellOf(card, 'wide'),
+			default: cellOf(card, 'default')
+		}));
+		const placed = before.map((card) => ({ id: card.id, cell: card[ed.arrangement] }));
+		const memory: Hysteresis = { target: null, placement: null };
+		const scale = () => unit * ed.zoom;
+		const offset = (x: number, y: number) => {
+			const rect = box.getBoundingClientRect();
+			return { x: (x - rect.left) / scale(), y: (y - rect.top) / scale() };
+		};
+		const grabbed = offset(start.x, start.y);
+		let pointer = { ...start };
 		let tx: ReturnType<typeof ed.core.transaction> | null = null;
-		let last = JSON.stringify(from);
-		const onMove = (move: PointerEvent) => {
-			const dx = (move.clientX - start.x) / ed.zoom;
-			const dy = (move.clientY - start.y) / ed.zoom;
-			if (!dragging && Math.hypot(dx, dy) < 5) return;
-			if (mode === 'resize' && !resizable) return;
-			dragging = node.id;
-			tx ??= ed.core.transaction();
-			const sx = Math.round(dx / unit);
-			const sy = Math.round(dy / unit);
-			const next: Cell =
-				mode === 'move'
-					? {
-							...from,
-							x: Math.max(0, Math.min(COLS - from.width, from.x + sx)),
-							y: Math.max(0, from.y + sy)
-						}
-					: {
-							...from,
-							width: Math.max(1, Math.min(COLS - from.x, from.width + sx)),
-							height: Math.max(1, from.height + sy)
-						};
-			const key = JSON.stringify(next);
+		let last = '';
+		let frame = 0;
+		/** Every card back where it was when the drag started (only the cells that moved). */
+		const restore = (run: ReturnType<typeof ed.core.transaction>) => {
+			const now = ed.find(node.id)?.parent?.children ?? [];
+			for (const arrangement of ['wide', 'default'] as const) {
+				const cells = before
+					.filter((card) => {
+						const current = now.find((child) => child.id === card.id);
+						return (
+							current &&
+							JSON.stringify(cellOf(current, arrangement)) !== JSON.stringify(card[arrangement])
+						);
+					})
+					.map((card) => ({ node: card.id, cell: card[arrangement] }));
+				if (cells.length) run.run('setCells', { page: ed.open, arrangement, cells });
+			}
+		};
+		const place = () => {
+			const at = offset(pointer.x, pointer.y);
+			if (mode === 'resize') {
+				const next = resized(from, at.x - grabbed.x, at.y - grabbed.y, bounds, phone());
+				const key = JSON.stringify(next);
+				if (key === last) return;
+				last = key;
+				tx ??= ed.core.transaction();
+				ed.setCell(node.id, next, tx);
+				return;
+			}
+			const drop = dropOf(
+				{ id: node.id, cell: from },
+				{ x: from.x + at.x - grabbed.x, y: from.y + at.y - grabbed.y },
+				placed,
+				phone(),
+				memory
+			);
+			const key = JSON.stringify(drop);
 			if (key === last) return;
 			last = key;
-			ed.setCell(node.id, next, tx);
+			tx ??= ed.core.transaction();
+			restore(tx);
+			// Through `setCell` both times, so the core pushes, compacts and mirrors as for any move.
+			ed.setCell(node.id, { ...from, x: drop.x, y: drop.y }, tx);
+			if (drop.swap) {
+				const other = placed.find((card) => card.id === drop.swap)!.cell;
+				ed.setCell(drop.swap, { ...other, x: from.x, y: from.y }, tx);
+			}
 		};
-		const stop = () => {
+		const scroll = () => {
+			frame = 0;
+			if (!dragging) return;
+			const height = window.innerHeight;
+			const by =
+				pointer.y < EDGE
+					? -SPEED * (1 - pointer.y / EDGE)
+					: pointer.y > height - EDGE
+						? SPEED * (1 - (height - pointer.y) / EDGE)
+						: 0;
+			if (!by) return;
+			window.scrollBy(0, by);
+			place();
+			frame = requestAnimationFrame(scroll);
+		};
+		const onMove = (move: PointerEvent) => {
+			pointer = { x: move.clientX, y: move.clientY };
+			if (!dragging) {
+				if (Math.hypot(move.clientX - start.x, move.clientY - start.y) < 5) return;
+				if (mode === 'resize' && !resizable) return;
+				dragging = node.id;
+				document.getSelection()?.removeAllRanges();
+			}
+			move.preventDefault();
+			place();
+			if (!frame) frame = requestAnimationFrame(scroll);
+		};
+		const end = (cancelled: boolean) => {
 			window.removeEventListener('pointermove', onMove);
-			window.removeEventListener('pointerup', stop);
-			window.removeEventListener('pointercancel', stop);
-			tx?.commit();
-			// The click that ends a drag is not a selection.
-			if (dragging) setTimeout(() => (dragging = null));
+			window.removeEventListener('pointerup', up);
+			window.removeEventListener('pointercancel', cancel);
+			window.removeEventListener('scroll', follow);
+			cancelAnimationFrame(frame);
+			// Cancelled (the browser took the pointer): every card back, and no history entry.
+			if (cancelled) tx?.cancel();
+			else tx?.commit();
+			// The click that ends a drag is not a selection, nor a caret in a text.
+			if (dragging) {
+				const swallow = (click: MouseEvent) => {
+					click.stopPropagation();
+					click.preventDefault();
+				};
+				window.addEventListener('click', swallow, { capture: true, once: true });
+				setTimeout(() => {
+					window.removeEventListener('click', swallow, { capture: true });
+					dragging = null;
+				});
+			}
 		};
+		const up = () => end(false);
+		const cancel = () => end(true);
+		// The page scrolled under a held card (a wheel, the auto-scroll): it follows.
+		const follow = () => dragging && place();
+		window.addEventListener('scroll', follow, { passive: true });
 		window.addEventListener('pointermove', onMove);
-		window.addEventListener('pointerup', stop);
-		window.addEventListener('pointercancel', stop);
+		window.addEventListener('pointerup', up);
+		window.addEventListener('pointercancel', cancel);
 	}
 	function keys(event: KeyboardEvent, node: PageNode) {
 		if (event.target !== event.currentTarget || onkey(event, node)) return;
@@ -141,7 +245,10 @@
 		];
 		if (!move || event.metaKey || event.ctrlKey || event.altKey) return;
 		event.preventDefault();
-		ed.nudge(node, move[0], move[1], event.shiftKey);
+		if (event.shiftKey && ed.typeOf(node)?.size?.resizable === false) return;
+		const cell = cellOf(node, ed.arrangement);
+		const bounds = boundsOf(limitsOf(node), phone());
+		ed.place(node, nudged(cell, move[0], move[1], event.shiftKey, bounds, phone()));
 	}
 	const handle =
 		'absolute z-10 grid size-(--handle) place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 touch-none dark:border-base-700 dark:bg-base-900 dark:text-base-50';
@@ -154,6 +261,7 @@
 </script>
 
 <div
+	bind:this={grid}
 	bind:clientWidth={width}
 	class="@container/grid relative"
 	style:--handle="{32 / ed.zoom}px"
@@ -212,7 +320,7 @@
 				'group/card rounded-card outline-accent-600 dark:outline-accent-400 absolute outline-offset-2 select-none focus-visible:outline-2',
 				selected && 'outline-2',
 				dragging === node.id
-					? 'z-20 cursor-grabbing opacity-90'
+					? 'z-20 scale-[1.03] cursor-grabbing shadow-2xl'
 					: 'transition-all duration-150 motion-reduce:transition-none',
 				!touch && 'cursor-grab'
 			]}

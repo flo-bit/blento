@@ -307,3 +307,99 @@ test('phone width: the drawer, the sheet, the card bar', async ({ page }) => {
 	expect(clock).toBeTruthy();
 	expect((clock!.placement as { default: { width: number } }).default.width).toBe(8);
 });
+
+/** A legacy site with two text cards side by side (each 4×2 on desktop). */
+async function twoTexts(person: Person) {
+	await legacySite(person);
+	await putRecord(person, 'app.blento.card', 'second', {
+		cardType: 'text',
+		cardData: { text: 'The second card' },
+		page: 'blento.self',
+		version: 2,
+		...{ x: 4, y: 0, w: 4, h: 2, mobileX: 0, mobileY: 4, mobileW: 8, mobileH: 4 }
+	});
+}
+
+const wideCell = (node: Node | undefined) =>
+	(node?.placement as { wide: Record<string, number> }).wide;
+
+test('a text card drags from its text; a click still edits it', async ({ page }) => {
+	test.setTimeout(300_000);
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	await twoTexts(person);
+	await open(page, person);
+	const hello = page.locator('[data-node="hello"]');
+	const second = page.locator('[data-node="second"]');
+	await expect(hello.getByText('Hello from the legacy site')).toBeVisible();
+	// A click without movement puts the caret in, as before.
+	await hello.getByText('Hello from the legacy site').click();
+	await expect(hello.locator('[contenteditable=true]')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
+	await expect(hello.locator('[contenteditable=true]')).toHaveCount(0);
+	// Grab the text itself and drop it on the card of the same size: the two swap.
+	const from = (await hello.getByText('Hello from the legacy site').boundingBox())!;
+	const to = (await second.boundingBox())!;
+	const grabbed = (await hello.boundingBox())!;
+	await page.mouse.move(from.x + 10, from.y + from.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(from.x + 20, from.y + from.height / 2, { steps: 3 });
+	await page.mouse.move(to.x + (from.x + 10 - grabbed.x), from.y + from.height / 2, { steps: 12 });
+	await shot(page, '90-text-drag');
+	await page.mouse.up();
+	// The drag was not a caret.
+	await expect(page.locator('[contenteditable=true]')).toHaveCount(0);
+	await publish(page);
+	const all = leaves((await stored(person)).sections);
+	expect(wideCell(all.find((node) => node.id === 'hello'))).toMatchObject({ x: 4, y: 0 });
+	expect(wideCell(all.find((node) => node.id === 'second'))).toMatchObject({ x: 0, y: 0 });
+	// One undo step puts both back.
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect
+		.poll(async () => ((await hello.boundingBox())!.x < (await second.boundingBox())!.x ? 1 : 0))
+		.toBe(1);
+});
+
+test('a card gets a palette colour and a label; both are stored and published', async ({
+	page
+}) => {
+	test.setTimeout(300_000);
+	const person = await atmoPerson('KINDS');
+	await clearRecords(person, [...LEGACY, ...ATMO]);
+	await legacySite(person);
+	await open(page, person);
+	// Select the text card without typing into it (its frame), then its settings.
+	await page.locator('[data-node="hello"]').focus();
+	await page.keyboard.press('Enter');
+	const colour = page.getByRole('group', { name: 'Colour' });
+	await expect(colour).toBeVisible();
+	await colour.getByRole('radio', { name: 'Custom' }).click();
+	await page
+		.getByRole('radiogroup', { name: 'Card colour' })
+		.locator('label[title=emerald]')
+		.click();
+	await expect(page.locator('.card#hello')).toHaveClass(/\bemerald\b/);
+	await shot(page, '91-palette');
+	await page.keyboard.press('Escape');
+	// A Clock has a caption.
+	await addElement(page, 'Clock');
+	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByLabel('Label', { exact: true }).fill('Berlin');
+	await page.keyboard.press('Escape');
+	await publish(page);
+	const all = leaves((await stored(person)).sections);
+	expect(all.find((node) => node.id === 'hello')?.style).toMatchObject({
+		surface: 'accent',
+		color: { name: 'emerald' }
+	});
+	const clock = all.find(
+		(node) => (node.content as { $type?: string })?.$type === 'page.atmo.card#clock'
+	);
+	expect(clock?.label).toBe('Berlin');
+	const tab = await page.context().newPage();
+	await tab.goto(`/p/${person.handle}`);
+	await expect(tab.locator('.card#hello')).toHaveClass(/\bemerald\b/);
+	await expect(tab.getByText('Berlin')).toBeVisible();
+	await tab.close();
+});

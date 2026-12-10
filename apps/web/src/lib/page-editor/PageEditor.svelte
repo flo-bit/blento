@@ -59,6 +59,7 @@
 	import Sheet from './ui/Sheet.svelte';
 	import Sidebar from './ui/Sidebar.svelte';
 	import Grid from './canvas/Grid.svelte';
+	import { presetsFor } from './canvas/rules.ts';
 	import Profile from './canvas/Profile.svelte';
 	import Rows from './canvas/Rows.svelte';
 
@@ -674,7 +675,7 @@
 			side={selectedCard ? 'right' : 'bottom'}
 			align="start"
 		>
-			{#key selected.id}<Settings {ed} node={selected} />{/key}
+			{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
 		</Sheet>
 	{/if}
 
@@ -682,7 +683,11 @@
 		{@const node = selectedCard}
 		{@const cell = cellOf(node, ed.arrangement)}
 		{@const inGrid = kindOf(ed.find(node.id)?.parent ?? node) === 'grid'}
-		{@const unit = ed.arrangement === 'wide' ? 1 : 2}
+		{@const type = ed.typeOf(node)}
+		{@const presets =
+			inGrid && type?.size?.resizable !== false
+				? presetsFor(type && CardDefinitionsByType[type.cardType], ed.arrangement === 'default')
+				: []}
 		<div
 			class={[
 				'rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 border p-1.5',
@@ -691,13 +696,13 @@
 			role="toolbar"
 			aria-label={ed.nameOf(node)}
 		>
-			{#if inGrid}
-				{#each [{ label: 'Small', w: 2, h: 2 }, { label: 'Wide', w: 4, h: 2 }, { label: 'Tall', w: 2, h: 4 }, { label: 'Large', w: 4, h: 4 }] as size (size.label)}
+			{#if presets.length > 1}
+				{#each presets as size (size.label)}
 					<IconButton
 						label={size.label}
-						aria-pressed={cell.width === size.w * unit && cell.height === size.h * unit}
+						aria-pressed={cell.width === size.width && cell.height === size.height}
 						class="aria-pressed:text-accent-700 dark:aria-pressed:text-accent-300"
-						onclick={() => ed.resize(node, size.w * unit, size.h * unit)}
+						onclick={() => ed.resize(node, size.width, size.height)}
 					>
 						<span
 							class="rounded-[3px] bg-current"
