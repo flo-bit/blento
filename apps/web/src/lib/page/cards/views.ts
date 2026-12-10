@@ -48,6 +48,7 @@ import GitHubContributorsView from './github-contributors/GitHubContributorsView
 import RecentListensView from './listenbrainz/RecentListensView.svelte';
 import RssFeedView from './rss/RssFeedView.svelte';
 import NowPlayingView from './listenbrainz/NowPlayingView.svelte';
+import VCardView from './vcard/VCardView.svelte';
 
 export type StagedView = Component<CardViewProps<CardData>>;
 
@@ -91,7 +92,8 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	githubContributors: GitHubContributorsView,
 	listenbrainzRecentListens: RecentListensView,
 	rssFeed: RssFeedView,
-	listenbrainzNowPlaying: NowPlayingView
+	listenbrainzNowPlaying: NowPlayingView,
+	vcard: VCardView
 };
 
 /**
@@ -163,5 +165,6 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	githubContributors: () => import('./github-contributors/GitHubContributorsView.svelte'),
 	listenbrainzRecentListens: () => import('./listenbrainz/RecentListensView.svelte'),
 	rssFeed: () => import('./rss/RssFeedView.svelte'),
-	listenbrainzNowPlaying: () => import('./listenbrainz/NowPlayingView.svelte')
+	listenbrainzNowPlaying: () => import('./listenbrainz/NowPlayingView.svelte'),
+	vcard: () => import('./vcard/VCardView.svelte')
 };

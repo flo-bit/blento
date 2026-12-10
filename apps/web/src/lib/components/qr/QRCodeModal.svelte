@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Modal } from '@atmo-dev/kit';
-	import QRCodeDisplay from './QRCodeDisplay.svelte';
+	import QRCodeDisplay from '#lib/page/components/QRCodeDisplay.svelte';
 
 	export type QRContext = {
 		title?: string;

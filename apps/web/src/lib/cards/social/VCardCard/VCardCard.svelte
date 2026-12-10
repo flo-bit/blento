@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Modal } from '@atmo-dev/kit';
-	import QRCodeDisplay from '#lib/components/qr/QRCodeDisplay.svelte';
+	import QRCodeDisplay from '#lib/page/components/QRCodeDisplay.svelte';
 	import type { ContentComponentProps } from '../../types';
 	import { parseVCardName, parseVCardOrg } from '.';
 

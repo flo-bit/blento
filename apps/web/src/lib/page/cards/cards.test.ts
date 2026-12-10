@@ -72,6 +72,7 @@ const FIXTURES: Record<string, PageNode> = {
 		provider: 'soundcloud'
 	}),
 	clock: leaf({ $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' }),
+	vcard: leaf(link('data:text/vcard;charset=utf-8,BEGIN%3AVCARD%0AFN%3AAda%0AEND%3AVCARD')),
 	countdown: leaf({ $type: 'page.atmo.card#countdown', target: '2027-01-01T00:00:00.000Z' }),
 	video: leaf({
 		$type: 'page.atmo.card#video',

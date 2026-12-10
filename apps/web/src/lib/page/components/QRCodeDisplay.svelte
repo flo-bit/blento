@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getHexCSSVar } from '#lib/cards/colors.ts';
+	import { getHexCSSVar } from '../colors.ts';
 	import { onMount } from 'svelte';
 
 	let {
