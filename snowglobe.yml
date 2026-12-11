@@ -16,14 +16,9 @@ lexicons:
 
 accounts:
   - blentohome@main
-  # The one account on the page.atmo allowlist below. Every other test account keeps the legacy
-  # editor and legacy saves, which is what the allowlist promises.
+  # Separate accounts for the index and v3 suites. Other accounts use legacy.
   - atmoeditor@main
-  # The Links and Sections editor tests (e2e/kinds.spec.ts), on the same allowlist.
   - atmokinds@main
-  # The Multipage editor's browser test (e2e/multipage.spec.ts): an account of its own, so it can
-  # run beside the atmo.spec.ts tests, which clear atmoeditor's records.
-  - atmomultipage@main
 
 apps:
   - name: blento
@@ -41,12 +36,9 @@ apps:
       # Blento's normal describeRepo fallback supplies the account's handle.
       PUBLIC_BSKY_API_URL: ${pds.main.url}
       PUBLIC_CDN_URL: ${pds.main.url}
-      # The page.atmo editor and write path (docs/phase-2.md, "Flags"), for one account only.
-      PUBLIC_EDITOR: atmo
+      PUBLIC_EDITOR: v3
       PUBLIC_ATMO_WRITE: '1'
-      PUBLIC_ATMO_WRITE_DIDS: ${accounts.atmoeditor.did},${accounts.atmokinds.did},${accounts.atmomultipage.did}
-      # The Domain tab's free address; the browser test stubs /api/subdomain (no D1 here).
-      PUBLIC_SUBDOMAINS: 'true'
+      PUBLIC_ATMO_WRITE_DIDS: ${accounts.atmoeditor.did},${accounts.atmokinds.did}
   - name: e2e
     env:
       E2E_PDS: ${pds.main.url}
@@ -54,5 +46,3 @@ apps:
       E2E_ATMO_PASSWORD: ${accounts.atmoeditor.password}
       E2E_KINDS_HANDLE: ${accounts.atmokinds.handle}
       E2E_KINDS_PASSWORD: ${accounts.atmokinds.password}
-      E2E_MULTIPAGE_HANDLE: ${accounts.atmomultipage.handle}
-      E2E_MULTIPAGE_PASSWORD: ${accounts.atmomultipage.password}

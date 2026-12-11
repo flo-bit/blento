@@ -38,9 +38,17 @@ test('a save shows on the published site at once, read from the index', async ({
 	await published('Before the save', 'converted');
 
 	await page.bringToFront();
-	await page.locator('[contenteditable=true]').filter({ hasText: 'Before the save' }).fill('First');
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 30_000 });
+	const editAndPublish = async (before: string, after: string) => {
+		const card = page.locator('[data-node="index-text"]');
+		await card.getByText(before, { exact: true }).click();
+		await card.locator('[contenteditable=true]').fill(after);
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Publish', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Published', exact: true })).toBeVisible({
+			timeout: 60_000
+		});
+	};
+	await editAndPublish('Before the save', 'First');
 	// Right after the save: the site record and the page are in the index.
 	const listed = await page.request.get(
 		`/xrpc/app.blento.atmoSite.listRecords?actor=${person.did}&sort=updatedAt`
@@ -51,9 +59,7 @@ test('a save shows on the published site at once, read from the index', async ({
 	await published('First', 'stored');
 
 	// A second save writes only the page; it shows at once too.
-	await page.locator('[contenteditable=true]').filter({ hasText: 'First' }).fill('Second');
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.locator('[data-atmo-saved]')).toBeVisible({ timeout: 30_000 });
+	await editAndPublish('First', 'Second');
 	await published('Second', 'stored');
 
 	// The page is read from the index, not the PDS: a change written to the PDS behind the app's

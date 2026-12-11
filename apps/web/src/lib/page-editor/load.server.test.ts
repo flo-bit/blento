@@ -12,9 +12,16 @@ vi.mock('#lib/atproto/settings.ts', () => ({
 	CDN_URL: 'https://cdn.bsky.app'
 }));
 
-const { hasStoredSite, loadDoc } = await import('./load.server.ts');
-const { ReadError, strictReader } = await import('../read.server.ts');
-const { PAGE, SITE } = await import('./tree.ts');
+const { hasStoredSite, loadDocument } = await import('./load.server.ts');
+const { ReadError, strictReader } = await import('../atmo/read.server.ts');
+const PAGE = 'page.atmo.page';
+const SITE = 'page.atmo.site';
+
+async function loadDoc(...args: Parameters<typeof loadDocument>) {
+	const loaded = await loadDocument(...args);
+	if (loaded.kind !== 'document') throw new Error('Expected editor document');
+	return loaded.doc;
+}
 
 const did = 'did:plc:alice';
 const siteUri = `at://${did}/${SITE}/self`;
@@ -89,8 +96,8 @@ const storedSite = {
 describe('loading the editor document', () => {
 	it('reads a stored site with its CIDs, the home page first', async () => {
 		const doc = await loadDoc(did, pds(storedSite));
-		expect(doc).toMatchObject({ migrated: true, site: { cid: `cid-${SITE}/self` } });
-		expect(doc!.pages.map((entry) => [entry.rkey, entry.cid])).toEqual([
+		expect(doc).toMatchObject({ origin: 'stored', site: { cid: `cid-${SITE}/self` } });
+		expect(doc.pages.map((entry) => [entry.rkey, entry.cid])).toEqual([
 			[home, `cid-${PAGE}/${home}`],
 			['3lotherother1', `cid-${PAGE}/3lotherother1`]
 		]);
@@ -98,20 +105,20 @@ describe('loading the editor document', () => {
 
 	it('converts the legacy records only when the PDS says there is no site record', async () => {
 		const doc = await loadDoc(did, pds({ 'app.blento.card/3text': card('legacy text') }));
-		expect(doc).toMatchObject({ migrated: false, site: { cid: null } });
-		expect(JSON.stringify(doc!.pages)).toContain('legacy text');
+		expect(doc).toMatchObject({ origin: 'legacy', site: { cid: null } });
+		expect(JSON.stringify(doc.pages)).toContain('legacy text');
 		// The older answer for a missing record.
 		const old = pds({}, (nsid) =>
 			nsid.endsWith('getRecord')
 				? { ...notFound, data: { error: 'InvalidRequest', message: 'Could not locate record: x' } }
 				: undefined
 		);
-		expect(await loadDoc(did, old)).toMatchObject({ migrated: false });
+		expect(await loadDoc(did, old)).toMatchObject({ origin: 'blank' });
 		// Some PDS implementations answer a missing record with 404.
 		const status404 = pds({}, (nsid) =>
 			nsid.endsWith('getRecord') ? { ...notFound, status: 404 } : undefined
 		);
-		expect(await loadDoc(did, status404)).toMatchObject({ migrated: false });
+		expect(await loadDoc(did, status404)).toMatchObject({ origin: 'blank' });
 		// A 404 that does not say the record is missing is still a failed read.
 		const gone = pds({}, (nsid) =>
 			nsid.endsWith('getRecord') ? { ok: false, status: 404, data: {} } : undefined
@@ -135,7 +142,7 @@ describe('loading the editor document', () => {
 
 	it('fails when a site record is there but unreadable', async () => {
 		const read = pds({ ...storedSite, [`${SITE}/self`]: { $type: SITE } });
-		await expect(loadDoc(did, read)).rejects.toBeInstanceOf(ReadError);
+		await expect(loadDoc(did, read)).rejects.toThrow('page.atmo.site/self has no home');
 	});
 
 	it('fails when the pages cannot be listed, instead of putting an empty home page', async () => {
@@ -165,8 +172,8 @@ describe('loading the editor document', () => {
 		// Stored, but naming another site record: kept with its CID, so a save swaps on it.
 		const foreign = { ...storedSite, [`${PAGE}/${home}`]: page('mine', 'at://did:plc:x/s/self') };
 		const kept = await loadDoc(did, pds(foreign));
-		expect(kept!.pages[0]).toMatchObject({ rkey: home, cid: `cid-${PAGE}/${home}` });
-		expect(JSON.stringify(kept!.pages[0].value)).toContain('mine');
+		expect(kept.pages[0]).toMatchObject({ rkey: home, cid: `cid-${PAGE}/${home}` });
+		expect(JSON.stringify(kept.pages[0].value)).toContain('mine');
 
 		const unreadable = pds(foreign, (nsid, params) =>
 			nsid.endsWith('getRecord') && params.collection === PAGE ? down : undefined
@@ -176,7 +183,7 @@ describe('loading the editor document', () => {
 		// Really gone: an empty page without a CID, which a save writes only if none exists.
 		const { [`${PAGE}/${home}`]: _gone, ...rest } = storedSite;
 		const empty = await loadDoc(did, pds(rest));
-		expect(empty!.pages[0]).toMatchObject({ rkey: home, cid: null, value: { sections: [] } });
+		expect(empty.pages[0]).toMatchObject({ rkey: home, cid: null, value: { sections: [] } });
 	});
 });
 

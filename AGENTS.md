@@ -10,7 +10,7 @@ real accounts or public posts/comments outside your own PR.
 - `lib/page` owns card views, data loading and layout. `lib/atmo/view.server.ts` loads published sites;
   `lib/atmo/view/` renders them. `lib/atmo/store/` renders, caches and serves stored pages.
 - `lib/page-editor` is v3, built on Kit's headless editor core. Put new work here and in the new
-  renderer, not in the retiring `lib/cards`, `lib/website/edit` or intermediate `lib/atmo/editor`.
+  renderer, not in the retiring `lib/cards` or `lib/website/edit`.
 - `packages/*` contains `sources` (card data), `legacy-migrate`, `diff-harness` and `backup`.
 
 Use `@atmo-dev/kit` controls for app and editor UI. Keep published content site-themed; test cards in

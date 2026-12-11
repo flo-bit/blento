@@ -10,7 +10,7 @@
 	import Link from '@sketchyicons/svelte/icons/link';
 	import Newspaper from '@sketchyicons/svelte/icons/newspaper';
 	import Rows from '@sketchyicons/svelte/icons/rows-3';
-	import { FIRST_KINDS, type FirstKind } from '../pages.ts';
+	import { FIRST_KINDS, type FirstKind } from '@atmo-dev/kit/page-editor/core';
 
 	let { onpick }: { onpick: (kind: FirstKind) => void } = $props();
 

@@ -1,5 +1,4 @@
 /**
- * Copied from `atmo/editor/markdown.ts` (the current editor stays untouched until it is retired).
  * Markdown in and out of the text section's rich editor (`ui/MarkdownField.svelte`): what it shows
  * (`toHtml`), what it writes back (`toMarkdown`), and whether a text survives that trip
  * (`fitsRichEditor`). A text that does not is edited as plain markdown, so nothing in it is lost

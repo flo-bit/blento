@@ -9,10 +9,10 @@ export const variables = defineEnvVars({
 	PUBLIC_HANDLE: { public: true, schema: (input) => input },
 	// "1": `/` on the canonical host is the product homepage (atmo.page), not PUBLIC_HANDLE's site.
 	PUBLIC_HOMEPAGE: { public: true, schema: (input) => input },
-	// The page.atmo editor and write path (docs/phase-2.md, "Flags"; src/lib/atmo/flags.ts).
-	// "atmo": /<handle>/edit opens the page.atmo editor. Default: the legacy editor.
+	// The v3 editor and write path (docs/phase-2.md, "Flags"; src/lib/atmo/flags.ts).
+	// "v3": /<handle>/edit opens the v3 editor. Default: the legacy editor.
 	PUBLIC_EDITOR: { public: true, schema: (input) => input },
-	// "1": the atmo editor's save writes page.atmo records. Default: it does not save.
+	// "1": publishing in v3 writes page.atmo records. Default: it does not save.
 	PUBLIC_ATMO_WRITE: { public: true, schema: (input) => input },
 	// Comma-separated DIDs. When set, the two switches above apply to these accounts only.
 	PUBLIC_ATMO_WRITE_DIDS: { public: true, schema: (input) => input },

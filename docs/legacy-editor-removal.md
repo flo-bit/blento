@@ -2,15 +2,15 @@
 
 # Removing the legacy editor
 
-The plan for after Florian decides to open the `page.atmo` editor and write path to everyone
+The plan for after Florian decides to open the v3 editor and write path to everyone
 (docs/phase-2.md, "Flags"). PR 11 removed everything that only served the old renderer; what is
 listed here is what the legacy editor and its saves still need.
 
 ## Today
 
-- `/<handle>/edit` opens the `page.atmo` editor only for accounts on `PUBLIC_ATMO_WRITE_DIDS`
-  with `PUBLIC_EDITOR=atmo`. Everyone else, and every site with a dino or tetris card
-  (`loadDoc()` returns null), gets the legacy editor (`EditableWebsite.svelte`).
+- `PUBLIC_EDITOR=v3` opens v3 on `/<handle>/edit` for listed accounts, or everyone when
+  `PUBLIC_ATMO_WRITE_DIDS` is unset. Sites with unmapped cards or placeholder tiles still
+  get the legacy editor (`EditableWebsite.svelte`).
 - The legacy editor loads with `loadData()` (`website/data/load.ts`: `app.blento.card`,
   `.section`, `.node`, `.page`, the `blento.self` publication) and saves with `savePage()`
   (`helpers/save.ts`: cards, sections, `app.blento.page/blento.self`, pronouns).
@@ -24,7 +24,7 @@ listed here is what the legacy editor and its saves still need.
 
 1. **The dino and tetris tiles are published** and their URIs are in `TILES`
    (docs/phase-2.md, "Tiles"). Until then those sites have no other editor.
-2. **The rollout:** `PUBLIC_EDITOR=atmo` and `PUBLIC_ATMO_WRITE=1` on `atmo-page`, with
+2. **The rollout:** `PUBLIC_EDITOR=v3` and `PUBLIC_ATMO_WRITE=1` on `atmo-page`, with
    `PUBLIC_ATMO_WRITE_DIDS` unset (everyone), for at least a week without write-path errors.
    During that week the legacy editor is still the fallback for dino/tetris sites.
 3. **A home for the old blog posts** (below).
@@ -50,12 +50,10 @@ flip, or this PR deploys:
 
 Each step is its own PR and deployable alone.
 
-1. **Flags on for everyone** (config only, `wrangler.jsonc`): `PUBLIC_EDITOR=atmo`,
+1. **Flags on for everyone** (config only, `wrangler.jsonc`): `PUBLIC_EDITOR=v3`,
    `PUBLIC_ATMO_WRITE=1`, no DID list. The legacy editor stays reachable for dino/tetris sites.
-2. **Tiles published:** real URIs in `TILES`; remove the placeholder check in `loadDoc()`, the
-   two entries in `editor/cards.ts`, `hasPlaceholderTile` and the validation of placeholder URIs.
-   `loadDoc()` then returns null only for unmapped cards; decide whether those open read-only in
-   the new editor (they already do inside a grid: `isEditable()`).
+2. **Tiles published:** real URIs in `TILES`; remove placeholder checks and decide how to
+   handle unmapped cards in `legacyDocument()`.
 3. **Remove the legacy editor** (the main PR; contents below).
 4. **One release later:** `app.blento.*` out of `writableCollections`.
 5. **Old blog** (below), independent of 3.
@@ -66,10 +64,10 @@ Each step is its own PR and deployable alone.
 
 Routes:
 
-- `[[actor=actor]]/(pages)/+layout.server.ts`: the whole legacy branch after `loadEditor()`
+- `[[actor=actor]]/(pages)/+layout.server.ts`: the whole legacy branch after `loadDocument()`
   (`loadData`, `hasStoredSite`/`storedAtmoSite`, the second `canonicalSiteUrl`). A site
-  `loadEditor()` cannot open returns an error page instead.
-- `(pages)/edit/+page.svelte`: always `SiteEditor`.
+  `loadDocument()` cannot open returns an error page instead.
+- `(pages)/edit/+page.svelte`: always `PageEditor`.
 
 Files that only the legacy editor uses:
 
@@ -81,11 +79,9 @@ Files that only the legacy editor uses:
   `tryContrail`, `ContrailProfile`.
 - `lib/website/data/graph.ts` and `graph.test.ts` (the `app.blento.node` read for the legacy
   editor; the renderer reads that format through `migrate()` in `@blento/legacy-migrate`).
-- The `layoutMode`/`editedOn` handling of the legacy editor. `LayoutSection.svelte` is shared
-  through `SettingsOverlay` with the atmo editor; it stays until the layout-mode question
-  (docs/phase-2.md) is answered.
+- Layout and editing UI, including `SettingsOverlay`, `LayoutSection`,
+  `GridSection/EditingGridSection.svelte` and `add-item.ts`, once no other consumers remain.
 - `lib/sections/` `HeroSection` and `SectionComponents` (the renderer draws sections itself).
-  `GridSection/EditingGridSection.svelte` and `add-item.ts` stay: the atmo editor uses them.
 - Card definitions of retired types (`blueskyProfile`, `kichRecipe`, `kichRecipeCollection`,
   `kichCookingLog`, `listenbrainzTop*`, `npmxLikesLeaderboard`, `producthunt`, `baserow-form`,
   `buttondown`, `updatedBlentos`, …): `migrate()` turns them into link cards, so only the legacy
@@ -107,7 +103,7 @@ Without `PUBLIC_ATMO_WRITE` the editor opens and its Save says saving is off, as
 
 Tests: the e2e tests "an account that is not on the allowlist keeps the legacy editor and legacy
 saves", "the legacy editor says so on a site already stored as page.atmo" and `flows.spec.ts`'s
-"editing a card saves to the PDS" (legacy card storage) go or move to the atmo editor;
+"editing a card saves to the PDS" (legacy card storage) go or move to v3;
 `flags.test.ts` shrinks to the write switch.
 
 Contrail: keep indexing `app.blento.card`/`.section`/`.node`/`.page`. Convert-on-read needs them

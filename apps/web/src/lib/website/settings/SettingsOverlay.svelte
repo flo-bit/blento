@@ -19,24 +19,7 @@
 	import AccountSection from './sections/AccountSection.svelte';
 	import AnalyticsSection from './sections/AnalyticsSection.svelte';
 
-	let {
-		data = $bindable(),
-		hide = [],
-		atmo = false,
-		atmoEditor = false
-	}: {
-		data: WebsiteData;
-		/** The `page.atmo` write path is on for this account. */
-		atmo?: boolean;
-		/**
-		 * The page.atmo editor: the address goes into `data.publication.url`, which the editor stores
-		 * as `page.atmo.site` `canonicalUrl` with the next save. Custom domains are bound through the
-		 * legacy page record, so that part is left out here.
-		 */
-		atmoEditor?: boolean;
-		/** Tabs to leave out (the page.atmo editor has no stored layout mode). */
-		hide?: string[];
-	} = $props();
+	let { data = $bindable() }: { data: WebsiteData } = $props();
 
 	$effect(() => {
 		if (settingsOverlayState.visible) {
@@ -47,20 +30,13 @@
 		}
 	});
 
-	const tabs = $derived(
-		[
-			{ value: 'page', label: 'Page' },
-			{ value: 'layout', label: 'Layout' },
-			{ value: 'domain', label: subdomainsEnabled() ? 'Domain' : 'Custom domain' },
-			{ value: 'analytics', label: 'Analytics' },
-			{ value: 'account', label: 'Account' }
-		].filter(
-			(tab) =>
-				!hide.includes(tab.value) &&
-				// Without free subdomains the page.atmo editor has nothing to show under Domain.
-				!(tab.value === 'domain' && atmoEditor && !subdomainsEnabled())
-		)
-	);
+	const tabs = $derived([
+		{ value: 'page', label: 'Page' },
+		{ value: 'layout', label: 'Layout' },
+		{ value: 'domain', label: subdomainsEnabled() ? 'Domain' : 'Custom domain' },
+		{ value: 'analytics', label: 'Analytics' },
+		{ value: 'account', label: 'Account' }
+	]);
 </script>
 
 <svelte:window
@@ -89,20 +65,18 @@
 			<Tabs items={tabs} bind:value={settingsOverlayState.activeSection} label="Settings">
 				{#snippet children(section)}
 					{#if section === 'page'}
-						<PageSection bind:data colors={!atmoEditor} />
+						<PageSection bind:data />
 					{:else if section === 'layout'}
 						<LayoutSection bind:data />
 					{:else if section === 'domain'}
 						{#if subdomainsEnabled()}
-							<SubdomainSection bind:data {atmoEditor} />
+							<SubdomainSection bind:data />
 						{/if}
-						{#if !atmoEditor}
-							<CustomDomainSection bind:data />
-						{/if}
+						<CustomDomainSection bind:data />
 					{:else if section === 'analytics'}
 						<AnalyticsSection />
 					{:else if section === 'account'}
-						<AccountSection {atmo} />
+						<AccountSection />
 					{/if}
 				{/snippet}
 			</Tabs>
