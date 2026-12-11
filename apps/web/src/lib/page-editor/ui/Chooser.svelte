@@ -3,17 +3,8 @@
 	// element it is, or browse every group in one list. Sections: the section types, or the switch
 	// that allows several. Page: a title.
 	import { Button, Checkbox, Icon, Input, Label } from '@atmo-dev/kit';
-	import {
-		CornerDownLeft,
-		LayoutGrid,
-		List,
-		Newspaper,
-		Rss,
-		CalendarDays,
-		Type,
-		type IconNode
-	} from '@sketchyicons/svelte';
-	import type { Source } from '@atmo-dev/kit/page-editor/core';
+	import { CornerDownLeft, type IconNode } from '@sketchyicons/svelte';
+	import { sections, sectionKinds } from '../../page/sections.ts';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { GROUPS, matches, type Element } from '../registry.ts';
 
@@ -42,48 +33,25 @@
 			entries: fitting.filter((entry) => entry.group === name)
 		})).filter((group) => group.entries.length)
 	);
-	const sectionTypes: {
-		id: string;
-		name: string;
-		icon: IconNode;
-		group: 'Layout' | 'Lists';
-		run: () => void;
-	}[] = [
-		{
-			id: 'grid',
-			name: 'Cards',
-			icon: LayoutGrid,
-			group: 'Layout',
-			run: () => void ed.addSection('grid')
-		},
-		{
-			id: 'links',
-			name: 'Links',
-			icon: List,
-			group: 'Layout',
-			run: () => void ed.addSection('links')
-		},
-		{
-			id: 'text',
-			name: 'Text',
-			icon: Type,
-			group: 'Layout',
-			run: () => void ed.addSection('text')
-		},
-		...(
-			[
-				['posts', 'Posts', Rss],
-				['blog', 'Blog', Newspaper],
-				['events', 'Events', CalendarDays]
-			] as const
-		).map(([id, name, icon]) => ({
-			id,
-			name,
-			icon,
-			group: 'Lists' as const,
-			run: () => ed.addList(id as Source)
-		}))
-	];
+	const sectionTypes = sectionKinds.flatMap((id) =>
+		sections[id].create.map((choice) =>
+			'preset' in choice
+				? {
+						id,
+						name: sections[id].name,
+						icon: sections[id].icon,
+						group: 'Layout',
+						run: () => ed.addSection(choice.preset, id)
+					}
+				: {
+						id: choice.source,
+						name: choice.name,
+						icon: choice.icon,
+						group: 'Lists',
+						run: () => ed.addList(choice.source)
+					}
+		)
+	);
 
 	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
 	let text = $derived(query.trim());

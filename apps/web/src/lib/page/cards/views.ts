@@ -7,6 +7,7 @@
  */
 import type { Component } from 'svelte';
 import type { CardViewProps } from '@atmo-dev/kit/page';
+import type { CardSection } from '../sections.ts';
 import type { CardData } from '../context.ts';
 import { normalizeFeedUrl } from './rss/util.ts';
 import BigSocialView from './bigsocial/BigSocialView.svelte';
@@ -50,7 +51,8 @@ import RssFeedView from './rss/RssFeedView.svelte';
 import NowPlayingView from './listenbrainz/NowPlayingView.svelte';
 import VCardView from './vcard/VCardView.svelte';
 
-export type StagedView = Component<CardViewProps<CardData>>;
+export type ViewProps<Data = CardData> = CardViewProps<Data> & { section?: CardSection };
+export type StagedView = Component<ViewProps>;
 
 export const VIEWS: Readonly<Record<string, StagedView>> = {
 	link: LinkView,

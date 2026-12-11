@@ -6,6 +6,7 @@
  */
 import * as TID from '@atcute/tid';
 import {
+	blankSection,
 	cellsOf,
 	coreCardForNew,
 	coreCardType,
@@ -53,6 +54,7 @@ import {
 	cellOf,
 	contentOf,
 	holdsCards,
+	newGrid,
 	kindOf,
 	profileOf,
 	profilePosition,
@@ -61,7 +63,8 @@ import {
 	type Cell,
 	type ProfilePosition
 } from './document.ts';
-import { elements, registry, type Element } from './registry.ts';
+import { sections, type SectionKind } from '../page/sections.ts';
+import { elementOf, elements, fits, registry, type Element } from './registry.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -213,9 +216,8 @@ export class EditorState {
 	}
 	/** Elements that fit where the next one goes: some only fit a card grid. */
 	get fitting(): Element[] {
-		const target = this.content.find((node) => node.id === this.slot?.section) ?? this.section;
-		const links = !!target && kindOf(target) === 'links';
-		return elements.filter((entry) => !(links && entry.gridOnly));
+		const kind = kindOf(this.#target().section);
+		return elements.filter((entry) => fits(kind, entry));
 	}
 
 	// --- Running -----------------------------------------------------------------------------
@@ -276,7 +278,7 @@ export class EditorState {
 		const id = this.#freeSectionId('grid');
 		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
 		return {
-			section: { id } as PageNode,
+			section: newGrid(id),
 			calls: [{ name: 'addSection', args: { page: this.open, preset: 'grid', id, index } }]
 		};
 	}
@@ -303,10 +305,12 @@ export class EditorState {
 
 	addNode(type: CoreCardType, settings: CardSettings): { id: string } | { error: string } {
 		const slot = this.slot;
-		this.slot = null;
 		const { section, calls } = this.#target();
+		this.slot = null;
+		if (!fits(kindOf(section), elementOf(type.cardType)))
+			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
-		const grid = calls.length > 0 || kindOf(section) === 'grid';
+		const grid = sections[kindOf(section)].view === 'grid';
 		const size = type.size;
 		const item: GridItem = {
 			id,
@@ -319,7 +323,7 @@ export class EditorState {
 			mobileW: size?.default?.width ?? 4,
 			mobileH: size?.default?.height ?? 4
 		};
-		if (grid && kindOf(section) === 'grid') setPositionOfNewItem(item, cellsOf(section));
+		if (grid) setPositionOfNewItem(item, cellsOf(section));
 		const made = newCardNode(type, settings, {
 			id,
 			page: this.page.key ?? this.open,
@@ -402,9 +406,15 @@ export class EditorState {
 
 	/** A picked image file: an image card that uploads the file when the site is published. */
 	addImageFile(file: File, replace?: PageNode) {
+		const image = elementOf('image');
+		const { section, calls } = this.#target();
+		const where = replace && this.find(replace.id);
+		if (!image || !fits(kindOf(where?.parent ?? section), image)) {
+			this.say('Could not add an image here.');
+			return;
+		}
 		const url = URL.createObjectURL(file);
 		if (replace) {
-			const where = this.find(replace.id);
 			const call = pasteFile(this.doc, file, url, {
 				page: this.open,
 				id: `${replace.id}-swap`
@@ -425,9 +435,7 @@ export class EditorState {
 			]);
 			return;
 		}
-		const image = elements.find((entry) => entry.type.cardType === 'image');
-		if (!image) return;
-		const { section, calls } = this.#target();
+		this.slot = null;
 		const id = this.core.freeId(this.open);
 		const call = pasteFile(this.doc, file, url, { page: this.open, id, parent: section.id });
 		if (!call || call.name !== 'insertNode') return;
@@ -443,8 +451,8 @@ export class EditorState {
 			mobileW: size?.default?.width ?? 4,
 			mobileH: size?.default?.height ?? 4
 		};
-		const grid = calls.length > 0 || kindOf(section) === 'grid';
-		if (grid && kindOf(section) === 'grid') setPositionOfNewItem(item, cellsOf(section));
+		const grid = sections[kindOf(section)].view === 'grid';
+		if (grid) setPositionOfNewItem(item, cellsOf(section));
 		const node = grid
 			? {
 					...call.args.node,
@@ -527,7 +535,8 @@ export class EditorState {
 	/** Moves a row of a links column (or any child) by `by`. */
 	moveChild(node: PageNode, by: number) {
 		const where = this.find(node.id);
-		if (!where?.parent) return;
+		if (!where?.parent || !fits(kindOf(where.parent), elementOf(this.typeOf(node)?.cardType)))
+			return;
 		const index = where.index + by;
 		if (index < 0 || index >= (where.parent.children?.length ?? 0)) return;
 		this.core.run('moveNode', { page: this.open, node: node.id, parent: where.parent.id, index });
@@ -535,11 +544,12 @@ export class EditorState {
 
 	// --- Sections ----------------------------------------------------------------------------
 
-	addSection(kind: 'grid' | 'links' | 'text') {
+	addSection(preset: 'grid' | 'links' | 'text', kind: SectionKind = preset) {
 		const current = this.section;
 		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
 		const id = this.#freeSectionId(kind);
-		this.core.run('addSection', { page: this.open, preset: kind, id, index });
+		const section = { ...blankSection(preset, id), preset: kind };
+		this.core.run('addSection', { page: this.open, preset, section, id, index });
 		this.currentId = id;
 		this.select(null);
 		return id;
@@ -595,6 +605,10 @@ export class EditorState {
 	}
 	/** Grid or links: what a cards section is shown as. */
 	setLayout(section: PageNode, layout: 'grid' | 'links') {
+		if (section.children?.some((child) => !fits(layout, elementOf(this.typeOf(child)?.cardType)))) {
+			this.say('Some elements don’t fit this layout.');
+			return;
+		}
 		if (layout === 'links') {
 			const children = (section.children ?? []).map((child) => {
 				const copy = { ...child };

@@ -18,6 +18,15 @@ light, dark (`dark:`) and on colored backgrounds (`accent:`). Keep UI minimal an
 user-facing copy. Record numbers must be integers. Saving and migration must preserve data: add a
 round-trip or write test when changing either path and keep existing coverage green.
 
+## Sections and cards
+
+- Add a card container in `lib/page/sections.ts`: use a unique preset key, choose a Kit base in
+  `create` (`grid` or `links`), the published `view` (`grid` or `flow`), and a `canvas` component
+  in `lib/page-editor/canvas` with Grid's props and `editText`. Set `cards` to `all` or `opt-in`.
+- Set `sections: ['grid', 'links']` on an element in `lib/page-editor/registry.ts` to override
+  section defaults. This only affects editing. For a different look, read `section.kind` or
+  `section.compact` in the card's `ViewProps` (`lib/page/cards/views.ts`); see `BigSocialRow.svelte`.
+
 ## From the repo root
 
 - `pnpm install --frozen-lockfile`, then `pnpm web --port <free-port>` for local development.

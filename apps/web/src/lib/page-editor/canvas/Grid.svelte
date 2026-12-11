@@ -9,7 +9,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
-	import { cellOf, type Cell } from '../document.ts';
+	import { cellOf, kindOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -39,6 +39,7 @@
 	let gap = $derived(wide ? 32 : 24);
 	let unit = $derived(width / COLS);
 	let cards = $derived(section.children ?? []);
+	let context = $derived({ kind: kindOf(section) });
 	let cells = $derived(cards.map((node) => cellOf(node, ed.arrangement)));
 	let dragging = $state<string | null>(null);
 	let views = $state<Record<string, Leaf>>({});
@@ -342,7 +343,14 @@
 						item={{ ...leaf.item, cardData: { ...leaf.item.cardData, label: undefined } }}
 						style={leaf.style}
 					>
-						<Leaf bind:this={views[node.id]} {ed} {node} {leaf} armed={!touch || selected} />
+						<Leaf
+							bind:this={views[node.id]}
+							{ed}
+							{node}
+							{leaf}
+							section={context}
+							armed={!touch || selected}
+						/>
 						{#if node.label}
 							<div
 								class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-1rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
@@ -352,7 +360,14 @@
 						{/if}
 					</BaseCard>
 				{:else}
-					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} armed={!touch || selected} />
+					<Leaf
+						bind:this={views[node.id]}
+						{ed}
+						{node}
+						{leaf}
+						section={context}
+						armed={!touch || selected}
+					/>
 				{/if}
 			</div>
 			{#if selected && !touch && !ed.settingsOpen}

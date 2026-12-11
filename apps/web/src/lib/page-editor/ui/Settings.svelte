@@ -20,6 +20,7 @@
 	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
 	import { nodeColor } from '#lib/page/theme.ts';
 	import type { Item } from '#lib/types.ts';
+	import { sections } from '../../page/sections.ts';
 	import { cellOf, kindOf } from '../document.ts';
 	import { presetsFor } from '../canvas/rules.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -85,7 +86,7 @@
 		ed.setCardColor(node, mode);
 	}
 	// Size presets on a mouse (touch has them in the card bar), as the current editors offer them.
-	let inGrid = $derived(!!where?.parent && kindOf(where.parent) === 'grid');
+	let inGrid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
 	let presets = $derived(
 		inGrid && type?.size?.resizable !== false
 			? presetsFor(definition, ed.arrangement === 'default')

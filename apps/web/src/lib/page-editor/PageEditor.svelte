@@ -61,7 +61,14 @@
 	import Grid from './canvas/Grid.svelte';
 	import { presetsFor } from './canvas/rules.ts';
 	import Profile from './canvas/Profile.svelte';
-	import Rows from './canvas/Rows.svelte';
+	import { sections } from '../page/sections.ts';
+
+	// Card containers share Grid's props and editText handle. Resolve the registry's canvas here,
+	// not in the published bundle.
+	const canvases = import.meta.glob<typeof Grid>('./canvas/*.svelte', {
+		eager: true,
+		import: 'default'
+	});
 
 	let {
 		data,
@@ -207,7 +214,7 @@
 	let plus = $state<HTMLButtonElement | null>(null);
 	let added = false;
 	let anchor = $state<HTMLElement | null>(null);
-	let grids = $state<Record<string, Grid | Rows>>({});
+	let grids = $state<Record<string, Grid>>({});
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
 		element: Element;
@@ -543,11 +550,12 @@
 						{/if}
 						{#each ed.content as section (section.id)}
 							{@const kind = kindOf(section)}
+							{@const layout = sections[kind]}
 							{@const current = ed.several && ed.section === section}
 							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<section
 								data-section={section.id}
-								data-node={kind === 'grid' || kind === 'links' ? undefined : section.id}
+								data-node={layout.cards === 'none' ? section.id : undefined}
 								aria-current={current ? 'true' : undefined}
 								class={[
 									'relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
@@ -578,8 +586,9 @@
 										{ed.sectionName(section)}
 									</button>
 								{/if}
-								{#if kind === 'grid'}
-									<Grid
+								{#if layout.cards !== 'none'}
+									{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
+									<Canvas
 										bind:this={grids[section.id]}
 										{ed}
 										{section}
@@ -588,19 +597,7 @@
 										{onslot}
 										{onkey}
 									/>
-								{:else if kind === 'links'}
-									<div class="mx-auto max-w-xl">
-										<Rows
-											bind:this={grids[section.id]}
-											{ed}
-											{section}
-											{leaves}
-											{touch}
-											onadd={(target) => onslot(target, { x: 0, y: 0, width: 1, height: 1 })}
-											{onkey}
-										/>
-									</div>
-								{:else if kind === 'text'}
+								{:else if layout.canvas === 'Text'}
 									<div
 										class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 w-full max-w-none"
 									>
@@ -682,7 +679,7 @@
 	{#if touch && selectedCard && !ed.settingsOpen}
 		{@const node = selectedCard}
 		{@const cell = cellOf(node, ed.arrangement)}
-		{@const inGrid = kindOf(ed.find(node.id)?.parent ?? node) === 'grid'}
+		{@const inGrid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid'}
 		{@const type = ed.typeOf(node)}
 		{@const presets =
 			inGrid && type?.size?.resizable !== false

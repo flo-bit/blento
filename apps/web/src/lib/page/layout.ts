@@ -9,6 +9,7 @@
 import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
+import { sections, variantOf } from './sections.ts';
 import type { Leaf, ViewNode } from './types.ts';
 
 type Data = Record<string, unknown>;
@@ -57,12 +58,15 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	if (!container || node.generatedChildren || !top) return toLeaf(node, ctx);
 
 	const layout = obj(node.layout);
-	if (typeOf(layout) === 'page.atmo.layout#grid') {
+	const base = typeOf(layout) === 'page.atmo.layout#grid' ? 'grid' : 'links';
+	const sectionKind = variantOf(node.preset, base);
+	if (sections[sectionKind ?? base].view === 'grid') {
 		const placed = (children ?? []).every(isPlaced);
 		if (placed && children) ctx.repair?.(children);
 		const narrow = Number(obj(layout.default).columns) || 4;
 		return {
 			type: 'grid',
+			...(sectionKind && { sectionKind }),
 			id: node.id,
 			label: repair ? undefined : str(node.label),
 			rows: layout.rows === 'square' ? 'square' : 'auto',
@@ -79,6 +83,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	const align = flow.align;
 	return {
 		type: 'flow',
+		...(sectionKind && { sectionKind }),
 		id: node.id,
 		label: repair ? undefined : str(node.label),
 		horizontal: flow.direction === 'horizontal',

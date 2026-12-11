@@ -22,22 +22,27 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { sections, variantOf, type SectionKind as Kind } from '../page/sections.ts';
+
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
 
-export type Kind = 'profile' | 'grid' | 'links' | 'text' | 'list' | 'other';
+export type { Kind };
 
 export const sectionsOf = (page: StoredPage | undefined): PageNode[] =>
 	Array.isArray(page?.value.sections) ? (page!.value.sections as PageNode[]) : [];
 
-export const kindOf = (node: PageNode): Kind => sectionKind(node as never) as Kind;
+export function kindOf(node: PageNode): Kind {
+	const base = sectionKind(node as never);
+	return variantOf(node.preset, base) ?? base;
+}
 
 /** Sections that are not the profile: what the page stacks. */
 export const contentOf = (page: StoredPage | undefined) =>
 	sectionsOf(page).filter((node) => kindOf(node) !== 'profile');
 
 export const holdsCards = (node: PageNode | undefined) =>
-	!!node && (kindOf(node) === 'grid' || kindOf(node) === 'links');
+	!!node && sections[kindOf(node)].cards !== 'none';
 
 export const profileOf = (page: StoredPage | undefined) =>
 	sectionsOf(page).find((node) => kindOf(node) === 'profile');
@@ -50,15 +55,6 @@ export function profilePosition(page: StoredPage | undefined): ProfilePosition {
 	return obj(node.presentation).position === 'side' ? 'side' : 'top';
 }
 
-export const KIND_NAMES: Record<Kind, string> = {
-	profile: 'Profile',
-	grid: 'Cards',
-	links: 'Links',
-	text: 'Text',
-	list: 'List',
-	other: 'Section'
-};
-
 /** A Heading element: a `section` card (plain text, heading presentation). */
 export function isHeading(node: PageNode): boolean {
 	return matchCoreCard(node)?.type === 'section';
@@ -69,13 +65,13 @@ export function sectionName(node: PageNode): string {
 	const kind = kindOf(node);
 	const children = childrenOf(node);
 	const first =
-		kind === 'grid'
+		sections[kind].view === 'grid'
 			? children.find((child) => cellOf(child, 'wide').y === 0 && cellOf(child, 'wide').x === 0)
 			: children[0];
 	const text = first && isHeading(first) ? String(obj(first.content).text ?? '').trim() : '';
 	// A list keeps its stored label (it is published above it): that is its name.
 	const label = typeof node.label === 'string' ? node.label.trim() : '';
-	return text || label || KIND_NAMES[kind];
+	return text || label || sections[kind].name;
 }
 
 export interface Cell {

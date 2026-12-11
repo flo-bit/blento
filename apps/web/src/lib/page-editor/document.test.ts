@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { EditorState } from './editor.svelte.ts';
+import { elementOf, fits } from './registry.ts';
 import { validateRecord } from '@atmo-dev/kit/page';
 import {
 	applyCalls,
@@ -72,6 +74,49 @@ function docWith(sections: unknown[]): PageDocument {
 		deleted: []
 	};
 }
+
+describe('section-aware insertion', () => {
+	function editor() {
+		const doc = docWith([grid()]);
+		return new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	}
+
+	it('uses the picked section for both the chooser and insertion, falling back to plain links', () => {
+		const ed = editor();
+		const links = ed.addSection('links');
+		ed.currentId = 'grid';
+		const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+		expect(ed.detect(url)?.element.type.cardType).toBe('youtubeVideo');
+		ed.slot = { section: links, x: 0, y: 0, width: 1, height: 1 };
+		expect(ed.fitting.map((entry) => entry.type.cardType)).toEqual([
+			'link',
+			'text',
+			'image',
+			'button',
+			'section',
+			'clock',
+			'countdown',
+			'vcard',
+			'bigsocial'
+		]);
+		expect(ed.addFromUrl(url)).toHaveProperty('id');
+		expect(ed.typeOf(ed.selectedNode!)?.cardType).toBe('link');
+		expect(ed.find(ed.selected!)?.parent?.id).toBe(links);
+		expect(ed.addElement(elementOf('youtubeVideo')!, { href: url })).toHaveProperty('error');
+		expect(ed.section?.children).toHaveLength(1);
+	});
+
+	it('refuses incompatible layout changes without dropping placements or children', () => {
+		const ed = editor();
+		expect(ed.addElement(elementOf('statusphere')!)).toHaveProperty('id');
+		const before = structuredClone(ed.page.value);
+		ed.setLayout(ed.section!, 'links');
+		expect(ed.page.value).toEqual(before);
+		expect(fits('grid')).toBe(true);
+		expect(fits('links')).toBe(false);
+		expect(fits('text', elementOf('text'))).toBe(false);
+	});
+});
 
 describe('section labels become Heading elements', () => {
 	it('a labelled grid gets a Heading on top and its cards move down', () => {

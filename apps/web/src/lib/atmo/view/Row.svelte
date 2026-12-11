@@ -1,9 +1,11 @@
 <script lang="ts">
+	import type { CardSection } from '#lib/page/sections.ts';
+	import BigSocialRow from '#lib/page/cards/bigsocial/BigSocialRow.svelte';
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
+	import { buttonClass } from '#lib/page/components/Button.svelte';
 	import { marked } from 'marked';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
-	import { platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
-	import { buttonClass } from '#lib/page/components/Button.svelte';
+	import { platformsData } from '#lib/page/platforms.ts';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -12,7 +14,8 @@
 	import List from './List.svelte';
 
 	// A leaf outside a grid: in a links column, or as a section of its own.
-	let { leaf, compact = false }: { leaf: Leaf; compact?: boolean } = $props();
+	// Keep link/button anchors here: moving them drops this file's scoped CSS class from stored HTML.
+	let { leaf, section }: { leaf: Leaf; section: CardSection } = $props();
 
 	const data = $derived(leaf.item.cardData);
 	const type = $derived(leaf.body.kind === 'card' ? leaf.item.cardType : leaf.body.kind);
@@ -48,21 +51,7 @@
 		{data.text || 'Link'}
 	</a>
 {:else if type === 'bigsocial' && platform}
-	<a
-		id={leaf.id}
-		href={safeLinkHref(data.href)}
-		target="_blank"
-		rel="noopener noreferrer"
-		title={data.label ?? platform.title}
-		class={[
-			'flex items-center justify-center rounded-full [&_svg]:size-full [&_svg]:fill-white',
-			compact ? 'size-11 p-3' : 'size-14 p-4'
-		]}
-		style="background-color: #{platform.hex}"
-	>
-		{@html platform.svg}
-		<span class="sr-only">{data.label ?? platform.title}</span>
-	</a>
+	<BigSocialRow item={leaf.item} {section} />
 {:else if type === 'link' || type === 'vcard'}
 	<a
 		id={leaf.id}
@@ -93,7 +82,7 @@
 		style="aspect-ratio: {leaf.span?.wide[0] ?? 2} / {leaf.span?.wide[1] ?? 1}; {leaf.style ?? ''}"
 	>
 		<BaseCard item={leaf.item}>
-			<Body {leaf} />
+			<Body {leaf} {section} />
 		</BaseCard>
 	</div>
 {/if}

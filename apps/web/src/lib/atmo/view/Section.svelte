@@ -3,6 +3,7 @@
 	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import type { Flow, Grid, Leaf } from '#lib/page/types.ts';
+	import { sectionOf } from '#lib/page/sections.ts';
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
 	import Self from './Section.svelte';
@@ -13,6 +14,7 @@
 		nested = false
 	}: { node: Grid | Flow | Leaf; isMobile: boolean; nested?: boolean } = $props();
 
+	const section = $derived(sectionOf(node));
 	const narrow = 'mx-auto w-full max-w-xl';
 </script>
 
@@ -41,7 +43,7 @@
 	>
 		{#each node.children.toSorted((a, b) => sortItems(a.item, b.item)) as leaf (leaf.id)}
 			<GridBaseCard item={leaf.item} style={leaf.style}>
-				<Body {leaf} />
+				<Body {leaf} {section} />
 			</GridBaseCard>
 		{/each}
 		<div style="height: {(height / 8) * 100}cqw;"></div>
@@ -61,7 +63,7 @@
 							.span?.wide[0] ?? 1}; --wh: {leaf.span?.wide[1] ?? 1}; {leaf.style ?? ''}"
 					>
 						<BaseCard item={leaf.item}>
-							<Body {leaf} />
+							<Body {leaf} {section} />
 						</BaseCard>
 					</div>
 				{/each}
@@ -85,7 +87,7 @@
 		>
 			{#each node.children as child (child.id)}
 				{#if child.type === 'leaf'}
-					<Row leaf={child} compact={node.horizontal} />
+					<Row leaf={child} {section} />
 				{:else if child.type !== 'profile'}
 					<Self node={child} {isMobile} nested />
 				{/if}
@@ -94,7 +96,7 @@
 	</div>
 {:else}
 	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
-		<Row leaf={node} />
+		<Row leaf={node} {section} />
 	</div>
 {/if}
 
