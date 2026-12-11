@@ -2,7 +2,6 @@
 	import { COLUMNS } from '#lib';
 	import { CardDefinitionsByType, getColor } from '#lib/cards/index.ts';
 	import type { Item } from '#lib/types.ts';
-	import type { CardDefinition } from '#lib/cards/types.ts';
 	import { Button, Icon, IconButton } from '@atmo-dev/kit';
 	import X from '@sketchyicons/svelte/icons/x';
 	import Trash from '@sketchyicons/svelte/icons/trash';
@@ -19,22 +18,17 @@
 		isMobile,
 		onResize,
 		ondelete,
-		onclose,
-		definition
+		onclose
 	}: {
 		open: boolean;
 		item: Item | null;
-		/** For a card without a definition of its own (the page.atmo editor's lists and groups). */
-		definition?: Partial<CardDefinition>;
 		isMobile: boolean;
 		onResize: (w: number, h: number) => void;
 		ondelete: () => void;
 		onclose: () => void;
 	} = $props();
 
-	const cardDef = $derived(
-		item ? (CardDefinitionsByType[item.cardType] ?? definition ?? null) : null
-	);
+	const cardDef = $derived(item ? (CardDefinitionsByType[item.cardType] ?? null) : null);
 
 	// Focus follows the panel: into its heading when it opens, back to what opened it when it
 	// closes (or to the card, when that control is gone or hidden). No trap: the page behind stays

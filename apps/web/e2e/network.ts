@@ -114,17 +114,11 @@ export async function signIn(page: Page, person: Person) {
 	await expect(
 		page
 			.getByRole('button', { name: 'Save', exact: true })
-			.or(page.locator('[data-atmo-first-page]'))
+			.or(page.locator('[data-page-editor="v3"][data-ready]'))
 	).toBeVisible();
 }
 
-// ---------------------------------------------------------------------------------------------
-// The page.atmo editor tests (atmo.spec.ts)
-
-/**
- * A fixture account on the page.atmo allowlist (snowglobe.yml), signed in at the test PDS:
- * `atmoeditor` for atmo.spec.ts, `atmokinds` for kinds.spec.ts.
- */
+/** Separate allowlisted Snowglobe accounts for the index and v3 tests. */
 export async function atmoPerson(which: 'ATMO' | 'KINDS' = 'ATMO'): Promise<Person> {
 	const handle = process.env[`E2E_${which}_HANDLE`];
 	const password = process.env[`E2E_${which}_PASSWORD`];
@@ -155,36 +149,4 @@ export async function clearRecords(person: Person, collections: string[]) {
 			});
 		}
 	}
-}
-
-export interface BlobRef {
-	$type: 'blob';
-	ref: { $link: string };
-	mimeType: string;
-	size: number;
-}
-
-export async function uploadBlob(person: Person, bytes: Uint8Array, mimeType: string) {
-	const response = await fetch(new URL('/xrpc/com.atproto.repo.uploadBlob', PDS), {
-		method: 'POST',
-		headers: { 'content-type': mimeType, authorization: `Bearer ${person.token}` },
-		body: bytes as Uint8Array<ArrayBuffer>,
-		signal: AbortSignal.timeout(15_000)
-	});
-	if (!response.ok) throw new Error(`uploadBlob: ${response.status} ${await response.text()}`);
-	return ((await response.json()) as { blob: BlobRef }).blob;
-}
-
-/** How the PDS serves a blob: its type and bytes. */
-export async function getBlob(person: Person, cid: string) {
-	const url = new URL('/xrpc/com.atproto.sync.getBlob', PDS);
-	url.searchParams.set('did', person.did);
-	url.searchParams.set('cid', cid);
-	const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-	return {
-		status: response.status,
-		type: response.headers.get('content-type')?.split(';')[0],
-		csp: response.headers.get('content-security-policy'),
-		text: await response.text()
-	};
 }

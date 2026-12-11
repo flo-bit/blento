@@ -59,8 +59,7 @@ Each PR targets `main` (stacked on #365 until it merges) and is deployable to `a
 | 10  | Starting options              | New-site flow offering the four options; theme picker                                                                                                                                              | 3, 9           |
 | 11  | Cleanup                       | Remove `@blento/schema`, the legacy loader and `app.blento.node` code, the `/<handle>` routes                                                                                                      | 7              |
 
-6–9 ship to `atmo.page` behind `PUBLIC_EDITOR=legacy|atmo` (below) until 7 is verified on test
-accounts; then the flag is removed.
+The intermediate editor from steps 6–9 has been retired. See Flags below for v3.
 
 ## Coexistence
 
@@ -97,69 +96,11 @@ Today: `repo?collection=app.blento.*…`, `blob`, the video `rpc`, `include:app.
 - After the lexicons are published, switch to a permission set (`include:page.atmo.authEdit`) in a
   later release; that is another consent and should be bundled with the cutover.
 
-## The editor's four modes
+## Editor
 
-All four edit the same tree; a mode is `page.preset` plus which tools are shown.
-
-| Option        | `page.preset` | Sections                                                | Editing                                                                                                                                   |
-| ------------- | ------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Bento         | `bento`       | `profile`, one `grid` (8/8 columns, square rows)        | Today's grid editor: drag, resize, both arrangements. Children carry `placement#gridCell`.                                                |
-| Linktree      | `links`       | `profile` (top), one `flow` of links                    | Ordered list: add, reorder, button/icon/card presentation; a nested horizontal flow for social icons.                                     |
-| Sections page | `sections`    | Any stack of `profile`, `text`, `grid`, `links`, `list` | Section list (add, remove, reorder, width); each section opens its own editor from the two above; list sections pick a source and a view. |
-| Multipage     | per page      | `site.navigation`, several pages                        | Page manager: add page (choosing one of the three), path, title, navigation order and labels, item page for a list (`/blog/:rkey`).       |
-
-- Unknown sections and nodes are shown read-only and written back unchanged.
-- Card settings read and write node fields directly; the legacy `Item` adapter is render-only and
-  goes away with PR 5 and 11.
-- Changing the option of an existing page only changes `preset`; sections are kept.
-
-### The Bento editor (PR 6)
-
-Code: `src/lib/atmo/editor/`. `/<handle>/edit` loads the site's records from the owner's PDS, as
-stored or as `migrate()` gives them (`load.server.ts`), and the editor keeps them as its document:
-the site record, the page records with their CIDs, and the open `todo` tasks (`tree.ts`,
-`EditorDoc`). That document is what a save writes.
-
-The grid, the card components and the card settings are the existing ones, which work on the
-legacy `Item` shape. So each child of an editable grid gets a working `Item` (`project()`, through
-`toLeaf()`), and every change to one is written into its node at once (`sync()`):
-
-| Change                    | Written to                                                                         |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| Drag, resize, either view | `placement#gridCell` (`default` and `wide`), other placement fields kept           |
-| Card colour               | `style.surface` and `style.color`                                                  |
-| Caption                   | `label`                                                                            |
-| A card's own settings     | The difference between the card mapped before and after the change (below)         |
-| New card                  | A new node from the mapping (`cardNode()` in `@blento/legacy-migrate`), plus tasks |
-| Deleted card              | The node and its tasks removed                                                     |
-| Name, description, icon   | `site.name`, `site.description`, `site.icon`                                       |
-| Colours                   | `site.theme.accent` / `.base` (or the page's own theme, if it has one)             |
-| Profile shown, side, top  | The `content#profile` section and its `presentation#profile.position`              |
-
-A card's settings are written as a difference: the card is mapped with `cardNode()` as it was
-and as it is, and only what differs between the two is set in the node. Fields the card does not
-carry (an aspect ratio, a link description, anything a later version adds) stay where they are.
-A node that was not touched is never rewritten, so a page saved without changes is the same
-record.
-
-Read-only, kept as stored:
-
-- Every section that is not the profile or a Bento grid (8/8 columns, square rows, every child
-  placed in both arrangements). Shown as the renderer shows it.
-- In a grid, every node the editor cannot reproduce: its working card, mapped back, must give
-  nothing the node does not already hold (`isEditable()`). That covers unknown content types
-  (shown through their fallback, or as "Unsupported content"), drawings (images now), and the few
-  cards whose mapping is lossy (Germ, embeds without a provider). Such a card can be moved and
-  removed; its content is never written. In the November 2026 snapshot that is 299 of 12,716
-  cards, 71 of them drawings.
-
-A site with a dino or tetris card keeps the legacy editor for now: their tiles are not published,
-and the placeholder URIs in `TILES` must never reach a repository (`loadDoc()`; see "Tiles").
-
-Not in this editor yet: the layout-mode setting (which arrangement leads is read from the layout
-itself: the two stay in sync while one is exactly the mirror of the other) and the domain tab
-(it still writes the legacy page record). Card types without a `page.atmo` form are not offered
-for new cards (`cards.ts`).
+`src/lib/page-editor/` loads the owner's records from their PDS into a kit `PageDocument`.
+The legacy editor remains the default. V3 edits the converted or stored document and publishes
+through `@atmo-dev/kit/page-editor/core` with the app's `page-editor/host.ts` adapter.
 
 ## Index (PR 4)
 
@@ -172,8 +113,8 @@ once: every `putRecord` calls `contrail.notify`. The editor keeps reading the PD
 ## Write step
 
 Runs on save, in the browser with server commands, in this order. Each task is idempotent, so a
-failed save can be repeated. Code: `src/lib/atmo/write/` (`tasks.ts`, `save.ts`); the record checks are
-`@atmo-dev/kit/page`'s.
+failed save can be repeated. The kit's page-editor core runs tasks and saves. The server checks
+records and copies blobs in `src/lib/atmo/write/`.
 
 | Task            | What                        | How                                                                                                                                                                                                                                |
 | --------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -216,33 +157,30 @@ The dino and tetris tiles are not published, so `TILES` in `migrate.ts` still ho
 URIs. Until the real `ing.dasl.masl` records exist:
 
 - A site with a dino or tetris card keeps the legacy editor and legacy saves, whatever the flags
-  say (`loadDoc()` in `editor/load.server.ts`). Its games keep working on atmo.page through
+  say (`legacyDocument()` in `page-editor/load.server.ts`). Its games keep working on atmo.page through
   convert on read, and nothing is lost: migrating it now would turn the games into dead links in
   records that are hard to repair later.
-- The atmo editor does not offer the two cards.
+- V3 does not offer the two cards.
 - Validation refuses any record that holds a placeholder URI, in the browser and on the server.
 
-When the tiles are published: put the real URIs into `TILES`, and remove the check in `loadDoc()`
-and the two entries in `editor/cards.ts`.
+When the tiles are published, put the real URIs into `TILES` and remove the placeholder check.
 
 ## Flags
 
-| Variable                 | Values                     | Purpose                                                                                                  |
-| ------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_EDITOR`          | `legacy` (default), `atmo` | Which editor `/<handle>/edit` opens (from PR 6).                                                         |
-| `PUBLIC_ATMO_WRITE`      | unset, `1`                 | `1`: the atmo editor's save writes `page.atmo` (PR 7), and the server accepts those writes.              |
-| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`         | When set, the two switches above apply to these accounts only; set but empty means nobody.               |
-| `THEME_PREVIEW`          | unset, `1`                 | `1`: `?preset=<id>` shows a site in another theme preset (PR 3). On under `vite dev`. Local checks only. |
+| Variable                 | Values                   | Purpose                                                                                                  |
+| ------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_EDITOR`          | `legacy` (default), `v3` | Which editor `/<handle>/edit` opens (from PR 6).                                                         |
+| `PUBLIC_ATMO_WRITE`      | unset, `1`               | `1`: v3 publish writes `page.atmo` (PR 7), and the server accepts those writes.                          |
+| `PUBLIC_ATMO_WRITE_DIDS` | unset, `did,did,…`       | When set, the two switches above apply to these accounts only; set but empty means nobody.               |
+| `THEME_PREVIEW`          | unset, `1`               | `1`: `?preset=<id>` shows a site in another theme preset (PR 3). On under `vite dev`. Local checks only. |
 
-- The legacy editor always saves legacy records, as today. Everyone who does not get the atmo
-  editor (flag off, not on the list, or a site with a dino/tetris card) is in that case.
-- The atmo editor never writes legacy records: its cards are the converted ones, and writing them
-  back would change what blento.app shows. With `PUBLIC_EDITOR=atmo` and `PUBLIC_ATMO_WRITE`
-  unset, its Save button only says that saving is off.
+- With `PUBLIC_EDITOR=v3`, v3 opens for everyone if `PUBLIC_ATMO_WRITE_DIDS` is unset, or
+  only the listed accounts otherwise. Unmapped cards and placeholder tiles keep the legacy editor.
+- V3 never writes legacy records. Without `PUBLIC_ATMO_WRITE=1`, publishing is off.
 - The server checks the same two variables: `putRecord` refuses `page.atmo.*` unless the write
   path is on for the signed-in account (`src/lib/atproto/repo.remote.ts`).
 - On atmo.page all of them are unset. Turning them on for a test:
-  `docs/deploy-atmo-page.md`, "Testing the page.atmo editor".
+  `docs/deploy-atmo-page.md`, "Testing the v3 editor".
 
 There is no render flag: on `atmo-page` the new renderer is the renderer.
 
@@ -254,7 +192,7 @@ There is no render flag: on `atmo-page` the new renderer is the renderer.
   from `page.atmo`. To send one site back to convert-on-read, its owner (or a support script with
   their session) deletes `page.atmo.site/self`; legacy records were never touched. An owner who
   is back on the legacy editor edits the legacy records, which a migrated site no longer shows:
-  delete `site/self` for them, or keep them on the atmo editor.
+  delete `site/self` for them, or keep them on v3.
 - **A wrong mapping found after sites were written:** fix `migrate()`; unmigrated sites pick it up
   on the next request. Migrated sites need a repair script over the index (PR 4 makes them
   listable).

@@ -11,7 +11,7 @@
 	} from '@atmo-dev/kit';
 	import { PRESETS, readLook, SCHEME_OPTIONS, toDraft } from '@atmo-dev/kit/page-editor/core';
 	import { adoptCss, previewTheme } from '#lib/atmo/theme.ts';
-	import LookPreview from '#lib/atmo/editor/ui/LookPreview.svelte';
+	import LookPreview from './LookPreview.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let { ed, avatar, name }: { ed: EditorState; avatar?: string; name?: string } = $props();

@@ -8,7 +8,8 @@ import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/e
 import * as v from 'valibot';
 import { canWriteAtmo } from '../flags.ts';
 import { COPY_LIMIT, prepareCopy } from './blob.ts';
-import type { BlobRef, CopyRefusal } from './tasks.ts';
+import type { BlobRef } from '@atmo-dev/kit/page';
+import type { CopyRefusal } from '@atmo-dev/kit/page-editor/core';
 
 const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 
@@ -18,28 +19,6 @@ function session() {
 	if (!canWriteAtmo(flags, locals.did)) error(403, 'Saving page.atmo records is not turned on');
 	return { client: locals.client, did: locals.did };
 }
-
-/** The CID of one of the signed-in account's own `page.atmo` records, or null. */
-export const recordCid = command(
-	v.object({
-		collection: v.picklist(['page.atmo.site', 'page.atmo.page']),
-		rkey: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9._:~-]{1,512}$/))
-	}),
-	async ({ collection, rkey }): Promise<string | null> => {
-		const { client, did } = session();
-		const response = await client.get('com.atproto.repo.getRecord', {
-			params: { repo: did, collection, rkey }
-		});
-		if (response.ok) return response.data.cid ?? null;
-		// Only "there is none" is null: a save decides on it whether a record may be written over.
-		const data = response.data as { error?: string; message?: string } | undefined;
-		const missing =
-			data?.error === 'RecordNotFound' ||
-			(response.status === 400 && /^could not locate record/i.test(data?.message ?? ''));
-		if (missing) return null;
-		error(502, 'Could not read the repository');
-	}
-);
 
 async function readLimited(stream: ReadableStream<Uint8Array>, limit: number) {
 	const reader = stream.getReader();

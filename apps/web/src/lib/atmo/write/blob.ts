@@ -10,7 +10,7 @@
  * `video` (the `copyVideo` task): the bytes as they are, under the type they have.
  */
 import { isSafeSvg } from '@atmo-dev/kit/page';
-import type { Bytes, CopyRefusal } from './tasks.ts';
+import type { Bytes, CopyRefusal } from '@atmo-dev/kit/page-editor/core';
 
 /**
  * The most `copyOwnBlob` reads. The copy is held in the Worker's memory (128 MB) about twice

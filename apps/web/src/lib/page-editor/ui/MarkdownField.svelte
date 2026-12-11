@@ -8,9 +8,7 @@
 	 * Markdown this field cannot show (an image, a table, raw HTML, a deep heading) would be lost
 	 * on the first keystroke; such a text is edited as plain markdown instead.
 	 *
-	 * The current page.atmo editor's field (`atmo/editor/ui/MarkdownField.svelte`), copied so that
-	 * editor stays untouched until it is retired, plus focus on open and Escape to leave. Moves to
-	 * `@atmo-dev/kit/page-editor` with the v3 UI (spec §4.5).
+	 * Moves to `@atmo-dev/kit/page-editor` with the v3 UI (spec §4.5).
 	 */
 	import { onDestroy, onMount } from 'svelte';
 	import { Editor } from '@tiptap/core';

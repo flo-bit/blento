@@ -317,7 +317,7 @@ history there, and each site would be read from its PDS once.) From `apps/web`, 
    ```
 
    `--var` values are not in `wrangler.jsonc`, so every hand deploy must repeat the ones in use
-   (for example the editor flags under "Testing the page.atmo editor"); a deploy without them
+   (for example the editor flags under "Testing the v3 editor"); a deploy without them
    turns them off. `wrangler versions view <id> --env atmo-page` shows the current ones.
 
 7. **Check:** `curl -sI https://atmo.page/p/test1234321.eurosky.social` (200, `Server-Timing`
@@ -497,7 +497,7 @@ show (events, friends' profiles, feed generators), `#identity` handle changes, o
 and the Constellation probes (guestbook replies, RSVPs). Until then those show within the
 site's timer (24 h, 6 h for posts, 1 h for backlinks).
 
-## Testing the page.atmo editor and write path (phase 2, PRs 6 and 7)
+## Testing the v3 editor and write path
 
 Off on atmo.page: `PUBLIC_EDITOR`, `PUBLIC_ATMO_WRITE` and `PUBLIC_ATMO_WRITE_DIDS` are not in
 `env.atmo-page.vars`, so everyone has the legacy editor and legacy saves (docs/phase-2.md,
@@ -522,21 +522,21 @@ wrapper has `data-atmo-site="converted"`.
 **2. Turn the flags on for that account.** In `apps/web/wrangler.jsonc`, `env.atmo-page.vars`:
 
 ```jsonc
-"PUBLIC_EDITOR": "atmo",
+"PUBLIC_EDITOR": "v3",
 "PUBLIC_ATMO_WRITE": "1",
 "PUBLIC_ATMO_WRITE_DIDS": "did:plc:y57igqldvutzs7gpmmrrqbw7"
 ```
 
 Merge that to `main` and deploy by hand from it: `pnpm --filter @blento/web build`, then
 `pnpm --filter @blento/web exec wrangler deploy --env atmo-page`. Or, without the commit,
-`wrangler deploy --env atmo-page --var PUBLIC_EDITOR:atmo --var PUBLIC_ATMO_WRITE:1 --var PUBLIC_ATMO_WRITE_DIDS:did:plc:y57igqldvutzs7gpmmrrqbw7`;
+`wrangler deploy --env atmo-page --var PUBLIC_EDITOR:v3 --var PUBLIC_ATMO_WRITE:1 --var PUBLIC_ATMO_WRITE_DIDS:did:plc:y57igqldvutzs7gpmmrrqbw7`;
 those `--var` values last until a deploy without them. Nothing else changes: no new scopes,
 no new bindings, no consent screen.
 
 **3. Edit and save.** Open `https://atmo.page/test1234321.eurosky.social/edit` (signed in as the
-test account). The page wrapper has `data-atmo-editor="converted"`: the new editor, on records
+test account). The page wrapper has `data-page-editor="v3"`: the new editor, on records
 converted from the legacy ones. Change a text, move and resize a card, change a card's colour,
-add a card, delete one. Save.
+add a card, delete one. Publish.
 
 **4. Check.**
 
@@ -553,7 +553,7 @@ list app.blento.card | diff - /tmp/legacy-before.json && echo legacy untouched
 - The image and the link preview are blobs in the page record (`content.image.image`,
   `$type: "blob"`); the drawing is an `image/svg+xml` blob that
   `$PDS/xrpc/com.atproto.sync.getBlob?did=…&cid=…` serves with that type.
-- Reload the editor: `data-atmo-editor="stored"`, Save disabled. Edit again and save: the page
+- Reload the editor: the button reads Published. Edit again and save: the page
   record's `cid` changes, the site record's does not.
 - Two tabs: save in one, then edit and save in the other without reloading. The second says the
   page was changed somewhere else and writes nothing.

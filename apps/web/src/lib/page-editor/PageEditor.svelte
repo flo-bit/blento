@@ -53,7 +53,7 @@
 	import { elementOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
-	import FirstPage from '#lib/atmo/editor/ui/FirstPage.svelte';
+	import FirstPage from './ui/FirstPage.svelte';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
 	import Sheet from './ui/Sheet.svelte';

@@ -18,13 +18,12 @@ import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import { showsHomepage } from '#lib/home/route.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
-import { hasStoredSite, loadEditor, type PageView } from '#lib/atmo/editor/load.server.ts';
-import type { EditorDoc } from '#lib/atmo/editor/tree.ts';
 import { editorTheme } from '#lib/atmo/theme.ts';
 import {
+	hasStoredSite,
 	loadDocument,
 	loadPageViews,
-	type PageView as V3PageView
+	type PageView
 } from '#lib/page-editor/load.server.ts';
 import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 
@@ -34,10 +33,6 @@ import type { WebsiteData } from '#lib/types.ts';
 export async function load({ params, request, locals, route, url, setHeaders }): Promise<
 	WebsiteData & {
 		atmo?: AtmoView;
-		pageViews?: Record<string, PageView>;
-		editor?: EditorDoc;
-		editorPds?: string;
-		atmoWrite?: boolean;
 		canonicalUrl?: string;
 		/** The legacy editor on a site that renders from `page.atmo.site/self`. */
 		storedAtmoSite?: boolean;
@@ -48,7 +43,7 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 		/** The v3 editor (`PUBLIC_EDITOR=v3`): the document and how the site draws its pages. */
 		v3?: {
 			doc: PageDocument;
-			views: Record<string, V3PageView>;
+			views: Record<string, PageView>;
 			pds?: string;
 			write: boolean;
 			base: string;
@@ -94,11 +89,9 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 
 	const site = siteHost(request);
 
-	const editor = editorFor(flags, actor, url.searchParams.get('editor'));
-
-	// The v3 editor (spec §6.3 step 1), for the owner on the allowlist. A legacy site it cannot
-	// convert (an unmapped card, a placeholder tile) keeps the legacy editor.
-	if (locals.did === actor && editor === 'v3') {
+	// The v3 editor (PUBLIC_EDITOR=v3), for the owner. A legacy site it cannot convert (an
+	// unmapped card, a placeholder tile) keeps the legacy editor.
+	if (locals.did === actor && editorFor(flags, actor) === 'v3') {
 		const base = params.actor ? `/p/${params.actor}` : '';
 		const loaded = await loadDocument(actor).catch((cause) => {
 			console.warn('v3 loadDocument:', cause);
@@ -125,44 +118,6 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 								did: actor,
 								handle: data.handle,
 								publicationUrl: data.publication?.url
-							})
-			};
-		}
-	}
-
-	// The page.atmo editor (docs/phase-2.md, "Flags"), for the owner only. A site it cannot edit
-	// yet (see loadDoc) keeps the legacy editor.
-	if (locals.did === actor && editor === 'atmo') {
-		const loaded = await loadEditor({
-			did: actor,
-			base: params.actor ? `/p/${params.actor}` : '',
-			cache,
-			platform
-		});
-		if (loaded) {
-			setHeaders({ 'Cache-Control': 'private, no-store' });
-			// The page in the site's theme from the first paint (hooks.server.ts adds the <style>).
-			locals.themeCss = editorTheme(
-				loaded.editor.site.value.theme,
-				loaded.editor.pages[0]?.value.theme
-			).css;
-			return {
-				...loaded.data,
-				authDid: locals.did,
-				atmo: loaded.atmo,
-				pageViews: loaded.pageViews,
-				editor: loaded.editor,
-				editorPds: loaded.pds,
-				// Whether Save writes page.atmo records; without it this editor does not save.
-				atmoWrite: canWriteAtmo(flags, actor),
-				canonicalUrl:
-					site?.kind === 'custom'
-						? `https://${site.host}/`
-						: await canonicalSiteUrl({
-								platform,
-								did: actor,
-								handle: loaded.data.handle,
-								publicationUrl: loaded.data.publication?.url
 							})
 			};
 		}

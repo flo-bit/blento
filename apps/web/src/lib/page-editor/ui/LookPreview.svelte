@@ -3,7 +3,7 @@
 	 * A preset as a small page: the site's avatar and name, then three cards, a plain one, an
 	 * accent one and one with a button, drawn with the preset's own variables (fonts, radii,
 	 * surfaces, shadows, density) at a fixed size and zoomed to fit, so borders and text stay sharp.
-	 * The variables come from the `[data-look-preview]` rules of the picker.
+	 * The variables come from the `[data-look-preview]` rules of `Look.svelte`.
 	 */
 	let {
 		id,

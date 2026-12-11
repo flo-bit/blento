@@ -184,4 +184,13 @@ export async function loadPageViews(
 	return { views, pds: pds?.replace(/\/$/, '') };
 }
 
-export { isPlaceholderTile };
+/** Used by the legacy editor to warn when its changes won't appear on the published site. */
+export async function hasStoredSite(did: Did, read?: Reader): Promise<boolean | null> {
+	try {
+		read ??= strictReader(await getClient({ did }), did);
+		return (await read.get(SITE, 'self')) !== null;
+	} catch (cause) {
+		console.warn('hasStoredSite:', cause);
+		return null;
+	}
+}
