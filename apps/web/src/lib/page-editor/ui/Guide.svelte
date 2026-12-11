@@ -60,7 +60,7 @@
 	{#each steps as step (step.id)}
 		<button
 			type="button"
-			class="hover:bg-base-100 dark:hover:bg-base-800 flex cursor-pointer items-start gap-3 rounded-xl p-2.5 text-left"
+			class="hover:bg-base-100 dark:hover:bg-base-700 flex cursor-pointer items-start gap-3 rounded-xl p-2.5 text-left"
 			onclick={() => go(step.id)}
 		>
 			<Icon

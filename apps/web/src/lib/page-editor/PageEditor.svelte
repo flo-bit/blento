@@ -6,6 +6,9 @@
 	 * sidebar holds the structure. Every change is a core command (undo, drafts, save pipeline).
 	 */
 	import { onMount, tick, untrack } from 'svelte';
+	import NewLink from './ui/NewLink.svelte';
+	import SiteAddress from './ui/SiteAddress.svelte';
+	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		Button,
@@ -88,7 +91,7 @@
 			doc: PageDocument;
 			views: Record<string, PageView>;
 			pds?: string;
-			guest?: { address: string; failed: boolean };
+			guest?: { failed: boolean };
 			write: boolean;
 			base: string;
 		};
@@ -107,6 +110,11 @@
 	if (guest) delete host.drafts;
 	let trial = $state.raw<Trial>();
 	let publishOpen = $state(false);
+	let addresses = $derived(
+		!guest && v3.write && data.authDid === initial.did && subdomainsEnabled()
+	);
+	let addressOpen = $state(false);
+	let offerAddress = $state(false);
 	let helpOpen = $state(false);
 	let showTip = $state(false);
 	let typingInField = $state(false);
@@ -120,6 +128,13 @@
 	const ed = new EditorState(
 		openEditor(host, initial, { save: { resolveHandle: resolveHandleTask } }),
 		load
+	);
+
+	let publicAddress = $derived(
+		typeof ed.doc.site.value.canonicalUrl === 'string' &&
+			ed.doc.site.value.canonicalUrl.startsWith('https://')
+			? ed.doc.site.value.canonicalUrl
+			: data.canonicalUrl
 	);
 
 	// --- How the published site draws the pages ------------------------------------------------
@@ -241,7 +256,27 @@
 	// --- Adding --------------------------------------------------------------------------------
 
 	let sidebar = $state(false);
-	let tab = $state('sections');
+	let tab = $state('pages');
+	let newLink = $state.raw<Element>();
+	let filePicker = $state<HTMLInputElement>();
+	function cancelPick() {
+		newLink = undefined;
+		ed.slot = null;
+	}
+	function upload(file?: File) {
+		if (
+			!file ||
+			!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(file.type) ||
+			!file.size ||
+			file.size > 10_000_000
+		) {
+			cancelPick();
+			ed.say('Choose a PNG, JPEG, GIF, WebP or SVG up to 10 MB.');
+			return;
+		}
+		ed.addImageFile(file);
+		void tick().then(focusAdded);
+	}
 	let choosing = $state(false);
 	let adding = $state<AddKind | null>(null);
 	let plus = $state<HTMLButtonElement | null>(null);
@@ -302,9 +337,9 @@
 			}
 		}, 100);
 	}
-	async function useTrial() {
+	function useTrial() {
 		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
-		const { doc, address } = trial;
+		const { doc } = trial;
 		try {
 			const draft = importTrial(doc, ed.doc);
 			if (
@@ -317,19 +352,9 @@
 				return;
 			ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
 			trial = undefined;
-			if (address) {
-				const response = await fetch(`/api/subdomain?name=${encodeURIComponent(address)}`);
-				if (!response.ok) throw new Error('address');
-				ed.say(
-					`${address}.atmo.page ${(await response.json()).available ? 'is available, not reserved.' : 'is taken.'}`
-				);
-			}
+			offerAddress = true;
 		} catch {
-			ed.say(
-				ed.blank
-					? 'Could not open this draft. It’s still in this browser.'
-					: 'Draft opened. Could not check your preferred address.'
-			);
+			ed.say('Could not open this draft. It’s still in this browser.');
 		}
 	}
 	function add(to: AddKind) {
@@ -341,6 +366,18 @@
 	}
 	/** An element was picked in the chooser: added now, or after its creation dialog. */
 	function pick(element: Element, settings?: Record<string, unknown>) {
+		const kind = element.type.cardType;
+		if (!settings && kind === 'image' && filePicker) {
+			adding = null;
+			filePicker.value = '';
+			filePicker.click();
+			return;
+		}
+		if (!settings && (kind === 'link' || kind === 'button')) {
+			adding = null;
+			newLink = element;
+			return;
+		}
 		const definition = CardDefinitionsByType[element.type.cardType];
 		if (!settings && element.needs === 'create' && definition?.creationModalComponent) {
 			const item: Item = {
@@ -401,13 +438,13 @@
 		}
 		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
 	}
-	function onslot(section: PageNode, cell: Cell, quick?: 'text' | 'image') {
+	function onslot(section: PageNode, cell: Cell, quick?: 'text' | 'image' | 'link') {
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.slot = { section: section.id, ...cell };
 		const entry = quick && ed.fitting.find((e) => e.type.cardType === quick);
 		if (entry) {
-			finish(entry);
+			pick(entry);
 			added = false;
 			return;
 		}
@@ -510,31 +547,63 @@
 		bind:view={tab}
 		{avatar}
 		name={String(ed.doc.site.value.name || getName(site))}
+		onaddress={addresses
+			? () => {
+					if (small.current) sidebar = false;
+					addressOpen = true;
+				}
+			: undefined}
 		onadd={() => add('sections')}
 		onopen={() => small.current && (sidebar = false)}
 	/>
 {/snippet}
 
 <div
-	class="[--atmo-nav-top:3.5rem] [--atmo-sidebar-width:284px]"
+	class="[--atmo-nav-top:3.5rem] [--atmo-sidebar-width:296px]"
 	data-page-editor="v3"
 	data-ready={restored || undefined}
 >
 	{#if !ed.blank && restored}
+		<input
+			hidden
+			type="file"
+			accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+			bind:this={filePicker}
+			aria-label="Choose an image"
+			onchange={(event) => upload(event.currentTarget.files?.[0])}
+			oncancel={cancelPick}
+		/>
+		{#if newLink}<NewLink
+				button={newLink.type.cardType === 'button'}
+				oncancel={cancelPick}
+				onadd={(settings) => {
+					if (newLink) finish(newLink, settings);
+					newLink = undefined;
+					added = false;
+				}}
+			/>{/if}
+		{#if addresses}<SiteAddress
+				{ed}
+				handle={data.handle}
+				bind:open={addressOpen}
+				offer={offerAddress}
+			/>{/if}
 		<header
-			class="border-base-200 bg-base-50/95 dark:border-base-800 dark:bg-base-925/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b px-1.5 backdrop-blur-md sm:gap-1.5 sm:px-4"
+			class="border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md sm:gap-1.5 sm:px-4"
 		>
 			{#if !ed.preview}
-				<IconButton label="Structure" aria-expanded={sidebar} onclick={() => (sidebar = !sidebar)}>
-					<Icon img={PanelLeft} size={18} />
-				</IconButton>
-				<button
-					type="button"
-					class="text-base-600 hover:bg-base-200 dark:text-base-300 dark:hover:bg-base-800 mr-2 cursor-pointer rounded-full px-2.5 py-1 text-[.8125rem] font-medium max-md:hidden"
-					onclick={() => panel('sections')}
+				<IconButton
+					label="Structure"
+					aria-expanded={sidebar}
+					class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
+					onclick={() => {
+						if (sidebar) sidebar = false;
+						else panel(ed.several ? 'sections' : 'pages');
+					}}
 				>
-					{ed.several ? 'Advanced' : 'Simple'}
-				</button>
+					<Icon img={PanelLeft} size={19} />
+				</IconButton>
+				<span class="bg-base-300 dark:bg-base-700 mx-1.5 h-5 w-px max-sm:hidden"></span>
 				<IconButton label="Undo" disabled={!ed.snap.canUndo} onclick={() => ed.undo()}>
 					<Icon img={Undo2} size={18} />
 				</IconButton>
@@ -545,6 +614,7 @@
 			<span class="flex-1"></span>
 			<ToggleGroup
 				aria-label="Arrangement"
+				class="md:absolute md:left-1/2 md:-translate-x-1/2"
 				bind:value={
 					() => device, (value) => void (value && (choice = value as 'desktop' | 'phone'))
 				}
@@ -602,7 +672,7 @@
 			<WorkspaceSidebar
 				label="Structure"
 				bind:open={() => sidebar, (value) => small.current && (sidebar = value)}
-				class="transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 starting:-translate-x-3 starting:opacity-0"
+				class="dark:bg-base-900 dark:border-base-700 rounded-2xl bg-white shadow-sm transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 dark:shadow-sm starting:-translate-x-3 starting:opacity-0"
 			>
 				{@render structure()}
 			</WorkspaceSidebar>
@@ -615,7 +685,8 @@
 				bind:clientWidth={viewport}
 				inert={ed.publish === 'saving'}
 				class={[
-					'min-h-[calc(100dvh-3.25rem)] overflow-x-clip',
+					'min-h-[calc(100dvh-3.5rem)] overflow-x-clip',
+
 					'transition-[padding] duration-200 motion-reduce:transition-none',
 					docked && 'pl-[calc(var(--atmo-sidebar-width)+12px)]',
 					device === 'phone' && !small.current && 'bg-base-200 dark:bg-base-950 py-6'
@@ -628,6 +699,10 @@
 					data-atmo-site="editor"
 					{...theme.attributes}
 					style:color-scheme={theme.scheme}
+					style:background-color={!ed.preview
+						? 'color-mix(in srgb, var(--theme-page-bg) 96%, black)'
+						: undefined}
+					data-editing={!ed.preview || undefined}
 					style:width={scaled ? `${DESKTOP}px` : undefined}
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
@@ -886,15 +961,15 @@
 				>
 					{#if showTip && !typingInField && !ed.selected && !adding && !choosing && !helpOpen && !sidebar}
 						<div
-							class="border-base-200 bg-base-50 dark:border-base-700 dark:bg-base-900 flex w-[min(21rem,92vw)] items-center gap-1 rounded-2xl border py-2 pr-1 pl-4 text-[.8125rem] shadow-lg"
+							class="bg-base-900 text-base-50 dark:bg-base-800 dark:ring-base-600 flex w-[min(21rem,92vw)] items-center gap-1 rounded-2xl py-3 pr-2 pl-4 text-[.8125rem] shadow-[0_8px_30px_#0003] dark:ring-1"
 						>
 							<button
 								type="button"
 								class="flex-1 cursor-pointer text-left"
 								onclick={() => (helpOpen = true)}
 							>
-								<strong class="block font-medium">Make it yours</strong><span
-									class="text-base-600 dark:text-base-400"
+								<strong class="mb-0.5 block font-semibold">Make it yours</strong><span
+									class="text-base-300"
 								>
 									{ed.content.some((s) => s.children?.length)
 										? 'Select a card to edit it or drag to move it.'
@@ -903,24 +978,35 @@
 											: 'Open the guide to explore your page.'}
 								</span>
 							</button>
-							<IconButton label="Dismiss tip" onclick={() => (showTip = false)}>
+							<IconButton
+								class="rounded-full! text-white! hover:bg-white/15!"
+								label="Dismiss tip"
+								onclick={() => (showTip = false)}
+							>
 								<Icon img={X} size={15} />
 							</IconButton>
 						</div>
 					{/if}
 					<div
-						class="border-base-200 bg-base-50 dark:border-base-700 dark:bg-base-900 flex items-center gap-1 rounded-full border p-1.5 shadow-[0_6px_28px_#0002]"
+						class="border-base-300/90 dark:border-base-600 dark:bg-base-800 flex items-center gap-1 rounded-full border bg-white p-1.5 shadow-[0_3px_8px_#0001,0_12px_36px_#0002]"
 					>
 						<AddButton bind:open={choosing} bind:ref={plus} onchoose={add} />
 						<Button
 							variant="ghost"
-							class="rounded-full px-3"
+							class="aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 rounded-full! px-3"
 							aria-pressed={sidebar && tab === 'site'}
 							onclick={() => (sidebar && tab === 'site' ? (sidebar = false) : panel('site'))}
 						>
 							<Icon img={Palette} size={19} />Appearance
 						</Button>
-						<IconButton bind:ref={helpButton} label="Guide" onclick={() => (helpOpen = !helpOpen)}>
+						<span class="bg-base-200 dark:bg-base-700 h-5 w-px"></span>
+						<IconButton
+							class="rounded-full!"
+							aria-expanded={helpOpen}
+							bind:ref={helpButton}
+							label="Guide"
+							onclick={() => (helpOpen = !helpOpen)}
+						>
 							<Icon img={CircleHelp} size={20} />
 						</IconButton>
 					</div>
@@ -966,8 +1052,8 @@
 				class="rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed top-16 left-1/2 z-50 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-3 border py-2 pr-2 pl-4 text-sm shadow-sm"
 			>
 				{ed.note.text}
-				{#if ed.note.text === 'Published' && data.canonicalUrl}
-					{@const url = data.canonicalUrl}
+				{#if ed.note.text === 'Published' && publicAddress}
+					{@const url = publicAddress}
 					<Button variant="secondary" size="sm" href={url} target="_blank" rel="noopener">
 						View site
 					</Button>
@@ -1009,8 +1095,17 @@
 			description={site.profile?.description}
 			onpick={(kind, color, links) => {
 				ed.start(kind, color, links);
+				offerAddress = true;
 				showTip = true;
 			}}
 		/>
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 </div>
+
+<style>
+	[data-editing] :global(.card:not([data-card-surface='transparent'])),
+	[data-editing] :global(.row-card) {
+		outline: 1px solid color-mix(in srgb, var(--theme-text) 9%, transparent);
+		outline-offset: -1px;
+	}
+</style>

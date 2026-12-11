@@ -49,7 +49,7 @@ import {
 	type Source,
 	type StoredPage
 } from '@atmo-dev/kit/page-editor/core';
-import type { PageNode } from '@atmo-dev/kit/page';
+import { toUri, appLinkUri, type PageNode } from '@atmo-dev/kit/page';
 import {
 	cellOf,
 	contentOf,
@@ -308,7 +308,13 @@ export class EditorState {
 		return this.addNode(type, values);
 	}
 
-	addNode(type: CoreCardType, settings: CardSettings): { id: string } | { error: string } {
+	addNode(
+		type: CoreCardType,
+		settings: CardSettings,
+		file?: { file: File; url: string }
+	): { id: string } | { error: string } {
+		if (type.cardType === 'link' && !toUri(settings.href) && !appLinkUri(settings.href))
+			return { error: 'Enter a valid link.' };
 		if (!this.canInsertCard)
 			return { error: 'Switch to Advanced to add cards below this section.' };
 		const slot = this.slot;
@@ -331,26 +337,28 @@ export class EditorState {
 			mobileH: size?.default?.height ?? 4
 		};
 		if (grid) setPositionOfNewItem(item, cellsOf(section));
-		const made = newCardNode(type, settings, {
-			id,
-			page: this.page.key ?? this.open,
-			did: this.did,
-			...(type.defaultColor ? { color: type.defaultColor } : {}),
-			...(grid
+		const placement = grid
+			? ({
+					$type: 'page.atmo.placement#gridCell',
+					default: { x: item.mobileX, y: item.mobileY, width: item.mobileW, height: item.mobileH },
+					wide: { x: item.x, y: item.y, width: item.w, height: item.h }
+				} as PageNode['placement'])
+			: undefined;
+		const pasted = file && pasteFile(this.doc, file.file, file.url, { page: this.open, id });
+		if (file && pasted?.name !== 'insertNode') return { error: 'Could not add that image.' };
+		const made =
+			pasted?.name === 'insertNode'
 				? {
-						placement: {
-							$type: 'page.atmo.placement#gridCell',
-							default: {
-								x: item.mobileX,
-								y: item.mobileY,
-								width: item.mobileW,
-								height: item.mobileH
-							},
-							wide: { x: item.x, y: item.y, width: item.w, height: item.h }
-						} as PageNode['placement']
+						node: { ...pasted.args.node, ...(placement ? { placement } : {}) },
+						tasks: pasted.args.tasks ?? []
 					}
-				: {})
-		});
+				: newCardNode(type, settings, {
+						id,
+						page: this.page.key ?? this.open,
+						did: this.did,
+						...(type.defaultColor ? { color: type.defaultColor } : {}),
+						...(placement ? { placement } : {})
+					});
 		if ('error' in made) return made;
 		const all: CommandCall[] = [
 			...calls,
@@ -416,7 +424,7 @@ export class EditorState {
 		if (!replace && !this.canInsertCard)
 			return this.say('Switch to Advanced to add an image below this section.');
 		const image = elementOf('image');
-		const { section, calls } = this.#target();
+		const { section } = this.#target();
 		const where = replace && this.find(replace.id);
 		if (!image || !fits(kindOf(where?.parent ?? section), image)) {
 			this.say('Could not add an image here.');
@@ -444,45 +452,21 @@ export class EditorState {
 			]);
 			return;
 		}
-		this.slot = null;
-		const id = this.core.freeId(this.open);
-		const call = pasteFile(this.doc, file, url, { page: this.open, id, parent: section.id });
-		if (!call || call.name !== 'insertNode') return;
-		const size = image.type.size;
-		const item: GridItem = {
-			id,
-			x: 0,
-			y: 0,
-			w: size?.wide?.default?.width ?? 4,
-			h: size?.wide?.default?.height ?? 4,
-			mobileX: 0,
-			mobileY: 0,
-			mobileW: size?.default?.width ?? 4,
-			mobileH: size?.default?.height ?? 4
-		};
-		const grid = sections[kindOf(section)].view === 'grid';
-		if (grid) setPositionOfNewItem(item, cellsOf(section));
-		const node = grid
-			? {
-					...call.args.node,
-					placement: {
-						$type: 'page.atmo.placement#gridCell',
-						default: {
-							x: item.mobileX,
-							y: item.mobileY,
-							width: item.mobileW,
-							height: item.mobileH
-						},
-						wide: { x: item.x, y: item.y, width: item.w, height: item.h }
-					}
-				}
-			: call.args.node;
-		this.#run([...calls, { ...call, args: { ...call.args, node } } as CommandCall]);
-		this.select(id);
+		const result = this.addNode(image.type, {}, { file, url });
+		if ('error' in result) {
+			URL.revokeObjectURL(url);
+			this.say(result.error);
+		}
 	}
 
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
+		if (
+			this.typeOf(node)?.cardType === 'link' &&
+			!toUri(settings.href) &&
+			!appLinkUri(settings.href)
+		)
+			return 'Enter a valid link.';
 		const tx = this.core.transaction({ key: `card:${node.id}` });
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
 		tx.commit();

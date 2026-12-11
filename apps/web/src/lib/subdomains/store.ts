@@ -39,14 +39,18 @@ const DROP_OLD = 'DELETE FROM subdomains WHERE did = ?2 AND name <> ?1';
 export async function claimSubdomain(
 	db: D1Database,
 	did: string,
-	name: string
+	name: string,
+	mode: 'claim' | 'claim-or-rename' = 'claim-or-rename'
 ): Promise<ClaimResult> {
 	const previous = await subdomainOf(db, did);
 	if (previous === name) return { ok: true, name };
 	try {
 		await db.batch([
-			db.prepare(HOLD_OLD).bind(name, did, HOLD_SECONDS),
-			db.prepare(DROP_OLD).bind(name, did),
+			// Onboarding never releases another name, even if it was claimed in another tab.
+			// UNIQUE(did) rejects the insert if the account already has a different name.
+			...(mode === 'claim-or-rename'
+				? [db.prepare(HOLD_OLD).bind(name, did, HOLD_SECONDS), db.prepare(DROP_OLD).bind(name, did)]
+				: []),
 			db
 				.prepare(
 					`INSERT INTO subdomains (name, did, created_at)

@@ -1,4 +1,10 @@
-import { blankDocument, isBlank, toDraft, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+import {
+	blankDocument,
+	isBlank,
+	locate,
+	toDraft,
+	type PageDocument
+} from '@atmo-dev/kit/page-editor/core';
 import * as TID from '@atcute/tid';
 import type { WebsiteData } from '#lib/types.ts';
 
@@ -16,7 +22,7 @@ export const guestData: WebsiteData = {
 	updatedAt: 0
 };
 export const newGuest = () => blankDocument(guest, TID.now());
-export type Trial = { doc: PageDocument; address: string };
+export type Trial = { doc: PageDocument };
 
 /** Only offer an explicit import into a pristine account. Never carry deletions or stored records. */
 export function importTrial(source: PageDocument, target: PageDocument) {
@@ -95,13 +101,18 @@ export async function readTrial(): Promise<Trial | undefined> {
 		if (task.kind === 'uploadImage' && task.url.startsWith('blob:')) {
 			const blob = saved.images.get(task.url);
 			if (!blob) throw new Error('Image missing');
+			const previous = task.url;
 			task.url = URL.createObjectURL(blob);
+			// A local image is a temporary self-link until the upload runs. Renew both references.
+			const content = locate(saved.doc, task.page, task.node)?.node.content as
+				{ uri?: string } | undefined;
+			if (content?.uri === previous) content.uri = task.url;
 		}
-	return { doc: saved.doc, address: saved.address };
+	return { doc: saved.doc };
 }
 export function trialWriter() {
 	let version = 0;
-	return async (doc: PageDocument, address: string) => {
+	return async (doc: PageDocument) => {
 		const current = ++version;
 		const images = new Map<string, Blob>();
 		for (const task of doc.tasks)
@@ -111,7 +122,7 @@ export function trialWriter() {
 				images.set(task.url, await response.blob());
 			}
 		if (current !== version) return false;
-		await store('readwrite', (s) => s.put({ doc, address, images } satisfies Saved, 'draft'));
+		await store('readwrite', (s) => s.put({ doc, images } satisfies Saved, 'draft'));
 		return current === version;
 	};
 }

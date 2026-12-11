@@ -1,30 +1,25 @@
 <script lang="ts">
-	import { Button, Input, Label, Modal } from '@atmo-dev/kit';
+	import { Button, Modal } from '@atmo-dev/kit';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
-	import { nameProblem, PROBLEM_TEXT } from '#lib/subdomains/rules.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { discardTrial, trialWriter } from '../guest.ts';
-	import { untrack } from 'svelte';
 	let {
 		ed,
 		guest,
 		open = $bindable(false)
-	}: { ed: EditorState; guest: { address: string; failed: boolean }; open?: boolean } = $props();
-	let address = $state(untrack(() => guest.address));
-	let problem = $derived(address ? nameProblem(address) : undefined);
+	}: { ed: EditorState; guest: { failed: boolean }; open?: boolean } = $props();
 	let status = $state<'pending' | 'saved' | 'failed'>('pending');
 	const write = trialWriter();
 	$effect(() => {
 		const doc = ed.doc;
-		const preferred = problem ? '' : address;
 		if (guest.failed) {
 			status = 'failed';
 			return;
 		}
 		status = 'pending';
 		let active = true;
-		void write(doc, preferred)
+		void write(doc)
 			.then((saved) => {
 				if (active && saved) status = 'saved';
 			})
@@ -80,32 +75,13 @@
 	description="Your draft is saved in this browser. Sign in to review it before publishing. You can only import it into an empty site."
 >
 	<div class="grid gap-4">
-		<div class="grid gap-1.5">
-			<Label for="preferred-name">Preferred address (optional)</Label>
-			<div class="flex items-center gap-2">
-				<Input
-					id="preferred-name"
-					autocomplete="off"
-					placeholder="your-name"
-					value={address}
-					oninput={(event) => (address = event.currentTarget.value.trim().toLowerCase())}
-				/><span class="text-sm font-medium">.atmo.page</span>
-			</div>
-			<p class="text-base-600 dark:text-base-400 text-xs" aria-live="polite">
-				{problem
-					? PROBLEM_TEXT[problem]
-					: 'Saved with your draft, not reserved. Availability is checked after sign-in.'}
-			</p>
-		</div>
 		{#if status === 'failed'}<p role="alert" class="text-sm">
 				We couldn’t save this draft locally. Don’t leave this tab yet.
 			</p>
-		{:else if user.did}<Button disabled={status !== 'saved' || !!problem} href="/{user.did}/edit">
+		{:else if user.did}<Button disabled={status !== 'saved'} href="/{user.did}/edit">
 				Open my editor
 			</Button>
-		{:else}<Button disabled={status !== 'saved' || !!problem} onclick={signIn}>
-				Sign in to continue
-			</Button>{/if}
+		{:else}<Button disabled={status !== 'saved'} onclick={signIn}>Sign in to continue</Button>{/if}
 		<Button variant="ghost" onclick={() => (open = false)}>Keep editing</Button>
 		{#if status === 'saved'}<button
 				type="button"

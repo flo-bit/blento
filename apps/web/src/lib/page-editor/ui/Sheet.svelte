@@ -33,8 +33,6 @@
 	} = $props();
 
 	const phone = new MediaQuery('(width < 40rem)', false);
-	let overlay = $state<HTMLElement | null>(null);
-	$effect(() => overlay?.style.setProperty('background', 'transparent'));
 </script>
 
 {#if phone.current}
@@ -42,7 +40,6 @@
 	<Modal
 		bind:open
 		{title}
-		bind:overlayRef={overlay}
 		onOpenAutoFocus={(event) => event.preventDefault()}
 		{onCloseAutoFocus}
 		class={cn(
@@ -57,11 +54,15 @@
 		bind:open
 		customAnchor={button ? undefined : anchor}
 		{side}
+		sideOffset={side === 'top' ? 18 : 10}
 		{align}
 		collisionPadding={12}
 		{onCloseAutoFocus}
 		aria-label={title}
-		class={cn('max-h-[min(34rem,calc(100dvh-2rem))] w-80 overflow-y-auto', className)}
+		class={cn(
+			'border-base-300 dark:border-base-600 dark:bg-base-800 max-h-[min(34rem,calc(100dvh-2rem))] w-80 overflow-y-auto rounded-2xl bg-white shadow-[0_3px_8px_#0001,0_14px_48px_#0002] dark:shadow-[0_14px_48px_#0007]',
+			className
+		)}
 	>
 		{#snippet trigger({ props })}{@render button?.({ props })}{/snippet}
 		{@render children()}

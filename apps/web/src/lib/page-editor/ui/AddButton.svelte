@@ -68,7 +68,7 @@
 						variant="secondary"
 						size="sm"
 						data-choice={choice.kind}
-						class="pointer-events-auto rounded-full pr-4 pl-3 shadow-sm"
+						class="border-base-300 dark:border-base-600 dark:bg-base-800 pointer-events-auto rounded-full! border bg-white pr-4 pl-3 shadow-md"
 						onclick={() => {
 							close(false);
 							onchoose(choice.kind);
@@ -88,7 +88,7 @@
 		size="md"
 		aria-expanded={open}
 		aria-controls={open ? 'add-choices' : undefined}
-		class="gap-1 rounded-full px-4"
+		class="gap-1 rounded-full! px-4"
 		onclick={() => (open = !open)}
 	>
 		<Icon

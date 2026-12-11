@@ -131,7 +131,7 @@ const SPECS: Spec[] = [
 		cardType: 'mapLocation',
 		name: 'Map',
 		icon: MapPin,
-		group: 'Basics',
+		group: 'Utilities',
 		keywords: 'location place city where',
 		needs: 'create'
 	},
@@ -308,8 +308,8 @@ const SPECS: Spec[] = [
 		sections: ['grid', 'links'],
 		name: 'Social icon',
 		icon: Share2,
-		group: 'Social',
-		keywords: 'instagram youtube tiktok mastodon github icon germ',
+		group: 'Basics',
+		keywords: 'social media instagram youtube tiktok mastodon github icon germ',
 		needs: 'create'
 	},
 	{

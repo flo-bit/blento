@@ -32,13 +32,76 @@ function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBReq
 	);
 }
 
-export function idbDrafts(): NonNullable<PageHost['drafts']> {
+/** Kit drafts contain a replay log as well as the current page. Keep local uploads alongside
+ * the log in IndexedDB; both the upload and its temporary self-link need the same live URL. */
+export function draftImages() {
+	const live = new Map<string, string>();
+	const blobs = new Map<string, Blob>();
 	return {
-		get: (key) => run('readonly', (store) => store.get(key)),
-		set: async (key, value) => {
-			await run('readwrite', (store) =>
-				store.put(value === undefined ? null : JSON.parse(JSON.stringify(value)), key)
+		async pack(value: unknown) {
+			const urls = new Set<string>();
+			const json = JSON.stringify(value ?? null, (_, item) => {
+				if (
+					item?.kind === 'uploadImage' &&
+					typeof item.url === 'string' &&
+					item.url.startsWith('blob:')
+				)
+					urls.add(item.url);
+				return item;
+			});
+			const record = JSON.parse(json);
+			if (!urls.size) return record;
+			const images = new Map<string, Blob>();
+			for (const url of urls) {
+				let blob = blobs.get(url);
+				if (!blob) {
+					try {
+						const response = await fetch(url);
+						if (response.ok) blob = await response.blob();
+					} catch {
+						/* Older drafts may already have expired URLs. Keep their other edits. */
+					}
+				}
+				if (blob) {
+					blobs.set(url, blob);
+					live.set(url, url);
+					images.set(url, blob);
+				}
+			}
+			if (images.size) record.localImages = images;
+			return record;
+		},
+		unpack(record: unknown) {
+			if (
+				!record ||
+				typeof record !== 'object' ||
+				!('localImages' in record) ||
+				!(record.localImages instanceof Map)
+			)
+				return record;
+			const { localImages, ...draft } = record;
+			for (const [previous, blob] of localImages) {
+				if (live.has(previous)) continue;
+				const url = URL.createObjectURL(blob);
+				live.set(previous, url);
+				blobs.set(url, blob);
+			}
+			return JSON.parse(
+				JSON.stringify(draft, (key, value) =>
+					(key === 'uri' || key === 'url') && localImages.has(value) ? live.get(value) : value
+				)
 			);
+		}
+	};
+}
+
+export function idbDrafts(): NonNullable<PageHost['drafts']> {
+	const images = draftImages();
+	return {
+		get: async (key) => images.unpack(await run('readonly', (store) => store.get(key))),
+		set: async (key, value) => {
+			const record = await images.pack(value);
+			await run('readwrite', (store) => store.put(record, key));
 		},
 		delete: async (key) => {
 			await run('readwrite', (store) => store.delete(key));

@@ -22,7 +22,7 @@
 		section: PageNode;
 		leaves: Map<string, LeafView | null>;
 		touch: boolean;
-		onslot: (section: PageNode, cell: Cell) => void;
+		onslot: (section: PageNode, cell: Cell, quick?: 'link') => void;
 		onkey: (event: KeyboardEvent, node: PageNode) => boolean;
 	} = $props();
 
@@ -105,25 +105,23 @@
 			</div>
 		</div>
 	{/each}
-	{#each rows.length ? [0] : [0, 1, 2] as index (index)}
+	{#if ed.fitting.some((entry) => entry.type.cardType === 'link')}
 		<button
 			type="button"
 			data-free
-			aria-label="Add here"
-			tabindex={index ? -1 : 0}
+			aria-label="Add link"
 			class={[
 				'rounded-card border-base-400 text-base-500 outline-accent-600 hover:border-accent-600 hover:text-accent-700 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300 grid h-14 cursor-pointer place-items-center border border-dashed outline-offset-2 focus-visible:outline-2',
-				index && 'opacity-50',
-				rows.length && !touch && 'opacity-0 hover:opacity-100 focus-visible:opacity-100'
+				'hover:bg-accent-500/5 transition-colors'
 			]}
 			onclick={(event) => {
 				event.stopPropagation();
-				onslot(section, { x: 0, y: 0, width: 1, height: 1 });
+				onslot(section, { x: 0, y: 0, width: 1, height: 1 }, 'link');
 			}}
 		>
-			{#if !index}<span class="flex items-center gap-2 text-sm">
-					<Icon img={Plus} size={20} />Add a link
-				</span>{/if}
+			<span class="flex items-center gap-2 text-sm font-medium">
+				<Icon img={Plus} size={20} />Add a link
+			</span>
 		</button>
-	{/each}
+	{/if}
 </div>

@@ -24,7 +24,8 @@
 
 	let {
 		ed,
-		view = $bindable('sections'),
+		view = $bindable('pages'),
+		onaddress,
 		avatar,
 		name,
 		onadd,
@@ -32,6 +33,7 @@
 	}: {
 		ed: EditorState;
 		view?: string;
+		onaddress?: () => void;
 		avatar?: string;
 		name?: string;
 		/** Asks for the chooser, at its sections. */
@@ -41,11 +43,10 @@
 	} = $props();
 
 	const id = $props.id();
-	const items = [
-		{ value: 'sections', label: 'Sections' },
-		{ value: 'pages', label: 'Pages' },
-		{ value: 'site', label: 'Site' }
-	];
+	const pages = { value: 'pages', label: 'Pages' },
+		site = { value: 'site', label: 'Site' },
+		layouts = { value: 'sections', label: 'Sections' };
+	let items = $derived(ed.several ? [layouts, pages, site] : [pages, site, layouts]);
 	let openSection = $state<string | null>(null);
 	let openPage = $state<string | null>(null);
 	const row = 'min-w-0 rounded-ui';
@@ -89,69 +90,58 @@
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
-				<div class="mb-3 grid gap-2 px-1">
-					<ToggleGroup
-						aria-label="Editor mode"
-						class="w-full"
-						bind:value={
-							() => (ed.several ? 'advanced' : 'simple'),
-							(value) => {
-								if (value) ed.setSeveral(value === 'advanced');
-							}
-						}
-					>
-						<ToggleGroupItem class="flex-1" value="simple" disabled={ed.content.length > 1}>
-							Simple
-						</ToggleGroupItem>
-						<ToggleGroupItem class="flex-1" value="advanced">Advanced</ToggleGroupItem>
-					</ToggleGroup>
-					<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
-						{ed.content.length > 1
-							? 'This page needs Advanced because it has multiple sections.'
-							: ed.several
-								? 'Mix several layouts on a page.'
-								: 'One section per page. Switch to Advanced to mix layouts.'}
-					</p>
-				</div>
 				{#each ed.content as section, index (section.id)}
-					{@const open = openSection === section.id || !ed.several}
-					<div data-row class={[row, open && rowOpen]}>
-						<div class="flex items-center">
-							<span
-								aria-hidden="true"
-								class={[grip, !ed.several && 'invisible']}
-								onpointerdown={(event) =>
-									dragReorder(event, index, (_from, to) => moveSectionTo(section, to))}
-							>
-								<Icon img={GripVertical} size={15} />
-							</span>
-							<button
-								type="button"
-								aria-expanded={open}
-								aria-current={ed.section === section ? 'true' : undefined}
-								class={rowButton}
-								onclick={() => {
-									openSection = open ? null : section.id;
-									ed.currentId = section.id;
-									document
-										.querySelector(`[data-section="${section.id}"]`)
-										?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-								}}
-								onkeydown={(event) => reorder(event, (by) => ed.moveSection(section, by))}
-							>
-								<Icon img={sections[kindOf(section)].icon} size={16} class="shrink-0 opacity-70" />
-								<span class="min-w-0 flex-1 truncate font-medium">{ed.sectionName(section)}</span>
-								{#if ed.several}
-									<Icon img={ChevronDown} size={14} class={['opacity-50', open && 'rotate-180']} />
-								{/if}
-							</button>
+					{@const open = openSection === section.id}
+					{#if !ed.several}
+						<div class="grid gap-3 px-1 pt-1">
+							<h3 class="text-sm font-medium">
+								{['links', 'grid'].includes(kindOf(section))
+									? 'Card layout'
+									: ed.sectionName(section)}
+							</h3>
+							<Settings {ed} node={section} fixed />
 						</div>
-						{#if open}
-							<div class="px-2 pt-1 pb-3">
-								<Settings {ed} node={section} fixed={!ed.several} />
+					{:else}
+						<div data-row class={[row, open && rowOpen]}>
+							<div class="flex items-center">
+								<span
+									aria-hidden="true"
+									class={grip}
+									onpointerdown={(event) =>
+										dragReorder(event, index, (_from, to) => moveSectionTo(section, to))}
+								>
+									<Icon img={GripVertical} size={15} />
+								</span>
+								<button
+									type="button"
+									aria-expanded={open}
+									aria-current={ed.section === section ? 'true' : undefined}
+									class={rowButton}
+									onclick={() => {
+										openSection = open ? null : section.id;
+										ed.currentId = section.id;
+										document
+											.querySelector(`[data-section="${section.id}"]`)
+											?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+									}}
+									onkeydown={(event) => reorder(event, (by) => ed.moveSection(section, by))}
+								>
+									<Icon
+										img={sections[kindOf(section)].icon}
+										size={16}
+										class="shrink-0 opacity-70"
+									/>
+									<span class="min-w-0 flex-1 truncate font-medium">{ed.sectionName(section)}</span>
+									<Icon img={ChevronDown} size={14} class={['opacity-50', open && 'rotate-180']} />
+								</button>
 							</div>
-						{/if}
-					</div>
+							{#if open}
+								<div class="px-2 pt-1 pb-3">
+									<Settings {ed} node={section} />
+								</div>
+							{/if}
+						</div>
+					{/if}
 				{/each}
 				{#if ed.several}
 					<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}>
@@ -287,8 +277,36 @@
 						oninput={(event) => ed.setSiteText('name', event.currentTarget.value)}
 					/>
 				</div>
+				{#if onaddress}<Button variant="secondary" size="sm" onclick={onaddress}>
+						Page address
+					</Button>{/if}
 				<Look {ed} {avatar} {name} />
 			</div>
 		{/if}
 	{/snippet}
 </Tabs>
+<div class="border-base-300/70 dark:border-base-700 mt-5 grid gap-2 border-t px-1 pt-4">
+	<h3 class="text-sm font-medium">Editor mode</h3>
+	<ToggleGroup
+		aria-label="Editor mode"
+		class="w-full"
+		bind:value={
+			() => (ed.several ? 'advanced' : 'simple'),
+			(value) => {
+				if (value) ed.setSeveral(value === 'advanced');
+			}
+		}
+	>
+		<ToggleGroupItem class="flex-1" value="simple" disabled={ed.content.length > 1}>
+			Simple
+		</ToggleGroupItem>
+		<ToggleGroupItem class="flex-1" value="advanced">Advanced</ToggleGroupItem>
+	</ToggleGroup>
+	<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
+		{ed.content.length > 1
+			? 'Keep Advanced while this page has multiple sections.'
+			: ed.several
+				? 'Mix several sections on a page.'
+				: 'One section per page. Use Advanced to mix layouts.'}
+	</p>
+</div>

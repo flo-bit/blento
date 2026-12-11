@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { resolveObjectURL } from 'node:buffer';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { EditorState } from './editor.svelte.ts';
 import { kindOf, openEditor } from './document.ts';
 import { importTrial, newGuest } from './guest.ts';
 import { profileLinks } from './starter.ts';
+import { draftImages } from './drafts.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 function editor(doc = newGuest()) {
@@ -24,6 +26,68 @@ describe('Getting started', () => {
 		expect(ed.content.map(kindOf)).toEqual(['links']);
 		expect(ed.content[0].children).toHaveLength(1);
 		expect(ed.several).toBe(false);
+	});
+	it('does not turn a missing or invalid link into a text card', () => {
+		const ed = editor();
+		ed.start('links');
+		const link = ed.fitting.find((e) => e.type.cardType === 'link')!;
+		expect(ed.addElement(link)).toHaveProperty('error');
+		expect(ed.addElement(link, { href: 'bad address' })).toHaveProperty('error');
+		expect(ed.section?.children ?? []).toHaveLength(0);
+	});
+	it('restores a local image in both the signed-in replay log and the page, then publishes the image', async ({
+		onTestFinished
+	}) => {
+		const blobs = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const blob = resolveObjectURL(String(input));
+			if (!blob) throw new Error('Not a local image');
+			return new Response(await blob.arrayBuffer(), { headers: { 'Content-Type': blob.type } });
+		});
+		onTestFinished(() => {
+			blobs.mockRestore();
+		});
+		const source = editor();
+		source.start('links');
+		const file = new File(
+			[
+				Buffer.from(
+					'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+					'base64'
+				)
+			],
+			'pixel.png',
+			{ type: 'image/png' }
+		);
+		source.addImageFile(file);
+		const first = source.doc.tasks[0];
+		if (first?.kind !== 'uploadImage') throw new Error('missing image');
+		const record = await draftImages().pack({
+			value: source.doc,
+			calls: [{ args: { tasks: source.doc.tasks } }]
+		});
+		URL.revokeObjectURL(first.url);
+		const reader = draftImages();
+		const restored = reader.unpack(structuredClone(record));
+		const url = restored.calls[0].args.tasks[0].url;
+		expect(url).not.toBe(first.url);
+		expect(restored.value.tasks[0].url).toBe(url);
+		expect(JSON.stringify(restored)).not.toContain(first.url);
+		expect(reader.unpack(structuredClone(record))).toEqual(restored);
+		const blank = blankDocument(owner, '3lcqwrgw7yy22');
+		const repo = new FakeRepo(owner);
+		const target = new EditorState(openEditor(repo.host(), blank), async () => blank);
+		const draft = importTrial(restored.value, blank);
+		target.edit((current) => {
+			current.site = draft.site;
+			current.pages = draft.pages;
+			current.tasks = draft.tasks;
+		});
+		await target.core.refreshWritable();
+		expect((await target.core.save()).error).toBeFalsy();
+		const stored = JSON.stringify([...repo.records.values()]);
+		expect(stored).toContain('page.atmo.content#image');
+		expect(stored).not.toContain('blob:');
+		URL.revokeObjectURL(url);
 	});
 	it('does not silently add a second section to a simple posts page', () => {
 		const ed = editor();

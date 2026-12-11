@@ -13,7 +13,7 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
+	import { ArrowDown, ArrowUp, Trash2, LayoutGrid, List } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -139,15 +139,19 @@
 	{#if isSection}
 		{#if kind === 'grid' || kind === 'links'}
 			<ToggleGroup
-				class="w-fit"
+				class="w-full"
 				aria-label="Layout"
 				bind:value={
 					() => kind,
 					(value) => void (value && value !== kind && ed.setLayout(node, value as 'grid' | 'links'))
 				}
 			>
-				<ToggleGroupItem value="grid">Grid</ToggleGroupItem>
-				<ToggleGroupItem value="links">List</ToggleGroupItem>
+				<ToggleGroupItem class="flex flex-1 items-center justify-center gap-2 py-2" value="grid">
+					<Icon img={LayoutGrid} size={16} />Grid
+				</ToggleGroupItem>
+				<ToggleGroupItem class="flex flex-1 items-center justify-center gap-2 py-2" value="links">
+					<Icon img={List} size={16} />List
+				</ToggleGroupItem>
 			</ToggleGroup>
 		{:else if kind === 'list' && list}
 			<div class="grid gap-1.5">

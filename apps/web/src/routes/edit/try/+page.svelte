@@ -6,10 +6,10 @@
 	let failed = $state(false);
 	onMount(async () => {
 		try {
-			trial = (await readTrial()) ?? { doc: newGuest(), address: '' };
+			trial = (await readTrial()) ?? { doc: newGuest() };
 		} catch {
 			failed = true;
-			trial = { doc: newGuest(), address: '' };
+			trial = { doc: newGuest() };
 		}
 	});
 </script>
@@ -23,7 +23,7 @@
 			views: {},
 			write: false,
 			base: '',
-			guest: { address: trial.address, failed }
+			guest: { failed }
 		}}
 	/>
 {:else}
