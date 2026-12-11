@@ -19,6 +19,8 @@ import * as loads from './loads.ts';
 const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const PDS = 'https://pds.example.com';
 const CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+/** The sources' clock: the fixtures' event (10 Dec) is still upcoming then. */
+const NOW = '2026-12-07T12:00:00.000Z';
 
 const post = (i: number) => ({
 	uri: `at://${DID}/app.bsky.feed.post/3kpost${i}`,
@@ -232,7 +234,8 @@ async function load<T>(
 		fetch: network as typeof fetch,
 		allowedOrigins: DEFAULT_ALLOWED_ORIGINS,
 		cache: memoryCache(),
-		deps: deps as DepRecorder
+		deps: deps as DepRecorder,
+		now: () => new Date(NOW)
 	});
 	const node = nodeFor(kind, settings, DID);
 	const { result, attempts } = await withoutGlobalFetch(() => run(node, sources));
@@ -388,7 +391,7 @@ describe('load through sources only', () => {
 
 	it('isLive (live only): fetchJson on stream.place', async () => {
 		const { data, deps } = await load('latestLivestream', {}, (_node, sources) =>
-			loads.isLive(sources, Date.parse('2026-12-07T12:00:00.000Z'))
+			loads.isLive(sources, Date.parse(NOW))
 		);
 		expect(data).toBe(true);
 		expect(deps).toMatchInlineSnapshot(`
