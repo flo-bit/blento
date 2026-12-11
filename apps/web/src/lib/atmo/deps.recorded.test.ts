@@ -2,7 +2,7 @@
  * Render dependencies of real sites, replayed from recorded responses (no network). The sites are
  * read without an index (the PDS path), so `site/self` is a single-record read.
  *
- * Record again: `RECORD=1 pnpm exec vitest run src/lib/atmo/deps.recorded.test.ts` (live network,
+ * Record again: `pnpm test:record` from the repo root (live network,
  * public data only). It rewrites `test/recordings/deps/*.json`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import type { RecordedDep } from '@blento/sources';
 const { loadView } = await import('./view.server.ts');
 const { clearDidDocuments } = await import('#lib/atproto/did-documents.ts');
 
-const RECORD = process.env.RECORD === '1';
+const RECORD = import.meta.env.MODE === 'record';
 const dir = new URL('../../test/recordings/deps/', import.meta.url);
 
 interface Recording {

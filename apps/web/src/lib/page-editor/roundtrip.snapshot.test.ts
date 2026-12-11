@@ -11,9 +11,8 @@
  * Then the stored sites (the records just written) are opened again and saved: nothing is written
  * but the pages whose sections have labels, which v3 turns into Heading elements (spec E5 step 5).
  *
- * Skipped when the snapshot is not on this machine; `BLENTO_SNAPSHOT` points at it.
+ * Only with `pnpm test:replay`; `BLENTO_SNAPSHOT` points at it.
  */
-import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '@blento/legacy-migrate';
 import {
@@ -22,15 +21,11 @@ import {
 	saveDocument,
 	type PageDocument
 } from '@atmo-dev/kit/page-editor/core';
-import {
-	listRepos,
-	readRepo,
-	SNAPSHOT
-} from '../../../../../packages/legacy-migrate/scripts/snapshot.ts';
+import { listRepos, readRepo } from '../../../../../packages/legacy-migrate/scripts/snapshot.ts';
 import { kindOf, openEditor } from './document.ts';
 
 const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
-const sites = existsSync(`${SNAPSHOT}/repos`) ? listRepos() : [];
+const sites = import.meta.env.MODE === 'replay' ? listRepos() : [];
 
 function asDocument(did: string, result: NonNullable<ReturnType<typeof migrate>>): PageDocument {
 	return {

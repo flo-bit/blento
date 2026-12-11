@@ -1,3 +1,5 @@
+> Superseded by the v3 editor. See [AGENTS.md](../AGENTS.md).
+
 # Removing the legacy editor
 
 The plan for after Florian decides to open the `page.atmo` editor and write path to everyone

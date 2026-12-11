@@ -141,7 +141,8 @@ export default defineConfig({
 		noExternal: [/^@blento\//, 'i18n-iso-countries', ...(process.env.VITEST ? ['plyr'] : [])]
 	},
 	test: {
-		include: ['src/**/*.test.ts']
+		include: ['src/**/*.test.ts'],
+		setupFiles: ['./src/test/offline.ts']
 	},
 	server: {
 		host: '127.0.0.1',
