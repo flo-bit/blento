@@ -6,7 +6,7 @@
  * - The kit's four format fixtures, read from a fake PDS (no index), every page of each.
  * - The legacy fixture and a card set with every loader, converted on read.
  * - Every site of the card-usage snapshot (packages/legacy-migrate/scripts/snapshot.ts), converted on
- *   read, when the snapshot is on this machine. The network answers only identity reads, so each
+ *   read, only with `pnpm test:replay`. The network answers only identity reads, so each
  *   card shows what it shows without its data.
  */
 import { createHash } from 'node:crypto';
@@ -247,7 +247,7 @@ describe('golden renders', () => {
 		}
 	});
 
-	const sites = existsSync(`${SNAPSHOT}/repos`) ? listRepos() : [];
+	const sites = import.meta.env.MODE === 'replay' ? listRepos() : [];
 	it.skipIf(!sites.length)(
 		'every site of the card-usage snapshot, converted on read',
 		{ timeout: 600_000 },

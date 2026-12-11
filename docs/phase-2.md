@@ -1,3 +1,5 @@
+> Superseded by the v3 editor. See [AGENTS.md](../AGENTS.md).
+
 # Phase 2: the app on `page.atmo`
 
 Phase 1 (`packages/atmo-page`, #365) defined the format, four fixtures, a static reader and

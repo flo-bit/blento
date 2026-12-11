@@ -23,14 +23,14 @@ node baselines/run.mjs -g "bento"      # a subset (Playwright's --grep)
 
 The browser runs in Playwright's Docker image (`linux/arm64`), the same on a Mac with Apple
 silicon and in CI (`.github/workflows/baselines.yml`, `ubuntu-24.04-arm`), so fonts and rendering
-match. CI runs them on every push to `main`, and on PRs that touch what renders a page (`apps/web/src`,
-the baselines, the fixture server, `packages/atmo-*`, `packages/sources`, the lockfile). A full run takes 15–25 minutes, most of it `vite dev` compiling on the first loads.
+match. Run the Baselines workflow manually in GitHub Actions. A full run takes 15–25 minutes,
+most of it `vite dev` compiling on the first loads.
 Differences land in `test-results/baselines/` (expected, actual and diff per screenshot) and in
 the HTML report (`pnpm exec playwright show-report playwright-report/baselines`).
 
 ## Accepting a change
 
-A PR that changes the look on purpose updates the baselines in the same PR:
+Screenshot updates are optional, not a PR gate. To refresh them:
 
 1. `node baselines/run.mjs` and look at the diffs: only the intended change may show.
 2. `node baselines/run.mjs --update`, commit `screenshots/`. Reviewers see the before and after

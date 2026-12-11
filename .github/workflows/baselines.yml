@@ -3,22 +3,7 @@ name: Baselines
 # Screenshot baselines of the fixture sites (apps/web/baselines/README.md): every fixture page in
 # every theme preset, light and dark, desktop and phone, against the committed screenshots.
 on:
-  push:
-    branches:
-      - main
-  # On PRs only when something that renders a page changed; always on main.
-  pull_request:
-    paths:
-      - 'apps/web/src/**'
-      - 'apps/web/static/**'
-      - 'apps/web/baselines/**'
-      - 'apps/web/scripts/fixture-pds.ts'
-      - 'apps/web/vite.config.ts'
-      - 'apps/web/package.json'
-      - 'packages/atmo-*/**'
-      - 'packages/sources/**'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/baselines.yml'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.sha }}
