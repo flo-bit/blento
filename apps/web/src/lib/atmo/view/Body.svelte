@@ -2,17 +2,22 @@
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import CardView from '#lib/page/cards/CardView.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
+	import type { CardSection } from '#lib/page/sections.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
 
 	// The inside of a card: an existing card component, or one of the few new bodies.
-	let { leaf }: { leaf: Leaf } = $props();
+	let { leaf, section = { kind: 'grid' } }: { leaf: Leaf; section?: CardSection } = $props();
 	const body = $derived(leaf.body);
 </script>
 
 {#if body.kind === 'card'}
-	<CardView item={leaf.item} legacy={(type) => CardDefinitionsByType[type]?.contentComponent} />
+	<CardView
+		{section}
+		item={leaf.item}
+		legacy={(type) => CardDefinitionsByType[type]?.contentComponent}
+	/>
 {:else if body.kind === 'image'}
 	{#snippet image()}
 		<img

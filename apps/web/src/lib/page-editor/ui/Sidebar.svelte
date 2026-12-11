@@ -12,20 +12,10 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import {
-		ChevronDown,
-		GripVertical,
-		House,
-		LayoutGrid,
-		List,
-		Rss,
-		Shapes,
-		Trash2,
-		Type,
-		Plus
-	} from '@sketchyicons/svelte';
+	import { ChevronDown, GripVertical, House, Trash2, Plus } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { StoredPage } from '@atmo-dev/kit/page-editor/core';
+	import { sections } from '../../page/sections.ts';
 	import { kindOf, type ProfilePosition } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { dragReorder } from '../canvas/reorder.ts';
@@ -56,14 +46,6 @@
 		{ value: 'pages', label: 'Pages' },
 		{ value: 'site', label: 'Site' }
 	];
-	const ICONS = {
-		grid: LayoutGrid,
-		links: List,
-		text: Type,
-		list: Rss,
-		other: Shapes,
-		profile: Shapes
-	};
 	let openSection = $state<string | null>(null);
 	let openPage = $state<string | null>(null);
 	const row = 'min-w-0 rounded-ui';
@@ -133,7 +115,7 @@
 								}}
 								onkeydown={(event) => reorder(event, (by) => ed.moveSection(section, by))}
 							>
-								<Icon img={ICONS[kindOf(section)]} size={16} class="shrink-0 opacity-70" />
+								<Icon img={sections[kindOf(section)].icon} size={16} class="shrink-0 opacity-70" />
 								<span class="min-w-0 flex-1 truncate font-medium">{ed.sectionName(section)}</span>
 								{#if ed.several}
 									<Icon img={ChevronDown} size={14} class={['opacity-50', open && 'rotate-180']} />

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import type { CardSection } from '../sections.ts';
 	import type { Item } from '../types.ts';
 	import { getPageHost } from '../context.ts';
 	import { LOADED_KEYS, VIEWS } from './views.ts';
@@ -8,9 +9,11 @@
 	// is still bridged. The markup is the legacy `Card`'s, so a page renders the same bytes.
 	let {
 		item,
+		section,
 		legacy
 	}: {
 		item: Item;
+		section: CardSection;
 		/** The app's component for a bridged card type (Blento: `CardDefinitionsByType`). */
 		legacy: (cardType: string) => Component<{ item: Item; isEditing?: boolean }> | undefined;
 	} = $props();
@@ -26,6 +29,7 @@
 	const viewProps: Record<string, unknown> = $derived(
 		staged !== undefined
 			? {
+					section,
 					node: { id: item.id, kind: 'leaf' },
 					data: {
 						settings: item.cardData,
@@ -40,7 +44,7 @@
 					live: undefined,
 					editing: false
 				}
-			: { isEditing: false, item }
+			: { isEditing: false, item, section }
 	);
 </script>
 

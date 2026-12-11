@@ -5,6 +5,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
 	import Row from '#lib/atmo/view/Row.svelte';
+	import { sections, type CardSection } from '../../page/sections.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import {
 		textAlignClasses,
@@ -19,18 +20,18 @@
 		ed,
 		node,
 		leaf,
-		row = false,
+		section,
 		armed = true
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		leaf: Leaf | null;
-		/** A row of a links column instead of a grid cell. */
-		row?: boolean;
+		section: CardSection;
 		/** Whether a click edits text (on touch a card is selected first). */
 		armed?: boolean;
 	} = $props();
 
+	let row = $derived(sections[section.kind].view === 'flow');
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
 	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
@@ -89,7 +90,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div data-inline class={['h-full w-full', armed && 'cursor-text']} onclick={start}>
 		{#if String(data.text ?? '').trim() && leaf}
-			<Body {leaf} />
+			<Body {leaf} {section} />
 		{:else}
 			<p class="px-6 py-5 text-lg opacity-45">Write something</p>
 		{/if}
@@ -136,9 +137,9 @@
 {:else if leaf}
 	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
 		{#if row}
-			<Row {leaf} />
+			<Row {leaf} {section} />
 		{:else}
-			<Body {leaf} />
+			<Body {leaf} {section} />
 		{/if}
 	</div>
 {:else}

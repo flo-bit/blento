@@ -2,6 +2,7 @@
  * What the `page.atmo` renderer receives: one page of one site, already routed, with every
  * network read done on the server. Plain data, so it survives the server → client hop.
  */
+import type { SectionKind } from './sections.ts';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 
 /** The legacy card shape (`app.blento.card`) that the existing card components draw. */
@@ -97,6 +98,7 @@ export interface Profile {
 
 export interface Grid {
 	type: 'grid';
+	sectionKind?: SectionKind;
 	id: string;
 	label?: string;
 	rows: 'square' | 'auto';
@@ -109,6 +111,7 @@ export interface Grid {
 
 export interface Flow {
 	type: 'flow';
+	sectionKind?: SectionKind;
 	id: string;
 	label?: string;
 	horizontal: boolean;

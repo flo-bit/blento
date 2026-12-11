@@ -7,6 +7,7 @@
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import { kindOf, type Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
 
 	let {
@@ -14,14 +15,14 @@
 		section,
 		leaves,
 		touch,
-		onadd,
+		onslot,
 		onkey
 	}: {
 		ed: EditorState;
 		section: PageNode;
 		leaves: Map<string, LeafView | null>;
 		touch: boolean;
-		onadd: (section: PageNode) => void;
+		onslot: (section: PageNode, cell: Cell) => void;
 		onkey: (event: KeyboardEvent, node: PageNode) => boolean;
 	} = $props();
 
@@ -45,7 +46,7 @@
 	}
 </script>
 
-<div class="flex flex-col gap-3">
+<div class="mx-auto flex max-w-xl flex-col gap-3">
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
 		<div data-row class="group/row relative">
@@ -84,7 +85,7 @@
 					{ed}
 					{node}
 					leaf={leaves.get(node.id) ?? null}
-					row
+					section={{ kind: kindOf(section) }}
 					armed={!touch || selected}
 				/>
 				{#if selected && !touch && !ed.settingsOpen}
@@ -117,7 +118,7 @@
 			]}
 			onclick={(event) => {
 				event.stopPropagation();
-				onadd(section);
+				onslot(section, { x: 0, y: 0, width: 1, height: 1 });
 			}}
 		>
 			{#if !index}<Icon img={Plus} size={20} />{/if}

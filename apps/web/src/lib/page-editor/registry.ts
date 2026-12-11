@@ -54,6 +54,8 @@ import {
 	type IconNode
 } from '@sketchyicons/svelte';
 
+import { sections, type SectionKind } from '../page/sections.ts';
+
 /** The groups of the chooser, in order. */
 export const GROUPS = ['Basics', 'Utilities', 'Media', 'Social', 'Content', 'Visual'] as const;
 export type Group = (typeof GROUPS)[number];
@@ -64,13 +66,18 @@ export interface Element {
 	icon: IconNode;
 	group: Group;
 	keywords: string;
-	/** Only in a card grid; not offered in a links column. */
-	gridOnly?: boolean;
+	/** Omit to use each section's default. Only controls insertion, never rendering. */
+	sections?: readonly SectionKind[];
 	/**
 	 * What it needs before it shows anything: the settings field that opens focused when it is
 	 * added, or `create` for types that are made with Blento's creation dialog (a map's place).
 	 */
 	needs?: { field: string } | 'create';
+}
+
+export function fits(kind: SectionKind, element?: Element): boolean {
+	const policy = sections[kind].cards;
+	return policy !== 'none' && (element?.sections?.includes(kind) ?? policy === 'all');
 }
 
 type Spec = Omit<Element, 'type'> & { cardType: string };
@@ -79,6 +86,7 @@ const SPECS: Spec[] = [
 	// Basics
 	{
 		cardType: 'link',
+		sections: ['grid', 'links'],
 		name: 'Link',
 		icon: Link,
 		group: 'Basics',
@@ -87,6 +95,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'text',
+		sections: ['grid', 'links'],
 		name: 'Text',
 		icon: StickyNote,
 		group: 'Basics',
@@ -94,6 +103,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'image',
+		sections: ['grid', 'links'],
 		name: 'Image',
 		icon: Image,
 		group: 'Basics',
@@ -102,6 +112,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'button',
+		sections: ['grid', 'links'],
 		name: 'Button',
 		icon: MousePointerClick,
 		group: 'Basics',
@@ -110,6 +121,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'section',
+		sections: ['grid', 'links'],
 		name: 'Heading',
 		icon: Heading,
 		group: 'Basics',
@@ -121,13 +133,20 @@ const SPECS: Spec[] = [
 		icon: MapPin,
 		group: 'Basics',
 		keywords: 'location place city where',
-		gridOnly: true,
 		needs: 'create'
 	},
 	// Utilities
-	{ cardType: 'clock', name: 'Clock', icon: Clock, group: 'Utilities', keywords: 'time timezone' },
+	{
+		cardType: 'clock',
+		sections: ['grid', 'links'],
+		name: 'Clock',
+		icon: Clock,
+		group: 'Utilities',
+		keywords: 'time timezone'
+	},
 	{
 		cardType: 'countdown',
+		sections: ['grid', 'links'],
 		name: 'Countdown',
 		icon: Hourglass,
 		group: 'Utilities',
@@ -136,6 +155,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'vcard',
+		sections: ['grid', 'links'],
 		name: 'Contact card',
 		icon: Contact,
 		group: 'Utilities',
@@ -149,7 +169,6 @@ const SPECS: Spec[] = [
 		icon: Play,
 		group: 'Media',
 		keywords: 'video',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -158,7 +177,6 @@ const SPECS: Spec[] = [
 		icon: Video,
 		group: 'Media',
 		keywords: 'movie clip mp4',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -167,7 +185,6 @@ const SPECS: Spec[] = [
 		icon: ImagePlay,
 		group: 'Media',
 		keywords: 'giphy animation',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -176,7 +193,6 @@ const SPECS: Spec[] = [
 		icon: Music,
 		group: 'Media',
 		keywords: 'music song album playlist podcast',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -185,7 +201,6 @@ const SPECS: Spec[] = [
 		icon: Music,
 		group: 'Media',
 		keywords: 'music song album playlist',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -194,7 +209,6 @@ const SPECS: Spec[] = [
 		icon: Disc3,
 		group: 'Media',
 		keywords: 'music album',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -203,7 +217,6 @@ const SPECS: Spec[] = [
 		icon: Waves,
 		group: 'Media',
 		keywords: 'music track',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -212,7 +225,6 @@ const SPECS: Spec[] = [
 		icon: Podcast,
 		group: 'Media',
 		keywords: 'music track audio',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -221,7 +233,6 @@ const SPECS: Spec[] = [
 		icon: Podcast,
 		group: 'Media',
 		keywords: 'music album audio',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -230,7 +241,6 @@ const SPECS: Spec[] = [
 		icon: Images,
 		group: 'Media',
 		keywords: 'photo video post',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -239,7 +249,6 @@ const SPECS: Spec[] = [
 		icon: Images,
 		group: 'Media',
 		keywords: 'photos pictures album grain',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -247,8 +256,7 @@ const SPECS: Spec[] = [
 		name: 'Latest livestream',
 		icon: Radio,
 		group: 'Media',
-		keywords: 'stream live streamplace',
-		gridOnly: true
+		keywords: 'stream live streamplace'
 	},
 	{
 		cardType: 'listenbrainzNowPlaying',
@@ -256,7 +264,6 @@ const SPECS: Spec[] = [
 		icon: AudioLines,
 		group: 'Media',
 		keywords: 'music listening',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -265,7 +272,6 @@ const SPECS: Spec[] = [
 		icon: AudioLines,
 		group: 'Media',
 		keywords: 'music listening scrobbles',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -273,36 +279,33 @@ const SPECS: Spec[] = [
 		name: 'teal.fm plays',
 		icon: AudioLines,
 		group: 'Media',
-		keywords: 'music songs listening scrobbles teal',
-		gridOnly: true
+		keywords: 'music songs listening scrobbles teal'
 	},
 	{
 		cardType: 'recentRockskyPlays',
 		name: 'Rocksky plays',
 		icon: AudioLines,
 		group: 'Media',
-		keywords: 'music songs listening scrobbles',
-		gridOnly: true
+		keywords: 'music songs listening scrobbles'
 	},
 	{
 		cardType: 'recentPopfeedReviews',
 		name: 'Popfeed reviews',
 		icon: Star,
 		group: 'Media',
-		keywords: 'movies books games ratings tv',
-		gridOnly: true
+		keywords: 'movies books games ratings tv'
 	},
 	{
 		cardType: 'statusphere',
 		name: 'Status',
 		icon: Smile,
 		group: 'Media',
-		keywords: 'emoji mood statusphere',
-		gridOnly: true
+		keywords: 'emoji mood statusphere'
 	},
 	// Social
 	{
 		cardType: 'bigsocial',
+		sections: ['grid', 'links'],
 		name: 'Social icon',
 		icon: Share2,
 		group: 'Social',
@@ -314,8 +317,7 @@ const SPECS: Spec[] = [
 		name: 'Latest post',
 		icon: MessageCircle,
 		group: 'Social',
-		keywords: 'bluesky newest',
-		gridOnly: true
+		keywords: 'bluesky newest'
 	},
 	{
 		cardType: 'blueskyPost',
@@ -323,7 +325,6 @@ const SPECS: Spec[] = [
 		icon: MessageCircle,
 		group: 'Social',
 		keywords: 'skeet tweet',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -332,7 +333,6 @@ const SPECS: Spec[] = [
 		icon: Rss,
 		group: 'Social',
 		keywords: 'posts timeline',
-		gridOnly: true,
 		needs: { field: 'handle' }
 	},
 	{
@@ -341,7 +341,6 @@ const SPECS: Spec[] = [
 		icon: Users,
 		group: 'Social',
 		keywords: 'people accounts avatars',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -350,7 +349,6 @@ const SPECS: Spec[] = [
 		icon: BookOpen,
 		group: 'Social',
 		keywords: 'comments visitors sign',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -359,7 +357,6 @@ const SPECS: Spec[] = [
 		icon: CalendarDays,
 		group: 'Social',
 		keywords: 'calendar rsvp meetup',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -367,16 +364,14 @@ const SPECS: Spec[] = [
 		name: 'Upcoming events',
 		icon: CalendarDays,
 		group: 'Social',
-		keywords: 'calendar rsvp meetup list',
-		gridOnly: true
+		keywords: 'calendar rsvp meetup list'
 	},
 	{
 		cardType: 'upcomingRsvps',
 		name: 'My RSVPs',
 		icon: CalendarDays,
 		group: 'Social',
-		keywords: 'events going calendar',
-		gridOnly: true
+		keywords: 'events going calendar'
 	},
 	{
 		cardType: 'githubProfile',
@@ -384,7 +379,6 @@ const SPECS: Spec[] = [
 		icon: GitBranch,
 		group: 'Social',
 		keywords: 'code repos developer',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -393,7 +387,6 @@ const SPECS: Spec[] = [
 		icon: GitBranch,
 		group: 'Social',
 		keywords: 'code repo developers people',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -402,7 +395,6 @@ const SPECS: Spec[] = [
 		icon: Bookmark,
 		group: 'Social',
 		keywords: 'links bookmarks reading',
-		gridOnly: true,
 		needs: 'create'
 	},
 	{
@@ -410,40 +402,35 @@ const SPECS: Spec[] = [
 		name: 'My records',
 		icon: Database,
 		group: 'Social',
-		keywords: 'collections data apps account',
-		gridOnly: true
+		keywords: 'collections data apps account'
 	},
 	{
 		cardType: 'bufoStatus',
 		name: 'Bufo status',
 		icon: Smile,
 		group: 'Social',
-		keywords: 'frog emoji mood',
-		gridOnly: true
+		keywords: 'frog emoji mood'
 	},
 	{
 		cardType: 'rpgActor',
 		name: 'RPG character',
 		icon: Swords,
 		group: 'Social',
-		keywords: 'game sprite avatar',
-		gridOnly: true
+		keywords: 'game sprite avatar'
 	},
 	{
 		cardType: 'npmxLikes',
 		name: 'npmx likes',
 		icon: Heart,
 		group: 'Social',
-		keywords: 'npm packages javascript',
-		gridOnly: true
+		keywords: 'npm packages javascript'
 	},
 	{
 		cardType: 'margin',
 		name: 'Margin highlights',
 		icon: Highlighter,
 		group: 'Social',
-		keywords: 'annotations bookmarks reading quotes',
-		gridOnly: true
+		keywords: 'annotations bookmarks reading quotes'
 	},
 	// Content
 	{
@@ -452,7 +439,6 @@ const SPECS: Spec[] = [
 		icon: Rss,
 		group: 'Content',
 		keywords: 'blog news articles atom',
-		gridOnly: true,
 		needs: { field: 'href' }
 	},
 	{
@@ -460,8 +446,7 @@ const SPECS: Spec[] = [
 		name: 'Blog posts',
 		icon: Newspaper,
 		group: 'Content',
-		keywords: 'articles writing publication',
-		gridOnly: true
+		keywords: 'articles writing publication'
 	},
 	// Visual
 	{
@@ -469,8 +454,7 @@ const SPECS: Spec[] = [
 		name: 'Drawing',
 		icon: Pencil,
 		group: 'Visual',
-		keywords: 'sketch doodle paint',
-		gridOnly: true
+		keywords: 'sketch doodle paint'
 	},
 	{
 		cardType: 'fluid-text',
@@ -478,7 +462,6 @@ const SPECS: Spec[] = [
 		icon: Type,
 		group: 'Visual',
 		keywords: 'big animated title effect',
-		gridOnly: true,
 		needs: 'create'
 	}
 ];
