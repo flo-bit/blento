@@ -953,6 +953,11 @@
 			"did": "did:plc:xvzzrfy23bkutm5ie5gelvr4",
 			"handle": "grishas.space",
 			"reasons": ["random ordinary site"]
+		},
+		{
+			"did": "did:plc:y57igqldvutzs7gpmmrrqbw7",
+			"handle": "test1234321.eurosky.social",
+			"reasons": ["multipage: page.atmo navigation"]
 		}
 	]
 }

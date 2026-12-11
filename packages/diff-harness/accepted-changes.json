@@ -1,4 +1,13 @@
 {
 	"$comment": "Deliberate visual changes, accepted for the release check (live-parity.ts, README: 'Accepting a change'). One rule per change; remove rules once the release that made the change is in production.",
-	"changes": []
+	"changes": [
+		{
+			"id": "nav-without-avatar-and-name",
+			"pr": 433,
+			"why": "The multipage navigation drops the avatar and site name at its left (they linked home, as the Home item still does); the menu row gets lower and the page below moves up 8 px.",
+			"selector": "nav:has(> div > a)",
+			"properties": ["presence", "size", "pixels", "height"],
+			"sites": "*"
+		}
+	]
 }

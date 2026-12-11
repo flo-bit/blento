@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ThemeScript from '#lib/website/view/ThemeScript.svelte';
 import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
+import SystemMode from '#lib/components/ui/SystemMode.svelte';
 import {
 	MODE_SCRIPT,
+	SYSTEM_MODE_SCRIPT,
 	THEME_SCRIPT,
 	pageCsp,
 	policyFor,
@@ -63,6 +66,7 @@ describe('report-only policy', () => {
 	it('mode script body is constant', () => {
 		const { head } = render(ThemeToggle);
 		expect(inlineScripts(head)).toEqual([MODE_SCRIPT]);
+		expect(inlineScripts(render(SystemMode).head)).toEqual([SYSTEM_MODE_SCRIPT]);
 	});
 
 	it('allows Kit’s inline scripts (an event’s palette) by hash', async () => {
@@ -84,11 +88,15 @@ describe('a stored page’s policy', () => {
 		expect(live).not.toMatch(/nonce-/);
 	});
 
-	// Since Kit 0.33 the configured policy also allows Kit's own inline scripts by hash.
-	const current = live.replace(
-		"'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='",
-		`$& ${kitInlineScriptHashes.map((h) => `'${h}'`).join(' ')}`
-	);
+	// Since Kit 0.33 the configured policy also allows Kit's own inline scripts by hash, and since
+	// RENDER_VERSION 3 the system mode script (after the homepage's mode script).
+	const systemMode = `sha256-${createHash('sha256').update(SYSTEM_MODE_SCRIPT).digest('base64')}`;
+	const current = live
+		.replace("'sha256-55FVTxwEL0JH6rYDOYjvZqMeDNn9DxaXRARt2hnHO58='", `$& '${systemMode}'`)
+		.replace(
+			"'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='",
+			`$& ${kitInlineScriptHashes.map((h) => `'${h}'`).join(' ')}`
+		);
 
 	it('keeps only the page’s own hashes and rebuilds the header from them', async () => {
 		const page = await pageCsp(live);

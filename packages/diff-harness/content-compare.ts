@@ -333,7 +333,9 @@ export function compareContent(
 	for (const [name, left, right] of [
 		['profile links', oldUrls(before.profile.links), newUrls(after.profile.links)],
 		['profile images', oldUrls(before.profile.images), newUrls(after.profile.images)],
-		['navigation links', oldUrls(before.chrome), newUrls(after.chrome)],
+		// Each page once: the menu's Home item and a header link to the same page are one way there
+		// (atmo.page dropped the header's avatar and name, which linked home, in #433).
+		['navigation links', [...new Set(oldUrls(before.chrome))], [...new Set(newUrls(after.chrome))]],
 		[
 			'footer links',
 			[...new Set(oldUrls((before.footer ?? []).flatMap((footer) => footer.links)))],

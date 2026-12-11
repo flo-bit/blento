@@ -2,7 +2,7 @@
 	import '../app.css';
 
 	import { Tooltip } from 'bits-ui';
-	import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
+	import SystemMode from '#lib/components/ui/SystemMode.svelte';
 	import Toaster from '#lib/components/ui/Toaster.svelte';
 	import { toast } from '#lib/components/ui/toast.ts';
 	import YoutubeVideoPlayer, { videoPlayer } from '#lib/components/YoutubeVideoPlayer.svelte';
@@ -19,8 +19,9 @@
 		PUBLIC_HOMEPAGE === '1' &&
 			(page.data.homepage || /^\/\((?:auth|legal)\)/.test(page.route.id ?? ''))
 	);
-	// The homepage has the toggle in its own header.
-	let showThemeToggle = $derived(
+	// Light or dark as the system has it; a site with a fixed mode sets its own. The homepage keeps
+	// its toggle (and stored choice) in its own header; card and embed paths get neither, as before.
+	let systemMode = $derived(
 		!page.data.homepage && !/(?:\/card\/[^/]+|\/embed\/type\/[^/]+)$/.test(page.url.pathname)
 	);
 
@@ -54,8 +55,8 @@
 	{@render children()}
 </Tooltip.Provider>
 
-{#if showThemeToggle}
-	<ThemeToggle class="fixed top-2 left-2 z-10" />
+{#if systemMode}
+	<SystemMode />
 {/if}
 
 <Toaster />
