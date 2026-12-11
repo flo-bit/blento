@@ -121,7 +121,9 @@ export const user: {
  */
 function returnTo(): string {
 	const { pathname, search } = window.location;
-	return pathname === '/' || pathname === '/login' ? '/login' : pathname + search;
+	return pathname === '/' || pathname === '/login' || pathname === '/edit/try'
+		? '/login'
+		: pathname + search;
 }
 
 /** A custom domain has no sign-in of its own: send the person to the canonical site. */

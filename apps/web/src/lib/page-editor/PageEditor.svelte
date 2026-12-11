@@ -18,6 +18,11 @@
 		launchConfetti
 	} from '@atmo-dev/kit';
 	import {
+		Eye,
+		PenLine,
+		Palette,
+		CircleHelp,
+		X,
 		Ellipsis,
 		Monitor,
 		PanelLeft,
@@ -32,7 +37,7 @@
 	import type { Leaf as LeafView, ViewNode } from '#lib/page/types.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
 	import { getImage } from '#lib/helpers/images.ts';
-	import { getDescription, getName } from '#lib/helpers/website.ts';
+	import { getName } from '#lib/helpers/website.ts';
 	import ContextProvider from '#lib/website/view/ContextProvider.svelte';
 	import Head from '#lib/website/view/Head.svelte';
 	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
@@ -54,6 +59,9 @@
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import FirstPage from './ui/FirstPage.svelte';
+	import GuestDraft from './ui/GuestDraft.svelte';
+	import Guide from './ui/Guide.svelte';
+	import { importTrial, readTrial, type Trial } from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
 	import Sheet from './ui/Sheet.svelte';
@@ -61,6 +69,7 @@
 	import Grid from './canvas/Grid.svelte';
 	import { presetsFor } from './canvas/rules.ts';
 	import Profile from './canvas/Profile.svelte';
+	import Preview from './canvas/Preview.svelte';
 	import { sections } from '../page/sections.ts';
 
 	// Card containers share Grid's props and editText handle. Resolve the registry's canvas here,
@@ -79,6 +88,7 @@
 			doc: PageDocument;
 			views: Record<string, PageView>;
 			pds?: string;
+			guest?: { address: string; failed: boolean };
 			write: boolean;
 			base: string;
 		};
@@ -93,6 +103,18 @@
 		pds: v3.pds,
 		...(initial.origin === 'legacy' ? { legacy: async () => initial } : {})
 	});
+	const guest = untrack(() => v3.guest);
+	if (guest) delete host.drafts;
+	let trial = $state.raw<Trial>();
+	let publishOpen = $state(false);
+	let helpOpen = $state(false);
+	let showTip = $state(false);
+	let typingInField = $state(false);
+	let previewed = $state(false);
+	let styled = $state(false);
+	let helpButton = $state<HTMLButtonElement | null>(null);
+	let publishButton = $state<HTMLButtonElement | null>(null);
+	let restored = $state(false);
 	/** The records as stored now, for Reload after a conflict. */
 	const load = () => loadStored(host, initial);
 	const ed = new EditorState(
@@ -144,6 +166,7 @@
 	let refreshing: ReturnType<typeof setTimeout> | undefined;
 	let firstShape = '';
 	$effect(() => {
+		if (guest) return;
 		const key = shape;
 		if (!firstShape) {
 			firstShape = key;
@@ -151,6 +174,7 @@
 		}
 		clearTimeout(refreshing);
 		refreshing = setTimeout(() => untrack(() => refresh()), 900);
+		return () => clearTimeout(refreshing);
 	});
 	async function refresh() {
 		const rkey = ed.open;
@@ -196,13 +220,22 @@
 	setIsRealMobile(() => small.current);
 	setIsCoarse(() => coarse.current);
 
-	let ready = $state(false);
 	onMount(() => {
-		ready = true;
 		// Section titles of cards became Heading elements on open: say so, the next publish writes it.
 		if (unlabelCalls(initial).some((call) => call.name === 'insertNode'))
 			ed.say('Section titles are Heading elements now. Publish to keep it.');
-		void ed.core.restoreDrafts().then(({ stale }) => (ed.stale = stale));
+		if (guest) {
+			restored = true;
+			return;
+		}
+		void ed.core
+			.restoreDrafts()
+			.then(async ({ stale }) => {
+				ed.stale = stale;
+				if (ed.blank && !ed.snap.dirty && !stale.length && v3.write)
+					trial = await readTrial().catch(() => undefined);
+			})
+			.finally(() => (restored = true));
 	});
 
 	// --- Adding --------------------------------------------------------------------------------
@@ -238,7 +271,69 @@
 		ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop' && !scaled
 	);
 
+	function togglePreview() {
+		ed.preview = !ed.preview;
+		if (ed.preview) {
+			previewed = true;
+			ed.select(null);
+			choosing = false;
+			sidebar = false;
+			adding = null;
+			helpOpen = false;
+		}
+	}
+	function panel(view: string) {
+		ed.select(null);
+		tab = view;
+		sidebar = true;
+		choosing = false;
+		if (view === 'site') styled = true;
+	}
+	function guide(step: 'card' | 'style' | 'preview' | 'structure' | 'publish') {
+		helpOpen = false;
+		setTimeout(() => {
+			if (step === 'card') add('elements');
+			if (step === 'style') panel('site');
+			if (step === 'preview') togglePreview();
+			if (step === 'structure') panel('sections');
+			if (step === 'publish') {
+				if (guest) publishOpen = true;
+				else publishButton?.focus();
+			}
+		}, 100);
+	}
+	async function useTrial() {
+		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
+		const { doc, address } = trial;
+		try {
+			const draft = importTrial(doc, ed.doc);
+			if (
+				!ed.edit((current) => {
+					current.site = draft.site;
+					current.pages = draft.pages;
+					current.tasks = draft.tasks;
+				})
+			)
+				return;
+			ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
+			trial = undefined;
+			if (address) {
+				const response = await fetch(`/api/subdomain?name=${encodeURIComponent(address)}`);
+				if (!response.ok) throw new Error('address');
+				ed.say(
+					`${address}.atmo.page ${(await response.json()).available ? 'is available, not reserved.' : 'is taken.'}`
+				);
+			}
+		} catch {
+			ed.say(
+				ed.blank
+					? 'Could not open this draft. It’s still in this browser.'
+					: 'Draft opened. Could not check your preferred address.'
+			);
+		}
+	}
 	function add(to: AddKind) {
+		if (to === 'elements' && !ed.canInsertCard) to = 'sections';
 		if (to === 'elements') ed.select(null);
 		if (small.current) sidebar = false;
 		choosing = false;
@@ -306,10 +401,16 @@
 		}
 		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
 	}
-	function onslot(section: PageNode, cell: Cell) {
+	function onslot(section: PageNode, cell: Cell, quick?: 'text' | 'image') {
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.slot = { section: section.id, ...cell };
+		const entry = quick && ed.fitting.find((e) => e.type.cardType === quick);
+		if (entry) {
+			finish(entry);
+			added = false;
+			return;
+		}
 		adding = 'elements';
 	}
 	function onkey(event: KeyboardEvent, node: PageNode) {
@@ -322,11 +423,17 @@
 	const typing = (target: EventTarget | null) =>
 		!!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
 	function keydown(event: KeyboardEvent) {
+		if (ed.blank || !restored) return;
+		if (ed.preview) {
+			if (event.key === 'Escape') togglePreview();
+			return;
+		}
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.toLowerCase();
 		if (mod && key === 's') {
 			event.preventDefault();
-			if (ed.dirty) void ed.save();
+			if (guest) ed.say('Guest drafts save automatically in this browser.');
+			else if (v3.write && ed.dirty) void ed.save();
 		} else if (mod && (key === 'z' || key === 'y') && !typing(event.target)) {
 			event.preventDefault();
 			if (key === 'y' || event.shiftKey) ed.redo();
@@ -339,6 +446,7 @@
 		}
 	}
 	function paste(event: ClipboardEvent) {
+		if (ed.blank || ed.preview || !restored) return;
 		const text = event.clipboardData?.getData('text/plain').trim() ?? '';
 		if (typing(event.target) || !/^https?:\/\/\S+$/i.test(text)) return;
 		event.preventDefault();
@@ -361,6 +469,14 @@
 					? 'Publish'
 					: 'Published'
 	);
+	async function copyAddress(url: string) {
+		try {
+			await navigator.clipboard.writeText(url);
+			ed.say('Link copied');
+		} catch {
+			ed.say(url);
+		}
+	}
 	let wasStored = initial.site.cid !== null;
 	$effect(() => {
 		const last = ed.snap.lastSave;
@@ -373,403 +489,528 @@
 
 <svelte:window
 	onkeydown={keydown}
+	onfocusin={(event) => (typingInField = typing(event.target))}
+	onfocusout={() => (typingInField = false)}
 	onpaste={paste}
 	onbeforeunload={(event) => {
 		if (ed.dirty && v3.write) event.preventDefault();
 	}}
 />
 
-<Head favicon={avatar ?? null} title={getName(site)} image="" palette={false} />
+<Head
+	favicon={avatar ?? null}
+	title={guest ? 'Draft · atmo.page' : getName(site)}
+	image=""
+	palette={false}
+/>
 
 {#snippet structure()}
 	<Sidebar
 		{ed}
 		bind:view={tab}
 		{avatar}
-		name={getName(site)}
+		name={String(ed.doc.site.value.name || getName(site))}
 		onadd={() => add('sections')}
 		onopen={() => small.current && (sidebar = false)}
 	/>
 {/snippet}
 
 <div
-	class="[--atmo-nav-top:3.25rem] [--atmo-sidebar-width:238px]"
+	class="[--atmo-nav-top:3.5rem] [--atmo-sidebar-width:284px]"
 	data-page-editor="v3"
-	data-ready={ready || undefined}
+	data-ready={restored || undefined}
 >
-	<header
-		class="border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-925 sticky top-0 z-40 flex h-13 items-center gap-1 border-b px-2"
-	>
-		<IconButton label="Structure" aria-expanded={sidebar} onclick={() => (sidebar = !sidebar)}>
-			<Icon img={PanelLeft} size={18} />
-		</IconButton>
-		<IconButton label="Undo" disabled={!ed.snap.canUndo} onclick={() => ed.undo()}>
-			<Icon img={Undo2} size={18} />
-		</IconButton>
-		<IconButton label="Redo" disabled={!ed.snap.canRedo} onclick={() => ed.redo()}>
-			<Icon img={Redo2} size={18} />
-		</IconButton>
-		<span class="flex-1"></span>
-		<ToggleGroup
-			aria-label="Arrangement"
-			bind:value={() => device, (value) => void (value && (choice = value as 'desktop' | 'phone'))}
+	{#if !ed.blank && restored}
+		<header
+			class="border-base-200 bg-base-50/95 dark:border-base-800 dark:bg-base-925/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b px-1.5 backdrop-blur-md sm:gap-1.5 sm:px-4"
 		>
-			<ToggleGroupItem value="desktop" aria-label="Desktop">
-				<Icon img={Monitor} size={16} />
-			</ToggleGroupItem>
-			<ToggleGroupItem value="phone" aria-label="Phone">
-				<Icon img={Smartphone} size={16} />
-			</ToggleGroupItem>
-		</ToggleGroup>
-		<span class="flex-1"></span>
-		<Button
-			size="sm"
-			class="min-w-22"
-			loading={ed.publish === 'saving'}
-			disabled={!v3.write || (!ed.dirty && ed.publish !== 'saving')}
-			onclick={() => ed.save()}
-		>
-			{label}
-		</Button>
-	</header>
-
-	{#if ed.stale.length}
-		<div
-			role="status"
-			class="border-base-300 dark:border-base-800 flex flex-wrap items-center justify-center gap-x-3 border-b px-4 py-1.5 text-[.8125rem]"
-		>
-			This is the newer version. Your edits are kept.
-			<span class="flex">
-				<Button variant="link" size="sm" class="px-2" onclick={() => ed.reapply()}>Reapply</Button>
-				<Button variant="link" size="sm" class="px-2" onclick={() => ed.discardStale()}>
-					Discard
-				</Button>
-			</span>
-		</div>
-	{/if}
-
-	{#if sidebar || small.current}
-		<WorkspaceSidebar
-			label="Structure"
-			bind:open={() => sidebar, (value) => small.current && (sidebar = value)}
-			class="transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 starting:-translate-x-3 starting:opacity-0"
-		>
-			{@render structure()}
-		</WorkspaceSidebar>
-	{/if}
-
-	<ContextProvider data={site} isEditing={true}>
-		<ImageViewerProvider />
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-		<main
-			bind:clientWidth={viewport}
-			inert={ed.publish === 'saving'}
-			class={[
-				'min-h-[calc(100dvh-3.25rem)] overflow-x-clip',
-				'transition-[padding] duration-200 motion-reduce:transition-none',
-				docked && 'pl-[calc(var(--atmo-sidebar-width)+12px)]',
-				device === 'phone' && !small.current && 'bg-base-200 dark:bg-base-950 py-6'
-			]}
-			style:height={scaled ? `${Math.max(pageHeight * ed.zoom, 500)}px` : undefined}
-			onclick={() => ed.select(null)}
-		>
-			<div
-				bind:clientHeight={pageHeight}
-				data-atmo-site="editor"
-				{...theme.attributes}
-				style:color-scheme={theme.scheme}
-				style:width={scaled ? `${DESKTOP}px` : undefined}
-				style:transform={scaled ? `scale(${ed.zoom})` : undefined}
-				class={[
-					'group/wrapper @container/wrapper relative mx-auto pb-40',
-					theme.scheme,
-					device === 'phone' && !small.current
-						? 'min-h-[40rem] max-w-[390px] overflow-hidden rounded-2xl'
-						: 'min-h-[calc(100dvh-3.25rem)] w-full',
-					scaled && 'origin-top-left'
-				]}
+			{#if !ed.preview}
+				<IconButton label="Structure" aria-expanded={sidebar} onclick={() => (sidebar = !sidebar)}>
+					<Icon img={PanelLeft} size={18} />
+				</IconButton>
+				<button
+					type="button"
+					class="text-base-600 hover:bg-base-200 dark:text-base-300 dark:hover:bg-base-800 mr-2 cursor-pointer rounded-full px-2.5 py-1 text-[.8125rem] font-medium max-md:hidden"
+					onclick={() => panel('sections')}
+				>
+					{ed.several ? 'Advanced' : 'Simple'}
+				</button>
+				<IconButton label="Undo" disabled={!ed.snap.canUndo} onclick={() => ed.undo()}>
+					<Icon img={Undo2} size={18} />
+				</IconButton>
+				<IconButton label="Redo" disabled={!ed.snap.canRedo} onclick={() => ed.redo()}>
+					<Icon img={Redo2} size={18} />
+				</IconButton>
+			{:else}<span class="px-2 text-sm font-medium">Preview</span>{/if}
+			<span class="flex-1"></span>
+			<ToggleGroup
+				aria-label="Arrangement"
+				bind:value={
+					() => device, (value) => void (value && (choice = value as 'desktop' | 'phone'))
+				}
 			>
-				{#if ed.menu.length > 1}
-					<nav
-						aria-label="Pages"
-						class="mx-auto flex max-w-lg flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:max-w-4xl @5xl/wrapper:px-12"
-					>
-						{#each ed.menu as item (item.uri)}
-							{@const target = ed.pages.find((page) => item.uri.endsWith(`/${page.rkey}`))}
-							{#if target}
-								<button
-									type="button"
-									class={[
-										'cursor-pointer transition-colors',
-										target.rkey === ed.open
-											? 'text-accent-600 dark:text-accent-400'
-											: 'text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50'
-									]}
-									onclick={(event) => {
-										event.stopPropagation();
-										ed.openPage(target.rkey);
-									}}
-								>
-									{item.label}
-								</button>
-							{:else}
-								<span class="text-base-500">{item.label} ↗</span>
-							{/if}
-						{/each}
-					</nav>
-				{/if}
+				<ToggleGroupItem value="desktop" aria-label="Desktop">
+					<Icon img={Monitor} size={16} />
+				</ToggleGroupItem>
+				<ToggleGroupItem value="phone" aria-label="Phone">
+					<Icon img={Smartphone} size={16} />
+				</ToggleGroupItem>
+			</ToggleGroup>
+			<span class="flex-1"></span>
+			{#if ed.preview}<Button variant="secondary" size="sm" onclick={togglePreview}>
+					<Icon img={PenLine} size={16} />Edit
+				</Button>
+			{:else}
+				<IconButton label="Preview" onclick={togglePreview}>
+					<Icon img={Eye} size={19} />
+				</IconButton>
+			{/if}
+			{#if guest}<div class={ed.preview ? 'hidden' : 'flex items-center gap-2'}>
+					<GuestDraft {ed} {guest} bind:open={publishOpen} />
+				</div>{:else if !ed.preview}
+				<Button
+					bind:ref={publishButton}
+					size="sm"
+					class="sm:min-w-22"
+					loading={ed.publish === 'saving'}
+					disabled={!v3.write || (!ed.dirty && ed.publish !== 'saving')}
+					onclick={() => ed.save()}
+				>
+					{label}
+				</Button>
+			{/if}
+		</header>
+
+		{#if ed.stale.length}
+			<div
+				role="status"
+				class="border-base-300 dark:border-base-800 flex flex-wrap items-center justify-center gap-x-3 border-b px-4 py-1.5 text-[.8125rem]"
+			>
+				This is the newer version. Your edits are kept.
+				<span class="flex">
+					<Button variant="link" size="sm" class="px-2" onclick={() => ed.reapply()}>
+						Reapply
+					</Button>
+					<Button variant="link" size="sm" class="px-2" onclick={() => ed.discardStale()}>
+						Discard
+					</Button>
+				</span>
+			</div>
+		{/if}
+
+		{#if sidebar || small.current}
+			<WorkspaceSidebar
+				label="Structure"
+				bind:open={() => sidebar, (value) => small.current && (sidebar = value)}
+				class="transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 starting:-translate-x-3 starting:opacity-0"
+			>
+				{@render structure()}
+			</WorkspaceSidebar>
+		{/if}
+
+		<ContextProvider data={site} isEditing={!ed.preview}>
+			<ImageViewerProvider />
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+			<main
+				bind:clientWidth={viewport}
+				inert={ed.publish === 'saving'}
+				class={[
+					'min-h-[calc(100dvh-3.25rem)] overflow-x-clip',
+					'transition-[padding] duration-200 motion-reduce:transition-none',
+					docked && 'pl-[calc(var(--atmo-sidebar-width)+12px)]',
+					device === 'phone' && !small.current && 'bg-base-200 dark:bg-base-950 py-6'
+				]}
+				style:height={scaled ? `${Math.max(pageHeight * ed.zoom, 500)}px` : undefined}
+				onclick={() => ed.select(null)}
+			>
 				<div
+					bind:clientHeight={pageHeight}
+					data-atmo-site="editor"
+					{...theme.attributes}
+					style:color-scheme={theme.scheme}
+					style:width={scaled ? `${DESKTOP}px` : undefined}
+					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
-						'mx-auto max-w-lg',
-						side
-							? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
-							: '@5xl/wrapper:max-w-4xl'
+						'group/wrapper @container/wrapper relative mx-auto pb-40',
+						theme.scheme,
+						device === 'phone' && !small.current
+							? 'min-h-[40rem] max-w-[390px] overflow-hidden rounded-2xl'
+							: 'min-h-[calc(100dvh-3.25rem)] w-full',
+						scaled && 'origin-top-left'
 					]}
 				>
-					{#if side}
-						<div class="@5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
-							<Profile
-								{ed}
-								{avatar}
-								fallbackName={site.profile?.displayName || site.handle}
-								fallbackDescription={site.profile?.description ?? ''}
-								side
-							/>
-						</div>
-					{:else}
-						<div></div>
-					{/if}
-					<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-						{#if ed.profile && !side}
-							<Profile
-								{ed}
-								{avatar}
-								fallbackName={site.profile?.displayName || site.handle}
-								fallbackDescription={site.profile?.description ?? ''}
-							/>
-						{/if}
-						{#each ed.content as section (section.id)}
-							{@const kind = kindOf(section)}
-							{@const layout = sections[kind]}
-							{@const current = ed.several && ed.section === section}
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<section
-								data-section={section.id}
-								data-node={layout.cards === 'none' ? section.id : undefined}
-								aria-current={current ? 'true' : undefined}
-								class={[
-									'relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
-									section.style?.width === 'narrow' && 'mx-auto! max-w-xl',
-									ed.several && 'outline-1 outline-transparent',
-									current && 'outline-base-400! dark:outline-base-600! outline-dashed',
-									ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
-								]}
-								onclick={(event) => {
-									event.stopPropagation();
-									if (ed.selected) ed.select(null);
-									ed.currentId = section.id;
-								}}
-							>
-								{#if current}
+					{#if ed.menu.length > 1}
+						<nav
+							aria-label="Pages"
+							class="mx-auto flex max-w-lg flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:max-w-4xl @5xl/wrapper:px-12"
+						>
+							{#each ed.menu as item (item.uri)}
+								{@const target = ed.pages.find((page) => item.uri.endsWith(`/${page.rkey}`))}
+								{#if target}
 									<button
 										type="button"
-										data-settings={section.id}
-										aria-label="{ed.sectionName(section)}, section settings"
-										class="border-base-300 bg-base-50 text-base-700 outline-accent-700 hover:text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-300 dark:hover:text-base-50 absolute -top-[26px] left-0 z-10 flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs focus-visible:outline-2"
-										style:transform={scaled ? `scale(${1 / ed.zoom})` : undefined}
-										style:transform-origin="bottom left"
+										class={[
+											'cursor-pointer transition-colors',
+											target.rkey === ed.open
+												? 'text-accent-600 dark:text-accent-400'
+												: 'text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50'
+										]}
 										onclick={(event) => {
 											event.stopPropagation();
-											ed.select(section.id, true);
+											ed.openPage(target.rkey);
 										}}
 									>
-										{ed.sectionName(section)}
+										{item.label}
 									</button>
+								{:else}
+									<span class="text-base-500">{item.label} ↗</span>
 								{/if}
-								{#if layout.cards !== 'none'}
-									{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
-									<Canvas
-										bind:this={grids[section.id]}
-										{ed}
+							{/each}
+						</nav>
+					{/if}
+					<div
+						data-preview={ed.preview || undefined}
+						class={[
+							'mx-auto max-w-lg',
+							side
+								? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
+								: '@5xl/wrapper:max-w-4xl'
+						]}
+					>
+						{#if side}
+							<div class="@5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
+								<Profile
+									{ed}
+									{avatar}
+									fallbackName={site.profile?.displayName || site.handle}
+									fallbackDescription={site.profile?.description ?? ''}
+									side
+								/>
+							</div>
+						{:else}
+							<div></div>
+						{/if}
+						<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
+							{#if ed.profile && !side}
+								<Profile
+									{ed}
+									{avatar}
+									fallbackName={site.profile?.displayName || site.handle}
+									fallbackDescription={site.profile?.description ?? ''}
+								/>
+							{/if}
+							{#each ed.content as section (section.id)}
+								{@const kind = kindOf(section)}
+								{@const layout = sections[kind]}
+								{@const current = !ed.preview && ed.several && ed.section === section}
+								{#if ed.preview}
+									<Preview
 										{section}
+										{leaves}
+										phone={device === 'phone'}
+										stored={views[ed.open]?.atmo.sections.find((n) => n.id === section.id)}
+									/>
+								{:else}
+									<!-- svelte-ignore a11y_no_static_element_interactions -->
+									<section
+										data-section={section.id}
+										data-node={layout.cards === 'none' ? section.id : undefined}
+										aria-current={current ? 'true' : undefined}
+										class={[
+											'relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
+											section.style?.width === 'narrow' && 'mx-auto! max-w-xl',
+											ed.several && 'outline-1 outline-transparent',
+											current && 'outline-base-400! dark:outline-base-600! outline-dashed',
+											ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
+										]}
+										onclick={(event) => {
+											event.stopPropagation();
+											if (ed.selected) ed.select(null);
+											ed.currentId = section.id;
+										}}
+									>
+										{#if current}
+											<button
+												type="button"
+												data-settings={section.id}
+												aria-label="{ed.sectionName(section)}, section settings"
+												class="border-base-300 bg-base-50 text-base-700 outline-accent-700 hover:text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-300 dark:hover:text-base-50 absolute -top-[26px] left-0 z-10 flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs focus-visible:outline-2"
+												style:transform={scaled ? `scale(${1 / ed.zoom})` : undefined}
+												style:transform-origin="bottom left"
+												onclick={(event) => {
+													event.stopPropagation();
+													ed.select(section.id, true);
+												}}
+											>
+												{ed.sectionName(section)}
+											</button>
+										{/if}
+										{#if layout.cards !== 'none'}
+											{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
+											<Canvas
+												bind:this={grids[section.id]}
+												{ed}
+												{section}
+												{leaves}
+												{touch}
+												{onslot}
+												{onkey}
+											/>
+										{:else if layout.canvas === 'Text'}
+											<div
+												class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 w-full max-w-none"
+											>
+												{#key section.id}
+													<MarkdownField
+														value={String(
+															(section.content as Record<string, unknown> | undefined)?.text ?? ''
+														)}
+														label="Text"
+														placeholder="Write something…"
+														onchange={(markdown) => ed.setText(section, markdown)}
+													/>
+												{/key}
+											</div>
+										{:else}
+											{@const shown = views[ed.open]?.atmo.sections.find(
+												(node) => node.id === section.id
+											)}
+											<div inert>
+												{#if shown && shown.type !== 'profile'}
+													<Section node={shown} isMobile={device === 'phone'} />
+												{:else}
+													<p class="text-base-500 py-8 text-center text-sm">
+														{kind === 'list'
+															? 'Your list shows here once it is published.'
+															: 'Made in another app. It stays as it is.'}
+													</p>
+												{/if}
+											</div>
+										{/if}
+									</section>
+								{/if}
+							{/each}
+							{#if !ed.content.length && !ed.preview}
+								<!-- An empty page is an empty block grid: its slots add the first element (and the grid). -->
+								<section class="relative mx-4 mt-6 lg:mx-8">
+									<Grid
+										{ed}
+										section={{ id: 'grid', kind: 'container', children: [] }}
 										{leaves}
 										{touch}
 										{onslot}
 										{onkey}
 									/>
-								{:else if layout.canvas === 'Text'}
-									<div
-										class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 w-full max-w-none"
-									>
-										{#key section.id}
-											<MarkdownField
-												value={String(
-													(section.content as Record<string, unknown> | undefined)?.text ?? ''
-												)}
-												label="Text"
-												placeholder="Write something…"
-												onchange={(markdown) => ed.setText(section, markdown)}
-											/>
-										{/key}
-									</div>
-								{:else}
-									{@const shown = views[ed.open]?.atmo.sections.find(
-										(node) => node.id === section.id
-									)}
-									<div inert>
-										{#if shown && shown.type !== 'profile'}
-											<Section node={shown} isMobile={device === 'phone'} />
-										{:else}
-											<p class="text-base-500 py-8 text-center text-sm">
-												{kind === 'list'
-													? 'Your list shows here once it is published.'
-													: 'Made in another app. It stays as it is.'}
-											</p>
-										{/if}
-									</div>
-								{/if}
-							</section>
-						{/each}
-						{#if !ed.content.length}
-							<!-- An empty page is an empty block grid: its slots add the first element (and the grid). -->
-							<section class="relative mx-4 mt-6 lg:mx-8">
-								<Grid
-									{ed}
-									section={{ id: 'grid', kind: 'container', children: [] }}
-									{leaves}
-									{touch}
-									{onslot}
-									{onkey}
-								/>
-							</section>
-						{/if}
-						<MadeWithBlento class="block pt-8 text-center" />
+								</section>
+							{/if}
+							{#if ed.preview}<MadeWithBlento class="block pt-8 text-center" />{/if}
+						</div>
 					</div>
 				</div>
+			</main>
+
+			{#if creating}
+				{@const Modal = creating.modal}
+				<Modal
+					bind:item={creating.item}
+					oncreate={() => {
+						const { element, item } = creating!;
+						creating = null;
+						finish(element, $state.snapshot(item.cardData) as Record<string, unknown>);
+					}}
+					oncancel={() => (creating = null)}
+				/>
+			{/if}
+		</ContextProvider>
+
+		{#if selected}
+			<Sheet
+				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
+				onCloseAutoFocus={closeFocus}
+				title={ed.nameOf(selected)}
+				{anchor}
+				side={selectedCard ? 'right' : 'bottom'}
+				align="start"
+			>
+				{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
+			</Sheet>
+		{/if}
+
+		{#if touch && selectedCard && !ed.settingsOpen}
+			{@const node = selectedCard}
+			{@const cell = cellOf(node, ed.arrangement)}
+			{@const inGrid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid'}
+			{@const type = ed.typeOf(node)}
+			{@const presets =
+				inGrid && type?.size?.resizable !== false
+					? presetsFor(type && CardDefinitionsByType[type.cardType], ed.arrangement === 'default')
+					: []}
+			<div
+				class={[
+					'rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 border p-1.5',
+					docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
+				]}
+				role="toolbar"
+				aria-label={ed.nameOf(node)}
+			>
+				{#if presets.length > 1}
+					{#each presets as size (size.label)}
+						<IconButton
+							label={size.label}
+							aria-pressed={cell.width === size.width && cell.height === size.height}
+							class="aria-pressed:text-accent-700 dark:aria-pressed:text-accent-300"
+							onclick={() => ed.resize(node, size.width, size.height)}
+						>
+							<span
+								class="rounded-[3px] bg-current"
+								style:width="{size.w * 5}px"
+								style:height="{size.h * 5}px"
+							></span>
+						</IconButton>
+					{/each}
+				{/if}
+				<IconButton label="Settings" onclick={() => (ed.settingsOpen = true)}>
+					<Icon img={Ellipsis} size={18} />
+				</IconButton>
+				<IconButton label="Delete" class="red" onclick={() => ed.remove(node.id)}>
+					<Icon img={Trash2} size={18} />
+				</IconButton>
 			</div>
-		</main>
-
-		{#if creating}
-			{@const Modal = creating.modal}
-			<Modal
-				bind:item={creating.item}
-				oncreate={() => {
-					const { element, item } = creating!;
-					creating = null;
-					finish(element, $state.snapshot(item.cardData) as Record<string, unknown>);
-				}}
-				oncancel={() => (creating = null)}
-			/>
-		{/if}
-	</ContextProvider>
-
-	{#if selected}
-		<Sheet
-			bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
-			onCloseAutoFocus={closeFocus}
-			title={ed.nameOf(selected)}
-			{anchor}
-			side={selectedCard ? 'right' : 'bottom'}
-			align="start"
-		>
-			{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
-		</Sheet>
-	{/if}
-
-	{#if touch && selectedCard && !ed.settingsOpen}
-		{@const node = selectedCard}
-		{@const cell = cellOf(node, ed.arrangement)}
-		{@const inGrid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid'}
-		{@const type = ed.typeOf(node)}
-		{@const presets =
-			inGrid && type?.size?.resizable !== false
-				? presetsFor(type && CardDefinitionsByType[type.cardType], ed.arrangement === 'default')
-				: []}
-		<div
-			class={[
-				'rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 border p-1.5',
-				docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
-			]}
-			role="toolbar"
-			aria-label={ed.nameOf(node)}
-		>
-			{#if presets.length > 1}
-				{#each presets as size (size.label)}
-					<IconButton
-						label={size.label}
-						aria-pressed={cell.width === size.width && cell.height === size.height}
-						class="aria-pressed:text-accent-700 dark:aria-pressed:text-accent-300"
-						onclick={() => ed.resize(node, size.width, size.height)}
+		{:else}
+			{#if !ed.preview}
+				<div
+					class={[
+						'fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2.5',
+						docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
+					]}
+				>
+					{#if showTip && !typingInField && !ed.selected && !adding && !choosing && !helpOpen && !sidebar}
+						<div
+							class="border-base-200 bg-base-50 dark:border-base-700 dark:bg-base-900 flex w-[min(21rem,92vw)] items-center gap-1 rounded-2xl border py-2 pr-1 pl-4 text-[.8125rem] shadow-lg"
+						>
+							<button
+								type="button"
+								class="flex-1 cursor-pointer text-left"
+								onclick={() => (helpOpen = true)}
+							>
+								<strong class="block font-medium">Make it yours</strong><span
+									class="text-base-600 dark:text-base-400"
+								>
+									{ed.content.some((s) => s.children?.length)
+										? 'Select a card to edit it or drag to move it.'
+										: ed.canInsertCard
+											? 'Add a card, or paste a link anywhere.'
+											: 'Open the guide to explore your page.'}
+								</span>
+							</button>
+							<IconButton label="Dismiss tip" onclick={() => (showTip = false)}>
+								<Icon img={X} size={15} />
+							</IconButton>
+						</div>
+					{/if}
+					<div
+						class="border-base-200 bg-base-50 dark:border-base-700 dark:bg-base-900 flex items-center gap-1 rounded-full border p-1.5 shadow-[0_6px_28px_#0002]"
 					>
-						<span
-							class="rounded-[3px] bg-current"
-							style:width="{size.w * 5}px"
-							style:height="{size.h * 5}px"
-						></span>
-					</IconButton>
-				{/each}
+						<AddButton bind:open={choosing} bind:ref={plus} onchoose={add} />
+						<Button
+							variant="ghost"
+							class="rounded-full px-3"
+							aria-pressed={sidebar && tab === 'site'}
+							onclick={() => (sidebar && tab === 'site' ? (sidebar = false) : panel('site'))}
+						>
+							<Icon img={Palette} size={19} />Appearance
+						</Button>
+						<IconButton bind:ref={helpButton} label="Guide" onclick={() => (helpOpen = !helpOpen)}>
+							<Icon img={CircleHelp} size={20} />
+						</IconButton>
+					</div>
+				</div>
+				<Sheet
+					title="Make it yours"
+					bind:open={helpOpen}
+					anchor={helpButton}
+					side="top"
+					align="end"
+					class="w-80"
+				>
+					<Guide {ed} guest={!!guest} {styled} {previewed} go={guide} />
+				</Sheet>
 			{/if}
-			<IconButton label="Settings" onclick={() => (ed.settingsOpen = true)}>
-				<Icon img={Ellipsis} size={18} />
-			</IconButton>
-			<IconButton label="Delete" class="red" onclick={() => ed.remove(node.id)}>
-				<Icon img={Trash2} size={18} />
-			</IconButton>
-		</div>
-	{:else}
-		<AddButton bind:open={choosing} bind:ref={plus} onchoose={add} />
-	{/if}
-
-	<Sheet
-		bind:open={() => !!adding && !!plus, (value) => !value && ((adding = null), (ed.slot = null))}
-		title={adding === 'elements' && ed.several && ed.section
-			? `Add to ${ed.sectionName(ed.section)}`
-			: titles[adding ?? 'elements']}
-		anchor={plus}
-		side="top"
-		align="end"
-		full={adding === 'elements'}
-		onCloseAutoFocus={closeFocus}
-		class={adding === 'elements' ? 'w-[28rem]' : 'w-80'}
-	>
-		{#if adding}
-			<Chooser {ed} kind={adding} onpick={pick} ondone={() => ((added = true), (adding = null))} />
 		{/if}
-	</Sheet>
 
-	{#if ed.note}
-		<div
-			role="status"
-			class="rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 border py-2 pr-2 pl-4 text-sm shadow-sm"
+		<Sheet
+			bind:open={() => !!adding && !!plus, (value) => !value && ((adding = null), (ed.slot = null))}
+			title={adding === 'elements' && ed.several && ed.section
+				? `Add to ${ed.sectionName(ed.section)}`
+				: titles[adding ?? 'elements']}
+			anchor={plus}
+			side="top"
+			align="center"
+			full={adding === 'elements'}
+			onCloseAutoFocus={closeFocus}
+			class={adding === 'elements' ? 'w-[28rem]' : 'w-80'}
 		>
-			{ed.note.text}
-			{#if ed.note.action}
-				{@const action = ed.note.action}
-				<Button size="sm" variant="secondary" onclick={() => ((ed.note = null), action.run())}>
-					{action.label}
-				</Button>
+			{#if adding}
+				<Chooser
+					{ed}
+					kind={adding}
+					onpick={pick}
+					ondone={() => ((added = true), (adding = null))}
+				/>
 			{/if}
-		</div>
-	{/if}
+		</Sheet>
 
-	<Modal
-		bind:open={() => ed.publish === 'conflict', (value) => !value && (ed.publish = 'idle')}
-		title="This site changed somewhere else"
-		description="It was published from another device or app while you were editing. Nothing was saved."
-	>
-		<div class="grid gap-2 sm:grid-cols-2">
-			<Button variant="secondary" data-autofocus onclick={() => ed.reload()}>Reload</Button>
-			<Button class="red" onclick={() => ed.overwrite()}>Overwrite</Button>
-			<p class="text-base-600 dark:text-base-400 text-xs">
-				Shows the other version. Your edits are kept to reapply.
-			</p>
-			<p class="text-base-600 dark:text-base-400 text-xs max-sm:-order-1 max-sm:hidden">
-				Publishes yours and replaces the other version.
-			</p>
-		</div>
-	</Modal>
+		{#if ed.note}
+			<div
+				role="status"
+				class="rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed top-16 left-1/2 z-50 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-3 border py-2 pr-2 pl-4 text-sm shadow-sm"
+			>
+				{ed.note.text}
+				{#if ed.note.text === 'Published' && data.canonicalUrl}
+					{@const url = data.canonicalUrl}
+					<Button variant="secondary" size="sm" href={url} target="_blank" rel="noopener">
+						View site
+					</Button>
+					<Button size="sm" onclick={() => copyAddress(url)}>Copy link</Button>
+				{/if}
+				{#if ed.note.action}
+					{@const action = ed.note.action}
+					<Button size="sm" variant="secondary" onclick={() => ((ed.note = null), action.run())}>
+						{action.label}
+					</Button>
+				{/if}
+			</div>
+		{/if}
 
-	{#if ed.blank}
-		<FirstPage onpick={(kind) => ed.start(kind)} />
-	{/if}
+		<Modal
+			bind:open={() => ed.publish === 'conflict', (value) => !value && (ed.publish = 'idle')}
+			title="This site changed somewhere else"
+			description="It was published from another device or app while you were editing. Nothing was saved."
+		>
+			<div class="grid gap-2 sm:grid-cols-2">
+				<Button variant="secondary" data-autofocus onclick={() => ed.reload()}>Reload</Button>
+				<Button class="red" onclick={() => ed.overwrite()}>Overwrite</Button>
+				<p class="text-base-600 dark:text-base-400 text-xs">
+					Shows the other version. Your edits are kept to reapply.
+				</p>
+				<p class="text-base-600 dark:text-base-400 text-xs max-sm:-order-1 max-sm:hidden">
+					Publishes yours and replaces the other version.
+				</p>
+			</div>
+		</Modal>
+	{:else if restored}
+		<FirstPage
+			{trial}
+			onimport={useTrial}
+			guest={!!guest}
+			name={site.profile?.displayName}
+			handle={guest ? undefined : site.handle}
+			{avatar}
+			description={site.profile?.description}
+			onpick={(kind, color, links) => {
+				ed.start(kind, color, links);
+				showTip = true;
+			}}
+		/>
+	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 </div>

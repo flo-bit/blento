@@ -121,7 +121,9 @@
 				onslot(section, { x: 0, y: 0, width: 1, height: 1 });
 			}}
 		>
-			{#if !index}<Icon img={Plus} size={20} />{/if}
+			{#if !index}<span class="flex items-center gap-2 text-sm">
+					<Icon img={Plus} size={20} />Add a link
+				</span>{/if}
 		</button>
 	{/each}
 </div>

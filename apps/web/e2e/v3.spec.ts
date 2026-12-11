@@ -53,7 +53,7 @@ const leaves = (nodes: Node[]): Node[] =>
 
 async function addElement(page: Page, name: string) {
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await page.getByRole('button', { name: 'Elements', exact: true }).click();
+	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	const search = page.getByLabel('Search, or paste a link');
 	await search.fill(name);
 	await page.getByRole('option').filter({ hasText: name }).first().click();
@@ -82,6 +82,7 @@ test('first visit: pick a kind, edit, publish', async ({ page }) => {
 	await expect(choice).toBeVisible();
 	await shot(page, '80-first-visit');
 	await choice.getByRole('button', { name: /^Bento/ }).click();
+	await choice.getByRole('button', { name: 'Start editing' }).click();
 	await expect(choice).toHaveCount(0);
 	// An empty grid shows its dashed block slots.
 	await expect(page.locator('[data-free]').first()).toBeVisible();
@@ -138,7 +139,7 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await open(page, person);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await shot(page, '61-three-buttons');
-	await page.getByRole('button', { name: 'Elements', exact: true }).click();
+	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	await shot(page, '62-elements');
 	await page.getByLabel('Search, or paste a link').fill('music');
 	await expect(page.getByRole('option').filter({ hasText: 'Spotify' })).toBeVisible();
@@ -196,7 +197,7 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('button', { name: 'Sections', exact: true }).click();
 	await shot(page, '65-sections-simple');
-	await page.getByRole('dialog').getByLabel('Several sections').click();
+	await page.getByRole('dialog').getByLabel('Advanced mode').click();
 	await shot(page, '66-sections-more');
 	await page.getByRole('button', { name: 'Links', exact: true }).click();
 	await expect(page.locator('[data-section]')).toHaveCount(2);
@@ -287,7 +288,7 @@ test('phone width: the drawer, the sheet, the card bar', async ({ page }) => {
 	await open(page, person);
 	await shot(page, '60-phone');
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await page.getByRole('button', { name: 'Elements', exact: true }).click();
+	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Add' })).toBeVisible();
 	await shot(page, '62-elements-phone');
 	await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).click();

@@ -86,10 +86,15 @@
 	$effect(() => {
 		if (active >= results.length) active = 0;
 	});
-	const jump = (name: string) =>
-		list
-			?.querySelector(`[data-group="${name}"]`)
-			?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+	let category = $state('');
+	const jump = (name: string) => {
+		category = category === name ? '' : name;
+		list?.scrollTo({ top: 0 });
+	};
+	let resultsList = $state<HTMLElement>();
+	$effect(() => {
+		resultsList?.children[active]?.scrollIntoView({ block: 'nearest' });
+	});
 
 	/** Arrow keys move through the tiles as a grid; up from the first row goes back to search. */
 	function tileKeys(event: KeyboardEvent) {
@@ -116,10 +121,44 @@
 	wide: boolean,
 	entries: { key: string; name: string; icon: IconNode; run: () => void }[]
 )}
-	<div data-tiles class={['grid gap-1', wide ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-4']}>
+	<div data-tiles class={['grid gap-1', wide ? 'grid-cols-3' : 'grid-cols-3']}>
 		{#each entries as entry (entry.key)}
 			<button type="button" data-tile class={tile} onclick={entry.run}>
-				<Icon img={entry.icon} size={22} /><span class="line-clamp-2 max-w-full">{entry.name}</span>
+				<span
+					aria-hidden="true"
+					class="bg-base-100 dark:bg-base-800 grid h-14 w-full place-items-center overflow-hidden rounded-xl"
+				>
+					{#if !wide && entry.name === 'Button'}<span
+							class="bg-accent-500 text-base-950 rounded-full px-3 py-1.5 text-[.68rem] font-semibold"
+						>
+							Visit ↗
+						</span>
+					{:else if !wide && entry.name === 'Heading'}<span
+							class="text-xl font-bold tracking-tight"
+						>
+							Aa
+						</span>
+					{:else if !wide && entry.name === 'Text'}<span class="grid w-3/5 gap-1 opacity-65">
+							<span class="h-1 rounded bg-current"></span><span class="h-1 rounded bg-current"
+							></span><span class="h-1 w-2/3 rounded bg-current"></span>
+						</span>
+					{:else if !wide && entry.name === 'Image'}<svg
+							viewBox="0 0 100 56"
+							width="100%"
+							height="56"
+							preserveAspectRatio="xMidYMid slice"
+							class="bg-accent-100 text-accent-500 dark:bg-accent-950"
+						>
+							<circle cx="72" cy="17" r="9" fill="white" /><path
+								fill="currentColor"
+								d="M0 42 Q19 12 49 35 T100 25 V56 H0Z"
+							/><path fill="currentColor" opacity=".55" d="M0 56Q50 52 69 36T100 42V56Z" />
+						</svg>
+					{:else if !wide && entry.name === 'Clock'}<span class="font-mono text-lg font-bold">
+							10:24
+						</span>
+					{:else}<Icon img={entry.icon} size={24} />{/if}
+				</span><span class="line-clamp-2 max-w-full">{entry.name}</span>
 			</button>
 		{/each}
 	</div>
@@ -155,6 +194,7 @@
 		/>
 		{#if text}
 			<ul
+				bind:this={resultsList}
 				role="listbox"
 				aria-label="Results"
 				class="-mx-1 grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain px-1 sm:max-h-80"
@@ -175,18 +215,19 @@
 					</li>
 				{:else}
 					<li class="text-base-600 dark:text-base-400 px-2.5 py-3 text-[.8125rem]">
-						Nothing called “{text}”.
+						No matching cards in this section. Try a different name or paste a link.
 					</li>
 				{/each}
 			</ul>
 		{:else}
 			<div class="-mx-1 flex [scrollbar-width:none] gap-0.5 overflow-x-auto px-1" data-no-swipe>
-				{#each groups as group (group.name)}
+				{#each [{ name: 'All' }, ...groups] as group (group.name)}
 					<Button
 						variant="ghost"
 						size="sm"
-						class="text-base-600 dark:text-base-400 h-7 shrink-0 px-2 text-xs"
-						onclick={() => jump(group.name)}
+						aria-pressed={group.name === (category || 'All')}
+						class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-800 h-8 shrink-0 rounded-full px-2.5 text-xs"
+						onclick={() => jump(group.name === 'All' ? '' : group.name)}
 					>
 						{group.name}
 					</Button>
@@ -198,7 +239,7 @@
 				class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 sm:max-h-[min(26rem,60dvh)]"
 				onkeydown={tileKeys}
 			>
-				{#each groups as group (group.name)}
+				{#each groups.filter((group) => !category || group.name === category) as group (group.name)}
 					<section data-group={group.name} aria-label={group.name}>
 						<h3 class={heading}>{group.name}</h3>
 						{@render tiles(
@@ -239,14 +280,14 @@
 			{/each}
 		{:else}
 			<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
-				This page is one block of elements. With several sections, each part gets its own layout:
-				cards, a list of links, text, or your latest posts.
+				Simple mode uses one section per page. Switch to Advanced to mix layouts: cards, a list of
+				links, text, or your latest posts.
 			</p>
 			<Label>
 				<Checkbox
 					data-autofocus
 					onchange={(event) => ed.setSeveral(event.currentTarget.checked)}
-				/>Several sections
+				/>Advanced mode
 			</Label>
 		{/if}
 	</div>

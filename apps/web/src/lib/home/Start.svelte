@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Button } from '@atmo-dev/kit';
+	import { trialEnabled } from '#lib/page-editor/trial-enabled.ts';
+	import { Button, Modal } from '@atmo-dev/kit';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 
@@ -7,6 +8,7 @@
 	let { class: className = '' }: { class?: string } = $props();
 
 	const actor = $derived(user.profile?.handle ?? user.did);
+	let choosing = $state(false);
 	const big = 'min-h-13 px-7 text-base';
 </script>
 
@@ -33,10 +35,16 @@
 		aria-hidden={user.isLoggedIn || user.pending}
 	>
 		<div class="flex flex-col items-center gap-2">
-			<Button size="lg" class={big} onclick={() => atProtoLoginModalState.show()}>
+			<Button
+				size="lg"
+				class={big}
+				onclick={() => (trialEnabled ? (choosing = true) : atProtoLoginModalState.show())}
+			>
 				Make your website
 			</Button>
-			<span class="text-base-500 text-sm">It's free.</span>
+			<span class="text-base-500 text-sm">
+				{trialEnabled ? 'Try it without signing in.' : "It's free."}
+			</span>
 		</div>
 		<p class="text-base-600 dark:text-base-400 text-sm">
 			Already have one?
@@ -50,3 +58,22 @@
 		</p>
 	</div>
 </div>
+{#if trialEnabled}
+	<Modal
+		bind:open={choosing}
+		title="Make your website"
+		description="Sign in to start with your profile, or make a draft in this browser first."
+	>
+		<div class="grid gap-3">
+			<Button
+				onclick={() => {
+					choosing = false;
+					atProtoLoginModalState.show();
+				}}
+			>
+				Sign in
+			</Button><Button variant="secondary" href="/edit/try">Try without signing in</Button>
+			<p class="text-base-500 text-center text-sm">You’ll need an account to publish.</p>
+		</div>
+	</Modal>
+{/if}

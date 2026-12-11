@@ -158,7 +158,12 @@ export class EditorState {
 	get several() {
 		return this.severalPreferred || this.content.length > 1;
 	}
+	get canInsertCard() {
+		return this.several || !this.content.length || holdsCards(this.section);
+	}
+	preview = $state(false);
 	setSeveral(on: boolean) {
+		if (!on && this.content.length > 1) return;
 		this.severalPreferred = on;
 		try {
 			localStorage.setItem(SEVERAL_KEY, on ? '1' : '0');
@@ -304,6 +309,8 @@ export class EditorState {
 	}
 
 	addNode(type: CoreCardType, settings: CardSettings): { id: string } | { error: string } {
+		if (!this.canInsertCard)
+			return { error: 'Switch to Advanced to add cards below this section.' };
 		const slot = this.slot;
 		const { section, calls } = this.#target();
 		this.slot = null;
@@ -406,6 +413,8 @@ export class EditorState {
 
 	/** A picked image file: an image card that uploads the file when the site is published. */
 	addImageFile(file: File, replace?: PageNode) {
+		if (!replace && !this.canInsertCard)
+			return this.say('Switch to Advanced to add an image below this section.');
 		const image = elementOf('image');
 		const { section, calls } = this.#target();
 		const where = replace && this.find(replace.id);
@@ -773,8 +782,23 @@ export class EditorState {
 		tx.run('setSite', { patch: { [field]: value.trim() ? value : null } });
 		tx.commit();
 	}
-	start(kind: FirstKind) {
-		this.edit((draft) => startSite(draft, kind, kind === 'posts' ? TID.now() : undefined));
+	start(kind: FirstKind, color = 'pink', links: string[] = []) {
+		const ok = this.edit((draft) => {
+			startSite(draft, kind, kind === 'posts' ? TID.now() : undefined);
+			setColor(draft, 'accent', color);
+			if (kind === 'links' || kind === 'sections') {
+				const sections = draft.pages[0].value.sections as PageNode[];
+				if (kind === 'sections') sections.push(blankSection('text', 'intro'));
+				sections.push(
+					blankSection(kind === 'links' ? 'links' : 'grid', kind === 'links' ? 'links' : 'grid')
+				);
+			}
+		});
+		if (!ok) return;
+		this.setSeveral(kind === 'sections');
+		const link = elementOf('link');
+		if (link) for (const href of links) this.addElement(link, { href });
+		this.select(null);
 		if (kind === 'multipage') this.addPage('About');
 		this.open = this.home?.rkey ?? this.doc.pages[0].rkey;
 	}

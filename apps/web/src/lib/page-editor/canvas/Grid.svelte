@@ -5,7 +5,7 @@
 	// Arrow keys move, Shift and arrow keys resize. Every move is one `setCell` transaction, so a
 	// drag is one undo step and the core fixes collisions and mirrors the other arrangement.
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, Move, MoveDiagonal2, Plus } from '@sketchyicons/svelte';
+	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
@@ -27,7 +27,7 @@
 		section: PageNode;
 		leaves: Map<string, LeafView | null>;
 		touch: boolean;
-		onslot: (section: PageNode, cell: Cell) => void;
+		onslot: (section: PageNode, cell: Cell, quick?: 'text' | 'image') => void;
 		onkey: (event: KeyboardEvent, node: PageNode) => boolean;
 	} = $props();
 
@@ -254,7 +254,7 @@
 	const handle =
 		'absolute z-10 grid size-(--handle) place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 touch-none dark:border-base-700 dark:bg-base-900 dark:text-base-50';
 	const slot =
-		'absolute grid cursor-pointer place-items-center rounded-card border border-dashed border-base-400 text-base-500 outline-offset-2 outline-accent-600 hover:border-accent-600 hover:text-accent-700 focus-visible:outline-2 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300';
+		'absolute grid cursor-pointer place-items-center rounded-card border border-dashed border-base-300 text-base-500 hover:bg-accent-500/5 transition-colors outline-offset-2 outline-accent-600 hover:border-accent-600 hover:text-accent-700 focus-visible:outline-2 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300';
 
 	export function editText(id: string) {
 		views[id]?.edit();
@@ -270,18 +270,22 @@
 >
 	{#if width}
 		{#each starters as cell, index (`${cell.x}-${cell.y}`)}
+			{@const quick = index === 0 ? undefined : index === (wide ? 1 : 2) ? 'text' : 'image'}
+			{@const label =
+				quick === 'text' ? 'Write text' : quick === 'image' ? 'Add image' : 'Add a card'}
 			<button
 				type="button"
 				data-free
-				aria-label="Add here"
 				class={slot}
 				style={box(cell)}
 				onclick={(event) => {
 					event.stopPropagation();
-					onslot(section, cell);
+					onslot(section, cell, quick);
 				}}
 			>
-				{#if index === 0}<Icon img={Plus} size={22 / ed.zoom} />{/if}
+				<span class="flex flex-col items-center gap-2 text-xs font-medium">
+					<Icon img={quick === 'text' ? Type : quick === 'image' ? Image : Plus} size={21} />{label}
+				</span>
 			</button>
 		{/each}
 		{#each free as cell (`${cell.x}-${cell.y}`)}
@@ -323,7 +327,7 @@
 				dragging === node.id
 					? 'z-20 scale-[1.03] cursor-grabbing shadow-2xl'
 					: 'transition-all duration-150 motion-reduce:transition-none',
-				!touch && 'cursor-grab'
+				!touch && 'hover:outline-accent-500/60 cursor-grab hover:outline-2'
 			]}
 			style={box(cellOf(node, ed.arrangement))}
 			onpointerdown={(event) => gesture(event, node, 'move')}

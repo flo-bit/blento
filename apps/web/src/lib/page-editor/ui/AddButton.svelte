@@ -1,9 +1,9 @@
 <script lang="ts">
-	// The one add button, in the corner. It opens three choices above it: an element for the
+	// The add button in the editor dock. It opens three choices above it: an element for the
 	// current section, a section, or a page. Escape or a click elsewhere puts them away.
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Button, Icon, IconButton } from '@atmo-dev/kit';
+	import { Button, Icon } from '@atmo-dev/kit';
 	import { FilePlus, LayoutTemplate, Plus, Shapes, type IconNode } from '@sketchyicons/svelte';
 
 	export type AddKind = 'elements' | 'sections' | 'page';
@@ -22,7 +22,7 @@
 	const choices: { kind: AddKind; label: string; icon: IconNode }[] = [
 		{ kind: 'page', label: 'Page', icon: FilePlus },
 		{ kind: 'sections', label: 'Sections', icon: LayoutTemplate },
-		{ kind: 'elements', label: 'Elements', icon: Shapes }
+		{ kind: 'elements', label: 'Card', icon: Shapes }
 	];
 	let box = $state<HTMLElement>();
 	const close = (focus = true) => {
@@ -59,13 +59,9 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-	bind:this={box}
-	class="pointer-events-none fixed right-5 bottom-5 z-30 flex flex-col items-end gap-2"
-	onkeydown={keydown}
->
+<div bind:this={box} class="relative flex flex-col items-start" onkeydown={keydown}>
 	{#if open}
-		<div id="add-choices" class="flex flex-col items-end gap-2">
+		<div id="add-choices" class="absolute bottom-full left-0 flex flex-col items-start gap-2 pb-4">
 			{#each choices as choice, index (choice.kind)}
 				<div in:fly={motion(index)} out:fly={{ ...motion(index), delay: 0, duration: 90 }}>
 					<Button
@@ -84,24 +80,25 @@
 			{/each}
 		</div>
 	{/if}
-	<IconButton
+	<Button
 		bind:ref
 		data-plus
-		label={open ? 'Close' : 'Add'}
+		aria-label={open ? 'Close' : 'Add'}
 		variant="primary"
-		size="lg"
+		size="md"
 		aria-expanded={open}
 		aria-controls={open ? 'add-choices' : undefined}
-		class="pointer-events-auto size-14 rounded-full shadow-md"
+		class="gap-1 rounded-full px-4"
 		onclick={() => (open = !open)}
 	>
 		<Icon
 			img={Plus}
-			size={26}
+			size={20}
 			class={[
 				'transition-transform duration-150 motion-reduce:transition-none',
 				open && 'rotate-45'
 			]}
 		/>
-	</IconButton>
+		{open ? 'Close' : 'Add'}
+	</Button>
 </div>

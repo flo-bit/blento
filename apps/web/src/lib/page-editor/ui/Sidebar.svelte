@@ -89,6 +89,30 @@
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
+				<div class="mb-3 grid gap-2 px-1">
+					<ToggleGroup
+						aria-label="Editor mode"
+						class="w-full"
+						bind:value={
+							() => (ed.several ? 'advanced' : 'simple'),
+							(value) => {
+								if (value) ed.setSeveral(value === 'advanced');
+							}
+						}
+					>
+						<ToggleGroupItem class="flex-1" value="simple" disabled={ed.content.length > 1}>
+							Simple
+						</ToggleGroupItem>
+						<ToggleGroupItem class="flex-1" value="advanced">Advanced</ToggleGroupItem>
+					</ToggleGroup>
+					<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
+						{ed.content.length > 1
+							? 'This page needs Advanced because it has multiple sections.'
+							: ed.several
+								? 'Mix several layouts on a page.'
+								: 'One section per page. Switch to Advanced to mix layouts.'}
+					</p>
+				</div>
 				{#each ed.content as section, index (section.id)}
 					{@const open = openSection === section.id || !ed.several}
 					<div data-row class={[row, open && rowOpen]}>
@@ -134,16 +158,6 @@
 						<Icon img={Plus} size={16} />Add section
 					</Button>
 				{/if}
-				<Label
-					class="mt-3 px-1.5 font-normal"
-					title={ed.content.length > 1 ? 'This page has several' : undefined}
-				>
-					<Checkbox
-						checked={ed.several}
-						disabled={ed.content.length > 1}
-						onchange={(event) => ed.setSeveral(event.currentTarget.checked)}
-					/>Several sections
-				</Label>
 			</div>
 		{:else if value === 'pages'}
 			<div class="grid grid-cols-1 gap-0.5">
