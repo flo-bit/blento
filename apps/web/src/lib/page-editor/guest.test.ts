@@ -55,6 +55,31 @@ describe('Getting started', () => {
 		expect(kindOf(ed.content[0])).toBe('grid');
 		expect(ed.profileOf(ed.page)).toBe('side');
 	});
+	it('keeps an explicit header in place when switching layout', () => {
+		const ed = editor();
+		ed.start('bento');
+		ed.edit((draft) => {
+			draft.pages[0].value.theme = { header: { layout: 'rail' } };
+		});
+		ed.addSection('links');
+		expect(ed.profileOf(ed.page)).toBe('side');
+		expect(ed.page.value.theme).toMatchObject({ header: { layout: 'rail' } });
+	});
+	it('only renames this site’s own menu entries, not external links sharing a page key', () => {
+		const ed = editor();
+		ed.start('bento');
+		const external = { label: 'Elsewhere', uri: `https://example.org/${ed.page.rkey}` };
+		ed.edit((draft) => {
+			draft.site.value.navigation = [external];
+		});
+		expect(ed.inMenu(ed.page)).toBe(false);
+		ed.setInMenu(ed.page, true);
+		ed.rename(ed.page, 'Welcome');
+		expect(ed.menu).toEqual([
+			external,
+			{ label: 'Welcome', uri: `at://${ed.did}/page.atmo.page/${ed.page.rkey}` }
+		]);
+	});
 	it('respects manual profile choices and leaves mixed pages alone', () => {
 		const ed = editor();
 		ed.start('bento', 'pink', ['https://example.org']);

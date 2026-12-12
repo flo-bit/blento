@@ -160,6 +160,7 @@ export interface AtmoView {
 	canonical?: string;
 	theme: ThemeView;
 	navigation: NavItem[];
+	header?: import('./header.ts').HeaderLook;
 	sections: ViewNode[];
 	layoutCode?: string;
 	stickers?: import('./stickers.ts').PlacedSticker[];

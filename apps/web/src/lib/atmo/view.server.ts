@@ -83,6 +83,7 @@ import {
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import type { Reader } from './read.server.ts';
 import { siteTheme } from './theme.ts';
+import { readHeader } from '#lib/page/header.ts';
 import type {
 	AtmoView,
 	DocumentData,
@@ -971,6 +972,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const name = legacy.publication.name || profile.displayName || handle;
 	const title = documentTitle ?? str(page.title);
 	const siteCanonical = siteCanonicalUrl(site);
+	const header = readHeader(page.theme);
 	const view = {
 		did,
 		handle,
@@ -990,6 +992,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 			layoutCode: layoutCode(stored as PageNode[], { ...obj(site.theme), ...obj(page.theme) })
 		}),
 		navigation,
+		...(header && { header }),
 		sections,
 		...(stickers.length && { stickers }),
 		empty: all.length === 0 && !stickers.length && path === '/' && !migrated

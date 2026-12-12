@@ -6,6 +6,7 @@
  */
 import * as TID from '@atcute/tid';
 import type { SiteIcons } from './site-icons.ts';
+import { readHeader } from '../page/header.ts';
 import { configuredFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -33,6 +34,7 @@ import {
 	setDraftHome,
 	toggleNavigation,
 	navigationOf,
+	pageUri,
 	setTitle,
 	setPreset,
 	setColor,
@@ -246,7 +248,8 @@ export class EditorState {
 		return navigationOf(this.doc);
 	}
 	inMenu(page: StoredPage) {
-		return this.menu.some((item) => item.uri.endsWith(`/${page.rkey}`));
+		const uri = pageUri(this.doc, page.rkey);
+		return this.menu.some((item) => item.uri === uri);
 	}
 	profileOf(page: StoredPage): ProfilePosition {
 		return profilePosition(page);
@@ -894,7 +897,12 @@ export class EditorState {
 		const page = this.open;
 		const profile = this.profile;
 		const single = this.content.length === (change.name === 'addSection' ? 0 : 1);
-		if (!profile || !single || (layout !== 'links' && layout !== 'grid'))
+		if (
+			!profile ||
+			!single ||
+			readHeader(this.page.value.theme) ||
+			(layout !== 'links' && layout !== 'grid')
+		)
 			return this.#run([change]);
 		if (!this.#followLayout.has(page)) {
 			this.#followLayout.set(
@@ -1077,8 +1085,9 @@ export class EditorState {
 		const draft = editCalls(this.doc, (doc) => {
 			const target = doc.pages.find((entry) => entry.rkey === page.rkey)!;
 			setTitle(target, title);
+			const uri = pageUri(this.doc, page.rkey);
 			const items = navigationOf(this.doc).map((item) =>
-				item.uri.endsWith(`/${page.rkey}`) && title.trim()
+				item.uri === uri && title.trim()
 					? { ...item, label: Array.from(title.trim()).slice(0, 64).join('') }
 					: item
 			);
