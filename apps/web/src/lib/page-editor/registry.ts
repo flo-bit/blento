@@ -16,6 +16,7 @@ import {
 import type { AnyCardType, CardMatch, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import {
 	AudioLines,
+	Blocks,
 	BookOpen,
 	Bookmark,
 	CalendarDays,
@@ -54,6 +55,7 @@ import {
 	type IconNode
 } from '@sketchyicons/svelte';
 
+import { webTile } from './webtile.ts';
 import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 
@@ -439,6 +441,14 @@ const SPECS: Spec[] = [
 		group: 'Content',
 		keywords: 'articles writing publication'
 	},
+	{
+		cardType: 'webtile',
+		name: 'WebTile',
+		icon: Blocks,
+		group: 'Media',
+		sections: ['grid', 'links'],
+		keywords: 'web tile interactive mini app games widgets atmo apps'
+	},
 	// Visual
 	{
 		cardType: 'draw',
@@ -458,8 +468,9 @@ const SPECS: Spec[] = [
 ];
 
 /** The type a new card of a legacy card type is (the creatable one of its kinds). */
+const cardTypes = [...coreCardTypes, webTile];
 const byType = new Map(
-	coreCardTypes
+	cardTypes
 		.filter((type) => type.create && type.type === type.cardType)
 		.map((type) => [type.cardType, type])
 );
@@ -526,7 +537,7 @@ function buildRegistry(types: readonly AnyPureCardType[]): CardRegistry {
 	return registry;
 }
 
-export const registry: CardRegistry = buildRegistry(coreCardTypes);
+export const registry: CardRegistry = buildRegistry(cardTypes);
 
 /** The search words of an element: its name, its other names and its group. */
 export function matches(entry: Element, query: string[]): boolean {

@@ -63,6 +63,8 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 			if (!file.type.startsWith('image/')) return;
 			if (data.files.length !== 1 || !validImage(file) || file.type === 'image/svg+xml')
 				return ed.say('Paste one PNG, JPEG, GIF or WebP up to 10 MB.');
+		} else if (text.startsWith('at://')) {
+			if (!ed.detect(text)) return;
 		} else {
 			if (!/^https?:\/\/[^\s\\]+$/i.test(text) || !URL.canParse(text)) return;
 			const url = new URL(text);

@@ -7,6 +7,7 @@
  * gets a `body` of its own instead.
  */
 import { TILES, type Todo } from '@blento/legacy-migrate';
+import { tilePointer } from '../webtile.ts';
 import { nodeColor } from '../theme.ts';
 import { configuredFeed } from '../feed.ts';
 import type { Item, Leaf } from '../types.ts';
@@ -541,11 +542,15 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 			return recordRef(node);
 		case `${CONTENT}view`:
 			return view(node);
-		case `${CONTENT}tile`:
-			// Until tiles run through Kit's TilePlayer, the two built-in games use their cards.
+		case `${CONTENT}tile`: {
+			// Old migration placeholders still use their original local cards.
 			if (value.uri === TILES.dino) return card('dino-game');
 			if (value.uri === TILES.tetris) return card('tetris');
-			return fallbackOf(node);
+			const pointer = tilePointer(value);
+			if (!pointer) return fallbackOf(node);
+			const title = str(obj(node.fallback).title)?.slice(0, 100) || 'WebTile';
+			return { kind: 'webtile', cardType: 'webtile', body: { kind: 'webtile', pointer, title } };
+		}
 		case `${CARD}clock`:
 			return card('clock', { timezone: str(value.timezone) });
 		case `${CARD}countdown`:

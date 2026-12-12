@@ -97,7 +97,8 @@ describe('section-aware insertion', () => {
 			'clock',
 			'countdown',
 			'vcard',
-			'bigsocial'
+			'bigsocial',
+			'webtile'
 		]);
 		expect(ed.addFromUrl(url)).toHaveProperty('id');
 		expect(ed.typeOf(ed.selectedNode!)?.cardType).toBe('link');

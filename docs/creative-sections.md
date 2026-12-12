@@ -22,6 +22,12 @@ In a List, choose **Add a card → Live list** to mix live entries with your own
 
 Each source has a limit of 1–20. Entries are sorted together by date (events by start time), newest first, deduplicated and capped at the total limit (up to 50). Five posts plus five events can yield ten entries, not just two. An unavailable source does not suppress the others. Resolution uses bounded windows, the normal page source budget and the tools API for RSS. The first source remains a native Kit list fallback; `style.feed` describes the composition. Existing lists keep their original binding until edited.
 
+## WebTiles
+
+Use **Add → Card → WebTile** in Grid or List. Browse or search atmo apps, or paste a canonical `https://apps.atmo.tools/app/<did>/<rkey>` link or `at://<did>/ing.dasl.masl/<rkey>` directly into the card chooser. Replace it from the card’s three dots. The native `page.atmo.content#tile` leaf keeps an ordinary store link as its fallback. No app files or install records are written. New tiles follow the record; existing explicit CID pins are honored. The two legacy game placeholders keep their existing handling and remain forbidden on write.
+
+Edit keeps a drag target, with no tile downloads. Preview and published pages automatically start visible tiles through Kit’s shared host, up to two at once. The browser asks the public atmo apps catalog for the current unlabelled revision before downloading that exact CID. Unavailable, labelled, mismatched and malformed results do not run. The first tap gives the tile input; Stop closes its frame. Long-hidden tiles are reclaimed. See the privacy notice for the requests this entails. Test with `e2e/webtile.spec.ts`: offline synthetic catalog, DID, PDS, verified blob and frame startup, **not** the live external service worker.
+
 ## Record boundaries
 
 Sections are Kit flow containers with a `preset` and ordinary children. `style.block` holds family-specific presentation data. `style.section` holds the outline name and common appearance. Both are untrusted; validate every field when reading. Keep record numbers integral. Do not store CSS, HTML, original image data or object URLs in display options. Use local slots or piece keys, not child IDs, for layout associations: duplicating or moving a section can change every node ID.
@@ -34,7 +40,7 @@ A section background is an ordinary top-level image leaf with `preset: 'section-
 
 ## Stickers
 
-**Add → Sticker** works in Simple and Advanced. Drag from the picker directly onto the page, or tap a sticker to place it. On touch, start sideways to lift; vertical swipes scroll the picker. Move it with the pointer or arrow keys (Shift for larger steps). Rotate above the center, resize at the bottom right, or tap either handle for one step. Pin the center to the card or section beneath it, or send the sticker behind the content. Recover covered stickers from **Add → Sticker → On this page**. Switch to Phone to adjust the mobile placement separately. Preview and published artwork let clicks through.
+**Add → Sticker** works in Simple and Advanced. Drag from the picker directly onto the page, or tap a sticker to place it. On touch, start sideways to lift; vertical swipes scroll the picker. Move it with the pointer or arrow keys (Shift for larger steps). Rotate above the center, resize at the bottom right, or tap either handle for one step. Remove it at top left or switch front/back at top right. Bottom left appears over a card, static photo or section: pin to follow that object when it moves, or unpin to stay on the page. Recover covered stickers from **Add → Sticker → On this page**. Switch to Phone to adjust the mobile placement separately. Preview and published artwork let clicks through.
 
 These are top-level image or AT link leaves with `preset: 'page-sticker'`, not sections. `style.sticker` holds integer poses for `wide` and `default`: x in thousandths of the page width, y in pixels, size, angle, layer and optional target-relative pin. If the target disappears, the page coordinates are the fallback. An unset device follows the other device. Neither decoration positions nor artwork are part of layout gifts. Sticker sheets and the stickers inside Collage and Zine remain local to their sections.
 

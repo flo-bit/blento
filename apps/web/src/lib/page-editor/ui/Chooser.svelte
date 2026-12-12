@@ -47,7 +47,7 @@
 
 	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
 	let text = $derived(query.trim());
-	let link = $derived(/^https?:\/\/\S+$/i.test(text) ? ed.detect(text) : null);
+	let link = $derived(/^(?:https?|at):\/\/\S+$/i.test(text) ? ed.detect(text) : null);
 	let results = $derived.by((): Result[] => {
 		if (!text) return [];
 		if (link) {

@@ -77,6 +77,7 @@ export interface Leaf {
 	item: Item;
 	body:
 		| { kind: 'card' }
+		| { kind: 'webtile'; pointer: import('@atmo-dev/kit/tiles-data').TilePointer; title: string }
 		| { kind: 'social'; group: SocialGroup }
 		| { kind: 'image'; src: string; alt: string; invertInDark: boolean; zoom?: boolean }
 		| {

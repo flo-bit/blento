@@ -226,7 +226,7 @@
 				{/snippet}
 			</Row>
 		{:else}
-			<Body {leaf} {section} />
+			<Body {leaf} {section} editing />
 		{/if}
 	</div>
 {:else}

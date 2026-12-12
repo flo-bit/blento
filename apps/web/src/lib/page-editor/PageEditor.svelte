@@ -580,7 +580,7 @@
 			filePicker.click();
 			return;
 		}
-		if (!settings && ['link', 'button', 'bigsocial', 'rssFeed'].includes(kind)) {
+		if (!settings && ['link', 'button', 'bigsocial', 'rssFeed', 'webtile'].includes(kind)) {
 			adding = null;
 			newLink = element;
 			return;
@@ -846,6 +846,7 @@
 		/>
 		{#if newLink}<NewLink
 				social={newLink.type.cardType === 'bigsocial'}
+				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
 				button={newLink.type.cardType === 'button'}
 				oncancel={cancelPick}

@@ -40,6 +40,7 @@ export const FRAME_HOSTS: `https://${string}.${string}`[] = [
 	'https://w.soundcloud.com',
 	'https://plyr.fm',
 	'https://stream.place',
+	'https://*.webtil.es', // DASL loading server and isolated per-tile frames
 	'https://www.kickstarter.com',
 	'https://baserow.io',
 	'https://www.baserow.io'

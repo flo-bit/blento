@@ -124,9 +124,12 @@
 	<!-- Time rows keep the card surface but size to their content rather than a grid cell. -->
 	{@const timer = type === 'clock' || type === 'countdown'}
 	{@const photo = leaf.item.cardType === 'image'}
-	{@const ratio = photo
-		? imageRatios[(data.imageFrame?.ratio ?? 'original') as ImageRatio]
-		: undefined}
+	{@const ratio =
+		type === 'webtile'
+			? 4 / 3
+			: photo
+				? imageRatios[(data.imageFrame?.ratio ?? 'original') as ImageRatio]
+				: undefined}
 	<!-- Without a fixed ratio, let the actual image size the row, including while its upload is pending. -->
 	<div
 		id={timer ? leaf.id : undefined}
@@ -153,7 +156,7 @@
 					{caption}
 				/>
 			{:else}
-				<Body {leaf} {section} />
+				<Body {leaf} {section} {editing} />
 			{/if}
 		</BaseCard>
 	</div>

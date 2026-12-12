@@ -302,6 +302,27 @@ describe('golden renders', () => {
 		expect(atmo.sections.some((s: Value) => s.id === 'decoration')).toBe(false);
 	});
 
+	it('renders WebTiles as store links before hydration in both Grid and List', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const cell = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+		const content = { $type: 'page.atmo.content#tile', uri: `at://${did}/ing.dasl.masl/sun` };
+		cell.content = content;
+		cell.fallback = { title: 'Sky dial', uri: 'https://example.org/ignored' };
+		sections
+			.find((s) => s.id === 'contact')!
+			.children.push({ id: 'sundial', kind: 'leaf', content });
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html.match(/data-webtile="idle"/g)).toHaveLength(2);
+		expect(html).toContain(`href="https://apps.atmo.tools/app/${did}/sun"`);
+		expect(html).toContain('Sky dial');
+		expect(html).not.toContain('Runs in Preview');
+		expect(html).not.toContain('load.webtil.es');
+	});
+
 	it('renders a background only inside its target section with no independent card or controls', async () => {
 		const bundle: Bundle = fixture('sections/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;

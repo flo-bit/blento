@@ -3,6 +3,7 @@
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
 	import CardTransfer from './CardTransfer.svelte';
+	import WebTilePicker from './WebTilePicker.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
 	import SectionOptions from './SectionOptions.svelte';
 	import ImageRatio from './ImageRatio.svelte';
@@ -129,7 +130,16 @@
 			onchange={(next) => ed.editFeed(node, next)}
 		/>
 	{:else}
-		{#if controls.social}
+		{#if type?.type === 'webtile'}
+			{#key ed.settingsOf(node).uri}<WebTilePicker
+					current={String(ed.settingsOf(node).uri)}
+					choose={(settings) => {
+						const error = ed.editCard(node, settings);
+						if (error) ed.say(error);
+						else ed.settingsOpen = false;
+					}}
+				/>{/key}
+		{:else if controls.social}
 			{@const group = readSocial(node)}
 			<Position
 				{grid}

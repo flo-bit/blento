@@ -131,6 +131,14 @@
 	privacy policies. We do not control that processing.
 </p>
 
+<p>
+	WebTiles are mini-apps that load automatically when visible in Preview or on a published page.
+	Your browser contacts apps.atmo.tools, the DASL loading service (webtil.es), and the services that
+	identify the author and host the app’s files. These services receive your IP address. WebTiles run
+	in isolated frames. In some browsers they can also contact servers chosen by the author. Searching
+	for WebTiles in the editor sends your search to apps.atmo.tools.
+</p>
+
 <h2>5. Recipients and Processors</h2>
 <ul>
 	<li>

@@ -79,6 +79,8 @@ import {
 	type SimpleLayout
 } from './recipes.ts';
 import { isSticker } from '../page/stickers.ts';
+import { newTile, webTile } from './webtile.ts';
+import { tileAddress } from '../page/webtile.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
@@ -227,6 +229,7 @@ export class EditorState {
 		// card. Never offer its card-specific controls or convert it into a Grid.
 		if (configuredFeed(node)) return;
 		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
+		if (webTile.match(node)) return webTile;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
@@ -396,27 +399,30 @@ export class EditorState {
 			: undefined;
 		const pasted = file && pasteFile(this.doc, file.file, file.url, { page: this.open, id });
 		if (file && pasted?.name !== 'insertNode') return { error: 'Could not add that image.' };
-		const made = group
-			? {
-					node: socialNode(
-						{ id, kind: 'container', ...(placement ? { placement } : {}) },
-						group,
-						everyId(this.sections)
-					),
-					tasks: []
-				}
-			: pasted?.name === 'insertNode'
-				? {
-						node: { ...pasted.args.node, ...(placement ? { placement } : {}) },
-						tasks: pasted.args.tasks ?? []
-					}
-				: newCardNode(type, settings, {
-						id,
-						page: this.page.key ?? this.open,
-						did: this.did,
-						...(type.defaultColor ? { color: type.defaultColor } : {}),
-						...(placement ? { placement } : {})
-					});
+		const made =
+			type === webTile
+				? newTile(settings, id, placement)
+				: group
+					? {
+							node: socialNode(
+								{ id, kind: 'container', ...(placement ? { placement } : {}) },
+								group,
+								everyId(this.sections)
+							),
+							tasks: []
+						}
+					: pasted?.name === 'insertNode'
+						? {
+								node: { ...pasted.args.node, ...(placement ? { placement } : {}) },
+								tasks: pasted.args.tasks ?? []
+							}
+						: newCardNode(type, settings, {
+								id,
+								page: this.page.key ?? this.open,
+								did: this.did,
+								...(type.defaultColor ? { color: type.defaultColor } : {}),
+								...(placement ? { placement } : {})
+							});
 		if ('error' in made) return made;
 		const all: CommandCall[] = [
 			...calls,
@@ -455,6 +461,12 @@ export class EditorState {
 
 	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
 	detect(text: string): { element: Element; settings: CardSettings } | null {
+		const fitting = this.fitting;
+		if (text.trim().startsWith('at://')) {
+			const element = fitting.find((entry) => entry.type === webTile);
+			const pointer = tileAddress(text);
+			return element && pointer ? { element, settings: { uri: pointer.uri } } : null;
+		}
 		let url: URL;
 		try {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
@@ -463,7 +475,6 @@ export class EditorState {
 			return null;
 		}
 		if (!/^https?:$/.test(url.protocol)) return null;
-		const fitting = this.fitting;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
 		if (found && element) return { element, settings: found.settings as CardSettings };

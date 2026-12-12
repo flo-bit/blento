@@ -9,9 +9,14 @@
 	import type { Leaf } from '#lib/page/types.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
+	import WebTile from './WebTile.svelte';
 
 	// The inside of a card: an existing card component, or one of the few new bodies.
-	let { leaf, section = { kind: 'grid' } }: { leaf: Leaf; section?: CardSection } = $props();
+	let {
+		leaf,
+		editing = false,
+		section = { kind: 'grid' }
+	}: { leaf: Leaf; editing?: boolean; section?: CardSection } = $props();
 	const body = $derived(leaf.body);
 </script>
 
@@ -59,6 +64,12 @@
 	</div>
 {:else if body.kind === 'social'}
 	<SocialIcons group={body.group} />
+{:else if body.kind === 'webtile'}
+	{#key `${body.pointer.uri}:${body.pointer.cid ?? ''}`}<WebTile
+			pointer={body.pointer}
+			title={body.title}
+			{editing}
+		/>{/key}
 {:else}
 	<div class="flex h-full flex-col justify-center gap-1 p-4">
 		<div class="text-base-900 dark:text-base-50 text-lg font-bold">{body.title}</div>
