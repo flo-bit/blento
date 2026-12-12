@@ -70,7 +70,7 @@
 		{#if isBlock(kind)}
 			{#if structure && isSimpleLayout(kind)}
 				<details class="text-[.8125rem]">
-					<summary class="cursor-pointer py-1 font-medium">Change layout</summary>
+					<summary class="cursor-pointer py-1 font-medium">Change section type</summary>
 					<div class="mt-2 grid gap-2"><CardLayout {ed} {node} /></div>
 				</details>
 			{/if}

@@ -428,7 +428,8 @@
 	<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
 		{#if active}
 			{@const image = ed.typeOf(active)?.cardType === 'image'}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
+			<!-- Only the buttons act; don't let a click in this group deselect their target. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<div
 				class="actions"
 				role="group"

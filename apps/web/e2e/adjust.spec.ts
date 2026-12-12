@@ -143,7 +143,9 @@ test('portfolio boundaries preview, cancel, undo and persist as a single edit', 
 	await frame.hover();
 	await page.screenshot({ path: test.info().outputPath('phone-editor.png'), fullPage: true });
 	await button(page, 'Gallery, section settings').click();
-	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('Filmstrip');
+	await page
+		.getByRole('combobox', { name: 'Gallery layout', exact: true })
+		.selectOption('Filmstrip');
 	await page.keyboard.press('Escape');
 	const strip = page.getByRole('slider', { name: 'Photo height' });
 	await page.locator('[data-layout=Filmstrip] .tile').first().click();

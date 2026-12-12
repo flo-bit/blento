@@ -15,7 +15,8 @@ export type StickerTarget = Rect & { id: string; card: boolean; photo?: boolean 
 const tiles =
 	':is([data-layout="Grid"],[data-layout="Justified"],[data-layout="Masonry"]) > [data-media-id]';
 export const stickerSubjects = `[data-sticker-card],[data-section],${tiles}`;
-export const stickerPaper = '[data-sticker-anchor],[data-story]';
+// Use the media track, not the editor's extra action and adjustment rows.
+export const stickerPaper = '[data-sticker-anchor],[data-story],.media > .track[data-layout]';
 export function measureSubjects(root: HTMLElement, bounds: DOMRect, ids?: string[]) {
 	const scale = bounds.width / root.offsetWidth;
 	const targets: StickerTarget[] = [];

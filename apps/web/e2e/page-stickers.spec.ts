@@ -70,6 +70,40 @@ test('drag from the picker directly onto the page, with separate handles and one
 	await expect(art).toHaveCount(0);
 });
 
+test('a Filmstrip pin uses the visible rail instead of the editing controls at 320px', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	await b(page, 'Templates').click();
+	await b(page, 'Start editing').click();
+	await page.getByLabel('Upload images').setInputFiles(
+		[1, 2].map((n) => ({
+			name: `print-${n}.png`,
+			mimeType: 'image/png',
+			buffer: Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+				'base64'
+			)
+		}))
+	);
+	await b(page, 'Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await page.getByRole('combobox', { name: 'Gallery layout' }).selectOption('Filmstrip');
+	await page.keyboard.press('Escape');
+	const rail = page.locator('[data-layout=Filmstrip]');
+	await expect(rail).toBeVisible();
+	await open(page);
+	await b(page, 'Daisy').click();
+	const art = page.locator('[data-artwork]');
+	const mid = await center(rail);
+	await drag(page, b(page, 'Move sticker'), mid.x + 45, mid.y - 36);
+	await b(page, 'Pin to section').click();
+	const offset = async () => (await center(art)).y - (await center(rail)).y;
+	const y = await offset();
+	await b(page, 'Preview').click();
+	await expect.poll(async () => Math.abs((await offset()) - y)).toBeLessThan(2);
+});
+
 test('Simple page sticker follows its card in Preview, transforms once per gesture and keeps independent layouts', async ({
 	page
 }) => {

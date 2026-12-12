@@ -48,8 +48,8 @@
 	/>
 {/snippet}
 {#if kind === 'gallery'}
-	{@render select('layout', 'Layout', layouts)}
-	{#if !rail}{@render select('columns', 'Columns', ['1', '2', '3', '4', '5', '6'])}{/if}
+	{@render select('layout', 'Gallery layout', layouts)}
+	{#if !rail}{@render select('columns', 'Max columns', ['1', '2', '3', '4', '5', '6'])}{/if}
 	{#if prefs.layout === 'Grid'}{@render select('shape', 'Frame', shapes)}{/if}
 {/if}
 {#if kind !== 'gallery' || prefs.layout === 'Filmstrip'}

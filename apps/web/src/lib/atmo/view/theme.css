@@ -124,6 +124,22 @@
 		--tw-prose-invert-headings: var(--c-heading);
 		--tw-prose-invert-bold: var(--c-heading);
 	}
+	/* A fixed Grid card can contain more writing than fits. Only soften the
+	   bottom edge while there's actually more text to scroll to. */
+	@supports (animation-timeline: scroll(self)) {
+		:where([data-atmo-site]) .text-card {
+			animation: more-card-text 1s steps(1, end) both;
+			animation-timeline: scroll(self block);
+		}
+		@keyframes more-card-text {
+			from {
+				mask-image: linear-gradient(black calc(100% - 1.75rem), transparent);
+			}
+			to {
+				mask-image: none;
+			}
+		}
+	}
 	:where([data-atmo-site]) .text-card p {
 		color: var(--c-body);
 	}

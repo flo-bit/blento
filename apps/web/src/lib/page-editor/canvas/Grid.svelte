@@ -68,12 +68,12 @@
 	// cards can still end halfway through a guide, so scan each column separately.
 	let step = $derived(wide ? 2 : 4);
 	let cardRows = $derived(Math.max(0, ...cells.map((cell) => cell.y + cell.height)));
+	// Keep room to extend the last grid, but don't insert a phantom row between sections.
+	let trailingRow = $derived(
+		(dragging || !touch) && cards.length && ed.content.at(-1)?.id === section.id
+	);
 	let rows = $derived(
-		Math.max(
-			cardRows + (dragging ? step : 0),
-			...starters.map((cell) => cell.y + cell.height),
-			cards.length ? cardRows + (touch ? 0 : step) : 0
-		)
+		Math.max(cardRows + (trailingRow ? step : 0), ...starters.map((cell) => cell.y + cell.height))
 	);
 	/** Free places, one per `step` cells. */
 	let free = $derived.by(() => {
