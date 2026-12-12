@@ -6,6 +6,7 @@ import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { importTrial, newGuest } from './guest.ts';
 import { addSticker, setSticker } from './stickers.ts';
+import { alignSticker } from './canvas/sticker-drag.ts';
 import { forDevice, readSticker, position, place, stickerViews } from '../page/stickers.ts';
 import { layoutCode } from '../page/layout-link.ts';
 import { detectPlatform, platformsData } from '../page/platforms.ts';
@@ -32,6 +33,39 @@ it('pins relative to content and can unpin without jumping as content moves', ()
 	expect(free.anchor).toBeUndefined();
 	expect(position(free, page, card)).toEqual(moved);
 	expect(position(pose, page)).toEqual(point);
+});
+
+it('snaps nearby centers and rotated edges, never distant cards or precision drags', () => {
+	const targets = [{ ...card, card: true }];
+	const near = { x: 298, y: 604 };
+	expect(alignSticker(near, 100, 0, page, targets)).toMatchObject({
+		point: { x: 300, y: 600 },
+		x: { at: 300 },
+		y: { at: 600 }
+	});
+	expect(alignSticker(near, 100, 0, page, targets, -1)).toEqual({ point: near });
+	expect(alignSticker({ x: 298, y: 260 }, 100, 0, page, targets)).toEqual({
+		point: { x: 298, y: 260 }
+	});
+	expect(alignSticker({ x: 271, y: 670 }, 100, 45, page, targets).point.x).toBeCloseTo(
+		200 + 50 * Math.SQRT2
+	);
+	expect(alignSticker({ x: 602, y: 230 }, 100, 0, page, targets).x?.at).toBe(600);
+});
+
+it('retains future pose fields, but removes a pin on explicit unpin', () => {
+	const trial = newGuest();
+	const ed = new EditorState(openEditor(new FakeRepo(trial.did).host(), trial), async () => trial);
+	ed.start('links');
+	const id = addSticker(ed, ref, 220)!;
+	const future = { ...pose, custom: 'future', anchor: { ...pose.anchor!, custom: 'future pin' } };
+	setSticker(ed, id, future);
+	setSticker(ed, id, { ...pose, size: 79 });
+	expect(ed.find(id)!.node.style).toMatchObject({
+		sticker: { wide: { custom: 'future', anchor: { custom: 'future pin' }, size: 79 } }
+	});
+	setSticker(ed, id, place(pose, point, page));
+	expect(readSticker(ed.find(id)!.node)?.wide?.anchor).toBeUndefined();
 });
 
 it('validates external placement and requires exact pinned artwork identity', () => {

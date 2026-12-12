@@ -17,10 +17,12 @@
 		type PlacedSticker,
 		type Point,
 		type Pose,
+		type StickerTarget as Target,
 		type Rect
 	} from '#lib/page/stickers.ts';
 	import { cellStyle } from '#lib/page/safe.ts';
 	import { setSticker } from '../stickers.ts';
+	import { alignSticker, stickerGuides, settleSticker } from './sticker-drag.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let { ed, stickers, phone }: { ed: EditorState; stickers: PlacedSticker[]; phone: boolean } =
@@ -81,14 +83,13 @@
 		return cellStyle({ left: `${point.x}px`, top: `${point.y}px` });
 	}
 	onDestroy(() => cancel?.());
-	type Target = Rect & { id: string; card: boolean };
 	const turn = (angle: number) => ((Math.round(angle) + 540) % 360) - 180;
 	function under(center: Point, targets: Target[]) {
 		const inside = (r: Rect) =>
-			center.x >= r.left &&
-			center.x <= r.left + r.width &&
-			center.y >= r.top &&
-			center.y <= r.top + r.height;
+			center.x >= r.left - 1 &&
+			center.x <= r.left + r.width + 1 &&
+			center.y >= r.top - 1 &&
+			center.y <= r.top + r.height + 1;
 		return targets.find((t) => t.card && inside(t)) ?? targets.find(inside);
 	}
 	function gesture(
@@ -113,6 +114,7 @@
 		el.setPointerCapture(event.pointerId);
 		dragged = false;
 		const start = local(event);
+		let guides: ReturnType<typeof stickerGuides> | undefined;
 		let last = event;
 		let frame = 0;
 		function local(e: PointerEvent) {
@@ -128,8 +130,18 @@
 				dy = pt.y - start.y;
 			if (!draft && Math.hypot(dx, dy) < 3) return;
 			let pose: Pose;
-			if (mode === 'move') pose = place(p, { x: center.x + dx, y: center.y + dy }, page, anchor);
-			else if (mode === 'rotate') {
+			if (mode === 'move') {
+				const aligned = alignSticker(
+					{ x: center.x + dx, y: center.y + dy },
+					p.size,
+					p.angle,
+					page,
+					targets,
+					last.altKey ? -1 : 5
+				);
+				(guides ??= stickerGuides(root)).show(aligned);
+				pose = place(p, aligned.point, page, anchor);
+			} else if (mode === 'rotate') {
 				const delta =
 					Math.atan2(pt.y - center.y, pt.x - center.x) -
 					Math.atan2(start.y - center.y, start.x - center.x);
@@ -175,12 +187,14 @@
 				if (draft) {
 					dragged = true;
 					setSticker(ed, id, draft.pose);
+					if (mode === 'move') settleSticker(id);
 				}
 			}
 			stop();
 		}
 		function stop() {
 			cancelAnimationFrame(frame);
+			guides?.remove();
 
 			el.removeEventListener('pointermove', move);
 			el.removeEventListener('pointerup', end);
@@ -241,13 +255,25 @@
 <StickerLayer {stickers} {phone} {draft} selected={ed.selected}>
 	{#snippet controls(id, p, center, page, targets)}
 		{@const active = ed.selected === id}
-		{@const target = under(center, targets)}
+		{@const target = active
+			? p.anchor
+				? targets.find((t) => t.id === p.anchor?.id)
+				: under(center, targets)
+			: undefined}
+		{@const pinLabel = p.anchor
+			? 'Unpin sticker'
+			: target?.photo
+				? 'Pin to photo'
+				: target?.card
+					? 'Pin to card'
+					: 'Pin to section'}
 		{@const size = p.size}
 		<button
 			type="button"
 			data-node={id}
 			data-page-sticker={id}
 			aria-label="Move sticker"
+			title="Drag or use arrow keys to move. Hold Alt to skip snapping."
 			aria-pressed={active}
 			class={[
 				'outline-accent-500 absolute -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-lg outline-offset-2 hover:outline-1 focus-visible:outline-2 active:cursor-grabbing',
@@ -270,6 +296,19 @@
 		></button>
 		{#if active}
 			{@const tools = handles(p, center, page)}
+			{#if target && tools.show}
+				<span
+					aria-hidden="true"
+					data-sticker-target={target.id}
+					class="border-accent-500 pointer-events-none absolute z-[14] rounded-lg border border-dashed ring-1 ring-white/60"
+					style={cellStyle({
+						left: `${target.left}px`,
+						top: `${target.top}px`,
+						width: `${target.width}px`,
+						height: `${target.height}px`
+					})}
+				></span>
+			{/if}
 			<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 			<div class="contents" onclick={(e) => e.stopPropagation()}>
 				<IconButton
@@ -313,7 +352,8 @@
 					style={location(tools.bar)}
 				>
 					<IconButton
-						label={p.anchor ? 'Unpin sticker' : target?.card ? 'Pin to card' : 'Pin to section'}
+						label={pinLabel}
+						title={pinLabel}
 						disabled={!target && !p.anchor}
 						aria-pressed={!!p.anchor}
 						class="aria-pressed:bg-accent-500/25 size-9"

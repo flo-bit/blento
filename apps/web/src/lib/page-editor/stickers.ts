@@ -4,6 +4,8 @@ import { validImage } from '../page-blocks/media/upload.ts';
 import { pin, type Pin } from '../page-blocks/stickers/records.ts';
 import { STICKER, clamp, isSticker, readSticker, type Pose } from '../page/stickers.ts';
 import type { EditorState } from './editor.svelte.ts';
+import { settleSticker } from './canvas/sticker-drag.ts';
+import { tick } from 'svelte';
 
 export function addSticker(ed: EditorState, source: File | Pin, y: number, x?: number) {
 	const existing = ed.sections.filter(isSticker);
@@ -53,6 +55,7 @@ export function addSticker(ed: EditorState, source: File | Pin, y: number, x?: n
 		return ed.say(result.error.message);
 	}
 	ed.select(id);
+	if (typeof window !== 'undefined') void tick().then(() => settleSticker(id));
 	return id;
 }
 
@@ -60,7 +63,15 @@ export function setSticker(ed: EditorState, id: string, pose: Pose, key?: string
 	const node = ed.find(id)?.node;
 	if (!node || !readSticker(node)) return;
 	const style = node.style as Record<string, unknown>;
-	const sticker = { ...(style.sticker as object), [ed.arrangement]: pose };
+	const sticker = { ...(style.sticker as Record<string, unknown>) };
+	// Editing one pose must not strip future fields from it or the other device.
+	const before = sticker[ed.arrangement] as Record<string, unknown> | undefined;
+	const next = { ...before, ...pose };
+	if (!pose.anchor) delete next.anchor;
+	else if (before?.anchor && typeof before.anchor === 'object')
+		next.anchor = { ...before.anchor, ...pose.anchor };
+	if (!pose.behind) delete next.behind;
+	sticker[ed.arrangement] = next;
 	const args = {
 		page: ed.open,
 		node: { ...node, style: { ...style, sticker } } as PageNode,

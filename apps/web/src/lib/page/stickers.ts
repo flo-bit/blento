@@ -8,6 +8,52 @@ export const STICKER = 'page-sticker';
 export const isSticker = (node: { preset?: unknown }) => node.preset === STICKER;
 export type Point = { x: number; y: number };
 export type Rect = { left: number; top: number; width: number; height: number };
+export type StickerTarget = Rect & { id: string; card: boolean; photo?: boolean };
+
+// Only stationary tiles have an unambiguous on-page location. A scrolling strip
+// (including a carousel) can put its artwork outside the visible viewport.
+const tiles =
+	':is([data-layout="Grid"],[data-layout="Justified"],[data-layout="Masonry"]) > [data-media-id]';
+export const stickerSubjects = `[data-sticker-card],[data-section],${tiles}`;
+export const stickerPaper = '[data-sticker-anchor],[data-story]';
+export function measureSubjects(root: HTMLElement, bounds: DOMRect, ids?: string[]) {
+	const scale = bounds.width / root.offsetWidth;
+	const targets: StickerTarget[] = [];
+	if (!scale) return targets;
+	// Section ids, card flip ids and media ids are the same in Preview and SSR.
+	const elements = ids
+		? [...new Set(ids)].map((id) => {
+				const key = CSS.escape(id);
+				return root.querySelector<HTMLElement>(
+					`${tiles}[data-media-id="${key}"], [data-flip-id="${key}"], [id="${key}"]`
+				);
+			})
+		: root.querySelectorAll<HTMLElement>(stickerSubjects);
+	for (const el of elements) {
+		if (!el) continue;
+		const id =
+			el.dataset.stickerCard ??
+			el.dataset.section ??
+			el.dataset.mediaId ??
+			el.dataset.flipId ??
+			el.id;
+		if (!id || id.length > 64) continue;
+		const r = (el.querySelector(stickerPaper) ?? el).getBoundingClientRect();
+		if (!r.width || !r.height) continue;
+		targets.push({
+			id,
+			card: !!(el.dataset.stickerCard || el.dataset.mediaId),
+			photo: !!el.dataset.mediaId,
+			left: (r.left - bounds.left) / scale,
+			top: (r.top - bounds.top) / scale,
+			width: r.width / scale,
+			height: r.height / scale
+		});
+	}
+	// Prefer the smaller paper when its center or edge also belongs to the section.
+	return targets.sort((a, b) => Number(b.card) - Number(a.card));
+}
+
 export type Pose = Point & {
 	size: number;
 	angle: number;

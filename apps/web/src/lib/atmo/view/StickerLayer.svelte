@@ -3,7 +3,11 @@
 	import Artwork from '#lib/page-blocks/stickers/Artwork.svelte';
 	import {
 		forDevice,
+		measureSubjects,
+		stickerSubjects,
+		stickerPaper,
 		position,
+		type StickerTarget as Target,
 		type PlacedSticker,
 		type Pose,
 		type Rect,
@@ -11,7 +15,6 @@
 	} from '#lib/page/stickers.ts';
 	import { cellStyle } from '#lib/page/safe.ts';
 
-	type Target = Rect & { id: string; card: boolean };
 	let {
 		stickers,
 		phone,
@@ -40,28 +43,7 @@
 			const bounds = root.getBoundingClientRect();
 			const scale = bounds.width / root.offsetWidth;
 			if (!scale) return;
-			const targets: Target[] = [];
-			const elements = editing
-				? root.querySelectorAll<HTMLElement>('[data-sticker-card],[data-section]')
-				: ids.map((id) => {
-						const key = CSS.escape(id);
-						return root.querySelector<HTMLElement>(`[data-flip-id="${key}"], [id="${key}"]`);
-					});
-			for (const el of elements) {
-				if (!el) continue;
-				const id = el.dataset.stickerCard ?? el.dataset.section ?? el.dataset.flipId ?? el.id;
-				// Canvas sections have editing tools and a page strip outside their paper.
-				const r = (el.querySelector('[data-sticker-anchor]') ?? el).getBoundingClientRect();
-				if (id && r.width && r.height)
-					targets.push({
-						id,
-						card: !!el.dataset.stickerCard,
-						left: (r.left - bounds.left) / scale,
-						top: (r.top - bounds.top) / scale,
-						width: r.width / scale,
-						height: r.height / scale
-					});
-			}
+			const targets = measureSubjects(root, bounds, editing ? undefined : ids);
 			layout = {
 				page: { left: 0, top: 0, width: root.offsetWidth, height: root.offsetHeight },
 				targets
@@ -77,12 +59,17 @@
 			resize.observe(root!);
 			if (editing || ids.length)
 				for (const el of root!.querySelectorAll(
-					'[data-section],[data-sticker-card],[data-sticker-anchor],[data-flip-id],[id]'
+					`${stickerSubjects},${stickerPaper},[data-flip-id],[id]`
 				))
 					resize.observe(el);
 		}
 		const mutations = new MutationObserver((changes) => {
-			if (!changes.some((c) => !(c.target as Element).closest?.('[data-sticker-layer]'))) return;
+			if (
+				!changes.some(
+					(c) => !(c.target as Element).closest?.('[data-sticker-layer],[data-sticker-guide]')
+				)
+			)
+				return;
 			if (changes.some((c) => c.type === 'childList')) observe();
 			schedule();
 		});
@@ -91,7 +78,7 @@
 				childList: true,
 				subtree: true,
 				attributes: true,
-				attributeFilter: ['style', 'open']
+				attributeFilter: ['style', 'open', 'data-layout', 'data-media-id']
 			});
 		root.addEventListener('transitionend', schedule);
 		observe();

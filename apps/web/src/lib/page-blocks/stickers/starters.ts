@@ -80,8 +80,15 @@ export function starters(query: string) {
 
 export function chooseStarter(uri: string, onfile: (file: File) => void) {
 	const design = designs.find((item) => item.uri === uri);
-	if (design)
-		cutout(design.emoji, 512).toBlob((blob) => {
-			if (blob) onfile(new File([blob], `${design.name}.png`, { type: 'image/png' }));
-		});
+	if (design) chooseDrawing(cutout(design.emoji, 512), design.name, onfile);
+}
+
+export function chooseDrawing(
+	canvas: HTMLCanvasElement,
+	name: string,
+	onfile: (file: File) => void
+) {
+	canvas.toBlob((blob) => {
+		if (blob) onfile(new File([blob], `${name}.png`, { type: 'image/png' }));
+	});
 }
