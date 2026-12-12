@@ -86,6 +86,43 @@ describe('Personal layout links', () => {
 		expect((await ed.core.save()).error).toBeFalsy();
 		expect(stored().theme).toBeUndefined();
 	});
+	it('gifts bounded canvas geometry and type, without inheriting links or hidden navigation on existing sites', () => {
+		const donor = editor();
+		donor.start('portfolio');
+		donor.setBlock(donor.content[0], { photoWidth: 42, gapPx: '20px' });
+		donor.setBlock(donor.content[1], {
+			gapPx: 0,
+			frameHeight: 65,
+			stripHeight: 440,
+			photoWidth: 90
+		});
+		const code = layoutCode(donor.sections, {
+			header: { layout: 'none', fade: true, url: 'https://private.example.org' },
+			bodyLeading: 'airy',
+			textMeasure: 'narrow',
+			headingTracking: 'tight',
+			buttonStyle: 'print'
+		})!;
+		const receiver = editor();
+		expect(useLayout(receiver, code)).toBe(true);
+		expect(blockOptions(receiver.content[0])).toMatchObject({ photoWidth: 42 });
+		expect(blockOptions(receiver.content[0])).not.toHaveProperty('gapPx');
+		expect(blockOptions(receiver.content[1])).toMatchObject({
+			gapPx: 0,
+			frameHeight: 65,
+			stripHeight: 440
+		});
+		expect(blockOptions(receiver.content[1])).not.toHaveProperty('photoWidth');
+		expect(receiver.page.value.theme).toEqual({ header: { layout: 'none', fade: true } });
+		expect(receiver.doc.site.value.theme).toMatchObject({
+			bodyLeading: 'airy',
+			textMeasure: 'narrow',
+			headingTracking: 'tight',
+			buttonStyle: 'print'
+		});
+		expect(useLayout(receiver, code)).toBe(true);
+		expect(receiver.page.value.theme).toBeUndefined();
+	});
 	it('an existing draft keeps its pages and site theme', () => {
 		const donor = editor();
 		donor.start('landing', 'violet');

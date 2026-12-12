@@ -103,6 +103,8 @@ export function useLayout(ed: EditorState, code: string) {
 			);
 		const page = draft.pages.find((page) => page.rkey === key)!;
 		page.value.sections = sections;
+		// An existing site keeps its navigation visible and its own header choices.
+		if (fresh && layout.header) page.value.theme = { header: layout.header };
 	});
 	if (!done) return false;
 	ed.openPage(key);

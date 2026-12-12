@@ -1,6 +1,8 @@
 import { isPresetId, paletteName, findFont, RADII, SURFACES } from '@atmo-dev/kit/page-theme';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { isSticker } from './stickers.ts';
+import { readType } from './typography.ts';
+import { readHeader } from './header.ts';
 import { blockOptions, isBlock } from './blocks.ts';
 import { publicLook, sectionLook } from './section-look.ts';
 
@@ -12,10 +14,13 @@ const obj = (v: unknown): Data =>
 function choice<T extends string>(value: unknown, ...choices: T[]) {
 	return choices.find((item) => item === value);
 }
-const int = (value: unknown, min: number, max: number, fallback: number) =>
-	typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+function int(value: unknown, min: number, max: number, fallback: number): number;
+function int(value: unknown, min: number, max: number): number | undefined;
+function int(value: unknown, min: number, max: number, fallback?: number) {
+	return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 		? value
 		: fallback;
+}
 const maxLength = 8000;
 function box(input: unknown) {
 	const c = obj(input);
@@ -94,6 +99,10 @@ function options(input: unknown) {
 					.map((key) => [key, v[key]])
 			),
 			columns: v.columns === undefined ? undefined : int(v.columns, 1, 6, 3),
+			gapPx: int(v.gapPx, 0, 40),
+			stripHeight: int(v.stripHeight, 100, 440),
+			frameHeight: int(v.frameHeight, 65, 150),
+			photoWidth: int(v.photoWidth, 28, 68),
 			gap: choice(v.gap, 'None', 'Small', 'Medium', 'Large'),
 			size: choice(v.size, 'Small', 'Medium', 'Large', 'small', 'medium', 'large'),
 			rounded: typeof v.rounded === 'boolean' ? v.rounded : undefined,
@@ -132,6 +141,7 @@ function design(input: unknown) {
 	};
 	return Object.fromEntries(
 		Object.entries({
+			...readType(value),
 			bodyFont: font(value.bodyFont),
 			headingFont: font(value.headingFont),
 			cardRadius: choice(value.cardRadius, ...RADII),
@@ -148,6 +158,7 @@ function clean(input: unknown) {
 	return {
 		version: 1,
 		profile: choice(v.profile, 'top', 'side'),
+		header: readHeader(v),
 		preset: isPresetId(v.preset) ? v.preset : undefined,
 		design: design(v.design),
 		accent: paletteName(v.accent),
@@ -202,6 +213,7 @@ export function layoutCode(sections: readonly PageNode[], theme: unknown) {
 		version: 1,
 		profile: profile ? (obj(profile.presentation).position === 'side' ? 'side' : 'top') : undefined,
 		preset: style.preset,
+		header: style.header,
 		design: style,
 		accent: obj(style.accent).name,
 		base: obj(style.base).name,
