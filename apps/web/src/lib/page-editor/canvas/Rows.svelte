@@ -7,6 +7,7 @@
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -56,6 +57,7 @@
 <div class="relative mx-auto flex max-w-xl flex-col gap-3">
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
+		{@const leaf = leaves.get(node.id) ?? null}
 		<div
 			data-row
 			class={['group/row relative', dragging === node.id && 'z-20']}
@@ -103,13 +105,9 @@
 				}}
 				onkeydown={(event) => keys(event, node)}
 			>
-				<Leaf
-					bind:this={views[node.id]}
-					{ed}
-					{node}
-					leaf={leaves.get(node.id) ?? null}
-					section={{ kind: kindOf(section) }}
-				/>
+				<ListSurface {leaf} editing>
+					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={{ kind: kindOf(section) }} />
+				</ListSurface>
 				{#if selected}<button
 						type="button"
 						data-remove

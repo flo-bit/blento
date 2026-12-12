@@ -109,7 +109,9 @@
 		label={button ? 'Button text' : 'Title'}
 		placeholder={button ? 'Button text' : domain}
 		class={button
-			? 'max-w-full text-center leading-tight wrap-anywhere'
+			? row
+				? 'max-w-full text-center wrap-anywhere'
+				: 'max-w-full text-center leading-tight wrap-anywhere'
 			: [
 					'block w-full text-left font-semibold wrap-anywhere',
 					!row && 'link-title line-clamp-2 text-lg font-bold'

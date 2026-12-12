@@ -45,7 +45,10 @@
 		const error = ed.editCard(node, { ...ed.settingsOf(node), ...patch });
 		if (error) ed.say(error);
 	}
-	let surface = $derived(node.style?.surface ?? type?.defaultColor ?? 'base');
+	let surface = $derived(
+		node.style?.surface ??
+			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
+	);
 	const PALETTE = [
 		'red',
 		'orange',
@@ -283,7 +286,7 @@
 					<ToggleGroupItem value="base">Plain</ToggleGroupItem><ToggleGroupItem value="accent">
 						Accent
 					</ToggleGroupItem><ToggleGroupItem value="transparent">
-						None
+						{!grid && controls.kind === 'button' ? 'Default' : 'None'}
 					</ToggleGroupItem><ToggleGroupItem value="custom">Custom</ToggleGroupItem>
 				</ToggleGroup>
 				{#if colorMode === 'custom'}

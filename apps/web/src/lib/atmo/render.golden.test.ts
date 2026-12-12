@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { writeColor } from '@atmo-dev/kit/page-editor/core';
 import type { Did } from '@atcute/lexicons';
 import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
 import {
@@ -206,6 +207,25 @@ describe('golden renders', () => {
 		await expect(`${JSON.stringify(out, null, '\t')}\n`).toMatchFileSnapshot(
 			'__golden__/legacy.json'
 		);
+	});
+
+	it('renders a stored List with individual button, link and contact surfaces', async () => {
+		const bundle: Bundle = fixture('linktree/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const rows = (page.value.sections as { id: string; children: Value[] }[]).find(
+			(section) => section.id === 'links'
+		)!.children;
+		const row = (id: string) => rows.find((item) => item.id === id)!;
+		writeColor(row('shop'), 'accent');
+		writeColor(row('press'), 'blue');
+		writeColor(row('contact'), 'transparent');
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		// Ignore Svelte hydration markers between each surface and its anchor.
+		const markup = html.replace(/<!--.*?-->/gs, '');
+		expect(markup).toMatch(/data-card-surface="accent"[^>]*>\s*<a id="shop"/);
+		expect(markup).toMatch(/data-card-surface="accent"[^>]*\bblue\b[^>]*>\s*<a id="press"/);
+		expect(markup).toMatch(/data-card-surface="transparent"[^>]*>\s*<a id="contact"/);
 	});
 
 	it('a page over the budget renders only its fallback', async () => {

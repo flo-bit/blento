@@ -55,6 +55,47 @@ test('an empty Bento page can switch to List before adding its first card', asyn
 	await expect(page.getByRole('radio', { name: 'Grid' })).toBeChecked();
 });
 
+test('List link colors change individually, undo and survive Preview and reload', async ({
+	page
+}) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.getByRole('button', { name: /^Links/ }).click();
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	const dialog = page.getByRole('dialog');
+	for (const name of ['Music', 'Art']) {
+		await page.getByRole('button', { name: 'Add link', exact: true }).click();
+		await dialog.getByLabel('URL').fill(`example.org/${name}`);
+		await dialog.getByLabel('Title').fill(name);
+		await dialog.getByRole('button', { name: 'Add link' }).click();
+	}
+	await page.locator('[data-settings-button]').click();
+	const row = page.locator('[data-node]').last();
+	const surface = page.locator('.list-surface');
+	await dialog.getByRole('radio', { name: 'None', exact: true }).click();
+	await expect(surface).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await dialog.getByRole('radio', { name: 'Accent' }).click();
+	const background = () => surface.evaluate((el) => getComputedStyle(el).backgroundColor);
+	const accent = await background();
+	await dialog.getByRole('radio', { name: 'Custom' }).click();
+	await dialog.locator('label[title=blue]').click();
+	await page.keyboard.press('Escape');
+	await expect(surface).toHaveClass(/\bblue\b/);
+	const blue = await background();
+	expect(blue).not.toEqual(accent);
+	await expect(row.locator('.row-card')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await page.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(surface).not.toHaveClass(/\bblue\b/);
+	await page.getByRole('button', { name: 'Redo', exact: true }).click();
+	await expect(surface).toHaveCSS('background-color', blue);
+	await page.getByRole('button', { name: 'Saved in this browser' }).waitFor();
+	await page.reload();
+	await expect(surface).toHaveCSS('background-color', blue);
+	await page.getByRole('button', { name: 'Preview' }).click();
+	await expect(surface).toHaveCSS('background-color', blue);
+	await expect(surface.getByRole('link', { name: 'Art' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Music' })).toBeVisible();
+});
+
 test('List adds a real link, then switches card layout without renaming it', async ({ page }) => {
 	await page.getByRole('button', { name: /^Links/ }).click();
 	await page.getByRole('button', { name: 'Start editing' }).click();

@@ -14,9 +14,9 @@ const targets: Record<string, string> = {
 export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch = false) {
 	const kind = type?.cardType ?? '';
 	const definition = CardDefinitionsByType[kind];
-	const surface = grid || ['clock', 'countdown', 'image'].includes(kind);
-	const color = surface && !!type && definition?.allowSetColor !== false;
-	const label = surface && !!definition?.canHaveLabel && type?.level !== 'cell';
+	const color = !!type && definition?.allowSetColor !== false;
+	const hasCaption = grid || ['clock', 'countdown', 'image'].includes(kind);
+	const label = hasCaption && !!definition?.canHaveLabel && type?.level !== 'cell';
 	const editable = type?.level === 'content';
 	const component = editable && definition?.settingsComponent;
 	const text = editable && (kind === 'section' || kind === 'text');

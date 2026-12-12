@@ -6,6 +6,7 @@
 	import { sectionOf } from '#lib/page/sections.ts';
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
+	import ListSurface from './ListSurface.svelte';
 	import Self from './Section.svelte';
 
 	let {
@@ -87,7 +88,9 @@
 		>
 			{#each node.children as child (child.id)}
 				{#if child.type === 'leaf'}
-					<Row leaf={child} {section} />
+					<ListSurface leaf={child}>
+						<Row leaf={child} {section} />
+					</ListSurface>
 				{:else if child.type !== 'profile'}
 					<Self node={child} {isMobile} nested />
 				{/if}

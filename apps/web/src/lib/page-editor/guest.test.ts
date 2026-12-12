@@ -101,6 +101,7 @@ describe('Getting started', () => {
 		const change = (patch: Record<string, unknown>) => {
 			expect(ed.editCard(link(), { ...ed.settingsOf(link()), ...patch })).toBeUndefined();
 		};
+		ed.setCardColor(link(), 'blue');
 		change({ favicon: image, title: 'Studio', description: 'Art' });
 		ed.setLayout(ed.content[0], 'grid');
 		change({ image, showBackgroundImage: true });
@@ -115,6 +116,7 @@ describe('Getting started', () => {
 		});
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();
+		expect(link().style).toMatchObject({ surface: 'accent', color: { name: 'blue' } });
 		expect(link().content).toMatchObject({
 			icon: { image: { $type: 'blob' } },
 			image: { image: { $type: 'blob' } }
@@ -306,9 +308,10 @@ describe('Getting started', () => {
 		ed.undo();
 		expect(ed.find(single.id)!.node).toEqual(single);
 		ed.redo();
+		ed.setCardColor(card, 'violet');
 		const changed = readSocial(card);
 		changed.links.reverse();
-		expect(ed.saveSocial(changed, card)).toBeUndefined();
+		expect(ed.saveSocial(changed, ed.find(single.id)!.node)).toBeUndefined();
 		expect(readSocial(ed.find(single.id)!.node)).toEqual(changed);
 		ed.setLayout(ed.content[0], 'links');
 		expect(kindOf(ed.content[0])).toBe('links');
@@ -329,6 +332,7 @@ describe('Getting started', () => {
 		);
 		expect(published).toHaveLength(1);
 		expect(published[0].body).toEqual({ kind: 'social', group: changed });
+		expect(published[0].item.color).toBe('violet');
 	});
 	it('gives social rows room when switching a List to a Grid', () => {
 		const ed = editor();
