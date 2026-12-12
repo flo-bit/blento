@@ -8,6 +8,7 @@
  */
 import { TILES, type Todo } from '@blento/legacy-migrate';
 import { nodeColor } from '../theme.ts';
+import { configuredFeed } from '../feed.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
 import { isSocialGroup, readSocial } from '../social.ts';
@@ -383,6 +384,7 @@ function list(node: AnyNode): Mapped {
 	const params = obj(source.params);
 	const fallback = obj(node.fallback);
 	const generic: Mapped = { body: { kind: 'list', entries: [] }, kind: 'list' };
+	if (configuredFeed(node as unknown as PageNode)) return generic;
 
 	if (typeOf(source) === 'page.atmo.source#repoRecords') {
 		if (source.repo) return generic;

@@ -13,6 +13,7 @@ import { migrate, type LegacyRecord, type Todo } from '@blento/legacy-migrate';
 import {
 	resolveNode,
 	resolveSource,
+	type BoundItem,
 	type KnownRecord,
 	type RecordEntry,
 	type ResolveContext
@@ -68,6 +69,8 @@ import {
 } from '@atmo-dev/kit/page';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
+import { configuredFeed } from '#lib/page/feed.ts';
+import { resolveFeed } from './feed.server.ts';
 import {
 	depRecorder,
 	finish,
@@ -560,63 +563,78 @@ async function documentUrl(ctx: DataContext, value: Data): Promise<string | unde
 	return site ? site + (str(value.path) ?? '') : undefined;
 }
 
-async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]> {
+export async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]> {
 	const binding = obj(obj(node.generatedChildren).binding);
+	const feed = configuredFeed(node as unknown as PageNode);
+	if (feed) {
+		const pages = binding.itemPage ? await ctx.pages() : [];
+		return resolveFeed(feed, ctx.sources, str(binding.itemPage), (entry) =>
+			listEntry(entry, binding, ctx, pages)
+		);
+	}
 	const { generated } = await resolveNode(node as never, ctx.sources);
 	const out: ListEntry[] = [];
 	if (!generated) return out;
 	const pages = binding.itemPage ? await ctx.pages() : [];
 	for (const entry of generated.items) {
-		if (entry.kind === 'item') {
-			const item = obj(entry.value);
-			const post = obj(item.post).uri ? obj(item.post) : item;
-			if (str(post.uri)?.includes('/app.bsky.feed.post/') && post.record && post.author) {
-				out.push({ kind: 'post', post: post as unknown as PostView });
-				continue;
-			}
-			const href = str(item.url) ?? str(item.link) ?? str(item.html_url);
-			const title = str(item.title) ?? str(item.name) ?? str(item.login);
-			if (href && title && /^https?:\/\//.test(href)) {
-				out.push({
-					kind: 'link',
-					href,
-					title,
-					description: binding.view === 'compact' ? undefined : str(item.summary),
-					date: str(item.publishedAt) ?? str(item.date)
-				});
-			}
-			continue;
-		}
-		if (entry.record.collection === EVENT) {
-			const value = obj(entry.record.value);
-			const title = str(value.name);
-			if (!title) continue;
-			out.push({
-				kind: 'link',
-				href: `https://atmo.rsvp/p/${entry.record.repo}/e/${entry.record.rkey}`,
-				title,
-				description: binding.view === 'compact' ? undefined : str(value.description),
-				date: str(value.startsAt)
-			});
-			continue;
-		}
-		if (entry.record.collection !== DOCUMENT) continue;
-		const value = obj(entry.record.value);
-		const internal = entry.itemPage
-			? itemHref(pages, ctx.base, entry.itemPage.page, entry.itemPage.rkey)
-			: undefined;
-		const href = internal ?? (await documentUrl(ctx, value));
-		if (!href) continue;
-		out.push({
-			kind: 'link',
-			href,
-			internal: !!internal,
-			title: str(value.title) ?? 'Untitled',
-			description: binding.view === 'compact' ? undefined : str(value.description),
-			date: str(value.publishedAt)
-		});
+		const row = await listEntry(entry, binding, ctx, pages);
+		if (row) out.push(row);
 	}
 	return out;
+}
+
+async function listEntry(
+	entry: BoundItem,
+	binding: Data,
+	ctx: DataContext,
+	pages: PageEntry[]
+): Promise<ListEntry | undefined> {
+	if (entry.kind === 'item') {
+		const item = obj(entry.value);
+		const post = obj(item.post).uri ? obj(item.post) : item;
+		if (str(post.uri)?.includes('/app.bsky.feed.post/') && post.record && post.author) {
+			return { kind: 'post', post: post as unknown as PostView };
+		}
+		const href = str(item.url) ?? str(item.link) ?? str(item.html_url);
+		const title = str(item.title) ?? str(item.name) ?? str(item.login);
+		if (href && title && /^https?:\/\//.test(href)) {
+			return {
+				kind: 'link',
+				href,
+				title,
+				description: binding.view === 'compact' ? undefined : str(item.summary),
+				date: str(item.publishedAt) ?? str(item.date)
+			};
+		}
+		return;
+	}
+	if (entry.record.collection === EVENT) {
+		const value = obj(entry.record.value);
+		const title = str(value.name);
+		if (!title) return;
+		return {
+			kind: 'link',
+			href: `https://atmo.rsvp/p/${entry.record.repo}/e/${entry.record.rkey}`,
+			title,
+			description: binding.view === 'compact' ? undefined : str(value.description),
+			date: str(value.startsAt)
+		};
+	}
+	if (entry.record.collection !== DOCUMENT) return;
+	const value = obj(entry.record.value);
+	const internal = entry.itemPage
+		? itemHref(pages, ctx.base, entry.itemPage.page, entry.itemPage.rkey)
+		: undefined;
+	const href = internal ?? (await documentUrl(ctx, value));
+	if (!href) return;
+	return {
+		kind: 'link',
+		href,
+		internal: !!internal,
+		title: str(value.title) ?? 'Untitled',
+		description: binding.view === 'compact' ? undefined : str(value.description),
+		date: str(value.publishedAt)
+	};
 }
 
 /** A list's view hint, when it changes how its entries look. */
