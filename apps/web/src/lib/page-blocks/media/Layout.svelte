@@ -316,6 +316,11 @@
 		height: min(78cqw, var(--height));
 		width: min(90cqw, calc(min(78cqw, var(--height)) * var(--aspect)));
 	}
+	[data-layout='Slideshow'] {
+		padding-inline: 0;
+		margin-inline: 0;
+		scroll-padding-inline: 0;
+	}
 	[data-layout='Slideshow'] .tile {
 		width: 100%;
 		aspect-ratio: 1.55;

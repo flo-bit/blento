@@ -10,7 +10,7 @@
 	let width = $state(0),
 		period = $state(0),
 		paused = $state(false);
-	let moving = $derived(!paused && !prefersReducedMotion.current && period > 0);
+	let moving = $derived(!prefersReducedMotion.current && period > 0);
 	let copies = $derived(moving ? Math.min(32, Math.ceil(width / period) + 1) : 1);
 </script>
 
@@ -22,7 +22,13 @@
 		'--distance': `${-period}px`
 	})}
 >
-	<div class="window" bind:clientWidth={width} class:moving class:reverse={prefs.right}>
+	<div
+		class="window"
+		bind:clientWidth={width}
+		class:moving
+		class:paused
+		class:reverse={prefs.right}
+	>
 		<div class="belt">
 			{#each Array(copies) as _, i (i)}
 				<div
@@ -98,6 +104,9 @@
 		}
 		.moving:not(:has(:focus-visible)) .belt {
 			animation: move calc(var(--seconds) * 1s) linear infinite;
+		}
+		.moving.paused:not(:has(:focus-visible)) .belt {
+			animation-play-state: paused;
 		}
 		.moving.reverse:not(:has(:focus-visible)) .belt {
 			animation-direction: reverse;

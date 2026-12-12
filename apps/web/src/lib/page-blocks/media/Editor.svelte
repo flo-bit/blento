@@ -19,6 +19,7 @@
 	import Body from '#lib/atmo/view/Body.svelte';
 	import Leaf from '#lib/page-editor/canvas/Leaf.svelte';
 	import EditLine from '#lib/page-editor/canvas/EditLine.svelte';
+	import CardActions from '#lib/page-editor/canvas/CardActions.svelte';
 	import { controlsFor } from '#lib/page-editor/canvas/controls.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { photo, preferences } from './media.ts';
@@ -231,6 +232,7 @@
 								<div inert class="pointer-events-none contents">
 									<Body {leaf} section={{ kind: 'grid' }} />
 								</div>
+								{#if !controls.image}<CardActions {ed} {node} row={false} />{/if}
 							{/if}
 						</BaseCard>
 					{:else}<span class="text-sm opacity-60">{ed.nameOf(node)}</span>{/if}
@@ -452,6 +454,10 @@
 		left: 5px;
 		cursor: grab;
 		touch-action: none;
+	}
+	.carousel .grip {
+		left: 50%;
+		transform: translateX(-50%);
 	}
 	.element:not([aria-pressed='true']) .grip {
 		visibility: hidden;
