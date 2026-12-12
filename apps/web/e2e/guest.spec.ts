@@ -401,6 +401,14 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await dialog.getByRole('button', { name: 'Set text size 3' }).click();
 	await dialog.getByRole('radio', { name: 'Align center' }).click();
 	await page.keyboard.press('Escape');
+	const headingCard = page.locator('[data-node][aria-label=Heading]');
+	const height = await headingCard.evaluate((el) => el.offsetHeight);
+	await headingCard.getByText('Get in touch').click();
+	await expect(title).toBeFocused();
+	await expect(title).toHaveCSS('font-size', '36px');
+	await expect(title).toHaveCSS('text-align', 'center');
+	expect(await headingCard.evaluate((el) => el.offsetHeight)).toBe(height);
+	await title.press('Enter');
 	await add('Button');
 	await dialog.getByLabel('URL').fill('example.org/hello');
 	await dialog.getByLabel('Button text').fill('Say hello');
@@ -502,7 +510,18 @@ test('List text stays editable and timers fit a row in editor and preview', asyn
 	await expect(text).toBeFocused();
 	await text.fill('Making something new');
 	await text.press('Escape');
+	const card = page.locator('[data-node][aria-label=Text]');
+	const paragraph = card.locator('p');
+	await expect(card.locator('[data-inline]')).toBeVisible();
+	const height = await card.evaluate((el) => el.offsetHeight);
+	const lineHeight = await paragraph.evaluate((el) => getComputedStyle(el).lineHeight);
 	await page.getByText('Making something new').click();
+	await expect(text).toBeFocused();
+	await expect(paragraph).toHaveCSS('line-height', lineHeight);
+	expect(await card.evaluate((el) => el.offsetHeight)).toBe(height);
+	await text.press('ControlOrMeta+a');
+	await expect(page.getByRole('toolbar', { name: 'Format' })).toBeVisible();
+	expect(await card.evaluate((el) => el.offsetHeight)).toBe(height);
 	await text.fill('Edited twice');
 	await text.press('Escape');
 	await add('Clock');
@@ -613,9 +632,17 @@ test.describe('small screen', () => {
 		await expect(page.getByRole('dialog').getByRole('button', { name: 'Wide' })).toBeVisible();
 	});
 	test('size and remove stay with the selected card without covering Add', async ({ page }) => {
+		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.getByRole('button', { name: 'Start editing' }).tap();
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
 		await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).tap();
+		const surface = await page
+			.locator('[data-settings-button]')
+			.evaluate((el) => getComputedStyle(el).backgroundColor);
+		await expect(page.getByRole('button', { name: 'Add label' })).toHaveCSS(
+			'background-color',
+			surface
+		);
 		await expect(page.getByRole('toolbar', { name: 'Card size' })).toHaveCount(0);
 		await page.locator('[data-settings-button]').tap();
 		const wide = page

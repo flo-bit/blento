@@ -103,7 +103,7 @@
 			content: initial,
 			editorProps: {
 				attributes: {
-					class: 'outline-none w-full min-h-[1.5em]',
+					class: 'outline-none w-full min-h-[1lh]',
 					role: 'textbox',
 					'aria-multiline': 'true',
 					'aria-label': label
@@ -163,7 +163,7 @@
 	bind:this={menu}
 	role="toolbar"
 	aria-label="Format"
-	class="bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 not-prose z-30 flex items-center gap-0.5 rounded-xl border p-0.5 shadow-md"
+	class="bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 not-prose absolute z-30 flex items-center gap-0.5 rounded-xl border p-0.5 shadow-md"
 	style="visibility: hidden"
 >
 	{#if linking}
@@ -228,6 +228,14 @@
 </div>
 
 <style>
+	/* Typography normally resets these on direct children of .prose. While
+	   editing, the content is nested under Tiptap instead. */
+	div :global(.tiptap > :first-child) {
+		margin-top: 0;
+	}
+	div :global(.tiptap > :last-child) {
+		margin-bottom: 0;
+	}
 	div :global(.tiptap p.is-editor-empty:first-child::before) {
 		color: var(--color-base-400);
 		content: attr(data-placeholder);

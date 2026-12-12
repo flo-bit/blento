@@ -5,6 +5,7 @@
  * pipeline see all of them.
  */
 import * as TID from '@atcute/tid';
+import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
 	blankDocument,
@@ -679,7 +680,10 @@ export class EditorState {
 		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
 		const id = this.#freeSectionId(kind);
 		const section = { ...blankSection(preset, id), preset: kind };
-		this.core.run('addSection', { page: this.open, preset, section, id, index });
+		this.#runLayout(kind, {
+			name: 'addSection',
+			args: { page: this.open, preset, section, id, index }
+		});
 		this.currentId = id;
 		this.select(null);
 		return id;
@@ -733,6 +737,45 @@ export class EditorState {
 			index: sections.indexOf(target)
 		});
 	}
+	// A single Grid with the default side profile can follow the layout. Never
+	// reposition a mixed page, a hidden profile or a profile the user pinned.
+	#followLayout = new SvelteMap<string, boolean>();
+	#runLayout(layout: SectionKind, change: CommandCall) {
+		const page = this.open;
+		const profile = this.profile;
+		const single = this.content.length === (change.name === 'addSection' ? 0 : 1);
+		if (!profile || !single || (layout !== 'links' && layout !== 'grid'))
+			return this.#run([change]);
+		if (!this.#followLayout.has(page)) {
+			this.#followLayout.set(
+				page,
+				profilePosition(this.page) === 'side' &&
+					(!this.content.length || kindOf(this.content[0]) === 'grid')
+			);
+		}
+		const position = layout === 'links' ? 'top' : 'side';
+		if (!this.#followLayout.get(page) || profilePosition(this.page) === position)
+			return this.#run([change]);
+		// Store the position in the page, in the same undo step as the layout.
+		return this.#run([
+			change,
+			{
+				name: 'replaceNode',
+				args: {
+					page,
+					node: {
+						...profile,
+						presentation: {
+							...obj(profile.presentation),
+							$type: 'page.atmo.presentation#profile',
+							position
+						}
+					},
+					tasks: tasksOf(this.doc, this.page, everyId([profile]))
+				}
+			}
+		]);
+	}
 	// Trying another layout and switching back should not rearrange a custom grid.
 	#previousGrid?: { page: string; section: string; children: PageNode[] };
 	/** Grid or links: what a cards section is shown as. */
@@ -753,16 +796,19 @@ export class EditorState {
 				delete copy.placement;
 				return copy;
 			});
-			this.core.run('replaceNode', {
-				page: this.open,
-				tasks,
-				node: {
-					...section,
-					preset: 'links',
-					layout: { $type: 'page.atmo.layout#flow' },
-					style: { ...obj(section.style), width: 'narrow' },
-					children
-				} as PageNode
+			this.#runLayout(layout, {
+				name: 'replaceNode',
+				args: {
+					page: this.open,
+					tasks,
+					node: {
+						...section,
+						preset: 'links',
+						layout: { $type: 'page.atmo.layout#flow' },
+						style: { ...obj(section.style), width: 'narrow' },
+						children
+					} as PageNode
+				}
 			});
 			return;
 		}
@@ -802,21 +848,24 @@ export class EditorState {
 		});
 		const style = { ...obj(section.style) };
 		delete style.width;
-		this.core.run('replaceNode', {
-			page: this.open,
-			tasks,
-			node: {
-				...section,
-				preset: 'grid',
-				layout: {
-					$type: 'page.atmo.layout#grid',
-					default: { columns: 8 },
-					wide: { columns: 8 },
-					rows: 'square'
-				},
-				...(Object.keys(style).length ? { style } : { style: undefined }),
-				children
-			} as PageNode
+		this.#runLayout(layout, {
+			name: 'replaceNode',
+			args: {
+				page: this.open,
+				tasks,
+				node: {
+					...section,
+					preset: 'grid',
+					layout: {
+						$type: 'page.atmo.layout#grid',
+						default: { columns: 8 },
+						wide: { columns: 8 },
+						rows: 'square'
+					},
+					...(Object.keys(style).length ? { style } : { style: undefined }),
+					children
+				} as PageNode
+			}
 		});
 	}
 	setWidth(section: PageNode, width: 'narrow' | 'normal') {
@@ -888,6 +937,7 @@ export class EditorState {
 		this.say(`${this.pageTitle(page)} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
 	setProfile(page: StoredPage, position: ProfilePosition) {
+		this.#followLayout.set(page.rkey, false);
 		this.edit((draft) => {
 			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
 			const sections = Array.isArray(target.value.sections)

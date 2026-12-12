@@ -31,8 +31,44 @@ describe('Getting started', () => {
 		const ed = editor();
 		ed.start('links', 'pink', ['https://example.org']);
 		expect(ed.content.map(kindOf)).toEqual(['links']);
+		expect(ed.profileOf(ed.page)).toBe('top');
 		expect(ed.content[0].children).toHaveLength(1);
 		expect(ed.several).toBe(false);
+	});
+	it('moves the default side profile above a List in the same undo step', () => {
+		const ed = editor();
+		ed.start('bento');
+		expect(ed.profileOf(ed.page)).toBe('side');
+		ed.addSection('links');
+		expect(ed.profileOf(ed.page)).toBe('top');
+		ed.undo();
+		expect(ed.content).toHaveLength(0);
+		expect(ed.profileOf(ed.page)).toBe('side');
+		ed.redo();
+		ed.setLayout(ed.content[0], 'grid');
+		expect(ed.profileOf(ed.page)).toBe('side');
+		ed.setLayout(ed.content[0], 'links');
+		expect(ed.profileOf(ed.page)).toBe('top');
+		ed.undo();
+		expect(kindOf(ed.content[0])).toBe('grid');
+		expect(ed.profileOf(ed.page)).toBe('side');
+	});
+	it('respects manual profile choices and leaves mixed pages alone', () => {
+		const ed = editor();
+		ed.start('bento', 'pink', ['https://example.org']);
+		ed.setLayout(ed.content[0], 'links');
+		expect(ed.profileOf(ed.page)).toBe('top');
+		ed.setProfile(ed.page, 'side');
+		ed.setLayout(ed.content[0], 'grid');
+		ed.setLayout(ed.content[0], 'links');
+		expect(ed.profileOf(ed.page)).toBe('side');
+		ed.setProfile(ed.page, 'none');
+		ed.setLayout(ed.content[0], 'grid');
+		expect(ed.profileOf(ed.page)).toBe('none');
+		const mixed = editor();
+		mixed.start('bento', 'pink', ['https://example.org']);
+		mixed.addSection('links');
+		expect(mixed.profileOf(mixed.page)).toBe('side');
 	});
 	it('only offers to undo a removal until the next edit', () => {
 		const ed = editor();

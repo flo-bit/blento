@@ -1212,12 +1212,16 @@
 		box-shadow: 0 1px 5px #0002;
 		cursor: pointer;
 	}
-	main :global(.dark .card-action) {
+	/* Automatic dark mode lives on html, not inside main. Explicit page
+	   themes can also set their own scheme on the canvas. */
+	main :global(.card-action:where(.dark *):not(:where([data-atmo-site].light *))) {
 		background: var(--color-base-900);
-		color: var(--color-base-50);
+		border-color: var(--color-base-700);
+		color: var(--color-base-200);
+		box-shadow: 0 1px 4px #0003;
 	}
 	main :global(.card-action:hover) {
-		color: var(--color-accent-600);
+		color: var(--color-accent-500);
 	}
 	main :global([data-node] .on-hover) {
 		opacity: 0;

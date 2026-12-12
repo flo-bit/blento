@@ -4,6 +4,7 @@
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
+	import Prose from '#lib/components/site/Prose.svelte';
 	import SocialEditor from '../ui/SocialEditor.svelte';
 	import LinkEditor from './LinkEditor.svelte';
 	import EditLine from './EditLine.svelte';
@@ -65,32 +66,50 @@
 	};
 </script>
 
-{#if kind === 'text' && editing}
+{#snippet field()}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
-		class={cn(
-			'prose dark:prose-invert prose-neutral prose-sm prose-a:no-underline prose-a:text-accent-600 dark:prose-a:text-accent-400 accent:prose-p:text-base-900 prose-p:first:mt-0 prose-p:last:mb-0 inline-flex h-full w-full max-w-none cursor-text overflow-y-auto rounded-xl px-6 py-5 text-lg',
-			row && 'block h-auto min-h-14 px-2 py-3 break-words',
-			textAlignClasses[data.textAlign as string],
-			!row && verticalAlignClasses[data.verticalAlign as string],
-			row && !data.textSize ? 'text-base' : textSizeClasses[(data.textSize ?? 0) as number]
-		)}
+		class="w-full"
+		onclick={(event) => event.stopPropagation()}
+		onpointerdown={(event) => event.stopPropagation()}
 	>
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div
-			class="w-full"
-			onclick={(event) => event.stopPropagation()}
-			onpointerdown={(event) => event.stopPropagation()}
-		>
-			<MarkdownField
-				value={String(data.text ?? '')}
-				label="Text"
-				placeholder="Write something"
-				focus
-				onchange={text}
-				onexit={leave}
-			/>
-		</div>
+		<MarkdownField
+			value={String(data.text ?? '')}
+			label="Text"
+			placeholder="Write something"
+			focus
+			onchange={text}
+			onexit={leave}
+		/>
 	</div>
+{/snippet}
+
+{#if kind === 'text' && editing}
+	{#if row}
+		<div class="min-h-14 w-full cursor-text rounded-xl px-2 py-3 break-words">
+			<Prose
+				size="md"
+				class={[
+					'prose-p:first:mt-0 prose-p:last:mb-0',
+					textAlignClasses[data.textAlign as string],
+					data.textSize ? textSizeClasses[data.textSize as number] : undefined
+				]}
+			>
+				{@render field()}
+			</Prose>
+		</div>
+	{:else}
+		<div
+			class={cn(
+				'prose dark:prose-invert prose-neutral prose-sm prose-a:no-underline prose-a:text-accent-600 dark:prose-a:text-accent-400 accent:prose-p:text-base-900 prose-p:first:mt-0 prose-p:last:mb-0 inline-flex h-full w-full max-w-none cursor-text overflow-y-auto rounded-xl px-6 py-5 text-lg',
+				textAlignClasses[data.textAlign as string],
+				verticalAlignClasses[data.verticalAlign as string],
+				textSizeClasses[(data.textSize ?? 0) as number]
+			)}
+		>
+			{@render field()}
+		</div>
+	{/if}
 {:else if kind === 'text'}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
@@ -123,7 +142,8 @@
 		{#if editing}
 			<input
 				bind:this={headingInput}
-				class="w-full min-w-0 border-0 bg-transparent p-0 font-semibold outline-none focus:ring-0"
+				class="w-full min-w-0 border-0 bg-transparent p-0 outline-none focus:ring-0"
+				style="font: inherit; letter-spacing: inherit; text-align: inherit;"
 				aria-label="Heading"
 				placeholder="Heading"
 				value={String(data.text ?? '')}
