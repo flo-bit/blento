@@ -70,7 +70,7 @@
 	import LayoutGift from './ui/LayoutGift.svelte';
 	import GuestDraft from './ui/GuestDraft.svelte';
 	import Guide from './ui/Guide.svelte';
-	import { importTrial, readTrial, type Trial } from './guest.ts';
+	import { importTrial, readTrial, type Trial, type TrialWriter } from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
 	import Sheet from './ui/Sheet.svelte';
@@ -120,7 +120,7 @@
 			doc: PageDocument;
 			views: Record<string, PageView>;
 			pds?: string;
-			guest?: { failed: boolean; icon?: Blob };
+			guest?: { failed: boolean; icon?: Blob; writer: TrialWriter };
 			write: boolean;
 			base: string;
 		};
@@ -490,6 +490,17 @@
 	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
 	let column = $derived(device === 'desktop' && !narrow && !ed.preview ? 'max-w-4xl' : 'max-w-lg');
 
+	// These layouts render no content until the author adds their first item.
+	const needsItems = new Set([
+		'grid',
+		'links',
+		'split',
+		'hero',
+		'gallery',
+		'carousel',
+		'accordion',
+		'timeline'
+	]);
 	let editingPosition: { page: string; y: number } | undefined;
 	function togglePreview() {
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
@@ -497,6 +508,19 @@
 		ed.preview = !ed.preview;
 		if (ed.preview) {
 			previewed = true;
+			if (
+				!ed.profile &&
+				!ed.menu.length &&
+				!stickers.length &&
+				!photos.size &&
+				ed.content.every(
+					(section) =>
+						sectionLook(section).hidden ||
+						(!section.children?.length && needsItems.has(kindOf(section)))
+				)
+			) {
+				ed.say('Empty and hidden sections don’t appear in Preview.');
+			}
 			ed.select(null);
 			choosing = false;
 			sidebar = false;
@@ -675,18 +699,37 @@
 	const typing = (target: EventTarget | null) =>
 		!!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
 	function keydown(event: KeyboardEvent) {
-		if (ed.blank || !restored) return;
+		if (!restored || event.isComposing) return;
+		const mod = event.metaKey || event.ctrlKey;
+		const key = event.key.toLowerCase();
+		if (ed.blank) {
+			if (
+				ed.snap.canRedo &&
+				mod &&
+				(key === 'y' || (key === 'z' && event.shiftKey)) &&
+				!typing(event.target) &&
+				!event.defaultPrevented
+			) {
+				event.preventDefault();
+				ed.redo();
+			}
+			return;
+		}
 		if (ed.preview) {
 			if (event.key === 'Escape') togglePreview();
 			return;
 		}
-		const mod = event.metaKey || event.ctrlKey;
-		const key = event.key.toLowerCase();
 		if (mod && key === 'd') clipboard.duplicate(event);
 		else if (mod && key === 's') {
+			// Saving a draft and making a site public are different actions.
+			if (event.defaultPrevented) return;
 			event.preventDefault();
-			if (guest) ed.say('Guest drafts save automatically in this browser.');
-			else if (!preparing && v3.write && ed.dirty) void ed.save();
+			if (document.querySelector('[role=dialog]:not([hidden]), dialog[open]')) return;
+			ed.say(
+				guest
+					? 'Open Publish to check your local draft.'
+					: 'Use Publish to make your changes public.'
+			);
 		} else if (mod && (key === 'z' || key === 'y') && !typing(event.target)) {
 			event.preventDefault();
 			if (key === 'y' || event.shiftKey) ed.redo();
@@ -744,6 +787,8 @@
 	});
 	let pictureInput = $state<HTMLInputElement>();
 	let preparing = $state(false);
+	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
+	let buffered = $state(false);
 	function onphoto() {
 		if (!pictureInput || preparing) return;
 		pictureInput.value = '';
@@ -786,7 +831,7 @@
 	oncompositionstart={() => clipboard.setComposing(true)}
 	oncompositionend={() => clipboard.setComposing(false)}
 	onbeforeunload={(event) => {
-		if (preparing || (ed.dirty && v3.write)) event.preventDefault();
+		if (preparing || buffered || (ed.dirty && v3.write)) event.preventDefault();
 	}}
 />
 
@@ -806,6 +851,7 @@
 			helpOpen = true;
 		}}
 		onadd={() => add('sections')}
+		onaddpage={() => add('page')}
 		onopen={() => small.current && (sidebar = false)}
 	/>
 {/snippet}
@@ -934,7 +980,7 @@
 				</IconButton>
 			{/if}
 			{#if guest}<div class={ed.preview ? 'hidden' : 'flex items-center gap-2'}>
-					<GuestDraft {ed} {guest} {icons} {preparing} bind:open={publishOpen} />
+					<GuestDraft {ed} {guest} {icons} {preparing} {buffered} bind:open={publishOpen} />
 				</div>{:else if !ed.preview}
 				<Button
 					bind:ref={publishButton}
@@ -1003,6 +1049,14 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<main
 				bind:clientWidth={viewport}
+				oninputcapture={(event) => {
+					if (
+						event.target instanceof HTMLElement &&
+						event.target.hasAttribute('data-commit-on-blur')
+					)
+						buffered = true;
+				}}
+				onfocusoutcapture={() => (buffered = false)}
 				inert={ed.publish === 'saving'}
 				class={[
 					'min-h-[calc(100dvh-3.5rem)] overflow-x-clip',
@@ -1194,7 +1248,7 @@
 												<div
 													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 mx-auto w-full px-6 py-5"
 												>
-													{#key section.id}
+													{#key `${ed.open}:${section.id}:${ed.historyRevision}`}
 														<MarkdownField
 															value={String(
 																(section.content as Record<string, unknown> | undefined)?.text ?? ''
@@ -1404,6 +1458,7 @@
 		<FirstPage
 			{trial}
 			onimport={useTrial}
+			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}
 			guest={!!guest}
 			name={site.profile?.displayName}
 			handle={guest ? undefined : site.handle}

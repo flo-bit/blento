@@ -35,7 +35,9 @@
 	});
 	function key(event: KeyboardEvent) {
 		event.stopPropagation();
-		if (!input || event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+		const save = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's';
+		if (!input || event.isComposing || (!save && event.key !== 'Enter' && event.key !== 'Escape'))
+			return;
 		event.preventDefault();
 		if (event.key === 'Escape') input.value = value;
 		const card = input.closest<HTMLElement>('[data-node]');
@@ -50,6 +52,7 @@
 	}
 	const field = $derived({
 		'aria-label': label,
+		'data-commit-on-blur': '',
 		placeholder,
 		value,
 		maxlength: 300,

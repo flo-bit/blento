@@ -158,9 +158,10 @@
 		class={['w-full cursor-text', !mounted && 'hidden']}
 		bind:this={element}
 		onkeydown={(event) => {
-			if (event.key !== 'Escape') return;
+			if (event.key !== 'Escape' || event.isComposing) return;
 			event.stopPropagation();
-			onexit?.();
+			if (onexit) onexit();
+			else editor?.view.dom.blur();
 		}}
 	></div>
 {/if}

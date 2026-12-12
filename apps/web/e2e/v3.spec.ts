@@ -170,11 +170,10 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await expect(page.getByLabel('Site name')).toHaveValue('Legacy site');
 	await page.getByRole('button', { name: 'Redo' }).click();
 	await expect(page.getByLabel('Site name')).toHaveValue('Renamed site');
-	// Cmd/Ctrl+S publishes.
+	// A routine Save shortcut must never make unfinished work public.
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect(page.getByRole('button', { name: 'Published', exact: true })).toBeVisible({
-		timeout: 60_000
-	});
+	await expect(page.getByText('Use Publish to make your changes public.')).toBeVisible();
+	await publish(page);
 	await shot(page, '83-elements-added');
 	const { site, sections } = await stored(person);
 	expect(site.value.name).toBe('Renamed site');

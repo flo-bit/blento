@@ -10,11 +10,13 @@
 		guest,
 		icons,
 		preparing,
+		buffered,
 		open = $bindable(false)
 	}: {
 		ed: EditorState;
 		icons: SiteIcons;
 		preparing: boolean;
+		buffered: boolean;
 		guest: { failed: boolean; writer: TrialWriter };
 		open?: boolean;
 	} = $props();
@@ -95,11 +97,13 @@
 >
 	{conflict
 		? 'Not saved'
-		: status === 'saved'
-			? 'Saved in this browser'
-			: status === 'pending'
-				? 'Saving locally…'
-				: 'Not saved'}
+		: buffered && status !== 'failed'
+			? 'Editing…'
+			: status === 'saved'
+				? 'Saved in this browser'
+				: status === 'pending'
+					? 'Saving locally…'
+					: 'Not saved'}
 </button>
 <Button size="sm" onclick={() => (open = true)}>Publish</Button>
 {#if (conflict || status === 'failed') && !open}<div

@@ -175,7 +175,7 @@
 			{/if}
 			<h3 class="border-base-200 dark:border-base-700 border-t pt-3 font-semibold">Site menu</h3>
 			{#if look?.layout === 'none'}<p class="text-xs">The menu won’t appear on this page.</p>{/if}
-			{#if editing === undefined}
+			{#if ed.menu.length && editing === undefined}
 				<div class="grid gap-1">
 					{#each ed.menu as item, i (i)}
 						{@const target = navPage(ed.doc, item)}
@@ -236,7 +236,7 @@
 				</div>
 			{/if}
 			{#if ed.menu.length < NAV_MAX || editing !== undefined}
-				{#if hidden.length && editing === undefined}
+				{#if hidden.length && (ed.pages.length > 1 || ed.menu.length) && editing === undefined}
 					<div class="flex flex-wrap gap-1">
 						{#each hidden as page (page.rkey)}
 							<Button

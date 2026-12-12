@@ -78,6 +78,8 @@ test('canvas paste, duplicate and private copy across pages with pending uploads
 	await expect(page.getByText('Card copied. Paste on any page here.')).toBeVisible();
 	await button(page, 'Structure').click();
 	await button(page, 'Add page').click();
+	await page.getByLabel('Page title').fill('Studio');
+	await page.getByLabel('Page title').press('Enter');
 	await button(page, 'Structure').click();
 	await expect(cards).toHaveCount(0);
 	await page.keyboard.press('ControlOrMeta+v');
@@ -90,7 +92,7 @@ test('canvas paste, duplicate and private copy across pages with pending uploads
 	await button(page, 'Saved in this browser').waitFor();
 	await page.reload();
 	await expect(cards).toHaveCount(1, { timeout: 60000 });
-	await page.locator('nav[aria-label=Pages]').getByText('New page', { exact: true }).click();
+	await page.locator('nav[aria-label=Pages]').getByText('Studio', { exact: true }).click();
 	await expect(page.locator('[data-node][aria-label=Link]')).toHaveCount(1);
 	await expect(cards.locator('img')).toHaveAttribute('src', /^blob:/);
 });

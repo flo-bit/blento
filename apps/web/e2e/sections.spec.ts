@@ -17,6 +17,43 @@ test.beforeEach(async ({ page, baseURL }) => {
 	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
 });
 
+test('an untouched Portfolio explains why Preview shows no sections', async ({ page }) => {
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Portfolio/ }).click();
+	await b('Start editing').click();
+	await b('Preview').click();
+	await expect(page.getByText('Empty and hidden sections don’t appear in Preview.')).toBeVisible();
+});
+
+test('the starter offers redo and standalone writing follows the same history as Preview', async ({
+	page
+}) => {
+	const b = (name: string) => button(page, name);
+	await page.getByRole('button', { name: /^Sections/ }).click();
+	await b('Start editing').click();
+	await b('Undo').click();
+	await expect(b('Start editing')).toBeVisible();
+	await b('Redo').click();
+	await b('Undo').click();
+	await expect(b('Start editing')).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	const text = page.getByRole('textbox', { name: 'Text', exact: true });
+	await text.fill('A letter to the coast');
+	await text.press('Escape');
+	await expect(text).not.toBeFocused();
+	await b('Undo').click();
+	await expect(text).not.toContainText('coast');
+	await b('Redo').click();
+	await expect(text).toContainText('A letter to the coast');
+	await b('Undo').click();
+	await text.click();
+	await page.keyboard.type('New edition');
+	await b('Preview').click();
+	await expect(page.locator('[data-preview]')).toContainText('New edition');
+	await expect(page.locator('[data-preview]')).not.toContainText('coast');
+});
+
 test('insert between sections, rename, style, duplicate, hide, reorder and undo', async ({
 	page
 }) => {
@@ -233,7 +270,7 @@ test('choosing Photography keeps Simple mode and alternatives usable at 320px', 
 	await b('Structure').click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
 	await expect(page.getByRole('radio', { name: 'Simple' })).toBeChecked();
-	await page.getByText('Change layout', { exact: true }).click();
+	await page.getByText('Change section type', { exact: true }).click();
 	await page.getByRole('radio', { name: 'Carousel', exact: true }).click();
 	await expect(page.getByRole('radio', { name: 'Carousel', exact: true })).toBeChecked();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

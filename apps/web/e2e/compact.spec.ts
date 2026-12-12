@@ -27,6 +27,10 @@ test('short phones keep Start editing visible while browsing all starting points
 	await expect(start).toBeInViewport({ ratio: 1 });
 	await expect(page.getByRole('button', { name: /^Bento/ })).toBeInViewport({ ratio: 1 });
 	const last = page.getByRole('button', { name: /^Several pages/ });
+	await expect(last).toBeInViewport({ ratio: 1 });
+	await page.getByRole('button', { name: 'Templates' }).tap();
+	await expect(page.getByRole('button', { name: /^Magazine/ })).toBeInViewport({ ratio: 1 });
+	await page.getByRole('button', { name: 'Basics' }).tap();
 	await last.tap();
 	await expect(last).toHaveAttribute('aria-pressed', 'true');
 	await expect(start).toBeInViewport({ ratio: 1 });

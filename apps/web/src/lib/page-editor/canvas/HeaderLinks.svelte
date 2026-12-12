@@ -21,6 +21,7 @@
 			<input
 				bind:this={input}
 				aria-label={followsTitle ? 'Page name' : target ? 'Menu label' : 'Link name'}
+				data-commit-on-blur
 				class="field-sizing-content max-w-full min-w-14 rounded-sm border-none bg-transparent p-0 outline-offset-2"
 				value={item.label}
 				maxlength={64}
@@ -34,7 +35,8 @@
 				}}
 				onkeydown={(event) => {
 					if (event.isComposing) return;
-					if (event.key === 'Escape' || event.key === 'Enter') {
+					const save = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's';
+					if (event.key === 'Escape' || event.key === 'Enter' || save) {
 						event.preventDefault();
 						event.stopPropagation();
 						if (event.key === 'Escape') renaming = undefined;

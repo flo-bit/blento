@@ -159,8 +159,14 @@ test('Grid uses half as many guides, and a link edits in place without losing it
 	await page.getByText('Original').click();
 	await expect(dialog).toHaveCount(0);
 	const title = card.getByRole('textbox', { name: 'Title' });
+	await title.fill('Discard me');
+	await expect(page.getByRole('button', { name: 'Editing…' })).toBeVisible();
+	await title.press('Escape');
+	await expect(card.getByText('Original')).toBeVisible();
+	await card.getByText('Original').click();
 	await title.fill('Studio');
-	await title.press('Enter');
+	await title.press('ControlOrMeta+s');
+	await expect(card.getByText('Studio')).toBeVisible();
 	const [file] = await Promise.all([
 		page.waitForEvent('filechooser'),
 		card.getByRole('button', { name: 'Change link icon' }).click()
@@ -471,6 +477,12 @@ test('menu membership is only offered once there is another page', async ({ page
 	await home.click();
 	await expect(membership).toHaveCount(0);
 	await page.getByRole('button', { name: 'Add page', exact: true }).click();
+	await page.getByLabel('Page title').fill('Studio');
+	await page.getByLabel('Page title').press('Enter');
+	const settings = page.getByRole('button', { name: 'Studio settings' });
+	await expect(settings).toBeVisible();
+	if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
+	await expect(page.getByRole('textbox', { name: 'Address' })).toHaveValue('/studio');
 	await expect(membership).toBeChecked();
 	await membership.uncheck();
 	await expect(membership).not.toBeChecked();

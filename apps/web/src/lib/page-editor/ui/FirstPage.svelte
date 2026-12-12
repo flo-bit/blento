@@ -9,6 +9,7 @@
 		Link,
 		Newspaper,
 		Rows,
+		Redo2,
 		Sparkles
 	} from '@sketchyicons/svelte';
 	import { FIRST_KINDS } from '@atmo-dev/kit/page-editor/core';
@@ -21,6 +22,7 @@
 
 	let {
 		onpick,
+		onredo,
 		name,
 		avatar,
 		description,
@@ -30,6 +32,7 @@
 		guest
 	}: {
 		onpick: (kind: Starter, color: string, links: string[]) => void;
+		onredo?: () => void;
 		name?: string;
 		avatar?: string;
 		description?: string;
@@ -92,21 +95,25 @@
 			</div>
 		{:else}
 			<div class="max-md:-mx-5 max-md:overflow-y-auto max-md:px-5 max-md:pb-1">
+				{#if onredo}
+					<Button variant="secondary" size="sm" class="mb-3" onclick={onredo}>
+						<Icon img={Redo2} size={16} /> Redo
+					</Button>
+				{/if}
 				<h1 class="font-hand text-2xl font-bold tracking-tight min-[370px]:text-3xl sm:text-4xl">
 					Let’s make your page.
 				</h1>
 				<p class="text-base-600 dark:text-base-400 mt-1 text-sm sm:text-base">
-					Choose a starting point. {guest
-						? 'Your draft stays in this browser.'
-						: 'Nothing goes live until you publish.'}
+					<span class="max-md:hidden">Choose a starting point.</span>
+					{guest ? 'Your draft stays in this browser.' : 'Nothing goes live until you publish.'}
 				</p>
 				<div
-					class="mt-5 grid items-stretch gap-5 md:mt-8 md:grid-cols-[minmax(17rem,0.86fr)_1.2fr] md:gap-9"
+					class="mt-3 grid items-stretch gap-3 md:mt-8 md:grid-cols-[minmax(17rem,0.86fr)_1.2fr] md:gap-9"
 				>
-					<div class="grid content-center gap-1.5 max-md:order-2">
+					<div class="grid content-center gap-1.5 max-md:order-2 max-md:grid-cols-2">
 						{#if designed.length}
 							<div
-								class="bg-base-200/70 dark:bg-base-800 mb-1 grid grid-cols-2 gap-1 rounded-xl p-1 text-[.8125rem]"
+								class="bg-base-200/70 dark:bg-base-800 col-span-full mb-1 grid grid-cols-2 gap-1 rounded-xl p-1 text-[.8125rem]"
 								role="group"
 								aria-label="Starting points"
 							>
@@ -132,19 +139,27 @@
 								type="button"
 								aria-pressed={selected === kind.id}
 								onclick={() => (selected = kind.id)}
-								class="hover:bg-base-100 dark:hover:bg-base-900 aria-pressed:bg-accent-50 aria-pressed:border-accent-400 dark:aria-pressed:bg-accent-950/40 focus-visible:outline-accent-500 flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 text-left transition-colors md:py-3"
+								class="hover:bg-base-100 dark:hover:bg-base-900 aria-pressed:bg-accent-50 aria-pressed:border-accent-400 dark:aria-pressed:bg-accent-950/40 focus-visible:outline-accent-500 flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 text-left transition-colors max-md:min-h-11 max-md:gap-1.5 max-md:rounded-xl max-md:px-2 md:py-3 max-md:[&>svg]:size-4"
 							>
 								<Icon img={icon} size={22} class="text-accent-600 dark:text-accent-400 shrink-0" />
 								<span class="flex-1">
-									<span class="block text-sm font-semibold">{kind.label}</span><span
-										class="text-base-600 dark:text-base-400 block text-[.8125rem]"
+									<span class="block text-sm font-semibold max-sm:text-[.8125rem]">
+										{kind.label}
+									</span><span
+										class="text-base-600 dark:text-base-400 block text-[.8125rem] max-md:sr-only"
 									>
 										{hint}
 									</span>
 								</span>
-								{#if kind.id === selected}<Icon img={Check} size={18} />{/if}
+								{#if kind.id === selected}<Icon img={Check} size={18} class="max-md:hidden" />{/if}
 							</button>
 						{/each}
+						<p
+							class="text-base-600 dark:text-base-400 col-span-full mt-1 text-center text-[.8125rem] md:hidden"
+							aria-live="polite"
+						>
+							{isRecipe(selected) ? recipes[selected].hint : layouts[selected][1]}
+						</p>
 					</div>
 					<div class="sample" style:--paint={colors[color]}>
 						{#key selected}
@@ -378,11 +393,11 @@
 	}
 	@media (max-width: 47.99rem) and (max-height: 38rem) {
 		.sample {
-			height: 10rem;
+			height: 8.5rem;
 			gap: 0.4rem;
 		}
 		.paper {
-			zoom: 0.43;
+			zoom: 0.34;
 		}
 	}
 </style>

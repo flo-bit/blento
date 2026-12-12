@@ -513,6 +513,6 @@ export async function prepare(site: Site) {
 	}
 	const result = applyCalls(doc, diffCalls(doc, draft));
 	if (result.failed) throw Error(`Invalid ${site} draft: ${JSON.stringify(result.failed.error)}`);
-	await trialWriter()(result.doc);
+	if (!(await trialWriter().write(result.doc))) throw Error('Could not save isolated guest draft');
 	return { sections: sections.length, files: draft.tasks.length };
 }

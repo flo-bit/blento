@@ -4,6 +4,7 @@
 	import { kindOf } from '../document.ts';
 	import { CornerDownLeft, Rss, type IconNode } from '@sketchyicons/svelte';
 	import SectionBrowser from './SectionBrowser.svelte';
+	import { addMenuPage } from '../header.ts';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { GROUPS, matches, type Element } from '../registry.ts';
 	import { platformSvg } from '../../page/platforms.ts';
@@ -286,10 +287,10 @@
 		class="flex gap-2"
 		onsubmit={(event) => {
 			event.preventDefault();
-			if (ed.addPage(title)) ondone();
+			if (title.trim() && addMenuPage(ed, title)) ondone();
 		}}
 	>
 		<Input aria-label="Page title" placeholder="Page title" data-autofocus bind:value={title} />
-		<Button type="submit" class="shrink-0">Add page</Button>
+		<Button type="submit" class="shrink-0" disabled={!title.trim()}>Add page</Button>
 	</form>
 {/if}
