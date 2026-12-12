@@ -19,6 +19,7 @@
 	import Navigation from './Navigation.svelte';
 	import Section from './Section.svelte';
 	import SectionFrame from './SectionFrame.svelte';
+	import StickerLayer from './StickerLayer.svelte';
 
 	let { view, data }: { view: AtmoView; data: WebsiteData } = $props();
 	// Every link inside the site is a full page load (`data-sveltekit-reload` below): each page
@@ -81,6 +82,7 @@
 		<div
 			class={[
 				'@container/wrapper relative w-full overflow-x-hidden',
+				view.stickers?.length && 'isolate min-h-screen',
 				view.theme.scheme,
 				view.theme.scheme &&
 					'bg-base-100 text-base-950 dark:bg-base-900 dark:text-base-50 min-h-screen'
@@ -140,6 +142,7 @@
 				</div>
 			</div>
 
+			{#if view.stickers?.length}<StickerLayer stickers={view.stickers} phone={isMobile} />{/if}
 			<EditButton did={view.did} handle={view.handle} />
 		</div>
 	</ContextProvider>

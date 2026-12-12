@@ -1,5 +1,6 @@
 import { isPresetId, paletteName, findFont, RADII, SURFACES } from '@atmo-dev/kit/page-theme';
 import type { PageNode } from '@atmo-dev/kit/page';
+import { isSticker } from './stickers.ts';
 import { blockOptions, isBlock } from './blocks.ts';
 import { publicLook, sectionLook } from './section-look.ts';
 
@@ -160,7 +161,7 @@ export function layoutCode(sections: readonly PageNode[], theme: unknown) {
 	const profile = sections.find((node) => node.content?.$type === 'page.atmo.content#profile');
 	const parts = sections.flatMap((node) => {
 		const look = sectionLook(node);
-		if (look.hidden || node === profile) return [];
+		if (look.hidden || node === profile || isSticker(node)) return [];
 		const kind =
 			node.layout?.$type === 'page.atmo.layout#grid'
 				? 'grid'

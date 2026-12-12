@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { safeSrc, imageSrc } from '#lib/page/safe.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -14,8 +15,13 @@
 	);
 	let resolved = $state<string>();
 	let failed = $state(false);
+	// Editing a pose or another card rebuilds the leaf objects. Only verify the
+	// record again when its identity changes, or on a fresh mount (e.g. Preview).
+	const identity = $derived(
+		ref && `${ref.uri}:${ref.cid}:${ref.rendition.cid}:${ref.rendition.mimeType}`
+	);
 	$effect(() => {
-		const pinned = ref;
+		const pinned = identity && untrack(() => ref);
 		resolved = undefined;
 		failed = false;
 		if (!pinned || !host.stickerUrl) return;

@@ -88,6 +88,7 @@
 			</span>
 			<div
 				data-node={node.id}
+				data-sticker-card={node.id}
 				role="button"
 				tabindex="0"
 				aria-pressed={selected}

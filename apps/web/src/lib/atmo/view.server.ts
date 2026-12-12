@@ -53,6 +53,7 @@ import { bridgeCards } from '#lib/page/bridge/cards.ts';
 import { createCardRegistry } from '#lib/page/registry.ts';
 import { leaves, pageSections } from '#lib/page/layout.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
+import { stickerViews } from '#lib/page/stickers.ts';
 import { layoutCode } from '#lib/page/layout-link.ts';
 import { repairGrid } from './repair.ts';
 import {
@@ -795,7 +796,13 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		fallback: bridge.leaf,
 		repair: migrated ? undefined : repairGrid
 	});
-	const all = leaves(sections);
+	const stickers = stickerViews(nodes as PageNode[], (node) => bridge.leaf(node));
+	// Uploaded artwork needs ordinary blob resolution (including SVG). An original-artwork
+	// link is verified by the viewer, never by a link preview or other card source.
+	const all = [
+		...leaves(sections),
+		...stickers.filter((s) => !s.ref && s.leaf.body.kind === 'image').map((s) => s.leaf)
+	];
 	const byId = new Map<string, AnyNode>();
 	const index = (list: AnyNode[]) => {
 		for (const node of list) {
@@ -966,7 +973,8 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		}),
 		navigation,
 		sections,
-		empty: all.length === 0 && path === '/' && !migrated
+		...(stickers.length && { stickers }),
+		empty: all.length === 0 && !stickers.length && path === '/' && !migrated
 	};
 	const routes = options.routes ? sitePaths(await pages(), home) : undefined;
 	return {

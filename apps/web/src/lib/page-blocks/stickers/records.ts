@@ -1,11 +1,9 @@
-import { isCanonicalResourceUri, isCid } from '@atcute/lexicons/syntax';
+import { ITEM, cid, who, rendition, type Pin, type Rendition } from '#lib/page/sticker-pin.ts';
+export { ITEM, pin, type Pin, type Rendition } from '#lib/page/sticker-pin.ts';
 import type { PageHost, RepoRecord } from '@atmo-dev/kit/page';
 
-export const ITEM = 'blue.moji.collection.item';
 const PACK = 'blue.moji.packs.pack';
 const MEMBER = 'blue.moji.packs.packitem';
-export type Rendition = { cid: string; mimeType: 'image/png' | 'image/webp' };
-export type Pin = { uri: string; cid: string; name: string; alt: string; rendition: Rendition };
 type Option = Omit<Pin, 'rendition'> & {
 	sticker?: Rendition;
 	inline?: Rendition;
@@ -19,30 +17,6 @@ export type Provider = (query: {
 }) => Promise<{ items: Option[]; cursor?: string }>;
 const obj = (v: unknown): Record<string, unknown> =>
 	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-const cid = (value: unknown): value is string => typeof value === 'string' && isCid(value);
-function who(uri: unknown, collection: string) {
-	if (typeof uri !== 'string' || !isCanonicalResourceUri(uri)) return;
-	const [, , did, nsid, rkey] = uri.split('/');
-	if (nsid === collection && did.startsWith('did:') && rkey) return { did, rkey };
-}
-function rendition(v: unknown): Rendition | undefined {
-	const { cid: id, mimeType } = obj(v);
-	if (cid(id) && (mimeType === 'image/png' || mimeType === 'image/webp'))
-		return { cid: id, mimeType };
-}
-export function pin(value: unknown): Pin | undefined {
-	const { uri, cid: id, name, alt, rendition: image } = obj(value);
-	const ref = rendition(image);
-	if (
-		typeof uri === 'string' &&
-		who(uri, ITEM) &&
-		cid(id) &&
-		ref &&
-		typeof name === 'string' &&
-		typeof alt === 'string'
-	)
-		return { uri, cid: id, name: name.slice(0, 160), alt: alt.slice(0, 500), rendition: ref };
-}
 function format(value: unknown, size: 128 | 512) {
 	for (const type of ['png', 'webp']) {
 		const blob = obj(obj(value)[`${type}_${size}`]);

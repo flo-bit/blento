@@ -43,7 +43,7 @@
 {:else if layout.view === 'flow'}
 	<Section isMobile={phone} node={{ ...common, type: 'flow', horizontal: false, wrap: false }} />
 {:else if kind === 'text'}
-	<div class="prose dark:prose-invert mx-auto px-6 py-5">
+	<div id={section.id} class="prose dark:prose-invert mx-auto px-6 py-5">
 		{@html toHtml(String((section.content as Record<string, unknown>)?.text ?? ''))}
 	</div>
 {:else if stored && stored.type !== 'profile'}

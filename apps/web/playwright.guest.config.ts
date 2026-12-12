@@ -13,7 +13,7 @@ for (const name of ['.dev.vars', '.dev.vars.e2e']) {
 const origin = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	testDir: './e2e',
-	testMatch: /\/(guest|sections|community|media|story|studio)\.spec\.ts$/,
+	testMatch: /\/(guest|sections|community|media|story|studio|page-stickers)\.spec\.ts$/,
 	workers: 1,
 	forbidOnly: !!process.env.CI,
 	timeout: 150_000,

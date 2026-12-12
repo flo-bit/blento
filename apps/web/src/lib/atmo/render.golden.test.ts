@@ -278,6 +278,30 @@ describe('golden renders', () => {
 		expect(enabled.html.includes('Use this layout')).toBe(trialEnabled);
 	});
 
+	it('renders page stickers outside the content flow without controls or extra layout slots', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const photo = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		page.value.sections = [
+			...sections,
+			{
+				...photo,
+				id: 'decoration',
+				preset: 'page-sticker',
+				style: { sticker: { wide: { x: 265, y: 200, size: 130, angle: -35 } } }
+			}
+		];
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html, data } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html).toContain('data-artwork="decoration"');
+		expect(html).toContain('--angle: -35');
+		expect(html).not.toContain('Move sticker');
+		const { atmo } = JSON.parse(data);
+		expect(atmo.stickers).toHaveLength(1);
+		expect(atmo.sections.some((s: Value) => s.id === 'decoration')).toBe(false);
+	});
+
 	it('renders stored Grid and List crops without changing the source image', async () => {
 		const bundle: Bundle = fixture('sections/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;

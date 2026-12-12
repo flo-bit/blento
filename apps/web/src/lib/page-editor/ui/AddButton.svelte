@@ -2,7 +2,7 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { Button, Icon } from '@atmo-dev/kit';
-	import { FilePlus, LayoutTemplate, Plus, Shapes } from '@sketchyicons/svelte';
+	import { FilePlus, LayoutTemplate, Plus, Shapes, Sticker } from '@sketchyicons/svelte';
 	import type { AddKind } from '../editor.svelte.ts';
 	let {
 		open = $bindable(false),
@@ -24,10 +24,14 @@
 	const choices = [
 		{ kind: 'page', label: 'Page', icon: FilePlus },
 		{ kind: 'sections', label: 'Sections', icon: LayoutTemplate },
+		{ kind: 'sticker', label: 'Sticker', icon: Sticker },
 		{ kind: 'elements', label: 'Card', icon: Shapes }
 	] as const;
 	let visible = $derived(
-		choices.filter(({ kind }) => kind === 'page' || (kind === 'sections' ? advanced : cards))
+		choices.filter(
+			({ kind }) =>
+				kind === 'page' || kind === 'sticker' || (kind === 'sections' ? advanced : cards)
+		)
 	);
 	let box = $state<HTMLElement>();
 	let expanded = $derived(open || active);

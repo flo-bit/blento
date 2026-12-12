@@ -12,6 +12,7 @@ import { isPlaced } from './bridge/item.ts';
 import { blockOptions } from './blocks.ts';
 import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
+import { STICKER } from './stickers.ts';
 import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
 
@@ -111,7 +112,7 @@ export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
 		nodes
 			.map((node) => {
 				const look = sectionLook({ style: node.style });
-				if (look.hidden) return null;
+				if (look.hidden || node.preset === STICKER) return null;
 				const view = toView(node, ctx, true);
 				const frame = publicLook(look);
 				if (view && view.type !== 'profile' && frame) {

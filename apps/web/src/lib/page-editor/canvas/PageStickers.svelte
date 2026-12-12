@@ -1,0 +1,274 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { Icon, IconButton } from '@atmo-dev/kit';
+	import {
+		BringToFront,
+		SendToBack,
+		Pin,
+		PinOff,
+		RotateCw,
+		MoveDiagonal,
+		X
+	} from '@sketchyicons/svelte';
+	import StickerLayer from '#lib/atmo/view/StickerLayer.svelte';
+	import {
+		clamp,
+		place,
+		type PlacedSticker,
+		type Point,
+		type Pose,
+		type Rect
+	} from '#lib/page/stickers.ts';
+	import { cellStyle } from '#lib/page/safe.ts';
+	import { setSticker } from '../stickers.ts';
+	import type { EditorState } from '../editor.svelte.ts';
+
+	let { ed, stickers, phone }: { ed: EditorState; stickers: PlacedSticker[]; phone: boolean } =
+		$props();
+	let draft = $state.raw<{ id: string; pose: Pose }>();
+	let cancel: (() => void) | undefined;
+	onDestroy(() => cancel?.());
+	type Target = Rect & { id: string; card: boolean };
+	const turn = (angle: number) => ((Math.round(angle) + 540) % 360) - 180;
+	function under(center: Point, targets: Target[]) {
+		const inside = (r: Rect) =>
+			center.x >= r.left &&
+			center.x <= r.left + r.width &&
+			center.y >= r.top &&
+			center.y <= r.top + r.height;
+		return targets.find((t) => t.card && inside(t)) ?? targets.find(inside);
+	}
+	function gesture(
+		event: PointerEvent,
+		mode: 'move' | 'rotate' | 'resize',
+		id: string,
+		p: Pose,
+		center: Point,
+		page: Rect,
+		targets: Target[]
+	) {
+		if (event.button !== 0 || !event.isPrimary || cancel) return;
+		event.stopPropagation();
+		const el = event.currentTarget as HTMLButtonElement;
+		const root = el.closest<HTMLElement>('[data-atmo-site]')!;
+		const original = ed.find(id)?.node;
+		const from = ed.open;
+		const device = ed.arrangement;
+		const anchor = targets.find((t) => t.id === p.anchor?.id);
+		ed.select(id);
+		el.focus({ preventScroll: true });
+		el.setPointerCapture(event.pointerId);
+		const start = local(event);
+		let last = event;
+		let frame = 0;
+		function local(e: PointerEvent) {
+			const rect = root.getBoundingClientRect();
+			return {
+				x: ((e.clientX - rect.left) * page.width) / rect.width,
+				y: ((e.clientY - rect.top) * page.height) / rect.height
+			};
+		}
+		function update() {
+			const pt = local(last);
+			const dx = pt.x - start.x,
+				dy = pt.y - start.y;
+			if (!draft && Math.hypot(dx, dy) < 3) return;
+			let pose: Pose;
+			if (mode === 'move') pose = place(p, { x: center.x + dx, y: center.y + dy }, page, anchor);
+			else if (mode === 'rotate') {
+				const delta =
+					Math.atan2(pt.y - center.y, pt.x - center.x) -
+					Math.atan2(start.y - center.y, start.x - center.x);
+				const angle = turn(p.angle + (delta * 180) / Math.PI);
+				pose = { ...p, angle: last.shiftKey ? Math.round(angle / 15) * 15 : angle };
+			} else {
+				const distance = (q: Point) => Math.hypot(q.x - center.x, q.y - center.y);
+				pose = {
+					...p,
+					size: clamp(p.size + 2 * (distance(pt) - distance(start)), 32, Math.min(page.width, 480))
+				};
+			}
+			draft = { id, pose };
+		}
+		function scroll() {
+			frame = 0;
+			const dy = last.clientY < 90 ? -10 : last.clientY > window.innerHeight - 42 ? 10 : 0;
+			if (!dy) return;
+			const before = window.scrollY;
+			window.scrollBy(0, dy);
+			if (before !== window.scrollY) {
+				update();
+				frame = requestAnimationFrame(scroll);
+			}
+		}
+		function move(e: PointerEvent) {
+			if (e.pointerId !== event.pointerId) return;
+			last = e;
+			update();
+			if (mode === 'move' && !frame && draft) frame = requestAnimationFrame(scroll);
+		}
+		function end(e: PointerEvent) {
+			if (e.pointerId !== event.pointerId) return;
+			if (
+				e.type === 'pointerup' &&
+				ed.open === from &&
+				ed.arrangement === device &&
+				ed.find(id)?.node === original &&
+				ed.selected === id
+			) {
+				last = e;
+				update();
+				if (draft) setSticker(ed, id, draft.pose);
+				else if (mode === 'rotate')
+					setSticker(ed, id, { ...p, angle: turn(p.angle + (e.shiftKey ? -15 : 15)) });
+				else if (mode === 'resize')
+					setSticker(ed, id, { ...p, size: clamp(p.size + (e.shiftKey ? -12 : 12), 32, 480) });
+			}
+			stop();
+		}
+		function stop() {
+			cancelAnimationFrame(frame);
+			el.removeEventListener('pointermove', move);
+			el.removeEventListener('pointerup', end);
+			el.removeEventListener('lostpointercapture', end);
+			el.removeEventListener('pointercancel', end);
+			cancel = undefined;
+			draft = undefined;
+		}
+		cancel = stop;
+		el.addEventListener('pointermove', move);
+		el.addEventListener('pointerup', end);
+		el.addEventListener('lostpointercapture', end);
+		el.addEventListener('pointercancel', end);
+	}
+	function key(
+		e: KeyboardEvent,
+		id: string,
+		p: Pose,
+		center: Point,
+		page: Rect,
+		targets: Target[]
+	) {
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		const by = e.shiftKey ? 10 : 1;
+		if (e.key === 'Delete' || e.key === 'Backspace') {
+			e.preventDefault();
+			ed.remove(id);
+			return;
+		}
+		const dx = e.key === 'ArrowRight' ? by : e.key === 'ArrowLeft' ? -by : 0;
+		const dy = e.key === 'ArrowDown' ? by : e.key === 'ArrowUp' ? -by : 0;
+		if (!dx && !dy) return;
+		e.preventDefault();
+		ed.select(id);
+		const point = { x: center.x + dx * Math.max(1, page.width / 1000), y: center.y + dy };
+		setSticker(
+			ed,
+			id,
+			place(
+				p,
+				point,
+				page,
+				targets.find((t) => t.id === p.anchor?.id)
+			),
+			'move'
+		);
+	}
+</script>
+
+<StickerLayer {stickers} {phone} {draft} selected={ed.selected}>
+	{#snippet controls(id, p, center, page, targets)}
+		{@const active = ed.selected === id}
+		{@const target = under(center, targets)}
+		{@const size = p.size}
+		<button
+			type="button"
+			data-node={id}
+			data-page-sticker={id}
+			aria-label="Move sticker"
+			aria-pressed={active}
+			class={[
+				'outline-accent-500 absolute -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-lg outline-offset-2 hover:outline-1 focus-visible:outline-2 active:cursor-grabbing',
+				active ? 'z-[19] outline-2' : p.behind ? '-z-[1]' : 'z-[16]',
+				'pointer-events-auto'
+			]}
+			style={cellStyle({
+				left: `${center.x}px`,
+				top: `${center.y}px`,
+				width: `${size}px`,
+				height: `${size}px`,
+				'--angle': p.angle
+			})}
+			onclick={(e) => {
+				e.stopPropagation();
+				ed.select(id);
+			}}
+			onkeydown={(e) => key(e, id, p, center, page, targets)}
+			onpointerdown={(e) => gesture(e, 'move', id, p, center, page, targets)}
+		></button>
+		{#if active}
+			{@const angle = (p.angle * Math.PI) / 180}
+			{@const edge = ((Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))) * size) / 2}
+			{@const barY = center.y - edge > 60 ? center.y - edge - 32 : center.y + edge + 32}
+			<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+			<div
+				data-sticker-tools
+				class="pointer-events-auto absolute z-[21] flex -translate-x-1/2 -translate-y-1/2 gap-0.5 rounded-full bg-white p-1 text-zinc-900 shadow-md ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white"
+				style={cellStyle({
+					left: `${clamp(center.x, 110, page.width - 110)}px`,
+					top: `${clamp(barY, 26, page.height - 26)}px`
+				})}
+				onclick={(e) => e.stopPropagation()}
+			>
+				<IconButton
+					label="Rotate sticker"
+					title="Drag to rotate, or click for 15°"
+					class="size-9 cursor-grab touch-none"
+					onpointerdown={(e) => gesture(e, 'rotate', id, p, center, page, targets)}
+					onclick={(e) => {
+						if (!e.detail) setSticker(ed, id, { ...p, angle: turn(p.angle + 15) });
+					}}
+				>
+					<Icon img={RotateCw} size={18} />
+				</IconButton>
+				<IconButton
+					label="Resize sticker"
+					title="Drag to resize, or click to enlarge"
+					class="size-9 cursor-nwse-resize touch-none"
+					onpointerdown={(e) => gesture(e, 'resize', id, p, center, page, targets)}
+					onclick={(e) => {
+						if (!e.detail)
+							setSticker(ed, id, { ...p, size: clamp(p.size + (e.shiftKey ? -12 : 12), 32, 480) });
+					}}
+				>
+					<Icon img={MoveDiagonal} size={18} />
+				</IconButton>
+				<IconButton
+					label={p.anchor ? 'Unpin sticker' : target?.card ? 'Pin to card' : 'Pin to section'}
+					disabled={!target && !p.anchor}
+					aria-pressed={!!p.anchor}
+					class="aria-pressed:bg-accent-500/25 size-9"
+					onclick={() => setSticker(ed, id, place(p, center, page, p.anchor ? undefined : target))}
+				>
+					<Icon img={p.anchor ? PinOff : Pin} size={18} />
+				</IconButton>
+				<IconButton
+					label={p.behind ? 'Bring in front' : 'Send behind content'}
+					class="size-9"
+					onclick={() => setSticker(ed, id, { ...p, behind: !p.behind })}
+				>
+					<Icon img={p.behind ? BringToFront : SendToBack} size={18} />
+				</IconButton>
+				<IconButton label="Remove sticker" class="size-9" onclick={() => ed.remove(id)}>
+					<Icon img={X} size={18} />
+				</IconButton>
+			</div>
+		{/if}
+	{/snippet}
+</StickerLayer>
+
+<style>
+	[data-page-sticker] {
+		rotate: calc(var(--angle) * 1deg);
+	}
+</style>

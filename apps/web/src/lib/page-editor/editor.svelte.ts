@@ -75,6 +75,7 @@ import {
 	type Starter,
 	type SimpleLayout
 } from './recipes.ts';
+import { isSticker } from '../page/stickers.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
@@ -87,7 +88,7 @@ const obj = (value: unknown): Data => (value && typeof value === 'object' ? (val
 
 export type Arrangement = 'default' | 'wide';
 export type PublishState = 'idle' | 'saving' | 'conflict';
-export type AddKind = 'elements' | 'sections' | 'page';
+export type AddKind = 'elements' | 'sections' | 'page' | 'sticker';
 
 const SEVERAL_KEY = 'page-editor:several-sections';
 // A row of icons needs more room than Kit's single social tile.
@@ -277,7 +278,7 @@ export class EditorState {
 		const top = sectionsOf(this.page).find(
 			(node) => node.id === (where.path.length > 1 ? sectionsOf(this.page)[where.path[0]].id : id)
 		);
-		if (top && kindOf(top) !== 'profile') this.currentId = top.id;
+		if (top && !isSticker(top) && kindOf(top) !== 'profile') this.currentId = top.id;
 	}
 	// Reset stateful legacy field components when history replaces their values.
 	historyRevision = $state(0);

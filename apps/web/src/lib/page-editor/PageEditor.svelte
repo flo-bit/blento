@@ -82,7 +82,14 @@
 	import { blockOptions, isBlock } from '../page/blocks.ts';
 	import { blockEditor } from '../page-blocks/editor.ts';
 	import { setLibrary } from '../page-blocks/stickers/picker.ts';
-	import { library } from '../page-blocks/stickers/records.ts';
+	import { library, type Pin } from '../page-blocks/stickers/records.ts';
+	import StickerPicker from '../page-blocks/stickers/Picker.svelte';
+	import Artwork from '../page-blocks/stickers/Artwork.svelte';
+	import { accepts } from '../page-blocks/media/upload.ts';
+	import { isSticker, stickerViews } from '../page/stickers.ts';
+	import { addSticker } from './stickers.ts';
+	import PageStickers from './canvas/PageStickers.svelte';
+	import StickerLayer from '#lib/atmo/view/StickerLayer.svelte';
 	import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
 
 	// Card containers share Grid's props and editText handle. Resolve the registry's canvas here,
@@ -202,11 +209,28 @@
 		walk(ed.sections);
 		return out;
 	});
+	let stickers = $derived(stickerViews(ed.sections, (node) => leaves.get(node.id) ?? null));
+	let pageRoot = $state<HTMLDivElement>();
+	let stickerFile = $state<HTMLInputElement>();
+	let stickerPage = '';
+	function placeSticker(source: File | Pin) {
+		if (ed.open !== stickerPage || !pageRoot || ed.preview) return;
+		const rect = pageRoot.getBoundingClientRect();
+		const y = (Math.max(rect.top, 56) + Math.min(rect.bottom, window.innerHeight)) / 2 - rect.top;
+		const id = addSticker(ed, source, y);
+		if (id) {
+			added = adding === 'sticker';
+			adding = null;
+			void tick().then(focusAdded);
+		}
+	}
 	// Card data for what was added or changed here: the page drawn again on the server, a moment
 	// after the last change of a card's settings or a list's source.
 	let shape = $derived(
 		JSON.stringify(
-			ed.sections.map((node) => [node.id, node.inputs, node.generatedChildren, node.content])
+			ed.sections
+				.filter((node) => !isSticker(node))
+				.map((node) => [node.id, node.inputs, node.generatedChildren, node.content])
 		)
 	);
 	let refreshing: ReturnType<typeof setTimeout> | undefined;
@@ -442,7 +466,8 @@
 	function add(to: AddKind) {
 		if (to === 'elements' && !ed.canInsertCard) return panel('sections');
 		if (to === 'sections' && !ed.several) return;
-		if (to === 'elements') ed.select(null);
+		if (to === 'sticker') stickerPage = ed.open;
+		if (to === 'elements' || to === 'sticker') ed.select(null);
 		if (small.current) sidebar = false;
 		choosing = false;
 		adding = to;
@@ -582,6 +607,7 @@
 	const titles: Record<AddKind, string> = {
 		elements: 'Add',
 		sections: 'Add a section',
+		sticker: 'Add sticker',
 		page: 'Add a page'
 	};
 	let label = $derived(
@@ -701,6 +727,17 @@
 			aria-label="Choose an image"
 			onchange={(event) => upload(event.currentTarget.files?.[0])}
 			oncancel={cancelPick}
+		/>
+		<input
+			hidden
+			type="file"
+			accept={accepts}
+			aria-label="Choose a sticker image"
+			bind:this={stickerFile}
+			onchange={() => {
+				const file = stickerFile?.files?.[0];
+				if (file) placeSticker(file);
+			}}
 		/>
 		{#if newLink}<NewLink
 				social={newLink.type.cardType === 'bigsocial'}
@@ -872,6 +909,7 @@
 			>
 				<div
 					bind:clientHeight={pageHeight}
+					bind:this={pageRoot}
 					data-atmo-site="editor"
 					{...theme.attributes}
 					style:color-scheme={theme.scheme}
@@ -883,6 +921,7 @@
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
 						'group/wrapper @container/wrapper relative mx-auto pb-36',
+						stickers.length && 'isolate',
 						device === 'desktop' && !small.current && 'extend-canvas',
 						theme.scheme,
 						device === 'phone' && !small.current
@@ -1113,6 +1152,14 @@
 							{#if ed.preview}<MadeWithBlento class="block pt-8 text-center" />{/if}
 						</div>
 					</div>
+					{#if stickers.length}
+						{#if ed.preview}<StickerLayer {stickers} phone={device === 'phone'} />
+						{:else}{#key `${ed.open}:${device}`}<PageStickers
+									{ed}
+									{stickers}
+									phone={device === 'phone'}
+								/>{/key}{/if}
+					{/if}
 				</div>
 			</main>
 
@@ -1130,7 +1177,7 @@
 			{/if}
 		</ContextProvider>
 
-		{#if selected}
+		{#if selected && !isSticker(selected)}
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
 				onCloseAutoFocus={closeFocus}
@@ -1183,7 +1230,39 @@
 					? 'flex max-h-[calc(100dvh-8rem)] w-[34rem] flex-col'
 					: 'w-80'}
 		>
-			{#if adding}
+			{#if adding === 'sticker'}
+				<StickerPicker
+					onselect={placeSticker}
+					onfile={placeSticker}
+					onupload={() => {
+						if (!stickerFile) return;
+						stickerFile.value = '';
+						stickerFile.click();
+					}}
+				/>
+				{#if stickers.length}
+					<ContextProvider data={site} isEditing>
+						<p class="mt-3 mb-1 text-xs font-medium">On this page</p>
+						<div class="flex gap-1 overflow-x-auto">
+							{#each stickers as s, i (s.leaf.id)}
+								<button
+									type="button"
+									class="hover:bg-base-100 dark:hover:bg-base-700 size-12 shrink-0 cursor-pointer rounded-lg p-1"
+									aria-label={`Select page sticker ${i + 1}`}
+									onclick={() => {
+										ed.select(s.leaf.id);
+										added = true;
+										adding = null;
+										void tick().then(focusAdded);
+									}}
+								>
+									<Artwork leaf={s.leaf} ref={s.ref} editing />
+								</button>
+							{/each}
+						</div>
+					</ContextProvider>
+				{/if}
+			{:else if adding}
 				<Chooser
 					{ed}
 					kind={adding}

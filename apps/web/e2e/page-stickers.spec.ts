@@ -1,0 +1,223 @@
+import { expect, test, type Page, type Locator } from '@playwright/test';
+const b = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+async function center(el: Locator) {
+	const r = (await el.boundingBox())!;
+	return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}
+async function drag(page: Page, el: Locator, x: number, y: number) {
+	const start = await center(el);
+	await page.mouse.move(start.x, start.y);
+	await page.mouse.down();
+	await page.mouse.move(x, y, { steps: 10 });
+	await page.mouse.up();
+}
+async function open(page: Page) {
+	await b(page, 'Add').click();
+	await b(page, 'Sticker').click();
+	await expect(page.getByLabel('Search stickers')).toBeVisible();
+}
+
+test.beforeEach(async ({ page, baseURL }) => {
+	const origin = new URL(baseURL!).origin;
+	await page.route(
+		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
+		(route) => route.abort()
+	);
+	await page.route('**/api/stickers?*', (route) => route.fulfill({ json: { items: [] } }));
+	page.on('request', (req) => {
+		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
+			throw new Error(`Unexpected request: ${req.url()}`);
+	});
+	await page.goto('/edit/try');
+	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
+});
+
+test('Simple page sticker follows its card in Preview, transforms once per gesture and keeps independent layouts', async ({
+	page
+}) => {
+	await page.getByRole('button', { name: /^Links/ }).click();
+	await b(page, 'Start editing').click();
+	await b(page, 'Add').click();
+	await b(page, 'Card').click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Link', exact: true }).click();
+	await dialog.getByLabel('URL').fill('example.org');
+	await dialog.getByLabel('Title').fill('Field notes');
+	await dialog.getByRole('button', { name: 'Add link' }).click();
+	const link = page.locator('[data-sticker-card]');
+	await open(page);
+	await b(page, 'Butterfly').click();
+	const sticker = b(page, 'Move sticker');
+	const art = page.locator('[data-artwork]');
+	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
+	const pt = await center(link);
+	await drag(page, sticker, pt.x, pt.y);
+	await b(page, 'Pin to card').click();
+	await expect(b(page, 'Unpin sticker')).toBeVisible();
+	const initial = await art.getAttribute('style');
+	const rotate = b(page, 'Rotate sticker');
+	const r = await center(rotate);
+	await drag(page, rotate, r.x + 75, r.y + 12);
+	await expect(art).not.toHaveAttribute('style', /--angle: 0;/);
+	await b(page, 'Undo').click();
+	await expect(art).toHaveAttribute('style', initial!);
+	await b(page, 'Redo').click();
+	await sticker.click();
+	const resize = b(page, 'Resize sticker');
+	const handle = await center(resize);
+	await drag(page, resize, handle.x, handle.y - 28);
+	await expect(art).not.toHaveCSS('width', '128px');
+	await b(page, 'Send behind content').click();
+	await expect(art).toHaveCSS('z-index', '-1');
+	await open(page);
+	await b(page, 'Select page sticker 1').click();
+	await b(page, 'Bring in front').click();
+	const desktop = await art.getAttribute('style');
+	await page.getByRole('radio', { name: 'Phone' }).click();
+	await sticker.click();
+	await b(page, 'Unpin sticker').click();
+	await sticker.press('Shift+ArrowLeft');
+	await page.getByRole('radio', { name: 'Desktop' }).click();
+	await expect(art).toHaveAttribute('style', desktop!);
+	await b(page, 'Saved in this browser').waitFor();
+	await page.reload();
+	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
+	await b(page, 'Preview').click();
+	await expect(sticker).toHaveCount(0);
+	const live = page.getByRole('link', { name: 'Field notes' });
+	await expect
+		.poll(async () => {
+			const a = await center(art),
+				c = await center(live);
+			return Math.hypot(a.x - c.x, a.y - c.y);
+		})
+		.toBeLessThan(3);
+	await live.click({ trial: true });
+	await b(page, 'Edit').click();
+	await sticker.click();
+	await b(page, 'Remove sticker').click();
+	await expect(art).toHaveCount(0);
+	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+	await expect(art).toBeVisible();
+});
+
+test('guest Explore keeps an original reference, without reloading it on every edit', async ({
+	page
+}) => {
+	const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+	const type = 'blue.moji.collection.item';
+	const uri = `at://${did}/${type}/flower`;
+	const cid = `bafyrei${'a'.repeat(52)}`;
+	const inline = { cid: `bafkrei${'b'.repeat(52)}`, mimeType: 'image/png' };
+	const previewUrl = `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${inline.cid}@webp`;
+	let reads = 0,
+		changed = false;
+	await page.route('**/api/stickers?*', (route) =>
+		route.fulfill({
+			json: { items: [{ uri, cid, inline, previewUrl, name: 'Paper bloom', alt: 'Paper bloom' }] }
+		})
+	);
+	await page.route('https://plc.directory/**', (route) =>
+		route.fulfill({
+			json: {
+				id: did,
+				service: [{ id: '#atproto_pds', serviceEndpoint: 'https://test-pds.invalid' }]
+			}
+		})
+	);
+	await page.route('https://test-pds.invalid/xrpc/com.atproto.repo.getRecord?*', (route) => {
+		reads++;
+		return route.fulfill({
+			json: {
+				uri,
+				cid: changed ? `bafyrei${'c'.repeat(52)}` : cid,
+				value: {
+					$type: type,
+					formats: {
+						$type: `${type}#formats_v1`,
+						png_128: {
+							$type: 'blob',
+							mimeType: inline.mimeType,
+							size: 68,
+							ref: { $link: inline.cid }
+						}
+					}
+				}
+			}
+		});
+	});
+	await page.route(previewUrl, (route) =>
+		route.fulfill({
+			contentType: 'image/png',
+			body: Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+				'base64'
+			)
+		})
+	);
+	await b(page, 'Start editing').click();
+	await open(page);
+	await b(page, 'Paper bloom').click();
+	const art = page.locator('[data-artwork]');
+	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 1);
+	await b(page, 'Rotate sticker').click();
+	await b(page, 'Move sticker').press('ArrowLeft');
+	await expect(art).toHaveAttribute('style', /--angle: 15/);
+	await b(page, 'Saved in this browser').waitFor();
+	expect(reads).toBe(1);
+	await page.reload();
+	await expect(art.locator('img')).toHaveAttribute('src', previewUrl);
+	changed = true;
+	await b(page, 'Preview').click();
+	await expect.poll(() => reads).toBe(3);
+	await expect(art.locator('img')).toHaveCount(0);
+	await b(page, 'Edit').click();
+	await expect(art).toHaveText('Unavailable');
+});
+
+test.describe('phone sticker', () => {
+	test.use({
+		viewport: { width: 320, height: 760 },
+		isMobile: true,
+		hasTouch: true,
+		colorScheme: 'dark'
+	});
+	test('places a manual upload on a blank page without creating a section', async ({ page }) => {
+		await b(page, 'Start editing').tap();
+		await open(page);
+		const chooser = page.waitForEvent('filechooser');
+		await b(page, 'Upload sticker').tap();
+		await (
+			await chooser
+		).setFiles({
+			name: 'one.png',
+			mimeType: 'image/png',
+			buffer: Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+				'base64'
+			)
+		});
+		const art = page.locator('[data-artwork]');
+		await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 1);
+		await expect(page.locator('[data-section]')).toHaveCount(0);
+		await b(page, 'Rotate sticker').tap();
+		await expect(art).toHaveAttribute('style', /--angle: 15/);
+		await b(page, 'Resize sticker').tap();
+		await expect(art).toHaveCSS('width', '104px');
+		const cdp = await page.context().newCDPSession(page);
+		const start = await center(art);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchMove',
+			touchPoints: [{ x: 28, y: 200 }]
+		});
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await expect.poll(async () => (await center(art)).x).toBeLessThan(32);
+		const tools = (await page.locator('[data-sticker-tools]').boundingBox())!;
+		expect(tools.x).toBeGreaterThanOrEqual(0);
+		expect(tools.x + tools.width).toBeLessThanOrEqual(320);
+		await b(page, 'Preview').tap();
+		await expect(page.locator('[data-sticker-tools]')).toHaveCount(0);
+		await expect(art).toBeVisible();
+	});
+});

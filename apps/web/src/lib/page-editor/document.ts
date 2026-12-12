@@ -22,6 +22,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { isSticker } from '../page/stickers.ts';
 import { sectionLook } from '../page/section-look.ts';
 import { sections, variantOf, type SectionKind as Kind } from '../page/sections.ts';
 
@@ -40,7 +41,7 @@ export function kindOf(node: PageNode): Kind {
 
 /** Sections that are not the profile: what the page stacks. */
 export const contentOf = (page: StoredPage | undefined) =>
-	sectionsOf(page).filter((node) => kindOf(node) !== 'profile');
+	sectionsOf(page).filter((node) => !isSticker(node) && kindOf(node) !== 'profile');
 
 export const holdsCards = (node: PageNode | undefined) =>
 	!!node && sections[kindOf(node)].cards !== 'none';
@@ -63,6 +64,7 @@ export function isHeading(node: PageNode): boolean {
 
 /** A section is called by the Heading element it starts with, else by its kind. */
 export function sectionName(node: PageNode): string {
+	if (isSticker(node)) return 'Sticker';
 	const name = sectionLook(node).name;
 	if (name) return name.trim();
 	const kind = kindOf(node);

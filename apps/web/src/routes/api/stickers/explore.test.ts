@@ -37,24 +37,22 @@ it('never contacts production when the local catalog is disabled', async () => {
 
 it('reads only anonymous Explore pages, checks identities and blobs and rebuilds previews', async () => {
 	vi.stubEnv('VITE_LOCAL_STICKERS', 'true');
-	const fetch = vi
-		.fn()
-		.mockResolvedValue(
-			Response.json({
-				items: [
-					item,
-					null,
-					{ ...item, did: 'did:web:example.org' },
-					{ ...item, cid: 'broken' },
-					{ ...item, copyOf: item.uri },
-					{ ...item, labels: {} },
-					{ ...item, renditions: { inline: { ...blob, size: 200000 } } },
-					{ ...item, renditions: { sticker: { ...blob, mimeType: 'image/svg+xml' } } }
-				],
-				next: 60,
-				hearts: [item.uri]
-			})
-		);
+	const fetch = vi.fn().mockResolvedValue(
+		Response.json({
+			items: [
+				item,
+				null,
+				{ ...item, did: 'did:web:example.org' },
+				{ ...item, cid: 'broken' },
+				{ ...item, copyOf: item.uri },
+				{ ...item, labels: {} },
+				{ ...item, renditions: { inline: { ...blob, size: 200000 } } },
+				{ ...item, renditions: { sticker: { ...blob, mimeType: 'image/svg+xml' } } }
+			],
+			next: 60,
+			hearts: [item.uri]
+		})
+	);
 	vi.stubGlobal('fetch', fetch);
 	const result = await GET({ url });
 	expect(fetch).toHaveBeenCalledWith(
