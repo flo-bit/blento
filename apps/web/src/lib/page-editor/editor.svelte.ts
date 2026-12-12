@@ -5,6 +5,7 @@
  * pipeline see all of them.
  */
 import * as TID from '@atcute/tid';
+import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -476,7 +477,11 @@ export class EditorState {
 				return;
 			}
 			const settings = this.settingsOf(replace);
-			const node = { ...replace, ...call.args.node, id: replace.id };
+			// Keep the chosen row shape, but start the replacement photo centered.
+			const node = withFrame(
+				{ ...replace, ...call.args.node, id: replace.id },
+				{ ...centered, ratio: readFrame(replace.style).ratio }
+			);
 			const href = toUri(settings.href);
 			if (href && node.content?.$type === 'page.atmo.content#link')
 				node.content = { ...node.content, uri: href as `${string}:${string}` };
@@ -504,6 +509,15 @@ export class EditorState {
 			URL.revokeObjectURL(url);
 			this.say(result.error);
 		}
+	}
+
+	setImageFrame(node: PageNode, frame: ImageFrame) {
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: withFrame(node, frame),
+			tasks: tasksOf(this.doc, this.page, everyId([node]))
+		});
+		if ('error' in result) this.say(result.error.message);
 	}
 
 	/** The group is one card for placement and history, but every link is a real child node. */
@@ -585,6 +599,18 @@ export class EditorState {
 				tx.commit();
 				return 'error' in result ? result.error.message : undefined;
 			}
+		}
+		if (
+			this.typeOf(node)?.type === 'link' &&
+			obj(node.style).imageFrame &&
+			settings.image !== this.settingsOf(node).image &&
+			(!settings.image || typeof settings.image === 'string')
+		) {
+			tx.run('replaceNode', {
+				page: this.open,
+				node: withFrame(node, { ...centered, ratio: 'original' }),
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
 		}
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
 		tx.commit();

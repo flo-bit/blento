@@ -11,6 +11,7 @@
 	} from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
+	import ImageCrop from './ImageCrop.svelte';
 	import CardSize from './CardSize.svelte';
 	import Position from './Position.svelte';
 	import { readSocial } from '../../page/social.ts';
@@ -166,6 +167,7 @@
 			</div>
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
+			<ImageCrop {ed} {node} {grid} />
 			<label class="grid gap-1 text-sm font-medium">
 				Alt text
 				<Input
@@ -209,6 +211,7 @@
 			</label>
 		{:else if type?.type === 'link' && grid}
 			{@const data = ed.settingsOf(node)}
+			{#if data.image && data.showBackgroundImage}<ImageCrop {ed} {node} {grid} />{/if}
 			{#if data.favicon}<Button
 					variant="secondary"
 					size="sm"

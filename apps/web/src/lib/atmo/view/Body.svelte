@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import CardView from '#lib/page/cards/CardView.svelte';
+	import { cellStyle } from '#lib/page/safe.ts';
+	import { frameStyle } from '#lib/page/image-frame.ts';
 	import SocialIcons from '#lib/page/cards/bigsocial/SocialIcons.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 	import type { CardSection } from '#lib/page/sections.ts';
@@ -21,13 +23,16 @@
 	/>
 {:else if body.kind === 'image'}
 	{#snippet image()}
+		{@const crop = frameStyle(leaf.item.cardData.imageFrame)}
 		<img
 			class={[
 				'absolute inset-0 h-full w-full',
+				crop && 'atmo-framed-image',
 				// An image card fills its cell, as before; a drawing is shown whole.
 				body.kind === 'image' && body.zoom ? 'object-cover' : 'object-contain',
 				body.kind === 'image' && body.invertInDark && 'accent:invert dark:invert'
 			]}
+			style={cellStyle(crop ?? {})}
 			src={body.kind === 'image' ? body.src : ''}
 			alt={body.kind === 'image' ? body.alt : ''}
 		/>

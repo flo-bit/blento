@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
-	import { imageSrc, safeHref } from '../../safe.ts';
+	import { frameStyle } from '../../image-frame.ts';
+	import { cellStyle, imageSrc, safeHref } from '../../safe.ts';
 
 	let { data, editing: isEditing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
@@ -12,9 +13,11 @@
 </script>
 
 {#if settings.showBackgroundImage && settings.image}
+	{@const crop = frameStyle(settings.imageFrame)}
 	<div class="link-card relative flex h-full flex-col justify-end p-4">
 		<img
-			class="absolute inset-0 -z-10 size-full object-cover"
+			class={['absolute inset-0 -z-10 size-full object-cover', crop && 'atmo-framed-image']}
+			style={cellStyle(crop ?? {})}
 			src={imageSrc(settings.image, host)}
 			alt=""
 		/>

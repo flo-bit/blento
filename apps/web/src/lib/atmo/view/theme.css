@@ -29,6 +29,20 @@
 		font-family: var(--theme-font-body);
 	}
 
+	/* Shared with the crop preview in the portaled card settings. */
+	.atmo-framed-image {
+		object-position: var(--crop-x, 50%) var(--crop-y, 50%);
+		transform-origin: var(--crop-x, 50%) var(--crop-y, 50%);
+		transform: scale(var(--crop-scale, 1));
+	}
+	:where([data-atmo-site]) .natural-image-row :is(.card, .card-inner, button, img) {
+		height: auto;
+	}
+	:where([data-atmo-site]) .natural-image-row :is(button, img) {
+		position: relative;
+		display: block;
+	}
+
 	/* Card: the surface picks which set of roles the content uses. */
 	:where([data-atmo-site]) .card {
 		--c-bg: var(--theme-card-bg);

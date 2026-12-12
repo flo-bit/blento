@@ -4,7 +4,8 @@
 	import { appLinkUri, toUri, type PageNode } from '@atmo-dev/kit/page';
 	import LinkImage from '../ui/LinkImage.svelte';
 	import { getPageHost } from '#lib/page/context.ts';
-	import { imageSrc } from '#lib/page/safe.ts';
+	import { cellStyle, imageSrc } from '#lib/page/safe.ts';
+	import { frameStyle, readFrame } from '#lib/page/image-frame.ts';
 	import { buttonClass } from '#lib/page/components/Button.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Sheet from '../ui/Sheet.svelte';
@@ -162,7 +163,8 @@
 	>
 		{#if background}
 			<img
-				class="absolute inset-0 -z-10 size-full object-cover"
+				class="atmo-framed-image absolute inset-0 -z-10 size-full object-cover"
+				style={cellStyle(frameStyle(readFrame(node.style)) ?? {})}
 				src={imageSrc(data.image, host)}
 				alt=""
 			/>

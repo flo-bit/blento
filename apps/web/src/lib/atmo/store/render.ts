@@ -40,8 +40,10 @@ import { safePath } from './links.ts';
  * 5: render horizontal social icon groups in cards and lists.
  * 6: uploaded social icons, List typography and stronger dark-mode accent cards.
  * 7: List link icons and single captions for timer rows.
+ * 8: individual List card colors.
+ * 9: original List image proportions and non-destructive image framing.
  */
-export const RENDER_VERSION = 8;
+export const RENDER_VERSION = 9;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

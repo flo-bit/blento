@@ -209,6 +209,22 @@ describe('golden renders', () => {
 		);
 	});
 
+	it('renders stored Grid and List crops without changing the source image', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const photo = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		const rows = sections.find((s) => s.id === 'contact')!.children;
+		const imageFrame = { ratio: 'banner', x: 143, y: 920, zoom: 225 };
+		photo.style = { imageFrame };
+		rows.push({ ...photo, id: 'framed' }, { ...photo, id: 'original', style: {} });
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html.match(/--crop-x: 14.3%; --crop-y: 92%; --crop-scale: 2.25/g)).toHaveLength(2);
+		expect(html).toContain('aspect-ratio: 3;');
+		expect(html).toContain('natural-image-row');
+	});
+
 	it('renders a stored List with individual button, link and contact surfaces', async () => {
 		const bundle: Bundle = fixture('linktree/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;

@@ -9,6 +9,7 @@
 import { TILES, type Todo } from '@blento/legacy-migrate';
 import { nodeColor } from '../theme.ts';
 import type { Item, Leaf } from '../types.ts';
+import { readFrame } from '../image-frame.ts';
 import { isSocialGroup, readSocial } from '../social.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 
@@ -634,6 +635,9 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	else if (surface === 'base' || surface === 'transparent' || surface === 'accent') color = surface;
 
 	const data: Data = 'cardData' in mapped ? mapped.cardData : {};
+	if (style.imageFrame && (mapped.cardType === 'image' || mapped.cardType === 'link')) {
+		data.imageFrame = readFrame(style);
+	}
 	const item: Item = {
 		id: node.id,
 		x: wide.x ?? 0,

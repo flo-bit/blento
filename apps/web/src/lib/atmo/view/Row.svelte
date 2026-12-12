@@ -14,6 +14,7 @@
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import Body from './Body.svelte';
+	import { imageRatios, type ImageRatio } from '#lib/page/image-frame.ts';
 	import TimeRow from './TimeRow.svelte';
 	import { textAlignClasses, textSizeClasses } from '#lib/page/cards/text/styles.ts';
 	import { textSizeClasses as headingSizes } from '#lib/page/cards/section/styles.ts';
@@ -122,12 +123,21 @@
 {:else}
 	<!-- Time rows keep the card surface but size to their content rather than a grid cell. -->
 	{@const timer = type === 'clock' || type === 'countdown'}
+	{@const photo = leaf.item.cardType === 'image'}
+	{@const ratio = photo
+		? imageRatios[(data.imageFrame?.ratio ?? 'original') as ImageRatio]
+		: undefined}
+	<!-- Without a fixed ratio, let the actual image size the row, including while its upload is pending. -->
 	<div
 		id={timer ? leaf.id : undefined}
-		class={timer ? undefined : 'box relative w-full'}
-		style={timer
+		class={timer
+			? undefined
+			: photo && !ratio
+				? 'natural-image-row relative w-full'
+				: 'box relative w-full'}
+		style={timer || (photo && !ratio)
 			? leaf.style
-			: `aspect-ratio: ${leaf.span?.wide[0] ?? 2} / ${leaf.span?.wide[1] ?? 1}; ${leaf.style ?? ''}`}
+			: `aspect-ratio: ${ratio ?? `${leaf.span?.wide[0] ?? 2} / ${leaf.span?.wide[1] ?? 1}`}; ${leaf.style ?? ''}`}
 	>
 		<BaseCard
 			item={timer || editing

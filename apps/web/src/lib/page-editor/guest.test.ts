@@ -8,6 +8,7 @@ import { profileLinks } from './starter.ts';
 import { draftImages } from './drafts.ts';
 import { SiteIcons, iconCid } from './site-icons.ts';
 import { isSocialGroup, readSocial } from '../page/social.ts';
+import { centered, readFrame, panFrame } from '../page/image-frame.ts';
 import { bridgeCards } from '../page/bridge/cards.ts';
 import { detectPlatform, platformsData } from '../page/platforms.ts';
 import { pageSections, leaves } from '../page/layout.ts';
@@ -90,6 +91,18 @@ describe('Getting started', () => {
 		expect(ed.addElement(link, { href: 'bad address' })).toHaveProperty('error');
 		expect(ed.section?.children ?? []).toHaveLength(0);
 	});
+	it('bounds image framing to the visible area and ignores invalid stored values', () => {
+		const plain = { ...centered, ratio: 'original' as const };
+		expect(readFrame({ imageFrame: { ratio: '__proto__', x: -1, y: 1.5, zoom: '500%' } })).toEqual(
+			plain
+		);
+		expect(panFrame(plain, 2, 200, 200, 1000, -1000)).toEqual({ ...plain, x: 0 });
+		expect(panFrame(plain, 0.5, 200, 200, -1000, -50)).toEqual({ ...plain, y: 750 });
+		expect(panFrame({ ...plain, zoom: 200 }, 2, 200, 200, -60, 50)).toMatchObject({
+			x: 600,
+			y: 250
+		});
+	});
 	it('keeps link icons and previews through background, title, layout and publication changes', async () => {
 		const blank = blankDocument(owner, '3lcqwrgw7yy22');
 		const repo = new FakeRepo(owner);
@@ -105,6 +118,8 @@ describe('Getting started', () => {
 		change({ favicon: image, title: 'Studio', description: 'Art' });
 		ed.setLayout(ed.content[0], 'grid');
 		change({ image, showBackgroundImage: true });
+		const crop = { ratio: 'original' as const, zoom: 182, x: 100, y: 300 };
+		ed.setImageFrame(link(), crop);
 		change({ title: 'My studio' });
 		change({ showBackgroundImage: false });
 		ed.setLayout(ed.content[0], 'links');
@@ -116,7 +131,11 @@ describe('Getting started', () => {
 		});
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();
-		expect(link().style).toMatchObject({ surface: 'accent', color: { name: 'blue' } });
+		expect(link().style).toMatchObject({
+			surface: 'accent',
+			color: { name: 'blue' },
+			imageFrame: crop
+		});
 		expect(link().content).toMatchObject({
 			icon: { image: { $type: 'blob' } },
 			image: { image: { $type: 'blob' } }
@@ -150,7 +169,15 @@ describe('Getting started', () => {
 		const image = source.selectedNode!;
 		const edit = { ...source.settingsOf(image), alt: 'A pixel', href: 'https://example.org/pixel' };
 		expect(source.editCard(image, edit)).toBeUndefined();
-		source.addImageFile(file, source.find(image.id)!.node);
+		const crop = { ratio: 'portrait' as const, zoom: 194, x: 543, y: 230 };
+		const photo = () => source.find(image.id)!.node;
+		source.setImageFrame(photo(), crop);
+		source.addImageFile(file, photo());
+		expect(readFrame(photo().style)).toEqual({ ...centered, ratio: 'portrait' });
+		source.undo();
+		expect(readFrame(photo().style)).toEqual(crop);
+		source.redo();
+		source.setImageFrame(photo(), crop);
 		expect(source.settingsOf(source.find(image.id)!.node)).toMatchObject({
 			alt: edit.alt,
 			href: edit.href
@@ -179,6 +206,8 @@ describe('Getting started', () => {
 		source.undo();
 		expect(source.doc.tasks).toHaveLength(2);
 		source.addImageFile(file);
+		const unlinked = source.selectedNode!;
+		source.setImageFrame(unlinked, { ...crop, ratio: 'banner' });
 		source.setLayout(source.content[0], 'grid');
 		source.setLayout(source.content[0], 'links');
 		const first = source.doc.tasks[0];
@@ -209,6 +238,17 @@ describe('Getting started', () => {
 		expect((await target.core.save()).error).toBeFalsy();
 		const stored = JSON.stringify([...repo.records.values()]);
 		expect(stored).toContain('page.atmo.content#image');
+		const nodes = (
+			repo.records.get(`page.atmo.page/${target.open}`)!.value.sections as AnyNode[]
+		).flatMap((s) => s.children ?? []);
+		expect(nodes.find((n) => n.id === image.id)).toMatchObject({
+			style: { imageFrame: crop },
+			content: { $type: 'page.atmo.content#link' }
+		});
+		expect(nodes.find((n) => n.id === unlinked.id)).toMatchObject({
+			style: { imageFrame: { ...crop, ratio: 'banner' } },
+			content: { $type: 'page.atmo.content#image' }
+		});
 		expect(stored).toContain('A pixel');
 		expect(stored).toContain('https://example.org/pixel');
 		const published = target.content[0].children!.find(isSocialGroup)!;
