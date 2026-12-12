@@ -258,6 +258,12 @@
 		container-type: inline-size;
 		min-width: 0;
 	}
+	:global(.section-frame[data-corners='square']) .track {
+		--radius: 0px;
+	}
+	:global(.section-frame[data-corners='round']) .track {
+		--radius: 12px;
+	}
 	.track {
 		position: relative;
 		gap: var(--gap);

@@ -12,6 +12,15 @@
 		paused = $state(false);
 	let moving = $derived(!prefersReducedMotion.current && period > 0);
 	let copies = $derived(moving ? Math.min(32, Math.ceil(width / period) + 1) : 1);
+	const scrollable = $derived(!moving && period > width);
+	function scroll(event: KeyboardEvent & { currentTarget: HTMLDivElement }) {
+		const el = event.currentTarget;
+		if (!scrollable || event.target !== el || event.altKey || event.ctrlKey || event.metaKey)
+			return;
+		if (event.key !== 'Home' && event.key !== 'End') return;
+		event.preventDefault();
+		el.scrollLeft = event.key === 'Home' ? 0 : el.scrollWidth;
+	}
 </script>
 
 <div
@@ -22,8 +31,13 @@
 		'--distance': `${-period}px`
 	})}
 >
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (the scroll region needs keyboard access even when there are no links) -->
 	<div
 		class="window"
+		onkeydown={scroll}
+		role={scrollable ? 'region' : undefined}
+		aria-label={scrollable ? 'Marquee, scroll horizontally' : undefined}
+		tabindex={scrollable ? 0 : undefined}
 		bind:clientWidth={width}
 		class:moving
 		class:paused
@@ -71,6 +85,10 @@
 		overflow-x: auto;
 		padding-block: 6px;
 		scrollbar-width: thin;
+	}
+	.window:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: -2px;
 	}
 	.belt,
 	.repeat {

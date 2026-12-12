@@ -58,6 +58,22 @@
 			? pieces.find((p) => p.key === selection)
 			: undefined
 	);
+	let artboard: HTMLDivElement;
+	let smallType = $state<number>();
+	// Read the actual rendered font; a resize or face change can make the
+	// same lettering quite different. Keep the warning in the existing slot.
+	$effect(() => {
+		smallType = undefined;
+		if (zine || ed.arrangement !== 'default' || active?.kind !== 'type') return;
+		const field = artboard.querySelector(`textarea[data-piece="${CSS.escape(active.key)}"]`);
+		if (!field) return;
+		const observer = new ResizeObserver(() => {
+			const size = parseFloat(getComputedStyle(field).fontSize);
+			smallType = size < 12 ? Math.floor(size) : undefined;
+		});
+		observer.observe(field);
+		return () => observer.disconnect();
+	});
 	let detailsButton = $state<HTMLButtonElement | null>(null);
 	let cropping = $state<string>();
 	let cropButton = $state<HTMLButtonElement | null>(null);
@@ -249,7 +265,7 @@
 			</label>
 		{/if}
 	{/snippet}
-	<div class="relative">
+	<div class="relative" bind:this={artboard}>
 		{#if shapes}<div
 				class="tools absolute top-1 left-1/2 z-20 w-max max-w-full -translate-x-1/2 rounded-xl bg-white p-1 text-zinc-900 shadow-md dark:bg-zinc-800 dark:text-white"
 			>
@@ -316,8 +332,19 @@
 							aria-label="Layer color"
 							oninput={(e) => patch(p, { color: e.currentTarget.value }, `color:${p.key}`)}
 						/>{/if}
-					{#if p.kind === 'type'}<label class="face" title={`Typeface: ${p.face}`}>
-							<span aria-hidden="true">Aa</span>
+					{#if p.kind === 'type'}<label
+							class="face"
+							title={smallType !== undefined
+								? 'Small on phone. Enlarge the text layer.'
+								: `Typeface: ${p.face}`}
+						>
+							{#if smallType !== undefined}<span
+									class="text-accent-700 dark:text-accent-300 font-sans text-xs underline decoration-dotted"
+								>
+									{smallType}px
+								</span><span class="sr-only" role="status">
+									Small on phone. Enlarge the text layer.
+								</span>{:else}<span aria-hidden="true">Aa</span>{/if}
 							<select
 								class="absolute inset-0 w-full cursor-pointer opacity-0"
 								aria-label="Typeface"

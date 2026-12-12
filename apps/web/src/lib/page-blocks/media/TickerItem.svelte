@@ -76,4 +76,10 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* The static belt is a native horizontal scroller: expose all of each title. */
+	@media (prefers-reduced-motion: reduce) {
+		span:not(.logo) {
+			max-width: none;
+		}
+	}
 </style>

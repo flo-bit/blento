@@ -146,7 +146,7 @@ export async function prepare(site: Site) {
 			block(
 				'hero',
 				['Salt air', 'Ida Rook   /   North Sea, 2024–26', await photo('sea0', true)],
-				{ position: 6, overlay: 12 },
+				{ position: 6, overlay: 12, phoneFrame: { x: 660, y: 500, zoom: 100 } },
 				full
 			);
 			gallery(
@@ -286,7 +286,7 @@ export async function prepare(site: Site) {
 					await photo('court2', true)
 				],
 				{ side: 'right', shape: 'landscape', order: 'text' },
-				wide
+				{ ...wide, corners: 'square' }
 			);
 			prose(
 				'**North Wall**   ·   Bea Vos & Jon Maes   ·   [Studio enquiries](https://office.northwall.example/)'

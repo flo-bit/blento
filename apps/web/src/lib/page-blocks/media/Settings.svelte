@@ -2,9 +2,12 @@
 	import { Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import type { SettingsProps } from '../types.ts';
+	import { patchBlock } from '#lib/page/blocks.ts';
+	import { sectionLook, withSectionLook } from '#lib/page/section-look.ts';
 	import { preferences, layouts, shapes, sizes, speeds } from './media.ts';
 	let { ed, section, kind, options }: SettingsProps = $props();
 	let prefs = $derived(preferences(options));
+	const corners = $derived(sectionLook(section).corners);
 	let rail = $derived(kind === 'carousel' || ['Filmstrip', 'Slideshow'].includes(prefs.layout));
 	function customValue(key: string) {
 		if (kind !== 'gallery') return;
@@ -80,7 +83,18 @@
 		{@render toggle('dots', 'Dots')}
 	{/if}
 	{#if kind === 'gallery'}
-		{@render toggle('rounded', 'Rounded corners')}
+		{#if corners}
+			<SettingsToggle
+				label="Rounded corners"
+				checked={corners === 'round'}
+				onCheckedChange={(rounded) =>
+					ed.replaceBlock(
+						withSectionLook(patchBlock(section, { rounded }), {
+							corners: rounded ? 'round' : 'square'
+						})
+					)}
+			/>
+		{:else}{@render toggle('rounded', 'Rounded corners')}{/if}
 		{@render toggle('captions', 'Show captions')}
 		{@render toggle('zoom', 'Open full screen')}
 	{/if}
