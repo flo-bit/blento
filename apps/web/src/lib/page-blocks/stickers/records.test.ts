@@ -18,8 +18,8 @@ const record = {
 		$type: ITEM,
 		name: ':star:',
 		alt: 'Gold star',
-		stickerFormats: { png_512: blob('a') },
-		formats: { png_128: blob('b') }
+		stickerFormats: { $type: `${ITEM}#stickerFormats_v0`, png_512: blob('a') },
+		formats: { $type: `${ITEM}#formats_v1`, png_128: blob('b') }
 	}
 };
 const preview = (did: string, id: string) => `https://example.org/${did}/${id}`;
@@ -49,6 +49,10 @@ describe('Public sticker references', () => {
 	it('rejects unsafe records, and permits inline-only artwork', () => {
 		for (const patch of [
 			{ adultOnly: true },
+			{ formats: { $type: 'unknown', png_128: blob('a') } },
+			{
+				stickerFormats: { ...record.value.stickerFormats, png_512: { ...blob('a'), size: 600000 } }
+			},
 			{ labels: { values: [{ val: 'graphic-media' }] } },
 			{ copyOf: uri }
 		])
@@ -56,7 +60,7 @@ describe('Public sticker references', () => {
 		const inline = option(
 			{
 				...record,
-				value: { ...record.value, stickerFormats: { png_512: { ...blob('a'), size: 600000 } } }
+				value: { ...record.value, stickerFormats: undefined }
 			},
 			preview
 		)!;
@@ -66,10 +70,12 @@ describe('Public sticker references', () => {
 	it('reads created and saved packs through the page host, deduplicating membership', async () => {
 		const repo = new FakeRepo(owner).host().repo;
 		const pack = `at://${owner}/blue.moji.packs.pack/book`;
+		const other = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+		const savedUri = uri.replace(owner, other);
 		const member = {
 			uri: `at://${owner}/blue.moji.packs.packitem/entry`,
 			cid: record.cid,
-			value: { pack, subject: uri }
+			value: { pack, subject: savedUri }
 		};
 		vi.spyOn(repo, 'listRecords').mockImplementation(async (_did, nsid) =>
 			nsid === ITEM
@@ -78,13 +84,14 @@ describe('Public sticker references', () => {
 					? [{ uri: pack, cid: record.cid, value: { pinkAtmoSaved: true } }]
 					: [member, member]
 		);
-		const get = vi.spyOn(repo, 'getRecord').mockResolvedValue(record);
+		const get = vi.spyOn(repo, 'getRecord').mockResolvedValue({ ...record, uri: savedUri });
 		const provider = library(owner, repo, preview);
 		const query = { query: 'Gold', signal: new AbortController().signal };
 		expect((await provider({ ...query, source: 'saved' })).items).toHaveLength(1);
 		expect((await provider({ ...query, source: 'saved', query: 'silver' })).items).toEqual([]);
 		expect((await provider({ ...query, source: 'created' })).items).toHaveLength(1);
 		expect(get).toHaveBeenCalledTimes(1);
+		expect(get).toHaveBeenCalledWith(other, ITEM, 'star');
 	});
 	it.skipIf(!StickerPicker)(
 		'renders the optional Kit integration without contacting a repo on the server',

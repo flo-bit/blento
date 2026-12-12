@@ -78,8 +78,15 @@ export function option(
 		value.isAdult === true
 	)
 		return;
+	const formats = obj(value.formats);
+	if (formats.$type !== `${ITEM}#formats_v1` && formats.$type !== `${ITEM}#formats_v0`) return;
 	const sticker = format(value.stickerFormats, 512);
-	const inline = format(value.formats, 128);
+	if (
+		value.stickerFormats !== undefined &&
+		(!sticker || obj(value.stickerFormats).$type !== `${ITEM}#stickerFormats_v0`)
+	)
+		return;
+	const inline = format(formats, 128);
 	const small = inline ?? sticker;
 	if (!small) return;
 	const name = typeof value.name === 'string' ? value.name.slice(0, 160) : owner.rkey;
@@ -146,7 +153,7 @@ export function library(
 			source === 'created'
 				? await (own ??= repo.listRecords(did, ITEM, { limit: 500 }))
 				: await (saved ??= membership());
-		let index = Number(cursor) || 0;
+		let index = cursor && /^\d{1,4}$/.test(cursor) ? Number(cursor) : 0;
 		while (index < sourceRows.length && items.length < 24) {
 			signal.throwIfAborted();
 			const rows = sourceRows.slice(index, index + Math.min(4, 24 - items.length));

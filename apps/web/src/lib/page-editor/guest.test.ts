@@ -375,6 +375,54 @@ describe('Getting started', () => {
 		expect(published[0].body).toEqual({ kind: 'social', group: changed });
 		expect(published[0].item.color).toBe('violet');
 	});
+	it('publishes pinned artwork as an AT link, including the bridge back to page views', async () => {
+		const repo = new FakeRepo(owner);
+		const blank = blankDocument(owner, '3lcqwrgw7yy22');
+		const ed = new EditorState(openEditor(repo.host(), blank), async () => blank);
+		ed.start('personal');
+		const ref = {
+			uri: 'at://did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/blue.moji.collection.item/sun' as const,
+			cid: `bafyrei${'b'.repeat(52)}`,
+			alt: 'Summer',
+			name: ':sun:',
+			rendition: { cid: `bafkrei${'a'.repeat(52)}`, mimeType: 'image/png' }
+		};
+		const sheet = ed.content.find((section) => kindOf(section) === 'stickers')!;
+		ed.setBlock(sheet, { pins: [ref] });
+		const node = ed.find(sheet.id)!.node;
+		expect(
+			ed.replaceBlock({
+				...node,
+				children: [
+					{
+						id: 'pinned',
+						kind: 'leaf',
+						content: { $type: 'page.atmo.content#link', uri: ref.uri, title: ref.alt }
+					}
+				]
+			})
+		).toBe(true);
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		expect(repo.blobs.size).toBe(0);
+		const stored = repo.records.get(`page.atmo.page/${ed.open}`)!.value.sections as AnyNode[];
+		const { types, leaf } = bridgeCards({
+			did: owner,
+			todo: [],
+			detectPlatform,
+			platformHex: (key) => platformsData[key]?.hex,
+			view: async () => {
+				throw new Error('No component needed');
+			}
+		});
+		const published = pageSections(stored, {
+			cards: createCardRegistry(types),
+			leaf,
+			fallback: leaf
+		});
+		expect(published.find((n) => n.id === sheet.id)).toMatchObject({ options: { pins: [ref] } });
+		expect(leaves(published).find((n) => n.id === 'pinned')?.item.cardData?.href).toBe(ref.uri);
+	});
 	it('gives social rows room when switching a List to a Grid', () => {
 		const ed = editor();
 		ed.start('links');
