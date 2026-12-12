@@ -277,7 +277,8 @@
 		window.addEventListener('pointercancel', cancel);
 	}
 	function keys(event: KeyboardEvent, node: PageNode) {
-		if (event.target !== event.currentTarget || onkey(event, node)) return;
+		if (event.target !== event.currentTarget || event.isComposing || event.defaultPrevented) return;
+		if (editText(node.id, event) || onkey(event, node)) return;
 		const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
 			event.key
 		];
@@ -293,8 +294,8 @@
 	const slot =
 		'absolute grid cursor-pointer place-items-center rounded-card border border-dashed border-base-300 text-base-500 hover:bg-accent-500/5 transition-colors outline-offset-2 outline-accent-600 hover:border-accent-600 hover:text-accent-700 focus-visible:outline-2 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300';
 
-	export function editText(id: string) {
-		views[id]?.edit();
+	export function editText(id: string, event?: KeyboardEvent) {
+		return views[id]?.edit(event);
 	}
 </script>
 

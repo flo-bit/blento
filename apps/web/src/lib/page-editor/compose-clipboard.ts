@@ -37,9 +37,15 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 						))
 			);
 	}
+	// Tab can move to another card without changing the pointer selection. Native
+	// copy events can target the document body, so use focus for both shortcuts.
+	function shortcutCard() {
+		const focused = document.activeElement?.closest<HTMLElement>('[data-node]');
+		return cardOf(ed, focused?.dataset.node ?? ed.selected);
+	}
 	function copy(event: ClipboardEvent) {
 		if (!event.clipboardData || !available(event)) return;
-		const card = cardOf(ed);
+		const card = shortcutCard();
 		if (!card) return;
 		const key = crypto.randomUUID();
 		event.clipboardData.setData(marker, key);
@@ -87,7 +93,7 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 	}
 	function duplicate(event: KeyboardEvent) {
 		if (event.isComposing || event.altKey || event.shiftKey || !available(event)) return;
-		const card = cardOf(ed);
+		const card = shortcutCard();
 		if (!card) return;
 		event.preventDefault();
 		if (!event.repeat) duplicateCard(ed, card);

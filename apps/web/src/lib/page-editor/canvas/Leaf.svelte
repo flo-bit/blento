@@ -77,12 +77,26 @@
 		headingInput.focus({ preventScroll: true });
 		if (caret !== undefined) headingInput.setSelectionRange(caret, caret);
 	});
-	/** Started from outside (a new Text or Heading): edit at once. */
-	export function edit() {
-		if (editing) return;
+	/** Edit a newly added card, or reopen its wording from the focused card body. */
+	export function edit(event?: KeyboardEvent) {
+		if (event) {
+			if (
+				(event.key !== 'Enter' && event.key !== 'F2') ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey ||
+				(kind !== 'text' && kind !== 'section')
+			)
+				return false;
+			event.preventDefault();
+			ed.select(node.id);
+		}
+		if (editing) return true;
 		caret = undefined;
 		hit = undefined;
 		editing = true;
+		return true;
 	}
 	const text = (value: string) => {
 		const error = ed.editCard(node, { ...ed.settingsOf(node), text: value });

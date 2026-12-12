@@ -47,7 +47,8 @@
 		'absolute z-10 grid size-8 place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50';
 
 	function keys(event: KeyboardEvent, node: PageNode) {
-		if (event.target !== event.currentTarget || onkey(event, node)) return;
+		if (event.target !== event.currentTarget || event.isComposing || event.defaultPrevented) return;
+		if (editText(node.id, event) || onkey(event, node)) return;
 		const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
 		if (!by || event.metaKey || event.ctrlKey || event.altKey) return;
 		event.preventDefault();
@@ -56,8 +57,8 @@
 			document.querySelector<HTMLElement>(`[data-node="${node.id}"]`)?.focus()
 		);
 	}
-	export function editText(id: string) {
-		views[id]?.edit();
+	export function editText(id: string, event?: KeyboardEvent) {
+		return views[id]?.edit(event);
 	}
 </script>
 
