@@ -5,10 +5,18 @@ Try `/edit/try` with v3 enabled. Start with **Templates → Portfolio** to edit 
 ## Editing
 
 - **Structure → Sections** switches between Simple (one content section per page) and Advanced. A profile is separate. Grid, List, Gallery, Carousel, Hero and Collage share the same layout switcher. A conversion that would lose content is unavailable. Use Advanced to add a different layout without replacing the current one.
-- **Add → Sections** searches layouts. The **+** on a section inserts directly below it. Use the grip or arrow keys to reorder. The section menu controls width, spacing, background, visibility, duplication and moving to another page. Names in the outline are not headings. Hidden sections are still stored in public records.
+- **Add → Sections** searches layouts. The **+** in a section header adds content to that section. The separate **+** below it inserts another section. Click the section name for styling or use its grip or arrow keys to reorder. The section menu controls width, spacing, background, visibility, duplication and moving to another page. Names in the outline are not headings. Hidden sections are still stored in public records.
 - Click a heading, caption, button label, neighbor name or other authored text to edit it in place. Change the URL separately. On Collage and Zine, type directly on the sheet and drag text with its move handle. The layer toolbar has a reserved row; layer details open over the page, not below the canvas.
+- Double-click the current page in the navigation (or press F2) to rename it. Enter or blur saves the label; Escape cancels. Returning from Preview restores the editing scroll position.
+- On a Grid or List photo, or a Grid link background, choose **Crop image**. Drag the photo itself, pinch or use Zoom. Choose **Done** or press Escape to return to moving cards. Reset restores the framing; List aspect ratios are in the card menu.
 - **Site settings → Fonts & corners** changes the heading and body fonts independently. The fonts are Kit’s self-hosted set. Choosing a preset reapplies its fonts and shape settings.
 - **Site settings → Share this page’s layout** copies a link to a blank design. Separately, the owner can opt into a “Use this layout” link on the published page. Switching this off and publishing removes that link but cannot revoke a previously copied design.
+
+## Live lists
+
+In a List, choose **Add a card → Live list** to mix live entries with your own rows. In Advanced, **Add → Sections → Live list** creates a standalone feed. Combine up to eight sources: your Bluesky posts, upcoming events, all your blog posts, individual publications, or RSS. Pick a publication from your account or paste its `at://did:…/site.standard.publication/…` address. A guest can configure sources but does not request live data.
+
+Each source has a limit of 1–20. Entries are sorted together by date (events by start time), newest first, deduplicated and capped at the total limit (up to 50). Five posts plus five events can yield ten entries, not just two. An unavailable source does not suppress the others. Resolution uses bounded windows, the normal page source budget and the tools API for RSS. The first source remains a native Kit list fallback; `style.feed` describes the composition. Existing lists keep their original binding until edited.
 
 ## Record boundaries
 
@@ -20,7 +28,7 @@ Sections are Kit flow containers with a `preset` and ordinary children. `style.b
 
 ## Stickers
 
-**Add → Sticker** works in Simple and Advanced. Drag anywhere on the page or use the arrow keys (Shift for larger steps). Drag the rotate or resize control, or tap for one step. Pin the center to the card or section beneath it, or send the sticker behind the content. Recover covered stickers from **Add → Sticker → On this page**. Switch to Phone to adjust the mobile placement separately. Preview and published artwork let clicks through.
+**Add → Sticker** works in Simple and Advanced. Drag from the picker directly onto the page, or tap a sticker to place it. On touch, start sideways to lift; vertical swipes scroll the picker. Move it with the pointer or arrow keys (Shift for larger steps). Rotate above the center, resize at the bottom right, or tap either handle for one step. Pin the center to the card or section beneath it, or send the sticker behind the content. Recover covered stickers from **Add → Sticker → On this page**. Switch to Phone to adjust the mobile placement separately. Preview and published artwork let clicks through.
 
 These are top-level image or AT link leaves with `preset: 'page-sticker'`, not sections. `style.sticker` holds integer poses for `wide` and `default`: x in thousandths of the page width, y in pixels, size, angle, layer and optional target-relative pin. If the target disappears, the page coordinates are the fallback. An unset device follows the other device. Neither decoration positions nor artwork are part of layout gifts. Sticker sheets and the stickers inside Collage and Zine remain local to their sections.
 

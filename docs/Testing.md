@@ -29,8 +29,9 @@ pnpm --filter @blento/web exec playwright install chromium
 pnpm --filter @blento/web exec playwright test -c playwright.guest.config.ts
 ```
 
-This runs the guest, sections, media, story, studio, community and page-stickers specs. They use
-browser-local drafts and block external HTTP requests. Sticker tests cover upload, offline cutouts,
+This includes compact screens, typography, section actions, navigation, live lists, in-place image
+cropping, media, story, studio, community and page stickers. Tests use browser-local drafts and
+block external HTTP requests. Sticker tests cover drag from the picker, upload, offline cutouts,
 a simulated original record and a changed CID. See `docs/creative-sections.md` for local Explore
 setup and the remaining signed-in checks. This is not a replacement for the OAuth suite below.
 
