@@ -119,7 +119,7 @@ export default defineConfig({
 		alias: {
 			'@atmo-dev/kit/stickers': existsSync(picker)
 				? picker
-				: fileURLToPath(new URL('./src/lib/page-blocks/stickers/unavailable.ts', import.meta.url)),
+				: fileURLToPath(new URL('./src/lib/page-blocks/stickers/kit/index.ts', import.meta.url)),
 			...(process.env.VITEST
 				? {
 						'cloudflare:workers': fileURLToPath(

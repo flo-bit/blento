@@ -93,6 +93,52 @@ export function option(
 	const alt = typeof value.alt === 'string' ? value.alt.slice(0, 500) : '';
 	return { uri, cid: id, name, alt, sticker, inline, previewUrl: preview(owner.did, small.cid) };
 }
+/** Atmo Stickers /api/explore returns ItemViews, not repo records. Recheck
+ * identity and the same blob limits as Saved/Created; ignore supplied URLs. */
+export function exploreOption(input: unknown, preview: (did: string, cid: string) => string) {
+	const view = obj(input);
+	const { uri, cid: id, did, rkey, name, alt } = view;
+	const owner = who(uri, ITEM);
+	if (
+		!owner ||
+		typeof uri !== 'string' ||
+		owner.did !== did ||
+		owner.rkey !== rkey ||
+		!cid(id) ||
+		typeof name !== 'string' ||
+		typeof alt !== 'string'
+	)
+		return;
+	const { inline, sticker } = obj(view.renditions);
+	function slot(image: unknown, size: 128 | 512) {
+		return { [obj(image).mimeType === 'image/png' ? `png_${size}` : `webp_${size}`]: image };
+	}
+	return option(
+		{
+			uri,
+			cid: id,
+			value: {
+				$type: ITEM,
+				name,
+				alt,
+				copyOf: view.copyOf,
+				labels: view.labels,
+				adultOnly: view.adultOnly,
+				isAdult: view.isAdult,
+				formats: { $type: `${ITEM}#formats_v1`, ...slot(inline, 128) },
+				stickerFormats:
+					sticker === undefined
+						? undefined
+						: {
+								$type: `${ITEM}#stickerFormats_v0`,
+								...slot(sticker, 512)
+							}
+			}
+		},
+		preview
+	);
+}
+
 export async function resolvePin(
 	ref: Pin,
 	get: PageHost['repo']['getRecord'],

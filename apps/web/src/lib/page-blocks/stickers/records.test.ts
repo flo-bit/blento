@@ -93,16 +93,13 @@ describe('Public sticker references', () => {
 		expect(get).toHaveBeenCalledTimes(1);
 		expect(get).toHaveBeenCalledWith(other, ITEM, 'star');
 	});
-	it.skipIf(!StickerPicker)(
-		'renders the optional Kit integration without contacting a repo on the server',
-		() => {
-			const provider = vi.fn();
-			const { body } = render(StickerPicker!, {
-				props: { sources: ['created', 'saved'], provider, onupload: () => {}, onselect: () => {} }
-			});
-			expect(provider).not.toHaveBeenCalled();
-			expect(body).toContain('Upload sticker');
-			expect(body).toContain('Search stickers');
-		}
-	);
+	it('renders the Kit picker without contacting a repo on the server', () => {
+		const provider = vi.fn();
+		const { body } = render(StickerPicker, {
+			props: { sources: ['created', 'saved'], provider, onupload: () => {}, onselect: () => {} }
+		});
+		expect(provider).not.toHaveBeenCalled();
+		expect(body).toContain('Upload sticker');
+		expect(body).toContain('Search stickers');
+	});
 });

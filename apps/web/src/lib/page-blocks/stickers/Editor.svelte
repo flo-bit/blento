@@ -1,16 +1,13 @@
 <script lang="ts">
 	import { Icon, IconButton, Modal } from '@atmo-dev/kit';
-	import { StickerPicker } from '@atmo-dev/kit/stickers';
+	import Picker from './Picker.svelte';
 	import { ArrowLeft, ArrowRight, Ellipsis, Sticker, Plus, X } from '@sketchyicons/svelte';
 	import { patchBlock } from '#lib/page/blocks.ts';
 	import type { EditorProps } from '../types.ts';
-	import { getLibrary } from './picker.ts';
-	import { pin, type Pin, type Provider } from './records.ts';
+	import { pin, type Pin } from './records.ts';
 	import { upload, accepts } from '../media/upload.ts';
 	import View from './View.svelte';
 	let { ed, section, kind, leaves, options, touch }: EditorProps = $props();
-	const library = getLibrary();
-	let provider = $state.raw<Provider>();
 	let file: HTMLInputElement;
 	let open = $state(false);
 	let origin = '';
@@ -20,9 +17,7 @@
 	);
 	function pick() {
 		origin = ed.open;
-		provider = library();
-		if (!provider || !StickerPicker) chooseFile();
-		else open = true;
+		open = true;
 	}
 	function chooseFile() {
 		open = false;
@@ -183,11 +178,14 @@
 		if (origin === ed.open && file.files?.length) upload(ed, section, [...file.files]);
 	}}
 />
-{#if open && StickerPicker}
+{#if open}
 	<Modal title="Add sticker" bind:open>
-		<StickerPicker
-			{provider}
-			sources={['created', 'saved']}
+		<Picker
+			onfile={(image) => {
+				if (!open || origin !== ed.open) return;
+				open = false;
+				upload(ed, section, [image]);
+			}}
 			onupload={chooseFile}
 			onselect={select}
 		/>

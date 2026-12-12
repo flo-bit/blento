@@ -58,6 +58,25 @@ test('insert between sections, rename, style, duplicate, hide, reorder and undo'
 	);
 });
 
+test('a guest can search and place local stickers without a catalog', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/stickers?*', (route) => route.fulfill({ status: 503 }));
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Personal/ }).click();
+	await b('Start editing').click();
+	await b('Add sticker').click();
+	const picker = page.locator('[data-slot="sticker-picker"]');
+	await expect(picker.locator('img')).toHaveCount(20);
+	await picker.getByLabel('Search stickers').fill('butterfly');
+	await expect(picker.locator('img')).toHaveCount(1);
+	await b('Butterfly').click();
+	await expect(picker).toHaveCount(0);
+	await page.getByText('Saved in this browser', { exact: true }).waitFor({ state: 'attached' });
+	await page.reload();
+	await expect(page.locator('[data-section="stickers"] img')).toHaveJSProperty('naturalWidth', 512);
+});
+
 test('a guest can upload stickers and keep the sheet across reload and Preview', async ({
 	page
 }) => {
@@ -65,8 +84,9 @@ test('a guest can upload stickers and keep the sheet across reload and Preview',
 	await b('Templates').click();
 	await page.getByRole('button', { name: /^Personal/ }).click();
 	await b('Start editing').click();
-	const chooser = page.waitForEvent('filechooser');
 	await b('Add sticker').click();
+	const chooser = page.waitForEvent('filechooser');
+	await b('Upload sticker').click();
 	const file = {
 		name: 'cutout.png',
 		mimeType: 'image/png',
