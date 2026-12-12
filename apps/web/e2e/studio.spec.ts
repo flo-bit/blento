@@ -52,16 +52,18 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	await expect.poll(async () => (await shape.boundingBox())!.x).toBeCloseTo(rect.x, 0);
 	await b('Text').click();
 	await page.getByLabel('Layer text').fill('Lost and found');
-	await page
-		.getByLabel('Upload artwork')
-		.setInputFiles({
-			name: 'cutout.png',
-			mimeType: 'image/png',
-			buffer: Buffer.from(
-				'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4HxX1nwEIABGOArM2ixpuAAAAAElFTkSuQmCC',
-				'base64'
-			)
-		});
+	const chooser = page.waitForEvent('filechooser');
+	await b('Photo').click();
+	await (
+		await chooser
+	).setFiles({
+		name: 'cutout.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4HxX1nwEIABGOArM2ixpuAAAAAElFTkSuQmCC',
+			'base64'
+		)
+	});
 	await b('Layer details').click();
 	await page.getByLabel('Alt text', { exact: true }).fill('A cutout');
 	await b('Duplicate layer').click();
