@@ -16,17 +16,18 @@
 	{#each ed.menu as item, i (i)}
 		{@const target = navPage(ed.doc, item)}
 		{@const current = target?.rkey === ed.open}
+		{@const followsTitle = target && item.label === ed.defaultMenuLabel(target)}
 		{#if renaming === i && !ed.preview}
 			<input
 				bind:this={input}
-				aria-label={target ? 'Page name' : 'Link name'}
+				aria-label={followsTitle ? 'Page name' : target ? 'Menu label' : 'Link name'}
 				class="field-sizing-content max-w-full min-w-14 rounded-sm border-none bg-transparent p-0 outline-offset-2"
 				value={item.label}
 				maxlength={64}
 				onblur={(event) => {
 					const title = event.currentTarget.value.trim();
 					if (renaming === i && title && title !== item.label) {
-						if (target) ed.rename(target, title);
+						if (target && followsTitle) ed.rename(target, title);
 						else ed.edit((draft) => renameNavigation(draft, i, title));
 					}
 					renaming = undefined;

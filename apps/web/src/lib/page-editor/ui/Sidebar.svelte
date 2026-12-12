@@ -15,7 +15,6 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { navPage, moveNavigation, type StoredPage } from '@atmo-dev/kit/page-editor/core';
 	import { readHeader } from '#lib/page/header.ts';
-	import { addMenuPage } from '../header.ts';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
 	import { kindOf, type ProfilePosition } from '../document.ts';
@@ -29,6 +28,7 @@
 		view = $bindable('pages'),
 		onguide,
 		onadd,
+		onaddpage,
 		onopen
 	}: {
 		ed: EditorState;
@@ -36,6 +36,7 @@
 		onguide: () => void;
 		/** Asks for the chooser, at its sections. */
 		onadd: () => void;
+		onaddpage?: () => void;
 		/** A page or section was chosen to look at. */
 		onopen: () => void;
 	} = $props();
@@ -50,6 +51,8 @@
 		if (ed.currentId !== openSection) openSection = null;
 	});
 	let openPage = $state<string | null>(null);
+	// Decide once: a title can briefly match a custom label as the author types.
+	let keepMenuLabel = false;
 	const row = 'min-w-0 rounded-xl';
 	const rowOpen = 'bg-base-50 dark:bg-base-800/50';
 	const rowHeader = 'flex items-center rounded-xl p-1 transition-colors';
@@ -89,6 +92,11 @@
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
+				{#if !ed.several}
+					<p class="text-base-600 dark:text-base-400 px-1 pb-2 text-xs leading-relaxed">
+						Switch to Advanced to add more sections.
+					</p>
+				{/if}
 				{#each ed.content as section, index (section.id)}
 					{@const open = openSection === section.id}
 					{#if !ed.several}
@@ -226,7 +234,14 @@
 										id="{id}-title-{item.rkey}"
 										placeholder={ed.pageTitle(item)}
 										value={typeof item.value.title === 'string' ? item.value.title : ''}
-										oninput={(event) => ed.rename(item, event.currentTarget.value)}
+										onfocus={() => {
+											keepMenuLabel = ed.menu.some(
+												(link) =>
+													navPage(ed.doc, link)?.rkey === item.rkey &&
+													link.label !== ed.defaultMenuLabel(item)
+											);
+										}}
+										oninput={(event) => ed.rename(item, event.currentTarget.value, keepMenuLabel)}
 									/>
 								</div>
 								<div class={field}>
@@ -290,17 +305,11 @@
 						{/if}
 					</div>
 				{/each}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="mt-1 justify-start"
-					onclick={() => {
-						const rkey = addMenuPage(ed, '');
-						if (rkey) openPage = rkey;
-					}}
-				>
-					<Icon img={Plus} size={16} />Add page
-				</Button>
+				{#if onaddpage}
+					<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onaddpage}>
+						<Icon img={Plus} size={16} />Add page
+					</Button>
+				{/if}
 			</div>
 		{/if}
 	{/snippet}
@@ -331,13 +340,15 @@
 			Advanced
 		</ToggleGroupItem>
 	</ToggleGroup>
-	<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
-		{ed.content.length > 1
-			? 'Keep Advanced while this page has multiple sections.'
-			: ed.several
-				? 'Mix several sections on a page.'
-				: 'One section per page.'}
-	</p>
+	{#if ed.several || view !== 'sections'}
+		<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
+			{ed.content.length > 1
+				? 'Keep Advanced while this page has multiple sections.'
+				: ed.several
+					? 'Mix several sections on a page.'
+					: 'One section per page.'}
+		</p>
+	{/if}
 	<button
 		type="button"
 		class="text-base-600 hover:text-base-950 dark:text-base-400 dark:hover:text-base-50 mt-2 w-fit cursor-pointer text-xs font-medium underline-offset-4 hover:underline"

@@ -35,6 +35,7 @@ import {
 	toggleNavigation,
 	navigationOf,
 	pageUri,
+	titleOf,
 	setTitle,
 	setPreset,
 	setColor,
@@ -1117,18 +1118,27 @@ export class EditorState {
 		if (ok) this.openPage(rkey);
 		return ok ? rkey : undefined;
 	}
-	rename(page: StoredPage, title: string) {
+	defaultMenuLabel(page: StoredPage) {
+		return Array.from(titleOf(this.doc, page).trim()).slice(0, 64).join('');
+	}
+	rename(page: StoredPage, title: string, keepMenuLabel = false) {
 		const tx = this.core.transaction({ key: `title:${page.rkey}` });
 		const draft = editCalls(this.doc, (doc) => {
 			const target = doc.pages.find((entry) => entry.rkey === page.rkey)!;
 			setTitle(target, title);
+			if (keepMenuLabel) return;
 			const uri = pageUri(this.doc, page.rkey);
-			const items = navigationOf(this.doc).map((item) =>
-				item.uri === uri && title.trim()
-					? { ...item, label: Array.from(title.trim()).slice(0, 64).join('') }
-					: item
-			);
-			if (items.length) doc.site.value.navigation = items;
+			// Follow Kit's generated label, including its fallback for a cleared title.
+			const previous = this.defaultMenuLabel(page);
+			const items = navigationOf(this.doc);
+			const matching = items.filter((item) => item.uri === uri && item.label === previous);
+			if (!matching.length) return;
+			const label = this.defaultMenuLabel({
+				...page,
+				value: { ...page.value, title: title.trim() }
+			});
+			for (const item of matching) item.label = label;
+			doc.site.value.navigation = items;
 		});
 		for (const call of draft.calls) tx.run(call.name, call.args as never);
 		tx.commit();

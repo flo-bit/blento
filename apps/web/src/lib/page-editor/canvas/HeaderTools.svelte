@@ -181,7 +181,7 @@
 						{@const target = navPage(ed.doc, item)}
 						<div class="flex min-w-0 items-center gap-0.5">
 							<input
-								class="hover:bg-base-500/5 min-w-0 flex-1 truncate rounded-md border-none bg-transparent p-2 text-sm"
+								class="bg-base-100/70 hover:bg-base-100 focus-visible:outline-accent-700 dark:bg-base-800/70 dark:hover:bg-base-800 dark:focus-visible:outline-accent-300 min-w-0 flex-1 truncate rounded-lg border-none p-2 text-sm focus-visible:outline-2"
 								aria-label={`Menu label ${i + 1}`}
 								title={target ? ed.pageTitle(target) : item.uri}
 								maxlength="64"

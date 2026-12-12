@@ -1,15 +1,69 @@
 import { test, expect } from '@playwright/test';
 
-test('header choices keep page content, menu order, hidden pages and safe links across devices', async ({
-	page,
-	baseURL
-}, info) => {
+test.beforeEach(async ({ context, baseURL }) => {
 	const origin = new URL(baseURL!).origin;
-	await page.route('**/*', (route) =>
-		route.request().method() === 'GET' && new URL(route.request().url()).origin === origin
+	await context.route('**/*', (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		return request.method() === 'GET' &&
+			url.origin === origin &&
+			!/^\/(api|xrpc)(\/|$)/.test(url.pathname)
 			? route.continue()
-			: route.abort()
-	);
+			: route.abort();
+	});
+});
+
+test('Structure names a page before adding it and keeps its custom menu label independent', async ({
+	page
+}, info) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const input = (name: string) => page.getByRole('textbox', { name, exact: true });
+	const nav = page.getByRole('navigation', { name: 'Pages' });
+	const current = nav.locator('[aria-current=page]');
+	const cue = page.getByText('Switch to Advanced to add more sections.');
+	await page.goto('/edit/try');
+	await button('Start editing').click();
+	await button('Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await expect(cue).toBeVisible();
+	await expect(button('Add section')).toHaveCount(0);
+	await expect(page.getByRole('radio', { name: 'Simple' })).toBeChecked();
+	await page.screenshot({ path: info.outputPath('simple.png') });
+	await page.getByRole('tab', { name: 'Pages' }).click();
+	await button('Add page').click();
+	await input('Page title').fill('Studio visits');
+	await input('Page title').press('Enter');
+	await expect(current).toHaveText('Studio visits');
+	await button('Studio visits settings').click();
+	await expect(input('Address')).toHaveValue('/studio-visits');
+	await button('Header and menu').click();
+	await input('Menu label 2').fill('Visit');
+	await input('Menu label 2').press('Enter');
+	await page.screenshot({ path: info.outputPath('menu.png') });
+	await page.keyboard.press('Escape');
+	await input('Title').selectText();
+	await input('Title').pressSequentially('Visiting hours');
+	await expect(input('Title')).toHaveValue('Visiting hours');
+	await expect(current).toHaveText('Visit');
+	await current.dblclick();
+	await input('Menu label').fill('Open');
+	await input('Menu label').press('Enter');
+	await expect(current).toHaveText('Open');
+	await expect(input('Title')).toHaveValue('Visiting hours');
+	await expect(input('Address')).toHaveValue('/studio-visits');
+	await button('Saved in this browser').waitFor();
+	await page.reload();
+	await expect(nav).toContainText('Open');
+	await page.setViewportSize({ width: 360, height: 740 });
+	await button('Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await expect(cue).toBeInViewport();
+	await page.screenshot({ path: info.outputPath('phone-simple.png'), animations: 'disabled' });
+});
+
+test('header choices keep page content, menu order, hidden pages and safe links across devices', async ({
+	page
+}, info) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	const input = (name: string) => page.getByRole('textbox', { name, exact: true });
 	const nav = page.getByRole('navigation', { name: 'Pages' });

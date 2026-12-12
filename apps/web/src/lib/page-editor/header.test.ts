@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import { addExternal, blankDocument, FakeRepo, pageUri } from '@atmo-dev/kit/page-editor/core';
+import {
+	addExternal,
+	blankDocument,
+	FakeRepo,
+	pageUri,
+	renameNavigation
+} from '@atmo-dev/kit/page-editor/core';
 import { readHeader } from '#lib/page/header.ts';
 import { addMenuPage, setHeader } from './header.ts';
 import { setType } from './appearance.ts';
@@ -26,6 +32,41 @@ it('only reads supported header presentation fields', () => {
 	expect(readHeader({ header: { layout: 'rail', fade: 'yes', style: 'unsafe' } })).toEqual({
 		layout: 'rail'
 	});
+});
+
+it('renames only generated page labels and saves custom labels and external links unchanged', async () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const repo = new FakeRepo(did);
+	const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
+	ed.start('bento');
+	const home = ed.open;
+	addMenuPage(ed, 'Studio visits');
+	const uri = pageUri(ed.doc, ed.open);
+	ed.edit((draft) => {
+		addExternal(draft, 'Studio visits', 'https://shop.example.org/');
+	});
+	const external = { label: 'Studio visits', uri: 'https://shop.example.org/' };
+	ed.rename(ed.page, '🪶'.repeat(65));
+	expect(ed.menu[1].label).toBe('🪶'.repeat(64));
+	ed.rename(ed.page, '');
+	expect(ed.menu[1].label).toBe('studio-visits');
+	ed.rename(ed.page, 'Studio hours');
+	expect(ed.menu[1].label).toBe('Studio hours');
+	ed.edit((draft) => renameNavigation(draft, 1, 'Visit'));
+	ed.rename(ed.page, 'Open studio');
+	expect(ed.page.value.title).toBe('Open studio');
+	expect(ed.page.value.path).toBe('/studio-visits');
+	ed.rename(ed.home!, 'Journal');
+	const menu = [
+		{ label: 'Journal', uri: pageUri(ed.doc, home) },
+		{ label: 'Visit', uri },
+		external
+	];
+	expect(ed.menu).toEqual(menu);
+	await ed.core.refreshWritable();
+	expect((await ed.core.save()).error).toBeFalsy();
+	expect(repo.records.get('page.atmo.site/self')!.value.navigation).toEqual(menu);
 });
 
 it('saves page-local presentation and renders a single menu on the server', async () => {
