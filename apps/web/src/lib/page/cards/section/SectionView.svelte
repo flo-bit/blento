@@ -9,11 +9,16 @@
 
 <div
 	class={[
-		'section-card line-clamp-1 inline-flex h-full w-full rounded-md px-4 py-2 font-semibold',
+		'section-card [container-type:size] inline-flex h-full w-full rounded-md px-4 py-1 font-semibold',
 		textAlignClasses[settings.textAlign as string],
 		verticalAlignClasses[settings.verticalAlign ?? ('center' as string)],
 		textSizeClasses[(settings.textSize ?? 1) as number]
 	]}
 >
-	{settings.text}
+	<!-- Clamp the text, not the flex container. Only add a line when its full height fits. -->
+	<span
+		class="line-clamp-1 min-w-0 wrap-anywhere [@container(height>=2lh)]:line-clamp-2 [@container(height>=3lh)]:line-clamp-3"
+	>
+		{settings.text}
+	</span>
 </div>

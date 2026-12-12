@@ -26,6 +26,15 @@
 	let site = $derived(ed.doc.site.value);
 	let name = $derived(typeof site.name === 'string' ? site.name : '');
 	let description = $derived(typeof site.description === 'string' ? site.description : '');
+	function updateName(input: HTMLTextAreaElement) {
+		// A pasted or dropped name may span lines. Wrapping is visual only.
+		if (input.value.includes('\n')) {
+			const caret = input.selectionStart;
+			input.value = input.value.replaceAll('\n', ' ');
+			input.setSelectionRange(caret, caret);
+		}
+		ed.setSiteText('name', input.value);
+	}
 	const field =
 		'w-full min-w-0 resize-none hover:bg-base-500/5 focus:bg-base-500/5 rounded-sm border-0 bg-transparent transition-colors p-0 outline-offset-4 outline-accent-600 focus:ring-0 focus-visible:outline-2 dark:outline-accent-400';
 </script>
@@ -70,23 +79,26 @@
 		</button>
 	{/if}
 	{#if ed.preview}
-		<h1 class="profile-name text-4xl font-bold break-words">{name || fallbackName}</h1>
+		<h1 class="profile-name w-full text-4xl font-bold wrap-anywhere">{name || fallbackName}</h1>
 		{#if description || fallbackDescription}<p
 				class="profile-description text-base-600 dark:text-base-400 whitespace-pre-wrap"
 			>
 				{description || fallbackDescription}
 			</p>{/if}
 	{:else}
-		<input
+		<textarea
 			aria-label="Site name"
+			rows="1"
 			class={[
 				field,
-				'profile-name text-4xl font-bold placeholder:text-current placeholder:opacity-100'
+				'profile-name field-sizing-content text-4xl font-bold wrap-anywhere placeholder:text-current placeholder:opacity-100'
 			]}
 			placeholder={fallbackName}
 			value={name}
-			oninput={(event) => ed.setSiteText('name', event.currentTarget.value)}
-		/>
+			onkeydown={(event) => {
+				if (!event.isComposing && event.key === 'Enter') event.preventDefault();
+			}}
+			oninput={(event) => updateName(event.currentTarget)}></textarea>
 		<textarea
 			aria-label="Description"
 			rows="1"

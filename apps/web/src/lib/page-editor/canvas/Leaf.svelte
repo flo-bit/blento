@@ -144,7 +144,8 @@
 {:else if kind === 'section'}
 	<div
 		class={cn(
-			'section-card inline-flex h-full w-full rounded-md px-4 py-2 font-semibold',
+			'section-card inline-flex h-full w-full rounded-md px-4 font-semibold',
+			row ? 'py-2' : '[container-type:size] py-1',
 			textAlignClasses[data.textAlign as string],
 			verticalAlignClasses[(data.verticalAlign as string) ?? 'center'],
 			headingSizes[(data.textSize ?? 1) as number]
@@ -174,7 +175,13 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<span
 				data-inline
-				class={['line-clamp-1 cursor-text', row && 'w-full', !data.text && 'opacity-45']}
+				class={[
+					'cursor-text',
+					row
+						? 'line-clamp-1 w-full'
+						: 'line-clamp-1 min-w-0 wrap-anywhere [@container(height>=2lh)]:line-clamp-2 [@container(height>=3lh)]:line-clamp-3',
+					!data.text && 'opacity-45'
+				]}
 				onclick={start}
 			>
 				{data.text || 'Heading'}
