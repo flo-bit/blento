@@ -5,6 +5,7 @@ async function center(el: Locator) {
 	return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }
 async function drag(page: Page, el: Locator, x: number, y: number) {
+	await el.hover({ trial: true });
 	const start = await center(el);
 	await page.mouse.move(start.x, start.y);
 	await page.mouse.down();
@@ -13,7 +14,7 @@ async function drag(page: Page, el: Locator, x: number, y: number) {
 }
 async function open(page: Page) {
 	await b(page, 'Add').click();
-	await b(page, 'Sticker').click();
+	await page.locator('[data-choice="sticker"]').click();
 	await expect(page.getByLabel('Search stickers')).toBeVisible();
 }
 
@@ -51,6 +52,7 @@ test('drag from the picker directly onto the page, with separate handles and one
 	await b(page, 'Undo').click();
 	await expect(art).toHaveCount(0);
 	await open(page);
+	await b(page, 'Ribbon').hover({ trial: true });
 	const start = await center(b(page, 'Ribbon'));
 	await page.mouse.move(start.x, start.y);
 	await page.mouse.down();
@@ -131,6 +133,37 @@ test('Simple page sticker follows its card in Preview, transforms once per gestu
 	await expect(art).toBeVisible();
 });
 
+test('a pinned sticker follows the Zine paper rather than its editing toolbars', async ({
+	page
+}) => {
+	await b(page, 'Templates').click();
+	await page.getByRole('button', { name: /^Magazine/ }).click();
+	await b(page, 'Start editing').click();
+	// Empty sheets are intentionally omitted from the published page.
+	await b(page, 'Text').click();
+	await page.getByLabel('Layer text').fill('Studio notes');
+	await page.getByLabel('Layer text').blur();
+	const paper = page.locator('[data-sticker-anchor]');
+	await paper.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+	await open(page);
+	const r = (await paper.boundingBox())!;
+	const x = r.x + r.width * 0.6,
+		y = r.y + r.height * 0.46;
+	await drag(page, b(page, 'Daisy'), x, y);
+	await expect(b(page, 'Pin to section')).toBeEnabled();
+	await b(page, 'Pin to section').click();
+	await expect(b(page, 'Unpin sticker')).toBeVisible();
+	await b(page, 'Preview').click();
+	await expect(page.getByRole('region', { name: 'Zine' })).toBeVisible();
+	await expect
+		.poll(async () => {
+			const p = (await paper.boundingBox())!;
+			const pos = await center(page.locator('[data-artwork]'));
+			return Math.hypot(pos.x - p.x - p.width * 0.6, pos.y - p.y - p.height * 0.46);
+		})
+		.toBeLessThan(2);
+});
+
 test('guest Explore keeps an original reference, without reloading it on every edit', async ({
 	page
 }) => {
@@ -187,7 +220,7 @@ test('guest Explore keeps an original reference, without reloading it on every e
 	);
 	await b(page, 'Start editing').click();
 	await open(page);
-	await b(page, 'Paper bloom').click();
+	await drag(page, b(page, 'Paper bloom'), 440, 284);
 	const art = page.locator('[data-artwork]');
 	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 1);
 	await b(page, 'Rotate sticker').click();
@@ -211,6 +244,33 @@ test.describe('phone sticker', () => {
 		isMobile: true,
 		hasTouch: true,
 		colorScheme: 'dark'
+	});
+	test('lift sideways on touch, then drag onto the page behind the picker', async ({ page }) => {
+		await b(page, 'Start editing').tap();
+		await open(page);
+		const daisy = b(page, 'Daisy');
+		await daisy.tap({ trial: true });
+		const start = await center(daisy);
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchMove',
+			touchPoints: [{ x: start.x - 40, y: start.y }]
+		});
+		await expect(page.locator('[data-sticker-drag]')).toBeVisible();
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchMove',
+			touchPoints: [{ x: 56, y: 220 }]
+		});
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		const art = page.locator('[data-artwork]');
+		await expect(art).toHaveCount(1);
+		await expect
+			.poll(async () => {
+				const p = await center(art);
+				return Math.hypot(p.x - 56, p.y - 220);
+			})
+			.toBeLessThan(2);
 	});
 	test('places a manual upload on a blank page without creating a section', async ({ page }) => {
 		await b(page, 'Start editing').tap();
