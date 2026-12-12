@@ -293,6 +293,7 @@
 					class="element outline-accent-500"
 					class:dragging={dragging === node.id}
 					class:marked={target === node.id && dragging !== node.id}
+					class:gallery={kind === 'gallery'}
 					class:ticker={kind === 'marquee'}
 					class:carousel={kind === 'carousel'}
 					class:lowerGrip={kind === 'carousel' && (controls.text || node.label || controls.image)}
@@ -427,8 +428,20 @@
 	<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
 		{#if active}
 			{@const image = ed.typeOf(active)?.cardType === 'image'}
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<div class="actions" onclick={(e) => e.stopPropagation()}>
+			<!-- svelte-ignore a11y_click_events_have_key_events -->
+			<div
+				class="actions"
+				role="group"
+				aria-label={`${ed.nameOf(active)} ${selected + 1}`}
+				onclick={(e) => e.stopPropagation()}
+			>
+				{#if kind === 'gallery'}
+					{@const src = photos[selected]?.src}
+					<span class="selection">
+						{#if src}<img {src} alt="" draggable="false" />{/if}
+						#{selected + 1}
+					</span>
+				{/if}
 				{#if nodes.length > 1}
 					<button
 						type="button"
@@ -540,6 +553,9 @@
 	.editor :global(.tile):has(:global(.adjust)) {
 		z-index: 1;
 	}
+	.editor :global(.tile):has(.gallery[aria-pressed='true']) {
+		z-index: 2;
+	}
 	@media (hover: none) {
 		.editor:not(:has(.element[aria-pressed='true'], :global(.adjust:focus))) :global(.adjust) {
 			opacity: 0;
@@ -593,6 +609,28 @@
 		user-select: none;
 		border-radius: var(--radius);
 		outline-offset: 1px;
+	}
+	.editor :global(.tile):has(> .gallery) {
+		container: gallery-tile / size;
+	}
+	@container gallery-tile (height < 70px) {
+		/* Anchor the caption to the tile, outside the picture's image clipping. */
+		.gallery[aria-pressed='true'] :global(.picture) {
+			position: static;
+			height: 100%;
+		}
+		.gallery[aria-pressed='true'] ~ .gap-boundary {
+			left: auto;
+			right: 22px;
+		}
+		.gallery[aria-pressed='true'] :global(.caption) {
+			inset: 41px 5px auto;
+			width: fit-content;
+			max-width: calc(100% - 50px);
+			padding: 6px 8px;
+			border-radius: 12px;
+			background: #18181bd9;
+		}
 	}
 	.element.carousel {
 		border-radius: var(--radius-card, 18px);
@@ -708,6 +746,20 @@
 		margin-inline: auto;
 		gap: 2px;
 	}
+	.selection {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		margin-right: 4px;
+		font-size: 13px;
+		font-variant-numeric: tabular-nums;
+	}
+	.selection img {
+		width: 32px;
+		height: 32px;
+		object-fit: cover;
+		border-radius: 50%;
+	}
 	.photos .actions {
 		background: var(--color-base-50, #fafafa);
 		color: var(--color-base-950, #09090b);
@@ -761,18 +813,29 @@
 		gap: 12px;
 	}
 	@container (width < 480px) {
-		.chosen .add button span {
+		.chosen:not(.photos) .add button span {
 			position: absolute;
 			width: 1px;
 			height: 1px;
 			overflow: hidden;
 			clip-path: inset(50%);
 		}
-		.chosen .add button {
+		.chosen:not(.photos) .add button {
 			gap: 0;
 		}
 		.chosen .add {
 			gap: 2px;
+		}
+	}
+	@container (width < 350px) {
+		.photos .add button :global(svg) {
+			display: none;
+		}
+		.photos .add button {
+			font-size: 12px;
+		}
+		.photos .actions > button {
+			min-width: 32px;
 		}
 	}
 	@container (width < 300px) {

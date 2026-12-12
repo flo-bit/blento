@@ -76,7 +76,7 @@ test('Gallery crop works on natural, scrolling and slideshow frames', async ({ p
 	await group.getByLabel('Upload images').setInputFiles(photos);
 	for (const layout of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
 		await button(page, 'Gallery, section settings').click();
-		await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption(layout);
+		await page.getByRole('combobox', { name: 'Gallery layout', exact: true }).selectOption(layout);
 		await page.keyboard.press('Escape');
 		const tile = group.locator(`[data-layout=${layout}] [data-node]`).first();
 		const image = tile.locator('img');
@@ -165,7 +165,7 @@ test('Short masonry galleries fill the available columns at the original aspect 
 		.setInputFiles(['static/og-default.png', 'static/atmo/og-home.png', 'static/home/up.webp']);
 	await expect(group.locator('img[data-photo]')).toHaveCount(3);
 	await button(page, 'Gallery, section settings').click();
-	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('Masonry');
+	await page.getByRole('combobox', { name: 'Gallery layout', exact: true }).selectOption('Masonry');
 	await page.keyboard.press('Escape');
 	const tiles = page.locator('[data-layout=Masonry] [data-media-id]');
 	const columns = () =>
@@ -204,7 +204,7 @@ test('Gallery accepts drops and adapts every layout without changing the album',
 	});
 	await expect(group.locator('img[data-photo]')).toHaveCount(6);
 	await button(page, 'Gallery, section settings').click();
-	const layout = page.getByRole('combobox', { name: 'Layout', exact: true });
+	const layout = page.getByRole('combobox', { name: 'Gallery layout', exact: true });
 	for (const value of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
 		await layout.selectOption(value);
 		const track = group.locator(`[data-layout=${value}]`);
@@ -306,6 +306,46 @@ test('Carousel edits headings, formatted text and link titles on the cards', asy
 
 test.describe('Narrow media editor', () => {
 	test.use({ hasTouch: true });
+	for (const width of [320, 390]) {
+		test(`Gallery banner controls stay tappable at ${width}px`, async ({ page }) => {
+			await add(page, 'Gallery');
+			const group = page.getByRole('group', { name: 'gallery editor' });
+			const banner = {
+				name: 'banner.svg',
+				mimeType: 'image/svg+xml',
+				buffer: Buffer.from(
+					'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300"><rect width="900" height="300" fill="steelblue"/></svg>'
+				)
+			};
+			await group.getByLabel('Upload images').setInputFiles([banner, banner, banner, banner]);
+			await button(page, 'Gallery, section settings').click();
+			await page
+				.getByRole('combobox', { name: 'Gallery layout', exact: true })
+				.selectOption('Masonry');
+			await page.keyboard.press('Escape');
+			await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+			const tile = group.locator('[data-node]').first();
+			await tile.tap();
+			const caption = tile.getByRole('button', { name: 'Add caption' });
+			await caption.tap();
+			await tile.getByRole('textbox', { name: 'Caption' }).press('Enter');
+			const crop = tile.getByRole('button', { name: 'Crop image' });
+			const before = await crop.boundingBox();
+			await crop.tap();
+			const done = button(page, 'Done');
+			const zoom = tile.getByRole('slider', { name: 'Zoom' });
+			await expect(zoom).toBeVisible();
+			expect(await done.boundingBox()).toEqual(before);
+			const box = (await zoom.boundingBox())!;
+			expect(box.y).toBeGreaterThanOrEqual(before!.y + before!.height);
+			await zoom.tap({ position: { x: box.width * 0.6, y: box.height / 2 } });
+			await expect(zoom).not.toHaveValue('100');
+			await button(page, 'Reset').tap();
+			await expect(zoom).toHaveValue('100');
+			await done.tap();
+		});
+	}
+
 	test('Gallery actions stay below the photos and leave captions tappable', async ({ page }) => {
 		await add(page, 'Gallery');
 		const group = page.getByRole('group', { name: 'gallery editor' });
@@ -330,7 +370,13 @@ test.describe('Narrow media editor', () => {
 			window.scrollBy(0, el.getBoundingClientRect().top - (innerHeight - 110))
 		);
 		const track = await group.locator('[data-layout]').boundingBox();
-		const replace = await button(page, 'Replace image').boundingBox();
+		const actions = group.getByRole('group', { name: 'Image 3' });
+		await expect(actions).toContainText('#3');
+		await expect(actions.locator('img')).toHaveAttribute(
+			'src',
+			(await tile.locator('img').getAttribute('src'))!
+		);
+		const replace = await actions.getByRole('button', { name: 'Replace image' }).boundingBox();
 		expect(replace!.y).toBeGreaterThan(track!.y + track!.height);
 		await caption.tap();
 		await expect(group.getByRole('textbox', { name: 'Caption' })).toBeFocused();

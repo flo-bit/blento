@@ -284,6 +284,7 @@
 		class="zoom pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full bg-black/65 pl-3 text-white shadow-sm backdrop-blur-md"
 		class:top
 		class:compact={height < 100 || width < 130}
+		class:gallery={placement === 'tile'}
 		class:tiny={width < 90}
 		class:dragging
 		class:upright={layer && Math.abs(layer.angle) > 90}
@@ -386,6 +387,10 @@
 	.zoom.tiny.top {
 		top: -10px;
 		bottom: auto;
+	}
+	/* Keep 4px below the tile's Done button (5px inset + 32px), even on banners. */
+	.zoom.compact.gallery {
+		bottom: min(3px, calc(100% - 73px));
 	}
 	.zoom.upright {
 		rotate: 180deg;
