@@ -22,6 +22,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { sectionLook } from '../page/section-look.ts';
 import { sections, variantOf, type SectionKind as Kind } from '../page/sections.ts';
 
 type Data = Record<string, unknown>;
@@ -62,6 +63,8 @@ export function isHeading(node: PageNode): boolean {
 
 /** A section is called by the Heading element it starts with, else by its kind. */
 export function sectionName(node: PageNode): string {
+	const name = sectionLook(node).name;
+	if (name) return name.trim();
 	const kind = kindOf(node);
 	const children = childrenOf(node);
 	const first =

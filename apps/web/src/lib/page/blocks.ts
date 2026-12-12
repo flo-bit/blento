@@ -49,7 +49,7 @@ export const blocks = {
 		'clock',
 		'countdown',
 		'youtubeVideo',
-		'spotify',
+		'spotify-list-embed',
 		'blueskyPost',
 		'video',
 		'gif'
@@ -65,7 +65,7 @@ export const blocks = {
 	neighbors: block('community', 'Neighbors', Users),
 	buttons: block('community', 'Website buttons', IdCard),
 	webring: block('community', 'Webring', Globe),
-	guestbook: block('community', 'Guestbook', Heart, ['guestbook']),
+	guestbook: block('community', 'Guestbook', Heart),
 	now: block('community', 'Now', Clock, [
 		'text',
 		'link',

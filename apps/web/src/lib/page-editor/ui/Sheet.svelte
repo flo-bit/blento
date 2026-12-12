@@ -67,7 +67,7 @@
 		{onCloseAutoFocus}
 		aria-label={title}
 		class={cn(
-			'border-base-300 dark:border-base-600 dark:bg-base-800 max-h-[min(34rem,calc(100dvh-2rem))] w-80 overflow-y-auto rounded-2xl bg-white shadow-[0_3px_8px_#0001,0_14px_48px_#0002] dark:shadow-[0_14px_48px_#0007]',
+			'border-base-300 dark:border-base-600 dark:bg-base-800 max-h-[min(34rem,calc(100dvh-2rem),var(--bits-popover-content-available-height,100dvh))] w-80 overflow-y-auto rounded-2xl bg-white shadow-[0_3px_8px_#0001,0_14px_48px_#0002] dark:shadow-[0_14px_48px_#0007]',
 			className
 		)}
 	>

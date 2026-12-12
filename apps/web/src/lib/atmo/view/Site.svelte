@@ -16,6 +16,7 @@
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
 	import Section from './Section.svelte';
+	import SectionFrame from './SectionFrame.svelte';
 
 	let { view, data }: { view: AtmoView; data: WebsiteData } = $props();
 	// Every link inside the site is a full page load (`data-sveltekit-reload` below): each page
@@ -120,7 +121,7 @@
 									<Profile {data} href={avatar} />
 								{/if}
 							{:else}
-								<Section {node} {isMobile} />
+								<SectionFrame look={node.frame} {side}><Section {node} {isMobile} /></SectionFrame>
 							{/if}
 						{/each}
 					{/if}

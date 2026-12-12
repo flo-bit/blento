@@ -241,7 +241,7 @@
 		{#key p.key}
 			{#if p.kind === 'type' && !p.locked}
 				<textarea
-					class="w-full resize-y rounded-lg border border-zinc-500/30 p-2 text-base"
+					class="w-full resize-y rounded-lg border border-zinc-500/30 bg-transparent p-2 text-base text-inherit"
 					aria-label="Layer text"
 					rows="2"
 					maxlength="500"

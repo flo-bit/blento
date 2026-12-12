@@ -10,6 +10,7 @@ import { SiteIcons, iconCid } from './site-icons.ts';
 import { isSocialGroup, readSocial } from '../page/social.ts';
 import { centered, readFrame, panFrame } from '../page/image-frame.ts';
 import { bridgeCards } from '../page/bridge/cards.ts';
+import { sectionLook } from '../page/section-look.ts';
 import { detectPlatform, platformsData } from '../page/platforms.ts';
 import { pageSections, leaves } from '../page/layout.ts';
 import type { AnyNode } from '../page/bridge/item.ts';
@@ -439,6 +440,98 @@ describe('Getting started', () => {
 			style: { block: { font: 'serif' } },
 			children: [{ content: { text: 'Hi' } }]
 		});
+	});
+	it('duplicates a whole section and moves it across colliding page ids with its own image tasks', () => {
+		const ed = editor();
+		ed.start('links');
+		ed.setSeveral(true);
+		const home = ed.open;
+		const other = ed.addPage('Pictures')!;
+		ed.remove(ed.content[0].id);
+		ed.addSection('links');
+		ed.openPage(home);
+		ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
+		const original = ed.content[0];
+		const id = original.children![0].id;
+		ed.setSectionLook(original, { name: 'Exhibition', surface: 'gradient' });
+		const copy = ed.transferSection(original)!;
+		const duplicate = ed.find(copy)!.node;
+		const photo = duplicate.children![0].id;
+		expect(photo).not.toBe(id);
+		expect(ed.pageTasks.map((task) => task.node)).toEqual([id, photo]);
+		expect(ed.sectionName(duplicate)).toBe('Exhibition');
+		const moved = ed.transferSection(
+			original,
+			ed.pages.find((page) => page.rkey === other)
+		)!;
+		expect(ed.pageTasks.map((task) => task.node)).toEqual([photo]);
+		ed.openPage(other);
+		expect(ed.content).toHaveLength(2);
+		expect(ed.find(moved)!.node.children?.[0].id).toBe(ed.pageTasks[0].node);
+		expect(sectionLook(ed.find(moved)!.node).surface).toBe('gradient');
+		ed.undo();
+		expect(ed.content).toHaveLength(1);
+		expect(ed.pageTasks).toHaveLength(0);
+		ed.openPage(home);
+		expect(ed.pageTasks).toHaveLength(2);
+		ed.undo();
+		expect(ed.pageTasks.map((task) => task.node)).toEqual([id]);
+	});
+	it('omits hidden sections and outline names from the view, not from the record', () => {
+		const ed = editor();
+		ed.start('links');
+		const layout = () =>
+			pageSections(ed.content as AnyNode[], {
+				cards: createCardRegistry([]),
+				leaf: () => null,
+				fallback: () => null
+			});
+		ed.setSectionLook(ed.content[0], {
+			name: 'Draft',
+			width: 'wide',
+			surface: 'solid',
+			color: 'red;display:none'
+		});
+		expect(layout()[0]).toMatchObject({ frame: { width: 'wide', surface: 'solid' } });
+		expect(JSON.stringify(layout())).not.toContain('Draft');
+		expect(JSON.stringify(layout())).not.toContain('display');
+		ed.setSectionLook(ed.content[0], { hidden: true });
+		expect(layout()).toEqual([]);
+		expect(ed.sectionName(ed.content[0])).toBe('Draft');
+		ed.undo();
+		expect(layout()).toHaveLength(1);
+	});
+	it('opens templates without example content or imported links', () => {
+		const ed = editor();
+		ed.start('landing', 'orange', ['https://example.org']);
+		expect(ed.content.map(kindOf)).toEqual(['hero', 'split', 'accordion']);
+		expect(ed.profile).toBeUndefined();
+		expect(ed.several).toBe(true);
+		expect(ed.content.every((s) => !s.children?.length)).toBe(true);
+		expect(sectionLook(ed.content[0]).width).toBe('full');
+		ed.undo();
+		expect(ed.blank).toBe(true);
+	});
+	it('preserves gallery uploads between compatible layouts and rejects lossy conversions', () => {
+		const ed = editor();
+		ed.start('photographer');
+		expect(ed.several).toBe(false);
+		expect(ed.fitting.map((e) => e.type.cardType)).toEqual(['image']);
+		ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
+		const [task] = ed.pageTasks;
+		for (const kind of ['grid', 'links', 'carousel', 'gallery'] as const) {
+			ed.setLayout(ed.content[0], kind);
+			expect(kindOf(ed.content[0])).toBe(kind);
+			expect(ed.pageTasks).toEqual([task]);
+		}
+		ed.setLayout(ed.content[0], 'hero');
+		expect(kindOf(ed.content[0])).toBe('gallery');
+		expect(ed.pageTasks).toEqual([task]);
+		const studio = editor();
+		studio.start('scrapbook');
+		studio.setBlock(studio.content[0], { pieces: [{ kind: 'heart' }] });
+		studio.setLayout(studio.content[0], 'grid');
+		expect(kindOf(studio.content[0])).toBe('collage');
 	});
 	it('starts Sections in advanced mode with text and a grid', () => {
 		const ed = editor();

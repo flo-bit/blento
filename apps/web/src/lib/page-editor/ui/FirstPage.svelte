@@ -11,7 +11,11 @@
 		Rows,
 		Sparkles
 	} from '@sketchyicons/svelte';
-	import { FIRST_KINDS, type FirstKind } from '@atmo-dev/kit/page-editor/core';
+	import { FIRST_KINDS } from '@atmo-dev/kit/page-editor/core';
+	import { isRecipe, recipes, type RecipeId, type Starter } from '../recipes.ts';
+	import { blockEditor } from '#lib/page-blocks/editor.ts';
+	import { blocks } from '#lib/page/blocks.ts';
+	import SectionSample from './SectionSample.svelte';
 	import type { Trial } from '../guest.ts';
 	import { profileLinks } from '../starter.ts';
 
@@ -25,7 +29,7 @@
 		onimport,
 		guest
 	}: {
-		onpick: (kind: FirstKind, color: string, links: string[]) => void;
+		onpick: (kind: Starter, color: string, links: string[]) => void;
 		name?: string;
 		avatar?: string;
 		description?: string;
@@ -49,9 +53,15 @@
 		zinc: '#71717a'
 	};
 	let ready = $state(false);
-	let selected = $state<FirstKind>('bento');
+	let selected = $state<Starter>('bento');
+	const designed = (Object.keys(recipes) as RecipeId[])
+		.filter((key) => recipes[key].parts.every((part) => blockEditor(part.kind)))
+		.map((id) => ({ id, label: recipes[id].label }));
+	const entries = $derived(isRecipe(selected) ? designed : FIRST_KINDS);
 	let color = $state<keyof typeof colors>('pink');
-	let links = $derived(guest || selected === 'posts' ? [] : profileLinks(handle, description));
+	let links = $derived(
+		guest || selected === 'posts' || isRecipe(selected) ? [] : profileLinks(handle, description)
+	);
 	let include = $state(false);
 	let fresh = $state(false);
 	onMount(() => {
@@ -91,8 +101,30 @@
 				class="mt-5 grid items-stretch gap-5 md:mt-8 md:grid-cols-[minmax(17rem,0.86fr)_1.2fr] md:gap-9"
 			>
 				<div class="grid content-center gap-1.5 max-md:order-2">
-					{#each FIRST_KINDS as kind (kind.id)}
-						{@const [icon, hint] = layouts[kind.id]}
+					{#if designed.length}
+						<div
+							class="bg-base-200/70 dark:bg-base-800 mb-1 grid grid-cols-2 gap-1 rounded-xl p-1 text-[.8125rem]"
+							role="group"
+							aria-label="Starting points"
+						>
+							{#each ['Basics', 'Templates'] as name, i (name)}
+								<button
+									type="button"
+									class="dark:aria-pressed:bg-base-700 min-h-9 cursor-pointer rounded-lg font-medium aria-pressed:bg-white aria-pressed:shadow-sm"
+									aria-pressed={isRecipe(selected) === (i === 1)}
+									onclick={() => {
+										if (isRecipe(selected) !== (i === 1)) selected = i ? designed[0].id : 'bento';
+									}}
+								>
+									{name}
+								</button>
+							{/each}
+						</div>
+					{/if}
+					{#each entries as kind (kind.id)}
+						{@const [icon, hint] = isRecipe(kind.id)
+							? ([blocks[recipes[kind.id].parts[0].kind].icon, recipes[kind.id].hint] as const)
+							: layouts[kind.id]}
 						<button
 							type="button"
 							aria-pressed={selected === kind.id}
@@ -119,20 +151,33 @@
 								>
 									<strong>Home</strong> About
 								</div>{/if}
-							<div class="flex items-center gap-3">
-								{#if avatar}<img
-										src={avatar}
-										alt=""
-										class="size-11 rounded-full object-cover"
-									/>{:else}<span class="portrait"><Icon img={Sparkles} size={23} /></span>{/if}
-								<div class="min-w-0">
-									<div class="truncate font-bold">{name || 'Your name'}</div>
-									<div class="truncate text-xs opacity-70">
-										{description || 'A little about you'}
+							{#if !isRecipe(selected) || recipes[selected].profile}
+								<div class="flex items-center gap-3">
+									{#if avatar}<img
+											src={avatar}
+											alt=""
+											class="size-11 rounded-full object-cover"
+										/>{:else}<span class="portrait"><Icon img={Sparkles} size={23} /></span>{/if}
+									<div class="min-w-0">
+										<div class="truncate font-bold">{name || 'Your name'}</div>
+										<div class="truncate text-xs opacity-70">
+											{description || 'A little about you'}
+										</div>
 									</div>
 								</div>
-							</div>
-							{#if selected === 'links'}
+							{/if}
+							{#if isRecipe(selected)}
+								<div
+									class="grid justify-items-center gap-1"
+									style="--color-accent-500:var(--paint)"
+								>
+									{#each recipes[selected].parts as part (part.kind)}
+										<div class={recipes[selected].parts.length > 1 ? 'w-3/5' : 'w-full'}>
+											<SectionSample kind={part.kind} />
+										</div>
+									{/each}
+								</div>
+							{:else if selected === 'links'}
 								{#each ['My portfolio', 'Bluesky', 'Get in touch'] as title (title)}<div
 										class="sample-link"
 									>

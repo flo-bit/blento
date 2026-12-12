@@ -1,16 +1,9 @@
 <script lang="ts">
-	import {
-		Button,
-		Icon,
-		IconButton,
-		Input,
-		Label,
-		Select,
-		ToggleGroup,
-		ToggleGroupItem
-	} from '@atmo-dev/kit';
+	import { Button, Icon, IconButton, Input, Label, Select } from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
+	import { isSimpleLayout } from '../recipes.ts';
+	import SectionOptions from './SectionOptions.svelte';
 	import ImageCrop from './ImageCrop.svelte';
 	import CardSize from './CardSize.svelte';
 	import Position from './Position.svelte';
@@ -43,6 +36,14 @@
 	let type = $derived(isSection ? undefined : ed.typeOf(node));
 	let grid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
 	let controls = $derived(controlsFor(type, grid));
+	const fixedCrop = $derived.by(() => {
+		const parent = where?.parent;
+		if (!parent) return false;
+		if (kindOf(parent) === 'carousel') return true;
+		if (kindOf(parent) !== 'gallery') return grid;
+		const layout = blockOptions(parent).layout;
+		return !layout || layout === 'Grid' || layout === 'Slideshow';
+	});
 	function format(patch: Record<string, unknown>) {
 		const error = ed.editCard(node, { ...ed.settingsOf(node), ...patch });
 		if (error) ed.say(error);
@@ -58,6 +59,12 @@
 	{#if isSection}
 		{@const Fields = blockSettings(kind)}
 		{#if isBlock(kind)}
+			{#if isSimpleLayout(kind)}
+				<details class="text-[.8125rem]">
+					<summary class="cursor-pointer py-1 font-medium">Change layout</summary>
+					<div class="mt-2 grid gap-2"><CardLayout {ed} {node} /></div>
+				</details>
+			{/if}
 			{#if Fields}<Fields {ed} {kind} section={node} options={blockOptions(node)} {touch} />{/if}
 		{:else if kind === 'grid' || kind === 'links'}<CardLayout {ed} {node} />
 		{:else if kind === 'list' && list}
@@ -82,22 +89,12 @@
 						The latest {count}
 					</option>{/each}
 			</Select>
-		{:else if kind === 'text'}
-			<ToggleGroup
-				class="w-fit"
-				aria-label="Width"
-				bind:value={
-					() => (node.style?.width === 'narrow' ? 'narrow' : 'wide'),
-					(value) => void (value && ed.setWidth(node, value === 'narrow' ? 'narrow' : 'normal'))
-				}
+		{:else if kind !== 'profile' && kind !== 'text'}<p
+				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
-				<ToggleGroupItem value="narrow">Narrow</ToggleGroupItem><ToggleGroupItem value="wide">
-					Wide
-				</ToggleGroupItem>
-			</ToggleGroup>
-		{:else if kind !== 'profile'}<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
 				Made in another app. It stays as it is.
 			</p>{/if}
+		{#if kind !== 'profile' && kind !== 'other'}<SectionOptions {ed} {node} {fixed} />{/if}
 		{#if !fixed}
 			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
 				{#if ed.content.length > 1}
@@ -172,7 +169,7 @@
 			</div>
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
-			<ImageCrop {ed} {node} {grid} />
+			<ImageCrop {ed} {node} grid={fixedCrop} />
 			<label class="grid gap-1 text-sm font-medium">
 				Alt text
 				<Input

@@ -4,6 +4,7 @@
 	import Section from '#lib/atmo/view/Section.svelte';
 	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
 	import { sections } from '#lib/page/sections.ts';
+	import { sectionLook } from '#lib/page/section-look.ts';
 	import { kindOf } from '../document.ts';
 	import { toHtml } from '../markdown.ts';
 
@@ -20,7 +21,10 @@
 		id: section.id,
 		sectionKind: kind,
 		...(isBlock(kind) && { options: blockOptions(section) }),
-		width: section.style?.width === 'narrow' ? ('narrow' as const) : undefined,
+		width:
+			(sectionLook(section).width ?? section.style?.width) === 'narrow'
+				? ('narrow' as const)
+				: undefined,
 		children: (section.children ?? []).flatMap((child) => leaves.get(child.id) ?? [])
 	});
 </script>

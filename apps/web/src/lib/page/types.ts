@@ -2,6 +2,7 @@
  * What the `page.atmo` renderer receives: one page of one site, already routed, with every
  * network read done on the server. Plain data, so it survives the server → client hop.
  */
+import type { SectionLook } from './section-look.ts';
 import type { SectionKind } from './sections.ts';
 import type { SocialGroup } from './social.ts';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
@@ -70,6 +71,7 @@ export interface DocumentData {
  * components render it; `body` says which component draws the inside.
  */
 export interface Leaf {
+	frame?: SectionLook;
 	type: 'leaf';
 	id: string;
 	item: Item;
@@ -99,6 +101,7 @@ export interface Profile {
 }
 
 export interface Grid {
+	frame?: SectionLook;
 	type: 'grid';
 	sectionKind?: SectionKind;
 	id: string;
@@ -112,6 +115,7 @@ export interface Grid {
 }
 
 export interface Flow {
+	frame?: SectionLook;
 	type: 'flow';
 	options?: Record<string, unknown>;
 	sectionKind?: SectionKind;

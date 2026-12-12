@@ -10,6 +10,7 @@ import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
 import { blockOptions } from './blocks.ts';
+import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
 import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
@@ -108,7 +109,17 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
 	return (
 		nodes
-			.map((node) => toView(node, ctx, true))
+			.map((node) => {
+				const look = sectionLook({ style: node.style });
+				if (look.hidden) return null;
+				const view = toView(node, ctx, true);
+				const frame = publicLook(look);
+				if (view && view.type !== 'profile' && frame) {
+					view.frame = frame;
+					if (frame.width) view.width = frame.width === 'narrow' ? 'narrow' : undefined;
+				}
+				return view;
+			})
 			.filter((node): node is ViewNode => node !== null)
 			// A grid without cards or a heading draws nothing, as the legacy renderer did.
 			.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label)

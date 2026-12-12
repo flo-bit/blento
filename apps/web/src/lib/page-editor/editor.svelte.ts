@@ -45,7 +45,6 @@ import {
 	type CoreCardType,
 	type CorePageEditor,
 	type EditorSnapshot,
-	type FirstKind,
 	type GridItem,
 	type PageDocument,
 	type PageTask,
@@ -68,7 +67,16 @@ import {
 	type Cell,
 	type ProfilePosition
 } from './document.ts';
-import { isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
+import {
+	isRecipe,
+	recipeSections,
+	recipes,
+	isSimpleLayout,
+	type Starter,
+	type SimpleLayout
+} from './recipes.ts';
+import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
+import { withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, type SocialGroup } from '../page/social.ts';
 import { socialNode } from './social.ts';
@@ -702,6 +710,75 @@ export class EditorState {
 
 	// --- Sections ----------------------------------------------------------------------------
 
+	setSectionLook(section: PageNode, patch: SectionLook) {
+		const current = this.find(section.id);
+		if (!current || current.parent || kindOf(current.node) === 'profile') return;
+		const keyed = 'name' in patch ? 'name' : 'color' in patch ? 'color' : null;
+		const tx = this.core.transaction(
+			keyed ? { key: `look:${this.open}:${section.id}:${keyed}` } : {}
+		);
+		const result = tx.run('replaceNode', {
+			page: this.open,
+			node: withSectionLook(current.node, patch),
+			tasks: tasksOf(this.doc, this.page, everyId([current.node]))
+		});
+		tx.commit();
+		if ('error' in result) this.say(result.error.message);
+	}
+
+	/** A copy stays on this page. A move goes to another page, where even `grid` may already exist. */
+	transferSection(section: PageNode, destination?: StoredPage) {
+		const from = this.find(section.id);
+		const target = destination
+			? this.pages.find((page) => page.rkey === destination.rkey)
+			: this.page;
+		if (
+			!target ||
+			!from ||
+			from.parent ||
+			!this.content.includes(from.node) ||
+			(destination && target === this.page)
+		)
+			return;
+		const taken = everyId(sectionsOf(target));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- temporary id translation, not UI state
+		const ids = new Map<string, string>();
+		function copy(node: PageNode): PageNode {
+			let id = node.id;
+			for (let n = 2; taken.has(id); n++) id = `${node.id.slice(0, 54)}-${n}`;
+			taken.add(id);
+			ids.set(node.id, id);
+			return { ...node, id, ...(node.children && { children: node.children.map(copy) }) };
+		}
+		const node = copy(from.node);
+		const tasks = tasksOf(this.doc, this.page, everyId([from.node])).map((task) =>
+			task.kind === 'reuploadIcon' ? task : { ...task, node: ids.get(task.node) ?? task.node }
+		);
+		const tx = this.core.transaction();
+		const insert = tx.run('insertNode', {
+			page: target.rkey,
+			node,
+			tasks,
+			...(!destination && { index: from.index + 1 })
+		});
+		if (
+			'error' in insert ||
+			(destination && 'error' in tx.run('removeNode', { page: this.open, node: section.id }))
+		) {
+			tx.cancel();
+			this.say('Could not transfer this section.');
+			return;
+		}
+		tx.commit();
+		this.select(null);
+		this.currentId = destination ? null : node.id;
+		this.say(destination ? `Moved to ${this.pageTitle(target)}` : 'Section duplicated', {
+			label: 'Undo',
+			run: () => this.undo()
+		});
+		return node.id;
+	}
+
 	/** Patch display options on the current section, preserving children, tasks and other apps' fields. */
 	setBlock(section: PageNode, patch: BlockOptions, key?: string) {
 		const current = this.find(section.id)?.node;
@@ -780,7 +857,8 @@ export class EditorState {
 		const content = this.content;
 		const at = content.indexOf(section);
 		const target = content[at + by];
-		if (!target) return;
+		if (!target || at < 0 || !by) return;
+		this.currentId = section.id;
 		this.core.run('moveSection', {
 			page: this.open,
 			section: section.id,
@@ -828,24 +906,48 @@ export class EditorState {
 	}
 	// Trying another layout and switching back should not rearrange a custom grid.
 	#previousGrid?: { page: string; section: string; children: PageNode[] };
-	/** Grid or links: what a cards section is shown as. */
-	setLayout(section: PageNode, layout: 'grid' | 'links') {
-		if (section.children?.some((child) => !fits(layout, elementOf(this.typeOf(child)?.cardType)))) {
-			this.say('Some elements don’t fit this layout.');
+	canChangeLayout(section: PageNode, layout: SimpleLayout) {
+		const current = kindOf(section);
+		if (current === layout) return true;
+		if (!isSimpleLayout(current)) return false;
+		// These layouts have roles (title, buttons, canvas slots) rather than interchangeable cards.
+		if (current === 'collage' || current === 'hero') {
+			const { pieces, sheets } = blockOptions(section);
+			if (
+				section.children?.length ||
+				(Array.isArray(pieces) && pieces.length) ||
+				(Array.isArray(sheets) && sheets.length > 1)
+			)
+				return false;
+		}
+		return !section.children?.some((child) => {
+			const element = elementOf(this.typeOf(child)?.cardType);
+			return !element || !fits(layout, element);
+		});
+	}
+	/** Conversions preserve every child, including pending media. Never flatten a designed section. */
+	setLayout(section: PageNode, layout: SimpleLayout) {
+		if (kindOf(section) === layout) return;
+		if (!this.canChangeLayout(section, layout)) {
+			this.say('This layout can’t show all your content. Add a section in Advanced instead.');
 			return;
 		}
 		const tasks = tasksOf(this.doc, this.page, everyId([section]));
-		if (layout === 'links') {
-			this.#previousGrid = {
-				page: this.open,
-				section: section.id,
-				children: section.children ?? []
-			};
+		if (layout !== 'grid') {
+			if (kindOf(section) === 'grid')
+				this.#previousGrid = {
+					page: this.open,
+					section: section.id,
+					children: section.children ?? []
+				};
 			const children = (section.children ?? []).map((child) => {
 				const copy = { ...child };
 				delete copy.placement;
 				return copy;
 			});
+			const style = { ...obj(section.style) };
+			if (layout === 'links') style.width = 'narrow';
+			else delete style.width;
 			this.#runLayout(layout, {
 				name: 'replaceNode',
 				args: {
@@ -853,9 +955,9 @@ export class EditorState {
 					tasks,
 					node: {
 						...section,
-						preset: 'links',
+						preset: layout,
 						layout: { $type: 'page.atmo.layout#flow' },
-						style: { ...obj(section.style), width: 'narrow' },
+						style,
 						children
 					} as PageNode
 				}
@@ -1022,10 +1124,15 @@ export class EditorState {
 		tx.run('setSite', { patch: { [field]: value.trim() ? value : null } });
 		tx.commit();
 	}
-	start(kind: FirstKind, color = 'pink', links: string[] = []) {
+	start(kind: Starter, color = 'pink', links: string[] = []) {
 		const ok = this.edit((draft) => {
-			startSite(draft, kind, kind === 'posts' ? TID.now() : undefined);
+			startSite(
+				draft,
+				isRecipe(kind) ? 'sections' : kind,
+				kind === 'posts' ? TID.now() : undefined
+			);
 			setColor(draft, 'accent', color);
+			if (isRecipe(kind)) draft.pages[0].value.sections = recipeSections(kind);
 			if (kind === 'links' || kind === 'sections') {
 				const sections = draft.pages[0].value.sections as PageNode[];
 				if (kind === 'sections') sections.push(blankSection('text', 'intro'));
@@ -1035,7 +1142,12 @@ export class EditorState {
 			}
 		});
 		if (!ok) return;
-		this.setSeveral(kind === 'sections');
+		this.setSeveral(kind === 'sections' || (isRecipe(kind) && recipes[kind].parts.length > 1));
+		if (isRecipe(kind)) {
+			this.currentId = this.content[0]?.id ?? null;
+			this.select(null);
+			return;
+		}
 		const link = elementOf('link');
 		if (link) for (const href of links) this.addElement(link, { href });
 		this.select(null);

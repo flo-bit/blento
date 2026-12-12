@@ -14,7 +14,8 @@
 	import { ChevronDown, GripVertical, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { StoredPage } from '@atmo-dev/kit/page-editor/core';
-	import { sections } from '../../page/sections.ts';
+	import { sectionLook } from '../../page/section-look.ts';
+	import SectionSample from './SectionSample.svelte';
 	import { kindOf, type ProfilePosition } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { dragReorder } from '../canvas/reorder.ts';
@@ -43,6 +44,9 @@
 		{ value: 'sections', label: 'Sections' }
 	];
 	let openSection = $state<string | null>(null);
+	$effect(() => {
+		if (ed.currentId !== openSection) openSection = null;
+	});
 	let openPage = $state<string | null>(null);
 	const row = 'min-w-0 rounded-xl';
 	const rowOpen = 'bg-base-50 dark:bg-base-800/50';
@@ -101,7 +105,14 @@
 						</div>
 					{:else}
 						<div data-row class={[row, open && rowOpen]}>
-							<div class={[rowHeader, rowHover]}>
+							<div
+								class={[
+									rowHeader,
+									ed.section === section
+										? 'bg-accent-500/10 text-accent-700 dark:text-accent-300'
+										: rowHover
+								]}
+							>
 								{#if ed.content.length > 1}
 									<span
 										aria-hidden="true"
@@ -119,19 +130,24 @@
 									class={rowButton}
 									onclick={() => {
 										openSection = open ? null : section.id;
+										ed.select(null);
 										ed.currentId = section.id;
 										document
-											.querySelector(`[data-section="${section.id}"]`)
+											.querySelector(`[data-section="${CSS.escape(section.id)}"]`)
 											?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 									}}
 									onkeydown={(event) => reorder(event, (by) => ed.moveSection(section, by))}
 								>
-									<Icon
-										img={sections[kindOf(section)].icon}
-										size={16}
-										class="shrink-0 opacity-70"
-									/>
-									<span class="min-w-0 flex-1 truncate font-medium">{ed.sectionName(section)}</span>
+									<span class="bg-base-100 dark:bg-base-950 w-12 shrink-0 rounded-md">
+										<SectionSample kind={kindOf(section)} />
+									</span>
+									<span class="min-w-0 flex-1 truncate font-medium">
+										{ed.sectionName(section)}{#if sectionLook(section).hidden}<span
+												class="block text-xs font-normal opacity-70"
+											>
+												Hidden
+											</span>{/if}
+									</span>
 									<Icon
 										img={ChevronDown}
 										size={14}

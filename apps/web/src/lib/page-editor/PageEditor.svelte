@@ -74,9 +74,15 @@
 	import Grid from './canvas/Grid.svelte';
 	import Profile from './canvas/Profile.svelte';
 	import Preview from './canvas/Preview.svelte';
+	import SectionHandle from './canvas/SectionHandle.svelte';
+	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
+	import { sectionLook, publicLook } from '../page/section-look.ts';
 	import { sections } from '../page/sections.ts';
 	import { blockOptions, isBlock } from '../page/blocks.ts';
 	import { blockEditor } from '../page-blocks/editor.ts';
+	import { setLibrary } from '../page-blocks/stickers/picker.ts';
+	import { library } from '../page-blocks/stickers/records.ts';
+	import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
 
 	// Card containers share Grid's props and editText handle. Resolve the registry's canvas here,
 	// not in the published bundle.
@@ -112,6 +118,16 @@
 		...(initial.origin === 'legacy' ? { legacy: async () => initial } : {})
 	});
 	const guest = untrack(() => v3.guest);
+	setLibrary(() =>
+		!guest && host.viewer?.did === initial.did
+			? library(
+					initial.did,
+					host.repo,
+					(did, cid) =>
+						getCDNImageBlobUrl({ did, blob: { $type: 'blob', ref: { $link: cid } } }) ?? ''
+				)
+			: undefined
+	);
 	if (guest) delete host.drafts;
 	else icons.attach(host.repo);
 	onMount(() => () => icons.dispose());
@@ -333,7 +349,9 @@
 			if (id !== ed.selected) return;
 			const key = CSS.escape(id);
 			const node = document.querySelector<HTMLElement>(`[data-node="${key}"]`);
-			const trigger = node?.querySelector<HTMLElement>('[data-settings-button]');
+			const trigger = ed.find(id)?.parent
+				? node?.querySelector<HTMLElement>('[data-settings-button]')
+				: undefined;
 			const element =
 				trigger ?? document.querySelector<HTMLElement>(`[data-settings="${key}"]`) ?? node;
 			target = element ? { id, element } : null;
@@ -348,7 +366,11 @@
 		ed.profile &&
 			!side &&
 			ed.content.some((section) => sections[kindOf(section)].view === 'flow') &&
-			ed.content.every((section) => section.style?.width === 'narrow')
+			ed.content.every(
+				(section) =>
+					(ed.preview && sectionLook(section).hidden) ||
+					(sectionLook(section).width ?? section.style?.width) === 'narrow'
+			)
 	);
 
 	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
@@ -942,134 +964,136 @@
 								{@const layout = sections[kind]}
 								{@const Block = blockEditor(kind)}
 								{@const current = !ed.preview && ed.several && ed.section === section}
+								{@const look = sectionLook(section)}
 								{#if ed.preview}
-									<Preview
-										{section}
-										{leaves}
-										phone={device === 'phone'}
-										stored={views[ed.open]?.atmo.sections.find((n) => n.id === section.id)}
-									/>
+									{#if !look.hidden}
+										<SectionFrame look={publicLook(look)} side={!!side}>
+											<Preview
+												{section}
+												{leaves}
+												phone={device === 'phone'}
+												stored={views[ed.open]?.atmo.sections.find((n) => n.id === section.id)}
+											/>
+										</SectionFrame>
+									{/if}
 								{:else}
-									<!-- svelte-ignore a11y_no_static_element_interactions -->
-									<section
-										data-section={section.id}
-										data-node={layout.cards === 'none' ? section.id : undefined}
-										aria-current={current ? 'true' : undefined}
-										class={[
-											'relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
-											section.style?.width === 'narrow' &&
-												'mx-auto! w-[calc(100%-4rem)] max-w-[31rem]',
-											ed.several && 'mt-11 scroll-mt-24 outline-1 outline-transparent',
-											current && 'outline-base-400! dark:outline-base-600! outline-dashed',
-											ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
-										]}
-										onclick={(event) => {
-											event.stopPropagation();
-											if (ed.selected) ed.select(null);
-											ed.currentId = section.id;
-										}}
-									>
-										{#if current}
-											<button
-												type="button"
-												data-settings={section.id}
-												aria-label="{ed.sectionName(section)}, section settings"
-												class="border-base-300 bg-base-50 text-base-700 outline-accent-700 hover:text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-300 dark:hover:text-base-50 absolute -top-[26px] left-6 z-10 h-6 max-w-[calc(100%-3rem)] cursor-pointer truncate rounded-full border px-2.5 text-xs focus-visible:outline-2"
-												style:transform={scaled ? `scale(${1 / ed.zoom})` : undefined}
-												style:transform-origin="bottom left"
-												onclick={(event) => {
-													event.stopPropagation();
-													ed.select(section.id, true);
-												}}
-											>
-												{ed.sectionName(section)}
-											</button>
-										{/if}
-										{#if isBlock(kind) && Block}
-											<Block
-												bind:this={grids[section.id]}
-												{ed}
-												{kind}
-												{section}
-												options={blockOptions(section)}
-												{leaves}
-												{touch}
-												{onslot}
-												{onkey}
-											/>
-										{:else if layout.cards !== 'none'}
-											{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
-											<Canvas
-												bind:this={grids[section.id]}
-												{ed}
-												{section}
-												{leaves}
-												{touch}
-												{onslot}
-												{onkey}
-											/>
-										{:else if layout.canvas === 'Text'}
-											<div
-												class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 w-full max-w-none"
-											>
-												{#key section.id}
-													<MarkdownField
-														value={String(
-															(section.content as Record<string, unknown> | undefined)?.text ?? ''
-														)}
-														label="Text"
-														placeholder="Write something…"
-														onchange={(markdown) => ed.setText(section, markdown)}
-													/>
-												{/key}
-											</div>
-										{:else}
-											{@const shown = views[ed.open]?.atmo.sections.find(
-												(node) => node.id === section.id
-											)}
-											{#if shown && shown.type !== 'profile'}
-												<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
-											{:else if kind === 'list'}
-												{@const feed = readList(section as never)}
-												{@const source = sections.list.create.find(
-													(item) => item.source === feed.source
-												)}
-												<button
-													type="button"
-													class="group/feed flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-current/25 bg-current/[.025] p-5 text-left transition-colors hover:bg-current/5"
-													onclick={(event) => {
-														event.stopPropagation();
-														ed.select(section.id, true);
-													}}
-												>
-													<span
-														class="bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 grid size-11 shrink-0 place-items-center rounded-xl"
-													>
-														<Icon img={source?.icon ?? sections.list.icon} size={22} />
-													</span>
-													<span class="grid gap-1">
-														<span class="font-semibold">
-															{feed.source === 'posts'
-																? 'Bluesky posts'
-																: feed.source === 'blog'
-																	? 'Blog posts'
-																	: (source?.name ?? 'Feed')}
-														</span><span class="text-sm opacity-70">
-															Updates automatically after publishing.
-														</span><span
-															class="mt-1 text-sm font-medium group-hover/feed:underline"
-														>
-															Edit feed
-														</span>
-													</span>
-												</button>
-											{:else}
-												<p class="text-base-500 py-8 text-center text-sm">
-													Made in another app. It stays as it is.
-												</p>
+									<SectionFrame {look} editing side={!!side}>
+										<!-- svelte-ignore a11y_no_static_element_interactions -->
+										<section
+											data-section={section.id}
+											data-node={layout.cards === 'none' ? section.id : undefined}
+											aria-current={current ? 'true' : undefined}
+											class={[
+												'group/section relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
+												look.hidden && 'outline-base-400 outline-1 outline-dashed',
+												(look.width ?? section.style?.width) === 'narrow' &&
+													'mx-auto! w-[calc(100%-4rem)] max-w-[31rem]',
+												ed.several && 'mt-11 scroll-mt-24 outline-1 outline-transparent',
+												current && 'outline-base-400! dark:outline-base-600! outline-dashed',
+												ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
+											]}
+											onclick={(event) => {
+												event.stopPropagation();
+												if (ed.selected) ed.select(null);
+												ed.currentId = section.id;
+											}}
+										>
+											{#if ed.several}
+												<SectionHandle
+													{ed}
+													{section}
+													{current}
+													{touch}
+													hidden={!!look.hidden}
+													insert={() => add('sections')}
+												/>
 											{/if}
-										{/if}
-									</section>
+											{#if isBlock(kind) && Block}
+												<Block
+													bind:this={grids[section.id]}
+													{ed}
+													{kind}
+													{section}
+													options={blockOptions(section)}
+													{leaves}
+													{touch}
+													{onslot}
+													{onkey}
+												/>
+											{:else if layout.cards !== 'none' && !isBlock(kind)}
+												{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
+												<Canvas
+													bind:this={grids[section.id]}
+													{ed}
+													{section}
+													{leaves}
+													{touch}
+													{onslot}
+													{onkey}
+												/>
+											{:else if layout.canvas === 'Text'}
+												<div
+													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 w-full max-w-none"
+												>
+													{#key section.id}
+														<MarkdownField
+															value={String(
+																(section.content as Record<string, unknown> | undefined)?.text ?? ''
+															)}
+															label="Text"
+															placeholder="Write something…"
+															onchange={(markdown) => ed.setText(section, markdown)}
+														/>
+													{/key}
+												</div>
+											{:else}
+												{@const shown = views[ed.open]?.atmo.sections.find(
+													(node) => node.id === section.id
+												)}
+												{#if shown && shown.type !== 'profile'}
+													<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
+												{:else if kind === 'list'}
+													{@const feed = readList(section as never)}
+													{@const source = sections.list.create.find(
+														(item) => item.source === feed.source
+													)}
+													<button
+														type="button"
+														class="group/feed flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-current/25 bg-current/[.025] p-5 text-left transition-colors hover:bg-current/5"
+														onclick={(event) => {
+															event.stopPropagation();
+															ed.select(section.id, true);
+														}}
+													>
+														<span
+															class="bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 grid size-11 shrink-0 place-items-center rounded-xl"
+														>
+															<Icon img={source?.icon ?? sections.list.icon} size={22} />
+														</span>
+														<span class="grid gap-1">
+															<span class="font-semibold">
+																{feed.source === 'posts'
+																	? 'Bluesky posts'
+																	: feed.source === 'blog'
+																		? 'Blog posts'
+																		: (source?.name ?? 'Feed')}
+															</span><span class="text-sm opacity-70">
+																Updates automatically after publishing.
+															</span><span
+																class="mt-1 text-sm font-medium group-hover/feed:underline"
+															>
+																Edit feed
+															</span>
+														</span>
+													</button>
+												{:else}
+													<p class="text-base-500 py-8 text-center text-sm">
+														Made in another app. It stays as it is.
+													</p>
+												{/if}
+											{/if}
+										</section>
+									</SectionFrame>
 								{/if}
 							{/each}
 							{#if !ed.content.length && !ed.preview}
