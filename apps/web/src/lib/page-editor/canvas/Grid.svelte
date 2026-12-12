@@ -13,6 +13,7 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
 	import { controlsFor } from './controls.ts';
+	import { trackTransfer, swallowClick } from '../compose-drag.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import { boundsOf, dropOf, nudged, resized, type Hysteresis } from './rules.ts';
 
@@ -112,7 +113,7 @@
 	 * where they were at the start on every step, so neighbours aren't pushed further and further.
 	 */
 	function gesture(event: PointerEvent, node: PageNode, mode: 'move' | 'resize') {
-		if (event.button !== 0 || !grid) return;
+		if (event.button !== 0 || !event.isPrimary || !grid || dragging) return;
 		const onHandle = !!(event.currentTarget as HTMLElement).dataset.handle;
 		// A finger on the card itself scrolls the page; its handle moves it.
 		if (touch && !onHandle) return;
@@ -127,6 +128,8 @@
 		if (onHandle) event.preventDefault();
 		event.stopPropagation();
 		const box = grid;
+		const transfer = mode === 'move' ? trackTransfer(ed, node.id, box) : undefined;
+		const originalRows = rows;
 		const start = { x: event.clientX, y: event.clientY };
 		const from = cellOf(node, ed.arrangement);
 		const resizable = ed.typeOf(node)?.size?.resizable !== false;
@@ -168,6 +171,12 @@
 		};
 		const place = () => {
 			const at = offset(pointer.x, pointer.y);
+			if (transfer?.update(pointer.x, pointer.y)) {
+				tx?.cancel();
+				tx = null;
+				last = '';
+				return;
+			}
 			if (mode === 'resize') {
 				const next = resized(from, at.x - grabbed.x, at.y - grabbed.y, bounds, phone());
 				const key = JSON.stringify(next);
@@ -179,7 +188,10 @@
 			}
 			const drop = dropOf(
 				{ id: node.id, cell: from },
-				{ x: from.x + at.x - grabbed.x, y: from.y + at.y - grabbed.y },
+				{
+					x: from.x + at.x - grabbed.x,
+					y: Math.min(from.y + at.y - grabbed.y, transfer ? originalRows - from.height : Infinity)
+				},
 				placed,
 				phone(),
 				memory
@@ -212,6 +224,7 @@
 			frame = requestAnimationFrame(scroll);
 		};
 		const onMove = (move: PointerEvent) => {
+			if (move.pointerId !== event.pointerId) return;
 			pointer = { x: move.clientX, y: move.clientY };
 			if (!dragging) {
 				if (Math.hypot(move.clientX - start.x, move.clientY - start.y) < 5) return;
@@ -228,25 +241,33 @@
 			window.removeEventListener('pointerup', up);
 			window.removeEventListener('pointercancel', cancel);
 			window.removeEventListener('scroll', follow);
+			window.removeEventListener('keydown', escape, true);
+			window.removeEventListener('blur', cancel);
 			cancelAnimationFrame(frame);
 			// Cancelled (the browser took the pointer): every card back, and no history entry.
-			if (cancelled) tx?.cancel();
+			if (cancelled || transfer?.outside) tx?.cancel();
 			else tx?.commit();
+			transfer?.end(cancelled);
 			// The click that ends a drag is not a selection, nor a caret in a text.
 			if (dragging) {
-				const swallow = (click: MouseEvent) => {
-					click.stopPropagation();
-					click.preventDefault();
-				};
-				window.addEventListener('click', swallow, { capture: true, once: true });
-				setTimeout(() => {
-					window.removeEventListener('click', swallow, { capture: true });
-					dragging = null;
-				});
+				swallowClick();
+				dragging = null;
 			}
 		};
-		const up = () => end(false);
-		const cancel = () => end(true);
+		const up = (e: PointerEvent) => {
+			if (e.pointerId === event.pointerId) end(false);
+		};
+		const cancel = (e: Event) => {
+			if (!(e instanceof PointerEvent) || e.pointerId === event.pointerId) end(true);
+		};
+		const escape = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				end(true);
+			}
+		};
+		window.addEventListener('keydown', escape, true);
+		window.addEventListener('blur', cancel);
 		// The page scrolled under a held card (a wheel, the auto-scroll): it follows.
 		const follow = () => dragging && place();
 		window.addEventListener('scroll', follow, { passive: true });
@@ -278,6 +299,7 @@
 
 <div
 	bind:this={grid}
+	data-transfer-grid
 	bind:clientWidth={width}
 	class="group/grid @container/grid relative"
 	style:--handle="{32 / ed.zoom}px"

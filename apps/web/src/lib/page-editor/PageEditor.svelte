@@ -58,6 +58,8 @@
 	import { loadStored } from './reload.ts';
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
+	import { canvasClipboard } from './compose-clipboard.ts';
+	import { mediaTransfer } from './compose-drag.ts';
 	import { blentoHost, resolveHandleTask } from './host.ts';
 	import type { PageView } from './load.server.ts';
 	import { previewPage } from './preview.remote.ts';
@@ -673,7 +675,8 @@
 		}
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.toLowerCase();
-		if (mod && key === 's') {
+		if (mod && key === 'd') clipboard.duplicate(event);
+		else if (mod && key === 's') {
 			event.preventDefault();
 			if (guest) ed.say('Guest drafts save automatically in this browser.');
 			else if (!preparing && v3.write && ed.dirty) void ed.save();
@@ -688,15 +691,19 @@
 			ed.select(null);
 		}
 	}
-	function paste(event: ClipboardEvent) {
-		if (ed.blank || ed.preview || !restored) return;
-		const text = event.clipboardData?.getData('text/plain').trim() ?? '';
-		if (typing(event.target) || !/^https?:\/\/\S+$/i.test(text)) return;
-		event.preventDefault();
-		const result = ed.addFromUrl(text);
-		if (result && 'error' in result) ed.say(result.error);
-		else if (result) void tick().then(focusAdded);
-	}
+	const clipboard = canvasClipboard(
+		ed,
+		() =>
+			!restored ||
+			!!adding ||
+			!!creating ||
+			!!newLink ||
+			choosing ||
+			siteOpen ||
+			publishOpen ||
+			helpOpen ||
+			addressOpen
+	);
 	let docked = $derived(sidebar && !small.current);
 	const titles: Record<AddKind, string> = {
 		elements: 'Add',
@@ -767,7 +774,10 @@
 
 <svelte:window
 	onkeydown={keydown}
-	onpaste={paste}
+	oncopy={clipboard.copy}
+	onpaste={clipboard.paste}
+	oncompositionstart={() => clipboard.setComposing(true)}
+	oncompositionend={() => clipboard.setComposing(false)}
 	onbeforeunload={(event) => {
 		if (preparing || (ed.dirty && v3.write)) event.preventDefault();
 	}}
@@ -1113,6 +1123,7 @@
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<section
 											data-section={section.id}
+											onpointerdowncapture={(event) => mediaTransfer(event, ed, section)}
 											data-node={layout.cards === 'none' ? section.id : undefined}
 											aria-current={current ? 'true' : undefined}
 											class={[
@@ -1393,6 +1404,66 @@
 </div>
 
 <style>
+	main :global(section[data-transfer])::before {
+		content: '';
+		position: absolute;
+		inset: -11px;
+		border: 2px solid var(--accent-600);
+		border-radius: 1.25rem;
+		pointer-events: none;
+		z-index: 20;
+	}
+	main :global(section[data-transfer])::after {
+		content: 'Move to ' attr(data-transfer);
+		position: absolute;
+		z-index: 30;
+		top: var(--drop-label);
+		left: 50%;
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+		max-width: 80%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		padding: 0.25rem 0.65rem;
+		border-radius: 1rem;
+		color: white;
+		background: var(--accent-700);
+		font: 500 0.8125rem/1.5 system-ui;
+	}
+	main :global(section[data-transfer] [data-transfer-grid])::after {
+		content: '';
+		position: absolute;
+		pointer-events: none;
+		z-index: 20;
+		left: var(--drop-x);
+		top: var(--drop-y);
+		width: var(--drop-w);
+		height: var(--drop-h);
+		border: 2px dashed var(--accent-600);
+		border-radius: 1rem;
+		background: color-mix(in srgb, var(--accent-500) 12%, transparent);
+	}
+	main :global([data-insert])::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 20;
+		border: 0 solid var(--accent-600);
+	}
+	main :global([data-insert='left'])::after {
+		border-left-width: 4px;
+	}
+	main :global([data-insert='right'])::after {
+		border-right-width: 4px;
+	}
+	main :global([data-insert='top'])::after {
+		border-top-width: 4px;
+	}
+	main :global([data-insert='bottom'])::after {
+		border-bottom-width: 4px;
+	}
 	main :global(.card-action) {
 		display: grid;
 		place-items: center;

@@ -1,0 +1,223 @@
+import type { PageNode } from '@atmo-dev/kit/page';
+import {
+	everyId,
+	isEditableGrid,
+	pasteNodes,
+	tasksOf,
+	type StoredPage
+} from '@atmo-dev/kit/page-editor/core';
+import { tick } from 'svelte';
+import { cellOf, contentOf, kindOf, newGrid, type Cell } from './document.ts';
+import type { EditorState } from './editor.svelte.ts';
+import { elementOf, fits } from './registry.ts';
+
+// Only top-level card sections. The children of e.g. a Split have roles and aren't interchangeable.
+export function cardSection(section: PageNode) {
+	const kind = kindOf(section);
+	return (
+		!section.generatedChildren &&
+		(kind === 'grid' ? isEditableGrid(section) : ['links', 'gallery', 'carousel'].includes(kind))
+	);
+}
+
+/** An immutable Kit document snapshot, held in this editor only. Never serialize it to the clipboard. */
+export function cardOf(ed: EditorState, id = ed.selected) {
+	const at = id && ed.find(id);
+	if (!at || !at.parent || at.path.length !== 2 || !cardSection(at.parent)) return;
+	const type = ed.typeOf(at.node);
+	const element = elementOf(type?.cardType);
+	if (!element || !type) return;
+	return {
+		did: ed.did,
+		page: ed.open,
+		source: at.parent.id,
+		node: at.node,
+		element,
+		type,
+		tasks: tasksOf(ed.doc, ed.page, everyId([at.node]))
+	};
+}
+export type Card = NonNullable<ReturnType<typeof cardOf>>;
+export type Destination = {
+	page: string;
+	section?: string;
+	index?: number;
+	point?: { x: number; y: number };
+};
+export function accepts(section: PageNode, card: Card) {
+	return cardSection(section) && fits(kindOf(section), card.element);
+}
+
+export function destinations(ed: EditorState, card: Card) {
+	return ed.pages.flatMap<Destination & { label: string }>((page) => {
+		const content = contentOf(page);
+		const prefix = page.rkey === ed.open ? '' : `${ed.pageTitle(page)} · `;
+		if (!content.length)
+			return [{ page: page.rkey, section: undefined, label: prefix + 'New grid' }];
+		return content.flatMap((section, i) => {
+			if ((card.page === page.rkey && card.source === section.id) || !accepts(section, card))
+				return [];
+			return [
+				{
+					page: page.rkey,
+					section: section.id,
+					label: `${prefix}${i + 1}. ${ed.sectionName(section)}`
+				}
+			];
+		});
+	});
+}
+
+// Never compact or push existing cards. Prefer the actual drop cell or the old placement,
+// then try just the possible collision boundaries (including below the last occupied row).
+export function freeCell(
+	card: Card,
+	section: PageNode,
+	arrangement: EditorState['arrangement'],
+	point?: Destination['point']
+): Cell {
+	const old = card.node.placement && cellOf(card.node, arrangement);
+	const size = arrangement === 'wide' ? card.type.size?.wide?.default : card.type.size?.default;
+	const bounded = (n: number, max: number) =>
+		Number.isInteger(n) ? Math.min(max, Math.max(1, n)) : 4;
+	const width = bounded(
+		old?.width ??
+			(card.type.cardType === 'bigsocial' ? (arrangement === 'wide' ? 4 : 8) : (size?.width ?? 4)),
+		8
+	);
+	const height = bounded(old?.height ?? size?.height ?? 4, 1000);
+	const occupied = (section.children ?? []).map((node) => cellOf(node, arrangement));
+	const free = (x: number, y: number) =>
+		Number.isSafeInteger(x) &&
+		Number.isSafeInteger(y) &&
+		x >= 0 &&
+		x + width <= 8 &&
+		y >= 0 &&
+		y <= 10000 &&
+		!occupied.some(
+			(b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height
+		);
+	if (point) {
+		const x = Math.max(0, Math.min(8 - width, Math.round(point.x - width / 2)));
+		const y = Math.max(0, Math.round(point.y - height / 2));
+		if (free(x, y)) return { x, y, width, height };
+	}
+	if (old && free(old.x, old.y)) return { ...old, width, height };
+	for (const y of [0, ...occupied.map((c) => c.y + c.height).sort((a, b) => a - b)]) {
+		for (let x = 0; x <= 8 - width; x++) if (free(x, y)) return { x, y, width, height };
+	}
+	throw new Error('There’s no room in this grid.');
+}
+
+function placed(
+	card: Card,
+	section: PageNode,
+	arrangement: EditorState['arrangement'],
+	point?: Destination['point']
+) {
+	const node = { ...card.node };
+	if (kindOf(section) !== 'grid') delete node.placement;
+	else
+		node.placement = {
+			...node.placement,
+			$type: 'page.atmo.placement#gridCell',
+			wide: {
+				...node.placement?.wide,
+				...freeCell(card, section, 'wide', arrangement === 'wide' ? point : undefined)
+			},
+			default: {
+				...node.placement?.default,
+				...freeCell(card, section, 'default', arrangement === 'default' ? point : undefined)
+			}
+		};
+	return node;
+}
+
+function targetFor(page: StoredPage, id?: string) {
+	const content = contentOf(page);
+	return content.length ? content.find((s) => s.id === id) : undefined;
+}
+
+export function revealCard(ed: EditorState, id: string) {
+	const page = ed.open;
+	void tick().then(() => {
+		if (typeof document === 'undefined' || ed.open !== page || ed.selected !== id) return;
+		const el = document.querySelector<HTMLElement>(
+			`[data-section] [data-node="${CSS.escape(id)}"]`
+		);
+		el?.focus({ preventScroll: true });
+		el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	});
+}
+
+/** Moves remove first so the same-page id remains free. Kit remaps collisions, descendants
+ * and upload tasks for a copy or a different page. Any failed step rolls back the transaction. */
+export function transfer(ed: EditorState, card: Card, to: Destination, mode: 'move' | 'copy') {
+	const page = ed.pages.find((p) => p.rkey === to.page);
+	const moving = mode === 'move';
+	if (!page || ed.did !== card.did || ed.publish !== 'idle' || ed.preview) return;
+	if (moving && (ed.open !== card.page || ed.find(card.node.id)?.node !== card.node))
+		return ed.say('The card changed. Try moving it again.');
+	const empty = !contentOf(page).length && to.section === undefined;
+	const section = empty ? newGrid(ed.core.freeId(page.rkey)) : targetFor(page, to.section);
+	if (!section || !accepts(section, card))
+		return ed.say(`Choose a section that accepts ${card.element.name.toLowerCase()} cards.`);
+	const same = card.page === to.page && card.source === section.id;
+	if (moving && same) return;
+	const tx = ed.core.transaction();
+	try {
+		const node = placed(card, section, ed.arrangement, to.point);
+		if (empty && 'error' in tx.run('insertNode', { page: page.rkey, node: section }))
+			throw new Error('Could not create a grid.');
+		if (moving && 'error' in tx.run('removeNode', { page: card.page, node: card.node.id }))
+			throw new Error('Could not move this card.');
+		const index =
+			to.index ??
+			(same ? (section.children ?? []).findIndex((n) => n.id === card.node.id) + 1 : undefined);
+		const { calls, skipped } = pasteNodes(
+			ed.doc,
+			{ $type: 'page.atmo.clipboard', did: card.did, nodes: [node], tasks: card.tasks },
+			{ page: page.rkey, parent: section.id, index }
+		);
+		const call = calls[0];
+		if (skipped.length || call?.name !== 'insertNode')
+			throw new Error('Could not copy the whole card.');
+		// Kit appends a numbered suffix on collisions. A full-length source id has no
+		// room for that suffix. Only rewrite the fresh paste payload, never the source.
+		function shorten(child: PageNode) {
+			if (child.id.length > 64 && call.name === 'insertNode') {
+				const id = crypto.randomUUID();
+				for (const task of call.args.tasks ?? [])
+					if (task.node === child.id && task.kind !== 'reuploadIcon') task.node = id;
+				child.id = id;
+			}
+			child.children?.forEach(shorten);
+		}
+		shorten(call.args.node);
+		if ('error' in tx.run('insertNode', call.args))
+			throw new Error('Could not add this card here.');
+		tx.commit();
+		const id = call.args.node.id;
+		ed.slot = null;
+		if (page.rkey === ed.open) {
+			ed.select(id);
+			revealCard(ed, id);
+		} else {
+			if (moving) ed.select(null);
+			ed.settingsOpen = false;
+		}
+		const name = page.rkey === ed.open ? ed.sectionName(section) : ed.pageTitle(page);
+		ed.say(same ? 'Card duplicated' : `${moving ? 'Moved' : 'Copied'} to ${name}`, {
+			label: 'Undo',
+			run: () => ed.undo()
+		});
+		return id;
+	} catch (error) {
+		tx.cancel();
+		ed.say(error instanceof Error ? error.message : 'Could not transfer this card.');
+	}
+}
+
+export function duplicateCard(ed: EditorState, card: Card) {
+	return transfer(ed, card, { page: card.page, section: card.source }, 'copy');
+}

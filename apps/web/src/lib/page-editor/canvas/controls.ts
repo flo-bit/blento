@@ -1,6 +1,7 @@
 import type { CoreCardType } from '@atmo-dev/kit/page-editor/core';
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
+import { elementOf } from '../registry.ts';
 
 // A click on the content itself opens only that field. Other sources get a
 // small hover action so the rest of the card is still a drag/selection target.
@@ -58,7 +59,9 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch
 			color ||
 			extra ||
 			!editable ||
-			(grid && type.type === 'link')
+			(grid && type.type === 'link') ||
+			// Cards without appearance fields still need the keyboard and touch transfer menu.
+			elementOf(kind)
 		)
 	};
 }

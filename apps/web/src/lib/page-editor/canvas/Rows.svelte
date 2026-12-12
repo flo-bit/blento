@@ -18,6 +18,7 @@
 	import { controlsFor } from './controls.ts';
 	import { kindOf, type Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
+	import { trackTransfer } from '../compose-drag.ts';
 
 	let {
 		ed,
@@ -35,7 +36,8 @@
 		onkey: (event: KeyboardEvent, node: PageNode) => boolean;
 	} = $props();
 
-	let rows = $derived(section.children ?? []);
+	let preview = $state.raw<PageNode[]>();
+	let rows = $derived(preview ?? section.children ?? []);
 	let narrow = $derived((sectionLook(section).width ?? section.style?.width) === 'narrow');
 	let dragging = $state<string | null>(null);
 	let duration = $derived(prefersReducedMotion.current ? 0 : 190);
@@ -92,11 +94,20 @@
 					dragReorder(
 						event,
 						index,
-						(_from, to) => {
-							const where = ed.find(node.id);
-							if (where) ed.moveChild(node, to - where.index);
+						(from, to) => {
+							const next = [...rows];
+							next.splice(to, 0, ...next.splice(from, 1));
+							preview = next;
 						},
-						() => (dragging = null)
+						(cancel) => {
+							const to = rows.findIndex((n) => n.id === node.id);
+							preview = undefined;
+							dragging = null;
+							const source = ed.find(node.id);
+							if (!cancel && source?.parent?.id === section.id && to !== source.index)
+								ed.moveChild(node, to - source.index);
+						},
+						trackTransfer(ed, node.id, event.currentTarget)
 					);
 				}}
 			>

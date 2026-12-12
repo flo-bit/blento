@@ -2,6 +2,7 @@
 	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
+	import CardTransfer from './CardTransfer.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
 	import SectionOptions from './SectionOptions.svelte';
 	import ImageRatio from './ImageRatio.svelte';
@@ -253,5 +254,6 @@
 		{#if controls.color}
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
+		<CardTransfer {ed} id={node.id} />
 	{/if}
 </div>
