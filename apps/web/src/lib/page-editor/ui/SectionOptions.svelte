@@ -5,6 +5,8 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { sectionLook, type SectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import SectionSurface from './SectionSurface.svelte';
+	import SectionSurfaceGap from './SectionSurfaceGap.svelte';
 	let {
 		ed,
 		node,
@@ -82,41 +84,10 @@
 				</option><option value="airy">Generous</option>
 			</Select>
 		</label>
-		<label class="grid gap-1.5">
-			Background
-			<Select
-				aria-label="Background"
-				value={look.surface ?? ''}
-				onchange={(e) =>
-					change({ surface: (e.currentTarget.value as SectionLook['surface']) || undefined })}
-			>
-				<option value="">None</option><option value="plain">Plain</option><option value="accent">
-					Accent
-				</option><option value="wash">Tint</option><option value="gradient">Gradient</option><option
-					value="solid"
-				>
-					Custom color
-				</option>
-			</Select>
-		</label>
-		{#if look.surface === 'solid'}
-			<label class="flex items-center justify-between">
-				Color<input
-					type="color"
-					class="h-9 w-20 cursor-pointer"
-					value={look.color ?? '#f6dfbc'}
-					oninput={(e) => change({ color: e.currentTarget.value })}
-				/>
-			</label>
+		{#if ed.content[0]?.id !== node.id}
+			<SectionSurfaceGap {look} {change} />
 		{/if}
-		{#if look.surface}
-			<Label>
-				<Checkbox
-					checked={look.corners ? look.corners === 'round' : look.width !== 'full'}
-					onchange={(e) => change({ corners: e.currentTarget.checked ? 'round' : 'square' })}
-				/>Rounded corners
-			</Label>
-		{/if}
+		<SectionSurface {look} {change} />
 	</div>
 </details>
 {#if !fixed || look.hidden}

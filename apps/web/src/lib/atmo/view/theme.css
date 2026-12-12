@@ -201,16 +201,16 @@
 
 /* Optional site typography. Keep native line boxes for fixed-height headings, captions and
  * controls. These unlayered rules also reach the scoped story styles on the published page. */
-[data-atmo-site][data-heading-tracking='tight'] {
+:is([data-atmo-site], .section-frame)[data-heading-tracking='tight'] {
 	--theme-heading-tracking: -0.045em;
 }
-[data-atmo-site][data-heading-tracking='regular'] {
+:is([data-atmo-site], .section-frame)[data-heading-tracking='regular'] {
 	--theme-heading-tracking: 0em;
 }
-[data-atmo-site][data-heading-tracking='open'] {
+:is([data-atmo-site], .section-frame)[data-heading-tracking='open'] {
 	--theme-heading-tracking: 0.045em;
 }
-[data-atmo-site][data-heading-tracking]
+:is([data-atmo-site], .section-frame)[data-heading-tracking]
 	:is(
 		.profile-name,
 		.section-heading,
@@ -225,36 +225,93 @@
 [data-atmo-site] h2[id] {
 	font-family: var(--theme-font-heading);
 }
-[data-atmo-site][data-body-leading='compact'] {
+:is([data-atmo-site], .section-frame)[data-body-leading='compact'] {
 	--theme-body-leading: 1.35;
 }
-[data-atmo-site][data-body-leading='relaxed'] {
+:is([data-atmo-site], .section-frame)[data-body-leading='relaxed'] {
 	--theme-body-leading: 1.6;
 }
-[data-atmo-site][data-body-leading='airy'] {
+:is([data-atmo-site], .section-frame)[data-body-leading='airy'] {
 	--theme-body-leading: 1.85;
 }
-[data-atmo-site][data-body-leading] :is(.profile-description, [data-story] p, .prose :is(p, li)) {
+:is([data-atmo-site], .section-frame)[data-body-leading]
+	:is(.profile-description, [data-story] p, .prose :is(p, li)) {
 	line-height: var(--theme-body-leading);
 }
-[data-atmo-site][data-text-measure='narrow'] {
+:is([data-atmo-site], .section-frame)[data-text-measure='narrow'] {
 	--theme-text-measure: 36ch;
 }
-[data-atmo-site][data-text-measure='medium'] {
+:is([data-atmo-site], .section-frame)[data-text-measure='medium'] {
 	--theme-text-measure: 54ch;
 }
-[data-atmo-site][data-text-measure='wide'] {
+:is([data-atmo-site], .section-frame)[data-text-measure='wide'] {
 	--theme-text-measure: 72ch;
 }
-[data-atmo-site][data-text-measure]
+:is([data-atmo-site], .section-frame)[data-text-measure]
 	:is(.profile-description, [data-story] p, .prose :is(p, ol, ul)) {
 	max-width: min(100%, var(--theme-text-measure));
 }
-[data-atmo-site][data-text-measure] .prose.text-center :is(p, ol, ul) {
+:is([data-atmo-site], .section-frame)[data-text-measure] .prose.text-center :is(p, ol, ul) {
 	margin-inline: auto;
 }
-[data-atmo-site][data-text-measure] .prose.text-right :is(p, ol, ul) {
+:is([data-atmo-site], .section-frame)[data-text-measure] .prose.text-right :is(p, ol, ul) {
 	margin-inline-start: auto;
+}
+
+/* Both section paper and its picker swatches use these site-relative fills. */
+:is(.section-frame, [data-paper-sample])[data-surface='plain'] {
+	--frame-bg: var(--theme-card-bg, var(--color-base-100));
+}
+:is(.section-frame, [data-paper-sample])[data-surface='wash'] {
+	--frame-bg: color-mix(in srgb, var(--accent-500) 16%, var(--theme-page-bg));
+}
+:is(.section-frame, [data-paper-sample])[data-surface='accent'] {
+	--frame-bg: var(--theme-card-accent-bg);
+	--frame-fg: var(--theme-card-accent-text);
+}
+:is(.section-frame, [data-paper-sample])[data-surface='gradient'] {
+	--frame-bg: linear-gradient(
+		130deg,
+		color-mix(in srgb, var(--accent-500) 32%, var(--theme-page-bg)),
+		var(--theme-page-bg) 85%
+	);
+}
+:is(.section-frame, [data-paper-sample])[data-surface='glow'] {
+	--frame-bg: radial-gradient(
+		ellipse at 50% 100%,
+		color-mix(in srgb, var(--accent-400) 46%, var(--theme-page-bg)),
+		var(--theme-page-bg) 80%
+	);
+}
+:is(.section-frame, [data-paper-sample])[data-surface='dusk'] {
+	--frame-fg: white;
+	--frame-bg: linear-gradient(
+		145deg,
+		var(--base-950) 12%,
+		var(--accent-900) 68%,
+		var(--accent-800)
+	);
+}
+
+/* Unboxed writing follows the paper's ink. Cards and photos retain their own color roles. */
+.section-frame:is([data-surface='solid'], [data-surface='dusk'], [data-surface='accent'])
+	:is(.prose, .section-heading, h2[id]):not(.card *) {
+	color: var(--frame-fg);
+	--tw-prose-body: currentColor;
+	--tw-prose-headings: currentColor;
+	--tw-prose-links: currentColor;
+	--tw-prose-bold: currentColor;
+	--tw-prose-quotes: currentColor;
+	--tw-prose-code: currentColor;
+	--tw-prose-counters: currentColor;
+	--tw-prose-bullets: currentColor;
+}
+
+.section-frame:is([data-surface='solid'], [data-surface='dusk'], [data-surface='accent'])
+	.prose:not(.card *)
+	a {
+	color: inherit;
+	text-decoration: underline;
 }
 
 /* Only content actions, never editing buttons. The outline and relief use local ink, so they

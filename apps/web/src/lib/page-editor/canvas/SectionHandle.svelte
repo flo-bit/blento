@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, EyeOff, GripVertical, Plus } from '@sketchyicons/svelte';
+	import { Ellipsis, EyeOff, GripVertical, Palette, Plus } from '@sketchyicons/svelte';
+	import { sectionLook, withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
+	import { patchBlock } from '#lib/page/blocks.ts';
+	import SectionSurface from '../ui/SectionSurface.svelte';
+	import SectionSurfaceGap from '../ui/SectionSurfaceGap.svelte';
+	import Sheet from '../ui/Sheet.svelte';
+	import SectionGap from './SectionGap.svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { EditorState } from '../editor.svelte.ts';
 	let {
@@ -21,6 +27,48 @@
 		insert: () => void;
 	} = $props();
 	const name = $derived(ed.sectionName(section));
+	const look = $derived(sectionLook(section));
+	const hasGap = $derived(ed.content[0]?.id !== section.id);
+	let paper = $state(false);
+	let anchor = $state<HTMLElement>();
+	function change(patch: SectionLook) {
+		// A Hero's own fill normally covers the entire frame. Painting it directly replaces
+		// that fill in the same history entry. Leave photos and inset Split panels untouched.
+		if (
+			('surface' in patch || patch.texture) &&
+			anchor?.closest('section')?.querySelector('.story-feature.hero:is(.gradient,.accent)')
+		) {
+			ed.replaceBlock(withSectionLook(patchBlock(section, { tone: 'clear' }), patch));
+		} else ed.setSectionLook(section, patch);
+	}
+	function showPaper(target: HTMLElement) {
+		ed.select(null);
+		ed.currentId = section.id;
+		anchor = target;
+		paper = true;
+	}
+	// Only bare paper is clickable. Never intercept a field, link, crop or layout gesture.
+	function paperClick(point: HTMLElement) {
+		const root = point.closest('section')!;
+		function click(event: MouseEvent) {
+			if (event.defaultPrevented || event.button !== 0 || !(event.target instanceof HTMLElement))
+				return;
+			if (
+				event.target !== root &&
+				!event.target.matches(
+					'.story-feature:is(.clear, .hero:not(.photo)), .story-feature:is(.clear, .hero:not(.photo)) > .copy, .stories'
+				)
+			)
+				return;
+			event.stopPropagation();
+			const box = root.getBoundingClientRect();
+			point.style.left = `${((event.clientX - box.left) * 100) / box.width}%`;
+			point.style.top = `${((event.clientY - box.top) * 100) / box.height}%`;
+			showPaper(point);
+		}
+		root.addEventListener('click', click);
+		return { destroy: () => root.removeEventListener('click', click) };
+	}
 	let drag = $state<{
 		pointer: number;
 		from: number;
@@ -73,13 +121,48 @@
 	}
 </script>
 
+<span class="pointer-events-none absolute size-px" use:paperClick></span>
+{#if hasGap}
+	<SectionGap
+		{name}
+		gap={look.gapBefore}
+		{touch}
+		visible={current || paper}
+		commit={(gapBefore) => change({ gapBefore })}
+		open={showPaper}
+	/>
+{/if}
+{#if anchor}
+	<Sheet
+		bind:open={paper}
+		{anchor}
+		title="{name} appearance"
+		side="right"
+		align="start"
+		onCloseAutoFocus={(event) => {
+			event.preventDefault();
+			const trigger =
+				anchor instanceof HTMLButtonElement
+					? anchor
+					: anchor?.closest('section')?.querySelector<HTMLButtonElement>('[data-paper]');
+			trigger?.focus({ preventScroll: true });
+		}}
+	>
+		<div class="grid gap-3 text-[.8125rem]">
+			{#if hasGap}<SectionSurfaceGap {look} {change} />{/if}
+			<SectionSurface {look} {change} samples />
+		</div>
+	</Sheet>
+{/if}
 <div
 	data-section-handle
+	class:with-gap={hasGap}
 	class={[
 		'handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute -top-[31px] left-3 z-10 flex h-7 max-w-[calc(100%-1.5rem)] items-center rounded-full border shadow-sm motion-safe:transition-opacity',
 		!current &&
 			!touch &&
 			!hidden &&
+			!paper &&
 			!drag &&
 			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
 	]}
@@ -121,6 +204,18 @@
 			size={15}
 			class="shrink-0"
 		/>
+	</button>
+	<button
+		type="button"
+		data-paper
+		aria-label="Style {name} background"
+		title="Background and text spacing"
+		onclick={(event) => {
+			event.stopPropagation();
+			showPaper(event.currentTarget);
+		}}
+	>
+		<Icon img={Palette} size={15} />
 	</button>
 	{#if addContent}
 		<button
@@ -174,6 +269,9 @@
 		content: '';
 		position: absolute;
 		inset: 100% 0 -6px;
+	}
+	.handle.with-gap {
+		max-width: calc(100% - 6.5rem);
 	}
 	.handle button {
 		display: flex;

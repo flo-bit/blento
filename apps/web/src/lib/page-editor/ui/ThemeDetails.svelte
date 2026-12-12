@@ -59,7 +59,7 @@
 	}
 </script>
 
-<details class="text-sm">
+<details class="@container/details text-sm">
 	<summary class="cursor-pointer font-medium">Fonts & corners</summary>
 	<div class="mt-3 grid gap-4">
 		<TypePairs {ed} />
@@ -137,7 +137,7 @@
 				{/each}
 			</ToggleGroup>
 		</div>
-		<div class="grid grid-cols-2 gap-2">
+		<div class="grid gap-2 @min-[20rem]/details:grid-cols-2">
 			{#each corners as [key, title] (key)}
 				<label class="grid min-w-0 gap-1.5 text-xs font-medium">
 					{title}

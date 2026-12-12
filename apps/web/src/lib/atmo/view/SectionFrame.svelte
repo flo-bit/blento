@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { SectionLook } from '#lib/page/section-look.ts';
 	import { cellStyle } from '#lib/page/safe.ts';
+	import { typeAttributes } from '#lib/page/typography.ts';
 	let {
 		look,
 		editing = false,
@@ -14,7 +15,7 @@
 			const v = parseInt(hex.slice(i, i + 2), 16) / 255;
 			return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 		});
-		return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#161616' : '#ffffff';
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff';
 	}
 </script>
 
@@ -27,9 +28,13 @@
 		data-space={look.space}
 		data-surface={look.surface}
 		data-corners={look.corners}
-		style={cellStyle(
-			look.surface === 'solid' ? { '--paper': color, '--ink': foreground(color) } : {}
-		)}
+		data-texture={look.texture}
+		data-gap-before={look.gapBefore}
+		{...typeAttributes(look)}
+		style={cellStyle({
+			...(look.surface === 'solid' ? { '--paper': color, '--ink': foreground(color) } : {}),
+			'--section-gap': look.gapBefore === undefined ? undefined : `${look.gapBefore}px`
+		})}
 	>
 		{@render children()}
 	</div>
@@ -67,44 +72,56 @@
 	[data-space='airy'] {
 		--frame-pad: clamp(2.5rem, 6cqw, 6rem);
 	}
-	.section-frame:not(.editing) > :global(div) {
+	.section-frame:not(.editing):is(
+			[data-space],
+			[data-width],
+			[data-surface],
+			[data-texture],
+			[data-corners]
+		)
+		> :global(div) {
 		padding-block: var(--frame-pad);
 		padding-inline: var(--frame-edge);
 	}
 	.section-frame.editing[data-width] > :global(section) {
 		margin-inline: max(1rem, var(--frame-edge));
 	}
-	.section-frame:is([data-surface], [data-space]).editing > :global(section) {
+	.section-frame:is([data-surface], [data-texture], [data-space]).editing > :global(section) {
 		padding: var(--frame-pad) min(4%, 1.75rem);
 	}
 	.section-frame:not(.editing),
-	.editing[data-surface] > :global(section) {
-		background: var(--frame-bg, transparent);
+	.editing:is([data-surface], [data-texture]) > :global(section) {
+		background: var(--frame-texture, none), var(--frame-bg, transparent);
 		color: var(--frame-fg, inherit);
 		border-radius: var(--frame-radius, 0);
 	}
-	[data-surface='plain'] {
-		--frame-bg: var(--theme-card-bg, var(--color-base-100));
+	[data-texture] {
+		--mark: color-mix(in srgb, currentColor 9%, transparent);
 	}
-	[data-surface='wash'] {
-		--frame-bg: color-mix(in srgb, var(--color-accent-500) 16%, var(--theme-page-bg));
+	[data-texture='grid'] {
+		--frame-texture:
+			linear-gradient(to right, var(--mark) 1px, transparent 1px) center / 24px 24px,
+			linear-gradient(to bottom, var(--mark) 1px, transparent 1px) center / 24px 24px;
 	}
-	[data-surface='accent'] {
-		--frame-bg: var(--theme-card-accent-bg);
-		--frame-fg: var(--theme-card-accent-text);
+	[data-texture='dots'] {
+		--frame-texture: radial-gradient(
+				circle,
+				color-mix(in srgb, currentColor 18%, transparent) 1px,
+				transparent 1.25px
+			)
+			center / 16px 16px;
 	}
-	[data-surface='gradient'] {
-		--frame-bg: linear-gradient(
-			130deg,
-			color-mix(in srgb, var(--color-accent-500) 32%, var(--theme-page-bg)),
-			var(--theme-page-bg) 85%
-		);
+	[data-texture='paper'] {
+		--frame-texture:
+			repeating-linear-gradient(5deg, transparent 0 3px, #ffffff0a 3px 4px),
+			repeating-linear-gradient(93deg, #00000008 0 1px, transparent 1px 5px),
+			repeating-linear-gradient(169deg, transparent 0 6px, #00000008 6px 7px);
 	}
 	[data-surface='solid'] {
 		--frame-bg: var(--paper);
 		--frame-fg: var(--ink);
 	}
-	[data-surface]:not([data-corners='square']):not([data-width='full']),
+	:is([data-surface], [data-texture]):not([data-corners='square']):not([data-width='full']),
 	[data-corners='round'] {
 		--frame-radius: 1.6rem;
 	}
@@ -113,5 +130,29 @@
 	}
 	.section-frame:not(.editing)[data-surface][data-width='full'] > :global(div) {
 		padding-inline: 0;
+	}
+	/* A deliberate seam replaces the two automatic margins. Never overlap the page header.
+	 * The following paper paints over the previous one, not over fixed editor tools. */
+	.section-frame:not(.editing):has(+ :global(.section-frame[data-gap-before])) {
+		margin-block-end: 0;
+	}
+	/* A flush or compact text row may end in a link. Leave an ink-free edge for the seam;
+	 * Heroes already have internal padding, so keep their full bleed. */
+	.section-frame:not(.editing):is([data-space='flush'], [data-space='compact']):has(
+			+ :global(.section-frame[data-gap-before^='-'])
+		):not(:has(:global([data-story='hero'])))
+		> :global(div:last-child) {
+		padding-block-end: max(var(--frame-pad), min(4cqw, 16px));
+	}
+	.section-frame:not(.editing)[data-gap-before] {
+		margin-block-start: max(0px, var(--section-gap));
+	}
+	:global(:is(.section-frame, div[id])) + .section-frame:not(.editing)[data-gap-before] {
+		position: relative;
+		margin-block-start: max(-4cqw, var(--section-gap));
+	}
+	/* Leave the editor's insert and title rows intact even at maximum overlap. */
+	:global(.section-frame.editing) + .editing {
+		padding-block-start: calc(16px + var(--live-gap, var(--section-gap, 0px)));
 	}
 </style>
