@@ -10,7 +10,7 @@
 	import type { EditorProps } from '../types.ts';
 	import Directory from './Directory.svelte';
 	import Designer from './Designer.svelte';
-	import { design, designs, destination, siteName, string } from './model.ts';
+	import { design, designs, destination, siteName, string, type Site } from './model.ts';
 	let { ed, section, leaves, kind, options }: EditorProps = $props();
 	const buttons = $derived(kind === 'buttons');
 	const ring = $derived(kind === 'webring');
@@ -59,7 +59,21 @@
 		note = string(fields?.description);
 		d = design(designs(options.designs)[i], i < 0 ? children.length : i);
 		await tick();
-		form?.querySelector<HTMLInputElement>(buttons ? '[name="label"]' : '[name="address"]')?.focus();
+		form
+			?.querySelector<HTMLInputElement>(buttons && !id ? '[name="label"]' : '[name="address"]')
+			?.focus();
+	}
+	function update(site: Site, field: 'title' | 'description', value: string) {
+		if (buttons && !value) return;
+		const nodes = children.map((node) => {
+			if (node.id !== site.id || node.content?.$type !== 'page.atmo.content#link') return node;
+			const content = { ...node.content };
+			if (field === 'title') content.title = value || siteName(site.href);
+			else if (value) content.description = value;
+			else delete content.description;
+			return { ...node, content };
+		});
+		ed.replaceBlock({ ...section, children: nodes }, undefined, `${site.id}:${field}`);
 	}
 	function rows() {
 		return children.map((_, i) => designs(options.designs)[i] ?? design(null, i));
@@ -135,7 +149,12 @@
 
 <div class="grid min-w-0 gap-3" data-community={kind}>
 	{#if active === null}
-		<Directory {kind} {items} {options} edit={open} />
+		<Directory
+			{kind}
+			{items}
+			{options}
+			edit={{ open, update, rename: (title) => ed.setBlock(section, { title }, 'ring-name') }}
+		/>
 		{#if ring && children.length > 1}<p class="text-center text-xs opacity-70">
 				First site is next · Last site is previous
 			</p>{/if}
@@ -188,7 +207,7 @@
 					</label>
 				{/if}
 				<div class="grid min-w-0 flex-1 gap-2">
-					{#if buttons}<Input
+					{#if buttons && !existing}<Input
 							name="label"
 							aria-label="Button label"
 							placeholder="Button label"
@@ -203,7 +222,7 @@
 						bind:value={url}
 						maxlength={1500}
 					/>
-					{#if !buttons}<Input
+					{#if !buttons && !existing}<Input
 							name="label"
 							aria-label="Name"
 							placeholder={href ? siteName(href) : 'Name'}
@@ -219,7 +238,11 @@
 				>
 					Remove picture
 				</button>{/if}
-			{#if buttons}<Designer bind:d label={name} {href} />{:else if !ring}
+			{#if buttons}<Designer
+					bind:d
+					label={name}
+					{href}
+				/>{:else if !ring && (!existing || options.layout === 'avatars' || options.layout === 'badges')}
 				<Input
 					aria-label="Note"
 					placeholder="A note about them"

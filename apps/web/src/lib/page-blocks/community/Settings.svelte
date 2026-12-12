@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Select, Input } from '@atmo-dev/kit';
+	import { Select } from '@atmo-dev/kit';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import type { SettingsProps } from '../types.ts';
 	import { string } from './model.ts';
@@ -43,12 +43,4 @@
 		checked={options.random !== false}
 		onCheckedChange={(random) => ed.setBlock(section, { random })}
 	/>
-{:else if kind === 'webring'}<label class="grid gap-1.5 text-sm font-medium">
-		Ring name<Input
-			value={string(options.title)}
-			maxlength={90}
-			placeholder="Webring"
-			oninput={(e) => ed.setBlock(section, { title: e.currentTarget.value }, 'ring-name')}
-		/>
-	</label>
 {/if}

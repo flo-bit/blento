@@ -4,12 +4,21 @@
 	import type { ViewProps } from '../types.ts';
 	import { site, design, designs, string, type Site } from './model.ts';
 	import Badge from './Badge.svelte';
+	import Inline from './Inline.svelte';
+	import { Icon } from '@atmo-dev/kit';
+	import { Ellipsis } from '@sketchyicons/svelte';
 	let {
 		kind,
 		items,
 		options,
 		edit
-	}: Pick<ViewProps, 'kind' | 'items' | 'options'> & { edit?: (id: string) => void } = $props();
+	}: Pick<ViewProps, 'kind' | 'items' | 'options'> & {
+		edit?: {
+			open: (id: string) => void;
+			rename: (title: string) => void;
+			update: (site: Site, field: 'title' | 'description', value: string) => void;
+		};
+	} = $props();
 	const host = getPageHost();
 	const sites = $derived(items.flatMap((item, i) => site(item, i) ?? []));
 	const ring = $derived(kind === 'webring');
@@ -47,7 +56,7 @@
 		</span>
 	{/if}
 {/snippet}
-{#if sites.length}
+{#if sites.length || (ring && edit)}
 	<div class="directory" class:ring>
 		{#if ring}
 			<div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 py-2 text-sm">
@@ -59,7 +68,15 @@
 					>
 						← Previous
 					</a>{/if}
-				<strong class="text-base wrap-anywhere">{string(options.title).trim() || 'Webring'}</strong>
+				<strong class="text-base wrap-anywhere">
+					{#if edit}<Inline
+							label="Ring name"
+							placeholder="Webring"
+							value={string(options.title).trim()}
+							maxlength={90}
+							change={edit.rename}
+						/>{:else}{string(options.title).trim() || 'Webring'}{/if}
+				</strong>
 				{#if !edit}<a
 						href={safeHref(sites[0].href)}
 						title={sites[0].name}
@@ -74,15 +91,63 @@
 			{#each sites as s (s.id)}
 				{@const tooltip = [s.name, s.note].filter(Boolean).join(' — ')}
 				{#if edit}
-					<button
-						type="button"
+					{@const badge =
+						style === 'badges' ? design(designs(options.designs)[s.index], s.index) : undefined}
+					{#snippet name()}
+						<Inline
+							label={kind === 'buttons'
+								? 'Button label'
+								: ring
+									? 'Ring site name'
+									: 'Neighbor name'}
+							placeholder="Name"
+							maxlength={kind === 'buttons' ? 22 : 90}
+							value={s.name}
+							{badge}
+							change={(value) => edit?.update(s, 'title', value)}
+						/>
+					{/snippet}
+					<div
 						class="entry"
-						title={tooltip}
-						aria-label="Edit {s.name}"
-						onclick={() => edit?.(s.id)}
+						style:cursor="auto"
+						style:transform="none"
+						style:outline="none"
+						style:gap={badge ? '0.1rem' : undefined}
 					>
-						{@render contents(s)}
-					</button>
+						{#if badge || style === 'list'}
+							{@render name()}
+							<button
+								type="button"
+								class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-current/10"
+								aria-label="Edit {s.name}"
+								onclick={() => edit?.open(s.id)}
+							>
+								<Icon img={Ellipsis} size={16} />
+							</button>
+						{:else}
+							<button
+								type="button"
+								class="shrink-0 cursor-pointer outline-offset-2 hover:outline"
+								class:w-full={style === 'scraps'}
+								aria-label="Edit {s.name}"
+								onclick={() => edit?.open(s.id)}
+							>
+								{@render picture(s)}
+							</button>
+							<span class="caption w-full flex-1">
+								<strong>{@render name()}</strong>
+								{#if style !== 'avatars'}<span class="note">
+										<Inline
+											label="Note"
+											placeholder="Add a note"
+											maxlength={240}
+											value={s.note}
+											change={(value) => edit?.update(s, 'description', value)}
+										/>
+									</span>{/if}
+							</span>
+						{/if}
+					</div>
 				{:else}
 					<a
 						class="entry"

@@ -160,6 +160,20 @@
 </div>
 
 <style>
+	.topic,
+	textarea {
+		appearance: none;
+		padding: 0;
+		border: 0;
+		box-shadow: none;
+		border-radius: 3px;
+		color: inherit;
+	}
+	.topic:focus,
+	textarea:focus {
+		outline: 1px solid currentColor;
+		outline-offset: 2px;
+	}
 	.entry:not(:hover, :focus-within) .hide {
 		opacity: 0;
 	}

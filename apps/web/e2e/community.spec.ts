@@ -50,26 +50,52 @@ test('neighbors and ring use portable links and keep their order after reload', 
 			});
 		await button(page, 'Add neighbor').click();
 	}
-	await button(page, 'Edit Ash').click();
+	const neighbor = page.locator('[data-community=neighbors]');
+	const name = neighbor.getByLabel('Neighbor name').last();
+	await expect(name).toHaveValue('Ash');
+	await name.click();
+	await name.fill('');
+	await name.pressSequentially('Ash Lee');
+	await expect(name).toHaveValue('Ash Lee');
+	await neighbor.getByLabel('Note', { exact: true }).last().fill('Art by Ash Lee');
+	await button(page, 'Edit Ash Lee').click();
 	await button(page, 'Move earlier').click();
 	await button(page, 'Save').click();
 	await button(page, 'Neighbors, section settings').click();
 	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('scraps');
 	await page.keyboard.press('Escape');
 	await section(page, 'Webring');
+	await page.getByLabel('Ring name').fill('Studio circle');
 	for (const url of ['next.example', 'previous.example']) {
 		await button(page, 'Add a site').click();
 		await page.getByLabel('Website or @handle').fill(url);
 		await button(page, 'Add site').click();
 	}
+	const ring = page.locator('[data-community=webring]');
+	await page.setViewportSize({ width: 320, height: 850 });
+	const site = ring.getByLabel('Ring site name', { exact: true }).first();
+	await site.click();
+	await site.fill('Next studio');
+	for (const block of [neighbor, ring]) {
+		await block.screenshot({
+			path: test.info().outputPath(`${await block.getAttribute('data-community')}-narrow.png`)
+		});
+		expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+	}
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await button(page, 'Saved in this browser').waitFor();
 	await page.reload();
-	await expect(button(page, 'Edit Ash').locator('img')).toBeVisible({ timeout: 45000 });
+	await expect(button(page, 'Edit Ash Lee').locator('img')).toBeVisible({ timeout: 45000 });
 	await page
 		.locator('[data-community=neighbors]')
 		.screenshot({ path: test.info().outputPath('neighbors.png') });
 	await button(page, 'Preview').click();
-	await expect(page.getByRole('link', { name: /Art by Ash/ })).toHaveAttribute(
+	await expect(page.getByText('Studio circle')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Next studio' })).toHaveAttribute(
+		'href',
+		'https://next.example/'
+	);
+	await expect(page.getByRole('link', { name: /Art by Ash Lee/ })).toHaveAttribute(
 		'href',
 		'https://bsky.app/profile/ash.example'
 	);
@@ -119,9 +145,19 @@ test('a hand-painted website button exports at native resolution and persists', 
 	expect(html).toContain('alt="Me &amp; You"');
 	expect(html).toContain('data:image/png;base64,');
 	await button(page, 'Add button').click();
+	await page.setViewportSize({ width: 320, height: 850 });
+	const label = page.getByLabel('Button label');
+	await label.click();
+	await label.fill('You & Me');
+	await page
+		.locator('[data-community=buttons]')
+		.screenshot({ path: test.info().outputPath('label-narrow.png') });
+	await label.press('Enter');
+	await expect(page.getByRole('img', { name: 'You & Me' })).toBeVisible();
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await button(page, 'Saved in this browser').waitFor();
 	await page.reload();
-	await button(page, 'Edit Me & You').click();
+	await button(page, 'Edit You & Me').click();
 	await expect(button(page, 'Pixel 1, 1')).toHaveAttribute('aria-pressed', 'true');
 	await page.setViewportSize({ width: 320, height: 850 });
 	const editor = page.locator('[data-community=buttons]');
@@ -130,7 +166,7 @@ test('a hand-painted website button exports at native resolution and persists', 
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await button(page, 'Cancel').click();
 	await button(page, 'Preview').click();
-	await expect(page.getByRole('link', { name: 'Me & You' })).toHaveAttribute(
+	await expect(page.getByRole('link', { name: 'You & Me' })).toHaveAttribute(
 		'href',
 		'https://studio.example/'
 	);
@@ -141,7 +177,13 @@ test('Now and guestbook store a personal update and an existing post without wri
 }) => {
 	await section(page, 'Now');
 	await button(page, '+ Reading').click();
+	await page.setViewportSize({ width: 320, height: 850 });
+	await page.getByLabel('Topic', { exact: true }).fill('Currently reading');
 	await page.getByLabel('Update', { exact: true }).fill('The Dispossessed');
+	await page
+		.locator('[data-community=now]')
+		.screenshot({ path: test.info().outputPath('now-narrow.png') });
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await section(page, 'Guestbook');
 	await page
 		.getByLabel('Bluesky post URL')
@@ -156,6 +198,7 @@ test('Now and guestbook store a personal update and an existing post without wri
 		timeout: 45000
 	});
 	await button(page, 'Preview').click();
+	await expect(page.getByText('Currently reading')).toBeVisible();
 	await expect(page.getByText('The Dispossessed')).toBeVisible();
 	await expect(page.getByRole('link', { name: /Add a comment on Bluesky/ })).toHaveAttribute(
 		'href',
