@@ -56,6 +56,11 @@ test('neighbors and ring use portable links and keep their order after reload', 
 		await button(page, 'Add neighbor').click();
 	}
 	const neighbor = page.locator('[data-community=neighbors]');
+	await button(page, 'Crop image').click();
+	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+	await button(page, 'Reposition image').press('ArrowDown');
+	await button(page, 'Done').click();
+	await expect(neighbor.locator('img')).not.toHaveCSS('object-position', '50% 50%');
 	const name = neighbor.getByLabel('Neighbor name').last();
 	await expect(name).toHaveValue('Ash');
 	await name.click();
@@ -96,6 +101,7 @@ test('neighbors and ring use portable links and keep their order after reload', 
 		.screenshot({ path: test.info().outputPath('neighbors.png') });
 	await button(page, 'Preview').click();
 	await expect(page.getByText('Studio circle')).toBeVisible();
+	await expect(page.locator('.portrait img')).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
 	await expect(page.getByRole('link', { name: 'Next studio' })).toHaveAttribute(
 		'href',
 		'https://next.example/'

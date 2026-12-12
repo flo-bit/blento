@@ -183,33 +183,44 @@ test('Grid uses half as many guides, and a link edits in place without losing it
 	await expect(page.locator('a[href="https://example.org/work"]')).toBeVisible();
 });
 
-test('Grid link backgrounds use the same framing in preview', async ({ page }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
-	await page.getByRole('button', { name: 'Add a card' }).click();
-	const dialog = page.getByRole('dialog');
-	await dialog.getByRole('button', { name: 'Link', exact: true }).click();
-	await dialog.getByLabel('URL').fill('example.com');
-	await dialog.getByLabel('Title').fill('Photos');
-	await dialog.getByRole('button', { name: 'Add link' }).click();
-	await page.locator('[data-node] [data-settings-button]').click();
-	const [chooser] = await Promise.all([
-		page.waitForEvent('filechooser'),
-		dialog.getByRole('button', { name: 'Add preview image' }).click()
-	]);
-	await chooser.setFiles(picture);
-	await dialog.getByText('Fill the card with the preview image').click();
-	await page.keyboard.press('Escape');
-	const image = page.locator('.card img.atmo-framed-image');
-	await expect(image).toHaveJSProperty('naturalWidth', 1);
-	await page.getByRole('button', { name: 'Crop image' }).click();
-	await expect(dialog).toHaveCount(0);
-	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
-	await page.getByRole('button', { name: 'Done', exact: true }).click();
-	await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
-	await page.getByRole('button', { name: 'Preview', exact: true }).click();
-	await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
-	await expect(page.locator('.link-title')).toHaveText('Photos');
-});
+for (const background of [true, false])
+	test(`Grid link ${background ? 'backgrounds' : 'inset previews'} use the same framing in preview`, async ({
+		page
+	}) => {
+		await page.getByRole('button', { name: 'Start editing' }).click();
+		await page.getByRole('button', { name: 'Add a card' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('button', { name: 'Link', exact: true }).click();
+		await dialog.getByLabel('URL').fill('example.com');
+		await dialog.getByLabel('Title').fill('Photos');
+		await dialog.getByRole('button', { name: 'Add link' }).click();
+		await page.locator('[data-node] [data-settings-button]').click();
+		const [chooser] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			dialog.getByRole('button', { name: 'Add preview image' }).click()
+		]);
+		await chooser.setFiles(picture);
+		if (background) await dialog.getByText('Fill the card with the preview image').click();
+		await page.keyboard.press('Escape');
+		if (!background) {
+			const card = page.locator('[data-node][aria-label=Link]');
+			for (let i = 0; i < 4; i++) await card.press('Shift+ArrowDown');
+		}
+		const image = page.locator('.card img.object-cover').last();
+		await expect(image).toHaveJSProperty('naturalWidth', 1);
+		await page.getByRole('button', { name: 'Crop image' }).click();
+		await expect(dialog).toHaveCount(0);
+		await page.getByRole('slider', { name: 'Zoom' }).fill('175');
+		await page.getByRole('button', { name: 'Reposition image' }).press('ArrowDown');
+		await expect(image).not.toHaveCSS('object-position', '50% 50%');
+		const position = await image.evaluate((el) => getComputedStyle(el).objectPosition);
+		await page.getByRole('button', { name: 'Done', exact: true }).click();
+		await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
+		await expect(image).toHaveCSS('object-position', position);
+		await expect(page.locator('.link-title')).toHaveText('Photos');
+	});
 
 test('List images start at natural size and keep their crop through Grid, undo and reload', async ({
 	page
@@ -504,11 +515,17 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await expect(avatar).toHaveCount(0);
 	await page.getByRole('button', { name: 'Redo' }).click();
 	await expect(avatar).toBeVisible();
+	await page.getByRole('button', { name: 'Crop image' }).click();
+	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+	await page.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(avatar).not.toHaveCSS('object-position', '50% 50%');
 	await expect(page.getByRole('button', { name: 'Saved in this browser' })).toBeVisible();
 	await page.reload();
 	await expect(avatar).toBeVisible({ timeout: 60000 });
 	await page.getByRole('button', { name: 'Preview' }).click();
 	await expect(avatar).toBeVisible();
+	await expect(avatar).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
 	await expect(page.getByRole('button', { name: 'Change site picture' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('button', { name: 'Site settings' }).click();

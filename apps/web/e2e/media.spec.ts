@@ -29,6 +29,70 @@ async function add(page: Page, name: string) {
 	await page.locator('[data-tile]').getByText(name, { exact: true }).first().click();
 }
 
+for (const kind of ['Gallery', 'Carousel', 'Marquee']) {
+	test(`${kind} pans only the selected photo and keeps its crop in Preview`, async ({ page }) => {
+		await add(page, kind);
+		const group = page.getByRole('group', { name: `${kind.toLowerCase()} editor` });
+		await group.getByLabel('Upload images').setInputFiles(photos);
+		const first = group.locator('[data-node]').first();
+		const image = first.locator('img');
+		await expect(image).toBeVisible();
+		await first.click();
+		const track = group.locator('[data-layout]');
+		const scroll = await track.evaluate((el) => el.scrollLeft);
+		await first.getByRole('button', { name: 'Crop image' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		const frame = button(page, 'Reposition image');
+		const zoom = page.getByRole('slider', { name: 'Zoom' });
+		await zoom.fill('200');
+		await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+		await frame.hover();
+		const box = (await frame.boundingBox())!;
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.45, { steps: 10 });
+		await page.mouse.up();
+		await expect(image).not.toHaveCSS('object-position', '50% 50%');
+		const position = await image.evaluate((el) => getComputedStyle(el).objectPosition);
+		expect(await track.evaluate((el) => el.scrollLeft)).toBe(scroll);
+		await button(page, 'Done').click();
+		await button(page, 'Undo').click();
+		await expect(image).toHaveCSS('object-position', '50% 50%');
+		await button(page, 'Redo').click();
+		await expect(image).toHaveCSS('object-position', position);
+		await expect(group.locator('[data-node]').nth(1).locator('img')).toHaveCSS('transform', 'none');
+		await button(page, 'Preview').click();
+		const preview = page
+			.locator(kind === 'Marquee' ? '.marquee img' : '[data-media-id] img')
+			.first();
+		await expect(preview).toHaveCSS('object-position', position);
+		await expect(preview).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+		await expect(button(page, 'Crop image')).toHaveCount(0);
+	});
+}
+
+test('Gallery crop works on natural, scrolling and slideshow frames', async ({ page }) => {
+	await add(page, 'Gallery');
+	const group = page.getByRole('group', { name: 'gallery editor' });
+	await group.getByLabel('Upload images').setInputFiles(photos);
+	for (const layout of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
+		await button(page, 'Gallery, section settings').click();
+		await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption(layout);
+		await page.keyboard.press('Escape');
+		const tile = group.locator(`[data-layout=${layout}] [data-node]`).first();
+		const image = tile.locator('img');
+		await tile.hover();
+		await tile.getByRole('button', { name: 'Crop image' }).click();
+		await page.getByRole('slider', { name: 'Zoom' }).fill('150');
+		await button(page, 'Reposition image').press('ArrowRight');
+		await expect(image).not.toHaveCSS('object-position', '50% 50%');
+		await expect(image).toHaveCSS('object-fit', 'cover');
+		await button(page, 'Reset').click();
+		await expect(image).toHaveCSS('transform', 'none');
+		if (layout === 'Slideshow') await expect(image).toHaveCSS('object-fit', 'contain');
+		await button(page, 'Done').click();
+	}
+});
+
 test('Gallery keeps batched uploads, order and captions through history and Preview', async ({
 	page
 }) => {
@@ -254,6 +318,10 @@ test.describe('Narrow media editor', () => {
 		await tile.scrollIntoViewIfNeeded();
 		const height = await group.evaluate((el) => el.offsetHeight);
 		await tile.tap();
+		await tile.getByRole('button', { name: 'Crop image' }).tap();
+		await page.getByRole('slider', { name: 'Zoom' }).fill('180');
+		await expect(tile.locator('img')).toHaveCSS('transform', 'matrix(1.8, 0, 0, 1.8, 0, 0)');
+		await button(page, 'Done').tap();
 		const caption = button(page, 'Add caption');
 		await expect(caption).toBeVisible();
 		expect(await group.evaluate((el) => el.offsetHeight)).toBe(height);

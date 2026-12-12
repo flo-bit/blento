@@ -73,9 +73,15 @@ test('hero: pending image, section settings, validated action and Preview', asyn
 	await expect(page.getByRole('alert')).toContainText('valid address');
 	await field(page, 'URL').fill('example.org/tickets');
 	await save.click();
+	await button(page, 'Crop image').click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
+	await button(page, 'Reposition image').press('ArrowLeft');
+	await expect(hero.locator('img')).not.toHaveCSS('object-position', '50% 50%');
+	await button(page, 'Done').click();
 	await button(page, 'Hero, section settings').click();
 	await button(page, 'Bottom left').click();
-	await page.getByRole('slider', { name: 'Zoom' }).press('ArrowRight');
+	await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveCount(0);
 	await page.getByRole('combobox', { name: 'Height', exact: true }).selectOption('compact');
 	await page.keyboard.press('Escape');
 	await button(page, 'Undo').click();
@@ -103,6 +109,19 @@ test('split: photo, alt text, responsive ordering and undo remove', async ({ pag
 	await field(page, 'URL').fill('github.com/example');
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await photo(page);
+	await button(page, 'Crop image').click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+	const view = button(page, 'Reposition image');
+	await view.hover();
+	const r = (await view.boundingBox())!;
+	await page.mouse.down();
+	await page.mouse.move(r.x + r.width * 0.2, r.y + r.height * 0.3, { steps: 8 });
+	await page.mouse.up();
+	const img = page.locator('[data-story=split] img');
+	await expect(img).not.toHaveCSS('object-position', '50% 50%');
+	const position = await img.evaluate((el) => getComputedStyle(el).objectPosition);
+	await button(page, 'Done').click();
 	await button(page, 'Split, section settings').click();
 	await field(page, 'Alt text').fill('Two color swatches');
 	await page.getByRole('radio', { name: 'Right', exact: true }).click();
@@ -115,6 +134,8 @@ test('split: photo, alt text, responsive ordering and undo remove', async ({ pag
 	await button(page, 'Preview').click();
 	const image = split.getByRole('img', { name: 'Two color swatches' });
 	await expect(image).toBeVisible();
+	await expect(image).toHaveCSS('object-position', position);
+	await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
 	await expect(split.getByRole('link', { name: 'On GitHub' }).locator('svg path')).toHaveCount(1);
 	const heading = split.getByRole('heading');
 	expect((await image.boundingBox())!.x).toBeGreaterThan((await heading.boundingBox())!.x);
@@ -172,6 +193,53 @@ test.describe('small screen', () => {
 		hasTouch: true,
 		isMobile: true,
 		colorScheme: 'dark'
+	});
+	test('pinch and pan Split and Gallery photos on a narrow portfolio page', async ({
+		page
+	}, info) => {
+		const touch = await page.context().newCDPSession(page);
+		for (const kind of ['Split', 'Gallery']) {
+			await add(page, kind);
+			const section =
+				kind === 'Split'
+					? page.locator('[data-story=split]')
+					: page.getByRole('group', { name: 'gallery editor' });
+			if (kind === 'Split') await photo(page);
+			else {
+				await section.getByLabel('Upload images').setInputFiles('static/home/corgi.webp');
+				await section.locator('img[data-photo]').tap();
+			}
+			const image = section.locator('img');
+			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+			await section.getByRole('button', { name: 'Crop image' }).tap();
+			const frame = button(page, 'Reposition image');
+			const box = (await frame.boundingBox())!;
+			const x = box.x + box.width / 2,
+				y = box.y + box.height / 2;
+			await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+			for (const d of [20, 30, 40])
+				await touch.send('Input.dispatchTouchEvent', {
+					type: d === 20 ? 'touchStart' : 'touchMove',
+					touchPoints: [
+						{ x: x - d, y, id: 1 },
+						{ x: x + d, y, id: 2 }
+					]
+				});
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveValue('200');
+			for (const dx of [0, 15, 35])
+				await touch.send('Input.dispatchTouchEvent', {
+					type: dx ? 'touchMove' : 'touchStart',
+					touchPoints: [{ x: x + dx, y }]
+				});
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await expect(image).not.toHaveCSS('object-position', '50% 50%');
+			await page.screenshot({ path: info.outputPath(`${kind}-crop.png`) });
+			await button(page, 'Done').tap();
+			await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+		}
+		await button(page, 'Preview').tap();
+		await expect(page.locator('main img.atmo-framed-image')).toHaveCount(2);
 	});
 	test('a narrow hero wraps long words and keeps its link editable by touch', async ({ page }) => {
 		await add(page, 'Hero');

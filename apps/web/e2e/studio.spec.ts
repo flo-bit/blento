@@ -45,6 +45,37 @@ test.beforeEach(async ({ page, baseURL }) => {
 	});
 });
 
+for (const kind of ['Collage', 'Zine']) {
+	test(`${kind} crops a rotated photo without moving its layer`, async ({ page }) => {
+		await open(page, kind);
+		const b = (name: string) => button(page, name);
+		const chooser = page.waitForEvent('filechooser');
+		await b('Photo').click();
+		await (await chooser).setFiles('static/home/up.webp');
+		const layer = b('photo layer 1');
+		await layer.scrollIntoViewIfNeeded();
+		const at = await center(layer);
+		await drag(page, b('Rotate layer'), { x: at.x + 70, y: at.y });
+		await expect(layer).toHaveAttribute('style', /rotate\(90deg\)/);
+		const pose = await layer.getAttribute('style');
+		await b('Crop image').click();
+		await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+		const frame = b('Reposition image');
+		const pt = await center(frame);
+		await drag(page, frame, { x: pt.x + 25, y: pt.y });
+		const img = layer.locator('img');
+		await expect(img).toHaveCSS('object-position', /^50% (?!50%)/);
+		await b('Done').click();
+		await expect(layer).toHaveAttribute('style', pose!);
+		await expect(b('Resize layer')).toBeVisible();
+		await b('Preview').click();
+		await expect(page.locator('[data-sticker-anchor] img').first()).toHaveCSS(
+			'transform',
+			'matrix(2, 0, 0, 2, 0, 0)'
+		);
+	});
+}
+
 test('collage: gestures undo once, copied uploads and type survive a draft reload', async ({
 	page
 }) => {
