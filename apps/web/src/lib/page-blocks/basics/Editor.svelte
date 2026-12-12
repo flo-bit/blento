@@ -29,7 +29,7 @@
 				{value || placeholder}&#8203;
 			</span>
 			<textarea
-				class="col-start-1 row-start-1 size-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-inherit shadow-none outline-none focus:ring-0 placeholder:opacity-50"
+				class="col-start-1 row-start-1 size-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-inherit shadow-none outline-none placeholder:opacity-50 focus:ring-0"
 				style="font:inherit;text-align:inherit;letter-spacing:inherit;overflow-wrap:anywhere"
 				rows="1"
 				maxlength="1800"

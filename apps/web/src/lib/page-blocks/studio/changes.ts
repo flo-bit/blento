@@ -1,4 +1,5 @@
 import type { PageNode } from '@atmo-dev/kit/page';
+import type { Pin } from '../stickers/records.ts';
 import { everyId, tasksOf, pasteFile, type PageTask } from '@atmo-dev/kit/page-editor/core';
 import { blockOptions, patchBlock } from '#lib/page/blocks.ts';
 import type { EditorState } from '#lib/page-editor/editor.svelte.ts';
@@ -54,7 +55,7 @@ export function change(ed: EditorState, section: PageNode) {
 		return copy;
 	}
 	return {
-		add(sheet: string, kind: Kind, file?: File, point?: { x: number; y: number }) {
+		add(sheet: string, kind: Kind, file?: File, point?: { x: number; y: number }, sticker?: Pin) {
 			if (!room() || !scene.sheets.includes(sheet)) return;
 			const piece = create(kind, sheet);
 			const id = `piece-${piece.key}`;
@@ -84,7 +85,19 @@ export function change(ed: EditorState, section: PageNode) {
 					content: { $type: 'page.atmo.content#text', text: '' }
 				});
 			let url: string | undefined;
-			if (kind === 'photo') {
+			if (kind === 'photo' && sticker) {
+				piece.sticker = sticker;
+				piece.width = 245;
+				piece.slot = append({
+					id,
+					kind: 'leaf',
+					content: {
+						$type: 'page.atmo.content#link',
+						uri: sticker.uri as `at://${string}`,
+						title: sticker.alt || sticker.name
+					}
+				});
+			} else if (kind === 'photo') {
 				if (!file || !/^image\/(png|jpeg|webp|gif|avif)$/i.test(file.type)) {
 					ed.say('Choose a PNG, JPEG, WebP, GIF or AVIF.');
 					return;

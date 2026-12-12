@@ -1,5 +1,6 @@
 // Positions are centers in thousandths of the sheet; width is relative to sheet width.
 // Keys belong to this block only. Slots, unlike node IDs, survive a whole-section copy.
+import { pin, type Pin } from '../stickers/records.ts';
 export const ratios = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 export const forms = ['disc', 'square', 'star', 'burst', 'heart', 'tape'] as const;
 export const faces = ['Poster', 'Editorial', 'Typewriter', 'Simple'] as const;
@@ -17,6 +18,7 @@ export interface Piece {
 	color: string;
 	face: (typeof faces)[number];
 	href: string;
+	sticker?: Pin;
 }
 export interface Scene {
 	sheets: string[];
@@ -68,7 +70,9 @@ export function readScene(options: Record<string, unknown>): Scene {
 		if (media && (slot < 0 || slots.has(slot) || row.slot !== slot)) continue;
 		seen.add(row.key);
 		slots.add(slot);
+		const sticker = row.kind === 'photo' ? pin(row.sticker) : undefined;
 		pieces.push({
+			...(sticker && { sticker }),
 			key: row.key,
 			sheet: row.sheet,
 			kind: row.kind,

@@ -3,6 +3,7 @@
 	import { getPageHost } from '#lib/page/context.ts';
 	import { imageSrc } from '#lib/page/safe.ts';
 	import type { Piece } from './scene.ts';
+	import Artwork from '../stickers/Artwork.svelte';
 	let {
 		piece: p,
 		leaf,
@@ -18,7 +19,9 @@
 </script>
 
 {#if p.kind === 'photo'}
-	{#if src}<img
+	{#if p.sticker && leaf && data?.href === p.sticker.uri}
+		<span class="block aspect-square"><Artwork {leaf} ref={p.sticker} {editing} /></span>
+	{:else if src}<img
 			{src}
 			{alt}
 			decoding="async"

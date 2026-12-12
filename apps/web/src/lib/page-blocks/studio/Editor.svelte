@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Icon, IconButton, Input, Select } from '@atmo-dev/kit';
+	import { Button, Icon, IconButton, Input, Select, Modal } from '@atmo-dev/kit';
+	import { StickerPicker } from '@atmo-dev/kit/stickers';
+	import { getLibrary } from '../stickers/picker.ts';
+	import { pin, type Pin, type Provider } from '../stickers/records.ts';
 	import {
 		ImagePlus,
+		Sticker,
 		Type,
 		Shapes,
 		Copy,
@@ -123,6 +127,17 @@
 	export function placeSticker(file: File, point?: { x: number; y: number }) {
 		add('photo', file, point);
 	}
+	const library = getLibrary();
+	let provider = $state.raw<Provider>();
+	const available = !!StickerPicker && !!library();
+	function placePin(value: Pin) {
+		const ref = pin(value);
+		provider = undefined;
+		if (!ref || target?.page !== ed.open || target.id !== section.id || target.sheet !== sheet)
+			return;
+		const key = change(ed, section).add(sheet, 'photo', undefined, undefined, ref);
+		if (key) select(key);
+	}
 	function choose() {
 		target = { page: ed.open, id: section.id, sheet };
 		fileInput.click();
@@ -179,6 +194,17 @@
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={choose}>
 			<Icon img={ImagePlus} size={17} />Photo
 		</Button>
+		{#if available}<Button
+				size="sm"
+				variant="ghost"
+				class="gap-1.5"
+				onclick={() => {
+					target = { page: ed.open, id: section.id, sheet };
+					provider = library();
+				}}
+			>
+				<Icon img={Sticker} size={17} />Sticker
+			</Button>{/if}
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={() => add('type')}>
 			<Icon img={Type} size={17} />Text
 		</Button>
@@ -331,7 +357,7 @@
 							/>
 						</label>
 					</div>
-					{#if p.kind === 'photo'}<label>
+					{#if p.kind === 'photo' && !p.sticker}<label>
 							Alt text<Input
 								maxlength={1000}
 								value={String(data?.alt ?? '')}
@@ -412,6 +438,28 @@
 		</div>
 	{/if}
 </div>
+
+{#if provider && StickerPicker}
+	<Modal
+		title="Add sticker"
+		bind:open={
+			() => !!provider,
+			(v) => {
+				if (!v) provider = undefined;
+			}
+		}
+	>
+		<StickerPicker
+			{provider}
+			sources={['created', 'saved']}
+			onupload={() => {
+				provider = undefined;
+				choose();
+			}}
+			onselect={placePin}
+		/>
+	</Modal>
+{/if}
 
 <style>
 	.studio {

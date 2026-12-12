@@ -38,6 +38,27 @@ describe('Studio', () => {
 		expect(snap(498.2, [500, 499], 4)).toEqual({ position: 499, guide: 499 });
 		expect(turn(364.3)).toBe(4);
 	});
+	it('places and duplicates a pinned sticker without copying artwork or queuing an upload', () => {
+		const doc = newGuest();
+		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+		ed.start('scrapbook');
+		const ref = {
+			uri: 'at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/blue.moji.collection.item/sun',
+			cid: `bafyrei${'b'.repeat(52)}`,
+			alt: 'Summer',
+			name: ':sun:',
+			rendition: { cid: `bafkrei${'a'.repeat(52)}`, mimeType: 'image/png' as const }
+		};
+		const edit = () => change(ed, ed.content[0]);
+		const scene = () => readScene(blockOptions(ed.content[0]));
+		edit().add('cover', 'photo', undefined, undefined, ref);
+		expect(ed.content[0].children?.[0].content).toMatchObject({ uri: ref.uri, title: 'Summer' });
+		edit().duplicate(scene().pieces[0]);
+		expect(scene().pieces.map((p) => p.sticker)).toEqual([ref, ref]);
+		expect(ed.doc.tasks).toEqual([]);
+		ed.undo();
+		expect(scene().pieces).toHaveLength(1);
+	});
 	it('clones uploads and type, compacts slots, undoes page removal and transfers a whole zine', () => {
 		const doc = newGuest();
 		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
