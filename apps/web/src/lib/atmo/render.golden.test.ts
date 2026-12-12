@@ -209,6 +209,75 @@ describe('golden renders', () => {
 		);
 	});
 
+	it('renders creative flows from public records, with a content-free invitation only after opt-in', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find(
+			(record) => record.uri.includes('/page.atmo.page/') && record.value.path === '/'
+		)!;
+		const flow = (preset: string, copy: string[], style: Value = {}) => ({
+			id: preset,
+			kind: 'container',
+			preset,
+			layout: { $type: 'page.atmo.layout#flow' },
+			style,
+			children: copy.map((text, index) => ({
+				id: `${preset}-${index}`,
+				kind: 'leaf',
+				content: { $type: 'page.atmo.content#text', format: 'plain', text }
+			}))
+		});
+		page.value.sections = [
+			flow('hero', ['A borrowed sky', 'A print journal'], {
+				section: { name: 'Outline only', width: 'full', space: 'flush' },
+				block: { tone: 'clear' }
+			}),
+			flow('accordion', ['How many copies?', 'An edition of twenty.']),
+			flow('quote', ['An untold story', 'K.'], { block: { font: 'serif' } }),
+			flow('divider', [], { block: { pattern: 'dots' } }),
+			flow('timeline', ['March', 'Under the stars', 'A night walk.']),
+			flow('split', ['Not for display'], { section: { hidden: true } })
+		];
+		const args = { did: bundle.did, path: '/', base: `/p/${bundle.handle}` };
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const original = await draw(args);
+		expect(original.html).toContain('data-story="hero"');
+		expect(original.html).toContain('data-width="full"');
+		for (const phrase of [
+			'A borrowed sky',
+			'An edition of twenty.',
+			'An untold story',
+			'Under the stars'
+		])
+			expect(original.html).toContain(phrase);
+		for (const word of [
+			'Add photo',
+			'Add question',
+			'data-section-handle',
+			'data-settings-button',
+			'Not for display',
+			'Outline only',
+			'Use this layout'
+		])
+			expect(original.html).not.toContain(word);
+		expect(JSON.parse(original.data).atmo.layoutCode).toBeUndefined();
+		page.value.theme = { shareLayout: true };
+		const enabled = await draw(args);
+		const code = JSON.parse(enabled.data).atmo.layoutCode;
+		expect(code).toBeTruthy();
+		const decoded = Buffer.from(code, 'base64url').toString();
+		expect(JSON.parse(decoded).parts.map((p: Value) => p.kind)).toEqual([
+			'hero',
+			'accordion',
+			'quote',
+			'divider',
+			'timeline'
+		]);
+		for (const word of ['A borrowed sky', 'Not for display', 'Outline only', bundle.did])
+			expect(decoded).not.toContain(word);
+		const { trialEnabled } = await import('#lib/page-editor/trial-enabled.ts');
+		expect(enabled.html.includes('Use this layout')).toBe(trialEnabled);
+	});
+
 	it('renders stored Grid and List crops without changing the source image', async () => {
 		const bundle: Bundle = fixture('sections/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
