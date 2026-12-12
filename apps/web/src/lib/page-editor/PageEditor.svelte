@@ -76,6 +76,10 @@
 	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
 	import Profile from './canvas/Profile.svelte';
+	import HeaderTools from './canvas/HeaderTools.svelte';
+	import HeaderLinks from './canvas/HeaderLinks.svelte';
+	import Header from '#lib/atmo/view/Header.svelte';
+	import { readHeader } from '#lib/page/header.ts';
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
@@ -449,7 +453,12 @@
 	});
 	let selected = $derived(ed.selectedNode);
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
-	let side = $derived(ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop');
+	const headerLook = $derived(readHeader(ed.page.value.theme));
+	let side = $derived(
+		headerLook
+			? headerLook.layout === 'rail'
+			: ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop'
+	);
 
 	const firstVisible = $derived(ed.content.find((node) => !sectionLook(node).hidden));
 	const narrowIntro = $derived(
@@ -458,7 +467,8 @@
 			(sectionLook(firstVisible).width ?? firstVisible.style?.width) === 'narrow'
 	);
 	let narrow = $derived(
-		ed.profile &&
+		(!headerLook || headerLook.layout === 'center') &&
+			ed.profile &&
 			!side &&
 			ed.content.some((section) => sections[kindOf(section)].view === 'flow') &&
 			ed.content.every(
@@ -472,17 +482,8 @@
 	let column = $derived(device === 'desktop' && !narrow && !ed.preview ? 'max-w-4xl' : 'max-w-lg');
 
 	let editingPosition: { page: string; y: number } | undefined;
-	let renaming = $state<string>();
-	let pageTitleInput = $state<HTMLInputElement>();
-	$effect(() => {
-		if (pageTitleInput) {
-			pageTitleInput.focus({ preventScroll: true });
-			pageTitleInput.select();
-		}
-	});
 	function togglePreview() {
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
-		renaming = undefined;
 		phonePreview = 'phone';
 		ed.preview = !ed.preview;
 		if (ed.preview) {
@@ -1017,77 +1018,39 @@
 						scaled && 'origin-top-left'
 					]}
 				>
-					{#if ed.menu.length > 1}
-						<nav
-							aria-label="Pages"
-							class={[
-								'mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12',
-								column,
-								narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'
-							]}
-						>
-							{#each ed.menu as item (item.uri)}
-								{@const target = ed.pages.find((page) => item.uri.endsWith(`/${page.rkey}`))}
-								{#if target && renaming === target.rkey && ed.open === target.rkey && !ed.preview}
-									<input
-										bind:this={pageTitleInput}
-										aria-label="Page name"
-										class="text-accent-600 dark:text-accent-400 field-sizing-content max-w-full min-w-14 rounded-sm border-none bg-transparent p-0 outline-offset-2"
-										value={item.label}
-										maxlength={160}
-										onblur={(event) => {
-											const title = event.currentTarget.value.trim();
-											if (renaming === target.rkey && title && title !== item.label)
-												ed.rename(target, title);
-											renaming = undefined;
-										}}
-										onkeydown={(event) => {
-											if (event.isComposing) return;
-											if (event.key === 'Escape' || event.key === 'Enter') {
-												event.preventDefault();
-												event.stopPropagation();
-												if (event.key === 'Escape') renaming = undefined;
-												event.currentTarget.blur();
-											}
-										}}
+					{#if !ed.preview}<HeaderTools {ed} />{/if}
+					{#snippet masthead()}
+						{#if headerLook}
+							<Header
+								layout={headerLook.layout}
+								items={ed.menu}
+								overlay={ed.preview && !!firstVisible && kindOf(firstVisible) === 'hero'}
+							>
+								{#snippet profile()}
+									<Profile
+										{ed}
+										{avatar}
+										{onphoto}
+										header={headerLook?.layout}
+										fallbackName={site.profile?.displayName || site.handle}
+										fallbackDescription={site.profile?.description ?? ''}
 									/>
-								{:else if target}
-									<button
-										aria-current={target.rkey === ed.open ? 'page' : undefined}
-										title={!ed.preview && target.rkey === ed.open
-											? 'Double-click to rename'
-											: undefined}
-										ondblclick={() => {
-											if (!ed.preview && target.rkey === ed.open) renaming = target.rkey;
-										}}
-										onkeydown={(event) => {
-											if (!ed.preview && target.rkey === ed.open && event.key === 'F2') {
-												event.preventDefault();
-												renaming = target.rkey;
-											}
-										}}
-										type="button"
-										class={[
-											'min-w-0 cursor-pointer text-left wrap-anywhere transition-colors',
-											target.rkey === ed.open
-												? 'text-accent-600 dark:text-accent-400'
-												: 'text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50'
-										]}
-										onclick={(event) => {
-											event.stopPropagation();
-											if (target.rkey !== ed.open) ed.openPage(target.rkey);
-										}}
-									>
-										{item.label}
-									</button>
-								{:else}
-									<span class="text-base-500 min-w-0 wrap-anywhere">{item.label} ↗</span>
-								{/if}
-							{/each}
-						</nav>
+								{/snippet}
+								{#snippet links()}<HeaderLinks {ed} />{/snippet}
+							</Header>
+						{/if}
+					{/snippet}
+					{#if headerLook && !side}
+						{@render masthead()}
+					{:else if !headerLook && ed.menu.length}
+						<HeaderLinks
+							{ed}
+							class={`mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12 ${column} ${narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'}`}
+						/>
 					{/if}
 					<div
 						data-preview={ed.preview || undefined}
+						data-header-fade={(ed.preview && headerLook?.fade) || undefined}
 						class={[
 							'mx-auto',
 							column,
@@ -1098,7 +1061,11 @@
 									: '@5xl/wrapper:max-w-4xl'
 						]}
 					>
-						{#if side}
+						{#if headerLook?.layout === 'rail'}
+							<div class="min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
+								{@render masthead()}
+							</div>
+						{:else if side}
 							<div class="@5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
 								<Profile
 									{ed}
@@ -1113,7 +1080,7 @@
 							<div></div>
 						{/if}
 						<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-							{#if ed.profile && !side}
+							{#if ed.profile && !side && !headerLook}
 								<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
 									<Profile
 										{onphoto}

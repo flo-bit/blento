@@ -16,8 +16,10 @@
 		onphoto,
 		fallbackName,
 		fallbackDescription,
-		side = false
+		side = false,
+		header
 	}: {
+		header?: import('#lib/page/header.ts').HeaderLayout;
 		ed: EditorState;
 		avatar?: string;
 		onphoto: () => void;
@@ -45,7 +47,9 @@
 
 <div
 	data-profile
-	class={['flex flex-col gap-4 px-8 pt-10', side ? 'items-start' : '@5xl/wrapper:px-12']}
+	class={header
+		? undefined
+		: ['flex flex-col gap-4 px-8 pt-10', side ? 'items-start' : '@5xl/wrapper:px-12']}
 >
 	{#snippet picture()}
 		{#if !avatar && ed.did === 'did:example:atmo-guest'}
@@ -68,7 +72,7 @@
 	{/snippet}
 	{#if ed.preview}{@render picture()}
 	{:else}
-		<div class="relative w-fit rounded-full">
+		<div class="relative w-fit shrink-0 rounded-full">
 			<button
 				type="button"
 				class="group/photo outline-accent-500 relative block w-fit cursor-pointer rounded-full outline-offset-4 focus-visible:outline-2"
@@ -78,7 +82,10 @@
 			>
 				{@render picture()}
 				<span
-					class="text-base-800 ring-base-950/10 dark:bg-base-800 absolute right-0 bottom-0 grid size-8 place-items-center rounded-full bg-white shadow-md ring-1 transition-transform group-hover/photo:scale-110 dark:text-white dark:ring-white/20"
+					class={[
+						'text-base-800 ring-base-950/10 dark:bg-base-800 absolute right-0 bottom-0 grid size-8 place-items-center rounded-full bg-white shadow-md ring-1 transition-transform group-hover/photo:scale-110 dark:text-white dark:ring-white/20',
+						header === 'bar' && 'translate-x-1/4 translate-y-1/4 scale-75'
+					]}
 				>
 					<Icon img={Camera} size={16} />
 				</span>
@@ -92,7 +99,7 @@
 	{/if}
 	{#if ed.preview}
 		<h1 class="profile-name w-full text-4xl font-bold wrap-anywhere">{name || fallbackName}</h1>
-		{#if description || fallbackDescription}<p
+		{#if header !== 'bar' && (description || fallbackDescription)}<p
 				class="profile-description text-base-600 dark:text-base-400 whitespace-pre-wrap"
 			>
 				{description || fallbackDescription}
@@ -103,6 +110,7 @@
 			rows="1"
 			class={[
 				field,
+				header === 'center' && 'text-center',
 				'profile-name field-sizing-content text-4xl font-bold wrap-anywhere placeholder:text-current placeholder:opacity-100'
 			]}
 			placeholder={fallbackName}
@@ -111,14 +119,16 @@
 				if (!event.isComposing && event.key === 'Enter') event.preventDefault();
 			}}
 			oninput={(event) => updateName(event.currentTarget)}></textarea>
-		<textarea
-			aria-label="Description"
-			rows="1"
-			class={[
-				field,
-				'profile-description text-base-600 dark:text-base-400 placeholder:text-base-500 field-sizing-content'
-			]}
-			placeholder={fallbackDescription || 'Write a short bio…'}
-			value={description}
-			oninput={(event) => ed.setSiteText('description', event.currentTarget.value)}></textarea>{/if}
+		{#if header !== 'bar'}<textarea
+				aria-label="Description"
+				rows="1"
+				class={[
+					field,
+					header === 'center' && 'text-center',
+					'profile-description text-base-600 dark:text-base-400 placeholder:text-base-500 field-sizing-content'
+				]}
+				placeholder={fallbackDescription || 'Write a short bio…'}
+				value={description}
+				oninput={(event) => ed.setSiteText('description', event.currentTarget.value)}
+			></textarea>{/if}{/if}
 </div>

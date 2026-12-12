@@ -17,6 +17,7 @@
 	import { avatarHref } from '../profile-link.ts';
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
+	import Header from './Header.svelte';
 	import Section from './Section.svelte';
 	import SectionFrame from './SectionFrame.svelte';
 	import StickerLayer from './StickerLayer.svelte';
@@ -33,14 +34,17 @@
 	// svelte-ignore state_referenced_locally
 	setHandleContext(view.handle as Handle);
 
-	const side = $derived(view.sections.find((n) => n.type === 'profile' && n.position === 'side'));
+	const profileNode = $derived(view.sections.find((n) => n.type === 'profile'));
+	const layout = $derived(view.header?.layout);
+	const side = $derived(layout ? layout === 'rail' : profileNode?.position === 'side');
 	const intro = $derived(view.sections.find((n) => n.type !== 'profile'));
 	const narrowIntro = $derived(
 		intro?.type === 'flow' && !intro.sectionKind && !intro.horizontal && intro.width === 'narrow'
 	);
 	// Keep the top profile in the same column as a narrow page's content.
 	const narrow = $derived(
-		view.sections.some((n) => n.type === 'profile' && n.position === 'top') &&
+		(!layout || layout === 'center') &&
+			view.sections.some((n) => n.type === 'profile' && n.position === 'top') &&
 			view.sections.some((n) => n.type === 'flow') &&
 			view.sections.every((n) => n.type === 'profile' || n.width === 'narrow')
 	);
@@ -85,7 +89,9 @@
 		<ImageViewerProvider />
 		<div
 			class={[
-				'@container/wrapper relative w-full overflow-x-hidden',
+				layout === 'rail'
+					? '@container/wrapper relative w-full overflow-x-clip'
+					: '@container/wrapper relative w-full overflow-x-hidden',
 				view.stickers?.length && 'isolate min-h-screen',
 				view.theme.scheme,
 				view.theme.scheme &&
@@ -95,12 +101,34 @@
 			{...view.theme.attributes}
 			data-atmo-site={view.migrated ? 'stored' : 'converted'}
 			data-sveltekit-reload
+			data-header-fade={view.header?.fade}
 		>
-			{#if view.navigation.length && !side}
+			{#snippet masthead()}
+				{#if layout}
+					<Header
+						{layout}
+						items={view.navigation}
+						overlay={intro?.type === 'flow' && intro.sectionKind === 'hero'}
+					>
+						{#snippet profile()}
+							<Profile
+								{data}
+								header={layout}
+								href={safeHref(avatar)}
+								imageFrame={profileNode?.imageFrame}
+							/>
+						{/snippet}
+						{#snippet links()}<Navigation {view} />{/snippet}
+					</Header>
+				{/if}
+			{/snippet}
+			{#if layout && !side}
+				{@render masthead()}
+			{:else if !layout && view.navigation.length && !side}
 				<Navigation {view} />
 			{/if}
-			{#if side?.type === 'profile'}
-				<Profile {data} href={avatar} imageFrame={side.imageFrame} />
+			{#if !layout && side && profileNode}
+				<Profile {data} href={avatar} imageFrame={profileNode.imageFrame} />
 			{/if}
 
 			<div
@@ -113,9 +141,13 @@
 							: '@5xl/wrapper:max-w-4xl'
 				]}
 			>
-				<div></div>
+				{#if layout === 'rail'}
+					<div class="min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-0 @5xl/wrapper:self-start">
+						{@render masthead()}
+					</div>
+				{:else}<div></div>{/if}
 				<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-					{#if view.navigation.length && side}
+					{#if !layout && view.navigation.length && side}
 						<Navigation {view} />
 					{/if}
 					{#if view.empty}
@@ -125,7 +157,7 @@
 					{:else}
 						{#each view.sections as node (node.id)}
 							{#if node.type === 'profile'}
-								{#if node.position !== 'side'}
+								{#if !layout && node.position !== 'side'}
 									<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
 										<Profile {data} href={avatar} imageFrame={node.imageFrame} />
 									</div>

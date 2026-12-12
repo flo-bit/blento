@@ -13,7 +13,9 @@
 	} from '@atmo-dev/kit';
 	import { ChevronDown, GripVertical, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import type { StoredPage } from '@atmo-dev/kit/page-editor/core';
+	import { navPage, moveNavigation, type StoredPage } from '@atmo-dev/kit/page-editor/core';
+	import { readHeader } from '#lib/page/header.ts';
+	import { addMenuPage } from '../header.ts';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
 	import { kindOf, type ProfilePosition } from '../document.ts';
@@ -71,15 +73,10 @@
 	const movePage = (page: StoredPage, by: number) => {
 		// Pages are kept in the menu's order; the menu is what visitors see.
 		const menu = ed.menu;
-		const at = menu.findIndex((item) => item.uri.endsWith(`/${page.rkey}`));
+		const at = menu.findIndex((item) => navPage(ed.doc, item)?.rkey === page.rkey);
 		const to = at + by;
 		if (at < 0 || to < 0 || to >= menu.length) return;
-		ed.edit((draft) => {
-			const list = [...menu];
-			const [entry] = list.splice(at, 1);
-			list.splice(to, 0, entry);
-			draft.site.value.navigation = list;
-		});
+		ed.edit((draft) => moveNavigation(draft, at, to));
 	};
 </script>
 
@@ -247,22 +244,24 @@
 										}}
 									/>
 								</div>
-								<div class={field}>
-									<span class="text-[.8125rem] font-medium">Profile</span>
-									<ToggleGroup
-										class="w-fit"
-										aria-label="Profile"
-										bind:value={
-											() => ed.profileOf(item),
-											(position) =>
-												void (position && ed.setProfile(item, position as ProfilePosition))
-										}
-									>
-										<ToggleGroupItem value="top">Top</ToggleGroupItem>
-										<ToggleGroupItem value="side">Side</ToggleGroupItem>
-										<ToggleGroupItem value="none">Off</ToggleGroupItem>
-									</ToggleGroup>
-								</div>
+								{#if !readHeader(item.value.theme)}
+									<div class={field}>
+										<span class="text-[.8125rem] font-medium">Profile</span>
+										<ToggleGroup
+											class="w-fit"
+											aria-label="Profile"
+											bind:value={
+												() => ed.profileOf(item),
+												(position) =>
+													void (position && ed.setProfile(item, position as ProfilePosition))
+											}
+										>
+											<ToggleGroupItem value="top">Top</ToggleGroupItem>
+											<ToggleGroupItem value="side">Side</ToggleGroupItem>
+											<ToggleGroupItem value="none">Off</ToggleGroupItem>
+										</ToggleGroup>
+									</div>
+								{/if}
 								<!-- A single page only needs this if the menu also has an external link. -->
 								{#if ed.pages.length > 1 || ed.menu.length > (inMenu ? 1 : 0)}
 									<Label>
@@ -296,7 +295,7 @@
 					size="sm"
 					class="mt-1 justify-start"
 					onclick={() => {
-						const rkey = ed.addPage('');
+						const rkey = addMenuPage(ed, '');
 						if (rkey) openPage = rkey;
 					}}
 				>

@@ -14,8 +14,10 @@
 	let {
 		data,
 		href,
-		imageFrame
+		imageFrame,
+		header
 	}: {
+		header?: import('#lib/page/header.ts').HeaderLayout;
 		data: WebsiteData;
 		imageFrame?: ImageFrame;
 		/** Where the avatar links; the site's own address unless given. */
@@ -47,22 +49,27 @@
 
 <!-- lg:fixed lg:h-screen lg:w-1/4 lg:max-w-none lg:px-12 lg:pt-24 xl:w-1/3 -->
 <div
-	class={[
-		'mx-auto flex max-w-lg flex-col justify-between px-8',
-		profilePosition === 'side'
-			? '@5xl/wrapper:fixed @5xl/wrapper:h-screen @5xl/wrapper:w-1/4 @5xl/wrapper:max-w-none @5xl/wrapper:px-12'
-			: '@5xl/wrapper:max-w-4xl @5xl/wrapper:px-12'
-	]}
+	class={header
+		? 'contents'
+		: [
+				'mx-auto flex max-w-lg flex-col justify-between px-8',
+				profilePosition === 'side'
+					? '@5xl/wrapper:fixed @5xl/wrapper:h-screen @5xl/wrapper:w-1/4 @5xl/wrapper:max-w-none @5xl/wrapper:px-12'
+					: '@5xl/wrapper:max-w-4xl @5xl/wrapper:px-12'
+			]}
 >
 	<div
-		class={[
-			'flex flex-col gap-4 pt-10 pb-0',
-			profilePosition === 'side' && '@5xl/wrapper:h-screen @5xl/wrapper:pt-12'
-		]}
+		data-profile={header ? true : undefined}
+		class={header
+			? undefined
+			: [
+					'flex flex-col gap-4 pt-10 pb-0',
+					profilePosition === 'side' && '@5xl/wrapper:h-screen @5xl/wrapper:pt-12'
+				]}
 	>
 		<a
 			href={profileUrl}
-			class="w-fit"
+			class={header ? 'w-fit shrink-0' : 'w-fit'}
 			use:qrOverlay={{
 				context: {
 					title: getName(data) + "'s blento"
@@ -83,20 +90,26 @@
 			{getName(data)}
 		</div>
 
-		{#if data.pronounsRecord?.value?.sets?.length}
-			<Pronouns {data} />
-		{/if}
+		{#if header !== 'bar'}
+			{#if data.pronounsRecord?.value?.sets?.length}
+				<Pronouns {data} />
+			{/if}
 
-		<div class="scrollbar -mx-4 grow overflow-x-hidden overflow-y-scroll px-4">
 			<div
-				class="profile-description text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline whitespace-pre-wrap"
+				class={header
+					? 'contents'
+					: 'scrollbar -mx-4 grow overflow-x-hidden overflow-y-scroll px-4'}
 			>
-				{@html sanitize(
-					marked.parse(getDescription(data), {
-						renderer
-					}) as string
-				)}
+				<div
+					class="profile-description text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline whitespace-pre-wrap"
+				>
+					{@html sanitize(
+						marked.parse(getDescription(data), {
+							renderer
+						}) as string
+					)}
+				</div>
 			</div>
-		</div>
+		{/if}
 	</div>
 </div>
