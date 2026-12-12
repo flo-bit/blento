@@ -36,9 +36,14 @@ test('neighbors and ring use portable links and keep their order after reload', 
 		['Ash', '@ash.example']
 	]) {
 		await button(page, 'Add a neighbor').click();
-		await page.getByLabel('Website or @handle').fill(url);
+		const address = page.getByLabel('Website or @handle');
+		await expect(address).toBeFocused();
+		await address.fill(url);
 		await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
-		await page.getByLabel('Note', { exact: true }).fill(`Art by ${name}`);
+		const note = page.getByLabel('Note', { exact: true });
+		await note.click();
+		await note.fill(`Art by ${name}`);
+		await expect(note).toHaveValue(`Art by ${name}`);
 		if (name === 'Ash')
 			await page.getByLabel('Neighbor picture').setInputFiles({
 				name: 'portrait.png',

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Icon, IconButton, Input, Select, Modal } from '@atmo-dev/kit';
+	import { Button, Icon, IconButton, Input, Modal } from '@atmo-dev/kit';
 	import Picker from '../stickers/Picker.svelte';
 	import { pin, type Pin } from '../stickers/records.ts';
 	import {
@@ -35,6 +35,7 @@
 	} from './scene.ts';
 	import { change } from './changes.ts';
 	import Board from './Board.svelte';
+	import Inspector from '#lib/page-editor/ui/Sheet.svelte';
 	import Sheet from './Sheet.svelte';
 	import Art from './Art.svelte';
 	let { ed, section, options, leaves, kind }: EditorProps = $props();
@@ -49,7 +50,12 @@
 	const sheet = $derived(scene.sheets.includes(pageKey) ? pageKey : scene.sheets[0]);
 	const index = $derived(scene.sheets.indexOf(sheet));
 	const pieces = $derived(scene.pieces.filter((p) => p.sheet === sheet));
-	const active = $derived(pieces.find((p) => p.key === selection));
+	const active = $derived(
+		!ed.selected && ed.section?.id === section.id
+			? pieces.find((p) => p.key === selection)
+			: undefined
+	);
+	let detailsButton = $state<HTMLButtonElement | null>(null);
 	let fileInput: HTMLInputElement,
 		board: Board,
 		strip = $state<HTMLDivElement>();
@@ -181,7 +187,7 @@
 		bind:this={fileInput}
 		onchange={picked}
 	/>
-	<div class="tools">
+	<div class="tools create">
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={choose}>
 			<Icon img={ImagePlus} size={17} />Photo
 		</Button>
@@ -207,9 +213,14 @@
 		>
 			<Icon img={Shapes} size={17} />Shape
 		</Button>
+	</div>
+	{#snippet layers()}
 		{#if pieces.length}
-			<label class="relative grid size-8 place-items-center rounded-lg focus-within:ring-2">
-				<Icon img={Layers} size={17} />
+			<label
+				class="relative flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs focus-within:ring-2"
+				title="Select layer"
+			>
+				<Icon img={Layers} size={17} />{#if !active}Layers{/if}
 				<select
 					class="absolute inset-0 w-full cursor-pointer opacity-0"
 					aria-label="Select layer"
@@ -225,37 +236,42 @@
 				</select>
 			</label>
 		{/if}
+	{/snippet}
+	<div class="relative">
+		{#if shapes}<div
+				class="tools absolute top-1 left-1/2 z-20 w-max max-w-full -translate-x-1/2 rounded-xl bg-white p-1 text-zinc-900 shadow-md dark:bg-zinc-800 dark:text-white"
+			>
+				{#each forms as shape (shape)}
+					<button
+						class="grid size-9 place-items-center rounded-lg hover:bg-zinc-500/10"
+						aria-label={`Add ${shape}`}
+						onclick={() => add(shape)}
+					>
+						<span class="w-6"><Art piece={{ kind: shape, color: 'currentColor' } as Piece} /></span>
+					</button>
+				{/each}
+			</div>{/if}
+		<Board
+			bind:this={board}
+			{pieces}
+			{items}
+			ratio={stock.ratio}
+			background={stock.background}
+			selected={active}
+			{select}
+			{patch}
+			{remove}
+			{duplicate}
+			placeFile={placeSticker}
+			editText={(p, value) => change(ed, section).text(p, value)}
+		/>
 	</div>
-	{#if shapes}<div class="tools">
-			{#each forms as shape (shape)}
-				<button
-					class="grid size-9 place-items-center rounded-lg hover:bg-zinc-500/10"
-					aria-label={`Add ${shape}`}
-					onclick={() => add(shape)}
-				>
-					<span class="w-6"><Art piece={{ kind: shape, color: 'currentColor' } as Piece} /></span>
-				</button>
-			{/each}
-		</div>{/if}
-	<Board
-		bind:this={board}
-		{pieces}
-		{items}
-		ratio={stock.ratio}
-		background={stock.background}
-		selected={active}
-		{select}
-		{patch}
-		{remove}
-		{duplicate}
-		placeFile={placeSticker}
-		editText={(p, value) => change(ed, section).text(p, value)}
-	/>
-	{#if active}
-		{@const p = active}
-		{@const data = items[p.slot]?.item.cardData}
-		{#key p.key}
-			<div class="tools">
+	<div class="tools layer-tools" data-layer-tools>
+		{@render layers()}
+		{#if active}
+			{@const p = active}
+			{@const data = items[p.slot]?.item.cardData}
+			{#key p.key}
 				{#if !p.locked}
 					{#if p.kind !== 'photo'}<input
 							type="color"
@@ -264,15 +280,17 @@
 							aria-label="Layer color"
 							oninput={(e) => patch(p, { color: e.currentTarget.value }, `color:${p.key}`)}
 						/>{/if}
-					{#if p.kind === 'type'}<div class="w-32">
-							<Select
+					{#if p.kind === 'type'}<label class="face" title={`Typeface: ${p.face}`}>
+							<span aria-hidden="true">Aa</span>
+							<select
+								class="absolute inset-0 w-full cursor-pointer opacity-0"
 								aria-label="Typeface"
 								value={p.face}
 								onchange={(e) => patch(p, { face: e.currentTarget.value as Piece['face'] })}
 							>
 								{#each faces as face (face)}<option>{face}</option>{/each}
-							</Select>
-						</div>{/if}
+							</select>
+						</label>{/if}
 					<IconButton
 						label="Send backward"
 						size="sm"
@@ -291,6 +309,7 @@
 					</IconButton>
 					<IconButton
 						label="Layer details"
+						bind:ref={detailsButton}
 						size="sm"
 						aria-expanded={details}
 						onclick={() => (details = !details)}
@@ -301,7 +320,10 @@
 				<IconButton
 					label={p.locked ? 'Unlock' : 'Lock'}
 					size="sm"
-					onclick={() => patch(p, { locked: !p.locked })}
+					onclick={() => {
+						details = false;
+						patch(p, { locked: !p.locked });
+					}}
 				>
 					<Icon img={p.locked ? LockOpen : Lock} size={17} />
 				</IconButton>
@@ -311,50 +333,58 @@
 				<IconButton label="Delete layer" size="sm" disabled={p.locked} onclick={() => remove(p)}>
 					<Icon img={Trash2} size={17} />
 				</IconButton>
-			</div>
-			{#if details && !p.locked}
-				<div class="grid gap-2 text-sm">
-					<div class="grid grid-cols-2 gap-2">
-						<label>
-							Width (%)<Input
-								type="number"
-								min="6"
-								max="180"
-								step="0.1"
-								value={p.width / 10}
-								onchange={(e) =>
-									patch(p, { width: clamp(Number(e.currentTarget.value) * 10, 60, 1800) })}
-							/>
-						</label>
-						<label>
-							Angle (°)<Input
-								type="number"
-								min="-180"
-								max="180"
-								value={p.angle}
-								onchange={(e) => patch(p, { angle: turn(Number(e.currentTarget.value)) })}
-							/>
-						</label>
-					</div>
-					{#if p.kind === 'photo' && !p.sticker}<label>
-							Alt text<Input
-								maxlength={1000}
-								value={String(data?.alt ?? '')}
-								oninput={(e) => change(ed, section).alt(p, e.currentTarget.value)}
-							/>
-						</label>{/if}
-					<label>
-						Link<Input
-							value={p.href}
-							maxlength={2000}
-							placeholder="https://"
-							onchange={(e) => address(p, e.currentTarget)}
-						/>
-					</label>
-				</div>
-			{/if}
-		{/key}
-	{/if}
+				{#if !p.locked}
+					<Inspector
+						title="Layer details"
+						bind:open={details}
+						anchor={detailsButton}
+						toggleAnchor
+						side="top"
+					>
+						<div class="grid gap-2 text-sm">
+							<div class="grid grid-cols-2 gap-2">
+								<label>
+									Width (%)<Input
+										type="number"
+										min="6"
+										max="180"
+										step="0.1"
+										value={p.width / 10}
+										onchange={(e) =>
+											patch(p, { width: clamp(Number(e.currentTarget.value) * 10, 60, 1800) })}
+									/>
+								</label>
+								<label>
+									Angle (°)<Input
+										type="number"
+										min="-180"
+										max="180"
+										value={p.angle}
+										onchange={(e) => patch(p, { angle: turn(Number(e.currentTarget.value)) })}
+									/>
+								</label>
+							</div>
+							{#if p.kind === 'photo' && !p.sticker}<label>
+									Alt text<Input
+										maxlength={1000}
+										value={String(data?.alt ?? '')}
+										oninput={(e) => change(ed, section).alt(p, e.currentTarget.value)}
+									/>
+								</label>{/if}
+							<label>
+								Link<Input
+									value={p.href}
+									maxlength={2000}
+									placeholder="https://"
+									onchange={(e) => address(p, e.currentTarget)}
+								/>
+							</label>
+						</div>
+					</Inspector>
+				{/if}
+			{/key}
+		{/if}
+	</div>
 	{#if zine}
 		<div class="strip" bind:this={strip}>
 			{#each scene.sheets as id, i (id)}
@@ -447,6 +477,7 @@
 
 <style>
 	.studio {
+		container-type: inline-size;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
@@ -460,8 +491,53 @@
 		flex-wrap: wrap;
 		gap: 2px;
 	}
+	.layer-tools {
+		height: 40px;
+		min-width: 0;
+		flex-wrap: nowrap;
+		justify-content: safe center;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.layer-tools > :global(*) {
+		flex-shrink: 0;
+	}
+	.face {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		font:
+			bold 16px Georgia,
+			serif;
+		border-radius: 8px;
+	}
+	.face:focus-within,
+	.face:hover {
+		background: #8882;
+	}
+	@container (width < 380px) {
+		.create :global(button) {
+			flex-direction: column;
+			gap: 2px;
+			height: 46px;
+			padding: 2px 6px;
+			font-size: 12px;
+		}
+		.layer-tools :global(button),
+		.layer-tools label,
+		.layer-tools input {
+			width: 29px;
+			padding-inline: 2px;
+		}
+		.layer-tools label:only-child {
+			width: auto;
+		}
+	}
 	.strip {
 		display: flex;
+		justify-content: safe center;
 		align-items: center;
 		gap: 10px;
 		padding: 5px;

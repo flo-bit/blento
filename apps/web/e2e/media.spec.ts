@@ -146,7 +146,9 @@ test('Carousel scrolls between real cards and uses the narrow viewport', async (
 	await group.getByLabel('Upload images').setInputFiles(photos);
 	await expect(group.locator('[data-node]')).toHaveCount(3);
 	const first = group.locator('[data-node]').first();
+	const height = await group.evaluate((el) => el.offsetHeight);
 	await first.click();
+	expect(await group.evaluate((el) => el.offsetHeight)).toBe(height);
 	await first.getByRole('button', { name: 'Add caption' }).click();
 	const label = first.locator('.card-label').getByRole('textbox', { name: 'Caption' });
 	await label.fill('Road trip');

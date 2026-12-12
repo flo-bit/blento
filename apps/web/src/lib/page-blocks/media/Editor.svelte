@@ -311,103 +311,107 @@
 			{/snippet}
 		</Layout>
 	{/if}
-	{#if active}
-		{@const image = ed.typeOf(active)?.cardType === 'image'}
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="actions" class:photos={kind === 'gallery'} onclick={(e) => e.stopPropagation()}>
-			{#if nodes.length > 1}
+	<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
+		{#if active}
+			{@const image = ed.typeOf(active)?.cardType === 'image'}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="actions" onclick={(e) => e.stopPropagation()}>
+				{#if nodes.length > 1}
+					<button
+						type="button"
+						disabled={selected === 0}
+						aria-label="Move earlier"
+						title="Move earlier"
+						onclick={() => move(active, -1)}
+					>
+						<Icon img={ChevronLeft} size={18} />
+					</button>
+					<button
+						type="button"
+						disabled={selected === nodes.length - 1}
+						aria-label="Move later"
+						title="Move later"
+						onclick={() => move(active, 1)}
+					>
+						<Icon img={ChevronRight} size={18} />
+					</button>
+				{/if}
+				{#if kind === 'marquee' && controlsFor(ed.typeOf(active), false).link}
+					{#key active.id}<TickerUrl {ed} node={active} />{/key}
+				{/if}
+				{#if image}
+					<button
+						type="button"
+						aria-label="Replace image"
+						title="Replace image"
+						onclick={() => choose(active.id)}
+					>
+						<Icon img={Image} size={17} />
+					</button>
+				{/if}
 				<button
 					type="button"
-					disabled={selected === 0}
-					aria-label="Move earlier"
-					title="Move earlier"
-					onclick={() => move(active, -1)}
+					aria-label={`Delete ${ed.nameOf(active)}`}
+					title="Delete"
+					onclick={() => ed.remove(active.id)}
 				>
-					<Icon img={ChevronLeft} size={18} />
+					<Icon img={Trash2} size={17} />
+				</button>
+			</div>
+		{/if}
+		<div class="add" class:empty={!nodes.length}>
+			{#if kind === 'marquee'}
+				<button
+					type="button"
+					data-free
+					onclick={(e) => {
+						e.stopPropagation();
+						onslot(section, cell, 'text');
+					}}
+				>
+					<Icon img={Type} size={17} /><span>Text</span>
 				</button>
 				<button
 					type="button"
-					disabled={selected === nodes.length - 1}
-					aria-label="Move later"
-					title="Move later"
-					onclick={() => move(active, 1)}
+					data-free
+					onclick={(e) => {
+						e.stopPropagation();
+						onslot(section, cell, 'link');
+					}}
 				>
-					<Icon img={ChevronRight} size={18} />
+					<Icon img={Link} size={17} /><span>Link</span>
 				</button>
 			{/if}
-			{#if kind === 'marquee' && controlsFor(ed.typeOf(active), false).link}
-				{#key active.id}<TickerUrl {ed} node={active} />{/key}
-			{/if}
-			{#if image}
+			{#if kind === 'carousel'}
 				<button
 					type="button"
-					aria-label="Replace image"
-					title="Replace image"
-					onclick={() => choose(active.id)}
+					data-free
+					onclick={(e) => {
+						e.stopPropagation();
+						onslot(section, cell);
+					}}
 				>
-					<Icon img={Image} size={17} />
+					<Icon img={Plus} size={18} /><span>Add card</span>
 				</button>
 			{/if}
 			<button
 				type="button"
-				aria-label={`Delete ${ed.nameOf(active)}`}
-				title="Delete"
-				onclick={() => ed.remove(active.id)}
+				data-free
+				onclick={(e) => {
+					e.stopPropagation();
+					choose();
+				}}
 			>
-				<Icon img={Trash2} size={17} />
+				<Icon img={Images} size={kind === 'gallery' && !nodes.length ? 26 : 18} />
+				<span>
+					{kind === 'marquee'
+						? 'Images'
+						: kind === 'gallery' && !nodes.length && !touch
+							? 'Choose or drop photos'
+							: 'Add photos'}
+				</span>
 			</button>
 		</div>
-	{/if}
-	<div class="add" class:empty={!nodes.length}>
-		{#if kind === 'marquee'}
-			<button
-				type="button"
-				data-free
-				onclick={(e) => {
-					e.stopPropagation();
-					onslot(section, cell, 'text');
-				}}
-			>
-				<Icon img={Type} size={17} />Text
-			</button>
-			<button
-				type="button"
-				data-free
-				onclick={(e) => {
-					e.stopPropagation();
-					onslot(section, cell, 'link');
-				}}
-			>
-				<Icon img={Link} size={17} />Link
-			</button>
-		{/if}
-		{#if kind === 'carousel'}
-			<button
-				type="button"
-				data-free
-				onclick={(e) => {
-					e.stopPropagation();
-					onslot(section, cell);
-				}}
-			>
-				<Icon img={Plus} size={18} />Add card
-			</button>
-		{/if}
-		<button
-			type="button"
-			data-free
-			onclick={(e) => {
-				e.stopPropagation();
-				choose();
-			}}
-		>
-			<Icon img={Images} size={kind === 'gallery' && !nodes.length ? 26 : 18} />
-			{kind === 'marquee'
-				? 'Images'
-				: kind === 'gallery' && !nodes.length && !touch
-					? 'Choose or drop photos'
-					: 'Add photos'}
-		</button>
 	</div>
 </div>
 
@@ -517,24 +521,38 @@
 			outline-width: 2px;
 		}
 	}
+	.media-tools {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 12px;
+	}
+	.media-tools:has(.empty) {
+		margin-top: 0;
+	}
+	.add {
+		min-width: 0;
+		flex: 1;
+	}
 	.add,
 	.actions {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 6px;
-		margin-top: 12px;
 	}
 	.actions {
 		max-width: 32rem;
 		margin-inline: auto;
 		gap: 2px;
 	}
-	.actions.photos {
+	.media-tools.photos {
 		position: sticky;
 		/* Keep replace and remove above the floating Add button on narrow screens. */
 		bottom: max(5rem, calc(env(safe-area-inset-bottom) + 3.5rem));
 		z-index: 11;
+	}
+	.photos .actions {
 		background: var(--color-base-50, #fafafa);
 		color: var(--color-base-950, #09090b);
 		padding: 4px 6px;
@@ -542,11 +560,11 @@
 		box-shadow: 0 1px 8px #0002;
 	}
 	@media (min-width: 62rem) {
-		.actions.photos {
+		.media-tools.photos {
 			bottom: 1rem;
 		}
 	}
-	:global(.dark) .actions.photos {
+	:global(.dark) .photos .actions {
 		background: var(--color-base-900, #18181b);
 		color: var(--color-base-50, #fafafa);
 	}
@@ -590,6 +608,21 @@
 	.empty button:only-child {
 		min-height: 156px;
 		gap: 12px;
+	}
+	@container (width < 480px) {
+		.chosen .add button span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.chosen .add button {
+			gap: 0;
+		}
+		.chosen .add {
+			gap: 2px;
+		}
 	}
 	@container (width < 300px) {
 		.add button {

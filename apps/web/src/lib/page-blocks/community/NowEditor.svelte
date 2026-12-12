@@ -124,7 +124,8 @@
 					>
 						<Leaf {ed} {node} leaf={item} section={{ kind: 'now' }} />
 					</div>
-					{#if ed.selected === node.id && controlsFor(ed.typeOf(node), false).settings}<button
+					{#if controlsFor(ed.typeOf(node), false).settings}<button
+							class:invisible={ed.selected !== node.id}
 							type="button"
 							data-settings-button
 							aria-label="Settings"

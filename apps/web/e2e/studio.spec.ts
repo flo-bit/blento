@@ -88,6 +88,7 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	});
 	await b('Layer details').click();
 	await page.getByLabel('Alt text', { exact: true }).fill('A cutout');
+	await page.keyboard.press('Escape');
 	await b('Duplicate layer').click();
 	await b('Delete layer').click();
 	await b('Saved in this browser').waitFor();
@@ -117,6 +118,7 @@ test.describe('touch canvas', () => {
 		const angle = page.getByLabel('Angle (°)');
 		await angle.fill('20');
 		await angle.blur();
+		await page.keyboard.press('Escape');
 		await text.tap();
 		await expect(text).toBeFocused();
 		const caret = await text.evaluate((field: HTMLTextAreaElement) => field.selectionStart);
@@ -152,6 +154,25 @@ test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone
 	const b = (name: string) => button(page, name);
 	await b('Text').click();
 	await page.getByLabel('Layer text').fill('First');
+	const positions = () =>
+		page.locator('.studio').evaluate((root) =>
+			['.stage', '.strip'].map((selector) => {
+				const el = root.querySelector(selector)!;
+				const { top, width, height } = el.getBoundingClientRect();
+				return [top + window.scrollY, width, height];
+			})
+		);
+	const selected = await positions();
+	await page.locator('.studio .stage').click({ position: { x: 12, y: 12 } });
+	await expect(b('Layer details')).toHaveCount(0);
+	expect(await positions()).toEqual(selected);
+	await page.getByLabel('Layer text').click();
+	await expect(b('Layer details')).toBeVisible();
+	expect(await positions()).toEqual(selected);
+	await b('Layer details').click();
+	await expect(page.getByLabel('Width (%)')).toBeVisible();
+	expect(await positions()).toEqual(selected);
+	await page.keyboard.press('Escape');
 	await b('Duplicate zine page').click();
 	await page.getByLabel('Layer text').click();
 	await expect(page.getByLabel('Layer text')).toBeFocused();
