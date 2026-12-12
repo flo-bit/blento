@@ -40,6 +40,36 @@ test.describe('small phone', () => {
 		isMobile: true,
 		colorScheme: 'dark'
 	});
+	test('the sheet follows a raised keyboard but not browser zoom', async ({ page }) => {
+		await page.getByRole('button', { name: /^Links/ }).tap();
+		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await page.getByRole('button', { name: 'Add link', exact: true }).tap();
+		const panel = page.getByRole('dialog');
+		await panel.getByLabel('URL').focus();
+		const fit = async (scale: number) =>
+			page.evaluate((scale) => {
+				const viewport = window.visualViewport!;
+				Object.defineProperties(viewport, {
+					height: { configurable: true, value: 310 },
+					scale: { configurable: true, value: scale }
+				});
+				viewport.dispatchEvent(new Event('resize'));
+			}, scale);
+		await fit(1);
+		await expect
+			.poll(async () => {
+				const r = (await panel.boundingBox())!;
+				return Math.round(r.y + r.height);
+			})
+			.toBe(310);
+		await fit(1.5);
+		await expect
+			.poll(async () => {
+				const r = (await panel.boundingBox())!;
+				return Math.round(r.y + r.height);
+			})
+			.toBe(568);
+	});
 	test('Add makes room for a row action after partial scroll and remains tappable', async ({
 		page
 	}, info) => {

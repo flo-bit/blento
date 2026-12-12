@@ -37,6 +37,35 @@
 	} = $props();
 
 	const phone = new MediaQuery('(width < 48rem)', false);
+	// A phone keyboard can shrink the visual viewport without changing dvh.
+	// Let the browser handle pinch zoom instead of chasing its viewport.
+	let sheet = $state<HTMLElement | null>(null);
+	$effect(() => {
+		const viewport = window.visualViewport;
+		const el = sheet;
+		if (!open || !phone.current || !viewport || !el) return;
+		const fit = () => {
+			const raised = viewport.scale === 1 && innerHeight - viewport.height > 80;
+			const bottom = Math.max(0, innerHeight - viewport.height - viewport.offsetTop);
+			el.style.bottom = raised ? `${bottom}px` : '';
+			el.style.top = raised && full ? `${viewport.offsetTop}px` : '';
+			el.style.maxHeight = raised ? `${viewport.height}px` : '';
+			if (
+				raised &&
+				document.activeElement instanceof HTMLElement &&
+				el.contains(document.activeElement)
+			) {
+				document.activeElement.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+			}
+		};
+		viewport.addEventListener('resize', fit);
+		viewport.addEventListener('scroll', fit);
+		fit();
+		return () => {
+			viewport.removeEventListener('resize', fit);
+			viewport.removeEventListener('scroll', fit);
+		};
+	});
 	// Keep the menu aligned with the dots, but don't flip the palette onto a
 	// right-edge card when there's ample space beyond its other edge.
 	let leftOffset = $state<number>();
@@ -67,6 +96,7 @@
 {#if phone.current}
 	{@render button?.({ props: { onclick: () => (open = true) } })}
 	<Modal
+		bind:ref={sheet}
 		bind:open
 		{title}
 		onOpenAutoFocus={(event) => event.preventDefault()}

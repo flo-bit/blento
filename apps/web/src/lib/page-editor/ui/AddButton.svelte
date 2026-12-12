@@ -45,7 +45,6 @@
 		const corner = box.parentElement!;
 		const paper = document.querySelector<HTMLElement>('[data-atmo-site="editor"]');
 		if (!paper) return;
-		corner.style.pointerEvents = 'none';
 		let frame = 0;
 		function place() {
 			frame = 0;
@@ -103,7 +102,6 @@
 		window.addEventListener('scroll', queue, true);
 		window.addEventListener('resize', queue);
 		return () => {
-			corner.style.removeProperty('pointer-events');
 			cancelAnimationFrame(frame);
 			mutations.disconnect();
 			resize.disconnect();

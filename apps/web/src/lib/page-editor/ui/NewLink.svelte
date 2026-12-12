@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { Button, Input, Label, Modal } from '@atmo-dev/kit';
 	import { toUri } from '@atmo-dev/kit/page';
+	import { MediaQuery } from 'svelte/reactivity';
+	import Sheet from './Sheet.svelte';
+	const phone = new MediaQuery('(width < 48rem)', false);
+	const Dialog = $derived(phone.current ? Sheet : Modal);
 	let {
 		button,
 		social,
@@ -31,7 +35,7 @@
 	}
 </script>
 
-<Modal
+<Dialog
 	bind:open={
 		() => true,
 		(open) => {
@@ -73,4 +77,4 @@
 			</Button>
 		</div>
 	</form>
-</Modal>
+</Dialog>
