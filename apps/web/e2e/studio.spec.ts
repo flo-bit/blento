@@ -1,4 +1,17 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+
+async function center(locator: Locator) {
+	const { x, y, width, height } = (await locator.boundingBox())!;
+	return { x: x + width / 2, y: y + height / 2 };
+}
+
+async function drag(page: Page, locator: Locator, end: { x: number; y: number }) {
+	const start = await center(locator);
+	await page.mouse.move(start.x, start.y);
+	await page.mouse.down();
+	await page.mouse.move(end.x, end.y, { steps: 10 });
+	await page.mouse.up();
+}
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function open(page: Page, name: string) {
@@ -42,12 +55,26 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	const shape = b('burst layer 1');
 	await shape.scrollIntoViewIfNeeded();
 	const rect = (await shape.boundingBox())!;
-	const x = rect.x + rect.width / 2,
-		y = rect.y + rect.height / 2;
-	await page.mouse.move(x, y);
-	await page.mouse.down();
-	await page.mouse.move(x - 60, y - 38, { steps: 10 });
-	await page.mouse.up();
+	const { x, y } = await center(shape);
+	const resize = b('Resize layer'),
+		rotate = b('Rotate layer');
+	await expect
+		.poll(async () => Math.abs((await center(resize)).y - rect.y - rect.height))
+		.toBeLessThan(2);
+	expect(Math.abs((await center(resize)).x - rect.x - rect.width)).toBeLessThan(2);
+	expect(Math.abs((await center(rotate)).x - x)).toBeLessThan(2);
+	expect((await center(rotate)).y).toBeLessThan(rect.y);
+	const corner = await center(resize);
+	await drag(page, resize, { x: corner.x + 20, y: corner.y + 20 });
+	await expect
+		.poll(async () => Math.abs((await shape.boundingBox())!.width - rect.width - 40))
+		.toBeLessThan(2);
+	await b('Undo').click();
+	await shape.click();
+	await drag(page, rotate, { x: x + 60, y });
+	await expect(shape).toHaveAttribute('style', /rotate\(90deg\)/);
+	await b('Undo').click();
+	await drag(page, shape, { x: x - 60, y: y - 38 });
 	await expect.poll(async () => (await shape.boundingBox())!.x).toBeLessThan(rect.x - 50);
 	await b('Undo').click();
 	await expect.poll(async () => (await shape.boundingBox())!.x).toBeCloseTo(rect.x, 0);
@@ -65,12 +92,9 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	await text.press('ControlOrMeta+z');
 	await expect(text).toHaveValue('Lost and found');
 	const move = b('Move layer');
-	const handle = (await move.boundingBox())!;
+	const handle = await center(move);
 	const start = (await text.boundingBox())!;
-	await page.mouse.move(handle.x + 15, handle.y + 15);
-	await page.mouse.down();
-	await page.mouse.move(handle.x + 55, handle.y + 15, { steps: 5 });
-	await page.mouse.up();
+	await drag(page, move, { x: handle.x + 40, y: handle.y });
 	await expect.poll(async () => (await text.boundingBox())!.x).toBeGreaterThan(start.x + 30);
 	await b('Undo').click();
 	await expect.poll(async () => (await text.boundingBox())!.x).toBeCloseTo(start.x, 0);
@@ -97,10 +121,77 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	await b('Preview').click();
 	await expect(page.getByText('Lost and found', { exact: true })).toBeVisible();
 	await expect(page.getByAltText('A cutout')).toBeVisible();
+	await expect(page.locator('[data-sticker-anchor]')).toBeVisible();
 });
 
 test.describe('touch canvas', () => {
 	test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+	test('tall type keeps a distinct, reachable move handle on the paper', async ({ page }) => {
+		await open(page, 'Zine');
+		await button(page, 'Text').tap();
+		const text = page.getByLabel('Layer text');
+		await text.fill(
+			'Stardust and sequins. Records scratch and galaxies spin. We dance until sunrise. '.repeat(3)
+		);
+		const paper = page.locator('[data-sticker-anchor]');
+		await paper.scrollIntoViewIfNeeded();
+		const bounds = (await paper.boundingBox())!;
+		for (const name of ['Rotate layer', 'Resize layer', 'Move layer']) {
+			const handle = button(page, name);
+			await handle.tap({ trial: true });
+			const point = await center(handle);
+			expect(point.y).toBeGreaterThanOrEqual(bounds.y + 15);
+			expect(point.y).toBeLessThanOrEqual(bounds.y + bounds.height - 15);
+		}
+		const move = button(page, 'Move layer');
+		const start = await center(move),
+			before = await center(text);
+		await drag(page, move, { x: start.x + 45, y: start.y });
+		await expect.poll(async () => (await center(text)).x).toBeGreaterThan(before.x + 40);
+		// Collapsing a small layer into the corner must not stack its hit targets.
+		await text.fill('Hi');
+		await button(page, 'Layer details').tap();
+		const width = page.getByLabel('Width (%)');
+		await width.fill('6');
+		await width.blur();
+		await page.keyboard.press('Escape');
+		await paper.scrollIntoViewIfNeeded();
+		const corner = (await paper.boundingBox())!;
+		await drag(page, move, { x: corner.x, y: corner.y });
+		for (const name of ['Rotate layer', 'Resize layer', 'Move layer'])
+			await button(page, name).tap({ trial: true });
+	});
+
+	test('a page sticker overlapping the page strip does not steal the add-page tap', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 360, height: 740 });
+		await page.route('**/api/stickers?*', (route) => route.fulfill({ json: { items: [] } }));
+		const b = (name: string) => button(page, name);
+		await b('Templates').tap();
+		await page.getByRole('button', { name: /^Magazine/ }).tap();
+		await b('Start editing').tap();
+		const add = b('Add zine page');
+		await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await b('Add').tap();
+		await b('Sticker').last().tap();
+		await b('Disco ball').tap();
+		const sticker = b('Move sticker');
+		await drag(page, sticker, await center(add));
+		await page.locator('[data-sticker-anchor]').tap({ position: { x: 40, y: 350 } });
+		await expect(sticker).toHaveAttribute('aria-pressed', 'false');
+		expect(
+			await add.evaluate((el) => {
+				const r = el.getBoundingClientRect();
+				return document
+					.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+					.some((node) => node.hasAttribute('data-page-sticker'));
+			})
+		).toBe(true);
+		await add.tap();
+		await expect(b('Page 2')).toHaveAttribute('aria-pressed', 'true');
+	});
+
 	test('tap rotated text to edit it in place and choose a starter sticker signed out', async ({
 		page
 	}) => {
@@ -184,6 +275,7 @@ test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone
 	await page.setViewportSize({ width: 360, height: 740 });
 	const reader = page.getByRole('region', { name: 'Zine' });
 	await expect(reader.getByText('Second')).toBeVisible();
+	await expect(reader.locator('[data-sticker-anchor]')).toBeVisible();
 	await reader.press('ArrowRight');
 	await expect(reader.getByText('First')).toBeVisible();
 	await b('Fullscreen zine').click();

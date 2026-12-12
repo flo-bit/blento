@@ -31,6 +31,48 @@
 	} = $props();
 	type Mode = 'move' | 'resize' | 'rotate';
 	let stage: HTMLDivElement;
+	let stageWidth = $state(0),
+		stageHeight = $state(0),
+		layerHeight = $state(0);
+	// Use the unrotated mirror's height: photos and wrapping text need not be square.
+	function handles(p: Piece) {
+		const theta = (p.angle * Math.PI) / 180;
+		const cos = Math.cos(theta),
+			sin = Math.sin(theta);
+		const w = (p.width * stageWidth) / 2000,
+			h = layerHeight / 2;
+		const points: { mode: Mode | 'lock'; x: number; y: number }[] = [];
+		function add(mode: Mode | 'lock', dx: number, dy: number) {
+			const x = clamp((p.x * stageWidth) / 1000 + dx * cos - dy * sin, 17, stageWidth - 17);
+			const y = clamp((p.y * stageHeight) / 1000 + dx * sin + dy * cos, 17, stageHeight - 17);
+			// At a corner, use the nearest free spot beside the other 40px hit targets.
+			const free = (a: number, b: number) =>
+				!points.some((pt) => Math.abs(pt.x - a) < 40 && Math.abs(pt.y - b) < 40);
+			let point = { mode, x, y };
+			if (!free(x, y)) {
+				let best = Infinity;
+				const xs = [x, ...points.flatMap((pt) => [pt.x - 40, pt.x + 40])];
+				const ys = [y, ...points.flatMap((pt) => [pt.y - 40, pt.y + 40])];
+				for (const a of xs)
+					for (const b of ys) {
+						if (a < 17 || a > stageWidth - 17 || b < 17 || b > stageHeight - 17) continue;
+						const distance = Math.hypot(a - x, b - y);
+						if (distance < best && free(a, b)) {
+							point = { mode, x: a, y: b };
+							best = distance;
+						}
+					}
+			}
+			points.push(point);
+		}
+		if (p.locked) add('lock', 0, -h - 22);
+		else {
+			add('resize', w, h);
+			add('rotate', 0, -h - 22);
+			if (p.kind === 'type') add('move', -w - 22, 0);
+		}
+		return points;
+	}
 	let gesture:
 		| {
 				id: number;
@@ -42,6 +84,7 @@
 				cy: number;
 				width: number;
 				height: number;
+				layerDiagonal: number;
 		  }
 		| undefined;
 	let live = $state.raw<Piece>();
@@ -69,7 +112,8 @@
 			cx: left + (p.x * width) / 1000,
 			cy: top + (p.y * height) / 1000,
 			width,
-			height
+			height,
+			layerDiagonal: Math.hypot((p.width * width) / 1000, layerHeight)
 		};
 	}
 	function move(e: PointerEvent) {
@@ -96,7 +140,10 @@
 		} else if (mode === 'resize') {
 			const delta =
 				Math.hypot(e.clientX - cx, e.clientY - cy) - Math.hypot(startX - cx, startY - cy);
-			live = { ...p, width: clamp(p.width + (2000 * delta) / width, 60, 1800) };
+			live = {
+				...p,
+				width: clamp(p.width + (2 * p.width * delta) / gesture.layerDiagonal, 60, 1800)
+			};
 		} else {
 			const angle =
 				p.angle +
@@ -162,7 +209,10 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (pointer capture delegates from buttons) -->
 <div
 	class="stage"
+	data-sticker-anchor
 	bind:this={stage}
+	bind:clientWidth={stageWidth}
+	bind:clientHeight={stageHeight}
 	style:aspect-ratio={ratio}
 	style:--sheet-ratio={ratio}
 	style:background-color={background}
@@ -216,45 +266,37 @@
 	{#if horizontal !== undefined}<span class="guide h" style:top={`${horizontal / 10}%`}></span>{/if}
 	{#if active}
 		{@const p = active}
-		<div class="handles" style={place(p)}>
+		<div class="handles" style={place(p)} bind:clientHeight={layerHeight}>
 			{#if p.kind === 'type' && !p.locked}
 				{@render typeField(p, items[p.slot])}
-				<button
-					class="handle move"
-					class:below={selected && selected.y < 250}
-					aria-label="Move layer"
-					onpointerdown={(e) => down(e, p, 'move')}
-					onkeydown={(e) => keys(e, p)}
-					onclick={(e) => {
-						if (!e.detail) focus(p.key);
-					}}
-				>
-					<Icon img={Move} size={16} />
-				</button>
 			{:else}
 				<div class="invisible" aria-hidden="true">
 					<Art piece={p} leaf={items[p.slot]} editing />
 				</div>
 			{/if}
 		</div>
-		{#each p.locked ? ['lock'] : ['rotate', 'resize'] as mode (mode)}
-			{@const theta = (p.angle * Math.PI) / 180}
-			{@const distance = `max(36px, ${p.width / 20}cqw) * ${mode === 'rotate' ? -1 : 1}`}
+		{#each handles(p) as { mode, x, y } (mode)}
 			<button
 				class="handle"
-				aria-label={mode === 'lock'
-					? 'Unlock layer'
-					: mode === 'rotate'
-						? 'Rotate layer'
-						: 'Resize layer'}
-				style:left={`clamp(17px, ${p.x / 10}% + ${distance} * ${Math.cos(theta)}, 100% - 17px)`}
-				style:top={`clamp(17px, ${p.y / 10}% + ${distance} * ${Math.sin(theta)}, 100% - 17px)`}
+				aria-label={{
+					lock: 'Unlock layer',
+					rotate: 'Rotate layer',
+					resize: 'Resize layer',
+					move: 'Move layer'
+				}[mode]}
+				style:left={`${x}px`}
+				style:top={`${y}px`}
+				onkeydown={(e) => {
+					if (mode === 'move') keys(e, p);
+				}}
 				onpointerdown={(e) => {
-					if (mode !== 'lock') down(e, p, mode as Mode);
+					if (mode !== 'lock') down(e, p, mode);
 				}}
 				onclick={(e) => {
 					if (mode === 'lock') patch(p, { locked: false });
-					else if (!e.detail)
+					else if (mode === 'move') {
+						if (!e.detail) focus(p.key);
+					} else if (!e.detail)
 						patch(
 							p,
 							mode === 'rotate'
@@ -264,7 +306,7 @@
 				}}
 			>
 				<Icon
-					img={mode === 'lock' ? Lock : mode === 'rotate' ? RotateCw : MoveDiagonal2}
+					img={{ lock: Lock, rotate: RotateCw, resize: MoveDiagonal2, move: Move }[mode]}
 					size={16}
 				/>
 			</button>
@@ -319,14 +361,6 @@
 		pointer-events: none;
 		outline: 2px solid #6366f1;
 		box-shadow: 0 0 0 3px #fff9;
-	}
-	.move {
-		pointer-events: auto;
-		left: 50%;
-		top: -22px;
-	}
-	.move.below {
-		top: calc(100% + 22px);
 	}
 	.handle {
 		display: grid;

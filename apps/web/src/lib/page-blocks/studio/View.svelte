@@ -63,6 +63,7 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions (swipe complements the page buttons) -->
 		<div
 			class="book"
+			data-sticker-anchor={expanded ? undefined : ''}
 			ontouchstart={(e) => {
 				start =
 					e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : undefined;
@@ -115,7 +116,12 @@
 			{#if fullscreen}{@render reader(true)}{/if}
 		</dialog>
 	{:else}
-		<div class="collage" style:aspect-ratio={stock.ratio} style:background={stock.background}>
+		<div
+			class="collage"
+			data-sticker-anchor
+			style:aspect-ratio={stock.ratio}
+			style:background={stock.background}
+		>
 			<Sheet pieces={scene.pieces.filter((p) => p.sheet === scene.sheets[0])} {items} />
 		</div>
 	{/if}

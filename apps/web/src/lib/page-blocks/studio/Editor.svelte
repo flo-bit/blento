@@ -484,6 +484,16 @@
 		max-width: 100%;
 		margin-inline: auto;
 	}
+	/* Keep only the controls above inactive page stickers, not the paper or empty gutters. */
+	.studio > .tools,
+	.strip {
+		z-index: 17;
+		pointer-events: none;
+	}
+	.studio > .tools > :global(*),
+	.strip > :global(*) {
+		pointer-events: auto;
+	}
 	.tools {
 		display: flex;
 		align-items: center;
