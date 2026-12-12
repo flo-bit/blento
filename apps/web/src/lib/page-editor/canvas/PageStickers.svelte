@@ -57,28 +57,41 @@
 				y: clamp(c.y + x * sin + y * cos, top, bottom)
 			};
 		}
-		const rotate = handle(0, -r - 29),
-			resize = handle(r, r);
-		if (Math.hypot(rotate.x - resize.x, rotate.y - resize.y) < 37)
-			rotate.x = clamp(resize.x + (resize.x > page.width / 2 ? -40 : 40), 19, page.width - 19);
 		const edge = (Math.abs(cos) + Math.abs(sin)) * r;
-		const above = Math.min(c.y - edge, rotate.y, resize.y) - 43;
-		const below = Math.max(c.y + edge, rotate.y, resize.y) + 43;
-		const y =
-			below <= bottom
-				? below
-				: above >= top
-					? above
-					: c.y > (top + bottom) / 2
-						? top + 6
-						: bottom - 6;
+		const show = c.y + edge > visible.top && c.y - edge < visible.bottom;
+		// Follow the outline. For tiny artwork or corners clipped by the viewport,
+		// fan out just the colliding controls. Keep the centre free to drag.
+		const used = [c];
+		function spot(x: number, y: number) {
+			const point = handle(x, y);
+			const fits = (q: Point) => used.every((p) => Math.hypot(p.x - q.x, p.y - q.y) >= 36);
+			if (!fits(point)) {
+				for (const distance of [38, 54, 76, 96]) {
+					const nearby = Array.from({ length: 16 }, (_, i) => ({
+						x: clamp(point.x + distance * Math.cos((i * Math.PI) / 8), 19, page.width - 19),
+						y: clamp(point.y + distance * Math.sin((i * Math.PI) / 8), top, bottom)
+					})).find(fits);
+					if (nearby) {
+						Object.assign(point, nearby);
+						break;
+					}
+				}
+			}
+			used.push(point);
+			return point;
+		}
+		const d = Math.max(28, r);
 		return {
-			rotate,
-			resize,
-			bar: { x: clamp(c.x, 68, page.width - 68), y: clamp(y, top + 5, bottom - 5) },
-			show: c.y + edge > visible.top && c.y - edge < visible.bottom
+			show,
+			rotate: spot(0, -d - 29),
+			resize: spot(d, d),
+			remove: spot(-d, -d),
+			layer: spot(d, -d),
+			pin: spot(-d, d)
 		};
 	}
+	const corner =
+		'ring-accent-500 pointer-events-auto absolute z-[22] size-8! -translate-x-1/2 -translate-y-1/2 rounded-full! bg-white! text-zinc-900! shadow-md ring-1 dark:bg-zinc-800! dark:text-white!';
 	function location(point: Point) {
 		return cellStyle({ left: `${point.x}px`, top: `${point.y}px` });
 	}
@@ -315,10 +328,7 @@
 					label="Rotate sticker"
 					title="Drag to rotate, or click for 15°"
 					style={location(tools.rotate)}
-					class={[
-						'ring-accent-500 pointer-events-auto absolute z-[22] size-8! -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full! bg-white! text-zinc-900! shadow-md ring-1 dark:bg-zinc-800! dark:text-white!',
-						!tools.show && !draft && 'invisible'
-					]}
+					class={[corner, 'cursor-grab touch-none', !tools.show && !draft && 'invisible']}
 					onpointerdown={(e) => gesture(e, 'rotate', id, p, center, page, targets)}
 					onclick={(e) => {
 						if (!e.detail || !dragged)
@@ -331,10 +341,7 @@
 					label="Resize sticker"
 					title="Drag to resize, or click to enlarge"
 					style={location(tools.resize)}
-					class={[
-						'ring-accent-500 pointer-events-auto absolute z-[22] size-8! -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none rounded-full! bg-white! text-zinc-900! shadow-md ring-1 dark:bg-zinc-800! dark:text-white!',
-						!tools.show && !draft && 'invisible'
-					]}
+					class={[corner, 'cursor-nwse-resize touch-none', !tools.show && !draft && 'invisible']}
 					onpointerdown={(e) => gesture(e, 'resize', id, p, center, page, targets)}
 					onclick={(e) => {
 						if (!e.detail || !dragged)
@@ -343,28 +350,43 @@
 				>
 					<Icon img={MoveDiagonal} size={18} />
 				</IconButton>
-				<div
-					data-sticker-tools
-					class={[
-						'pointer-events-auto absolute z-[21] flex -translate-x-1/2 -translate-y-1/2 gap-0.5 rounded-full bg-white p-1 text-zinc-900 shadow-md ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white',
-						(!tools.show || draft) && 'invisible'
-					]}
-					style={location(tools.bar)}
-				>
+				{#if tools.show && !draft}
 					<IconButton
-						label={pinLabel}
-						title={pinLabel}
-						disabled={!target && !p.anchor}
-						aria-pressed={!!p.anchor}
-						class="aria-pressed:bg-accent-500/25 size-9"
-						onclick={() =>
-							setSticker(ed, id, place(p, center, page, p.anchor ? undefined : target))}
+						label="Remove sticker"
+						title="Remove sticker"
+						class={[corner, 'hover:text-red-500!']}
+						style={location(tools.remove)}
+						onclick={() => ed.remove(id)}
 					>
-						<Icon img={p.anchor ? PinOff : Pin} size={18} />
+						<Icon img={X} size={18} />
 					</IconButton>
+					{#if target || p.anchor}
+						{@const subject = target?.photo ? 'photo' : target?.card ? 'card' : 'section'}
+						<IconButton
+							label={pinLabel}
+							title={p.anchor ? 'Unpin and stay on the page' : `Move with this ${subject}`}
+							aria-pressed={!!p.anchor}
+							class={[
+								corner,
+								p.anchor &&
+									'bg-accent-500! text-accent-950! dark:bg-accent-500! dark:text-accent-950!'
+							]}
+							style={location(tools.pin)}
+							onclick={() => {
+								setSticker(ed, id, place(p, center, page, p.anchor ? undefined : target));
+								ed.say(
+									p.anchor ? 'Unpinned. Stays on the page.' : `Pinned. Moves with this ${subject}.`
+								);
+							}}
+						>
+							<Icon img={p.anchor ? PinOff : Pin} size={17} />
+						</IconButton>
+					{/if}
 					<IconButton
 						label={p.behind ? 'Bring in front' : 'Send behind content'}
-						class="size-9"
+						title={p.behind ? 'Bring in front' : 'Send behind content'}
+						class={corner}
+						style={location(tools.layer)}
 						onclick={() => {
 							setSticker(ed, id, { ...p, behind: !p.behind });
 							if (!p.behind) ed.say('Behind content. Find it in Add → Sticker.');
@@ -372,10 +394,7 @@
 					>
 						<Icon img={p.behind ? BringToFront : SendToBack} size={18} />
 					</IconButton>
-					<IconButton label="Remove sticker" class="size-9" onclick={() => ed.remove(id)}>
-						<Icon img={X} size={18} />
-					</IconButton>
-				</div>
+				{/if}
 			</div>
 		{/if}
 	{/snippet}

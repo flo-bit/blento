@@ -43,6 +43,12 @@ test('drag from the picker directly onto the page, with separate handles and one
 	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
 	const at = await center(art);
 	expect(Math.hypot(at.x - 356, at.y - 320)).toBeLessThan(2);
+	await expect(page.locator('[data-sticker-tools]')).toHaveCount(0);
+	const remove = await center(b(page, 'Remove sticker'));
+	const layer = await center(b(page, 'Send behind content'));
+	expect(remove.x).toBeLessThan(at.x);
+	expect(layer.x).toBeGreaterThan(at.x);
+	expect(Math.max(remove.y, layer.y)).toBeLessThan(at.y);
 	const rotate = await center(b(page, 'Rotate sticker'));
 	const resize = await center(b(page, 'Resize sticker'));
 	expect(rotate.x).toBeCloseTo(at.x, 0);
@@ -84,6 +90,7 @@ test('Simple page sticker follows its card in Preview, transforms once per gestu
 	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
 	const pt = await center(link);
 	await drag(page, sticker, pt.x, pt.y);
+	await expect(b(page, 'Pin to card')).toHaveAttribute('title', 'Move with this card');
 	await b(page, 'Pin to card').click();
 	await expect(b(page, 'Unpin sticker')).toBeVisible();
 	const initial = await art.getAttribute('style');
@@ -303,9 +310,25 @@ test.describe('phone sticker', () => {
 		});
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await expect.poll(async () => (await center(art)).x).toBeLessThan(32);
-		const tools = (await page.locator('[data-sticker-tools]').boundingBox())!;
-		expect(tools.x).toBeGreaterThanOrEqual(0);
-		expect(tools.x + tools.width).toBeLessThanOrEqual(320);
+		const positions = [];
+		for (const name of [
+			'Rotate sticker',
+			'Resize sticker',
+			'Remove sticker',
+			'Send behind content'
+		]) {
+			const handle = b(page, name);
+			const box = (await handle.boundingBox())!;
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(320);
+			expect(box.y).toBeGreaterThanOrEqual(56);
+			const point = await center(handle);
+			for (const p of positions)
+				expect(Math.hypot(point.x - p.x, point.y - p.y)).toBeGreaterThan(32);
+			positions.push(point);
+		}
+		await expect(b(page, 'Pin to section')).toHaveCount(0);
+		await page.screenshot({ path: test.info().outputPath('edge.png') });
 		await b(page, 'Preview').tap();
 		await expect(page.locator('[data-sticker-tools]')).toHaveCount(0);
 		await expect(art).toBeVisible();
