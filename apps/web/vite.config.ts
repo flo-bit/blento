@@ -5,7 +5,8 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import { searchForWorkspaceRoot } from 'vite';
 import { sveltekitOG } from '@ethercorps/sveltekit-og/plugin';
 import { createHash } from 'node:crypto';
@@ -20,6 +21,10 @@ import { KIT_PATHS } from './src/lib/atmo/store/asset-archive';
 
 // `pnpm kit:local` links a kit checkout that may live outside this workspace.
 const kitRoot = dirname(dirname(createRequire(import.meta.url).resolve('@atmo-dev/kit/theme.css')));
+// Until Kit ships the picker, develop against its built subpath without relinking
+// the shared editor engine or changing the workspace lockfile.
+const pickerRoot = process.env.ATMO_KIT_PATH ? resolve(process.env.ATMO_KIT_PATH) : kitRoot;
+const picker = join(pickerRoot, 'dist/stickers.js');
 
 /**
  * Card views moved into `src/lib/page` (planning/page-editor-v3.md, step 4c) keep the scoped-CSS
@@ -111,11 +116,18 @@ export default defineConfig({
 	resolve: {
 		dedupe: ['bits-ui', '@internationalized/date', 'svelte'],
 		// Vitest has no Worker runtime: bindings come from a stub there.
-		alias: process.env.VITEST
-			? {
-					'cloudflare:workers': fileURLToPath(new URL('./src/test/cloudflare.ts', import.meta.url))
-				}
-			: {}
+		alias: {
+			'@atmo-dev/kit/stickers': existsSync(picker)
+				? picker
+				: fileURLToPath(new URL('./src/lib/page-blocks/stickers/unavailable.ts', import.meta.url)),
+			...(process.env.VITEST
+				? {
+						'cloudflare:workers': fileURLToPath(
+							new URL('./src/test/cloudflare.ts', import.meta.url)
+						)
+					}
+				: {})
+		}
 	},
 	optimizeDeps: { ...optimizeDeps, include: [...optimizeDeps.include, ...kitEditorDeps] },
 	// The Cloudflare adapter pre-bundles server dependencies in dev too. Scan the whole app at
@@ -147,7 +159,7 @@ export default defineConfig({
 	server: {
 		host: '127.0.0.1',
 		port: 5179,
-		fs: { allow: [searchForWorkspaceRoot(process.cwd()), kitRoot] }
+		fs: { allow: [searchForWorkspaceRoot(process.cwd()), kitRoot, pickerRoot] }
 	},
 	build: {
 		sourcemap: true,

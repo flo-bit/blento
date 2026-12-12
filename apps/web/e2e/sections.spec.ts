@@ -1,0 +1,110 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+test.beforeEach(async ({ page, baseURL }) => {
+	test.setTimeout(150000);
+	const origin = new URL(baseURL!).origin;
+	await page.route(
+		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
+		(route) => route.abort()
+	);
+	page.on('request', (req) => {
+		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
+			throw new Error(`Unexpected request: ${req.url()}`);
+	});
+	await page.goto('/edit/try');
+	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
+});
+
+test('insert between sections, rename, style, duplicate, hide, reorder and undo', async ({
+	page
+}) => {
+	const b = (name: string) => button(page, name);
+	await page.getByRole('button', { name: /^Sections/ }).click();
+	await b('Start editing').click();
+	await b('Insert after Text').click();
+	await b('Quote').click();
+	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
+	await quote.fill('Make a small thing.');
+	const ids = () =>
+		page
+			.locator('[data-section]')
+			.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-section')));
+	expect(await ids()).toEqual(['intro', 'quote', 'grid']);
+	await b('Quote, section settings').click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Section name').fill('Postscript');
+	await dialog.getByText('Section style', { exact: true }).click();
+	await dialog.getByLabel('Background', { exact: true }).selectOption('gradient');
+	await dialog.getByLabel('Width', { exact: true }).selectOption('wide');
+	await dialog.getByRole('button', { name: 'Duplicate section' }).click();
+	await expect(quote).toHaveCount(2);
+	await page.locator('[data-section="quote-2"] [data-settings]').click();
+	await dialog.getByLabel('Hide on site').check();
+	await expect(dialog.getByText(/still public/)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page
+		.locator('[data-section="quote"] [aria-label="Move Postscript section"]')
+		.press('ArrowUp');
+	expect((await ids())[0]).toBe('quote');
+	await b('Undo').click();
+	expect((await ids())[0]).toBe('intro');
+	await b('Preview').click();
+	await expect(page.locator('blockquote')).toHaveCount(1);
+	await expect(page.locator('[data-section-handle]')).toHaveCount(0);
+	await expect(page.locator('[data-width="wide"][data-surface="gradient"] blockquote')).toHaveText(
+		'Make a small thing.'
+	);
+});
+
+test('a guest can upload stickers and keep the sheet across reload and Preview', async ({
+	page
+}) => {
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Personal/ }).click();
+	await b('Start editing').click();
+	const chooser = page.waitForEvent('filechooser');
+	await b('Add sticker').click();
+	const file = {
+		name: 'cutout.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4HxX1nwEIABGOArM2ixpuAAAAAElFTkSuQmCC',
+			'base64'
+		)
+	};
+	await (await chooser).setFiles([file, file]);
+	await expect(page.locator('[data-section="stickers"] img')).toHaveCount(2);
+	await b('Move sticker right').click();
+	await b('Saved in this browser').waitFor();
+	await page.reload();
+	await expect(b('Sticker 2')).toBeVisible();
+	await b('Preview').click();
+	await expect(page.locator('#stickers img')).toHaveCount(2);
+	await expect
+		.poll(() =>
+			page
+				.locator('#stickers img')
+				.evaluateAll((imgs) => imgs.every((el) => (el as HTMLImageElement).naturalWidth === 2))
+		)
+		.toBe(true);
+});
+
+test('choosing Photography keeps Simple mode and alternatives usable at 320px', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await b('Start editing').click();
+	await expect(page.locator('[data-section="gallery"]')).toBeVisible();
+	await b('Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await expect(page.getByRole('radio', { name: 'Simple' })).toBeChecked();
+	await page.getByText('Change layout', { exact: true }).click();
+	await page.getByRole('radio', { name: 'Carousel', exact: true }).click();
+	await expect(page.getByRole('radio', { name: 'Carousel', exact: true })).toBeChecked();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
