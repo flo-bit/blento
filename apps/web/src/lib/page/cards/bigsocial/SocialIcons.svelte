@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
 	import { Link } from '@sketchyicons/svelte';
+	import type { Snippet } from 'svelte';
 	import { platformsData, platformSvg } from '../../platforms.ts';
 	import { getPageHost } from '../../context.ts';
 	import { safeHref, cellStyle, imageSrc } from '../../safe.ts';
@@ -9,12 +10,14 @@
 		group,
 		row = false,
 		active,
+		actions,
 		onpick
 	}: {
 		group: SocialGroup;
 		row?: boolean;
 		active?: number;
-		onpick?: (index: number) => void;
+		actions?: Snippet<[index: number, title: string]>;
+		onpick?: (index: number, anchor: HTMLButtonElement) => void;
 	} = $props();
 	const host = getPageHost();
 </script>
@@ -67,23 +70,27 @@
 				/>{/if}
 		{/snippet}
 		{#if onpick}
-			<button
-				type="button"
-				class={[
-					...classes,
-					'aria-pressed:outline-accent-500 aria-pressed:outline-2 aria-pressed:outline-offset-2'
-				]}
-				aria-pressed={i === active}
-				aria-label="Edit icon {i + 1}: {title}"
-				{title}
-				style={color}
-				onclick={(event) => {
-					event.stopPropagation();
-					onpick?.(i);
-				}}
-			>
-				{@render glyph()}
-			</button>
+			<div class="relative shrink-0">
+				<button
+					type="button"
+					data-icon-index={i}
+					class={[
+						...classes,
+						'aria-expanded:outline-accent-500 aria-expanded:outline-2 aria-expanded:outline-offset-2'
+					]}
+					aria-haspopup="dialog"
+					aria-expanded={i === active}
+					aria-label="Edit icon {i + 1}: {title}"
+					style={color}
+					onclick={(event) => {
+						event.stopPropagation();
+						onpick?.(i, event.currentTarget);
+					}}
+				>
+					{@render glyph()}
+				</button>
+				{@render actions?.(i, title)}
+			</div>
 		{:else}
 			<a
 				aria-label={title}

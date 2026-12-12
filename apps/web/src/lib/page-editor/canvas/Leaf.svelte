@@ -4,7 +4,8 @@
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
-	import SocialIcons from '../../page/cards/bigsocial/SocialIcons.svelte';
+	import SocialEditor from '../ui/SocialEditor.svelte';
+	import { readSocial } from '../../page/social.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
 	import Row from '#lib/atmo/view/Row.svelte';
 	import { sections, type CardSection } from '../../page/sections.ts';
@@ -22,15 +23,12 @@
 		ed,
 		node,
 		leaf,
-		section,
-		armed = true
+		section
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		leaf: Leaf | null;
 		section: CardSection;
-		/** Whether a click edits text (on touch a card is selected first). */
-		armed?: boolean;
 	} = $props();
 
 	let row = $derived(sections[section.kind].view === 'flow');
@@ -41,7 +39,6 @@
 	let headingInput = $state<HTMLInputElement>();
 
 	function start(event: MouseEvent | KeyboardEvent) {
-		if (!armed) return;
 		event.stopPropagation();
 		ed.select(node.id);
 		editing = true;
@@ -94,9 +91,8 @@
 	<div
 		data-inline
 		class={[
-			'w-full',
-			row ? 'hover:bg-base-500/5 min-h-14 rounded-xl px-2 py-3 break-words' : 'h-full',
-			armed && 'cursor-text'
+			'w-full cursor-text',
+			row ? 'hover:bg-base-500/5 min-h-14 rounded-xl px-2 py-3 break-words' : 'h-full'
 		]}
 		onclick={start}
 	>
@@ -142,27 +138,19 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<span
 				data-inline
-				class={[
-					'line-clamp-1',
-					row && 'w-full',
-					armed && 'cursor-text',
-					!data.text && 'opacity-45'
-				]}
+				class={['line-clamp-1 cursor-text', row && 'w-full', !data.text && 'opacity-45']}
 				onclick={start}
 			>
 				{data.text || 'Heading'}
 			</span>
 		{/if}
 	</div>
-{:else if leaf?.body.kind === 'social'}
-	<SocialIcons
-		group={leaf.body.group}
+{:else if leaf?.body.kind === 'social' || (type?.cardType === 'bigsocial' && type.level === 'content' && kind !== 'germ')}
+	<SocialEditor
+		{ed}
+		{node}
 		{row}
-		active={ed.selected === node.id ? ed.socialIndex : undefined}
-		onpick={(i) => {
-			ed.select(node.id);
-			ed.socialIndex = i;
-		}}
+		group={leaf?.body.kind === 'social' ? leaf.body.group : readSocial(node)}
 	/>
 {:else if leaf}
 	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">

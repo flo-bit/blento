@@ -42,7 +42,6 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean) {
 		(kind !== 'link' || grid);
 	return {
 		kind,
-		definition,
 		text,
 		social,
 		link,
@@ -51,7 +50,8 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean) {
 		label,
 		color,
 		extra,
-		inline: !!(text || social || link || image || direct || label),
-		settings: !!(color || extra || !editable)
+		inline: !text && !social && !!(link || image || direct || label),
+		settings: !!(text || social || color || extra || !editable),
+		onCanvas: text || social
 	};
 }

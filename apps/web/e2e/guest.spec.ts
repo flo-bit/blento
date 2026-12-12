@@ -127,27 +127,32 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 		.toBe(2);
 });
 
-test('text formatting lives on the canvas, and the corner remove button is undoable', async ({
+test('typing opens no panel, formatting is opt-in and the corner remove button is undoable', async ({
 	page
 }) => {
 	await page.getByRole('button', { name: 'Start editing' }).click();
 	await page.getByRole('button', { name: 'Write text', exact: true }).click();
 	await page.locator('[contenteditable=true]').first().fill('On the canvas');
 	const card = page.locator('[data-node][aria-label=Text]');
-	const tools = page.locator('[data-inline-tools]');
-	await tools.getByRole('button', { name: 'Set text size 3' }).click();
-	await tools.getByRole('radio', { name: 'Align right' }).click();
-	await expect(tools.getByRole('button', { name: 'Set text size 3' })).toHaveAttribute(
+	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
+	const panel = page.getByRole('dialog');
+	await expect(panel).toHaveCount(0);
+	await card.locator('[data-settings-button]').click();
+	await panel.getByRole('button', { name: 'Set text size 3' }).click();
+	await panel.getByRole('radio', { name: 'Align right' }).click();
+	await expect(panel.getByRole('button', { name: 'Set text size 3' })).toHaveAttribute(
 		'aria-pressed',
 		'true'
 	);
 	await expect(card.getByText('On the canvas')).toHaveCSS('font-size', '24px');
-	await card.locator('[data-settings-button]').click();
-	const panel = page.getByRole('dialog');
 	await expect(panel.getByRole('radio', { name: 'Accent' })).toBeVisible();
 	await expect(panel.getByRole('textbox')).toHaveCount(0);
-	await expect(panel.getByRole('button', { name: /text size|Delete/i })).toHaveCount(0);
+	await expect(panel.getByRole('button', { name: /Delete/i })).toHaveCount(0);
 	await page.keyboard.press('Escape');
+	await card.getByText('On the canvas').click();
+	await expect(card.locator('[contenteditable=true]')).toBeFocused();
+	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
+	await expect(panel).toHaveCount(0);
 	const remove = card.locator('[data-remove]');
 	const bounds = await card.boundingBox();
 	const handle = await remove.boundingBox();
@@ -219,26 +224,53 @@ test('social cards keep ordered links, custom icons and position, with settings 
 	await button('Social icons').click();
 	await dialog.getByLabel('URL').fill('github.com/example');
 	await button('Add link').click();
-	const tools = page.locator('[data-inline-tools]');
-	const action = (name: string) => tools.getByRole('button', { name, exact: true });
-	await action('Add another link').click();
-	await tools.getByLabel('New link').fill('example.org/music');
-	await action('Add link').click();
+	const icons = page.locator('[data-social-icons]');
+	const add = icons.getByRole('button', { name: 'Add another link' });
+	const remove = icons.getByRole('button', { name: /Remove icon 1:/ });
+	const links = icons.locator('[data-icon-index]');
+	await page.mouse.move(10, 110);
+	await expect(add).toBeHidden();
+	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
+	await links.first().hover();
+	await expect(remove).toBeVisible();
+	await add.click();
+	await dialog.getByLabel('URL').fill('example.org/song');
+	await button('Add link').click();
+	await expect(links).toHaveCount(2);
+	await page.mouse.move(10, 110);
+	await expect(add).toBeHidden();
+	await links.last().click();
+	await expect(dialog.getByLabel('URL')).toHaveValue('https://example.org/song');
+	await dialog.getByLabel('URL').fill('example.org/music');
+	await dialog.getByLabel('URL').press('Tab');
+	const icon = await links.last().boundingBox();
+	const popup = await dialog.boundingBox();
+	expect(Math.abs(popup!.y - icon!.y - icon!.height)).toBeLessThan(16);
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		action('Upload icon image').click()
+		button('Upload image').click()
 	]);
 	await chooser.setFiles(picture);
-	const icons = page.locator('[data-social-icons]');
-	await expect(icons.locator('img')).toBeVisible();
-	await action('Restore automatic icon').click();
+	await expect(links.last().locator('img')).toBeVisible();
+	await button('Restore automatic icon').click();
 	await expect(icons.locator('img')).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(icons.locator('img')).toBeVisible();
+	await links.last().click();
+	await button('Move icon left').click();
+	await expect(links.first().locator('img')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await links.first().hover();
+	await remove.click();
+	await expect(links).toHaveCount(1);
+	await expect(icons.locator('img')).toHaveCount(0);
+	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+	await expect(links.first().locator('img')).toBeVisible();
 	const dots = page.locator('[data-settings-button]');
 	await dots.click();
 	await expect(dialog.getByRole('radio', { name: 'Accent' })).toBeVisible();
-	await expect(dialog.getByRole('textbox')).toHaveCount(0);
+	await expect(dialog.getByLabel('URL')).toHaveCount(0);
 	await expect(button('Delete')).toHaveCount(0);
 	const anchor = await dots.boundingBox();
 	const panel = await dialog.boundingBox();
@@ -247,16 +279,14 @@ test('social cards keep ordered links, custom icons and position, with settings 
 		Math.abs(anchor!.x - panel!.x - panel!.width)
 	);
 	expect(gap).toBeLessThan(16);
+	await dialog.getByRole('radio', { name: 'Align right' }).click();
+	await dialog.getByRole('radio', { name: 'Align bottom' }).click();
 	await dots.click();
 	await expect(dialog).toHaveCount(0);
-	await icons.getByRole('button').last().click();
-	await action('Move icon left').click();
-	await tools.getByRole('radio', { name: 'Align right' }).click();
-	await tools.getByRole('radio', { name: 'Align bottom' }).click();
-	await expect(icons.getByRole('button').first().locator('img')).toBeVisible();
 	await expect(page.getByText('Saved in this browser')).toBeVisible();
 	await page.reload();
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(icons.locator('button')).toHaveCount(0);
 	const uploaded = icons.locator('a').first();
 	await expect(uploaded).toHaveAttribute('href', 'https://example.org/music');
 	await expect
@@ -281,9 +311,12 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await add('Heading');
 	const title = page.getByRole('textbox', { name: 'Heading' });
 	await title.fill('Get in touch');
+	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
 	await title.press('Enter');
-	await page.getByRole('button', { name: 'Set text size 3' }).click();
-	await page.getByRole('radio', { name: 'Align center' }).click();
+	await page.locator('[data-settings-button]').click();
+	await dialog.getByRole('button', { name: 'Set text size 3' }).click();
+	await dialog.getByRole('radio', { name: 'Align center' }).click();
+	await page.keyboard.press('Escape');
 	await add('Button');
 	await dialog.getByLabel('URL').fill('example.org/hello');
 	await dialog.getByLabel('Button text').fill('Say hello');
@@ -295,13 +328,15 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await add('Social icons');
 	await dialog.getByLabel('URL').fill('https://github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
-	const tools = page.locator('[data-inline-tools]');
-	await tools.getByRole('button', { name: 'Add another link' }).click();
-	await tools.getByLabel('New link').fill('https://bsky.app/profile/example.org');
-	await tools.getByRole('button', { name: 'Add link', exact: true }).click();
-	await tools.getByRole('radio', { name: 'Align right' }).click();
-	await expect(page.locator('[data-social-icons] button')).toHaveCount(2);
-	await expect(page.locator('[data-settings-button]')).toHaveCount(0);
+	const icons = page.locator('[data-social-icons]');
+	await icons.hover();
+	await icons.getByRole('button', { name: 'Add another link' }).click();
+	await dialog.getByLabel('URL').fill('https://bsky.app/profile/example.org');
+	await dialog.getByRole('button', { name: 'Add link', exact: true }).click();
+	await expect(icons.locator('[data-icon-index]')).toHaveCount(2);
+	await page.locator('[data-settings-button]').click();
+	await dialog.getByRole('radio', { name: 'Align right' }).click();
+	await page.keyboard.press('Escape');
 	await add('Contact card');
 	await page.getByPlaceholder('First name').fill('River');
 	await page.getByPlaceholder('Last name').fill('Stone');
@@ -367,6 +402,44 @@ test('List text stays editable and timers fit a row in editor and preview', asyn
 
 test.describe('small screen', () => {
 	test.use({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
+	test('touch social controls add, edit and remove individual links without hover', async ({
+		page
+	}) => {
+		await page.getByRole('button', { name: /^Links/ }).tap();
+		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('button', { name: 'Social icons' }).tap();
+		const add = async (url: string) => {
+			await dialog.getByLabel('URL').fill(url);
+			await dialog.getByRole('button', { name: 'Add link' }).tap();
+		};
+		await add('github.com/example');
+		const icons = page.locator('[data-social-icons]');
+		await icons.getByRole('button', { name: 'Add another link' }).tap();
+		await add('example.org/one');
+		await icons.locator('[data-icon-index]').last().tap();
+		await dialog.getByLabel('URL').fill('example.org/two');
+		await dialog.getByLabel('URL').press('Enter');
+		await icons.getByRole('button', { name: /Remove icon 1:/ }).tap();
+		await page.getByRole('button', { name: 'Preview' }).tap();
+		await expect(icons.locator('a')).toHaveCount(1);
+		await expect(icons.locator('a')).toHaveAttribute('href', 'https://example.org/two');
+	});
+	test('one tap edits existing text without a toolbar below the card', async ({ page }) => {
+		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await page.getByRole('button', { name: 'Write text' }).tap();
+		const field = page.locator('[data-node] [contenteditable=true]');
+		await field.fill('Tap to edit');
+		await field.press('Escape');
+		await page.keyboard.press('Escape');
+		await page.getByText('Tap to edit').tap();
+		await expect(field).toBeFocused();
+		await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.locator('[data-settings-button]').tap();
+		await expect(page.getByRole('dialog').getByRole('button', { name: 'Wide' })).toBeVisible();
+	});
 	test('size and remove stay with the selected card without covering Add', async ({ page }) => {
 		await page.getByRole('button', { name: 'Start editing' }).tap();
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();

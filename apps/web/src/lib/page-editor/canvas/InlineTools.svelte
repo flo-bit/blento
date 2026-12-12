@@ -1,18 +1,12 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
+	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { Image, Tag } from '@sketchyicons/svelte';
 	import { toUri, appLinkUri, type PageNode } from '@atmo-dev/kit/page';
-	import { SettingsTextSize } from '#lib/cards/_settings/index.ts';
-	import { textSizeClasses } from '../../page/cards/text/styles.ts';
-	import { textSizeClasses as headings } from '../../page/cards/section/styles.ts';
+	import CardSize from '../ui/CardSize.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { controlsFor } from './controls.ts';
 	import CardFields from '../ui/CardFields.svelte';
-	import SocialEditor from '../ui/SocialEditor.svelte';
-	import Position from '../ui/Position.svelte';
-	import { cellOf } from '../document.ts';
-	import { presetsFor } from './rules.ts';
 	let {
 		ed,
 		node,
@@ -21,13 +15,7 @@
 	}: { ed: EditorState; node: PageNode; grid: boolean; touch?: boolean } = $props();
 	let type = $derived(ed.typeOf(node));
 	let controls = $derived(controlsFor(type, grid));
-	let sizes = $derived(
-		touch && grid && type?.size?.resizable !== false
-			? presetsFor(controls.definition, ed.arrangement === 'default')
-			: []
-	);
 	let data = $derived(ed.settingsOf(node));
-	let heading = $derived(controls.kind === 'section');
 	let button = $derived(controls.kind === 'button');
 	let label = $derived(type?.caption === 'title' ? String(data.label ?? '') : (node.label ?? ''));
 	let file = $state<HTMLInputElement>();
@@ -64,7 +52,7 @@
 	const field = 'h-9 min-w-0 text-sm';
 </script>
 
-{#if controls.inline || sizes.length > 1}
+{#if controls.inline || (touch && grid)}
 	<!-- The wrapper isolates child control events from the page's click-to-deselect. -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
@@ -72,46 +60,14 @@
 		role="group"
 		aria-label="Edit {ed.nameOf(node)}"
 		bind:this={container}
-		class="border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50 grid w-full min-w-0 gap-1.5 rounded-2xl border p-1.5 font-sans text-sm font-normal shadow-sm select-text"
+		class="border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50 grid w-full min-w-0 gap-1.5 rounded-2xl border p-1.5 font-sans text-sm font-normal shadow-sm select-text empty:hidden"
 		onclick={(event) => event.stopPropagation()}
 		onkeydown={(event) => {
 			if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.target.form)
 				event.target.blur();
 		}}
 	>
-		{#if controls.social}
-			<SocialEditor {ed} {node} {grid} />
-		{:else if controls.text}
-			<div class="flex flex-wrap items-center justify-center gap-1">
-				<Position
-					{grid}
-					align={data.textAlign === 'right'
-						? 'end'
-						: data.textAlign === 'center'
-							? 'center'
-							: 'start'}
-					vertical={data.verticalAlign === 'bottom'
-						? 'bottom'
-						: data.verticalAlign === 'center' || (!data.verticalAlign && heading)
-							? 'center'
-							: 'top'}
-					onchange={(x, y) =>
-						edit({
-							textAlign: x === 'start' ? 'left' : x === 'end' ? 'right' : 'center',
-							verticalAlign: y
-						})}
-				/>
-				<div class="min-w-24 flex-1">
-					<SettingsTextSize
-						max={(heading ? headings : textSizeClasses).length - 1}
-						fallback={heading ? 1 : 0}
-						bind:value={
-							() => data.textSize as number | undefined, (value) => edit({ textSize: value })
-						}
-					/>
-				</div>
-			</div>
-		{:else if controls.direct}
+		{#if controls.direct}
 			<div class="grid min-w-0 gap-2 p-1">
 				{#key ed.historyRevision}<CardFields {ed} {node} inline />{/key}
 			</div>
@@ -168,24 +124,7 @@
 				onchange={(event) => url(event.currentTarget)}
 			/>
 		{/if}
-		{#if sizes.length > 1}
-			{@const cell = cellOf(node, ed.arrangement)}
-			<div role="toolbar" aria-label="Card size" class="flex justify-center gap-1">
-				{#each sizes as size (size.label)}<IconButton
-						size="sm"
-						label={size.label}
-						aria-pressed={cell.width === size.width && cell.height === size.height}
-						class="aria-pressed:text-accent-700 dark:aria-pressed:text-accent-300"
-						onclick={() => ed.resize(node, size.width, size.height)}
-					>
-						<span
-							class="rounded-[3px] bg-current"
-							style:width="{size.w * 5}px"
-							style:height="{size.h * 5}px"
-						></span>
-					</IconButton>{/each}
-			</div>
-		{/if}
+		{#if touch && grid}<CardSize {ed} {node} />{/if}
 		{#if controls.label}
 			{#if label || addingLabel}
 				<Input

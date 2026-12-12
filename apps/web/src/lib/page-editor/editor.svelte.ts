@@ -257,10 +257,7 @@ export class EditorState {
 			return false;
 		}
 	}
-	/** Active icon in the selected row. -1 is an unsaved new address. */
-	socialIndex = $state(0);
 	select(id: string | null, settings = false) {
-		if (id !== this.selected) this.socialIndex = 0;
 		this.core.select(id ? { page: this.open, nodes: [id] } : null);
 		this.settingsOpen = !!id && settings;
 		const where = id ? this.find(id) : undefined;

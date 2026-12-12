@@ -858,7 +858,9 @@
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
 						'group/wrapper @container/wrapper relative mx-auto',
-						selectedCard ? 'pb-80' : 'pb-36',
+						selectedCard && !controlsFor(ed.typeOf(selectedCard), true).onCanvas
+							? 'pb-80'
+							: 'pb-36',
 						device === 'desktop' && !small.current && 'extend-canvas',
 						theme.scheme,
 						device === 'phone' && !small.current
@@ -1101,7 +1103,7 @@
 				side={selectedCard ? 'right' : 'bottom'}
 				align="start"
 			>
-				{#key selected.id}<Settings {ed} node={selected} />{/key}
+				{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
 			</Sheet>
 		{/if}
 

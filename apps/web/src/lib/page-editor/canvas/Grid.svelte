@@ -357,14 +357,7 @@
 						item={{ ...leaf.item, cardData: { ...leaf.item.cardData, label: undefined } }}
 						style={leaf.style}
 					>
-						<Leaf
-							bind:this={views[node.id]}
-							{ed}
-							{node}
-							{leaf}
-							section={context}
-							armed={!touch || selected}
-						/>
+						<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
 						{#if node.label}
 							<div
 								class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-1rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
@@ -374,14 +367,7 @@
 						{/if}
 					</BaseCard>
 				{:else}
-					<Leaf
-						bind:this={views[node.id]}
-						{ed}
-						{node}
-						{leaf}
-						section={context}
-						armed={!touch || selected}
-					/>
+					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
 				{/if}
 			</div>
 			{#if selected}
@@ -441,7 +427,7 @@
 				</span>
 			{/if}
 		</div>
-		{#if selected && !dragging && !ed.settingsOpen}
+		{#if selected && !dragging && !ed.settingsOpen && !controlsFor(ed.typeOf(node), true).onCanvas}
 			{@const cell = cellOf(node, ed.arrangement)}
 			{@const w = Math.min(width - gap, 392 / ed.zoom)}
 			<div

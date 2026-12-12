@@ -1,7 +1,21 @@
 <script lang="ts">
-	import { Icon, IconButton, Label, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import {
+		Icon,
+		IconButton,
+		Input,
+		Label,
+		Select,
+		ToggleGroup,
+		ToggleGroupItem
+	} from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
+	import CardSize from './CardSize.svelte';
+	import Position from './Position.svelte';
+	import { readSocial } from '../../page/social.ts';
+	import { SettingsTextSize } from '#lib/cards/_settings/index.ts';
+	import { textSizeClasses } from '../../page/cards/text/styles.ts';
+	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
 	import CardFields from './CardFields.svelte';
 	import { controlsFor } from '../canvas/controls.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
@@ -11,15 +25,23 @@
 	import { sections } from '../../page/sections.ts';
 	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
-	let { ed, node, fixed = false }: { ed: EditorState; node: PageNode; fixed?: boolean } = $props();
+	let {
+		ed,
+		node,
+		fixed = false,
+		touch = false
+	}: { ed: EditorState; node: PageNode; fixed?: boolean; touch?: boolean } = $props();
 	const id = $props.id();
 	let where = $derived(ed.find(node.id));
 	let isSection = $derived(!where?.parent);
 	let kind = $derived(kindOf(node));
 	let type = $derived(isSection ? undefined : ed.typeOf(node));
-	let controls = $derived(
-		controlsFor(type, !!where?.parent && sections[kindOf(where.parent)].view === 'grid')
-	);
+	let grid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
+	let controls = $derived(controlsFor(type, grid));
+	function format(patch: Record<string, unknown>) {
+		const error = ed.editCard(node, { ...ed.settingsOf(node), ...patch });
+		if (error) ed.say(error);
+	}
 	let surface = $derived(node.style?.surface ?? type?.defaultColor ?? 'base');
 	const PALETTE = [
 		'red',
@@ -124,7 +146,56 @@
 			</div>
 		{/if}
 	{:else}
-		{#if controls.extra}{#key ed.historyRevision}<CardFields {ed} {node} />{/key}
+		{#if controls.social}
+			{@const group = readSocial(node)}
+			<Position
+				{grid}
+				align={group.align}
+				vertical={group.verticalAlign}
+				onchange={(align, verticalAlign) => {
+					const error = ed.saveSocial({ ...group, align, verticalAlign }, node);
+					if (error) ed.say(error);
+				}}
+			/>
+			{#if controls.label}<Input
+					aria-label="Label"
+					placeholder="Add a label"
+					value={node.label ?? ''}
+					oninput={(event) => ed.setLabel(node, event.currentTarget.value)}
+				/>{/if}
+			{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{:else if controls.text}
+			{@const data = ed.settingsOf(node)}
+			{@const heading = controls.kind === 'section'}
+			<div class="grid gap-2">
+				<Position
+					{grid}
+					align={data.textAlign === 'right'
+						? 'end'
+						: data.textAlign === 'center'
+							? 'center'
+							: 'start'}
+					vertical={data.verticalAlign === 'bottom'
+						? 'bottom'
+						: data.verticalAlign === 'center' || (!data.verticalAlign && heading)
+							? 'center'
+							: 'top'}
+					onchange={(x, y) =>
+						format({
+							textAlign: x === 'start' ? 'left' : x === 'end' ? 'right' : 'center',
+							...(grid ? { verticalAlign: y } : {})
+						})}
+				/>
+				<SettingsTextSize
+					max={(heading ? headingSizes : textSizeClasses).length - 1}
+					fallback={heading ? 1 : 0}
+					bind:value={
+						() => data.textSize as number | undefined, (value) => format({ textSize: value })
+					}
+				/>
+			</div>
+			{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{:else if controls.extra}{#key ed.historyRevision}<CardFields {ed} {node} />{/key}
 		{:else if type?.level !== 'content'}<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
 				{type
 					? 'Shown as published. Move or resize it here.'

@@ -433,8 +433,10 @@ test('phone: the move handle drags in row pairs; presets follow the type', async
 	await expect
 		.poll(async () => ((await second.boundingBox())!.y < (await hello.boundingBox())!.y ? 1 : 0))
 		.toBe(1);
-	const bar = page.getByRole('toolbar');
+	await second.locator('[data-settings-button]').click();
+	const bar = page.getByRole('toolbar', { name: 'Card size' });
 	await expect(bar.getByRole('button', { name: 'Large' })).toBeVisible();
+	await page.keyboard.press('Escape');
 	await publish(page);
 	const all = leaves((await stored(person)).sections);
 	const narrow = (id: string) =>

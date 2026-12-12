@@ -88,7 +88,6 @@
 					{node}
 					leaf={leaves.get(node.id) ?? null}
 					section={{ kind: kindOf(section) }}
-					armed={!touch || selected}
 				/>
 				{#if selected}<button
 						type="button"
