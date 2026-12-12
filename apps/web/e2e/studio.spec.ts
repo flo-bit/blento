@@ -1,0 +1,103 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+async function open(page: Page, name: string) {
+	await button(page, 'Start editing').click();
+	await button(page, 'Structure').click();
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	await button(page, 'Structure').click();
+	await button(page, 'Add').click();
+	await button(page, 'Sections').click();
+	const search = page.getByRole('searchbox', { name: 'Search sections' });
+	await search.fill(name);
+	await search.press('Enter');
+	await expect(button(page, 'Photo')).toBeVisible();
+}
+
+test.beforeEach(async ({ page, baseURL }) => {
+	test.setTimeout(150000);
+	const origin = new URL(baseURL!).origin;
+	await page.route(
+		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
+		(route) => route.abort()
+	);
+	page.on('request', (req) => {
+		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
+			throw new Error(`Unexpected request: ${req.url()}`);
+	});
+	await page.goto('/edit/try');
+	await expect(page.getByRole('heading', { name: 'Let’s make your page.' })).toBeVisible({
+		timeout: 60000
+	});
+});
+
+test('collage: gestures undo once, copied uploads and type survive a draft reload', async ({
+	page
+}) => {
+	await open(page, 'Collage');
+	const b = (name: string) => button(page, name);
+	await b('Shape').click();
+	await b('Add burst').click();
+	const shape = b('burst layer 1');
+	await shape.scrollIntoViewIfNeeded();
+	const rect = (await shape.boundingBox())!;
+	const x = rect.x + rect.width / 2,
+		y = rect.y + rect.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 60, y - 38, { steps: 10 });
+	await page.mouse.up();
+	await expect.poll(async () => (await shape.boundingBox())!.x).toBeLessThan(rect.x - 50);
+	await b('Undo').click();
+	await expect.poll(async () => (await shape.boundingBox())!.x).toBeCloseTo(rect.x, 0);
+	await b('Text').click();
+	await page.getByLabel('Layer text').fill('Lost and found');
+	await page
+		.getByLabel('Upload artwork')
+		.setInputFiles({
+			name: 'cutout.png',
+			mimeType: 'image/png',
+			buffer: Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4HxX1nwEIABGOArM2ixpuAAAAAElFTkSuQmCC',
+				'base64'
+			)
+		});
+	await b('Layer details').click();
+	await page.getByLabel('Alt text', { exact: true }).fill('A cutout');
+	await b('Duplicate layer').click();
+	await b('Delete layer').click();
+	await b('Saved in this browser').waitFor();
+	await page.reload();
+	await expect(b('photo layer 3').locator('img')).toHaveAttribute('alt', 'A cutout');
+	await b('Preview').click();
+	await expect(page.getByText('Lost and found', { exact: true })).toBeVisible();
+	await expect(page.getByAltText('A cutout')).toBeVisible();
+});
+
+test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone width', async ({
+	page
+}) => {
+	await open(page, 'Zine');
+	const b = (name: string) => button(page, name);
+	await b('Text').click();
+	await page.getByLabel('Layer text').fill('First');
+	await b('Duplicate zine page').click();
+	await b('type layer 1').click();
+	await page.getByLabel('Layer text').fill('Second');
+	await b('Move page earlier').click();
+	await b('Add zine page').click();
+	await b('Remove zine page').click();
+	await b('Preview').click();
+	await page.setViewportSize({ width: 360, height: 740 });
+	const reader = page.getByRole('region', { name: 'Zine' });
+	await expect(reader.getByText('Second')).toBeVisible();
+	await reader.press('ArrowRight');
+	await expect(reader.getByText('First')).toBeVisible();
+	await b('Fullscreen zine').click();
+	const dialog = page.getByRole('dialog', { name: 'Fullscreen zine' });
+	await dialog.getByRole('button', { name: 'Previous page' }).click();
+	await expect(dialog.getByText('Second')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).not.toBeVisible();
+	await expect(reader).toBeVisible();
+});

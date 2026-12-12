@@ -1,0 +1,317 @@
+<script lang="ts">
+	import { Icon } from '@atmo-dev/kit';
+	import { RotateCw, MoveDiagonal2, Lock } from '@sketchyicons/svelte';
+	import type { Leaf } from '#lib/page/types.ts';
+	import { clamp, place, snap, turn, type Piece } from './scene.ts';
+	import Art from './Art.svelte';
+	let {
+		pieces,
+		items,
+		ratio,
+		background,
+		selected,
+		select,
+		patch,
+		remove,
+		duplicate,
+		placeFile,
+		editText
+	}: {
+		pieces: Piece[];
+		items: (Leaf | null | undefined)[];
+		ratio: number;
+		background: string;
+		selected?: Piece;
+		select: (key?: string) => void;
+		patch: (p: Piece, delta: Partial<Piece>, typing?: string) => void;
+		remove: (p: Piece) => void;
+		duplicate: (p: Piece) => void;
+		placeFile: (file: File, point?: { x: number; y: number }) => void;
+		editText: () => void;
+	} = $props();
+	type Mode = 'move' | 'resize' | 'rotate';
+	let stage: HTMLDivElement;
+	let gesture:
+		| {
+				id: number;
+				piece: Piece;
+				mode: Mode;
+				startX: number;
+				startY: number;
+				cx: number;
+				cy: number;
+				width: number;
+				height: number;
+		  }
+		| undefined;
+	let live = $state.raw<Piece>();
+	let vertical = $state<number>(),
+		horizontal = $state<number>();
+	const active = $derived(live ?? selected);
+	export function focus(key: string) {
+		stage.querySelector<HTMLButtonElement>(`[data-piece="${key}"]`)?.focus({ preventScroll: true });
+	}
+	function down(e: PointerEvent, p: Piece, mode: Mode) {
+		if (e.button !== 0 || gesture || !e.isPrimary) return;
+		select(p.key);
+		if (p.locked) return;
+		const { left, top, width, height } = stage.getBoundingClientRect();
+		const el = e.currentTarget as HTMLButtonElement;
+		el.setPointerCapture(e.pointerId);
+		gesture = {
+			piece: p,
+			id: e.pointerId,
+			mode,
+			startX: e.clientX,
+			startY: e.clientY,
+			cx: left + (p.x * width) / 1000,
+			cy: top + (p.y * height) / 1000,
+			width,
+			height
+		};
+	}
+	function move(e: PointerEvent) {
+		if (!gesture || gesture.id !== e.pointerId) return;
+		const { piece: p, mode, cx, cy, startX, startY, width, height } = gesture;
+		const dx = e.clientX - startX,
+			dy = e.clientY - startY;
+		if (!live && Math.hypot(dx, dy) < 3) return;
+		if (mode === 'move') {
+			const others = pieces.filter((k) => k.key !== p.key);
+			const x = snap(
+				p.x + (dx * 1000) / width,
+				[500, ...others.map((k) => k.x)],
+				e.altKey ? 0 : 5000 / width
+			);
+			const y = snap(
+				p.y + (dy * 1000) / height,
+				[500, ...others.map((k) => k.y)],
+				e.altKey ? 0 : 5000 / height
+			);
+			vertical = x.guide;
+			horizontal = y.guide;
+			live = { ...p, x: x.position, y: y.position };
+		} else if (mode === 'resize') {
+			const delta =
+				Math.hypot(e.clientX - cx, e.clientY - cy) - Math.hypot(startX - cx, startY - cy);
+			live = { ...p, width: clamp(p.width + (2000 * delta) / width, 60, 1800) };
+		} else {
+			const angle =
+				p.angle +
+				((Math.atan2(e.clientY - cy, e.clientX - cx) - Math.atan2(startY - cy, startX - cx)) *
+					180) /
+					Math.PI;
+			const stop = Math.round(angle / 15) * 15;
+			live = { ...p, angle: turn(e.shiftKey || Math.abs(angle - stop) < 3 ? stop : angle) };
+		}
+	}
+	function finish(e?: PointerEvent) {
+		if (e && gesture?.id !== e.pointerId) return;
+		if (e?.type === 'pointerup' && gesture && live && selected?.key === live.key) {
+			const { x, y, width, angle } = live;
+			patch(gesture.piece, { x, y, width, angle });
+		}
+		gesture = live = vertical = horizontal = undefined;
+	}
+	function keys(e: KeyboardEvent, p: Piece) {
+		if (e.key === 'Escape') {
+			finish();
+			select();
+			e.preventDefault();
+			return;
+		}
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+			e.preventDefault();
+			duplicate(p);
+			return;
+		}
+		if (e.metaKey || e.ctrlKey || p.locked) return;
+		const step = e.shiftKey ? 30 : 3;
+		const delta: Record<string, Partial<Piece>> = {
+			ArrowUp: { y: Math.max(p.y - step, 0) },
+			ArrowDown: { y: Math.min(p.y + step, 1000) },
+			ArrowLeft: { x: Math.max(p.x - step, 0) },
+			ArrowRight: { x: Math.min(p.x + step, 1000) },
+			'[': { angle: turn(p.angle - (e.shiftKey ? 15 : 1)) },
+			']': { angle: turn(p.angle + (e.shiftKey ? 15 : 1)) },
+			'+': { width: Math.min(p.width + step * 3, 1800) },
+			'-': { width: Math.max(60, p.width - step * 3) }
+		};
+		if (e.key === 'Backspace' || e.key === 'Delete') remove(p);
+		else if (Object.hasOwn(delta, e.key)) patch(p, delta[e.key], `nudge:${p.key}`);
+		else if (e.key === 'Enter' && p.kind === 'type') editText();
+		else return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
+	function drop(e: DragEvent) {
+		e.preventDefault();
+		e.stopPropagation();
+		const file = e.dataTransfer?.files[0];
+		if (!file) return;
+		const r = stage.getBoundingClientRect();
+		placeFile(file, {
+			x: clamp(((e.clientX - r.left) * 1000) / r.width, 0, 1000),
+			y: clamp(((e.clientY - r.top) * 1000) / r.height, 0, 1000)
+		});
+	}
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions (pointer capture delegates from buttons) -->
+<div
+	class="stage"
+	bind:this={stage}
+	style:aspect-ratio={ratio}
+	style:--sheet-ratio={ratio}
+	style:background-color={background}
+	onpointerdown={(e) => {
+		if (e.target === stage) select();
+	}}
+	onpointermove={move}
+	onpointerup={finish}
+	onpointercancel={finish}
+	onlostpointercapture={finish}
+	ondragover={(e) => e.preventDefault()}
+	ondrop={drop}
+>
+	{#if !pieces.length}<div class="dots"></div>{/if}
+	{#each pieces as original, i (original.key)}
+		{@const p = live?.key === original.key ? live : original}
+		<button
+			class="object"
+			class:locked={p.locked}
+			data-piece={p.key}
+			aria-label={`${p.kind} layer ${i + 1}`}
+			aria-pressed={p.key === selected?.key}
+			style={place(p)}
+			onfocus={() => select(p.key)}
+			onclick={() => select(p.key)}
+			ondblclick={() => {
+				if (p.kind === 'type' && !p.locked) editText();
+			}}
+			onpointerdown={(e) => down(e, p, 'move')}
+			onkeydown={(e) => keys(e, p)}
+		>
+			<Art piece={p} leaf={items[p.slot]} editing />
+		</button>
+	{/each}
+	{#if vertical !== undefined}<span class="guide v" style:left={`${vertical / 10}%`}></span>{/if}
+	{#if horizontal !== undefined}<span class="guide h" style:top={`${horizontal / 10}%`}></span>{/if}
+	{#if active}
+		{@const p = active}
+		<div class="handles" aria-hidden="true" style={place(p)}>
+			<Art piece={p} leaf={items[p.slot]} editing />
+		</div>
+		{#each p.locked ? ['lock'] : ['rotate', 'resize'] as mode}
+			{@const theta = (p.angle * Math.PI) / 180}
+			{@const distance = `max(36px, ${p.width / 20}cqw) * ${mode === 'rotate' ? -1 : 1}`}
+			<button
+				class="handle"
+				aria-label={mode === 'lock'
+					? 'Unlock layer'
+					: mode === 'rotate'
+						? 'Rotate layer'
+						: 'Resize layer'}
+				style:left={`clamp(17px, ${p.x / 10}% + ${distance} * ${Math.cos(theta)}, 100% - 17px)`}
+				style:top={`clamp(17px, ${p.y / 10}% + ${distance} * ${Math.sin(theta)}, 100% - 17px)`}
+				onpointerdown={(e) => {
+					if (mode !== 'lock') down(e, p, mode as Mode);
+				}}
+				onclick={(e) => {
+					if (mode === 'lock') patch(p, { locked: false });
+					else if (!e.detail)
+						patch(
+							p,
+							mode === 'rotate'
+								? { angle: turn(p.angle + 15) }
+								: { width: clamp(p.width + (e.shiftKey ? -40 : 40), 60, 1800) }
+						);
+				}}
+			>
+				<Icon
+					img={mode === 'lock' ? Lock : mode === 'rotate' ? RotateCw : MoveDiagonal2}
+					size={16}
+				/>
+			</button>
+		{/each}
+	{/if}
+</div>
+
+<style>
+	.stage {
+		container-type: inline-size;
+		position: relative;
+		width: min(100%, max(280px, calc(62svh * var(--sheet-ratio))));
+		margin-inline: auto;
+		overflow: hidden;
+		isolation: isolate;
+		user-select: none;
+		outline: 1px solid #8884;
+		outline-offset: -1px;
+	}
+	.dots {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: radial-gradient(circle, #8885 1px, transparent 1.25px) center/18px 18px;
+	}
+	.object,
+	.handles {
+		container-type: inline-size;
+		display: block;
+		position: absolute;
+		touch-action: none;
+		cursor: grab;
+	}
+	.object :global(*) {
+		pointer-events: none;
+	}
+	.object:active {
+		cursor: grabbing;
+	}
+	.locked {
+		cursor: pointer;
+		touch-action: pan-y;
+	}
+	.handles {
+		pointer-events: none;
+		outline: 2px solid #6366f1;
+		box-shadow: 0 0 0 3px #fff9;
+	}
+	.handles :global(*) {
+		visibility: hidden;
+	}
+	.handle {
+		display: grid;
+		place-items: center;
+		position: absolute;
+		transform: translate(-50%, -50%);
+		width: 30px;
+		height: 30px;
+		border-radius: 50%;
+		background: white;
+		color: #27272a;
+		box-shadow: 0 1px 5px #0003;
+		border: 1.5px solid #6366f1;
+		touch-action: none;
+		cursor: grab;
+	}
+	.handle:before {
+		content: '';
+		position: absolute;
+		inset: -5px;
+	}
+	.guide {
+		pointer-events: none;
+		position: absolute;
+		background: #6366f1;
+	}
+	.v {
+		inset-block: 0;
+		width: 1px;
+	}
+	.h {
+		inset-inline: 0;
+		height: 1px;
+	}
+</style>
