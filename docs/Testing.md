@@ -18,6 +18,21 @@ pnpm build
 
 To test against an unreleased kit, see [kit-local.md](kit-local.md).
 
+## Guest editor in a local browser
+
+No Docker or account needed. Move `apps/web/.dev.vars` and `.dev.vars.e2e` aside first. The guest
+config starts a fresh loopback server on port 5199 with the test Wrangler config, v3 enabled and
+publishing disabled. Set `E2E_PORT` to another free port if needed.
+
+```sh
+pnpm --filter @blento/web exec playwright install chromium
+pnpm --filter @blento/web exec playwright test -c playwright.guest.config.ts
+```
+
+This runs only the guest, sections, media, story, studio and community specs. They use browser-local
+drafts and block external HTTP requests. Check `docs/creative-sections.md` for the optional sticker
+picker and the remaining signed-in checks. This is not a replacement for the OAuth suite below.
+
 ## Browser tests on a private AT Protocol network
 
 Based on RSVP's Snowglobe setup, but `snowglobe.yml` owns a separate `blentoe2e` network.
