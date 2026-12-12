@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		Button,
 		Icon,
 		IconButton,
 		Input,
@@ -13,12 +14,13 @@
 	import CardSize from './CardSize.svelte';
 	import Position from './Position.svelte';
 	import { readSocial } from '../../page/social.ts';
-	import { SettingsTextSize } from '#lib/cards/_settings/index.ts';
+	import LinkImage from './LinkImage.svelte';
+	import { SettingsTextSize, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { textSizeClasses } from '../../page/cards/text/styles.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
 	import CardFields from './CardFields.svelte';
 	import { controlsFor } from '../canvas/controls.ts';
-	import type { PageNode } from '@atmo-dev/kit/page';
+	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
 	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
 	import { nodeColor } from '#lib/page/theme.ts';
@@ -32,6 +34,7 @@
 		touch = false
 	}: { ed: EditorState; node: PageNode; fixed?: boolean; touch?: boolean } = $props();
 	const id = $props.id();
+	let preview = $state<LinkImage>();
 	let where = $derived(ed.find(node.id));
 	let isSection = $derived(!where?.parent);
 	let kind = $derived(kindOf(node));
@@ -157,13 +160,6 @@
 					if (error) ed.say(error);
 				}}
 			/>
-			{#if controls.label}<Input
-					aria-label="Label"
-					placeholder="Add a label"
-					value={node.label ?? ''}
-					oninput={(event) => ed.setLabel(node, event.currentTarget.value)}
-				/>{/if}
-			{#if grid && touch}<CardSize {ed} {node} />{/if}
 		{:else if controls.text}
 			{@const data = ed.settingsOf(node)}
 			{@const heading = controls.kind === 'section'}
@@ -194,13 +190,86 @@
 					}
 				/>
 			</div>
-			{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{:else if controls.image}
+			{@const data = ed.settingsOf(node)}
+			<label class="grid gap-1 text-sm font-medium">
+				Alt text
+				<Input
+					placeholder="Describe the image"
+					value={String(data.alt ?? '')}
+					oninput={(event) => format({ alt: event.currentTarget.value })}
+				/>
+			</label>
+			<label class="grid gap-1 text-sm font-medium">
+				URL
+				<Input
+					inputmode="url"
+					placeholder="Add a link (optional)"
+					value={String(data.href ?? '')}
+					onkeydown={(event) => {
+						if (event.key === 'Enter') event.currentTarget.blur();
+					}}
+					onchange={(event) => {
+						const raw = event.currentTarget.value.trim();
+						const href = toUri(raw);
+						if (raw && !href) {
+							event.currentTarget.value = String(data.href ?? '');
+							return ed.say('Enter a valid address.');
+						}
+						format({ href: href ?? '' });
+					}}
+				/>
+			</label>
+		{:else if controls.fluid}
+			<label class="grid gap-2 text-sm">
+				Text size
+				<input
+					type="range"
+					min="0.1"
+					max="0.8"
+					step="0.01"
+					class="accent-accent-500"
+					value={Number(ed.settingsOf(node).fontSize ?? 0.33)}
+					oninput={(event) => format({ fontSize: event.currentTarget.value })}
+				/>
+			</label>
+		{:else if type?.type === 'link' && grid}
+			{@const data = ed.settingsOf(node)}
+			{#if data.favicon}<Button
+					variant="secondary"
+					size="sm"
+					onclick={() => format({ favicon: undefined })}
+				>
+					Remove link icon
+				</Button>{/if}
+			<LinkImage {ed} {node} bind:this={preview} />
+			<div class="flex flex-wrap gap-2">
+				<Button size="sm" variant="secondary" onclick={() => preview?.pick()}>
+					{data.image ? 'Replace preview image' : 'Add preview image'}
+				</Button>
+				{#if data.image}<Button
+						size="sm"
+						variant="ghost"
+						onclick={() => format({ image: undefined, showBackgroundImage: false })}
+					>
+						Remove
+					</Button>{/if}
+			</div>
+			{#if data.image}
+				<SettingsToggle
+					label="Fill the card with the preview image"
+					checked={!!data.showBackgroundImage}
+					onCheckedChange={(value) =>
+						format({ showBackgroundImage: value, title: data.title || data.domain || data.href })}
+				/>
+			{/if}
 		{:else if controls.extra}{#key ed.historyRevision}<CardFields {ed} {node} />{/key}
 		{:else if type?.level !== 'content'}<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
 				{type
 					? 'Shown as published. Move or resize it here.'
 					: 'Made in another app. It stays as it is.'}
 			</p>{/if}
+		{#if grid && touch}<CardSize {ed} {node} />{/if}
 		{#if controls.color}
 			<div class="grid gap-2">
 				<ToggleGroup class="w-fit" aria-label="Colour" bind:value={() => colorMode, setMode}>

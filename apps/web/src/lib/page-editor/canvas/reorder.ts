@@ -5,7 +5,8 @@
 export function dragReorder(
 	event: PointerEvent,
 	from: number,
-	move: (from: number, to: number) => void
+	move: (from: number, to: number) => void,
+	onend?: () => void
 ) {
 	const row = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-row]');
 	const list = row?.parentElement;
@@ -17,8 +18,12 @@ export function dragReorder(
 		const down = moveEvent.clientY > lastY;
 		lastY = moveEvent.clientY;
 		const rows = [...list.querySelectorAll<HTMLElement>(':scope > [data-row]')];
+		// Hit-test the final positions, not the animated rectangles crossing the pointer.
+		const top = list.getBoundingClientRect().top + list.clientTop - list.scrollTop;
 		const to = rows.filter((other, i) => {
 			if (i === index) return false;
+			if (other.offsetParent === list)
+				return moveEvent.clientY > top + other.offsetTop + other.offsetHeight / 2;
 			const box = other.getBoundingClientRect();
 			return moveEvent.clientY > box.top + box.height / 2;
 		}).length;
@@ -27,6 +32,7 @@ export function dragReorder(
 		index = to;
 	};
 	const stop = () => {
+		onend?.();
 		window.removeEventListener('pointermove', onMove);
 		window.removeEventListener('pointerup', stop);
 		window.removeEventListener('pointercancel', stop);

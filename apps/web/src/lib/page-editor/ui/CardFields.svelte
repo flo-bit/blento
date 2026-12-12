@@ -2,11 +2,7 @@
 	import { untrack } from 'svelte';
 	import { Input } from '@atmo-dev/kit';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
-	import {
-		SettingsField,
-		SettingsImagePicker,
-		SettingsToggle
-	} from '#lib/cards/_settings/index.ts';
+	import { SettingsField, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Item } from '#lib/types.ts';
@@ -14,8 +10,9 @@
 	let {
 		ed,
 		node,
-		inline = false
-	}: { ed: EditorState; node: PageNode; inline?: boolean } = $props();
+		primary = false,
+		onclose = () => (ed.settingsOpen = false)
+	}: { ed: EditorState; node: PageNode; primary?: boolean; onclose?: () => void } = $props();
 	const type = $derived(ed.typeOf(node));
 	const definition = $derived(type && CardDefinitionsByType[type.cardType]);
 	// Components that edit a legacy Item get an isolated copy. Apply only their changed
@@ -58,34 +55,30 @@
 	});
 </script>
 
-{#if type?.cardType === 'link'}
-	{#each ['favicon', 'image'] as key (key)}
-		<SettingsField label={key === 'favicon' ? 'Icon' : 'Preview image'}>
-			<SettingsImagePicker
-				bind:dict={item.cardData}
-				{key}
-				layout="compact"
-				thumbClass={key === 'favicon' ? 'size-10' : 'h-10 w-16'}
-				rounded="rounded-lg"
-				removable
-				changeLabel="Change"
-				emptyLabel={key === 'favicon' ? 'Add icon' : 'Add image'}
-			/>
-		</SettingsField>
-	{/each}
-	<SettingsToggle
-		checked={Boolean(item.cardData.showBackgroundImage)}
-		onCheckedChange={(value) => (item.cardData.showBackgroundImage = value)}
-		label="Fill the card with the preview image"
-	/>
-{:else if type?.cardType === 'youtubeVideo' || (inline && type?.cardType === 'rssFeed')}
-	<SourceSettings bind:item onclose={() => (ed.settingsOpen = false)} />
+{#if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
+	<SourceSettings bind:item {onclose} />
 {:else if type?.cardType === 'rssFeed'}
 	<SettingsField label="Title">
-		<Input bind:value={item.cardData.title} placeholder="My blog" />
+		<Input
+			value={item.cardData.title ?? ''}
+			oninput={(event) => (item.cardData.title = event.currentTarget.value)}
+			placeholder="My blog"
+		/>
 	</SettingsField>
 	<SettingsField label="Items to show">
-		<Input type="number" min="1" max="50" step="1" bind:value={item.cardData.itemCount} />
+		<Input
+			type="number"
+			min="1"
+			max="50"
+			step="1"
+			value={item.cardData.itemCount ?? 5}
+			onchange={(event) => {
+				const field = event.currentTarget;
+				if (field.validity.valid && Number.isInteger(field.valueAsNumber))
+					item.cardData.itemCount = field.valueAsNumber;
+				else field.value = String(item.cardData.itemCount ?? 5);
+			}}
+		/>
 	</SettingsField>
 	<SettingsToggle
 		checked={item.cardData.showDescription !== false}
@@ -93,6 +86,6 @@
 		label="Show descriptions"
 	/>
 {:else if definition?.settingsComponent}
-	<definition.settingsComponent bind:item onclose={() => (ed.settingsOpen = false)} />
+	<definition.settingsComponent bind:item {onclose} />
 {/if}
 {#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}

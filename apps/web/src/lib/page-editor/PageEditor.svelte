@@ -234,7 +234,11 @@
 	let touch = $derived(small.current || coarse.current);
 	/** The arrangement edited; a screen starts with its own. */
 	let choice = $state<'desktop' | 'phone' | null>(null);
-	let device = $derived(choice ?? (small.current ? 'phone' : 'desktop'));
+	// A desktop preview on a phone must never switch the layout being edited.
+	let phonePreview = $state<'desktop' | 'phone'>('phone');
+	let device = $derived(
+		small.current ? (ed.preview ? phonePreview : 'phone') : (choice ?? 'desktop')
+	);
 	let viewport = $state(0);
 	const DESKTOP = 1024;
 	let scaled = $derived(small.current && device === 'desktop');
@@ -332,23 +336,11 @@
 				trigger ?? document.querySelector<HTMLElement>(`[data-settings="${key}"]`) ?? node;
 			target = element ? { id, element } : null;
 			if (open && mobile) node?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-			else if (!open && node) {
-				// The selected card and its inline controls should be reachable above Add.
-				const tools = document.querySelector<HTMLElement>('[data-inline-tools]');
-				if (tools) {
-					const delta = tools.getBoundingClientRect().bottom + 88 - window.innerHeight;
-					const room = node.getBoundingClientRect().top - 80;
-					if (delta > 0 && room > 0)
-						window.scrollBy({ top: Math.min(room, delta), behavior: 'instant' });
-				}
-			}
 		});
 	});
 	let selected = $derived(ed.selectedNode);
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
-	let side = $derived(
-		ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop' && !scaled
-	);
+	let side = $derived(ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop');
 
 	let narrow = $derived(
 		ed.profile &&
@@ -361,6 +353,7 @@
 	let column = $derived(device === 'desktop' && !narrow && !ed.preview ? 'max-w-4xl' : 'max-w-lg');
 
 	function togglePreview() {
+		phonePreview = 'phone';
 		ed.preview = !ed.preview;
 		if (ed.preview) {
 			previewed = true;
@@ -438,7 +431,7 @@
 			filePicker.click();
 			return;
 		}
-		if (!settings && (kind === 'link' || kind === 'button' || kind === 'bigsocial')) {
+		if (!settings && ['link', 'button', 'bigsocial', 'rssFeed'].includes(kind)) {
 			adding = null;
 			newLink = element;
 			return;
@@ -473,9 +466,7 @@
 			return;
 		}
 		added = true;
-		const needs = element.needs;
-		ed.settingsOpen =
-			typeof needs === 'object' && !settings && !controlsFor(element.type, true).direct;
+		ed.settingsOpen = false;
 		void tick().then(focusAdded);
 	}
 	/** After adding: focus what was added, and start typing into a new text. */
@@ -519,7 +510,7 @@
 	function onkey(event: KeyboardEvent, node: PageNode) {
 		if (event.key === 'Enter' || event.key === ' ') {
 			const grid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid';
-			ed.select(node.id, controlsFor(ed.typeOf(node), grid).settings);
+			ed.select(node.id, controlsFor(ed.typeOf(node), grid, touch).settings);
 		} else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
 		else return false;
 		event.preventDefault();
@@ -685,6 +676,7 @@
 		/>
 		{#if newLink}<NewLink
 				social={newLink.type.cardType === 'bigsocial'}
+				feed={newLink.type.cardType === 'rssFeed'}
 				button={newLink.type.cardType === 'button'}
 				oncancel={cancelPick}
 				onadd={(settings) => {
@@ -731,24 +723,28 @@
 				</IconButton>
 			{:else}<span class="px-2 text-sm font-medium">Preview</span>{/if}
 			<span class="flex-1"></span>
-			<ToggleGroup
-				aria-label="Arrangement"
-				class={[
-					'flex-nowrap md:absolute md:left-1/2 md:-translate-x-1/2 max-[380px]:[&>button]:px-1.5',
-					!ed.preview && 'max-[350px]:hidden'
-				]}
-				bind:value={
-					() => device, (value) => void (value && (choice = value as 'desktop' | 'phone'))
-				}
-			>
-				<ToggleGroupItem value="desktop" aria-label="Desktop">
-					<Icon img={Monitor} size={16} />
-				</ToggleGroupItem>
-				<ToggleGroupItem value="phone" aria-label="Phone">
-					<Icon img={Smartphone} size={16} />
-				</ToggleGroupItem>
-			</ToggleGroup>
-			<span class="flex-1"></span>
+			{#if !small.current || ed.preview}
+				<ToggleGroup
+					aria-label="Arrangement"
+					class="flex-nowrap md:absolute md:left-1/2 md:-translate-x-1/2 max-[380px]:[&>button]:px-1.5"
+					bind:value={
+						() => device,
+						(value) => {
+							if (value !== 'desktop' && value !== 'phone') return;
+							if (small.current) phonePreview = value;
+							else choice = value;
+						}
+					}
+				>
+					<ToggleGroupItem value="desktop" aria-label="Desktop">
+						<Icon img={Monitor} size={16} />
+					</ToggleGroupItem>
+					<ToggleGroupItem value="phone" aria-label="Phone">
+						<Icon img={Smartphone} size={16} />
+					</ToggleGroupItem>
+				</ToggleGroup>
+				<span class="flex-1"></span>
+			{/if}
 			{#if ed.preview}<Button variant="secondary" size="sm" onclick={togglePreview}>
 					<Icon img={PenLine} size={16} />Edit
 				</Button>
@@ -857,10 +853,7 @@
 					style:width={scaled ? `${DESKTOP}px` : undefined}
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
-						'group/wrapper @container/wrapper relative mx-auto',
-						selectedCard && !controlsFor(ed.typeOf(selectedCard), true).onCanvas
-							? 'pb-80'
-							: 'pb-36',
+						'group/wrapper @container/wrapper relative mx-auto pb-36',
 						device === 'desktop' && !small.current && 'extend-canvas',
 						theme.scheme,
 						device === 'phone' && !small.current
@@ -1207,6 +1200,46 @@
 </div>
 
 <style>
+	main :global(.card-action) {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+		background: var(--color-base-50);
+		color: var(--color-base-900);
+		box-shadow: 0 1px 5px #0002;
+		cursor: pointer;
+	}
+	main :global(.dark .card-action) {
+		background: var(--color-base-900);
+		color: var(--color-base-50);
+	}
+	main :global(.card-action:hover) {
+		color: var(--color-accent-600);
+	}
+	main :global([data-node] .on-hover) {
+		opacity: 0;
+		pointer-events: none;
+	}
+	main :global([data-node]:focus-within .on-hover) {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	@media (hover: hover) {
+		main :global([data-node]:hover .on-hover) {
+			opacity: 1;
+			pointer-events: auto;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		main :global(.card-action) {
+			transition:
+				opacity 120ms,
+				color 120ms;
+		}
+	}
 	.extend-canvas::before {
 		content: '';
 		position: absolute;

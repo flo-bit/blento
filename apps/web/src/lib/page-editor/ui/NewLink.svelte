@@ -4,18 +4,21 @@
 	let {
 		button,
 		social,
+		feed = false,
 		onadd,
 		oncancel
 	}: {
 		button: boolean;
 		social: boolean;
+		feed?: boolean;
 		onadd: (settings: Record<string, string>) => void;
 		oncancel: () => void;
 	} = $props();
 	const id = $props.id();
 	let address = $state('');
 	let title = $state('');
-	let href = $derived(toUri(address.trim()));
+	let uri = $derived(toUri(address.trim()));
+	let href = $derived(feed && !uri?.match(/^https?:\/\//) ? undefined : uri);
 	let invalid = $state(false);
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -35,7 +38,13 @@
 			if (!open) oncancel();
 		}
 	}
-	title={social ? 'Add a social link' : button ? 'Add a button' : 'Add a link'}
+	title={feed
+		? 'Add an RSS feed'
+		: social
+			? 'Add a social link'
+			: button
+				? 'Add a button'
+				: 'Add a link'}
 >
 	<form class="grid gap-4" onsubmit={submit}>
 		<div class="grid gap-1.5">
@@ -46,7 +55,7 @@
 				data-autofocus
 				autocomplete="off"
 				autocapitalize="off"
-				placeholder={social ? 'github.com/you' : 'example.com'}
+				placeholder={feed ? 'example.com/feed.xml' : social ? 'github.com/you' : 'example.com'}
 				bind:value={address}
 				aria-invalid={invalid && !href}
 			/>
@@ -54,13 +63,13 @@
 					Enter a valid address, like example.com.
 				</p>{/if}
 		</div>
-		{#if !social}<div class="grid gap-1.5">
+		{#if !social && !feed}<div class="grid gap-1.5">
 				<Label for={`${id}-title`}>{button ? 'Button text' : 'Title'} (optional)</Label>
 				<Input id={`${id}-title`} placeholder="My portfolio" maxlength={300} bind:value={title} />
 			</div>{/if}
 		<div class="flex justify-end gap-2">
 			<Button variant="ghost" type="button" onclick={oncancel}>Cancel</Button><Button type="submit">
-				{button ? 'Add button' : 'Add link'}
+				{feed ? 'Add feed' : button ? 'Add button' : 'Add link'}
 			</Button>
 		</div>
 	</form>

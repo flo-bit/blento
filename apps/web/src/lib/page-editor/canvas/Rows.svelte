@@ -7,7 +7,10 @@
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
-	import InlineTools from './InlineTools.svelte';
+	import { flip } from 'svelte/animate';
+	import { fly } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { controlsFor } from './controls.ts';
 	import { kindOf, type Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
@@ -29,6 +32,8 @@
 	} = $props();
 
 	let rows = $derived(section.children ?? []);
+	let dragging = $state<string | null>(null);
+	let duration = $derived(prefersReducedMotion.current ? 0 : 190);
 	let views = $state<Record<string, Leaf>>({});
 	const handle =
 		'absolute z-10 grid size-8 place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50';
@@ -48,21 +53,34 @@
 	}
 </script>
 
-<div class="mx-auto flex max-w-xl flex-col gap-3">
+<div class="relative mx-auto flex max-w-xl flex-col gap-3">
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
-		<div data-row class="group/row relative">
+		<div
+			data-row
+			class={['group/row relative', dragging === node.id && 'z-20']}
+			animate:flip={{ duration, easing: cubicOut }}
+			in:fly={{ y: 8, duration, easing: cubicOut }}
+		>
 			<span
 				aria-hidden="true"
 				class={[
 					'text-base-500 absolute top-1/2 -left-6 grid h-9 w-5 -translate-y-1/2 cursor-grab touch-none place-items-center',
 					!selected && !touch && 'opacity-0 group-hover/row:opacity-100'
 				]}
-				onpointerdown={(event) =>
-					dragReorder(event, index, (_from, to) => {
-						const where = ed.find(node.id);
-						if (where) ed.moveChild(node, to - where.index);
-					})}
+				onpointerdown={(event) => {
+					if (event.button !== 0 || dragging) return;
+					dragging = node.id;
+					dragReorder(
+						event,
+						index,
+						(_from, to) => {
+							const where = ed.find(node.id);
+							if (where) ed.moveChild(node, to - where.index);
+						},
+						() => (dragging = null)
+					);
+				}}
 			>
 				<Icon img={GripVertical} size={16} />
 			</span>
@@ -73,7 +91,10 @@
 				aria-pressed={selected}
 				aria-label={ed.nameOf(node)}
 				class={[
-					'rounded-card outline-accent-600 dark:outline-accent-400 relative outline-offset-2 focus-visible:outline-2',
+					'rounded-card outline-accent-600 dark:outline-accent-400 relative isolate outline-offset-2 focus-visible:outline-2 has-focus-visible:outline-2',
+					'transition-[scale,box-shadow,outline-color] duration-150 select-none motion-reduce:transition-none',
+					!touch && !dragging && 'hover:outline-accent-500/60 hover:outline-2',
+					dragging === node.id && 'shadow-xl motion-safe:scale-[1.025]',
 					selected && 'outline-2'
 				]}
 				onclick={(event) => {
@@ -117,9 +138,6 @@
 					</button>
 				{/if}
 			</div>
-			{#if selected && !ed.settingsOpen && controlsFor(ed.typeOf(node), false).inline}
-				<div class="mt-3"><InlineTools {ed} {node} grid={false} /></div>
-			{/if}
 		</div>
 	{/each}
 	<div class="grid grid-cols-2 gap-2">

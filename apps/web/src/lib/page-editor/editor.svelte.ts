@@ -592,12 +592,26 @@ export class EditorState {
 	settingsOf(node: PageNode): CardSettings {
 		if (isSocialGroup(node)) return {};
 		const type = this.typeOf(node);
-		return type
-			? type.read(node, {
-					did: this.did,
-					tasks: this.pageTasks
-				} as never)
-			: {};
+		if (!type) return {};
+		const context = { did: this.did, tasks: this.pageTasks };
+		const data = type.read(node, context as never);
+		// The image presentation hides the link icon and description. Keep them
+		// through edits so switching back to a normal link restores both.
+		if (
+			type.type === 'link' &&
+			data.showBackgroundImage &&
+			node.content?.$type === 'page.atmo.content#link'
+		) {
+			const task = context.tasks.find(
+				(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === 'content.icon'
+			);
+			return {
+				...data,
+				description: node.content.description,
+				favicon: node.content.icon?.image ?? (task?.kind === 'uploadImage' ? task.url : undefined)
+			};
+		}
+		return data;
 	}
 	/**
 	 * A card's colour, as the current editors set it: `base`, `accent`, `transparent` (none), or a

@@ -5,6 +5,10 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
 	import SocialEditor from '../ui/SocialEditor.svelte';
+	import LinkEditor from './LinkEditor.svelte';
+	import EditLine from './EditLine.svelte';
+	import CardActions from './CardActions.svelte';
+	import { controlsFor } from './controls.ts';
 	import { readSocial } from '../../page/social.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
 	import Row from '#lib/atmo/view/Row.svelte';
@@ -34,6 +38,7 @@
 	let row = $derived(sections[section.kind].view === 'flow');
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
+	let controls = $derived(controlsFor(type, !row));
 	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
 	let editing = $state(false);
 	let headingInput = $state<HTMLInputElement>();
@@ -145,7 +150,9 @@
 			</span>
 		{/if}
 	</div>
-{:else if leaf?.body.kind === 'social' || (type?.cardType === 'bigsocial' && type.level === 'content' && kind !== 'germ')}
+{:else if controls.link}
+	<LinkEditor {ed} {node} {row} button={controls.kind === 'button'} />
+{:else if leaf?.body.kind === 'social' || controls.social}
 	<SocialEditor
 		{ed}
 		{node}
@@ -155,7 +162,17 @@
 {:else if leaf}
 	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
 		{#if row}
-			<Row {leaf} {section} />
+			<Row {leaf} {section} editing>
+				{#snippet caption(label)}
+					<EditLine
+						value={label}
+						label="Label"
+						class="pointer-events-auto relative z-10 max-w-full truncate text-left"
+						onstart={() => ed.select(node.id)}
+						onchange={(value) => ed.setLabel(node, value)}
+					/>
+				{/snippet}
+			</Row>
 		{:else}
 			<Body {leaf} {section} />
 		{/if}
@@ -165,3 +182,4 @@
 		{type?.meta.name ?? 'Made in another app'}
 	</div>
 {/if}
+{#if !controls.text && !controls.link}<CardActions {ed} {node} {row} />{/if}

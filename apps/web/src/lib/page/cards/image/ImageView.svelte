@@ -9,6 +9,7 @@
 	const settings = $derived(data?.settings ?? {});
 
 	let src = $derived(imageSrc(settings.image, host));
+	let alt = $derived(String(settings.alt ?? ''));
 	let clickable = $derived(!settings.href && !isEditing && !!src);
 </script>
 
@@ -18,12 +19,12 @@
 			type="button"
 			class="absolute inset-0 h-full w-full cursor-zoom-in"
 			onclick={() => src && host.openImage?.(src)}
-			aria-label="View image fullscreen"
+			aria-label={alt ? `View image fullscreen: ${alt}` : 'View image fullscreen'}
 		>
 			<img
 				class="absolute inset-0 h-full w-full object-cover opacity-100 transition-transform duration-300 ease-in-out group-hover/card:scale-101"
 				{src}
-				alt=""
+				{alt}
 			/>
 		</button>
 	{:else}
@@ -33,7 +34,7 @@
 				settings.href ? 'group-hover/card:scale-101' : ''
 			]}
 			{src}
-			alt=""
+			{alt}
 		/>
 	{/if}
 {/key}
@@ -46,7 +47,7 @@
 		use:qrOverlay={{ context: { title: settings.hrefText ?? 'Learn more' } }}
 	>
 		<span class="sr-only">
-			{settings.hrefText ?? 'Learn more'}
+			{settings.hrefText || alt || 'Learn more'}
 		</span>
 
 		<div

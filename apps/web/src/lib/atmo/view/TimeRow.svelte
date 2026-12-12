@@ -1,11 +1,18 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	let {
 		clock,
 		timezone,
 		targetDate,
-		label
-	}: { clock: boolean; timezone?: string; targetDate?: string; label?: string } = $props();
+		label,
+		caption
+	}: {
+		clock: boolean;
+		timezone?: string;
+		targetDate?: string;
+		label?: string;
+		caption?: Snippet<[string]>;
+	} = $props();
 	let now = $state<number>();
 	onMount(() => {
 		const update = () => (now = Date.now());
@@ -52,7 +59,9 @@
 
 <div class="flex min-h-20 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-4">
 	<div class="min-w-0 break-words">
-		<div class="font-semibold">{title}</div>
+		<div class="font-semibold">
+			{#if label && caption}{@render caption(label)}{:else}{title}{/if}
+		</div>
 		{#if date}<div class="text-xs opacity-70">{date}</div>{/if}
 	</div>
 	<span

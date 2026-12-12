@@ -68,11 +68,8 @@ export interface Element {
 	keywords: string;
 	/** Omit to use each section's default. Only controls insertion, never rendering. */
 	sections?: readonly SectionKind[];
-	/**
-	 * What it needs before it shows anything: the settings field that opens focused when it is
-	 * added, or `create` for types that are made with Blento's creation dialog (a map's place).
-	 */
-	needs?: { field: string } | 'create';
+	/** Use the card's creation dialog before inserting it (for example, a map's place). */
+	needs?: 'create';
 }
 
 export function fits(kind: SectionKind, element?: Element): boolean {
@@ -90,8 +87,7 @@ const SPECS: Spec[] = [
 		name: 'Link',
 		icon: Link,
 		group: 'Basics',
-		keywords: 'url website bookmark',
-		needs: { field: 'href' }
+		keywords: 'url website bookmark'
 	},
 	{
 		cardType: 'text',
@@ -107,8 +103,7 @@ const SPECS: Spec[] = [
 		name: 'Image',
 		icon: Image,
 		group: 'Basics',
-		keywords: 'photo picture',
-		needs: { field: 'image' }
+		keywords: 'photo picture'
 	},
 	{
 		cardType: 'button',
@@ -116,8 +111,7 @@ const SPECS: Spec[] = [
 		name: 'Button',
 		icon: MousePointerClick,
 		group: 'Basics',
-		keywords: 'cta call to action link',
-		needs: { field: 'href' }
+		keywords: 'cta call to action link'
 	},
 	{
 		cardType: 'section',
@@ -150,8 +144,7 @@ const SPECS: Spec[] = [
 		name: 'Countdown',
 		icon: Hourglass,
 		group: 'Utilities',
-		keywords: 'date days until launch timer',
-		needs: { field: 'targetDate' }
+		keywords: 'date days until launch timer'
 	},
 	{
 		cardType: 'vcard',
@@ -159,8 +152,7 @@ const SPECS: Spec[] = [
 		name: 'Contact card',
 		icon: Contact,
 		group: 'Utilities',
-		keywords: 'vcard phone email address save',
-		needs: { field: 'vcard' }
+		keywords: 'vcard phone email address save'
 	},
 	// Media
 	{
@@ -331,8 +323,7 @@ const SPECS: Spec[] = [
 		name: 'Bluesky feed',
 		icon: Rss,
 		group: 'Social',
-		keywords: 'posts timeline',
-		needs: { field: 'handle' }
+		keywords: 'posts timeline'
 	},
 	{
 		cardType: 'friends',
@@ -437,8 +428,7 @@ const SPECS: Spec[] = [
 		name: 'RSS feed',
 		icon: Rss,
 		group: 'Content',
-		keywords: 'blog news articles atom',
-		needs: { field: 'href' }
+		keywords: 'blog news articles atom'
 	},
 	{
 		cardType: 'publicationList',

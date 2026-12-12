@@ -2,8 +2,16 @@ import type { CoreCardType } from '@atmo-dev/kit/page-editor/core';
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
 
-// Primary edits live on the selected card. Only keep secondary controls in the sheet.
-export function controlsFor(type: CoreCardType | undefined, grid: boolean) {
+// A click on the content itself opens only that field. Other sources get a
+// small hover action so the rest of the card is still a drag/selection target.
+const targets: Record<string, string> = {
+	clock: 'Change timezone',
+	countdown: 'Choose a date',
+	mapLocation: 'Change location',
+	vcard: 'Edit contact'
+};
+
+export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch = false) {
 	const kind = type?.cardType ?? '';
 	const definition = CardDefinitionsByType[kind];
 	const surface = grid || ['clock', 'countdown', 'image'].includes(kind);
@@ -15,43 +23,42 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean) {
 	const social = editable && kind === 'bigsocial' && type?.type !== 'germ';
 	const link = editable && (kind === 'link' || kind === 'button');
 	const image = editable && kind === 'image';
-	const direct =
-		!!component &&
-		!social &&
+	const fluid = editable && kind === 'fluid-text';
+	const target = component ? targets[kind] : undefined;
+	const generic = editable && !(text || social || link || image || fluid || target);
+	const source =
+		generic &&
 		(component === SourceSettings ||
-			[
-				'clock',
-				'countdown',
-				'fluid-text',
-				'statusphere',
-				'githubContributors',
-				'mapLocation',
-				'youtubeVideo',
-				'gif',
-				'margin',
-				'blueskyMedia',
-				'rssFeed'
-			].includes(kind));
-	const extra =
-		!!component &&
-		!text &&
-		!social &&
-		(!direct || kind === 'rssFeed') &&
-		kind !== 'button' &&
-		!image &&
-		(kind !== 'link' || grid);
+			!!definition?.onUrlHandler ||
+			['rssFeed', 'gif', 'blueskyMedia', 'githubContributors', 'margin', 'statusphere'].includes(
+				kind
+			));
+	const replace = generic && !source && !component && definition?.creationModalComponent;
+	const extra = generic && !!component && (!source || kind === 'rssFeed');
+	const sizes = grid && touch && type?.size?.resizable !== false;
 	return {
 		kind,
 		text,
 		social,
 		link,
 		image,
-		direct,
+		fluid,
+		target,
+		source,
+		replace,
 		label,
 		color,
 		extra,
-		inline: !text && !social && !!(link || image || direct || label),
-		settings: !!(text || social || color || extra || !editable),
-		onCanvas: text || social
+		settings: !!(
+			sizes ||
+			text ||
+			social ||
+			image ||
+			fluid ||
+			color ||
+			extra ||
+			!editable ||
+			(grid && type.type === 'link')
+		)
 	};
 }

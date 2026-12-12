@@ -1,5 +1,8 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { CardSection } from '#lib/page/sections.ts';
+	import { imageSrc } from '#lib/page/safe.ts';
+	import { getPageHost } from '#lib/page/context.ts';
 	import BigSocialRow from '#lib/page/cards/bigsocial/BigSocialRow.svelte';
 	import SocialIcons from '#lib/page/cards/bigsocial/SocialIcons.svelte';
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
@@ -19,7 +22,18 @@
 
 	// A leaf outside a grid: in a links column, or as a section of its own.
 	// Keep link/button anchors here: moving them drops this file's scoped CSS class from stored HTML.
-	let { leaf, section }: { leaf: Leaf; section: CardSection } = $props();
+	let {
+		leaf,
+		section,
+		editing = false,
+		caption
+	}: {
+		leaf: Leaf;
+		section: CardSection;
+		editing?: boolean;
+		caption?: Snippet<[string]>;
+	} = $props();
+	const host = getPageHost();
 
 	const data = $derived(leaf.item.cardData);
 	const type = $derived(leaf.body.kind === 'card' ? leaf.item.cardType : leaf.body.kind);
@@ -82,8 +96,13 @@
 		download={vcard ? 'contact.vcf' : undefined}
 		target={vcard ? undefined : '_blank'}
 		rel={vcard ? undefined : 'noopener noreferrer'}
-		class={surface}
+		class={[surface, type === 'link' && data.favicon && 'relative pl-16!']}
 	>
+		{#if type === 'link' && data.favicon}<img
+				src={imageSrc(data.favicon, host)}
+				alt=""
+				class="absolute top-1/2 left-5 size-8 -translate-y-1/2 rounded-lg object-cover"
+			/>{/if}
 		<span class="text-base-900 dark:text-base-50 font-semibold wrap-anywhere">
 			{data.title || data.displayName || data.domain || data.href || 'Contact'}
 		</span>
@@ -110,13 +129,18 @@
 			? leaf.style
 			: `aspect-ratio: ${leaf.span?.wide[0] ?? 2} / ${leaf.span?.wide[1] ?? 1}; ${leaf.style ?? ''}`}
 	>
-		<BaseCard item={leaf.item}>
+		<BaseCard
+			item={timer || editing
+				? { ...leaf.item, cardData: { ...data, label: undefined } }
+				: leaf.item}
+		>
 			{#if timer}
 				<TimeRow
 					clock={type === 'clock'}
 					timezone={data.timezone}
 					targetDate={data.targetDate}
 					label={data.label}
+					{caption}
 				/>
 			{:else}
 				<Body {leaf} {section} />

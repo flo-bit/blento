@@ -294,11 +294,13 @@ test('phone width: the drawer, the sheet, the card bar', async ({ page }) => {
 	await expect(page.getByRole('dialog', { name: 'Add' })).toBeVisible();
 	await shot(page, '62-elements-phone');
 	await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).click();
-	// The new element is selected; the card bar shows its sizes.
-	const bar = page.getByRole('toolbar');
+	// Size presets are secondary settings on touch screens.
+	await page.locator('[data-settings-button]').click();
+	const bar = page.getByRole('toolbar', { name: 'Card size' });
 	await expect(bar).toBeVisible();
 	await bar.getByRole('button', { name: 'Wide' }).click();
 	await shot(page, '85-card-bar-phone');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await expect(page.getByRole('tab', { name: 'Sections' })).toBeVisible();
 	await shot(page, '70-sidebar-phone');
@@ -389,7 +391,7 @@ test('a card gets a palette colour and a label; both are stored and published', 
 	await addElement(page, 'Clock');
 	await page.getByRole('button', { name: 'Add label', exact: true }).click();
 	await page.getByLabel('Label', { exact: true }).fill('Berlin');
-	await page.keyboard.press('Escape');
+	await page.getByLabel('Label', { exact: true }).press('Enter');
 	await publish(page);
 	const all = leaves((await stored(person)).sections);
 	expect(all.find((node) => node.id === 'hello')?.style).toMatchObject({

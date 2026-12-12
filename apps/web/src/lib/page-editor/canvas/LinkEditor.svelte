@@ -1,0 +1,222 @@
+<script lang="ts">
+	import { Button, Icon, Input } from '@atmo-dev/kit';
+	import { Link, Image } from '@sketchyicons/svelte';
+	import { appLinkUri, toUri, type PageNode } from '@atmo-dev/kit/page';
+	import LinkImage from '../ui/LinkImage.svelte';
+	import { getPageHost } from '#lib/page/context.ts';
+	import { imageSrc } from '#lib/page/safe.ts';
+	import { buttonClass } from '#lib/page/components/Button.svelte';
+	import type { EditorState } from '../editor.svelte.ts';
+	import Sheet from '../ui/Sheet.svelte';
+	import EditLine from './EditLine.svelte';
+
+	let {
+		ed,
+		node,
+		row,
+		button
+	}: { ed: EditorState; node: PageNode; row: boolean; button: boolean } = $props();
+	const host = getPageHost();
+	let data = $derived(ed.settingsOf(node));
+	let title = $derived(String(data[button ? 'text' : 'title'] ?? ''));
+	let href = $derived(String(data.href ?? ''));
+	let domain = $derived(String(data.domain || href));
+	let background = $derived(!row && !!data.showBackgroundImage && !!data.image);
+	let icon = $derived(imageSrc(data.favicon, host));
+	let file = $state<LinkImage>();
+	let canUpload = $derived(ed.typeOf(node)?.type === 'link' && !data.showBackgroundImage);
+	let anchor = $state<HTMLButtonElement>();
+	let editing = $state(false);
+	let address = $state('');
+	let error = $state('');
+	let selected = $derived(ed.selected === node.id);
+	function select() {
+		ed.select(node.id);
+	}
+	function patch(fields: Record<string, unknown>) {
+		const current = ed.find(node.id)?.node;
+		if (current) return ed.editCard(current, { ...ed.settingsOf(current), ...fields });
+	}
+	function change(fields: Record<string, unknown>) {
+		const message = patch(fields);
+		if (message) ed.say(message);
+	}
+	function apply() {
+		const next = toUri(address) ?? (!button && appLinkUri(address));
+		error = !next ? 'Enter a valid address.' : next === href ? '' : (patch({ href: next }) ?? '');
+		return !error;
+	}
+	$effect(() => {
+		if (!selected || ed.settingsOpen) editing = false;
+	});
+</script>
+
+{#snippet destination(compact: boolean)}
+	<button
+		type="button"
+		bind:this={anchor}
+		aria-label="Change URL"
+		title={href}
+		class={compact
+			? [
+					'card-action absolute right-3',
+					row ? 'top-1/2 -translate-y-1/2' : 'bottom-3',
+					!selected && 'on-hover'
+				]
+			: 'link-host text-accent-600 accent:text-accent-950 dark:text-accent-400 max-w-full cursor-pointer truncate text-left text-xs font-semibold hover:underline'}
+		aria-expanded={editing}
+		onclick={(event) => {
+			event.stopPropagation();
+			select();
+			address = href;
+			error = '';
+			editing = !editing;
+		}}
+	>
+		{#if compact}<Icon img={Link} size={16} />{:else}{domain}{/if}
+	</button>
+{/snippet}
+
+{#snippet favicon()}
+	{#if canUpload}
+		<LinkImage {ed} {node} icon bind:this={file} />
+		<button
+			type="button"
+			aria-label="Change link icon"
+			title="Change link icon"
+			class={[
+				'link-icon hover:outline-accent-500 inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl border hover:outline-2',
+				row && !icon && 'card-action absolute top-1/2 right-12 -translate-y-1/2',
+				row && !icon && !selected && 'on-hover'
+			]}
+			onclick={(event) => {
+				event.stopPropagation();
+				select();
+				file?.pick();
+			}}
+		>
+			{#if icon}<img src={icon} alt="" class="size-6 rounded-lg object-cover" />{:else}<Icon
+					img={row ? Image : Link}
+					size={16}
+				/>{/if}
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet line()}
+	<EditLine
+		value={title}
+		label={button ? 'Button text' : 'Title'}
+		placeholder={button ? 'Button text' : domain}
+		class={button
+			? 'max-w-full text-center leading-tight wrap-anywhere'
+			: [
+					'block w-full text-left font-semibold wrap-anywhere',
+					!row && 'link-title line-clamp-2 text-lg font-bold'
+				]
+					.filter(Boolean)
+					.join(' ')}
+		onstart={select}
+		onchange={(value) =>
+			change({ [button ? 'text' : 'title']: value || (data.showBackgroundImage ? domain : '') })}
+	/>
+{/snippet}
+
+{#if button}
+	<div
+		class={row
+			? [buttonClass({ size: 'lg' }), 'row-button rounded-card relative w-full py-3']
+			: 'flex size-full items-center justify-center'}
+	>
+		{#if row}{@render line()}{:else}
+			<span
+				class={[
+					'button-label inline-flex max-w-full items-center justify-center font-semibold',
+					node.style?.surface === 'transparent'
+						? 'button-pill bg-accent-400 dark:bg-accent-500 rounded-2xl px-5 py-2.5 text-xl'
+						: 'px-4 text-2xl'
+				]}
+			>
+				{@render line()}
+			</span>
+		{/if}
+		{@render destination(true)}
+	</div>
+{:else if row}
+	<div class="row-card rounded-card relative flex items-center gap-3 px-5 py-4">
+		{@render favicon()}
+		<div class="min-w-0 flex-1">
+			{@render line()}
+			{#if data.description}<span class="text-sm opacity-70">{String(data.description)}</span>{/if}
+		</div>
+		{@render destination(true)}
+	</div>
+{:else}
+	<div
+		class={[
+			'link-card link-content relative flex h-full flex-col items-start gap-2 p-4',
+			background && 'justify-end'
+		]}
+	>
+		{#if background}
+			<img
+				class="absolute inset-0 -z-10 size-full object-cover"
+				src={imageSrc(data.image, host)}
+				alt=""
+			/>
+			<div
+				class="from-base-50/90 via-base-50/40 dark:from-base-950/90 dark:via-base-950/40 absolute inset-0 -z-10 bg-linear-to-t to-transparent"
+			></div>
+		{/if}
+		{@render favicon()}
+		{#if background}{@render destination(false)}{/if}
+		{@render line()}
+		{#if !background}
+			{@render destination(false)}
+			{#if data.image}<img
+					class="link-image mt-auto hidden aspect-2/1 min-h-0 w-full object-cover"
+					src={imageSrc(data.image, host)}
+					alt=""
+				/>{/if}
+		{/if}
+	</div>
+{/if}
+{#if selected && !ed.settingsOpen}
+	<Sheet title="Change URL" {anchor} toggleAnchor bind:open={editing}>
+		<form
+			onsubmit={(event) => {
+				event.preventDefault();
+				if (apply()) editing = false;
+			}}
+		>
+			<Input
+				aria-label="URL"
+				inputmode="url"
+				autocomplete="off"
+				autocapitalize="off"
+				bind:value={address}
+				oninput={() => (error = '')}
+				onchange={apply}
+			/>
+			{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
+					{error}
+				</p>{/if}
+		</form>
+		{#if row && icon}<Button
+				class="mt-2"
+				size="sm"
+				variant="ghost"
+				onclick={() => change({ favicon: undefined })}
+			>
+				Remove link icon
+			</Button>{/if}
+	</Sheet>
+{/if}
+
+<style>
+	@container card (height >= 18rem) {
+		.link-image {
+			display: block;
+		}
+	}
+</style>

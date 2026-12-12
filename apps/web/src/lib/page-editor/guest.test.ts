@@ -54,6 +54,37 @@ describe('Getting started', () => {
 		expect(ed.addElement(link, { href: 'bad address' })).toHaveProperty('error');
 		expect(ed.section?.children ?? []).toHaveLength(0);
 	});
+	it('keeps link icons and previews through background, title, layout and publication changes', async () => {
+		const blank = blankDocument(owner, '3lcqwrgw7yy22');
+		const repo = new FakeRepo(owner);
+		const ed = new EditorState(openEditor(repo.host(), blank), async () => blank);
+		ed.start('links', 'pink', ['https://example.org']);
+		const image =
+			'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+		const link = () => ed.content[0].children![0];
+		const change = (patch: Record<string, unknown>) => {
+			expect(ed.editCard(link(), { ...ed.settingsOf(link()), ...patch })).toBeUndefined();
+		};
+		change({ favicon: image, title: 'Studio', description: 'Art' });
+		ed.setLayout(ed.content[0], 'grid');
+		change({ image, showBackgroundImage: true });
+		change({ title: 'My studio' });
+		change({ showBackgroundImage: false });
+		ed.setLayout(ed.content[0], 'links');
+		expect(ed.settingsOf(link())).toMatchObject({
+			favicon: image,
+			image,
+			title: 'My studio',
+			description: 'Art'
+		});
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		expect(link().content).toMatchObject({
+			icon: { image: { $type: 'blob' } },
+			image: { image: { $type: 'blob' } }
+		});
+		expect(JSON.stringify([...repo.records.values()])).not.toContain('data:image');
+	});
 	it('restores and publishes local images, a linked replacement and a reordered social icon', async ({
 		onTestFinished
 	}) => {

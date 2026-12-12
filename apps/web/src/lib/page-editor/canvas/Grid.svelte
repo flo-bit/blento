@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A cards section: the published grid (8 columns, square rows), with free places shown as
 	// dashed slots that add an element there. Elements are dragged and resized from their corner
-	// with a mouse; on touch a selected one gets a move handle and the size buttons in the bar.
+	// with a mouse; on touch a selected one gets a move handle and size presets in Settings.
 	// Arrow keys move, Shift and arrow keys resize. Every move is one `setCell` transaction, so a
 	// drag is one undo step and the core fixes collisions and mirrors the other arrangement.
 	import { Icon } from '@atmo-dev/kit';
@@ -12,7 +12,6 @@
 	import { cellOf, kindOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
-	import InlineTools from './InlineTools.svelte';
 	import { controlsFor } from './controls.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import { boundsOf, dropOf, nudged, resized, type Hysteresis } from './rules.ts';
@@ -63,11 +62,13 @@
 					{ x: 0, y: 4, width: 8, height: 4 }
 				];
 	});
-	let step = $derived(wide ? 1 : 2);
+	// Show card-sized guides, not the underlying placement units. Odd-height
+	// cards can still end halfway through a guide, so scan each column separately.
+	let step = $derived(wide ? 2 : 4);
 	let cardRows = $derived(Math.max(0, ...cells.map((cell) => cell.y + cell.height)));
 	let rows = $derived(
 		Math.max(
-			cardRows + (dragging ? step * 2 : 0),
+			cardRows + (dragging ? step : 0),
 			...starters.map((cell) => cell.y + cell.height),
 			cards.length ? cardRows + (touch ? 0 : step) : 0
 		)
@@ -76,12 +77,18 @@
 	let free = $derived.by(() => {
 		if (!cards.length) return [];
 		const list: Cell[] = [];
-		for (let y = 0; y < rows; y += step)
-			for (let x = 0; x < COLS; x += step) {
+		for (let x = 0; x < COLS; x += step) {
+			for (let y = 0; y + step <= rows;) {
 				const cell = { x, y, width: step, height: step };
-				if (!cells.some((other) => hit(other, cell))) list.push(cell);
+				const occupied = cells.find((other) => hit(other, cell));
+				if (occupied) y = occupied.y + occupied.height;
+				else {
+					list.push(cell);
+					y += step;
+				}
 			}
-		return list;
+		}
+		return list.sort((a, b) => a.y - b.y || a.x - b.x);
 	});
 	const box = (cell: Cell, inset = gap / 2) =>
 		`left:${cell.x * unit + inset}px;top:${cell.y * unit + inset}px;width:${cell.width * unit - inset * 2}px;height:${cell.height * unit - inset * 2}px`;
@@ -110,7 +117,12 @@
 		// A finger on the card itself scrolls the page; its handle moves it.
 		if (touch && !onHandle) return;
 		const target = event.target as HTMLElement;
-		if (!onHandle && target.closest('[contenteditable=true], input, textarea, select, button'))
+		if (
+			!onHandle &&
+			target.closest(
+				'[contenteditable=true], input, textarea, select, button:not([data-draggable])'
+			)
+		)
 			return;
 		if (onHandle) event.preventDefault();
 		event.stopPropagation();
@@ -267,7 +279,7 @@
 <div
 	bind:this={grid}
 	bind:clientWidth={width}
-	class="@container/grid relative"
+	class="group/grid @container/grid relative"
 	style:--handle="{32 / ed.zoom}px"
 	style:height="{rows * unit}px"
 >
@@ -310,12 +322,12 @@
 						? 'pointer-events-none opacity-50'
 						: touch
 							? 'opacity-40'
-							: 'opacity-0 hover:opacity-100 focus-visible:opacity-100'
+							: 'opacity-0 transition-opacity group-hover/grid:opacity-50 hover:opacity-100! focus-visible:opacity-100 motion-reduce:transition-none'
 				]}
-				style={box(cell, 6)}
+				style={box(cell)}
 				onclick={(event) => {
 					event.stopPropagation();
-					onslot(section, cell);
+					onslot(section, { ...cell, width: 1, height: 1 });
 				}}
 			>
 				{#if !dragging}<Icon img={Plus} size={16 / ed.zoom} />{/if}
@@ -358,13 +370,6 @@
 						style={leaf.style}
 					>
 						<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
-						{#if node.label}
-							<div
-								class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-1rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
-							>
-								{node.label}
-							</div>
-						{/if}
 					</BaseCard>
 				{:else}
 					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
@@ -385,7 +390,7 @@
 					<Icon img={X} size={16 / ed.zoom} />
 				</button>
 			{/if}
-			{#if selected && controlsFor(ed.typeOf(node), true).settings}
+			{#if selected && controlsFor(ed.typeOf(node), true, touch).settings}
 				<button
 					type="button"
 					aria-label="Settings"
@@ -427,21 +432,5 @@
 				</span>
 			{/if}
 		</div>
-		{#if selected && !dragging && !ed.settingsOpen && !controlsFor(ed.typeOf(node), true).onCanvas}
-			{@const cell = cellOf(node, ed.arrangement)}
-			{@const w = Math.min(width - gap, 392 / ed.zoom)}
-			<div
-				class="absolute z-20 origin-top-left"
-				style:top="{(cell.y + cell.height) * unit + 4}px"
-				style:left="{Math.max(
-					gap / 2,
-					Math.min(width - w - gap / 2, (cell.x + cell.width / 2) * unit - w / 2)
-				)}px"
-				style:width="{w * ed.zoom}px"
-				style:transform="scale({1 / ed.zoom})"
-			>
-				<InlineTools {ed} {node} grid {touch} />
-			</div>
-		{/if}
 	{/each}
 </div>
