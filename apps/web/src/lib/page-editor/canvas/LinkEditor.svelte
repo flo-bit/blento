@@ -10,6 +10,7 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	import Sheet from '../ui/Sheet.svelte';
 	import EditLine from './EditLine.svelte';
+	import InlineCrop from './InlineCrop.svelte';
 
 	let {
 		ed,
@@ -166,7 +167,7 @@
 	<div
 		class={[
 			'link-card link-content relative flex h-full flex-col items-start gap-2 p-4',
-			background && 'justify-end'
+			background && 'with-background justify-end'
 		]}
 	>
 		{#if background}
@@ -181,7 +182,10 @@
 			></div>
 		{/if}
 		{@render favicon()}
-		{#if background}{@render destination(false)}{/if}
+		{#if background}
+			{@render destination(false)}
+			<InlineCrop {ed} {node} background />
+		{/if}
 		{@render line()}
 		{#if !background}
 			{@render destination(false)}
@@ -226,6 +230,12 @@
 {/if}
 
 <style>
+	/* A two-line title pushes the URL up beside the crop button in short cells. */
+	@container card (height < 9rem) {
+		.with-background .link-host {
+			max-width: calc(100% - 2rem);
+		}
+	}
 	@container card (height >= 18rem) {
 		.link-image {
 			display: block;

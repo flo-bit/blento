@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
-	import { Crop, Image, PenLine, Tag } from '@sketchyicons/svelte';
+	import { Image, PenLine, Tag } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Item } from '#lib/types.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -8,6 +8,7 @@
 	import CardFields from '../ui/CardFields.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import EditLine from './EditLine.svelte';
+	import InlineCrop from './InlineCrop.svelte';
 	import { controlsFor } from './controls.ts';
 
 	let { ed, node, row }: { ed: EditorState; node: PageNode; row: boolean } = $props();
@@ -70,18 +71,7 @@
 	/>
 {:else if controls.image || controls.target || controls.source || controls.replace}
 	{#if controls.image}
-		<button
-			type="button"
-			title="Crop image"
-			aria-label="Crop image"
-			class={['card-action absolute bottom-3 left-[3.25rem]', !selected && 'on-hover']}
-			onclick={(event) => {
-				event.stopPropagation();
-				ed.select(node.id, true);
-			}}
-		>
-			<Icon img={Crop} size={16} />
-		</button>
+		<InlineCrop {ed} {node} />
 		<input
 			hidden
 			type="file"
