@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
-	import { RotateCw, MoveDiagonal2, Lock } from '@sketchyicons/svelte';
+	import { RotateCw, MoveDiagonal2, Move, Lock } from '@sketchyicons/svelte';
 	import type { Leaf } from '#lib/page/types.ts';
 	import { clamp, place, snap, turn, type Piece } from './scene.ts';
-	import Art from './Art.svelte';
+	import Art, { typeField } from './Art.svelte';
 	let {
 		pieces,
 		items,
@@ -27,7 +27,7 @@
 		remove: (p: Piece) => void;
 		duplicate: (p: Piece) => void;
 		placeFile: (file: File, point?: { x: number; y: number }) => void;
-		editText: () => void;
+		editText: (p: Piece, value: string) => void;
 	} = $props();
 	type Mode = 'move' | 'resize' | 'rotate';
 	let stage: HTMLDivElement;
@@ -49,7 +49,9 @@
 		horizontal = $state<number>();
 	const active = $derived(live ?? selected);
 	export function focus(key: string) {
-		stage.querySelector<HTMLButtonElement>(`[data-piece="${key}"]`)?.focus({ preventScroll: true });
+		stage
+			.querySelector<HTMLElement>(`[data-piece="${CSS.escape(key)}"]`)
+			?.focus({ preventScroll: true });
 	}
 	function down(e: PointerEvent, p: Piece, mode: Mode) {
 		if (e.button !== 0 || gesture || !e.isPrimary) return;
@@ -139,7 +141,7 @@
 		};
 		if (e.key === 'Backspace' || e.key === 'Delete') remove(p);
 		else if (Object.hasOwn(delta, e.key)) patch(p, delta[e.key], `nudge:${p.key}`);
-		else if (e.key === 'Enter' && p.kind === 'type') editText();
+		else if (e.key === 'Enter' && p.kind === 'type') focus(p.key);
 		else return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -177,30 +179,63 @@
 	{#if !pieces.length}<div class="dots"></div>{/if}
 	{#each pieces as original, i (original.key)}
 		{@const p = live?.key === original.key ? live : original}
-		<button
-			class="object"
-			class:locked={p.locked}
-			data-piece={p.key}
-			aria-label={`${p.kind} layer ${i + 1}`}
-			aria-pressed={p.key === selected?.key}
-			style={place(p)}
-			onfocus={() => select(p.key)}
-			onclick={() => select(p.key)}
-			ondblclick={() => {
-				if (p.kind === 'type' && !p.locked) editText();
-			}}
-			onpointerdown={(e) => down(e, p, 'move')}
-			onkeydown={(e) => keys(e, p)}
-		>
-			<Art piece={p} leaf={items[p.slot]} editing />
-		</button>
+		{#if p.kind === 'type' && !p.locked}
+			<div class="writing" style={place(p)}>
+				{@render typeField(p, items[p.slot], {
+					'aria-label': `Layer text ${i + 1}`,
+					onfocus: () => select(p.key),
+					oninput: (e) => editText(p, e.currentTarget.value),
+					onkeydown: (e) => {
+						if (e.isComposing) e.stopPropagation();
+						else if (e.key === 'Escape') {
+							e.preventDefault();
+							e.currentTarget.blur();
+							select();
+						}
+					}
+				})}
+			</div>
+		{:else}
+			<button
+				class="object"
+				class:locked={p.locked}
+				data-piece={p.key}
+				aria-label={`${p.kind} layer ${i + 1}`}
+				aria-pressed={p.key === selected?.key}
+				style={place(p)}
+				onfocus={() => select(p.key)}
+				onclick={() => select(p.key)}
+				onpointerdown={(e) => down(e, p, 'move')}
+				onkeydown={(e) => keys(e, p)}
+			>
+				<Art piece={p} leaf={items[p.slot]} editing />
+			</button>
+		{/if}
 	{/each}
 	{#if vertical !== undefined}<span class="guide v" style:left={`${vertical / 10}%`}></span>{/if}
 	{#if horizontal !== undefined}<span class="guide h" style:top={`${horizontal / 10}%`}></span>{/if}
 	{#if active}
 		{@const p = active}
-		<div class="handles" aria-hidden="true" style={place(p)}>
-			<Art piece={p} leaf={items[p.slot]} editing />
+		<div class="handles" style={place(p)}>
+			{#if p.kind === 'type' && !p.locked}
+				{@render typeField(p, items[p.slot])}
+				<button
+					class="handle move"
+					class:below={selected && selected.y < 250}
+					aria-label="Move layer"
+					onpointerdown={(e) => down(e, p, 'move')}
+					onkeydown={(e) => keys(e, p)}
+					onclick={(e) => {
+						if (!e.detail) focus(p.key);
+					}}
+				>
+					<Icon img={Move} size={16} />
+				</button>
+			{:else}
+				<div class="invisible" aria-hidden="true">
+					<Art piece={p} leaf={items[p.slot]} editing />
+				</div>
+			{/if}
 		</div>
 		{#each p.locked ? ['lock'] : ['rotate', 'resize'] as mode (mode)}
 			{@const theta = (p.angle * Math.PI) / 180}
@@ -256,10 +291,17 @@
 		background: radial-gradient(circle, #8885 1px, transparent 1.25px) center/18px 18px;
 	}
 	.object,
+	.writing,
 	.handles {
 		container-type: inline-size;
 		display: block;
 		position: absolute;
+	}
+	.writing :global(textarea) {
+		-webkit-user-select: text;
+		user-select: text;
+	}
+	.object {
 		touch-action: none;
 		cursor: grab;
 	}
@@ -278,8 +320,13 @@
 		outline: 2px solid #6366f1;
 		box-shadow: 0 0 0 3px #fff9;
 	}
-	.handles :global(*) {
-		visibility: hidden;
+	.move {
+		pointer-events: auto;
+		left: 50%;
+		top: -22px;
+	}
+	.move.below {
+		top: calc(100% + 22px);
 	}
 	.handle {
 		display: grid;

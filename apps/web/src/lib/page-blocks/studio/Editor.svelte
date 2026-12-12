@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Button, Icon, IconButton, Input, Select, Modal } from '@atmo-dev/kit';
-	import { StickerPicker } from '@atmo-dev/kit/stickers';
-	import { getLibrary } from '../stickers/picker.ts';
-	import { pin, type Pin, type Provider } from '../stickers/records.ts';
+	import Picker from '../stickers/Picker.svelte';
+	import { pin, type Pin } from '../stickers/records.ts';
 	import {
 		ImagePlus,
 		Sticker,
@@ -53,9 +52,19 @@
 	const active = $derived(pieces.find((p) => p.key === selection));
 	let fileInput: HTMLInputElement,
 		board: Board,
-		field = $state<HTMLTextAreaElement>(),
 		strip = $state<HTMLDivElement>();
-	let target: { page: string; id: string; sheet: string } | undefined;
+	type Target = { page: string; id: string; sheet: string };
+	let target: Target | undefined;
+	let picker = $state.raw<Target>();
+	function current(destination?: Target) {
+		return (
+			!!destination &&
+			destination.page === ed.open &&
+			destination.id === section.id &&
+			destination.sheet === sheet &&
+			!!ed.find(section.id)
+		);
+	}
 	function activate() {
 		if (ed.currentId !== section.id || ed.selected) {
 			ed.select(null);
@@ -110,31 +119,20 @@
 			void tick().then(() => board.focus(key));
 		}
 	}
-	function editText() {
-		void tick().then(() => {
-			field?.focus();
-			field?.select();
-		});
-	}
 	function add(type: Kind, file?: File, point?: { x: number; y: number }) {
 		const key = change(ed, section).add(sheet, type, file, point);
 		if (!key) return;
 		select(key);
-		if (type === 'type') editText();
-		else void tick().then(() => board.focus(key));
+		void tick().then(() => board.focus(key));
 	}
 	// Sticker drawers and local files follow the same pending-image path.
 	export function placeSticker(file: File, point?: { x: number; y: number }) {
 		add('photo', file, point);
 	}
-	const library = getLibrary();
-	let provider = $state.raw<Provider>();
-	const available = !!StickerPicker && !!library();
 	function placePin(value: Pin) {
 		const ref = pin(value);
-		provider = undefined;
-		if (!ref || target?.page !== ed.open || target.id !== section.id || target.sheet !== sheet)
-			return;
+		if (!ref || !current(picker)) return;
+		picker = undefined;
 		const key = change(ed, section).add(sheet, 'photo', undefined, undefined, ref);
 		if (key) select(key);
 	}
@@ -145,14 +143,7 @@
 	function picked() {
 		const file = fileInput.files?.[0];
 		fileInput.value = '';
-		if (
-			file &&
-			target?.page === ed.open &&
-			target.id === section.id &&
-			target.sheet === sheet &&
-			ed.find(section.id)
-		)
-			placeSticker(file);
+		if (file && current(target)) placeSticker(file);
 		target = undefined;
 	}
 	function address(p: Piece, input: HTMLInputElement) {
@@ -194,17 +185,16 @@
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={choose}>
 			<Icon img={ImagePlus} size={17} />Photo
 		</Button>
-		{#if available}<Button
-				size="sm"
-				variant="ghost"
-				class="gap-1.5"
-				onclick={() => {
-					target = { page: ed.open, id: section.id, sheet };
-					provider = library();
-				}}
-			>
-				<Icon img={Sticker} size={17} />Sticker
-			</Button>{/if}
+		<Button
+			size="sm"
+			variant="ghost"
+			class="gap-1.5"
+			onclick={() => {
+				picker = { page: ed.open, id: section.id, sheet };
+			}}
+		>
+			<Icon img={Sticker} size={17} />Sticker
+		</Button>
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={() => add('type')}>
 			<Icon img={Type} size={17} />Text
 		</Button>
@@ -259,23 +249,12 @@
 		{remove}
 		{duplicate}
 		placeFile={placeSticker}
-		{editText}
+		editText={(p, value) => change(ed, section).text(p, value)}
 	/>
 	{#if active}
 		{@const p = active}
 		{@const data = items[p.slot]?.item.cardData}
 		{#key p.key}
-			{#if p.kind === 'type' && !p.locked}
-				<textarea
-					class="w-full resize-y rounded-lg border border-zinc-500/30 bg-transparent p-2 text-base text-inherit"
-					aria-label="Layer text"
-					rows="2"
-					maxlength="500"
-					placeholder="Type here"
-					bind:this={field}
-					value={String(data?.text ?? '')}
-					oninput={(e) => change(ed, section).text(p, e.currentTarget.value)}></textarea>
-			{/if}
 			<div class="tools">
 				{#if !p.locked}
 					{#if p.kind !== 'photo'}<input
@@ -439,21 +418,26 @@
 	{/if}
 </div>
 
-{#if provider && StickerPicker}
+{#if picker}
+	{@const destination = picker}
 	<Modal
 		title="Add sticker"
 		bind:open={
-			() => !!provider,
+			() => !!picker,
 			(v) => {
-				if (!v) provider = undefined;
+				if (!v) picker = undefined;
 			}
 		}
 	>
-		<StickerPicker
-			{provider}
-			sources={['created', 'saved']}
+		<Picker
+			onfile={(file) => {
+				if (picker !== destination || !current(destination)) return;
+				picker = undefined;
+				placeSticker(file);
+			}}
 			onupload={() => {
-				provider = undefined;
+				if (!current(picker)) return;
+				picker = undefined;
 				choose();
 			}}
 			onselect={placePin}

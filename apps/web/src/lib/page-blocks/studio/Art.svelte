@@ -1,8 +1,13 @@
-<script lang="ts">
+<script module lang="ts">
+	import type { HTMLTextareaAttributes } from 'svelte/elements';
 	import type { Leaf } from '#lib/page/types.ts';
+	import type { Piece } from './scene.ts';
+	export { typeField };
+</script>
+
+<script lang="ts">
 	import { getPageHost } from '#lib/page/context.ts';
 	import { imageSrc } from '#lib/page/safe.ts';
-	import type { Piece } from './scene.ts';
 	import Artwork from '../stickers/Artwork.svelte';
 	let {
 		piece: p,
@@ -17,6 +22,29 @@
 	);
 	const text = $derived(typeof data?.text === 'string' ? data.text.slice(0, 500) : '');
 </script>
+
+<!-- The mirror sizes the layer with the same typography as published art, including a final empty line. -->
+{#snippet typeField(piece: Piece, item: Leaf | null | undefined, attrs?: HTMLTextareaAttributes)}
+	{@const raw = item?.item.cardData.text}
+	{@const value = typeof raw === 'string' ? raw.slice(0, 500) : ''}
+	<span class="type invisible" aria-hidden="true" data-face={piece.face}>
+		{value.endsWith('\n') ? `${value}\u200b` : value || 'Type here'}
+	</span>
+	{#if attrs}
+		<textarea
+			data-piece={piece.key}
+			aria-label={attrs['aria-label']}
+			onfocus={attrs.onfocus}
+			oninput={attrs.oninput}
+			onkeydown={attrs.onkeydown}
+			class="type absolute inset-0 h-full w-full resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-current"
+			data-face={piece.face}
+			style:color={piece.color}
+			maxlength="500"
+			placeholder="Type here"
+			{value}></textarea>
+	{/if}
+{/snippet}
 
 {#if p.kind === 'photo'}
 	{#if p.sticker && leaf && data?.href === p.sticker.uri}

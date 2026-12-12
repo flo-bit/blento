@@ -5,7 +5,8 @@ async function open(page: Page, name: string) {
 	await button(page, 'Start editing').click();
 	await button(page, 'Structure').click();
 	await page.getByRole('radio', { name: 'Advanced' }).click();
-	await button(page, 'Structure').click();
+	if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape');
+	else await button(page, 'Structure').click();
 	await button(page, 'Add').click();
 	await button(page, 'Sections').click();
 	const search = page.getByRole('searchbox', { name: 'Search sections' });
@@ -51,7 +52,28 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	await b('Undo').click();
 	await expect.poll(async () => (await shape.boundingBox())!.x).toBeCloseTo(rect.x, 0);
 	await b('Text').click();
-	await page.getByLabel('Layer text').fill('Lost and found');
+	const text = page.getByLabel('Layer text');
+	await expect(text).toBeFocused();
+	await page.keyboard.type('Lost and found');
+	await page.keyboard.press('Escape');
+	await expect(text).not.toBeFocused();
+	await text.click();
+	await expect(text).toBeFocused();
+	await text.press('ControlOrMeta+a');
+	await page.keyboard.insertText('Replaced');
+	await expect(text).toHaveValue('Replaced');
+	await text.press('ControlOrMeta+z');
+	await expect(text).toHaveValue('Lost and found');
+	const move = b('Move layer');
+	const handle = (await move.boundingBox())!;
+	const start = (await text.boundingBox())!;
+	await page.mouse.move(handle.x + 15, handle.y + 15);
+	await page.mouse.down();
+	await page.mouse.move(handle.x + 55, handle.y + 15, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(async () => (await text.boundingBox())!.x).toBeGreaterThan(start.x + 30);
+	await b('Undo').click();
+	await expect.poll(async () => (await text.boundingBox())!.x).toBeCloseTo(start.x, 0);
 	const chooser = page.waitForEvent('filechooser');
 	await b('Photo').click();
 	await (
@@ -76,6 +98,53 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	await expect(page.getByAltText('A cutout')).toBeVisible();
 });
 
+test.describe('touch canvas', () => {
+	test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+	test('tap rotated text to edit it in place and choose a starter sticker signed out', async ({
+		page
+	}) => {
+		await page.route('**/api/stickers**', (route) => route.fulfill({ json: { items: [] } }));
+		await open(page, 'Collage');
+		const b = (name: string) => button(page, name);
+		await b('Text').tap();
+		const text = page.getByLabel('Layer text');
+		await expect(text).toBeFocused();
+		await text.fill('Hello');
+		await b('Layer details').tap();
+		const width = page.getByLabel('Width (%)');
+		await width.fill('50');
+		await width.blur();
+		const angle = page.getByLabel('Angle (°)');
+		await angle.fill('20');
+		await angle.blur();
+		await text.tap();
+		await expect(text).toBeFocused();
+		const caret = await text.evaluate((field: HTMLTextAreaElement) => field.selectionStart);
+		expect(caret).toBeGreaterThan(0);
+		expect(caret).toBeLessThan(5);
+		await text.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+		await expect(text).toBeFocused();
+		await text.press('ControlOrMeta+a');
+		await text.press('ArrowRight');
+		await text.press('Enter');
+		await page.keyboard.insertText('World');
+		await expect(text).toHaveValue('Hello\nWorld');
+		const mirror = text.locator('..').locator('[aria-hidden=true]');
+		await expect(mirror).toHaveText('Hello\nWorld');
+		expect(await text.boundingBox()).toEqual(await mirror.boundingBox());
+		await b('Sticker').tap();
+		const modal = page.getByRole('dialog', { name: 'Add sticker' });
+		await modal.getByRole('button', { name: 'Daisy', exact: true }).tap();
+		await expect(modal).not.toBeVisible();
+		await expect(b('photo layer 2').locator('img')).toBeVisible();
+		await b('Sticker').tap();
+		const chooser = page.waitForEvent('filechooser');
+		await modal.getByRole('button', { name: 'Upload sticker' }).tap();
+		await (await chooser).setFiles([]);
+		await expect(modal).not.toBeVisible();
+	});
+});
+
 test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone width', async ({
 	page
 }) => {
@@ -84,7 +153,8 @@ test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone
 	await b('Text').click();
 	await page.getByLabel('Layer text').fill('First');
 	await b('Duplicate zine page').click();
-	await b('type layer 1').click();
+	await page.getByLabel('Layer text').click();
+	await expect(page.getByLabel('Layer text')).toBeFocused();
 	await page.getByLabel('Layer text').fill('Second');
 	await b('Move page earlier').click();
 	await b('Add zine page').click();
