@@ -88,6 +88,15 @@
 			`label:${id}`
 		);
 	}
+	export function addContent() {
+		if (!feature) {
+			void arrange(-1, 0);
+		} else if ((section.children ?? []).filter(buttonNode).length < 3) {
+			edit(0);
+		} else {
+			ed.say('This section can have up to three buttons.');
+		}
+	}
 	function edit(index: number, link?: Leaf) {
 		editing = { index, id: link?.id, page: ed.open, section: section.id };
 		address = link ? href(link) : '';
@@ -236,7 +245,7 @@
 			{/if}
 		{/snippet}
 		{#snippet tools(index)}
-			{#if index < 0}<button class="small mt-4" type="button" onclick={() => arrange(-1, 0)}>
+			{#if index < 0}<button class="small mt-4" type="button" onclick={addContent}>
 					<Icon img={Plus} size={16} />Add {label}
 				</button>
 			{:else if count > 0}

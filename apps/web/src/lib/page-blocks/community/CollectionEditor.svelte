@@ -46,6 +46,15 @@
 		active = null;
 		error = '';
 	}
+	export function addContent() {
+		if (active === null) void open();
+		else focusForm();
+	}
+	function focusForm() {
+		form
+			?.querySelector<HTMLInputElement>(buttons && !active ? '[name="label"]' : '[name="address"]')
+			?.focus();
+	}
 	async function open(id = '') {
 		close();
 		file = undefined;
@@ -59,9 +68,7 @@
 		note = string(fields?.description);
 		d = design(designs(options.designs)[i], i < 0 ? children.length : i);
 		await tick();
-		form
-			?.querySelector<HTMLInputElement>(buttons && !id ? '[name="label"]' : '[name="address"]')
-			?.focus();
+		focusForm();
 	}
 	function update(site: Site, field: 'title' | 'description', value: string) {
 		if (buttons && !value) return;
@@ -161,7 +168,7 @@
 		<button
 			type="button"
 			class="hover:bg-accent-500/5 hover:text-accent-600 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-current/30 text-sm font-medium"
-			onclick={() => open()}
+			onclick={addContent}
 		>
 			<Icon img={Plus} size={16} />{buttons
 				? 'Make an 88 × 31 button'

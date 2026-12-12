@@ -15,7 +15,7 @@
 	const pins = $derived(
 		Array.isArray(options.pins) ? options.pins.flatMap((v) => pin(v) ?? []) : []
 	);
-	function pick() {
+	export function addContent() {
 		origin = ed.open;
 		open = true;
 	}
@@ -158,7 +158,7 @@
 				items.length ? 'size-12 rounded-full' : 'min-h-28 w-full flex-col'
 			]}
 			aria-label="Add sticker"
-			onclick={pick}
+			onclick={addContent}
 		>
 			{#if items.length}<Icon img={Plus} size={19} />{:else}<Icon
 					img={Sticker}

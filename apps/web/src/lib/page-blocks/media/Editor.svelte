@@ -50,6 +50,9 @@
 	let target = $state<string | null>(null);
 	let origin: { page: string; id: string; replace?: string } | undefined;
 	const cell = { x: 0, y: 0, width: 1, height: 1 };
+	export function addContent() {
+		if (kind === 'gallery') choose();
+	}
 	function choose(replace?: string) {
 		origin = { page: ed.open, id: section.id, replace };
 		const picker = replace ? replacement : input;

@@ -7,6 +7,11 @@
 	let value = $state(''),
 		error = $state('');
 	const nodes = $derived(section.children ?? []);
+	let input = $state<HTMLInputElement | null>(null);
+	export function addContent() {
+		if (nodes.length) ed.say('Remove the current post to choose another.');
+		else input?.focus();
+	}
 	function add(e: SubmitEvent) {
 		e.preventDefault();
 		const post = postLink(value),
@@ -57,6 +62,7 @@
 				Show replies to an existing Bluesky post
 				<Input
 					aria-label="Bluesky post URL"
+					bind:ref={input}
 					maxlength={1500}
 					placeholder="https://bsky.app/profile/…/post/…"
 					bind:value
