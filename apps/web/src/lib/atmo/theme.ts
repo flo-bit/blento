@@ -66,8 +66,11 @@ export function editorTheme(site: unknown, page?: unknown): ThemeView {
 		'\t--base-925: color-mix(in srgb, var(--base-900) 50%, var(--base-950));',
 		'\t--base-975: color-mix(in srgb, var(--base-950) 80%, black);'
 	].join('\n');
+	// Card swatches live in a portal outside the canvas. Give just the samples
+	// the same color roles, including the page's explicit light or dark scheme.
+	const selector = `:is(${EDITOR_SCOPE}, [data-card-palette])`;
 	const css =
-		themeToCss(theme, { selector: EDITOR_SCOPE, dark: 'class' }) +
+		themeToCss(theme, { selector, dark: 'class' }) +
 		`${EDITOR_SCOPE} {\n${derived}\n}\n:root {\n${accent}\n}\n`;
 	const { class: scheme, ...attributes } = themeAttributes(theme);
 	return { css, scheme, attributes };

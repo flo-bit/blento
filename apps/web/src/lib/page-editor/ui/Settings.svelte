@@ -22,8 +22,7 @@
 	import { controlsFor } from '../canvas/controls.ts';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
-	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
-	import { nodeColor } from '#lib/page/theme.ts';
+	import CardColor from './CardColor.svelte';
 	import { sections } from '../../page/sections.ts';
 	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -49,41 +48,6 @@
 		node.style?.surface ??
 			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
 	);
-	const PALETTE = [
-		'red',
-		'orange',
-		'amber',
-		'yellow',
-		'lime',
-		'green',
-		'emerald',
-		'teal',
-		'cyan',
-		'sky',
-		'blue',
-		'indigo',
-		'violet',
-		'purple',
-		'fuchsia',
-		'pink',
-		'rose'
-	].map((label) => ({ label, class: `text-${label}-500` }));
-	let own = $derived(node.style?.color ? nodeColor(node.style.color) : {});
-	let colorMode = $derived(
-		own.name || own.style
-			? 'custom'
-			: surface === 'accent' || surface === 'transparent'
-				? surface
-				: 'base'
-	);
-	let lastCustom = $state('rose');
-	let custom = $derived(PALETTE.find((entry) => entry.label === own.name));
-	function setMode(mode: string) {
-		if (!mode || mode === colorMode) return;
-		if (mode === 'custom') return ed.setCardColor(node, lastCustom);
-		if (own.name) lastCustom = own.name;
-		ed.setCardColor(node, mode);
-	}
 	let list = $derived(kind === 'list' ? readList(node as never) : undefined);
 </script>
 
@@ -281,27 +245,7 @@
 			</p>{/if}
 		{#if grid && touch}<CardSize {ed} {node} />{/if}
 		{#if controls.color}
-			<div class="grid gap-2">
-				<ToggleGroup class="w-fit" aria-label="Colour" bind:value={() => colorMode, setMode}>
-					<ToggleGroupItem value="base">Plain</ToggleGroupItem><ToggleGroupItem value="accent">
-						Accent
-					</ToggleGroupItem><ToggleGroupItem value="transparent">
-						{!grid && controls.kind === 'button' ? 'Default' : 'None'}
-					</ToggleGroupItem><ToggleGroupItem value="custom">Custom</ToggleGroupItem>
-				</ToggleGroup>
-				{#if colorMode === 'custom'}
-					<ColorSelect
-						label="Card colour"
-						selected={custom}
-						colors={PALETTE}
-						onselected={(color) => {
-							lastCustom = color.label;
-							ed.setCardColor(node, color.label);
-						}}
-						class="gap-1.5"
-					/>
-				{/if}
-			</div>
+			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
 	{/if}
 </div>

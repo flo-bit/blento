@@ -76,15 +76,24 @@ test('List link colors change individually, undo and survive Preview and reload'
 	await dialog.getByRole('radio', { name: 'Accent' }).click();
 	const background = () => surface.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const accent = await background();
-	await dialog.getByRole('radio', { name: 'Custom' }).click();
+	const custom = dialog.getByRole('radio', { name: 'Custom' });
+	const palette = dialog.getByRole('radiogroup', { name: 'Card colour' });
+	await custom.click();
+	await expect(palette.getByRole('radio')).toHaveCount(17);
+	await expect(surface).toHaveCSS('background-color', accent);
 	await dialog.locator('label[title=blue]').click();
+	await expect(palette.getByRole('radio', { name: 'blue' })).toBeChecked();
+	await custom.click();
+	await expect(palette).toHaveCount(0);
+	await custom.click();
+	await expect(palette.getByRole('radio', { name: 'blue' })).toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(surface).toHaveClass(/\bblue\b/);
 	const blue = await background();
 	expect(blue).not.toEqual(accent);
 	await expect(row.locator('.row-card')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 	await page.getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect(surface).not.toHaveClass(/\bblue\b/);
+	await expect(surface).toHaveCSS('background-color', accent);
 	await page.getByRole('button', { name: 'Redo', exact: true }).click();
 	await expect(surface).toHaveCSS('background-color', blue);
 	await page.getByRole('button', { name: 'Saved in this browser' }).waitFor();
@@ -729,6 +738,35 @@ test.describe('small screen', () => {
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await page.locator('[data-settings-button]').tap();
 		await expect(page.getByRole('dialog').getByRole('button', { name: 'Wide' })).toBeVisible();
+	});
+	test('the Grid palette previews the actual site colors on touch', async ({ page }) => {
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.setViewportSize({ width: 320, height: 640 });
+		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await page.getByRole('button', { name: 'Site settings' }).tap();
+		const panel = page.getByRole('dialog');
+		await panel.getByRole('radio', { name: 'Playful' }).tap();
+		await panel.getByRole('radio', { name: 'Light' }).tap();
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Write text' }).tap();
+		await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toBeFocused();
+		await page.locator('[data-settings-button]').tap();
+		const card = page.locator('[data-node] [data-card-surface]');
+		const accent = panel.getByRole('radio', { name: 'Accent' });
+		await accent.tap();
+		const sample = await accent
+			.locator('[data-theme-scope]')
+			.evaluate((el) => getComputedStyle(el).backgroundColor);
+		await expect(card).toHaveCSS('background-color', sample);
+		await panel.getByRole('radio', { name: 'Custom' }).tap();
+		const violet = panel.locator('label[title=violet]');
+		await expect(violet).toBeInViewport({ ratio: 1 });
+		await violet.tap();
+		const color = await violet
+			.locator('[data-theme-scope]')
+			.evaluate((el) => getComputedStyle(el).backgroundColor);
+		expect(color).not.toBe(sample);
+		await expect(card).toHaveCSS('background-color', color);
 	});
 	test('size and remove stay with the selected card without covering Add', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: 'dark' });
