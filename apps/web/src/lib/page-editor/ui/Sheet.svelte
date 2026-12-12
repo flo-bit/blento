@@ -34,7 +34,7 @@
 		children: Snippet;
 	} = $props();
 
-	const phone = new MediaQuery('(width < 40rem)', false);
+	const phone = new MediaQuery('(width < 48rem)', false);
 </script>
 
 {#if phone.current}

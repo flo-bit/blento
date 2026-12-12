@@ -138,7 +138,7 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await legacySite(person);
 	await open(page, person);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await shot(page, '61-three-buttons');
+	await shot(page, '61-add-menu');
 	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	await shot(page, '62-elements');
 	await page.getByLabel('Search, or paste a link').fill('music');
@@ -193,11 +193,12 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await clearRecords(person, [...LEGACY, ...ATMO]);
 	await legacySite(person);
 	await open(page, person);
-	// Sections: simple mode asks for the switch first.
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await shot(page, '65-sections-simple');
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('button', { name: 'Sections', exact: true }).click();
-	await shot(page, '65-sections-simple');
-	await page.getByRole('dialog').getByLabel('Advanced mode').click();
 	await shot(page, '66-sections-more');
 	await page.getByRole('button', { name: 'Links', exact: true }).click();
 	await expect(page.locator('[data-section]')).toHaveCount(2);
@@ -216,14 +217,15 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await shot(page, '67-add-page');
 	await page.getByRole('button', { name: 'Add page' }).click();
 	await expect(page.getByRole('navigation', { name: 'Pages' })).toContainText('About');
-	// The look, in the sidebar's Site tab.
+	// Site settings stay separate from the page structure.
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('tab', { name: 'Pages' }).click();
 	await shot(page, '71-sidebar-pages');
-	await page.getByRole('tab', { name: 'Site' }).click();
+	await page.getByRole('button', { name: 'Site settings' }).click();
 	await page.getByRole('radio', { name: 'Minimal' }).click();
 	await page.getByRole('radio', { name: 'Dark' }).click();
-	await shot(page, '68-site-tab');
+	await shot(page, '68-site-settings');
+	await page.keyboard.press('Escape');
 	await publish(page);
 	const { site, sections } = await stored(person);
 	expect((site.value.theme as { preset?: string; scheme?: string }).preset).not.toBe('classic-1');
@@ -385,7 +387,7 @@ test('a card gets a palette colour and a label; both are stored and published', 
 	await page.keyboard.press('Escape');
 	// A Clock has a caption.
 	await addElement(page, 'Clock');
-	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByRole('button', { name: 'Settings', exact: true }).click();
 	await page.getByLabel('Label', { exact: true }).fill('Berlin');
 	await page.keyboard.press('Escape');
 	await publish(page);

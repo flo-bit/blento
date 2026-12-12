@@ -10,6 +10,7 @@ import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
 import { sections, variantOf } from './sections.ts';
+import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
 
 type Data = Record<string, unknown>;
@@ -91,7 +92,9 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 		align: align === 'start' || align === 'center' || align === 'end' ? align : undefined,
 		children: (children ?? [])
 			.map((child) =>
-				Array.isArray(child.children) && !child.generatedChildren
+				Array.isArray(child.children) &&
+				!child.generatedChildren &&
+				!isSocialGroup(child as unknown as PageNode)
 					? toView(child, ctx, true)
 					: toLeaf(child, ctx)
 			)

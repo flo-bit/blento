@@ -7,6 +7,12 @@ import { importTrial, newGuest } from './guest.ts';
 import { profileLinks } from './starter.ts';
 import { draftImages } from './drafts.ts';
 import { SiteIcons, iconCid } from './site-icons.ts';
+import { isSocialGroup, readSocial } from '../page/social.ts';
+import { bridgeCards } from '../page/bridge/cards.ts';
+import { detectPlatform, platformsData } from '../page/platforms.ts';
+import { pageSections, leaves } from '../page/layout.ts';
+import type { AnyNode } from '../page/bridge/item.ts';
+import { createCardRegistry } from '../page/registry.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 function editor(doc = newGuest()) {
@@ -157,6 +163,78 @@ describe('Getting started', () => {
 		expect((await target.core.save()).error).toBeFalsy();
 		expect(repo.blobs.has(image.ref.$link)).toBe(true);
 		expect(iconCid(repo.records.get('page.atmo.site/self')?.value)).toBe(image.ref.$link);
+	});
+	it('upgrades a single social icon on edit and keeps the group intact through layout changes and publication', async () => {
+		const repo = new FakeRepo(owner);
+		const blank = blankDocument(owner, '3lcqwrgw7yy22');
+		const ed = new EditorState(openEditor(repo.host(), blank), async () => blank);
+		ed.start('bento');
+		const element = ed.fitting.find((e) => e.type.cardType === 'bigsocial')!;
+		ed.addElement(element, { href: 'https://github.com/example', platform: 'github' });
+		const single = ed.selectedNode!;
+		expect(isSocialGroup(single)).toBe(false);
+		const group = readSocial(single);
+		expect(group.links[0].platform).toBe('github');
+		group.links.push({ href: 'example.com/music', platform: 'spotify' });
+		group.verticalAlign = 'bottom';
+		group.align = 'end';
+		expect(ed.saveSocial(group, single)).toBeUndefined();
+		const card = ed.find(single.id)!.node;
+		expect(card.placement).toEqual(single.placement);
+		expect(isSocialGroup(card)).toBe(true);
+		ed.undo();
+		expect(ed.find(single.id)!.node).toEqual(single);
+		ed.redo();
+		const changed = readSocial(card);
+		changed.links.reverse();
+		expect(ed.saveSocial(changed, card)).toBeUndefined();
+		expect(readSocial(ed.find(single.id)!.node)).toEqual(changed);
+		ed.setLayout(ed.content[0], 'links');
+		expect(kindOf(ed.content[0])).toBe('links');
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		const stored = repo.records.get(`page.atmo.page/${ed.open}`)!.value.sections as AnyNode[];
+		const { types, leaf } = bridgeCards({
+			did: owner,
+			todo: [],
+			detectPlatform,
+			platformHex: (key) => platformsData[key]?.hex,
+			view: async () => {
+				throw new Error('No component needed');
+			}
+		});
+		const published = leaves(
+			pageSections(stored, { cards: createCardRegistry(types), leaf, fallback: leaf })
+		);
+		expect(published).toHaveLength(1);
+		expect(published[0].body).toEqual({ kind: 'social', group: changed });
+	});
+	it('gives social rows room when switching a List to a Grid', () => {
+		const ed = editor();
+		ed.start('links');
+		const links = ['github.com/me', 'instagram.com/me', 'youtube.com/me'].map((href) => ({
+			href,
+			platform: ''
+		}));
+		expect(ed.saveSocial({ links, align: 'start', verticalAlign: 'center' })).toBeUndefined();
+		ed.setLayout(ed.content[0], 'grid');
+		const card = ed.content[0].children![0];
+		expect(card.placement).toMatchObject({ default: { width: 8 }, wide: { width: 4 } });
+		expect(readSocial(card).links.map((link) => link.platform)).toEqual([
+			'github',
+			'instagram',
+			'youtube'
+		]);
+	});
+	it('rejects empty or invalid social groups without inserting a card', () => {
+		const ed = editor();
+		ed.start('links');
+		const position = { align: 'center', verticalAlign: 'center' } as const;
+		expect(ed.saveSocial({ ...position, links: [] })).toBeTruthy();
+		expect(
+			ed.saveSocial({ ...position, links: [{ href: 'not an address', platform: 'github' }] })
+		).toBeTruthy();
+		expect(ed.content[0].children ?? []).toHaveLength(0);
 	});
 	it('does not silently add a second section to a simple posts page', () => {
 		const ed = editor();

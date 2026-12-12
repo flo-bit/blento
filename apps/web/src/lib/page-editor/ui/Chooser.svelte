@@ -1,12 +1,11 @@
 <script lang="ts">
-	// What the three add buttons open. Elements: search with other names, paste a link to get the
-	// element it is, or browse every group in one list. Sections: the section types, or the switch
-	// that allows several. Page: a title.
-	import { Button, Checkbox, Icon, Input, Label } from '@atmo-dev/kit';
+	// Add a card, a section (Advanced only), or a page.
+	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { CornerDownLeft, type IconNode } from '@sketchyicons/svelte';
 	import { sections, sectionKinds } from '../../page/sections.ts';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { GROUPS, matches, type Element } from '../registry.ts';
+	import { platformSvg } from '../../page/platforms.ts';
 
 	let {
 		ed,
@@ -161,10 +160,15 @@
 									{part.slice(0, -1)}<small class="font-normal opacity-60">{part.slice(-1)}</small>
 								</span>{/each}
 						</span>
-					{:else if !wide && entry.name === 'Social icon'}<span
-							class="bg-accent-500 grid size-9 place-items-center rounded-full text-white"
-						>
-							<Icon img={entry.icon} size={18} />
+					{:else if !wide && entry.name === 'Social icons'}<span class="flex -space-x-0.5">
+							{#each ['bluesky', 'github', 'instagram'] as platform, i (platform)}<span
+									class={[
+										'grid size-7 place-items-center rounded-full p-1.5 text-white [&_svg]:size-full [&_svg]:fill-current',
+										i === 1 ? 'bg-base-800' : 'bg-accent-500'
+									]}
+								>
+									{@html platformSvg(platform)}
+								</span>{/each}
 						</span>
 					{:else if !wide && entry.name === 'Clock'}<span class="font-mono text-lg font-bold">
 							10:24
@@ -290,17 +294,6 @@
 					)}
 				</section>
 			{/each}
-		{:else}
-			<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
-				Simple mode uses one section per page. Switch to Advanced to mix layouts: cards, a list of
-				links, text, or your latest posts.
-			</p>
-			<Label>
-				<Checkbox
-					data-autofocus
-					onchange={(event) => ed.setSeveral(event.currentTarget.checked)}
-				/>Advanced mode
-			</Label>
 		{/if}
 	</div>
 {:else}

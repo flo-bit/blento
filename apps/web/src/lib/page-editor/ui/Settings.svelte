@@ -15,6 +15,8 @@
 	} from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
+	import SocialEditor from './SocialEditor.svelte';
+	import { readSocial } from '../../page/social.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -183,6 +185,17 @@
 				Made in another app. It stays as it is.
 			</p>
 		{/if}
+	{:else if type?.cardType === 'bigsocial' && type.type !== 'germ'}
+		<SocialEditor
+			initial={readSocial(node)}
+			grid={inGrid}
+			oncancel={() => (ed.settingsOpen = false)}
+			onsave={(group) => {
+				const message = ed.saveSocial(group, node);
+				if (!message) ed.settingsOpen = false;
+				return message;
+			}}
+		/>
 	{:else if editable && definition?.settingsComponent}
 		<definition.settingsComponent bind:item onclose={() => (ed.settingsOpen = false)} />
 	{:else if !editable}

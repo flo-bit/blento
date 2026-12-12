@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { CardSection } from '#lib/page/sections.ts';
 	import BigSocialRow from '#lib/page/cards/bigsocial/BigSocialRow.svelte';
+	import SocialIcons from '#lib/page/cards/bigsocial/SocialIcons.svelte';
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { buttonClass } from '#lib/page/components/Button.svelte';
 	import { marked } from 'marked';
@@ -76,6 +77,8 @@
 			<span class="text-base-600 dark:text-base-400 text-sm">{leaf.body.description}</span>
 		{/if}
 	</div>
+{:else if leaf.body.kind === 'social'}
+	<div id={leaf.id}><SocialIcons group={leaf.body.group} row /></div>
 {:else}
 	<!-- Time rows keep the card surface but size to their content rather than a grid cell. -->
 	{@const timer = type === 'clock' || type === 'countdown'}

@@ -3,6 +3,7 @@
  * network read done on the server. Plain data, so it survives the server → client hop.
  */
 import type { SectionKind } from './sections.ts';
+import type { SocialGroup } from './social.ts';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 
 /** The legacy card shape (`app.blento.card`) that the existing card components draw. */
@@ -74,6 +75,7 @@ export interface Leaf {
 	item: Item;
 	body:
 		| { kind: 'card' }
+		| { kind: 'social'; group: SocialGroup }
 		| { kind: 'image'; src: string; alt: string; invertInDark: boolean; zoom?: boolean }
 		| {
 				kind: 'list';

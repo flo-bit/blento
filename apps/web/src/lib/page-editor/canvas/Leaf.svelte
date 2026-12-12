@@ -154,7 +154,10 @@
 		{/if}
 	</div>
 {:else if leaf}
-	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
+	<div
+		inert={leaf.body.kind === 'social'}
+		class="pointer-events-none contents [&_iframe]:pointer-events-none"
+	>
 		{#if row}
 			<Row {leaf} {section} />
 		{:else}

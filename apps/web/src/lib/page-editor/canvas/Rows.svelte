@@ -88,15 +88,16 @@
 					section={{ kind: kindOf(section) }}
 					armed={!touch || selected}
 				/>
-				{#if selected && !touch && !ed.settingsOpen}
+				{#if selected && !touch}
 					<button
 						type="button"
 						aria-label="Settings"
 						data-settings-button
+						aria-expanded={ed.settingsOpen}
 						class={[handle, '-top-3 -right-3 cursor-pointer']}
 						onclick={(event) => {
 							event.stopPropagation();
-							ed.settingsOpen = true;
+							ed.settingsOpen = !ed.settingsOpen;
 						}}
 					>
 						<Icon img={Ellipsis} size={15} />

@@ -9,6 +9,8 @@
 import { TILES, type Todo } from '@blento/legacy-migrate';
 import { nodeColor } from '../theme.ts';
 import type { Item, Leaf } from '../types.ts';
+import { isSocialGroup, readSocial } from '../social.ts';
+import type { PageNode } from '@atmo-dev/kit/page';
 
 type Data = Record<string, unknown>;
 export type AnyNode = Data & { id: string; children?: AnyNode[] };
@@ -551,6 +553,13 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 			return card('atprotocollections');
 	}
 	if (Array.isArray(node.children)) {
+		const group = node as unknown as PageNode;
+		if (isSocialGroup(group))
+			return {
+				kind: 'group',
+				cardType: 'bigsocial',
+				body: { kind: 'social', group: readSocial(group) }
+			};
 		const known = margin(node);
 		if (known) return known;
 		// A plain group inside a grid cell: its links as a list.

@@ -1,6 +1,5 @@
 <script lang="ts">
-	// Structure only: this page's sections, the site's pages with their settings, and what applies
-	// to the whole site (its look). Card settings stay next to the card, never here.
+	// Pages and sections stay in the same place in both editor modes.
 	import {
 		Button,
 		Checkbox,
@@ -12,44 +11,26 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import Avatar from '#lib/components/site/Avatar.svelte';
-	import {
-		ChevronDown,
-		GripVertical,
-		House,
-		Trash2,
-		Plus,
-		FileText,
-		Camera
-	} from '@sketchyicons/svelte';
+	import { ChevronDown, GripVertical, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { StoredPage } from '@atmo-dev/kit/page-editor/core';
 	import { sections } from '../../page/sections.ts';
 	import { kindOf, type ProfilePosition } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { dragReorder } from '../canvas/reorder.ts';
-	import Look from './Look.svelte';
 	import Settings from './Settings.svelte';
 	import CardLayout from './CardLayout.svelte';
 
 	let {
 		ed,
 		view = $bindable('pages'),
-		onaddress,
-		onphoto,
 		onguide,
-		avatar,
-		name,
 		onadd,
 		onopen
 	}: {
 		ed: EditorState;
 		view?: string;
-		onaddress?: () => void;
-		onphoto: () => void;
 		onguide: () => void;
-		avatar?: string;
-		name?: string;
 		/** Asks for the chooser, at its sections. */
 		onadd: () => void;
 		/** A page or section was chosen to look at. */
@@ -57,10 +38,10 @@
 	} = $props();
 
 	const id = $props.id();
-	const pages = { value: 'pages', label: 'Pages' },
-		site = { value: 'site', label: 'Site' },
-		layouts = { value: 'sections', label: 'Sections' };
-	let items = $derived(ed.several ? [layouts, pages, site] : [pages, site, layouts]);
+	const items = [
+		{ value: 'pages', label: 'Pages' },
+		{ value: 'sections', label: 'Sections' }
+	];
 	let openSection = $state<string | null>(null);
 	let openPage = $state<string | null>(null);
 	const row = 'min-w-0 rounded-ui';
@@ -99,7 +80,7 @@
 	{items}
 	bind:value={view}
 	label="Structure"
-	class="flex-1 pb-5 [&_[role=tab]]:px-3 [&>[role=tablist]]:w-full [&>[role=tablist]]:justify-between [&>[role=tabpanel]]:pt-3"
+	class="flex-1 pb-5 [&_[role=tab]]:flex-1 [&_[role=tab]]:px-3 [&>[role=tablist]]:w-full [&>[role=tablist]]:justify-between [&>[role=tabpanel]]:pt-3"
 >
 	{#snippet children(value)}
 		{#if value === 'sections'}
@@ -170,7 +151,7 @@
 					</Button>
 				{/if}
 			</div>
-		{:else if value === 'pages'}
+		{:else}
 			<div class="grid grid-cols-1 gap-0.5">
 				{#each ed.pages as item (item.rkey)}
 					{@const open = openPage === item.rkey}
@@ -290,51 +271,6 @@
 				>
 					<Icon img={Plus} size={16} />Add page
 				</Button>
-			</div>
-		{:else}
-			<div class="grid gap-5 px-1">
-				<div class="flex items-end gap-3">
-					<button
-						type="button"
-						class="focus-visible:outline-accent-500 relative shrink-0 cursor-pointer rounded-full outline-offset-2"
-						aria-label="Choose site picture"
-						onclick={onphoto}
-					>
-						{#key avatar}<Avatar
-								src={avatar}
-								fallback={name?.slice(0, 1)}
-								class="size-12 [&>div]:size-full"
-							/>{/key}
-						<span
-							class="dark:bg-base-700 absolute -right-1 bottom-0 rounded-full bg-white p-1 shadow"
-						>
-							<Icon img={Camera} size={12} />
-						</span>
-					</button>
-					<div class="grid min-w-0 flex-1 gap-1.5">
-						<Label for="{id}-name">Site name</Label>
-						<Input
-							id="{id}-name"
-							value={typeof ed.doc.site.value.name === 'string' ? ed.doc.site.value.name : ''}
-							placeholder={name}
-							oninput={(event) => ed.setSiteText('name', event.currentTarget.value)}
-						/>
-					</div>
-				</div>
-				{#if ed.doc.site.value.icon}<button
-						type="button"
-						class="text-base-600 dark:text-base-400 -mt-3 w-fit cursor-pointer text-xs hover:underline"
-						onclick={() =>
-							ed.edit((draft) => {
-								delete draft.site.value.icon;
-							})}
-					>
-						Remove site picture
-					</button>{/if}
-				{#if onaddress}<Button variant="secondary" size="sm" onclick={onaddress}>
-						Page address
-					</Button>{/if}
-				<Look {ed} {avatar} {name} />
 			</div>
 		{/if}
 	{/snippet}

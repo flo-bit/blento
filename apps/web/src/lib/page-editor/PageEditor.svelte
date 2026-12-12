@@ -7,6 +7,8 @@
 	 */
 	import { onMount, tick, untrack } from 'svelte';
 	import NewLink from './ui/NewLink.svelte';
+	import SocialEditor from './ui/SocialEditor.svelte';
+	import { isSocialGroup } from '../page/social.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -26,6 +28,7 @@
 		Ellipsis,
 		Monitor,
 		PanelLeft,
+		Settings as Gear,
 		Redo2,
 		Smartphone,
 		Trash2,
@@ -69,6 +72,7 @@
 	import Settings from './ui/Settings.svelte';
 	import Sheet from './ui/Sheet.svelte';
 	import Sidebar from './ui/Sidebar.svelte';
+	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
 	import { presetsFor } from './canvas/rules.ts';
 	import Profile from './canvas/Profile.svelte';
@@ -162,7 +166,12 @@
 		const out = new Map<string, LeafView | null>();
 		const walk = (nodes: PageNode[]) => {
 			for (const node of nodes) {
-				if (Array.isArray(node.children) && !node.generatedChildren && kindOf(node) !== 'other') {
+				if (
+					Array.isArray(node.children) &&
+					!node.generatedChildren &&
+					!isSocialGroup(node) &&
+					kindOf(node) !== 'other'
+				) {
 					walk(node.children as PageNode[]);
 					continue;
 				}
@@ -266,10 +275,14 @@
 
 	let sidebar = $state(false);
 	let tab = $state('pages');
+	let siteOpen = $state(false);
+	let siteButton = $state<HTMLButtonElement | null>(null);
 	let newLink = $state.raw<Element>();
+	let newSocial = $state(false);
 	let filePicker = $state<HTMLInputElement>();
 	function cancelPick() {
 		newLink = undefined;
+		newSocial = false;
 		ed.slot = null;
 	}
 	function upload(file?: File) {
@@ -290,7 +303,8 @@
 	let adding = $state<AddKind | null>(null);
 	let plus = $state<HTMLButtonElement | null>(null);
 	let added = false;
-	let anchor = $state<HTMLElement | null>(null);
+	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
+	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
 	let grids = $state<Record<string, Grid>>({});
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
@@ -301,12 +315,26 @@
 
 	$effect(() => {
 		const id = ed.selected;
+		const open = ed.settingsOpen;
+		const mobile = small.current;
+		const coarseScreen = touch;
+		if (!id) {
+			target = null;
+			return;
+		}
+		// The trigger stays mounted while its popover is open. Anchor to it, not to
+		// the entire card (which can be much larger, or partly outside the viewport).
 		void tick().then(() => {
-			anchor = id
-				? document.querySelector<HTMLElement>(`[data-settings="${id}"], [data-node="${id}"]`)
-				: null;
-			if (ed.settingsOpen && small.current)
-				anchor?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+			if (id !== ed.selected) return;
+			const key = CSS.escape(id);
+			const node = document.querySelector<HTMLElement>(`[data-node="${key}"]`);
+			const trigger = coarseScreen
+				? document.querySelector<HTMLElement>('[data-touch-settings]')
+				: node?.querySelector<HTMLElement>('[data-settings-button]');
+			const element =
+				trigger ?? document.querySelector<HTMLElement>(`[data-settings="${key}"]`) ?? node;
+			target = element ? { id, element } : null;
+			if (open && mobile) node?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 		});
 	});
 	let selected = $derived(ed.selectedNode);
@@ -334,20 +362,28 @@
 			sidebar = false;
 			adding = null;
 			helpOpen = false;
+			siteOpen = false;
 		}
+	}
+	function showSite() {
+		ed.select(null);
+		choosing = false;
+		if (small.current) sidebar = false;
+		siteOpen = true;
+		styled = true;
 	}
 	function panel(view: string) {
 		ed.select(null);
 		tab = view;
 		sidebar = true;
 		choosing = false;
-		if (view === 'site') styled = true;
+		siteOpen = false;
 	}
 	function guide(step: 'card' | 'style' | 'preview' | 'structure' | 'publish') {
 		helpOpen = false;
 		setTimeout(() => {
 			if (step === 'card') add('elements');
-			if (step === 'style') panel('site');
+			if (step === 'style') showSite();
 			if (step === 'preview') togglePreview();
 			if (step === 'structure') panel('sections');
 			if (step === 'publish') {
@@ -379,7 +415,8 @@
 		}
 	}
 	function add(to: AddKind) {
-		if (to === 'elements' && !ed.canInsertCard) to = 'sections';
+		if (to === 'elements' && !ed.canInsertCard) return panel('sections');
+		if (to === 'sections' && !ed.several) return;
 		if (to === 'elements') ed.select(null);
 		if (small.current) sidebar = false;
 		choosing = false;
@@ -392,6 +429,11 @@
 			adding = null;
 			filePicker.value = '';
 			filePicker.click();
+			return;
+		}
+		if (!settings && kind === 'bigsocial') {
+			adding = null;
+			newSocial = true;
 			return;
 		}
 		if (!settings && (kind === 'link' || kind === 'button')) {
@@ -603,26 +645,11 @@
 {#snippet structure()}
 	<Sidebar
 		{ed}
-		bind:view={
-			() => tab,
-			(value) => {
-				tab = value;
-				if (value === 'site') styled = true;
-			}
-		}
-		{avatar}
-		name={String(ed.doc.site.value.name || getName(site))}
-		onaddress={addresses
-			? () => {
-					if (small.current) sidebar = false;
-					addressOpen = true;
-				}
-			: undefined}
+		bind:view={tab}
 		onguide={() => {
 			if (small.current) sidebar = false;
 			helpOpen = true;
 		}}
-		{onphoto}
 		onadd={() => add('sections')}
 		onopen={() => small.current && (sidebar = false)}
 	/>
@@ -651,6 +678,30 @@
 			onchange={(event) => upload(event.currentTarget.files?.[0])}
 			oncancel={cancelPick}
 		/>
+		{#if newSocial}
+			<Modal
+				title="Social icons"
+				bind:open={
+					() => true,
+					(open) => {
+						if (!open) cancelPick();
+					}
+				}
+			>
+				<SocialEditor
+					grid={!ed.section || kindOf(ed.section) !== 'links'}
+					oncancel={cancelPick}
+					onsave={(group) => {
+						const error = ed.saveSocial(group);
+						if (!error) {
+							newSocial = false;
+							void tick().then(focusAdded);
+						}
+						return error;
+					}}
+				/>
+			</Modal>
+		{/if}
 		{#if newLink}<NewLink
 				button={newLink.type.cardType === 'button'}
 				oncancel={cancelPick}
@@ -667,7 +718,7 @@
 				offer={offerAddress}
 			/>{/if}
 		<header
-			class="border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md sm:gap-1.5 sm:px-4"
+			class="border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
 		>
 			{#if !ed.preview}
 				<IconButton
@@ -676,7 +727,7 @@
 					class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
 					onclick={() => {
 						if (sidebar) sidebar = false;
-						else panel(ed.several ? 'sections' : 'pages');
+						else panel(tab);
 					}}
 				>
 					<Icon img={PanelLeft} size={19} />
@@ -692,7 +743,10 @@
 			<span class="flex-1"></span>
 			<ToggleGroup
 				aria-label="Arrangement"
-				class="md:absolute md:left-1/2 md:-translate-x-1/2"
+				class={[
+					'flex-nowrap md:absolute md:left-1/2 md:-translate-x-1/2 max-[380px]:[&>button]:px-1.5',
+					!ed.preview && 'max-[350px]:hidden'
+				]}
 				bind:value={
 					() => device, (value) => void (value && (choice = value as 'desktop' | 'phone'))
 				}
@@ -709,6 +763,15 @@
 					<Icon img={PenLine} size={16} />Edit
 				</Button>
 			{:else}
+				<IconButton
+					label="Site settings"
+					bind:ref={siteButton}
+					aria-expanded={siteOpen}
+					class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
+					onclick={() => (siteOpen ? (siteOpen = false) : showSite())}
+				>
+					<Icon img={Gear} size={19} />
+				</IconButton>
 				<IconButton label="Preview" onclick={togglePreview}>
 					<Icon img={Eye} size={19} />
 				</IconButton>
@@ -728,6 +791,27 @@
 				</Button>
 			{/if}
 		</header>
+		<Sheet
+			title="Site settings"
+			bind:open={siteOpen}
+			anchor={siteButton}
+			toggleAnchor
+			align="end"
+			class="max-h-[calc(100dvh-5rem)] w-[23rem]"
+		>
+			<SiteSettings
+				{ed}
+				{avatar}
+				{onphoto}
+				name={String(ed.doc.site.value.name || getName(site))}
+				onaddress={addresses
+					? () => {
+							siteOpen = false;
+							addressOpen = true;
+						}
+					: undefined}
+			/>
+		</Sheet>
 
 		{#if ed.stale.length}
 			<div
@@ -1022,14 +1106,18 @@
 				onCloseAutoFocus={closeFocus}
 				title={ed.nameOf(selected)}
 				{anchor}
-				side={selectedCard ? 'right' : 'bottom'}
+				toggleAnchor={!!selectedCard}
+				class={selectedCard && ed.typeOf(selectedCard)?.cardType === 'bigsocial'
+					? 'max-h-[calc(100dvh-2rem)] w-[24rem]'
+					: ''}
+				side={touch && selectedCard ? 'top' : selectedCard ? 'right' : 'bottom'}
 				align="start"
 			>
 				{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
 			</Sheet>
 		{/if}
 
-		{#if touch && selectedCard && !ed.settingsOpen}
+		{#if touch && selectedCard && (!ed.settingsOpen || !small.current)}
 			{@const node = selectedCard}
 			{@const cell = cellOf(node, ed.arrangement)}
 			{@const inGrid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid'}
@@ -1062,7 +1150,11 @@
 						</IconButton>
 					{/each}
 				{/if}
-				<IconButton label="Settings" onclick={() => (ed.settingsOpen = true)}>
+				<IconButton
+					data-touch-settings
+					label="Settings"
+					onclick={() => (ed.settingsOpen = !ed.settingsOpen)}
+				>
 					<Icon img={Ellipsis} size={18} />
 				</IconButton>
 				<IconButton label="Delete" class="red" onclick={() => ed.remove(node.id)}>
@@ -1072,12 +1164,11 @@
 		{:else}
 			{#if !ed.preview}
 				<div
-					class={[
-						'fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2.5',
-						docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
-					]}
+					class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
 				>
 					<AddButton
+						advanced={ed.several}
+						cards={ed.canInsertCard}
 						bind:open={choosing}
 						bind:ref={plus}
 						onchoose={add}
@@ -1102,7 +1193,7 @@
 			anchor={plus}
 			toggleAnchor
 			side="top"
-			align="center"
+			align="end"
 			full={adding === 'elements'}
 			onCloseAutoFocus={closeFocus}
 			class={adding === 'elements' ? 'w-[28rem]' : 'w-80'}

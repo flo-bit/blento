@@ -69,7 +69,7 @@ test('List adds a real link, then switches card layout without renaming it', asy
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Link');
 	await page.getByRole('button', { name: 'Structure' }).click();
-	await expect(page.getByRole('tab')).toHaveText(['Pages', 'Site', 'Sections']);
+	await expect(page.getByRole('tab')).toHaveText(['Pages', 'Sections']);
 	await page.getByRole('tab', { name: 'Sections' }).click();
 	await expect(page.getByText('Card layout')).toBeVisible();
 	await page.getByRole('radio', { name: 'Grid' }).click();
@@ -132,6 +132,15 @@ test('one Add button opens and closes every picker without reopening the menu', 
 }) => {
 	await page.getByRole('button', { name: 'Start editing' }).click();
 	const plus = page.locator('[data-plus]');
+	const bounds = await plus.boundingBox();
+	expect(bounds!.x + bounds!.width).toBeGreaterThan(page.viewportSize()!.width - 40);
+	await plus.click();
+	await expect(page.locator('[data-choice]')).toHaveText(['Page', 'Card']);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	await expect(page.getByRole('tab')).toHaveText(['Pages', 'Sections']);
+	await page.getByRole('button', { name: 'Structure' }).click();
 	for (const kind of ['Card', 'Page', 'Sections']) {
 		await plus.click();
 		await page.getByRole('button', { name: kind, exact: true }).click();
@@ -163,10 +172,54 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await expect(avatar).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Change site picture' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
-	await page.getByRole('button', { name: 'Structure' }).click();
-	await page.getByRole('tab', { name: 'Site' }).click();
+	await page.getByRole('button', { name: 'Site settings' }).click();
 	await page.getByRole('button', { name: 'Remove site picture' }).click();
 	await expect(avatar).toHaveCount(0);
+});
+
+test('social cards keep ordered links, custom icons and position, with settings beside the dots', async ({
+	page
+}) => {
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+	await button('Social icons').click();
+	await dialog.getByLabel('Link 1', { exact: true }).fill('github.com/example');
+	await button('Add another link').click();
+	await dialog.getByLabel('Link 2', { exact: true }).fill('example.org/music');
+	await button('Change icon 2: Link').click();
+	await button('Spotify').click();
+	await button('Add icons').click();
+	const dots = page.locator('[data-settings-button]');
+	await dots.click();
+	await expect(button('Save changes')).toBeVisible();
+	const anchor = await dots.boundingBox();
+	const panel = await dialog.boundingBox();
+	const gap = Math.min(
+		Math.abs(panel!.x - anchor!.x - anchor!.width),
+		Math.abs(anchor!.x - panel!.x - panel!.width)
+	);
+	expect(gap).toBeLessThan(16);
+	await dots.click();
+	await expect(dialog).toHaveCount(0);
+	await dots.click();
+	await button('Move icon 2 up').click();
+	await dialog.getByRole('radio', { name: 'bottom right' }).click();
+	await button('Save changes').click();
+	const icons = page.locator('[data-social-icons]');
+	await expect(icons.locator('a').first()).toHaveAttribute('aria-label', 'Spotify');
+	await expect(page.getByText('Saved in this browser')).toBeVisible();
+	await page.reload();
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(page.getByRole('link', { name: 'Spotify' })).toHaveAttribute(
+		'href',
+		'https://example.org/music'
+	);
+	const bounds = await icons.boundingBox();
+	const last = await icons.locator('a').last().boundingBox();
+	expect(last!.x + last!.width).toBeGreaterThan(bounds!.x + bounds!.width - 25);
+	expect(last!.y + last!.height).toBeGreaterThan(bounds!.y + bounds!.height - 25);
 });
 
 test('List keeps headings, buttons, social links and contact downloads in preview', async ({
@@ -187,10 +240,13 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await dialog.getByLabel('URL').fill('example.org/hello');
 	await dialog.getByLabel('Button text').fill('Say hello');
 	await dialog.getByRole('button', { name: 'Add button' }).click();
-	await add('Social icon');
-	const social = page.getByPlaceholder('https://instagram.com/username');
-	await social.fill('https://github.com/example');
-	await social.press('Enter');
+	await add('Social icons');
+	await dialog.getByLabel('Link 1', { exact: true }).fill('https://github.com/example');
+	await dialog.getByRole('button', { name: 'Add another link' }).click();
+	await dialog.getByLabel('Link 2', { exact: true }).fill('https://bsky.app/profile/example.org');
+	await dialog.getByRole('radio', { name: 'Right' }).click();
+	await dialog.getByRole('button', { name: 'Add icons' }).click();
+	await expect(page.locator('[data-social-icons] a')).toHaveCount(2);
 	await add('Contact card');
 	await page.getByPlaceholder('First name').fill('River');
 	await page.getByPlaceholder('Last name').fill('Stone');
@@ -203,6 +259,14 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 		'https://example.org/hello'
 	);
 	await expect(page.locator('a[href="https://github.com/example"]')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Bluesky' })).toHaveAttribute(
+		'href',
+		'https://bsky.app/profile/example.org'
+	);
+	const group = page.locator('[data-social-icons]');
+	const last = await group.locator('a').last().boundingBox();
+	const bounds = await group.boundingBox();
+	expect(last!.x + last!.width).toBeCloseTo(bounds!.x + bounds!.width, 0);
 	await expect(page.locator('a[download="contact.vcf"]')).toContainText('River Stone');
 });
 

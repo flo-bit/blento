@@ -306,11 +306,10 @@ const SPECS: Spec[] = [
 	{
 		cardType: 'bigsocial',
 		sections: ['grid', 'links'],
-		name: 'Social icon',
+		name: 'Social icons',
 		icon: Share2,
 		group: 'Basics',
-		keywords: 'social media instagram youtube tiktok mastodon github icon germ',
-		needs: 'create'
+		keywords: 'social media instagram youtube tiktok mastodon github icon germ row profiles bluesky'
 	},
 	{
 		cardType: 'latestPost',

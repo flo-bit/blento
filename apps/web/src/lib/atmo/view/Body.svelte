@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import CardView from '#lib/page/cards/CardView.svelte';
+	import SocialIcons from '#lib/page/cards/bigsocial/SocialIcons.svelte';
 	import { openImageViewer } from '#lib/components/image-viewer/imageViewer.svelte.ts';
 	import type { CardSection } from '#lib/page/sections.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -51,6 +52,8 @@
 	<div class="h-full overflow-y-auto p-6">
 		<Document document={body.document} />
 	</div>
+{:else if body.kind === 'social'}
+	<SocialIcons group={body.group} />
 {:else}
 	<div class="flex h-full flex-col justify-center gap-1 p-4">
 		<div class="text-base-900 dark:text-base-50 text-lg font-bold">{body.title}</div>

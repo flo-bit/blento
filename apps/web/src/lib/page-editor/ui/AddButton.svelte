@@ -8,12 +8,16 @@
 		open = $bindable(false),
 		ref = $bindable(null),
 		active,
+		advanced,
+		cards,
 		onchoose,
 		onclose
 	}: {
 		open?: boolean;
 		ref?: HTMLButtonElement | null;
 		active: boolean;
+		advanced: boolean;
+		cards: boolean;
 		onchoose: (kind: AddKind) => void;
 		onclose: () => void;
 	} = $props();
@@ -22,11 +26,14 @@
 		{ kind: 'sections', label: 'Sections', icon: LayoutTemplate },
 		{ kind: 'elements', label: 'Card', icon: Shapes }
 	] as const;
+	let visible = $derived(
+		choices.filter(({ kind }) => kind === 'page' || (kind === 'sections' ? advanced : cards))
+	);
 	let box = $state<HTMLElement>();
 	let expanded = $derived(open || active);
 	$effect(() => {
 		if (!open) return;
-		box?.querySelector<HTMLElement>('[data-choice="elements"]')?.focus({ preventScroll: true });
+		box?.querySelector<HTMLElement>('[data-choice]:last-child')?.focus({ preventScroll: true });
 		const outside = (event: PointerEvent) => {
 			if (!box?.contains(event.target as Node)) open = false;
 		};
@@ -57,9 +64,9 @@
 		<div
 			id="add-choices"
 			in:fly={{ y: 8, duration: prefersReducedMotion.current ? 0 : 140 }}
-			class="border-base-300/80 dark:border-base-700 dark:bg-base-900 absolute bottom-full mb-3 flex w-40 flex-col gap-0.5 rounded-2xl border bg-white p-1.5 shadow-[0_8px_32px_#0002]"
+			class="border-base-300/80 dark:border-base-700 dark:bg-base-900 absolute right-0 bottom-full mb-3 flex w-40 flex-col gap-0.5 rounded-2xl border bg-white p-1.5 shadow-[0_8px_32px_#0002]"
 		>
-			{#each choices as choice (choice.kind)}
+			{#each visible as choice (choice.kind)}
 				<Button
 					variant="ghost"
 					data-choice={choice.kind}
@@ -83,6 +90,7 @@
 		class="h-12 min-w-28 gap-1.5 rounded-full! px-5 text-base shadow-[0_4px_12px_#0002,0_10px_28px_#0001] transition-transform hover:-translate-y-0.5 active:scale-95 motion-reduce:transform-none"
 		onclick={() => {
 			if (active) onclose();
+			else if (visible.length === 1) onchoose('page');
 			else open = !open;
 		}}
 	>

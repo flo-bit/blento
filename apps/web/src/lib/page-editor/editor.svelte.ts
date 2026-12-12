@@ -67,6 +67,8 @@ import {
 	type ProfilePosition
 } from './document.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
+import { isSocialGroup, type SocialGroup } from '../page/social.ts';
+import { socialNode } from './social.ts';
 import { elementOf, elements, fits, registry, type Element } from './registry.ts';
 
 type Data = Record<string, unknown>;
@@ -77,6 +79,8 @@ export type PublishState = 'idle' | 'saving' | 'conflict';
 export type AddKind = 'elements' | 'sections' | 'page';
 
 const SEVERAL_KEY = 'page-editor:several-sections';
+// A row of icons needs more room than Kit's single social tile.
+const SOCIAL_WIDTH = { w: 4, mobileW: 8 };
 
 export class EditorState {
 	core: CorePageEditor;
@@ -195,6 +199,7 @@ export class EditorState {
 		return this.selected ? this.find(this.selected)?.node : undefined;
 	}
 	typeOf(node: PageNode): CoreCardType | undefined {
+		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
 		return matchCoreCard(node, { did: this.did, tasks: this.doc.tasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
@@ -314,8 +319,10 @@ export class EditorState {
 	addNode(
 		type: CoreCardType,
 		settings: CardSettings,
-		file?: { file: File; url: string }
+		input?: { file: File; url: string } | { group: SocialGroup }
 	): { id: string } | { error: string } {
+		const file = input && 'file' in input ? input : undefined;
+		const group = input && 'group' in input ? input.group : undefined;
 		if (type.cardType === 'link' && !toUri(settings.href) && !appLinkUri(settings.href))
 			return { error: 'Enter a valid link.' };
 		if (!this.canInsertCard)
@@ -339,6 +346,7 @@ export class EditorState {
 			mobileW: size?.default?.width ?? 4,
 			mobileH: size?.default?.height ?? 4
 		};
+		if (group) Object.assign(item, SOCIAL_WIDTH);
 		if (grid) setPositionOfNewItem(item, cellsOf(section));
 		const placement = grid
 			? ({
@@ -349,8 +357,16 @@ export class EditorState {
 			: undefined;
 		const pasted = file && pasteFile(this.doc, file.file, file.url, { page: this.open, id });
 		if (file && pasted?.name !== 'insertNode') return { error: 'Could not add that image.' };
-		const made =
-			pasted?.name === 'insertNode'
+		const made = group
+			? {
+					node: socialNode(
+						{ id, kind: 'container', ...(placement ? { placement } : {}) },
+						group,
+						everyId(this.sections)
+					),
+					tasks: []
+				}
+			: pasted?.name === 'insertNode'
 				? {
 						node: { ...pasted.args.node, ...(placement ? { placement } : {}) },
 						tasks: pasted.args.tasks ?? []
@@ -462,6 +478,23 @@ export class EditorState {
 		}
 	}
 
+	/** The group is one card for placement and history, but every link is a real child node. */
+	saveSocial(group: SocialGroup, existing?: PageNode): string | undefined {
+		try {
+			if (!existing) {
+				const result = this.addNode(elementOf('bigsocial')!.type, {}, { group });
+				return 'error' in result ? result.error : undefined;
+			}
+			const node = socialNode(existing, group, everyId(this.sections));
+			const ids = everyId([node]);
+			const tasks = tasksOf(this.doc, this.page, ids);
+			const result = this.core.run('replaceNode', { page: this.open, node, tasks });
+			return 'error' in result ? result.error.message : undefined;
+		} catch (error) {
+			return error instanceof Error ? error.message : 'Could not save your links.';
+		}
+	}
+
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
 		if (
@@ -476,6 +509,7 @@ export class EditorState {
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}
 	settingsOf(node: PageNode): CardSettings {
+		if (isSocialGroup(node)) return {};
 		const type = this.typeOf(node);
 		return type ? type.read(node, { did: this.did, tasks: this.doc.tasks } as never) : {};
 	}
@@ -654,6 +688,7 @@ export class EditorState {
 				mobileW: type?.size?.default?.width ?? 8,
 				mobileH: type?.size?.default?.height ?? 2
 			};
+			if (isSocialGroup(child)) Object.assign(item, SOCIAL_WIDTH);
 			setPositionOfNewItem(item, items);
 			items.push(item);
 			return {

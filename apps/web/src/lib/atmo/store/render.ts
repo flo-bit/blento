@@ -37,8 +37,9 @@ import { safePath } from './links.ts';
  * 3: no theme toggle (light/dark follows the site's mode or the system), no avatar and name in
  *    the navigation.
  * 4: align narrow lists with the profile and render compact time, contact and social rows.
+ * 5: render horizontal social icon groups in cards and lists.
  */
-export const RENDER_VERSION = 4;
+export const RENDER_VERSION = 5;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */
