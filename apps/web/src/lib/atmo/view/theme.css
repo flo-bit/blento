@@ -198,3 +198,87 @@
 		color: var(--theme-text);
 	}
 }
+
+/* Optional site typography. Keep native line boxes for fixed-height headings, captions and
+ * controls. These unlayered rules also reach the scoped story styles on the published page. */
+[data-atmo-site][data-heading-tracking='tight'] {
+	--theme-heading-tracking: -0.045em;
+}
+[data-atmo-site][data-heading-tracking='regular'] {
+	--theme-heading-tracking: 0em;
+}
+[data-atmo-site][data-heading-tracking='open'] {
+	--theme-heading-tracking: 0.045em;
+}
+[data-atmo-site][data-heading-tracking]
+	:is(
+		.profile-name,
+		.section-heading,
+		.section-card,
+		.link-title,
+		h2[id],
+		.prose :is(h1, h2, h3, h4),
+		[data-story] :is(h2, h3, summary, .prompt)
+	) {
+	letter-spacing: var(--theme-heading-tracking);
+}
+[data-atmo-site] h2[id] {
+	font-family: var(--theme-font-heading);
+}
+[data-atmo-site][data-body-leading='compact'] {
+	--theme-body-leading: 1.35;
+}
+[data-atmo-site][data-body-leading='relaxed'] {
+	--theme-body-leading: 1.6;
+}
+[data-atmo-site][data-body-leading='airy'] {
+	--theme-body-leading: 1.85;
+}
+[data-atmo-site][data-body-leading] :is(.profile-description, [data-story] p, .prose :is(p, li)) {
+	line-height: var(--theme-body-leading);
+}
+[data-atmo-site][data-text-measure='narrow'] {
+	--theme-text-measure: 36ch;
+}
+[data-atmo-site][data-text-measure='medium'] {
+	--theme-text-measure: 54ch;
+}
+[data-atmo-site][data-text-measure='wide'] {
+	--theme-text-measure: 72ch;
+}
+[data-atmo-site][data-text-measure]
+	:is(.profile-description, [data-story] p, .prose :is(p, ol, ul)) {
+	max-width: min(100%, var(--theme-text-measure));
+}
+[data-atmo-site][data-text-measure] .prose.text-center :is(p, ol, ul) {
+	margin-inline: auto;
+}
+[data-atmo-site][data-text-measure] .prose.text-right :is(p, ol, ul) {
+	margin-inline-start: auto;
+}
+
+/* Only content actions, never editing buttons. The outline and relief use local ink, so they
+ * reverse with a photo, gradient, or individually coloured card. */
+[data-atmo-site][data-button-style] .button-label:not(.button-pill) {
+	max-width: 100%;
+	padding-block: 0.25em;
+}
+[data-atmo-site][data-button-style] :is(.button-label, .row-button, .actions .story-primary) {
+	border: 0;
+	border-radius: var(--theme-button-radius);
+	background: transparent;
+	color: inherit;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+[data-atmo-site][data-button-style='solid']
+	:is(.button-label, .row-button, .actions .story-primary) {
+	background: var(--primary, var(--theme-text));
+	color: var(--on-primary, var(--theme-page-bg));
+	box-shadow: none;
+}
+[data-atmo-site][data-button-style='print']
+	:is(.button-label, .row-button, .actions .story-primary) {
+	box-shadow:
+		inset 0 0 0 2px currentColor,
+		3px 3px currentColor;
+}

@@ -3,6 +3,8 @@
 	// colours), accent and base colour, and light/dark. Written into `site.theme` (the kit's look
 	// edits), so it undoes like every other change.
 	import {
+		Button,
+		Icon,
 		PalettePicker,
 		ToggleGroup,
 		ToggleGroupItem,
@@ -11,6 +13,9 @@
 	} from '@atmo-dev/kit';
 	import { PRESETS, readLook, SCHEME_OPTIONS, toDraft } from '@atmo-dev/kit/page-editor/core';
 	import { adoptCss, previewTheme } from '#lib/atmo/theme.ts';
+	import { resolveTheme } from '@atmo-dev/kit/page-theme';
+	import { Sparkles } from '@sketchyicons/svelte';
+	import { mixName, surprise } from '../appearance.ts';
 	import LookPreview from './LookPreview.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 
@@ -18,6 +23,8 @@
 
 	let look = $derived(readLook(toDraft(ed.doc)));
 	let site = $derived(ed.doc.site.value.theme);
+	const current = $derived(resolveTheme(site));
+	const mix = $derived(mixName(current));
 	let previews = $derived(
 		PRESETS.map((preset) => ({
 			...preset,
@@ -28,6 +35,18 @@
 </script>
 
 <div class="@container/look grid gap-5">
+	<div class="flex items-center justify-between gap-2">
+		<span
+			aria-live="polite"
+			class="min-w-0 truncate text-sm font-semibold"
+			style:font-family={mix ? current.headingFont.stack : undefined}
+		>
+			{mix ?? 'Appearance'}
+		</span>
+		<Button size="sm" variant="secondary" class="shrink-0" onclick={() => ed.edit(surprise)}>
+			<Icon img={Sparkles} size={16} />Surprise me
+		</Button>
+	</div>
 	<div role="radiogroup" aria-label="Look" class="grid grid-cols-2 gap-3.5">
 		{#each previews as preview (preview.id)}
 			{@const chosen = look.preset === preview.id}

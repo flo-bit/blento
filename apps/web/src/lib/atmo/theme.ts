@@ -14,6 +14,7 @@ import {
 	type ThemeInput
 } from '@atmo-dev/kit/page-theme';
 import type { ThemeView } from '#lib/page/types.ts';
+import { typeAttributes } from '#lib/page/typography.ts';
 
 // Keep the site's full-strength accent in dark mode, including on cards with their own
 // palette. Minimal's pale foreground is intended for its near-black accent surface.
@@ -43,7 +44,7 @@ export function siteTheme(site: unknown, page?: unknown, preview?: string | null
 	const theme = resolveTheme(site as ThemeInput, { ...(page as ThemeInput), ...look });
 	const css = themeToCss(theme, { dark: 'class' });
 	const { class: scheme, ...attributes } = themeAttributes(theme);
-	return { css, scheme, attributes };
+	return { css, scheme, attributes: { ...attributes, ...typeAttributes(site, page) } };
 }
 
 /** The editor's page wrapper: the site's theme applies inside it, the edit chrome stays outside. */
@@ -73,7 +74,7 @@ export function editorTheme(site: unknown, page?: unknown): ThemeView {
 		themeToCss(theme, { selector, dark: 'class' }) +
 		`${EDITOR_SCOPE} {\n${derived}\n}\n:root {\n${accent}\n}\n`;
 	const { class: scheme, ...attributes } = themeAttributes(theme);
-	return { css, scheme, attributes };
+	return { css, scheme, attributes: { ...attributes, ...typeAttributes(site, page) } };
 }
 
 /**

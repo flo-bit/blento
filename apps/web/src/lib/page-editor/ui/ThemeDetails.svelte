@@ -1,9 +1,18 @@
 <script lang="ts">
 	import { Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
-	import { fonts, resolveTheme, RADII, SURFACES } from '@atmo-dev/kit/page-theme';
+	import { fonts, resolveFont, resolveTheme, RADII, SURFACES } from '@atmo-dev/kit/page-theme';
 	import type { EditorState } from '../editor.svelte.ts';
+	import { readType, typeOptions } from '#lib/page/typography.ts';
+	import { setType } from '../appearance.ts';
+	import TypePairs from './TypePairs.svelte';
 	let { ed }: { ed: EditorState } = $props();
 	const current = $derived(resolveTheme(ed.doc.site.value.theme));
+	const type = $derived(readType(ed.doc.site.value.theme));
+	const rhythm = [
+		['headingTracking', 'Heading spacing'],
+		['bodyLeading', 'Line height'],
+		['textMeasure', 'Text width']
+	] as const;
 	const roles = [
 		['headingFont', 'Headings'],
 		['bodyFont', 'Body text']
@@ -53,6 +62,7 @@
 <details class="text-sm">
 	<summary class="cursor-pointer font-medium">Fonts & corners</summary>
 	<div class="mt-3 grid gap-4">
+		<TypePairs {ed} />
 		{#each roles as [key, title] (key)}
 			<div class="grid gap-1.5">
 				<span class="text-xs font-medium">{title}</span>
@@ -70,7 +80,7 @@
 							<span
 								class="text-xl"
 								class:font-bold={key === 'headingFont'}
-								style:font-family={face.cssFamily}
+								style:font-family={resolveFont(face).stack}
 							>
 								Aa
 							</span>
@@ -80,6 +90,53 @@
 				</ToggleGroup>
 			</div>
 		{/each}
+		<details>
+			<summary class="cursor-pointer text-xs font-medium">Text spacing</summary>
+			<div class="mt-2 grid gap-2">
+				{#each rhythm as [key, title] (key)}
+					<label class="grid grid-cols-2 items-center gap-2 text-xs">
+						{title}
+						<Select
+							aria-label={title}
+							value={type[key] ?? 'auto'}
+							onchange={(event) =>
+								ed.edit((draft) => setType(draft, key, event.currentTarget.value))}
+						>
+							<option value="auto">Auto</option>
+							{#each typeOptions[key] as option (option)}
+								<option value={option}>{option[0].toUpperCase() + option.slice(1)}</option>
+							{/each}
+						</Select>
+					</label>
+				{/each}
+			</div>
+		</details>
+		<div class="grid gap-1.5">
+			<span class="text-xs font-medium">Buttons</span>
+			<ToggleGroup
+				aria-label="Button style"
+				class="grid w-full grid-cols-4"
+				bind:value={
+					() => type.buttonStyle ?? 'auto',
+					(v) => ed.edit((draft) => setType(draft, 'buttonStyle', v))
+				}
+			>
+				{#each ['auto', ...typeOptions.buttonStyle] as option (option)}
+					<ToggleGroupItem value={option} class="min-w-0 px-0 py-2 text-xs">
+						<span
+							class={[
+								'rounded-md px-1.5 py-0.5',
+								option === 'solid' && 'bg-base-900 dark:bg-base-100 text-white dark:text-black',
+								option === 'outline' && 'ring-1 ring-current',
+								option === 'print' && 'shadow-[2px_2px_currentColor] ring-1 ring-current'
+							]}
+						>
+							{option[0].toUpperCase() + option.slice(1)}
+						</span>
+					</ToggleGroupItem>
+				{/each}
+			</ToggleGroup>
+		</div>
 		<div class="grid grid-cols-2 gap-2">
 			{#each corners as [key, title] (key)}
 				<label class="grid min-w-0 gap-1.5 text-xs font-medium">

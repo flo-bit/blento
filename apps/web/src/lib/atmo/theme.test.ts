@@ -56,6 +56,34 @@ describe('siteTheme', () => {
 		expect(siteTheme(classic, undefined, 'nope').attributes['data-preset']).toBe('classic-1');
 	});
 
+	it('shares only validated optional typography with the editor, letting the page override individual choices', () => {
+		const theme = {
+			...classic,
+			headingTracking: 'open',
+			bodyLeading: 'compact',
+			buttonStyle: 'print'
+		};
+		const page = { headingTracking: 'tight', textMeasure: 'medium', bodyLeading: '1em; color:red' };
+		for (const view of [siteTheme, editorTheme]) {
+			expect(view(theme, page).attributes).toEqual({
+				...view(classic).attributes,
+				'data-heading-tracking': 'tight',
+				'data-body-leading': 'compact',
+				'data-text-measure': 'medium',
+				'data-button-style': 'print'
+			});
+			expect(
+				view({
+					...classic,
+					headingTracking: ['open'],
+					bodyLeading: 1.2,
+					textMeasure: '200ch',
+					buttonStyle: '__proto__'
+				})
+			).toEqual(view(classic));
+		}
+	});
+
 	it('never emits a stored string', () => {
 		const theme = siteTheme({
 			preset: '</style><script>',
