@@ -12,6 +12,8 @@
 	import type { Leaf } from '#lib/page/types.ts';
 	import Body from './Body.svelte';
 	import TimeRow from './TimeRow.svelte';
+	import { textAlignClasses, textSizeClasses } from '#lib/page/cards/text/styles.ts';
+	import { textSizeClasses as headingSizes } from '#lib/page/cards/section/styles.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
 
@@ -39,9 +41,28 @@
 {:else if leaf.body.kind === 'document'}
 	<div id={leaf.id}><Document document={leaf.body.document} /></div>
 {:else if type === 'text'}
-	<Prose id={leaf.id} size="md">{@html sanitize(marked.parse(data.text ?? '') as string)}</Prose>
+	<Prose
+		id={leaf.id}
+		size="md"
+		class={[
+			textAlignClasses[data.textAlign],
+			data.textSize ? textSizeClasses[data.textSize] : undefined
+		]}
+	>
+		{@html sanitize(marked.parse(data.text ?? '') as string)}
+	</Prose>
 {:else if type === 'section'}
-	<h2 id={leaf.id} class="text-base-900 dark:text-base-50 text-2xl font-semibold">{data.text}</h2>
+	<h2
+		id={leaf.id}
+		class={[
+			'text-base-900 dark:text-base-50',
+			headingSizes[data.textSize] ?? 'text-2xl',
+			'font-semibold',
+			textAlignClasses[data.textAlign]
+		]}
+	>
+		{data.text}
+	</h2>
 {:else if type === 'button'}
 	<a
 		id={leaf.id}

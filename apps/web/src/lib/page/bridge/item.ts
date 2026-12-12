@@ -558,7 +558,15 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 			return {
 				kind: 'group',
 				cardType: 'bigsocial',
-				body: { kind: 'social', group: readSocial(group) }
+				body: {
+					kind: 'social',
+					group: readSocial(group, (id) => {
+						const task = ctx.todo.find(
+							(t) => t.kind === 'uploadImage' && t.node === id && t.field === 'content.icon'
+						);
+						return task?.kind === 'uploadImage' ? task.url : undefined;
+					})
+				}
 			};
 		const known = margin(node);
 		if (known) return known;

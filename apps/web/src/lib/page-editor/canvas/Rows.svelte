@@ -2,11 +2,13 @@
 	// A links column: one element per row, as the published page draws it. Rows are reordered by
 	// their handle or with the arrow keys; the dashed row adds one.
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, GripVertical, Plus, Link } from '@sketchyicons/svelte';
+	import { Ellipsis, GripVertical, Plus, Link, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import InlineTools from './InlineTools.svelte';
+	import { controlsFor } from './controls.ts';
 	import { kindOf, type Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
 
@@ -88,7 +90,19 @@
 					section={{ kind: kindOf(section) }}
 					armed={!touch || selected}
 				/>
-				{#if selected && !touch}
+				{#if selected}<button
+						type="button"
+						data-remove
+						aria-label="Delete {ed.nameOf(node)}"
+						class={[handle, '-top-3 -left-3 cursor-pointer hover:text-red-500']}
+						onclick={(event) => {
+							event.stopPropagation();
+							ed.remove(node.id);
+						}}
+					>
+						<Icon img={X} size={16} />
+					</button>{/if}
+				{#if selected && controlsFor(ed.typeOf(node), false).settings}
 					<button
 						type="button"
 						aria-label="Settings"
@@ -104,6 +118,9 @@
 					</button>
 				{/if}
 			</div>
+			{#if selected && !ed.settingsOpen && controlsFor(ed.typeOf(node), false).inline}
+				<div class="mt-3"><InlineTools {ed} {node} grid={false} /></div>
+			{/if}
 		</div>
 	{/each}
 	<div class="grid grid-cols-2 gap-2">

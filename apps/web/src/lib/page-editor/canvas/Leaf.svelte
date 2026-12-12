@@ -4,6 +4,8 @@
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
+	import SocialIcons from '../../page/cards/bigsocial/SocialIcons.svelte';
+	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
 	import Row from '#lib/atmo/view/Row.svelte';
 	import { sections, type CardSection } from '../../page/sections.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -11,7 +13,7 @@
 		textAlignClasses,
 		textSizeClasses,
 		verticalAlignClasses
-	} from '#lib/cards/core/TextCard/styles.ts';
+	} from '../../page/cards/text/styles.ts';
 	import { cn } from '#lib/cn.ts';
 	import MarkdownField from '../ui/MarkdownField.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -65,11 +67,10 @@
 	<div
 		class={cn(
 			'prose dark:prose-invert prose-neutral prose-sm prose-a:no-underline prose-a:text-accent-600 dark:prose-a:text-accent-400 accent:prose-p:text-base-900 prose-p:first:mt-0 prose-p:last:mb-0 inline-flex h-full w-full max-w-none cursor-text overflow-y-auto rounded-xl px-6 py-5 text-lg',
-			row
-				? 'block h-auto min-h-14 px-2 py-3 text-base break-words'
-				: textAlignClasses[data.textAlign as string],
+			row && 'block h-auto min-h-14 px-2 py-3 break-words',
+			textAlignClasses[data.textAlign as string],
 			!row && verticalAlignClasses[data.verticalAlign as string],
-			!row && textSizeClasses[(data.textSize ?? 0) as number]
+			row && !data.textSize ? 'text-base' : textSizeClasses[(data.textSize ?? 0) as number]
 		)}
 	>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -115,7 +116,7 @@
 			'section-card inline-flex h-full w-full rounded-md px-4 py-2 font-semibold',
 			textAlignClasses[data.textAlign as string],
 			verticalAlignClasses[(data.verticalAlign as string) ?? 'center'],
-			textSizeClasses[(data.textSize ?? 1) as number]
+			headingSizes[(data.textSize ?? 1) as number]
 		)}
 	>
 		{#if editing}
@@ -153,11 +154,18 @@
 			</span>
 		{/if}
 	</div>
+{:else if leaf?.body.kind === 'social'}
+	<SocialIcons
+		group={leaf.body.group}
+		{row}
+		active={ed.selected === node.id ? ed.socialIndex : undefined}
+		onpick={(i) => {
+			ed.select(node.id);
+			ed.socialIndex = i;
+		}}
+	/>
 {:else if leaf}
-	<div
-		inert={leaf.body.kind === 'social'}
-		class="pointer-events-none contents [&_iframe]:pointer-events-none"
-	>
+	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
 		{#if row}
 			<Row {leaf} {section} />
 		{:else}

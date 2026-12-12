@@ -34,6 +34,18 @@ describe('Getting started', () => {
 		expect(ed.content[0].children).toHaveLength(1);
 		expect(ed.several).toBe(false);
 	});
+	it('only offers to undo a removal until the next edit', () => {
+		const ed = editor();
+		ed.start('links', 'pink', ['https://example.org']);
+		const link = ed.content[0].children![0];
+		ed.remove(link.id);
+		expect(ed.note?.action?.label).toBe('Undo');
+		ed.runNoteAction();
+		expect(ed.find(link.id)?.node).toEqual(link);
+		ed.remove(link.id);
+		ed.addFromUrl('https://example.org/next');
+		expect(ed.note?.action).toBeUndefined();
+	});
 	it('does not turn a missing or invalid link into a text card', () => {
 		const ed = editor();
 		ed.start('links');
@@ -42,7 +54,7 @@ describe('Getting started', () => {
 		expect(ed.addElement(link, { href: 'bad address' })).toHaveProperty('error');
 		expect(ed.section?.children ?? []).toHaveLength(0);
 	});
-	it('restores a local image in both the signed-in replay log and the page, then publishes the image', async ({
+	it('restores and publishes local images, a linked replacement and a reordered social icon', async ({
 		onTestFinished
 	}) => {
 		const blobs = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -66,6 +78,38 @@ describe('Getting started', () => {
 			{ type: 'image/png' }
 		);
 		source.addImageFile(file);
+		const image = source.selectedNode!;
+		const edit = { ...source.settingsOf(image), alt: 'A pixel', href: 'https://example.org/pixel' };
+		expect(source.editCard(image, edit)).toBeUndefined();
+		source.addImageFile(file, source.find(image.id)!.node);
+		expect(source.settingsOf(source.find(image.id)!.node)).toMatchObject({
+			alt: edit.alt,
+			href: edit.href
+		});
+		source.saveSocial({
+			align: 'center',
+			verticalAlign: 'center',
+			links: [
+				{ href: 'https://github.com/example', platform: 'github' },
+				{ href: 'https://example.org/custom', platform: 'link' }
+			]
+		});
+		const social = source.selectedNode!;
+		const current = () => source.find(social.id)!.node;
+		expect(
+			source.saveSocial(readSocial(social), social, { index: 1, image: file })
+		).toBeUndefined();
+		const group = readSocial(current());
+		group.links.reverse();
+		expect(source.saveSocial(group, current())).toBeUndefined();
+		expect(source.doc.tasks).toContainEqual(
+			expect.objectContaining({ node: group.links[0].id, field: 'content.icon' })
+		);
+		expect(source.saveSocial(group, current(), { index: 0, image: null })).toBeUndefined();
+		expect(source.doc.tasks).toHaveLength(1);
+		source.undo();
+		expect(source.doc.tasks).toHaveLength(2);
+		source.addImageFile(file);
 		source.setLayout(source.content[0], 'grid');
 		source.setLayout(source.content[0], 'links');
 		const first = source.doc.tasks[0];
@@ -74,7 +118,8 @@ describe('Getting started', () => {
 			value: source.doc,
 			calls: [{ args: { tasks: source.doc.tasks } }]
 		});
-		URL.revokeObjectURL(first.url);
+		for (const task of source.doc.tasks)
+			if (task.kind === 'uploadImage') URL.revokeObjectURL(task.url);
 		const reader = draftImages();
 		const restored = reader.unpack(structuredClone(record));
 		const url = restored.calls[0].args.tasks[0].url;
@@ -95,8 +140,17 @@ describe('Getting started', () => {
 		expect((await target.core.save()).error).toBeFalsy();
 		const stored = JSON.stringify([...repo.records.values()]);
 		expect(stored).toContain('page.atmo.content#image');
+		expect(stored).toContain('A pixel');
+		expect(stored).toContain('https://example.org/pixel');
+		const published = target.content[0].children!.find(isSocialGroup)!;
+		expect(readSocial(published).links).toMatchObject([
+			{ href: 'https://example.org/custom', image: { $type: 'blob' } },
+			{ href: 'https://github.com/example' }
+		]);
+		expect(readSocial(published).links[1].image).toBeUndefined();
 		expect(stored).not.toContain('blob:');
-		URL.revokeObjectURL(url);
+		for (const task of restored.value.tasks)
+			if (task.kind === 'uploadImage') URL.revokeObjectURL(task.url);
 	});
 	it('restores an imported site before first publish even when the server assigns a new home ID', async () => {
 		const guest = editor();

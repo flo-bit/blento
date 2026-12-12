@@ -5,13 +5,15 @@
 	// Arrow keys move, Shift and arrow keys resize. Every move is one `setCell` transaction, so a
 	// drag is one undo step and the core fixes collisions and mirrors the other arrangement.
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image } from '@sketchyicons/svelte';
+	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { cellOf, kindOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import InlineTools from './InlineTools.svelte';
+	import { controlsFor } from './controls.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import { boundsOf, dropOf, nudged, resized, type Hysteresis } from './rules.ts';
 
@@ -108,7 +110,8 @@
 		// A finger on the card itself scrolls the page; its handle moves it.
 		if (touch && !onHandle) return;
 		const target = event.target as HTMLElement;
-		if (!onHandle && target.closest('[contenteditable=true], input, textarea, select')) return;
+		if (!onHandle && target.closest('[contenteditable=true], input, textarea, select, button'))
+			return;
 		if (onHandle) event.preventDefault();
 		event.stopPropagation();
 		const box = grid;
@@ -381,7 +384,22 @@
 					/>
 				{/if}
 			</div>
-			{#if selected && !touch}
+			{#if selected}
+				<button
+					type="button"
+					data-remove
+					aria-label="Delete {ed.nameOf(node)}"
+					class={[handle, '-top-3 -left-3 cursor-pointer hover:text-red-500']}
+					onpointerdown={(event) => event.stopPropagation()}
+					onclick={(event) => {
+						event.stopPropagation();
+						ed.remove(node.id);
+					}}
+				>
+					<Icon img={X} size={16 / ed.zoom} />
+				</button>
+			{/if}
+			{#if selected && controlsFor(ed.typeOf(node), true).settings}
 				<button
 					type="button"
 					aria-label="Settings"
@@ -402,7 +420,7 @@
 					<span
 						data-handle="move"
 						aria-hidden="true"
-						class={[handle, '-top-3 -left-3']}
+						class={[handle, '-top-3 left-1/2 -translate-x-1/2']}
 						onpointerdown={(event) => gesture(event, node, 'move')}
 					>
 						<Icon img={Move} size={15 / ed.zoom} />
@@ -423,5 +441,21 @@
 				</span>
 			{/if}
 		</div>
+		{#if selected && !dragging && !ed.settingsOpen}
+			{@const cell = cellOf(node, ed.arrangement)}
+			{@const w = Math.min(width - gap, 392 / ed.zoom)}
+			<div
+				class="absolute z-20 origin-top-left"
+				style:top="{(cell.y + cell.height) * unit + 4}px"
+				style:left="{Math.max(
+					gap / 2,
+					Math.min(width - w - gap / 2, (cell.x + cell.width / 2) * unit - w / 2)
+				)}px"
+				style:width="{w * ed.zoom}px"
+				style:transform="scale({1 / ed.zoom})"
+			>
+				<InlineTools {ed} {node} grid {touch} />
+			</div>
+		{/if}
 	{/each}
 </div>

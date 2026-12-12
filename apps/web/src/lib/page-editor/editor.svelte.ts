@@ -113,6 +113,8 @@ export class EditorState {
 		this.snap = core.get();
 		this.open = this.home?.rkey ?? core.get().doc.pages[0].rkey;
 		core.subscribe((snapshot) => {
+			// A deletion's Undo must never undo a different, more recent edit.
+			if (snapshot.doc !== this.snap.doc && this.note?.action?.label === 'Undo') this.note = null;
 			this.snap = snapshot;
 			if (!pageOf(snapshot.doc, this.open))
 				this.open = this.home?.rkey ?? snapshot.doc.pages[0].rkey;
@@ -198,9 +200,13 @@ export class EditorState {
 	get selectedNode(): PageNode | undefined {
 		return this.selected ? this.find(this.selected)?.node : undefined;
 	}
+	get pageTasks() {
+		const key = this.page.key ?? this.open;
+		return this.doc.tasks.filter((task) => task.page === key);
+	}
 	typeOf(node: PageNode): CoreCardType | undefined {
 		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
-		return matchCoreCard(node, { did: this.did, tasks: this.doc.tasks } as never);
+		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
 		const type = this.typeOf(node);
@@ -251,7 +257,10 @@ export class EditorState {
 			return false;
 		}
 	}
+	/** Active icon in the selected row. -1 is an unsaved new address. */
+	socialIndex = $state(0);
 	select(id: string | null, settings = false) {
+		if (id !== this.selected) this.socialIndex = 0;
 		this.core.select(id ? { page: this.open, nodes: [id] } : null);
 		this.settingsOpen = !!id && settings;
 		const where = id ? this.find(id) : undefined;
@@ -262,11 +271,20 @@ export class EditorState {
 		);
 		if (top && kindOf(top) !== 'profile') this.currentId = top.id;
 	}
+	// Reset stateful legacy field components when history replaces their values.
+	historyRevision = $state(0);
 	undo() {
 		this.core.undo();
+		this.historyRevision++;
 	}
 	redo() {
 		this.core.redo();
+		this.historyRevision++;
+	}
+	runNoteAction() {
+		const action = this.note?.action;
+		this.note = null;
+		action?.run();
 	}
 	say(text: string, action?: { label: string; run: () => void }) {
 		clearTimeout(this.#noteTimer);
@@ -455,8 +473,15 @@ export class EditorState {
 				page: this.open,
 				id: `${replace.id}-swap`
 			});
-			if (!call || call.name !== 'insertNode' || !where) return;
-			const node = { ...call.args.node, id: replace.id, placement: replace.placement };
+			if (!call || call.name !== 'insertNode' || !where) {
+				URL.revokeObjectURL(url);
+				return;
+			}
+			const settings = this.settingsOf(replace);
+			const node = { ...replace, ...call.args.node, id: replace.id };
+			const href = toUri(settings.href);
+			if (href && node.content?.$type === 'page.atmo.content#link')
+				node.content = { ...node.content, uri: href as `${string}:${string}` };
 			this.#run([
 				{
 					name: 'replaceNode',
@@ -464,7 +489,12 @@ export class EditorState {
 						page: this.open,
 						node,
 						tasks: (call.args.tasks ?? []).map(
-							(task) => ({ ...task, node: replace.id }) as PageTask
+							(task) =>
+								({
+									...task,
+									node: replace.id,
+									...(settings.alt ? { alt: settings.alt } : {})
+								}) as PageTask
 						)
 					}
 				}
@@ -479,17 +509,50 @@ export class EditorState {
 	}
 
 	/** The group is one card for placement and history, but every link is a real child node. */
-	saveSocial(group: SocialGroup, existing?: PageNode): string | undefined {
+	saveSocial(
+		group: SocialGroup,
+		existing?: PageNode,
+		change?: { index: number; image: Blob | null }
+	): string | undefined {
 		try {
 			if (!existing) {
 				const result = this.addNode(elementOf('bigsocial')!.type, {}, { group });
 				return 'error' in result ? result.error : undefined;
 			}
 			const node = socialNode(existing, group, everyId(this.sections));
-			const ids = everyId([node]);
-			const tasks = tasksOf(this.doc, this.page, ids);
+			let tasks = tasksOf(this.doc, this.page, everyId([node]));
+			// An existing single icon becomes a child of the new group.
+			if (!isSocialGroup(existing)) {
+				const moved = node.children![group.links.findIndex((link) => link.id === existing.id)];
+				if (moved)
+					tasks = tasks.map((task) =>
+						task.kind === 'reuploadIcon' ? task : { ...task, node: moved.id }
+					);
+			}
+			let url: string | undefined;
+			if (change) {
+				const child = node.children![change.index];
+				if (child?.content?.$type !== 'page.atmo.content#link') return 'Select an icon.';
+				delete child.content.icon;
+				tasks = tasks.filter(
+					(task) => !(task.node === child.id && 'field' in task && task.field === 'content.icon')
+				);
+				if (change.image) {
+					url = URL.createObjectURL(change.image);
+					tasks.push({
+						kind: 'uploadImage',
+						page: this.page.key ?? this.open,
+						node: child.id,
+						field: 'content.icon',
+						url
+					});
+				}
+			}
 			const result = this.core.run('replaceNode', { page: this.open, node, tasks });
-			return 'error' in result ? result.error.message : undefined;
+			if ('error' in result) {
+				if (url) URL.revokeObjectURL(url);
+				return result.error.message;
+			}
 		} catch (error) {
 			return error instanceof Error ? error.message : 'Could not save your links.';
 		}
@@ -498,12 +561,33 @@ export class EditorState {
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
 		if (
-			this.typeOf(node)?.cardType === 'link' &&
+			['link', 'button'].includes(this.typeOf(node)?.cardType ?? '') &&
 			!toUri(settings.href) &&
 			!appLinkUri(settings.href)
 		)
 			return 'Enter a valid link.';
 		const tx = this.core.transaction({ key: `card:${node.id}` });
+		// A local image keeps its temporary self-link until publish. Its alt text lives
+		// on the upload task, not on a blob that has not been written yet.
+		if (
+			this.typeOf(node)?.cardType === 'image' &&
+			node.content?.$type === 'page.atmo.content#link'
+		) {
+			const tasks = tasksOf(this.doc, this.page, everyId([node]));
+			const pending = tasks.find((t) => t.kind === 'uploadImage' && t.field === 'content.image');
+			if (pending?.kind === 'uploadImage' && pending.url.startsWith('blob:')) {
+				const uri = toUri(settings.href) ?? pending.url;
+				const result = tx.run('replaceNode', {
+					page: this.open,
+					node: { ...node, content: { ...node.content, uri: uri as `${string}:${string}` } },
+					tasks: tasks.map((t) =>
+						t === pending ? { ...pending, alt: String(settings.alt ?? '') } : t
+					)
+				});
+				tx.commit();
+				return 'error' in result ? result.error.message : undefined;
+			}
+		}
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
 		tx.commit();
 		return 'error' in outcome ? outcome.error.message : undefined;
@@ -511,7 +595,12 @@ export class EditorState {
 	settingsOf(node: PageNode): CardSettings {
 		if (isSocialGroup(node)) return {};
 		const type = this.typeOf(node);
-		return type ? type.read(node, { did: this.did, tasks: this.doc.tasks } as never) : {};
+		return type
+			? type.read(node, {
+					did: this.did,
+					tasks: this.pageTasks
+				} as never)
+			: {};
 	}
 	/**
 	 * A card's colour, as the current editors set it: `base`, `accent`, `transparent` (none), or a

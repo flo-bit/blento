@@ -7,7 +7,7 @@
 	 */
 	import { onMount, tick, untrack } from 'svelte';
 	import NewLink from './ui/NewLink.svelte';
-	import SocialEditor from './ui/SocialEditor.svelte';
+	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
@@ -25,13 +25,11 @@
 	import {
 		Eye,
 		PenLine,
-		Ellipsis,
 		Monitor,
 		PanelLeft,
 		Settings as Gear,
 		Redo2,
 		Smartphone,
-		Trash2,
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
@@ -56,7 +54,7 @@
 	import type { Component } from 'svelte';
 	import { leafOf } from './bridge.ts';
 	import { loadStored } from './reload.ts';
-	import { cellOf, kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
+	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { blentoHost, resolveHandleTask } from './host.ts';
 	import type { PageView } from './load.server.ts';
@@ -74,7 +72,6 @@
 	import Sidebar from './ui/Sidebar.svelte';
 	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
-	import { presetsFor } from './canvas/rules.ts';
 	import Profile from './canvas/Profile.svelte';
 	import Preview from './canvas/Preview.svelte';
 	import { sections } from '../page/sections.ts';
@@ -164,6 +161,11 @@
 	let leaves = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
 		const out = new Map<string, LeafView | null>();
+		// Node ids (including individual social links) are scoped to a page.
+		const doc = {
+			...ed.doc,
+			tasks: ed.pageTasks
+		};
 		const walk = (nodes: PageNode[]) => {
 			for (const node of nodes) {
 				if (
@@ -175,7 +177,7 @@
 					walk(node.children as PageNode[]);
 					continue;
 				}
-				out.set(node.id, leafOf(node, ed.doc, published.get(node.id), v3.pds));
+				out.set(node.id, leafOf(node, doc, published.get(node.id), v3.pds));
 			}
 		};
 		walk(ed.sections);
@@ -278,11 +280,9 @@
 	let siteOpen = $state(false);
 	let siteButton = $state<HTMLButtonElement | null>(null);
 	let newLink = $state.raw<Element>();
-	let newSocial = $state(false);
 	let filePicker = $state<HTMLInputElement>();
 	function cancelPick() {
 		newLink = undefined;
-		newSocial = false;
 		ed.slot = null;
 	}
 	function upload(file?: File) {
@@ -317,7 +317,6 @@
 		const id = ed.selected;
 		const open = ed.settingsOpen;
 		const mobile = small.current;
-		const coarseScreen = touch;
 		if (!id) {
 			target = null;
 			return;
@@ -328,13 +327,21 @@
 			if (id !== ed.selected) return;
 			const key = CSS.escape(id);
 			const node = document.querySelector<HTMLElement>(`[data-node="${key}"]`);
-			const trigger = coarseScreen
-				? document.querySelector<HTMLElement>('[data-touch-settings]')
-				: node?.querySelector<HTMLElement>('[data-settings-button]');
+			const trigger = node?.querySelector<HTMLElement>('[data-settings-button]');
 			const element =
 				trigger ?? document.querySelector<HTMLElement>(`[data-settings="${key}"]`) ?? node;
 			target = element ? { id, element } : null;
 			if (open && mobile) node?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+			else if (!open && node) {
+				// The selected card and its inline controls should be reachable above Add.
+				const tools = document.querySelector<HTMLElement>('[data-inline-tools]');
+				if (tools) {
+					const delta = tools.getBoundingClientRect().bottom + 88 - window.innerHeight;
+					const room = node.getBoundingClientRect().top - 80;
+					if (delta > 0 && room > 0)
+						window.scrollBy({ top: Math.min(room, delta), behavior: 'instant' });
+				}
+			}
 		});
 	});
 	let selected = $derived(ed.selectedNode);
@@ -431,12 +438,7 @@
 			filePicker.click();
 			return;
 		}
-		if (!settings && kind === 'bigsocial') {
-			adding = null;
-			newSocial = true;
-			return;
-		}
-		if (!settings && (kind === 'link' || kind === 'button')) {
+		if (!settings && (kind === 'link' || kind === 'button' || kind === 'bigsocial')) {
 			adding = null;
 			newLink = element;
 			return;
@@ -472,7 +474,8 @@
 		}
 		added = true;
 		const needs = element.needs;
-		ed.settingsOpen = typeof needs === 'object' && !settings;
+		ed.settingsOpen =
+			typeof needs === 'object' && !settings && !controlsFor(element.type, true).direct;
 		void tick().then(focusAdded);
 	}
 	/** After adding: focus what was added, and start typing into a new text. */
@@ -514,8 +517,10 @@
 		adding = 'elements';
 	}
 	function onkey(event: KeyboardEvent, node: PageNode) {
-		if (event.key === 'Enter' || event.key === ' ') ed.select(node.id, true);
-		else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
+		if (event.key === 'Enter' || event.key === ' ') {
+			const grid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid';
+			ed.select(node.id, controlsFor(ed.typeOf(node), grid).settings);
+		} else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
 		else return false;
 		event.preventDefault();
 		return true;
@@ -678,35 +683,20 @@
 			onchange={(event) => upload(event.currentTarget.files?.[0])}
 			oncancel={cancelPick}
 		/>
-		{#if newSocial}
-			<Modal
-				title="Social icons"
-				bind:open={
-					() => true,
-					(open) => {
-						if (!open) cancelPick();
-					}
-				}
-			>
-				<SocialEditor
-					grid={!ed.section || kindOf(ed.section) !== 'links'}
-					oncancel={cancelPick}
-					onsave={(group) => {
-						const error = ed.saveSocial(group);
-						if (!error) {
-							newSocial = false;
-							void tick().then(focusAdded);
-						}
-						return error;
-					}}
-				/>
-			</Modal>
-		{/if}
 		{#if newLink}<NewLink
+				social={newLink.type.cardType === 'bigsocial'}
 				button={newLink.type.cardType === 'button'}
 				oncancel={cancelPick}
 				onadd={(settings) => {
-					if (newLink) finish(newLink, settings);
+					if (newLink?.type.cardType === 'bigsocial') {
+						const error = ed.saveSocial({
+							links: [{ href: settings.href, platform: '' }],
+							align: 'center',
+							verticalAlign: 'center'
+						});
+						if (error) ed.say(error);
+						else void tick().then(focusAdded);
+					} else if (newLink) finish(newLink, settings);
 					newLink = undefined;
 					added = false;
 				}}
@@ -867,7 +857,8 @@
 					style:width={scaled ? `${DESKTOP}px` : undefined}
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
-						'group/wrapper @container/wrapper relative mx-auto pb-36',
+						'group/wrapper @container/wrapper relative mx-auto',
+						selectedCard ? 'pb-80' : 'pb-36',
 						device === 'desktop' && !small.current && 'extend-canvas',
 						theme.scheme,
 						device === 'phone' && !small.current
@@ -1107,82 +1098,33 @@
 				title={ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
-				class={selectedCard && ed.typeOf(selectedCard)?.cardType === 'bigsocial'
-					? 'max-h-[calc(100dvh-2rem)] w-[24rem]'
-					: ''}
-				side={touch && selectedCard ? 'top' : selectedCard ? 'right' : 'bottom'}
+				side={selectedCard ? 'right' : 'bottom'}
 				align="start"
 			>
-				{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
+				{#key selected.id}<Settings {ed} node={selected} />{/key}
 			</Sheet>
 		{/if}
 
-		{#if touch && selectedCard && (!ed.settingsOpen || !small.current)}
-			{@const node = selectedCard}
-			{@const cell = cellOf(node, ed.arrangement)}
-			{@const inGrid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid'}
-			{@const type = ed.typeOf(node)}
-			{@const presets =
-				inGrid && type?.size?.resizable !== false
-					? presetsFor(type && CardDefinitionsByType[type.cardType], ed.arrangement === 'default')
-					: []}
+		{#if !ed.preview}
 			<div
-				class={[
-					'rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 border p-1.5',
-					docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
-				]}
-				role="toolbar"
-				aria-label={ed.nameOf(node)}
+				class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
 			>
-				{#if presets.length > 1}
-					{#each presets as size (size.label)}
-						<IconButton
-							label={size.label}
-							aria-pressed={cell.width === size.width && cell.height === size.height}
-							class="aria-pressed:text-accent-700 dark:aria-pressed:text-accent-300"
-							onclick={() => ed.resize(node, size.width, size.height)}
-						>
-							<span
-								class="rounded-[3px] bg-current"
-								style:width="{size.w * 5}px"
-								style:height="{size.h * 5}px"
-							></span>
-						</IconButton>
-					{/each}
-				{/if}
-				<IconButton
-					data-touch-settings
-					label="Settings"
-					onclick={() => (ed.settingsOpen = !ed.settingsOpen)}
-				>
-					<Icon img={Ellipsis} size={18} />
-				</IconButton>
-				<IconButton label="Delete" class="red" onclick={() => ed.remove(node.id)}>
-					<Icon img={Trash2} size={18} />
-				</IconButton>
+				<AddButton
+					advanced={ed.several}
+					cards={ed.canInsertCard}
+					bind:open={choosing}
+					bind:ref={plus}
+					onchoose={add}
+					active={!!adding}
+					onclose={() => {
+						adding = null;
+						ed.slot = null;
+					}}
+				/>
 			</div>
-		{:else}
-			{#if !ed.preview}
-				<div
-					class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
-				>
-					<AddButton
-						advanced={ed.several}
-						cards={ed.canInsertCard}
-						bind:open={choosing}
-						bind:ref={plus}
-						onchoose={add}
-						active={!!adding}
-						onclose={() => {
-							adding = null;
-							ed.slot = null;
-						}}
-					/>
-				</div>
-				<Modal title="Quick guide" bind:open={helpOpen}>
-					<Guide {ed} guest={!!guest} {styled} {previewed} go={guide} />
-				</Modal>
-			{/if}
+			<Modal title="Quick guide" bind:open={helpOpen}>
+				<Guide {ed} guest={!!guest} {styled} {previewed} go={guide} />
+			</Modal>
 		{/if}
 
 		<Sheet
@@ -1222,9 +1164,8 @@
 					<Button size="sm" onclick={() => copyAddress(url)}>Copy link</Button>
 				{/if}
 				{#if ed.note.action}
-					{@const action = ed.note.action}
-					<Button size="sm" variant="secondary" onclick={() => ((ed.note = null), action.run())}>
-						{action.label}
+					<Button size="sm" variant="secondary" onclick={() => ed.runNoteAction()}>
+						{ed.note.action.label}
 					</Button>
 				{/if}
 			</div>

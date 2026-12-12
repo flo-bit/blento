@@ -192,7 +192,7 @@
 				</div>
 			</NumberFlowGroup>
 		{:else}
-			<div class="text-base-500 text-sm">Set a target date in settings</div>
+			<div class="text-base-500 text-sm">Choose a date</div>
 		{/if}
 	</div>
 {/if}

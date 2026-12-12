@@ -3,10 +3,15 @@
 	import { toUri } from '@atmo-dev/kit/page';
 	let {
 		button,
+		social,
 		onadd,
 		oncancel
-	}: { button: boolean; onadd: (settings: Record<string, string>) => void; oncancel: () => void } =
-		$props();
+	}: {
+		button: boolean;
+		social: boolean;
+		onadd: (settings: Record<string, string>) => void;
+		oncancel: () => void;
+	} = $props();
 	const id = $props.id();
 	let address = $state('');
 	let title = $state('');
@@ -30,7 +35,7 @@
 			if (!open) oncancel();
 		}
 	}
-	title={button ? 'Add a button' : 'Add a link'}
+	title={social ? 'Add a social link' : button ? 'Add a button' : 'Add a link'}
 >
 	<form class="grid gap-4" onsubmit={submit}>
 		<div class="grid gap-1.5">
@@ -41,7 +46,7 @@
 				data-autofocus
 				autocomplete="off"
 				autocapitalize="off"
-				placeholder="example.com"
+				placeholder={social ? 'github.com/you' : 'example.com'}
 				bind:value={address}
 				aria-invalid={invalid && !href}
 			/>
@@ -49,10 +54,10 @@
 					Enter a valid address, like example.com.
 				</p>{/if}
 		</div>
-		<div class="grid gap-1.5">
-			<Label for={`${id}-title`}>{button ? 'Button text' : 'Title'} (optional)</Label>
-			<Input id={`${id}-title`} placeholder="My portfolio" maxlength={300} bind:value={title} />
-		</div>
+		{#if !social}<div class="grid gap-1.5">
+				<Label for={`${id}-title`}>{button ? 'Button text' : 'Title'} (optional)</Label>
+				<Input id={`${id}-title`} placeholder="My portfolio" maxlength={300} bind:value={title} />
+			</div>{/if}
 		<div class="flex justify-end gap-2">
 			<Button variant="ghost" type="button" onclick={oncancel}>Cancel</Button><Button type="submit">
 				{button ? 'Add button' : 'Add link'}

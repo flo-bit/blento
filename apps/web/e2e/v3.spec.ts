@@ -387,7 +387,7 @@ test('a card gets a palette colour and a label; both are stored and published', 
 	await page.keyboard.press('Escape');
 	// A Clock has a caption.
 	await addElement(page, 'Clock');
-	await page.getByRole('button', { name: 'Settings', exact: true }).click();
+	await page.getByRole('button', { name: 'Add label', exact: true }).click();
 	await page.getByLabel('Label', { exact: true }).fill('Berlin');
 	await page.keyboard.press('Escape');
 	await publish(page);

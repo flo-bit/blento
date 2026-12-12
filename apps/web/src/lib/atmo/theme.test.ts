@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { palette, toColor } from '@atmo-dev/kit/page';
-import { nodeColor, sha256, siteTheme } from './theme.ts';
+import { nodeColor, sha256, siteTheme, editorTheme, previewTheme } from './theme.ts';
 
 const classic = {
 	preset: 'classic-1',
@@ -73,6 +73,22 @@ describe('siteTheme', () => {
 describe('sha256', () => {
 	it('is the CSP source of a style body', async () => {
 		expect(await sha256('')).toBe('sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=');
+	});
+});
+
+describe('card accents', () => {
+	it('uses a full-strength dark accent on the page, canvas and theme samples', () => {
+		for (const preset of ['classic-1', 'minimal-1', 'mono-1', 'playful-1']) {
+			const theme = { preset, scheme: 'dark' };
+			for (const view of [
+				siteTheme(theme),
+				editorTheme(theme),
+				previewTheme(theme, preset, '.sample')
+			]) {
+				expect(view.css).toContain('--theme-card-accent-bg: var(--accent-500)');
+				expect(view.css).toMatch(/--theme-card-accent-text: var\(--base-9[05]0\)/);
+			}
+		}
 	});
 });
 

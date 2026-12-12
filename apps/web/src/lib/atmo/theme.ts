@@ -8,12 +8,30 @@ import {
 	presets,
 	rampVars,
 	STEPS,
-	resolveTheme,
+	resolveTheme as resolveKitTheme,
 	themeAttributes,
 	themeToCss,
 	type ThemeInput
 } from '@atmo-dev/kit/page-theme';
 import type { ThemeView } from '#lib/page/types.ts';
+
+// Keep the site's full-strength accent in dark mode, including on cards with their own
+// palette. Minimal's pale foreground is intended for its near-black accent surface.
+function resolveTheme(site: ThemeInput, page?: ThemeInput) {
+	const theme = resolveKitTheme(site, page);
+	const dark = { ...theme.tokens.dark, cardAccentBg: 'accent-500' as const };
+	if (theme.preset === 'minimal-1') {
+		Object.assign(dark, {
+			cardAccentText: 'base-950',
+			cardAccentHeading: 'base-950',
+			cardAccentBody: 'base-950',
+			cardAccentTextMuted: 'base-900',
+			cardAccentLink: 'accent-950',
+			cardAccentInsetBg: 'white/50'
+		});
+	}
+	return { ...theme, tokens: { ...theme.tokens, dark } };
+}
 
 /**
  * Site theme with the page's fields replacing the site's, field by field. `preview` is a preset id

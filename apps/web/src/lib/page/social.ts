@@ -3,7 +3,7 @@ import type { PageNode } from '@atmo-dev/kit/page';
 // A portable horizontal flow of ordinary links. Other renderers can follow the
 // links even if they don't know our preset for treating them as one grid card.
 export const SOCIAL_PRESET = 'social-icons';
-export type SocialLink = { id?: string; href: string; platform: string };
+export type SocialLink = { id?: string; href: string; platform: string; image?: unknown };
 export type SocialGroup = {
 	links: SocialLink[];
 	align: 'start' | 'center' | 'end';
@@ -27,13 +27,19 @@ export function isSocialGroup(node: PageNode): boolean {
 		node.children.every(icon)
 	);
 }
-export function readSocial(node: PageNode): SocialGroup {
+export function readSocial(
+	node: PageNode,
+	pending?: (id: string) => string | undefined
+): SocialGroup {
 	const { align, verticalAlign } = node.style ?? {};
 	return {
 		links: (isSocialGroup(node) ? node.children! : [node]).map((link) => ({
 			id: link.id,
 			href: String((link.content as { uri?: string })?.uri ?? ''),
-			platform: String((link.presentation as { platform?: string })?.platform ?? '')
+			platform: String((link.presentation as { platform?: string })?.platform ?? ''),
+			image:
+				(link.content?.$type === 'page.atmo.content#link' ? link.content.icon?.image : undefined) ??
+				pending?.(link.id)
 		})),
 		align: align === 'start' ? 'start' : align === 'end' ? 'end' : 'center',
 		verticalAlign:
