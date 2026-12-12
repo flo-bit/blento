@@ -546,23 +546,12 @@
 		margin-inline: auto;
 		gap: 2px;
 	}
-	.media-tools.photos {
-		position: sticky;
-		/* Keep replace and remove above the floating Add button on narrow screens. */
-		bottom: max(5rem, calc(env(safe-area-inset-bottom) + 3.5rem));
-		z-index: 11;
-	}
 	.photos .actions {
 		background: var(--color-base-50, #fafafa);
 		color: var(--color-base-950, #09090b);
 		padding: 4px 6px;
 		border-radius: 99px;
 		box-shadow: 0 1px 8px #0002;
-	}
-	@media (min-width: 62rem) {
-		.media-tools.photos {
-			bottom: 1rem;
-		}
 	}
 	:global(.dark) .photos .actions {
 		background: var(--color-base-900, #18181b);

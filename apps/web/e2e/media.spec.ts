@@ -91,6 +91,40 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await expect(button(page, 'Edit')).toBeVisible();
 });
 
+test('Short masonry galleries fill the available columns at the original aspect ratios', async ({
+	page
+}) => {
+	await add(page, 'Gallery');
+	const group = page.getByRole('group', { name: 'gallery editor' });
+	await group
+		.getByLabel('Upload images')
+		.setInputFiles(['static/og-default.png', 'static/atmo/og-home.png', 'static/home/up.webp']);
+	await expect(group.locator('img[data-photo]')).toHaveCount(3);
+	await button(page, 'Gallery, section settings').click();
+	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('Masonry');
+	await page.keyboard.press('Escape');
+	const tiles = page.locator('[data-layout=Masonry] [data-media-id]');
+	const columns = () =>
+		tiles.evaluateAll(
+			(items) => new Set(items.map((item) => item.getBoundingClientRect().left)).size
+		);
+	await expect.poll(columns).toBe(3);
+	await button(page, 'Preview').click();
+	await expect.poll(columns).toBe(3);
+	for (const tile of await tiles.all()) {
+		const ratioError = () =>
+			tile.evaluate((item) => {
+				const image = item.querySelector('img')!;
+				return Math.abs(
+					item.clientWidth / item.clientHeight - image.naturalWidth / image.naturalHeight
+				);
+			});
+		await expect.poll(ratioError).toBeLessThan(0.02);
+	}
+	await page.setViewportSize({ width: 390, height: 700 });
+	await expect.poll(columns).toBe(2);
+});
+
 test('Gallery accepts drops and adapts every layout without changing the album', async ({
 	page
 }, testInfo) => {
@@ -208,6 +242,32 @@ test('Carousel edits headings, formatted text and link titles on the cards', asy
 
 test.describe('Narrow media editor', () => {
 	test.use({ hasTouch: true });
+	test('Gallery actions stay below the photos and leave captions tappable', async ({ page }) => {
+		await add(page, 'Gallery');
+		const group = page.getByRole('group', { name: 'gallery editor' });
+		await group.getByLabel('Upload images').setInputFiles(photos);
+		await expect(group.locator('img[data-photo]')).toHaveCount(3);
+		await page.setViewportSize({ width: 390, height: 700 });
+		await page.keyboard.press('Escape');
+		await expect(button(page, 'Replace image')).toBeHidden();
+		const tile = group.locator('[data-media-id]').last();
+		await tile.scrollIntoViewIfNeeded();
+		const height = await group.evaluate((el) => el.offsetHeight);
+		await tile.tap();
+		const caption = button(page, 'Add caption');
+		await expect(caption).toBeVisible();
+		expect(await group.evaluate((el) => el.offsetHeight)).toBe(height);
+		// Put the caption where the sticky toolbar used to sit near the bottom edge.
+		await caption.evaluate((el) =>
+			window.scrollBy(0, el.getBoundingClientRect().top - (innerHeight - 110))
+		);
+		const track = await group.locator('[data-layout]').boundingBox();
+		const replace = await button(page, 'Replace image').boundingBox();
+		expect(replace!.y).toBeGreaterThan(track!.y + track!.height);
+		await caption.tap();
+		await expect(group.getByRole('textbox', { name: 'Caption' })).toBeFocused();
+	});
+
 	test('Marquee keeps a link title in place while editing by touch', async ({ page }) => {
 		await add(page, 'Marquee');
 		const group = page.getByRole('group', { name: 'marquee editor' });

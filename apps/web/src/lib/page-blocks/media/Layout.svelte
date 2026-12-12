@@ -193,6 +193,7 @@
 		use:mouseDrag
 		data-layout={layout}
 		class="track"
+		class:singleRow={layout === 'Masonry' && ids.length <= columns}
 		class:rail
 		class:editing
 		onscroll={(e) => (position = e.currentTarget.scrollLeft)}
@@ -265,6 +266,8 @@
 		isolation: isolate;
 		aspect-ratio: var(--aspect);
 	}
+	/* Column balancing can stack short photos and leave the last column empty. */
+	.singleRow,
 	[data-layout='Grid'] {
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
@@ -272,12 +275,15 @@
 	[data-layout='Grid'] .tile {
 		aspect-ratio: var(--frame);
 	}
-	[data-layout='Masonry'] {
+	.singleRow {
+		align-items: start;
+	}
+	[data-layout='Masonry']:not(.singleRow) {
 		columns: var(--columns);
 		column-gap: var(--gap);
 		margin-bottom: calc(-1 * var(--gap));
 	}
-	[data-layout='Masonry'] .tile {
+	[data-layout='Masonry']:not(.singleRow) .tile {
 		break-inside: avoid;
 		margin-bottom: var(--gap);
 		width: 100%;
