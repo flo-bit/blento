@@ -486,13 +486,19 @@
 	}
 	.actions.photos {
 		position: sticky;
-		bottom: 1rem;
+		/* Keep caption, replace and remove above the floating Add button on narrow screens. */
+		bottom: max(5rem, calc(env(safe-area-inset-bottom) + 3.5rem));
 		z-index: 11;
 		background: var(--color-base-50, #fafafa);
 		color: var(--color-base-950, #09090b);
 		padding: 4px 6px;
 		border-radius: 99px;
 		box-shadow: 0 1px 8px #0002;
+	}
+	@media (min-width: 62rem) {
+		.actions.photos {
+			bottom: 1rem;
+		}
 	}
 	:global(.dark) .actions.photos {
 		background: var(--color-base-900, #18181b);

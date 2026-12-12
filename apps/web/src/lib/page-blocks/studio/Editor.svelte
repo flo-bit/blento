@@ -237,7 +237,7 @@
 		{/if}
 	</div>
 	{#if shapes}<div class="tools">
-			{#each forms as shape}
+			{#each forms as shape (shape)}
 				<button
 					class="grid size-9 place-items-center rounded-lg hover:bg-zinc-500/10"
 					aria-label={`Add ${shape}`}
@@ -291,7 +291,7 @@
 								value={p.face}
 								onchange={(e) => patch(p, { face: e.currentTarget.value as Piece['face'] })}
 							>
-								{#each faces as face}<option>{face}</option>{/each}
+								{#each faces as face (face)}<option>{face}</option>{/each}
 							</Select>
 						</div>{/if}
 					<IconButton

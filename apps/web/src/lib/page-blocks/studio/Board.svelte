@@ -202,7 +202,7 @@
 		<div class="handles" aria-hidden="true" style={place(p)}>
 			<Art piece={p} leaf={items[p.slot]} editing />
 		</div>
-		{#each p.locked ? ['lock'] : ['rotate', 'resize'] as mode}
+		{#each p.locked ? ['lock'] : ['rotate', 'resize'] as mode (mode)}
 			{@const theta = (p.angle * Math.PI) / 180}
 			{@const distance = `max(36px, ${p.width / 20}cqw) * ${mode === 'rotate' ? -1 : 1}`}
 			<button

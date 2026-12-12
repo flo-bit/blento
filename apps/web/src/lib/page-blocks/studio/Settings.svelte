@@ -19,7 +19,7 @@
 </label>
 <div class="flex flex-wrap items-center gap-2 text-sm font-medium">
 	Paper
-	{#each ['#fcf7ed', '#ffffff', '#252529', '#f9b9cf', '#b0ceff', ...(kind === 'zine' ? [] : ['clear'])] as tone}
+	{#each ['#fcf7ed', '#ffffff', '#252529', '#f9b9cf', '#b0ceff', ...(kind === 'zine' ? [] : ['clear'])] as tone (tone)}
 		<button
 			class="size-6 rounded-full border border-zinc-500/30 aria-pressed:ring-2 aria-pressed:ring-current aria-pressed:ring-offset-1"
 			style:background={tone === 'clear'
