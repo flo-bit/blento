@@ -22,7 +22,7 @@ export const guestData: WebsiteData = {
 	updatedAt: 0
 };
 export const newGuest = () => blankDocument(guest, TID.now());
-export type Trial = { doc: PageDocument; icon?: Blob };
+export type Trial = { doc: PageDocument; icon?: Blob; revision?: string };
 
 /** Only offer an explicit import into a pristine account. Never carry deletions or stored records. */
 export function importTrial(source: PageDocument, target: PageDocument) {
@@ -69,9 +69,11 @@ export function importTrial(source: PageDocument, target: PageDocument) {
 
 // IndexedDB structured-clones the image bytes. Object URLs alone die at reload.
 type Saved = Trial & { images: Map<string, Blob> };
+// Existing unversioned drafts must not compare equal to an empty store.
+const revisionOf = (trial?: Trial) => trial && (trial.revision ?? 'legacy');
 function store<T>(
 	mode: IDBTransactionMode,
-	action: (s: IDBObjectStore) => IDBRequest<T>
+	action: (s: IDBObjectStore, saved?: Saved) => T
 ): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const open = indexedDB.open('atmo-page-trial', 1);
@@ -79,23 +81,34 @@ function store<T>(
 		open.onerror = () => reject(open.error);
 		open.onsuccess = () => {
 			const db = open.result;
-			const tx = db.transaction('local', mode);
-			tx.onabort = () => reject(tx.error);
 			try {
-				const request = action(tx.objectStore('local'));
-				tx.oncomplete = () => resolve(request.result);
+				const tx = db.transaction('local', mode);
+				tx.onabort = () => reject(tx.error);
+				const local = tx.objectStore('local');
+				const request = local.get('draft');
+				request.onsuccess = () => {
+					// Check and mutate in the same transaction, before another tab can write.
+					const result = action(local, request.result);
+					tx.oncomplete = () => resolve(result);
+				};
 			} catch (error) {
 				reject(error);
+			} finally {
+				db.close();
 			}
-			db.close();
 		};
 	});
 }
-export async function discardTrial() {
-	await store('readwrite', (s) => s.delete('draft'));
+function changeTrial(expected: string | undefined, next?: Saved | null) {
+	return store(next === undefined ? 'readonly' : 'readwrite', (local, saved) => {
+		if (revisionOf(saved) !== expected) return false;
+		if (next === null) local.delete('draft');
+		else if (next) local.put(next, 'draft');
+		return true;
+	});
 }
 export async function readTrial(): Promise<Trial | undefined> {
-	const saved: Saved | undefined = await store('readonly', (s) => s.get('draft'));
+	const saved = await store('readonly', (_, value) => value);
 	if (!saved) return;
 	for (const task of saved.doc.tasks)
 		if (task.kind === 'uploadImage' && task.url.startsWith('blob:')) {
@@ -108,21 +121,47 @@ export async function readTrial(): Promise<Trial | undefined> {
 				{ uri?: string } | undefined;
 			if (content?.uri === previous) content.uri = task.url;
 		}
-	return { doc: saved.doc, icon: saved.icon };
+	return { doc: saved.doc, icon: saved.icon, revision: saved.revision };
 }
-export function trialWriter() {
+
+/** One per Try session, even when Undo returns to the starter and unmounts the toolbar. */
+export function trialWriter(initial?: Trial, change = changeTrial) {
+	let revision = revisionOf(initial);
+	let saved = initial?.doc;
 	let version = 0;
-	return async (doc: PageDocument, icon?: Blob) => {
-		const current = ++version;
-		const images = new Map<string, Blob>();
-		for (const task of doc.tasks)
-			if (task.kind === 'uploadImage' && task.url.startsWith('blob:')) {
-				const response = await fetch(task.url);
-				if (!response.ok) throw new Error('Could not keep this image');
-				images.set(task.url, await response.blob());
-			}
-		if (current !== version) return false;
-		await store('readwrite', (s) => s.put({ doc, images, icon } satisfies Saved, 'draft'));
-		return current === version;
+	let tail = Promise.resolve();
+	function queue<T>(run: () => Promise<T>) {
+		const result = tail.then(run);
+		tail = result.then(
+			() => {},
+			() => {}
+		);
+		return result;
+	}
+	return {
+		check: () => queue(() => change(revision)),
+		discard: () => queue(() => change(revision, null)),
+		write(doc: PageDocument, icon?: Blob) {
+			const current = ++version;
+			return queue(async () => {
+				if (current !== version) return;
+				// Opening a saved draft in a second tab isn't itself an edit.
+				if (doc === saved) return true;
+				const images = new Map<string, Blob>();
+				for (const task of doc.tasks) {
+					if (task.kind !== 'uploadImage' || !task.url.startsWith('blob:')) continue;
+					const response = await fetch(task.url);
+					if (!response.ok) throw new Error('Could not keep this image');
+					images.set(task.url, await response.blob());
+					if (current !== version) return;
+				}
+				const next = crypto.randomUUID();
+				if (!(await change(revision, { doc, images, icon, revision: next }))) return false;
+				revision = next;
+				saved = doc;
+				return true;
+			});
+		}
 	};
 }
+export type TrialWriter = ReturnType<typeof trialWriter>;

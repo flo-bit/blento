@@ -3,7 +3,7 @@
 	// resolved PageView at the route boundary, not text cards or a modified editor.
 	import { onMount } from 'svelte';
 	import PageEditor from '#lib/page-editor/PageEditor.svelte';
-	import { guestData, readTrial, type Trial } from '#lib/page-editor/guest.ts';
+	import { guestData, readTrial, trialWriter, type Trial } from '#lib/page-editor/guest.ts';
 	import { leafOf } from '#lib/page-editor/bridge.ts';
 	import { readFeed } from '#lib/page/feed.ts';
 	import type { PageView } from '#lib/page-editor/load.server.ts';
@@ -81,6 +81,6 @@
 			views,
 			write: false,
 			base: '',
-			guest: { failed: false, icon: trial.icon }
+			guest: { failed: false, icon: trial.icon, writer: trialWriter(trial) }
 		}}
 	/>{/if}

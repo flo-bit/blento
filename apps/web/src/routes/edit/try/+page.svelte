@@ -1,15 +1,23 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import PageEditor from '#lib/page-editor/PageEditor.svelte';
-	import { guestData, newGuest, readTrial, type Trial } from '#lib/page-editor/guest.ts';
-	let trial = $state.raw<Trial>();
+	import {
+		guestData,
+		newGuest,
+		readTrial,
+		trialWriter,
+		type Trial,
+		type TrialWriter
+	} from '#lib/page-editor/guest.ts';
+	let trial = $state.raw<Trial & { writer: TrialWriter }>();
 	let failed = $state(false);
 	onMount(async () => {
 		try {
-			trial = (await readTrial()) ?? { doc: newGuest() };
+			const saved = await readTrial();
+			trial = { ...(saved ?? { doc: newGuest() }), writer: trialWriter(saved) };
 		} catch {
 			failed = true;
-			trial = { doc: newGuest() };
+			trial = { doc: newGuest(), writer: trialWriter() };
 		}
 	});
 </script>
@@ -23,7 +31,7 @@
 			views: {},
 			write: false,
 			base: '',
-			guest: { failed, icon: trial.icon }
+			guest: { failed, icon: trial.icon, writer: trial.writer }
 		}}
 	/>
 {:else}

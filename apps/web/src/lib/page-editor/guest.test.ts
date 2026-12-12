@@ -3,7 +3,7 @@ import { resolveObjectURL } from 'node:buffer';
 import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-editor/core';
 import { EditorState } from './editor.svelte.ts';
 import { kindOf, openEditor } from './document.ts';
-import { importTrial, newGuest } from './guest.ts';
+import { importTrial, newGuest, trialWriter } from './guest.ts';
 import { profileLinks } from './starter.ts';
 import { draftImages } from './drafts.ts';
 import { SiteIcons, iconCid } from './site-icons.ts';
@@ -20,6 +20,63 @@ const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 function editor(doc = newGuest()) {
 	return new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
 }
+describe('Guest draft revisions', () => {
+	it('opens a legacy draft without rewriting it, then advances the revision only on commit', async () => {
+		const initial = { doc: newGuest() };
+		const change = vi.fn<NonNullable<Parameters<typeof trialWriter>[1]>>().mockResolvedValue(true);
+		const writer = trialWriter(initial, change);
+		expect(await writer.write(initial.doc)).toBe(true);
+		expect(change).not.toHaveBeenCalled();
+		const ed = editor(initial.doc);
+		ed.start('links');
+		const started = ed.doc;
+		await writer.write(started);
+		expect(change.mock.calls[0][0]).toBe('legacy');
+		const revision = change.mock.calls[0][1]!.revision;
+		expect(revision).toBeTruthy();
+		ed.undo();
+		ed.redo();
+		await writer.write(ed.doc);
+		await writer.check();
+		expect(change.mock.calls[1][0]).toBe(revision);
+	});
+	it('coalesces rapid edits and serializes the next write behind a pending commit', async () => {
+		const first = Promise.withResolvers<boolean>();
+		const change = vi
+			.fn<NonNullable<Parameters<typeof trialWriter>[1]>>()
+			.mockReturnValueOnce(first.promise)
+			.mockResolvedValue(true);
+		const writer = trialWriter(undefined, change);
+		const ed = editor();
+		ed.start('links');
+		const started = writer.write(ed.doc);
+		await Promise.resolve();
+		ed.setSiteText('name', 'N');
+		const old = writer.write(ed.doc);
+		ed.setSiteText('name', 'New');
+		const latest = writer.write(ed.doc);
+		expect(change).toHaveBeenCalledTimes(1);
+		first.resolve(true);
+		expect(await Promise.all([started, old, latest])).toEqual([true, undefined, true]);
+		expect(change).toHaveBeenCalledTimes(2);
+		expect(change.mock.calls[0][0]).toBeUndefined();
+		expect(change.mock.calls[1][0]).toBe(change.mock.calls[0][1]!.revision);
+		expect(change.mock.calls[1][1]!.doc).toBe(ed.doc);
+	});
+	it('never adopts a conflicting revision for later edits, handoff or discard', async () => {
+		const change = vi.fn<NonNullable<Parameters<typeof trialWriter>[1]>>().mockResolvedValue(false);
+		const writer = trialWriter({ doc: newGuest(), revision: 'original' }, change);
+		expect(await writer.write(newGuest())).toBe(false);
+		expect(await writer.check()).toBe(false);
+		expect(await writer.discard()).toBe(false);
+		expect(change.mock.calls.map(([revision]) => revision)).toEqual([
+			'original',
+			'original',
+			'original'
+		]);
+	});
+});
+
 describe('Getting started', () => {
 	it('only offers usable profile links, and never duplicates them', () => {
 		expect(profileLinks(undefined, 'No links')).toEqual([]);
