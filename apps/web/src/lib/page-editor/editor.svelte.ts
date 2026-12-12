@@ -68,6 +68,7 @@ import {
 	type Cell,
 	type ProfilePosition
 } from './document.ts';
+import { isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, type SocialGroup } from '../page/social.ts';
 import { socialNode } from './social.ts';
@@ -701,11 +702,34 @@ export class EditorState {
 
 	// --- Sections ----------------------------------------------------------------------------
 
+	/** Patch display options on the current section, preserving children, tasks and other apps' fields. */
+	setBlock(section: PageNode, patch: BlockOptions, key?: string) {
+		const current = this.find(section.id)?.node;
+		if (!current || current.preset !== section.preset) return false;
+		return this.replaceBlock(patchBlock(current, patch), undefined, key);
+	}
+	/** A compound content edit is one command, including all pending uploads in this subtree. */
+	replaceBlock(next: PageNode, tasks?: PageTask[], key?: string) {
+		const current = this.find(next.id);
+		if (!current || current.parent || current.node.preset !== next.preset || !isBlock(kindOf(next)))
+			return false;
+		const args = {
+			page: this.open,
+			node: next,
+			tasks: tasks ?? tasksOf(this.doc, this.page, everyId([next]))
+		};
+		const tx = key ? this.core.transaction({ key: `block:${next.id}:${key}` }) : undefined;
+		const result = tx ? tx.run('replaceNode', args) : this.core.run('replaceNode', args);
+		tx?.commit();
+		if ('error' in result) this.say(result.error.message);
+		return !('error' in result);
+	}
 	addSection(preset: 'grid' | 'links' | 'text', kind: SectionKind = preset) {
 		const current = this.section;
 		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
 		const id = this.#freeSectionId(kind);
 		const section = { ...blankSection(preset, id), preset: kind };
+		if (isBlock(kind)) delete section.style;
 		this.#runLayout(kind, {
 			name: 'addSection',
 			args: { page: this.open, preset, section, id, index }

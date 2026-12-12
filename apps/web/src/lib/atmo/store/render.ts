@@ -42,8 +42,9 @@ import { safePath } from './links.ts';
  * 7: List link icons and single captions for timer rows.
  * 8: individual List card colors.
  * 9: original List image proportions and non-destructive image framing.
+ * 10: creative flow sections and shared section presentation.
  */
-export const RENDER_VERSION = 9;
+export const RENDER_VERSION = 10;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

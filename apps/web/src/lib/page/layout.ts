@@ -9,6 +9,7 @@
 import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
+import { blockOptions } from './blocks.ts';
 import { sections, variantOf } from './sections.ts';
 import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
@@ -84,7 +85,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	const align = flow.align;
 	return {
 		type: 'flow',
-		...(sectionKind && { sectionKind }),
+		...(sectionKind && { sectionKind, options: blockOptions({ style: node.style }) }),
 		id: node.id,
 		label: repair ? undefined : str(node.label),
 		horizontal: flow.direction === 'horizontal',

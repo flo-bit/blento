@@ -412,6 +412,34 @@ describe('Getting started', () => {
 		ed.setSeveral(false);
 		expect(ed.several).toBe(true);
 	});
+	it('keeps new section presets, their options and real text children through undo and publish', async () => {
+		const blank = blankDocument(owner, '3lcqwrgw7yy22');
+		const repo = new FakeRepo(owner);
+		const ed = new EditorState(openEditor(repo.host(), blank), async () => blank);
+		ed.start('links');
+		ed.setSeveral(true);
+		const id = ed.addSection('links', 'quote');
+		const quote = () => ed.find(id)!.node;
+		expect(kindOf(quote())).toBe('quote');
+		ed.replaceBlock({
+			...quote(),
+			children: [
+				{ id: 'one', kind: 'leaf', content: { $type: 'page.atmo.content#text', text: 'Hi' } }
+			]
+		});
+		ed.setBlock(quote(), { font: 'serif' });
+		ed.undo();
+		expect(quote().style).toBeUndefined();
+		ed.redo();
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		const stored = repo.records.get(`page.atmo.page/${ed.open}`)!.value.sections as AnyNode[];
+		expect(stored.find((n) => n.id === id)).toMatchObject({
+			preset: 'quote',
+			style: { block: { font: 'serif' } },
+			children: [{ content: { text: 'Hi' } }]
+		});
+	});
 	it('starts Sections in advanced mode with text and a grid', () => {
 		const ed = editor();
 		ed.start('sections');

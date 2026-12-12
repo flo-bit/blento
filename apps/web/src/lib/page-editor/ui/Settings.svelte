@@ -25,6 +25,8 @@
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
 	import CardColor from './CardColor.svelte';
 	import { sections } from '../../page/sections.ts';
+	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
+	import { blockSettings } from '#lib/page-blocks/editor.ts';
 	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	let {
@@ -54,7 +56,10 @@
 
 <div class="grid gap-4">
 	{#if isSection}
-		{#if kind === 'grid' || kind === 'links'}<CardLayout {ed} {node} />
+		{@const Fields = blockSettings(kind)}
+		{#if isBlock(kind)}
+			{#if Fields}<Fields {ed} {kind} section={node} options={blockOptions(node)} {touch} />{/if}
+		{:else if kind === 'grid' || kind === 'links'}<CardLayout {ed} {node} />
 		{:else if kind === 'list' && list}
 			<div class="grid gap-1.5">
 				<Label for="{id}-source">Shows</Label>

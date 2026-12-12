@@ -420,6 +420,32 @@ test('one Add button opens and closes every picker without reopening the menu', 
 	await expect(page.getByRole('button', { name: 'Guide' })).toHaveCount(0);
 });
 
+test('the visual section browser finds layouts and Quote stays editable after reload', async ({
+	page
+}) => {
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button('Structure').click();
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	await button('Structure').click();
+	await button('Add').click();
+	await button('Sections').click();
+	const panel = page.getByRole('dialog');
+	const search = panel.getByRole('searchbox', { name: 'Search sections' });
+	await search.fill('testimonial');
+	await expect(panel.locator('[data-tile]')).toHaveAccessibleName('Quote');
+	await search.press('Enter');
+	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
+	await quote.fill('A room of one’s own');
+	await page.getByRole('textbox', { name: 'Attribution' }).fill('Virginia Woolf');
+	await page.getByRole('button', { name: 'Saved in this browser' }).waitFor();
+	await page.reload();
+	await expect(quote).toHaveValue('A room of one’s own');
+	await button('Preview').click();
+	await expect(page.locator('blockquote')).toHaveText('A room of one’s own');
+	await expect(page.locator('figcaption')).toHaveText('Virginia Woolf');
+});
+
 test('menu membership is only offered once there is another page', async ({ page }) => {
 	await page.getByRole('button', { name: 'Start editing' }).click();
 	await page.getByRole('button', { name: 'Structure' }).click();

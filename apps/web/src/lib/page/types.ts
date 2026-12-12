@@ -113,6 +113,7 @@ export interface Grid {
 
 export interface Flow {
 	type: 'flow';
+	options?: Record<string, unknown>;
 	sectionKind?: SectionKind;
 	id: string;
 	label?: string;

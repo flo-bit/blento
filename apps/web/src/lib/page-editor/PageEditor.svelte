@@ -75,6 +75,8 @@
 	import Profile from './canvas/Profile.svelte';
 	import Preview from './canvas/Preview.svelte';
 	import { sections } from '../page/sections.ts';
+	import { blockOptions, isBlock } from '../page/blocks.ts';
+	import { blockEditor } from '../page-blocks/editor.ts';
 
 	// Card containers share Grid's props and editText handle. Resolve the registry's canvas here,
 	// not in the published bundle.
@@ -309,7 +311,7 @@
 	let added = false;
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<Record<string, Grid>>({});
+	let grids = $state<Record<string, { editText?(id: string): void }>>({});
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
 		element: Element;
@@ -482,7 +484,7 @@
 		node.focus({ preventScroll: true });
 		const type = ed.selectedNode && ed.typeOf(ed.selectedNode)?.type;
 		if (type === 'text' || type === 'section') {
-			for (const grid of Object.values(grids)) grid?.editText(id);
+			for (const grid of Object.values(grids)) grid?.editText?.(id);
 		}
 	}
 	/** Where focus goes when a chooser or settings close: the card, never the + it came from. */
@@ -938,6 +940,7 @@
 							{#each ed.content as section (section.id)}
 								{@const kind = kindOf(section)}
 								{@const layout = sections[kind]}
+								{@const Block = blockEditor(kind)}
 								{@const current = !ed.preview && ed.several && ed.section === section}
 								{#if ed.preview}
 									<Preview
@@ -982,7 +985,19 @@
 												{ed.sectionName(section)}
 											</button>
 										{/if}
-										{#if layout.cards !== 'none'}
+										{#if isBlock(kind) && Block}
+											<Block
+												bind:this={grids[section.id]}
+												{ed}
+												{kind}
+												{section}
+												options={blockOptions(section)}
+												{leaves}
+												{touch}
+												{onslot}
+												{onkey}
+											/>
+										{:else if layout.cards !== 'none'}
 											{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
 											<Canvas
 												bind:this={grids[section.id]}
@@ -1135,9 +1150,13 @@
 			toggleAnchor
 			side="top"
 			align="end"
-			full={adding === 'elements'}
+			full={adding === 'elements' || adding === 'sections'}
 			onCloseAutoFocus={closeFocus}
-			class={adding === 'elements' ? 'w-[28rem]' : 'w-80'}
+			class={adding === 'elements'
+				? 'w-[28rem]'
+				: adding === 'sections'
+					? 'flex max-h-[calc(100dvh-8rem)] w-[34rem] flex-col'
+					: 'w-80'}
 		>
 			{#if adding}
 				<Chooser

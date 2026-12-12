@@ -2,6 +2,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf, ViewNode } from '#lib/page/types.ts';
 	import Section from '#lib/atmo/view/Section.svelte';
+	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
 	import { sections } from '#lib/page/sections.ts';
 	import { kindOf } from '../document.ts';
 	import { toHtml } from '../markdown.ts';
@@ -18,6 +19,7 @@
 	let common = $derived({
 		id: section.id,
 		sectionKind: kind,
+		...(isBlock(kind) && { options: blockOptions(section) }),
 		width: section.style?.width === 'narrow' ? ('narrow' as const) : undefined,
 		children: (section.children ?? []).flatMap((child) => leaves.get(child.id) ?? [])
 	});

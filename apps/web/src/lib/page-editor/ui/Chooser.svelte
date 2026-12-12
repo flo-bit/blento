@@ -2,7 +2,7 @@
 	// Add a card, a section (Advanced only), or a page.
 	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { CornerDownLeft, type IconNode } from '@sketchyicons/svelte';
-	import { sections, sectionKinds } from '../../page/sections.ts';
+	import SectionBrowser from './SectionBrowser.svelte';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { GROUPS, matches, type Element } from '../registry.ts';
 	import { platformSvg } from '../../page/platforms.ts';
@@ -31,25 +31,6 @@
 			name,
 			entries: fitting.filter((entry) => entry.group === name)
 		})).filter((group) => group.entries.length)
-	);
-	const sectionTypes = sectionKinds.flatMap((id) =>
-		sections[id].create.map((choice) =>
-			'preset' in choice
-				? {
-						id,
-						name: sections[id].name,
-						icon: sections[id].icon,
-						group: 'Layout',
-						run: () => ed.addSection(choice.preset, id)
-					}
-				: {
-						id: choice.source,
-						name: choice.name,
-						icon: choice.icon,
-						group: 'Lists',
-						run: () => ed.addList(choice.source)
-					}
-		)
 	);
 
 	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
@@ -275,29 +256,7 @@
 		{/if}
 	</div>
 {:else if kind === 'sections'}
-	<div class="grid gap-3">
-		{#if ed.several}
-			{#each ['Layout', 'Lists'] as name (name)}
-				<section aria-label={name}>
-					<h3 class={[heading, '!pt-0']}>{name}</h3>
-					{@render tiles(
-						true,
-						sectionTypes
-							.filter((type) => type.group === name)
-							.map((type) => ({
-								key: type.id,
-								name: type.name,
-								icon: type.icon,
-								run: () => {
-									type.run();
-									ondone();
-								}
-							}))
-					)}
-				</section>
-			{/each}
-		{/if}
-	</div>
+	{#if ed.several}<SectionBrowser {ed} {ondone} />{/if}
 {:else}
 	<form
 		class="flex gap-2"

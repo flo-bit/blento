@@ -54,6 +54,7 @@ import {
 	type IconNode
 } from '@sketchyicons/svelte';
 
+import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 
 /** The groups of the chooser, in order. */
@@ -73,6 +74,7 @@ export interface Element {
 }
 
 export function fits(kind: SectionKind, element?: Element): boolean {
+	if (isBlock(kind)) return !!element && blocks[kind].accept.includes(element.type.cardType);
 	const policy = sections[kind].cards;
 	return policy !== 'none' && (element?.sections?.includes(kind) ?? policy === 'all');
 }

@@ -3,6 +3,9 @@
 	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import type { Flow, Grid, Leaf } from '#lib/page/types.ts';
+	import type { Component } from 'svelte';
+	import type { ViewProps } from '#lib/page-blocks/types.ts';
+	import { blocks, isBlock } from '#lib/page/blocks.ts';
 	import { sectionOf } from '#lib/page/sections.ts';
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
@@ -15,7 +18,16 @@
 		nested = false
 	}: { node: Grid | Flow | Leaf; isMobile: boolean; nested?: boolean } = $props();
 
+	const views = import.meta.glob<Component<ViewProps>>('../../page-blocks/*/View.svelte', {
+		eager: true,
+		import: 'default'
+	});
 	const section = $derived(sectionOf(node));
+	const View = $derived(
+		isBlock(section.kind)
+			? views[`../../page-blocks/${blocks[section.kind].family}/View.svelte`]
+			: undefined
+	);
 	const narrow = 'mx-auto w-full max-w-xl';
 </script>
 
@@ -70,6 +82,16 @@
 				{/each}
 			</div>
 		</div>
+	</div>
+{:else if node.type === 'flow' && isBlock(section.kind) && View}
+	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
+		<View
+			kind={section.kind}
+			id={node.id}
+			options={node.options ?? {}}
+			items={node.children.filter((child): child is Leaf => child.type === 'leaf')}
+			{isMobile}
+		/>
 	</div>
 {:else if node.type === 'flow'}
 	<div
