@@ -12,6 +12,7 @@
 	import { cellOf, kindOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import TextScale from './TextScale.svelte';
 	import { controlsFor } from './controls.ts';
 	import { trackTransfer, swallowClick } from '../compose-drag.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -419,6 +420,9 @@
 				>
 					<Icon img={X} size={16 / ed.zoom} />
 				</button>
+			{/if}
+			{#if selected && controlsFor(ed.typeOf(node), true, touch).text}
+				<TextScale {ed} {node} preview={(size) => views[node.id]?.previewSize(size)} />
 			{/if}
 			{#if selected && controlsFor(ed.typeOf(node), true, touch).settings}
 				<button

@@ -8,6 +8,7 @@
 	import { sectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import TextScale from './TextScale.svelte';
 	import FeedRow from './FeedRow.svelte';
 	import { configuredFeed } from '../../page/feed.ts';
 	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
@@ -158,6 +159,9 @@
 					>
 						<Icon img={X} size={16} />
 					</button>{/if}
+				{#if selected && controlsFor(ed.typeOf(node), false).text}
+					<TextScale {ed} {node} row preview={(size) => views[node.id]?.previewSize(size)} />
+				{/if}
 				{#if selected && (feed || controlsFor(ed.typeOf(node), false).settings)}
 					<button
 						type="button"

@@ -70,6 +70,61 @@ for (const mode of ['Desktop', 'Phone']) {
 	});
 }
 
+test('dragging a Grid heading size previews on the original text, cancels and commits in one step', async ({
+	page
+}, info) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button('Start editing').click();
+	await addHeading(page, 'Seasons');
+	const size = page.getByRole('slider', { name: 'Text size' });
+	const title = page.locator('.section-card > span');
+	await expect(title).toHaveCSS('font-size', '24px');
+	async function resize() {
+		const box = (await size.boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2, box.y - 32, { steps: 10 });
+		await expect(title).toHaveCSS('font-size', '48px');
+	}
+	await resize();
+	await page.keyboard.press('Escape');
+	await page.mouse.up();
+	await expect(title).toHaveCSS('font-size', '24px');
+	await resize();
+	await page.mouse.up();
+	await expect(title).toHaveCSS('font-size', '48px');
+	await page.screenshot({ path: info.outputPath('type.png') });
+	await button('Undo').click();
+	await expect(title).toHaveCSS('font-size', '24px');
+	await button('Redo').click();
+	await expect(title).toHaveCSS('font-size', '48px');
+	await button('Preview').click();
+	await expect(size).toHaveCount(0);
+	await expect(title).toHaveCSS('font-size', '48px');
+});
+
+test.describe('narrow phone', () => {
+	test.use({ viewport: { width: 320, height: 680 }, hasTouch: true, isMobile: true });
+	test('tap and keyboard adjust the real List text on a narrow phone', async ({ page }) => {
+		const button = (name: string) => page.getByRole('button', { name, exact: true });
+		await page.getByRole('button', { name: /^Links/ }).tap();
+		await button('Start editing').tap();
+		await button('Add a card').tap();
+		await page.getByRole('dialog').getByRole('button', { name: 'Text', exact: true }).tap();
+		const field = page.locator('[contenteditable=true]').last();
+		await field.fill('A new chapter.');
+		await field.press('Escape');
+		const size = page.getByRole('slider', { name: 'Text size' });
+		const words = page.getByText('A new chapter.', { exact: true });
+		await size.tap();
+		await expect(words).toHaveCSS('font-size', '20px');
+		await size.press('ArrowUp');
+		await expect(words).toHaveCSS('font-size', '24px');
+		await button('Preview').tap();
+		await expect(words).toHaveCSS('font-size', '24px');
+	});
+});
+
 test('List headings still flow onto multiple lines in Phone Preview', async ({ page }) => {
 	await page.getByRole('button', { name: /^Links/ }).click();
 	await page.getByRole('button', { name: 'Start editing' }).click();

@@ -28,7 +28,7 @@
 	let {
 		ed,
 		node,
-		leaf,
+		leaf: stored,
 		section
 	}: {
 		ed: EditorState;
@@ -37,6 +37,20 @@
 		section: CardSection;
 	} = $props();
 
+	// Feed the preview through the same renderer as the saved card. A drag
+	// changes no document state until pointer-up.
+	let size = $state<number>();
+	export function previewSize(value?: number) {
+		size = value;
+	}
+	const leaf = $derived(
+		size === undefined || !stored || ed.selected !== node.id
+			? stored
+			: {
+					...stored,
+					item: { ...stored.item, cardData: { ...stored.item.cardData, textSize: size } }
+				}
+	);
 	let row = $derived(sections[section.kind].view === 'flow');
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
