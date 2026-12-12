@@ -50,7 +50,8 @@
 			for (const el of elements) {
 				if (!el) continue;
 				const id = el.dataset.stickerCard ?? el.dataset.section ?? el.dataset.flipId ?? el.id;
-				const r = el.getBoundingClientRect();
+				// Canvas sections have editing tools and a page strip outside their paper.
+				const r = (el.querySelector('[data-sticker-anchor]') ?? el).getBoundingClientRect();
 				if (id && r.width && r.height)
 					targets.push({
 						id,
@@ -76,7 +77,7 @@
 			resize.observe(root!);
 			if (editing || ids.length)
 				for (const el of root!.querySelectorAll(
-					'[data-section],[data-sticker-card],[data-flip-id],[id]'
+					'[data-section],[data-sticker-card],[data-sticker-anchor],[data-flip-id],[id]'
 				))
 					resize.observe(el);
 		}

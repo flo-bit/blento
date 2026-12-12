@@ -7,12 +7,49 @@
 	let {
 		onselect,
 		onupload,
+		onlift,
 		onfile
 	}: {
 		onselect: (pin: Pin) => void;
 		onupload: () => void;
+		onlift?: (
+			event: PointerEvent,
+			image: HTMLImageElement,
+			resolve: (accept: (source: File | Pin) => void) => void
+		) => void;
 		onfile: (file: File) => void;
 	} = $props();
+	// Keep Kit responsible for the selection (including duplicate thumbnails and
+	// paginated results). A drag activates the same button but defers insertion.
+	let press:
+		{ event: PointerEvent; image: HTMLImageElement; button: HTMLButtonElement } | undefined;
+	let lift: PointerEvent | undefined;
+	function down(e: PointerEvent) {
+		if (!onlift || !e.isPrimary || e.button !== 0) return;
+		const button = (e.target as Element).closest('button');
+		const image = button?.querySelector('img');
+		if (!button || !image) return;
+		button.setPointerCapture(e.pointerId);
+		press = { event: e, image, button };
+	}
+	function move(e: PointerEvent) {
+		if (
+			!press ||
+			press.event.pointerId !== e.pointerId ||
+			!press.button.hasPointerCapture(e.pointerId)
+		)
+			return;
+		const dx = e.clientX - press.event.clientX,
+			dy = e.clientY - press.event.clientY;
+		if (
+			Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 10 : 5) ||
+			(e.pointerType === 'touch' && Math.abs(dx) < Math.abs(dy))
+		)
+			return;
+		lift = e;
+		press.button.click();
+		lift = press = undefined;
+	}
 	const library = getLibrary()();
 	const provider: Provider = async (request) => {
 		const { query, cursor, signal, source } = request;
@@ -35,13 +72,43 @@
 	};
 </script>
 
-<StickerPicker
-	{provider}
-	sources={library ? ['explore', 'saved', 'created'] : ['explore']}
-	{onupload}
-	onselect={(selection) => {
-		if (selection.uri.startsWith(localPrefix)) return chooseStarter(selection.uri, onfile);
-		const ref = pin(selection);
-		if (ref) onselect(ref);
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	class:draggable={!!onlift}
+	class="contents"
+	onpointerdown={down}
+	onpointermove={move}
+	onpointerup={() => (press = undefined)}
+	onpointercancel={() => (press = undefined)}
+	ondragstart={(event) => {
+		if (onlift) event.preventDefault();
 	}}
-/>
+>
+	<StickerPicker
+		{provider}
+		sources={library ? ['explore', 'saved', 'created'] : ['explore']}
+		{onupload}
+		onselect={(selection) => {
+			const local = selection.uri.startsWith(localPrefix);
+			const ref = local ? undefined : pin(selection);
+			if (lift && press && onlift) {
+				onlift(lift, press.image, (accept) => {
+					if (local) chooseStarter(selection.uri, accept);
+					else if (ref) accept(ref);
+				});
+			} else if (local) chooseStarter(selection.uri, onfile);
+			else if (ref) onselect(ref);
+		}}
+	/>
+</div>
+
+<style>
+	.draggable :global(button:has(img)) {
+		cursor: grab;
+		touch-action: pan-y;
+		user-select: none;
+	}
+	.draggable :global(img) {
+		-webkit-user-drag: none;
+	}
+</style>

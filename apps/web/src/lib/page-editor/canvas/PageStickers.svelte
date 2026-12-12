@@ -27,6 +27,59 @@
 		$props();
 	let draft = $state.raw<{ id: string; pose: Pose }>();
 	let cancel: (() => void) | undefined;
+	let dragged = false;
+	let marker = $state<HTMLSpanElement>();
+	let visible = $state({ top: 0, bottom: Infinity });
+	function measure() {
+		const root = marker?.parentElement;
+		if (!root) return;
+		const rect = root.getBoundingClientRect();
+		visible = {
+			top: Math.max(0, 56 - rect.top),
+			bottom: Math.min(rect.height, window.innerHeight - rect.top)
+		};
+	}
+	$effect(() => {
+		if (ed.selected && marker) measure();
+	});
+	function handles(p: Pose, c: Point, page: Rect) {
+		const a = (p.angle * Math.PI) / 180,
+			cos = Math.cos(a),
+			sin = Math.sin(a),
+			r = p.size / 2;
+		const top = Math.max(19, visible.top + 19),
+			bottom = Math.min(page.height - 19, visible.bottom - 19);
+		function handle(x: number, y: number) {
+			return {
+				x: clamp(c.x + x * cos - y * sin, 19, page.width - 19),
+				y: clamp(c.y + x * sin + y * cos, top, bottom)
+			};
+		}
+		const rotate = handle(0, -r - 29),
+			resize = handle(r, r);
+		if (Math.hypot(rotate.x - resize.x, rotate.y - resize.y) < 37)
+			rotate.x = clamp(resize.x + (resize.x > page.width / 2 ? -40 : 40), 19, page.width - 19);
+		const edge = (Math.abs(cos) + Math.abs(sin)) * r;
+		const above = Math.min(c.y - edge, rotate.y, resize.y) - 43;
+		const below = Math.max(c.y + edge, rotate.y, resize.y) + 43;
+		const y =
+			below <= bottom
+				? below
+				: above >= top
+					? above
+					: c.y > (top + bottom) / 2
+						? top + 6
+						: bottom - 6;
+		return {
+			rotate,
+			resize,
+			bar: { x: clamp(c.x, 68, page.width - 68), y: clamp(y, top + 5, bottom - 5) },
+			show: c.y + edge > visible.top && c.y - edge < visible.bottom
+		};
+	}
+	function location(point: Point) {
+		return cellStyle({ left: `${point.x}px`, top: `${point.y}px` });
+	}
 	onDestroy(() => cancel?.());
 	type Target = Rect & { id: string; card: boolean };
 	const turn = (angle: number) => ((Math.round(angle) + 540) % 360) - 180;
@@ -58,6 +111,7 @@
 		ed.select(id);
 		el.focus({ preventScroll: true });
 		el.setPointerCapture(event.pointerId);
+		dragged = false;
 		const start = local(event);
 		let last = event;
 		let frame = 0;
@@ -118,16 +172,16 @@
 			) {
 				last = e;
 				update();
-				if (draft) setSticker(ed, id, draft.pose);
-				else if (mode === 'rotate')
-					setSticker(ed, id, { ...p, angle: turn(p.angle + (e.shiftKey ? -15 : 15)) });
-				else if (mode === 'resize')
-					setSticker(ed, id, { ...p, size: clamp(p.size + (e.shiftKey ? -12 : 12), 32, 480) });
+				if (draft) {
+					dragged = true;
+					setSticker(ed, id, draft.pose);
+				}
 			}
 			stop();
 		}
 		function stop() {
 			cancelAnimationFrame(frame);
+
 			el.removeEventListener('pointermove', move);
 			el.removeEventListener('pointerup', end);
 			el.removeEventListener('lostpointercapture', end);
@@ -176,6 +230,14 @@
 	}
 </script>
 
+<svelte:window
+	onscroll={measure}
+	onresize={measure}
+	onkeydown={(e) => {
+		if (e.key === 'Escape') cancel?.();
+	}}
+/>
+<span hidden bind:this={marker}></span>
 <StickerLayer {stickers} {phone} {draft} selected={ed.selected}>
 	{#snippet controls(id, p, center, page, targets)}
 		{@const active = ed.selected === id}
@@ -207,26 +269,21 @@
 			onpointerdown={(e) => gesture(e, 'move', id, p, center, page, targets)}
 		></button>
 		{#if active}
-			{@const angle = (p.angle * Math.PI) / 180}
-			{@const edge = ((Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))) * size) / 2}
-			{@const barY = center.y - edge > 60 ? center.y - edge - 32 : center.y + edge + 32}
+			{@const tools = handles(p, center, page)}
 			<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-			<div
-				data-sticker-tools
-				class="pointer-events-auto absolute z-[21] flex -translate-x-1/2 -translate-y-1/2 gap-0.5 rounded-full bg-white p-1 text-zinc-900 shadow-md ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white"
-				style={cellStyle({
-					left: `${clamp(center.x, 110, page.width - 110)}px`,
-					top: `${clamp(barY, 26, page.height - 26)}px`
-				})}
-				onclick={(e) => e.stopPropagation()}
-			>
+			<div class="contents" onclick={(e) => e.stopPropagation()}>
 				<IconButton
 					label="Rotate sticker"
 					title="Drag to rotate, or click for 15°"
-					class="size-9 cursor-grab touch-none"
+					style={location(tools.rotate)}
+					class={[
+						'ring-accent-500 pointer-events-auto absolute z-[22] size-8! -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full! bg-white! text-zinc-900! shadow-md ring-1 dark:bg-zinc-800! dark:text-white!',
+						!tools.show && !draft && 'invisible'
+					]}
 					onpointerdown={(e) => gesture(e, 'rotate', id, p, center, page, targets)}
 					onclick={(e) => {
-						if (!e.detail) setSticker(ed, id, { ...p, angle: turn(p.angle + 15) });
+						if (!e.detail || !dragged)
+							setSticker(ed, id, { ...p, angle: turn(p.angle + (e.shiftKey ? -15 : 15)) });
 					}}
 				>
 					<Icon img={RotateCw} size={18} />
@@ -234,34 +291,51 @@
 				<IconButton
 					label="Resize sticker"
 					title="Drag to resize, or click to enlarge"
-					class="size-9 cursor-nwse-resize touch-none"
+					style={location(tools.resize)}
+					class={[
+						'ring-accent-500 pointer-events-auto absolute z-[22] size-8! -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none rounded-full! bg-white! text-zinc-900! shadow-md ring-1 dark:bg-zinc-800! dark:text-white!',
+						!tools.show && !draft && 'invisible'
+					]}
 					onpointerdown={(e) => gesture(e, 'resize', id, p, center, page, targets)}
 					onclick={(e) => {
-						if (!e.detail)
+						if (!e.detail || !dragged)
 							setSticker(ed, id, { ...p, size: clamp(p.size + (e.shiftKey ? -12 : 12), 32, 480) });
 					}}
 				>
 					<Icon img={MoveDiagonal} size={18} />
 				</IconButton>
-				<IconButton
-					label={p.anchor ? 'Unpin sticker' : target?.card ? 'Pin to card' : 'Pin to section'}
-					disabled={!target && !p.anchor}
-					aria-pressed={!!p.anchor}
-					class="aria-pressed:bg-accent-500/25 size-9"
-					onclick={() => setSticker(ed, id, place(p, center, page, p.anchor ? undefined : target))}
+				<div
+					data-sticker-tools
+					class={[
+						'pointer-events-auto absolute z-[21] flex -translate-x-1/2 -translate-y-1/2 gap-0.5 rounded-full bg-white p-1 text-zinc-900 shadow-md ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white',
+						(!tools.show || draft) && 'invisible'
+					]}
+					style={location(tools.bar)}
 				>
-					<Icon img={p.anchor ? PinOff : Pin} size={18} />
-				</IconButton>
-				<IconButton
-					label={p.behind ? 'Bring in front' : 'Send behind content'}
-					class="size-9"
-					onclick={() => setSticker(ed, id, { ...p, behind: !p.behind })}
-				>
-					<Icon img={p.behind ? BringToFront : SendToBack} size={18} />
-				</IconButton>
-				<IconButton label="Remove sticker" class="size-9" onclick={() => ed.remove(id)}>
-					<Icon img={X} size={18} />
-				</IconButton>
+					<IconButton
+						label={p.anchor ? 'Unpin sticker' : target?.card ? 'Pin to card' : 'Pin to section'}
+						disabled={!target && !p.anchor}
+						aria-pressed={!!p.anchor}
+						class="aria-pressed:bg-accent-500/25 size-9"
+						onclick={() =>
+							setSticker(ed, id, place(p, center, page, p.anchor ? undefined : target))}
+					>
+						<Icon img={p.anchor ? PinOff : Pin} size={18} />
+					</IconButton>
+					<IconButton
+						label={p.behind ? 'Bring in front' : 'Send behind content'}
+						class="size-9"
+						onclick={() => {
+							setSticker(ed, id, { ...p, behind: !p.behind });
+							if (!p.behind) ed.say('Behind content. Find it in Add → Sticker.');
+						}}
+					>
+						<Icon img={p.behind ? BringToFront : SendToBack} size={18} />
+					</IconButton>
+					<IconButton label="Remove sticker" class="size-9" onclick={() => ed.remove(id)}>
+						<Icon img={X} size={18} />
+					</IconButton>
+				</div>
 			</div>
 		{/if}
 	{/snippet}

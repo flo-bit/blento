@@ -32,6 +32,36 @@ test.beforeEach(async ({ page, baseURL }) => {
 	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
 });
 
+test('drag from the picker directly onto the page, with separate handles and one undo', async ({
+	page
+}) => {
+	await b(page, 'Start editing').click();
+	await open(page);
+	const art = page.locator('[data-artwork]');
+	await drag(page, b(page, 'Daisy'), 356, 320);
+	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
+	const at = await center(art);
+	expect(Math.hypot(at.x - 356, at.y - 320)).toBeLessThan(2);
+	const rotate = await center(b(page, 'Rotate sticker'));
+	const resize = await center(b(page, 'Resize sticker'));
+	expect(rotate.x).toBeCloseTo(at.x, 0);
+	expect(rotate.y).toBeLessThan(at.y - 64);
+	expect(resize.x).toBeCloseTo(at.x + 64, 0);
+	expect(resize.y).toBeCloseTo(at.y + 64, 0);
+	await b(page, 'Undo').click();
+	await expect(art).toHaveCount(0);
+	await open(page);
+	const start = await center(b(page, 'Ribbon'));
+	await page.mouse.move(start.x, start.y);
+	await page.mouse.down();
+	await page.mouse.move(370, 400, { steps: 10 });
+	await expect(page.locator('[data-sticker-drag]')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.mouse.up();
+	await expect(page.locator('[data-sticker-drag]')).toHaveCount(0);
+	await expect(art).toHaveCount(0);
+});
+
 test('Simple page sticker follows its card in Preview, transforms once per gesture and keeps independent layouts', async ({
 	page
 }) => {

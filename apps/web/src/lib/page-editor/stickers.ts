@@ -5,14 +5,14 @@ import { pin, type Pin } from '../page-blocks/stickers/records.ts';
 import { STICKER, clamp, isSticker, readSticker, type Pose } from '../page/stickers.ts';
 import type { EditorState } from './editor.svelte.ts';
 
-export function addSticker(ed: EditorState, source: File | Pin, y: number) {
+export function addSticker(ed: EditorState, source: File | Pin, y: number, x?: number) {
 	const existing = ed.sections.filter(isSticker);
 	if (existing.length >= 100) return ed.say('This page already has 100 stickers.');
 	const id = `sticker-${crypto.randomUUID()}`;
 	const page = ed.open;
 	const ref = pin(source);
 	const pose: Pose = {
-		x: 500 + [0, 100, -100, 175, -175][existing.length % 5],
+		x: x === undefined ? 500 + [0, 100, -100, 175, -175][existing.length % 5] : clamp(x, 0, 1000),
 		y: clamp(y, 16, 1000000),
 		size: ed.arrangement === 'wide' ? 128 : 92,
 		angle: 0
