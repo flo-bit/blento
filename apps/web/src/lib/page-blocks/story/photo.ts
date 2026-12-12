@@ -1,6 +1,7 @@
 import { everyId, pasteFile, tasksOf } from '@atmo-dev/kit/page-editor/core';
 import type { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { photoNode } from './story.ts';
+import { patchBlock } from '#lib/page/blocks.ts';
 
 // Read the live section after the file picker closes. Remove only the previous
 // image and its tasks. The core owns successful URLs (including undo history).
@@ -31,10 +32,10 @@ export function attachPhoto(
 	const kept = (current.children ?? []).filter((node) => node !== previous);
 	const tasks = tasksOf(ed.doc, ed.page, everyId(kept));
 	if (
-		!ed.replaceBlock({ ...current, children: [...kept, call.args.node] }, [
-			...tasks,
-			...(call.args.tasks ?? [])
-		])
+		!ed.replaceBlock(
+			{ ...patchBlock(current, { phoneFrame: undefined }), children: [...kept, call.args.node] },
+			[...tasks, ...(call.args.tasks ?? [])]
+		)
 	)
 		URL.revokeObjectURL(url);
 }

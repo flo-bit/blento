@@ -30,11 +30,14 @@
 		ed,
 		node,
 		placement = 'card',
+		phone,
 		layer
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		placement?: keyof typeof positions;
+		// Only Story offers a phone override. All other crops stay on the leaf.
+		phone?: { frame?: ImageFrame; change: (frame?: ImageFrame) => void };
 		// Studio owns its selection and puts the trigger in its layer toolbar.
 		layer?: { angle: number; image: () => HTMLImageElement | null; finish: () => void };
 	} = $props();
@@ -48,7 +51,7 @@
 	const top = $derived(
 		!layer && ['card', 'slide', 'avatar', 'logo', 'portrait'].includes(placement)
 	);
-	let saved = $derived(readFrame(node.style));
+	let saved = $derived(phone?.frame ?? readFrame(node.style));
 	let draft = $state<ImageFrame>();
 	let frame = $derived(draft ?? saved);
 	let image = $state<HTMLImageElement>();
@@ -106,8 +109,10 @@
 
 	function apply(next = frame) {
 		draft = undefined;
-		if (next.zoom !== saved.zoom || next.x !== saved.x || next.y !== saved.y)
-			ed.setImageFrame(node, next);
+		if (next.zoom !== saved.zoom || next.x !== saved.x || next.y !== saved.y) {
+			if (phone?.frame) phone.change(next);
+			else ed.setImageFrame(node, next);
+		}
 	}
 	const zoom = (value: number) => Math.min(maxZoom, Math.max(100, Math.round(value)));
 	function move(from: ImageFrame, dx: number, dy: number) {
@@ -251,6 +256,29 @@
 			></span>
 		{/if}
 	</button>
+	{#if phone}
+		<button
+			type="button"
+			aria-label="Phone only"
+			aria-pressed={!!phone.frame}
+			title={phone.frame ? 'Use shared crop' : 'Crop for phone only'}
+			class="absolute top-3 left-3 z-30 flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-medium text-white shadow-sm aria-pressed:bg-white aria-pressed:text-black"
+			class:invisible={dragging}
+			onkeydown={key}
+			onpointerdown={(event) => event.stopPropagation()}
+			onclick={(event) => {
+				event.stopPropagation();
+				phone?.change(phone.frame ? undefined : saved);
+			}}
+		>
+			<span
+				aria-hidden="true"
+				class="grid size-3.5 place-items-center rounded border border-current"
+			>
+				{#if phone.frame}<Icon img={Check} size={12} />{/if}
+			</span>Phone only
+		</button>
+	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="zoom pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full bg-black/65 pl-3 text-white shadow-sm backdrop-blur-md"

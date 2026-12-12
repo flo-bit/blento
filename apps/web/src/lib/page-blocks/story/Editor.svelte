@@ -10,6 +10,8 @@
 	import { appearance, blank, buttonNode, groups, href, photoNode, text } from './story.ts';
 	import View from './View.svelte';
 	import ActionLabel from './ActionLabel.svelte';
+	import PhonePosition from './PhonePosition.svelte';
+	import type { ImageFrame } from '#lib/page/image-frame.ts';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	let { ed, section, leaves, kind, options }: EditorProps = $props();
 	const items = $derived((section.children ?? []).flatMap((node) => leaves.get(node.id) ?? []));
@@ -21,7 +23,15 @@
 	const count = $derived(groups(section.children ?? [], width, buttonNode).length);
 	let root: HTMLDivElement;
 	let draftWidth = $state<number>();
-	const look = $derived(appearance(options, false));
+	const look = $derived(appearance(options, kind === 'hero'));
+	const phone = $derived(ed.arrangement === 'default');
+	let draftPosition = $state<number>();
+	function changePhone(frame?: ImageFrame) {
+		const prior = look.phoneFrame ? (options.phoneFrame as object) : {};
+		ed.setBlock(section, {
+			phoneFrame: frame ? { ...prior, x: frame.x, y: frame.y, zoom: frame.zoom } : undefined
+		});
+	}
 	const photoWidth = $derived(
 		draftWidth ??
 			look.photoWidth ??
@@ -182,9 +192,13 @@
 	<View
 		{items}
 		{kind}
-		options={draftWidth === undefined ? options : { ...options, photoWidth: draftWidth }}
+		options={draftPosition !== undefined
+			? { ...options, phonePosition: draftPosition }
+			: draftWidth === undefined
+				? options
+				: { ...options, photoWidth: draftWidth }}
 		id={section.id}
-		isMobile={ed.arrangement === 'default'}
+		isMobile={phone}
 	>
 		{#snippet divider()}
 			<Adjust
@@ -256,18 +270,54 @@
 					</button>
 				</span>
 			{/each}
-			{#if links.length < (timeline ? 1 : 3)}<button
+			{#if !(phone && kind === 'hero') && links.length < (timeline ? 1 : 3)}<button
 					type="button"
 					class="small"
 					onclick={() => edit(index)}
 				>
 					<Icon img={Plus} size={15} />{timeline ? 'Add link' : 'Add button'}
 				</button>{/if}
-			{#if kind === 'hero'}{@render photoButton()}{/if}
+			{#if kind === 'hero' && !phone}{@render photoButton()}{/if}
 		{/snippet}
 		{#snippet photoControl(hasPhoto)}
 			{#if hasPhoto && photo}
-				{#key photo.id}<InlineCrop {ed} node={photo} placement="feature" />{/key}
+				{#key `${photo.id}:${phone}`}<InlineCrop
+						{ed}
+						node={photo}
+						placement="feature"
+						phone={phone ? { frame: look.phoneFrame, change: changePhone } : undefined}
+					/>{/key}
+			{/if}
+			{#if phone && kind === 'hero'}
+				{@const photoLabel = photo ? 'Replace photo' : 'Add photo'}
+				<div class="absolute top-3 left-[3.1rem] z-10 flex gap-1">
+					<button
+						class="card-action"
+						type="button"
+						title={photoLabel}
+						aria-label={photoLabel}
+						onclick={choose}
+					>
+						<Icon img={Photo} size={16} />
+					</button>
+					{#if (section.children?.filter(buttonNode).length ?? 0) < 3}
+						<button
+							class="card-action"
+							type="button"
+							title="Add button"
+							aria-label="Add button"
+							onclick={() => edit(0)}
+						>
+							<Icon img={Link} size={16} />
+						</button>
+					{/if}
+				</div>
+				<PhonePosition
+					shared={look.position}
+					position={look.phonePosition}
+					preview={(v) => (draftPosition = v)}
+					commit={(phonePosition) => ed.setBlock(section, { phonePosition })}
+				/>
 			{/if}
 			{#if kind === 'split'}
 				{#if !hasPhoto}<button

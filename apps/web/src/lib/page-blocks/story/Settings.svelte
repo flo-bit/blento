@@ -2,11 +2,13 @@
 	import { Button, Input, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import type { SettingsProps } from '../types.ts';
+	import { patchBlock } from '#lib/page/blocks.ts';
 	import { appearance, photoNode, positions, string } from './story.ts';
 	let { ed, section, kind, options }: SettingsProps = $props();
 	const hero = $derived(kind === 'hero');
 	const look = $derived(appearance(options, hero));
 	const photo = $derived(section.children?.find(photoNode));
+	const ownPosition = $derived(ed.arrangement === 'default' && look.phonePosition !== undefined);
 	const data = $derived(photo ? ed.settingsOf(photo) : {});
 	function set(key: string, value: string | number | boolean) {
 		ed.setBlock(
@@ -16,7 +18,7 @@
 	}
 	function remove() {
 		ed.replaceBlock({
-			...section,
+			...patchBlock(section, { phoneFrame: undefined }),
 			children: section.children?.filter((node) => node.id !== photo?.id)
 		});
 	}
@@ -88,7 +90,7 @@
 		{@render choices('order', 'On phones', { photo: 'Photo first', text: 'Text first' })}
 	{/if}
 	<div class="flex items-center justify-between gap-2 text-sm font-medium">
-		Text position
+		{ownPosition ? 'Phone text position' : 'Text position'}
 		<div
 			role="group"
 			aria-label="Text position"
@@ -100,8 +102,8 @@
 					type="button"
 					title={position}
 					aria-label={position}
-					aria-pressed={i === look.position}
-					onclick={() => set('position', i)}
+					aria-pressed={i === (ownPosition ? look.phonePosition : look.position)}
+					onclick={() => set(ownPosition ? 'phonePosition' : 'position', i)}
 				>
 					<span class="size-1.5 rounded-full bg-current"></span>
 				</button>

@@ -11,6 +11,7 @@
 
 	let {
 		kind,
+		isMobile,
 		items,
 		options,
 		field,
@@ -40,12 +41,17 @@
 	const src = $derived(
 		photo?.body.kind === 'image' ? safeSrc(photo.body.src) : imageSrc(data?.image, host)
 	);
-	const crop = $derived(frameStyle(readFrame({ imageFrame: data?.imageFrame })));
+	const phone = $derived(look.phoneFrame);
+	const crop = $derived(
+		frameStyle(isMobile && phone ? phone : readFrame({ imageFrame: data?.imageFrame }))
+	);
 	const alt = $derived(photo?.body.kind === 'image' ? string(photo.body.alt) : string(data?.alt));
 	const fields = $derived(items.filter((i) => !photoLeaf(i) && !buttonLeaf(i)));
 	const buttons = $derived(items.filter(buttonLeaf));
-	const align = $derived(['left', 'center', 'right'][look.position % 3]);
-	const placement = $derived(['start', 'center', 'end'][Math.floor(look.position / 3)]);
+	const alignment = ['left', 'center', 'right'];
+	const placement = ['start', 'center', 'end'];
+	const position = $derived(isMobile ? (look.phonePosition ?? look.position) : look.position);
+	const mobile = $derived(look.phonePosition);
 	const rows = $derived(groups(items, kind === 'timeline' ? 3 : 2, buttonLeaf));
 </script>
 
@@ -55,7 +61,15 @@
 			<div class="card-inner absolute inset-0">
 				<img
 					class={['absolute inset-0 h-full w-full object-cover', crop && 'atmo-framed-image']}
-					style={cellStyle(crop ?? {})}
+					class:phone-crop={!!phone}
+					style={cellStyle({
+						...crop,
+						...(phone && {
+							'--phone-x': `${phone.x / 10}%`,
+							'--phone-y': `${phone.y / 10}%`,
+							'--phone-scale': phone.zoom / 100
+						})
+					})}
 					{src}
 					alt={hero ? '' : alt}
 				/>
@@ -95,7 +109,11 @@
 			data-side={look.side}
 			data-order={look.order}
 			data-proportion={look.proportion}
-			data-placement={placement}
+			data-placement={placement[Math.floor(position / 3)]}
+			data-phone-position={mobile}
+			style:--phone-placement={mobile === undefined ? undefined : placement[Math.floor(mobile / 3)]}
+			style:--phone-align={mobile === undefined ? undefined : alignment[mobile % 3]}
+			style:--phone-axis={mobile === undefined ? undefined : placement[mobile % 3]}
 			style:--first={first ? `${first}fr` : undefined}
 			style:--last={first ? `${100 - first}fr` : undefined}
 			class:withMedia={!!src || !!photoControl}
@@ -107,7 +125,7 @@
 				<div class="media" data-shape={look.shape}>{@render picture()}</div>
 			{/if}
 			{#if !hero && divider}<div class="divider">{@render divider()}</div>{/if}
-			<div class="copy" data-align={align}>
+			<div class="copy" data-align={alignment[position % 3]}>
 				{#if field || text(fields[0]).trim()}
 					<h2>
 						{#if field}{@render field(
@@ -130,7 +148,12 @@
 							)}{:else}{text(fields[1])}{/if}
 					</p>
 				{/if}
-				{#if actions || buttons.length}<div class="actions">{@render links(0, buttons)}</div>{/if}
+				{#if (actions && !(hero && isMobile)) || buttons.length}<div
+						class="actions"
+						class:empty-split={!hero && !buttons.length}
+					>
+						{@render links(0, buttons)}
+					</div>{/if}
 			</div>
 		</div>
 	</div>
@@ -183,6 +206,12 @@
 	.hero[data-height='viewport'] {
 		min-height: 100svh;
 	}
+	.hero:has(:global(.phone-position)) {
+		padding-top: max(3.35rem, var(--space));
+	}
+	.hero[data-height='compact']:has(:global(.phone-position)) {
+		min-height: 9.5rem;
+	}
 	.hero.photo {
 		color: white;
 		--primary: white;
@@ -223,6 +252,12 @@
 		aspect-ratio: 1;
 		width: 100%;
 		background: color-mix(in srgb, currentColor 6%, transparent);
+	}
+	:global(.section-frame[data-corners='square']) .media {
+		border-radius: 0;
+	}
+	:global(.section-frame[data-corners='round']) .media {
+		border-radius: 1.35rem;
 	}
 	.media[data-shape='portrait'] {
 		aspect-ratio: 4/5;
@@ -293,6 +328,30 @@
 	}
 	[data-align='right'] .actions {
 		justify-content: end;
+	}
+	/* The empty action is an editing affordance, not part of the text to center. */
+	@container (width >= 36rem) {
+		.split[data-placement='center'] .copy:has(.empty-split)::before {
+			content: '';
+			height: 2.55rem;
+		}
+	}
+	/* A stored page starts without viewport data. Apply the same phone values
+	   before hydration as after it, without overriding the editor device switch. */
+	@media (width < 1024px) {
+		:global([data-atmo-site]:not([data-atmo-site='editor'])) .phone-crop {
+			object-position: var(--phone-x) var(--phone-y);
+			transform-origin: var(--phone-x) var(--phone-y);
+			transform: scale(var(--phone-scale));
+		}
+		:global([data-atmo-site]:not([data-atmo-site='editor'])) [data-phone-position] .copy {
+			align-self: var(--phone-placement);
+			text-align: var(--phone-align);
+			align-items: var(--phone-axis);
+		}
+		:global([data-atmo-site]:not([data-atmo-site='editor'])) [data-phone-position] .actions {
+			justify-content: var(--phone-axis);
+		}
 	}
 	.story-action,
 	.actions :global(.story-action) {

@@ -1,6 +1,7 @@
 import type { PageNode } from '@atmo-dev/kit/page';
 import type { Leaf } from '#lib/page/types.ts';
 import type { BlockOptions } from '#lib/page/blocks.ts';
+import { readFrame } from '#lib/page/image-frame.ts';
 
 export const photoNode = (node: PageNode) =>
 	node.presentation?.$type === 'page.atmo.presentation#image' ||
@@ -48,12 +49,25 @@ export const positions = [
 	'Bottom center',
 	'Bottom right'
 ];
+// Reject partial or out-of-range overrides as a whole: a bad option must
+// not mask an otherwise valid shared crop. Ratio belongs to the layout.
+export function phoneCrop(value: unknown) {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+	const frame = readFrame({ imageFrame: value });
+	const { x, y, zoom } = value as Record<string, unknown>;
+	if (x === frame.x && y === frame.y && zoom === frame.zoom) return frame;
+}
 export function appearance(options: BlockOptions, hero: boolean) {
 	const choice = (v: unknown, values: string[]) => values.find((s) => s === v) ?? values[0];
 	const integer = (v: unknown, max: number, fallback: number) =>
 		typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : fallback;
 	return {
 		position: integer(options.position, 8, hero ? 4 : 3),
+		phonePosition:
+			hero && integer(options.phonePosition, 8, -1) >= 0
+				? Number(options.phonePosition)
+				: undefined,
+		phoneFrame: phoneCrop(options.phoneFrame),
 		tone: choice(
 			options.tone,
 			hero ? ['gradient', 'accent', 'clear'] : ['clear', 'accent', 'gradient']

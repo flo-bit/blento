@@ -17,12 +17,17 @@ const host: PageViewHost = {
 	did,
 	blobUrl: (_, blob) => `https://assets.example/${blob.ref.$link}`
 };
-function draw(kind: ViewProps['kind'], children: AnyNode[], options: ViewProps['options'] = {}) {
+function draw(
+	kind: ViewProps['kind'],
+	children: AnyNode[],
+	options: ViewProps['options'] = {},
+	isMobile = false
+) {
 	const items = children.map((n) =>
 		toLeaf(n, { did, todo: [], platformHex: () => undefined, detectPlatform: () => null })!
 	);
 	return render(View, {
-		props: { id: 's', kind, items, options, isMobile: false },
+		props: { id: 's', kind, items, options, isMobile },
 		context: new Map([[PAGE_HOST, host]])
 	}).body;
 }
@@ -63,6 +68,27 @@ describe('story flow', () => {
 		);
 		expect(html).toContain('&lt;img');
 		expect(html).not.toMatch(/<img|javascript:|<a |url\(example\)|textarea/);
+	});
+	it('emits phone placement before hydration but rejects partial, fractional and out-of-range overrides', () => {
+		const phoneFrame = { x: 0, y: 1000, zoom: 400 };
+		for (const frame of [
+			{},
+			{ ...phoneFrame, x: -1 },
+			{ ...phoneFrame, y: 1001 },
+			{ ...phoneFrame, zoom: 401 },
+			{ ...phoneFrame, x: 0.1 },
+			{ ...phoneFrame, y: '100' }
+		]) {
+			expect(appearance({ phoneFrame: frame }, true).phoneFrame).toBeUndefined();
+		}
+		for (const phonePosition of [9, -1, 0.2, '0', null])
+			expect(appearance({ phonePosition }, true).phonePosition).toBeUndefined();
+		const opts = { position: 8, phonePosition: 0, phoneFrame };
+		const html = draw('hero', [line('Morning')], opts);
+		expect(html).toContain('data-placement="end"');
+		expect(html).toMatch(/--phone-align:\s*left/);
+		expect(draw('hero', [line('Morning')], opts, true)).toContain('data-placement="start"');
+		expect(draw('split', [line('Morning')], opts, true)).not.toContain('data-phone-position');
 	});
 	it('keeps links with their entry, even when titles repeat', () => {
 		const first = [line('2018'), line('Work'), line(''), action('https://example.org')];
@@ -126,7 +152,10 @@ describe('story flow', () => {
 		const photo = () => section().children!.find(photoNode)!;
 		ed.setImageFrame(photo(), { x: 100, y: 300, zoom: 175, ratio: 'original' });
 		expect(ed.editCard(photo(), { ...ed.settingsOf(photo()), alt: 'A pixel' })).toBeUndefined();
+		const phoneFrame = { x: 650, y: 100, zoom: 210 };
+		ed.setBlock(section(), { phoneFrame });
 		expect(upload()).not.toBe(original);
+		expect(section().style).not.toMatchObject({ block: { phoneFrame } });
 		ed.undo();
 		expect(photo().id).toBe(original);
 		const children = blank(2);
@@ -140,8 +169,11 @@ describe('story flow', () => {
 		expect(validateRecord(stored)).toEqual([]);
 		expect(JSON.stringify(stored)).not.toContain('blob:');
 		const block = (stored.sections as AnyNode[]).find((n) => n.id === id)!;
-		expect(block.style).toMatchObject({ block: { side: 'right', photoWidth: 41 } });
-		const html = draw('split', block.children!, { side: 'right', photoWidth: 41 });
+		const opts = { side: 'right', photoWidth: 41, phoneFrame };
+		expect(block.style).toMatchObject({ block: opts });
+		const html = draw('split', block.children!, opts);
+		expect(html).toContain('--phone-x: 65%');
+		expect(draw('split', block.children!, opts, true)).toContain('--crop-scale: 2.1');
 		expect(html).toMatch(/--first:\s*59fr/);
 		expect(html).toMatch(/--last:\s*41fr/);
 		expect(html).toContain('My photo');
