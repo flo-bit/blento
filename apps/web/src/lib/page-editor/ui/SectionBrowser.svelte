@@ -12,7 +12,15 @@
 		Media: ['gallery', 'carousel', 'collage', 'zine', 'stickers', 'marquee'],
 		Writing: ['quote', 'accordion', 'timeline'],
 		Social: ['neighbors', 'buttons', 'guestbook', 'webring', 'now'],
-		Live: ['posts', 'blog', 'events']
+		Live: ['feed']
+	};
+	const cues: Record<string, string> = {
+		neighbors: 'Blogroll',
+		buttons: '88×31 badges',
+		guestbook: 'Public replies',
+		webring: 'Previous / next site',
+		now: 'Personal updates',
+		feed: 'Posts, blogs, events'
 	};
 	const keywords: Record<string, string> = {
 		grid: 'cards bento',
@@ -29,29 +37,28 @@
 		accordion: 'questions faq details answers',
 		timeline: 'history resume cv dated entries',
 		divider: 'line horizontal space separator stars wave',
-		neighbors: 'neighbours friends people credits',
-		buttons: '88×31 badges buttons',
-		guestbook: 'messages replies',
+		neighbors: 'neighbours friends people credits sites',
+		buttons: '88x31',
+		guestbook: 'messages comments visitors',
 		webring: 'ring friends sites',
 		now: 'status listening',
-		posts: 'bluesky feed',
-		blog: 'articles writing',
-		events: 'calendar',
+		feed: 'blog bluesky feed rss publications articles writing calendar',
 		text: 'paragraph markdown'
 	};
-	const types = sectionKinds
-		.filter((id) => !isBlock(id) || blockEditor(id))
-		.flatMap((id) =>
-			sections[id].create.map((choice) =>
-				'preset' in choice
-					? {
-							id,
-							name: id === 'grid' ? 'Grid' : id === 'links' ? 'List' : sections[id].name,
-							run: () => ed.addSection(choice.preset, id)
-						}
-					: { id: choice.source, name: choice.name, run: () => ed.addList(choice.source) }
-			)
-		);
+	const types = [
+		...sectionKinds
+			.filter((id) => !isBlock(id) || blockEditor(id))
+			.flatMap((id) => {
+				const choice = sections[id].create[0];
+				if (!choice || !('preset' in choice)) return [];
+				return {
+					id,
+					name: id === 'grid' ? 'Grid' : id === 'links' ? 'List' : sections[id].name,
+					run: () => ed.addSection(choice.preset, id)
+				};
+			}),
+		{ id: 'feed', name: 'Live list', run: () => ed.addList('posts') }
+	];
 	let query = $state('');
 	let category = $state('All');
 	let list: HTMLDivElement;
@@ -63,28 +70,32 @@
 			}))
 			.filter((g) => g.entries.length)
 	);
-	let filtered = $derived(
-		groups
+	let filtered = $derived.by(() => {
+		const entries = groups
 			.filter((g) => category === 'All' || category === g.name)
-			.flatMap((g) => g.entries)
-			.filter((t) =>
-				query
-					.toLowerCase()
-					.trim()
-					.split(/\s+/)
-					.every((word) => `${t.name} ${keywords[t.id] ?? ''}`.toLowerCase().includes(word))
-			)
-	);
-	function choose(entry: (typeof types)[number]) {
+			.flatMap((g) => g.entries);
+		const term = query.toLowerCase().trim();
+		if (!term) return entries;
+		const words = term.split(/\s+/);
+		const matches = entries.filter(({ id, name }) => {
+			const text = `${name} ${cues[id] ?? ''} ${keywords[id] ?? ''}`.toLowerCase();
+			return words.every((word) => text.includes(word));
+		});
+		// Enter should pick the live feed for “blog” before matching “Blogroll”.
+		const exact = ({ id, name }: (typeof types)[number]) =>
+			`${name.toLowerCase()} ${keywords[id] ?? ''}`.split(' ').includes(term);
+		return matches.sort((a, b) => Number(exact(b)) - Number(exact(a)));
+	});
+	async function choose(entry: (typeof types)[number]) {
 		entry.run();
 		const id = ed.currentId;
 		ondone();
-		if (id)
-			void tick().then(() =>
-				document
-					.querySelector(`[data-section="${CSS.escape(id)}"]`)
-					?.scrollIntoView({ block: 'nearest' })
-			);
+		if (!id) return;
+		await tick();
+		if (entry.id === 'feed') ed.select(id, true);
+		document
+			.querySelector(`[data-section="${CSS.escape(id)}"]`)
+			?.scrollIntoView({ block: 'nearest' });
 	}
 	function keys(event: KeyboardEvent) {
 		const buttons = [...list.querySelectorAll('button')];
@@ -149,13 +160,20 @@
 			<button
 				type="button"
 				data-tile
-				class="group/sample hover:bg-base-100 dark:hover:bg-base-700/70 focus-visible:outline-accent-500 grid cursor-pointer gap-1.5 rounded-2xl p-1.5 pb-2 text-left text-xs font-medium outline-offset-[-2px] transition-colors focus-visible:outline-2"
+				aria-label={entry.name}
+				aria-description={cues[entry.id]}
+				class="group/sample hover:bg-base-100 dark:hover:bg-base-700/70 focus-visible:outline-accent-500 grid cursor-pointer content-start gap-1.5 rounded-2xl p-1.5 pb-2 text-left text-xs font-medium outline-offset-[-2px] transition-colors focus-visible:outline-2"
 				onclick={() => choose(entry)}
 			>
 				<span class="bg-base-100 dark:bg-base-950/60 block overflow-hidden rounded-xl">
 					<SectionSample kind={entry.id} />
 				</span>
-				<span class="px-1">{entry.name}</span>
+				<span class="px-1">
+					{entry.name}
+					{#if cues[entry.id]}<span class="block text-[11px] font-normal opacity-70">
+							{cues[entry.id]}
+						</span>{/if}
+				</span>
 			</button>
 		{:else}<p class="col-span-full px-2 py-5 text-sm opacity-65">No matching sections.</p>{/each}
 	</div>

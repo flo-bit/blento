@@ -48,13 +48,16 @@
 			60
 		)}
 		{@render tile(13, 42, 27, 28)}{@render tile(44, 42, 26, 28)}{@render tile(74, 42, 27, 28, true)}
-	{:else if kind === 'links' || kind === 'accordion'}
-		{#each [0, 1, 2] as i (i)}{@render tile(22, 12 + i * 20, 100, 16, kind === 'links' && i === 0)}
+	{:else if kind === 'accordion'}
+		{@render tile(19, 11, 106, 36)}
+		{@render tile(27, 18, 52, 5, true)}{@render tile(27, 29, 76, 3)}{@render tile(27, 36, 57, 3)}
+		{@render tile(19, 52, 106, 17)}{@render tile(27, 58, 66, 5)}
+		<path d="M107 23l4-4 4 4m-8 35 4 4 4-4" stroke="currentColor" stroke-width="2" fill="none" />
+	{:else if kind === 'links'}
+		{#each [0, 1, 2] as i (i)}{@render tile(22, 12 + i * 20, 100, 16, i === 0)}
 			<rect x="31" y={18 + i * 20} width={32 + i * 8} height="4" rx="2" opacity=".48" />
 			<path
-				d={kind === 'accordion'
-					? `M106 ${18 + i * 20}l3 3 3-3`
-					: `M106 ${23 + i * 20}l6 -6m-5 0h5v5`}
+				d={`M106 ${23 + i * 20}l6 -6m-5 0h5v5`}
 				fill="none"
 				stroke="currentColor"
 				opacity=".6"
@@ -88,8 +91,13 @@
 					5
 				)}{/each}
 		</g>
-	{:else if kind === 'split' || kind === 'zine'}
-		{#if kind === 'zine'}{@render tile(10, 6, 60, 68)}{@render tile(74, 6, 60, 68)}{/if}
+	{:else if kind === 'zine'}
+		<path d="M54 12h43v55H54z" opacity=".14" />
+		<rect x="49" y="8" width="43" height="55" rx="2" fill={accent} />
+		<path d="M56 18h29m-29 6h19" stroke="white" stroke-width="4" />
+		<path d="M74 29l4 10 11 1-9 7 3 11-9-6-10 6 3-11-9-7 11-1z" fill="white" />
+		<path d="M34 33l-6 6 6 6m76-12 6 6-6 6" stroke="currentColor" stroke-width="2.5" fill="none" />
+	{:else if kind === 'split'}
 		{@render photo(16, 14, 49, 52)}{@render tile(81, 19, 40, 7, true)}{@render lines(
 			81,
 			32,
@@ -105,7 +113,14 @@
 			“
 		</text>
 		{@render tile(27, 37, 90, 6)}{@render tile(41, 47, 62, 6)}{@render tile(55, 61, 34, 3, true)}
-	{:else if kind === 'collage' || kind === 'stickers'}
+	{:else if kind === 'stickers'}
+		<g stroke="white" stroke-width="3" stroke-linejoin="round">
+			<path d="M40 11l6 12 14-1-10 11 5 13-14-6-11 9 1-15-12-7 14-3z" fill={accent} />
+			<circle cx="99" cy="42" r="23" fill={accent} />
+			<path d="M89 47q12 11 21-4m-17-7 1 4m9-6 1 4" fill="none" stroke-linecap="round" />
+			<path d="M60 70Q35 51 49 45q7-3 11 4 7-7 13-1 7 9-13 22Z" fill="currentColor" />
+		</g>
+	{:else if kind === 'collage'}
 		<g transform="rotate(-12 48 40)">{@render photo(23, 13, 51, 49)}</g>
 		<g transform="rotate(12 95 40)">
 			{@render tile(66, 21, 51, 43, true)}<path
@@ -117,31 +132,85 @@
 			/>
 		</g>
 		<path d="M108 5l4 11 11 3-11 4-4 11-4-11-11-4 11-3Z" />
-	{:else if kind === 'neighbors' || kind === 'webring' || kind === 'now'}
-		{#each [0, 1, 2] as i (i)}<circle
-				cx={36 + i * 36}
-				cy="34"
-				r="16"
-				fill={i === 1 ? accent : 'currentColor'}
-				opacity={i === 1 ? 1 : 0.18}
-			/><path
-				d={`M${30 + i * 36} 35q6 8 12 0m-9 -6v1m6 -1v1`}
+	{:else if kind === 'neighbors'}
+		{#each [0, 1, 2] as i (i)}
+			<g transform={`translate(0 ${i * 22})`}>
+				<circle
+					cx="31"
+					cy="18"
+					r="9"
+					fill={i === 1 ? 'currentColor' : accent}
+					opacity={i === 1 ? 0.4 : 1}
+				/>
+				<path
+					d="M27 19q4 5 8 0m-6-4v1m4-1v1"
+					stroke="white"
+					stroke-width="1.6"
+					fill="none"
+					stroke-linecap="round"
+				/>
+				<rect x="47" y="12" width={i === 1 ? 52 : 38} height="5" rx="2" opacity=".55" />
+				{@render tile(47, 21, 62 - i * 6, 3)}
+				<path d="M114 21l7-7m-6 0h6v6" fill="none" stroke="currentColor" stroke-width="1.8" />
+			</g>
+		{/each}
+	{:else if kind === 'webring'}
+		<g fill="none" stroke={accent} stroke-width="2.5">
+			<circle cx="72" cy="39" r="21" />
+			<ellipse cx="72" cy="39" rx="9" ry="21" />
+			<path d="M51 39h42M55 27q17 6 34 0M55 51q17-6 34 0" />
+			<path
+				d="M38 39H17m8-8-8 8 8 8m81-8h21m-8-8 8 8-8 8"
 				stroke="currentColor"
-				fill="none"
-				stroke-width="1.8"
 				stroke-linecap="round"
-			/>{@render tile(25 + i * 36, 55, 22, 4)}{/each}
-	{:else if kind === 'marquee' || kind === 'buttons'}
+				stroke-linejoin="round"
+			/>
+		</g>
+	{:else if kind === 'now'}
+		<circle cx="39" cy="39" r="20" fill={accent} />
+		<path d="M39 26v14l9 5" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" />
+		{@render tile(69, 23, 36, 6, true)}{@render lines(69, 37, 56)}
+	{:else if kind === 'guestbook'}
+		<path d="M26 10h64q8 0 8 8v9q0 8-8 8H40L26 45V35q-8 0-8-8v-9q0-8 8-8" fill={accent} />
+		<path d="M28 19h50m-50 7h32" stroke="white" stroke-width="3" stroke-linecap="round" />
+		<path d="M56 41h62q8 0 8 8v8q0 8-8 8v9l-13-9H56q-8 0-8-8v-8q0-8 8-8" opacity=".15" />
+		<circle cx="76" cy="53" r="3" /><circle cx="87" cy="53" r="3" /><circle cx="98" cy="53" r="3" />
+	{:else if kind === 'buttons'}
+		{#each [0, 1, 2, 3] as i (i)}
+			<g transform={`translate(${16 + (i % 2) * 58} ${18 + Math.floor(i / 2) * 24})`}>
+				<rect width="54" height="19" rx="1" fill={i === 0 || i === 3 ? accent : '#52525b'} />
+				<path d="M2 17V2h50" fill="none" stroke="white" opacity=".7" />
+				<path d="M3 17h49V3" fill="none" stroke="black" opacity=".5" />
+				<text
+					x="27"
+					y="13"
+					font-family="monospace"
+					font-weight="bold"
+					font-size="10"
+					text-anchor="middle"
+					fill="white"
+				>
+					{['★ WEB', 'HTML', '88×31', 'I ♥ CSS'][i]}
+				</text>
+			</g>
+		{/each}
+	{:else if kind === 'feed' || kind === 'list'}
+		<circle cx="25" cy="50" r="4" fill={accent} />
+		<path
+			d="M22 35a17 17 0 0 1 17 17m-17-30a30 30 0 0 1 30 30"
+			fill="none"
+			stroke={accent}
+			stroke-width="5"
+			stroke-linecap="round"
+		/>
+		{#each [0, 1, 2] as i (i)}
+			{@render tile(66, 12 + i * 21, 38 + i * 6, 5, i === 0)}{@render tile(66, 21 + i * 21, 59, 3)}
+		{/each}
+	{:else if kind === 'marquee'}
 		<g
 			class="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover/sample:-translate-x-4"
 		>
-			{#each [0, 1, 2, 3, 4, 5] as i (i)}{@render tile(
-					6 + (i % 3) * 49,
-					kind === 'marquee' ? 30 : 19 + Math.floor(i / 3) * 22,
-					44,
-					18,
-					i % 2 === 0
-				)}{/each}
+			{#each [0, 1, 2, 3] as i (i)}{@render tile(6 + i * 49, 30, 44, 18, i % 2 === 0)}{/each}
 		</g>
 	{:else if kind === 'text'}
 		{@render tile(24, 12, 57, 8, true)}{@render lines(24, 26, 94)}{@render lines(24, 49, 87)}
