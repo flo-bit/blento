@@ -183,12 +183,22 @@ test.describe('small screen', () => {
 		await field(page, 'Button text').fill('Visit');
 		await field(page, 'URL').fill('example.org');
 		await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).tap();
-		await button(page, 'Visit').tap();
-		await field(page, 'Button text').fill('Join us');
+		const action = field(page, 'Edit button text');
+		const before = await action.boundingBox();
+		await action.tap();
+		await expect(action).toBeFocused();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(await action.boundingBox()).toEqual(before);
+		await action.fill('Join us');
+		await hero.getByRole('button', { name: 'Change URL' }).tap();
+		await field(page, 'URL').fill('example.org/join');
 		await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).tap();
-		await expect(button(page, 'Join us')).toBeVisible();
+		await expect(action).toHaveValue('Join us');
 		await button(page, 'Preview').tap();
-		await expect(hero.getByRole('link', { name: 'Join us' })).toBeVisible();
+		await expect(hero.getByRole('link', { name: 'Join us' })).toHaveAttribute(
+			'href',
+			'https://example.org/join'
+		);
 		expect(await hero.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 	});
 });

@@ -2,7 +2,11 @@
 	import { detectPlatform, platformsData } from '#lib/page/platforms.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import { href, text } from './story.ts';
-	let { link, timeline }: { link: Leaf; timeline: boolean } = $props();
+	let {
+		link,
+		timeline,
+		children
+	}: { link: Leaf; timeline: boolean; children?: import('svelte').Snippet } = $props();
 	const icon = $derived.by(() => {
 		if (timeline) return;
 		let url: URL;
@@ -24,6 +28,5 @@
 		class="mr-2 inline-block size-[1.1em] align-[-.15em]"
 	>
 		<path d={icon} />
-	</svg>{/if}{text(link) || href(link)}{#if timeline}<span class="ml-1" aria-hidden="true">
-		↗
-	</span>{/if}
+	</svg>{/if}{#if children}{@render children()}{:else}{text(link) ||
+		href(link)}{/if}{#if timeline}<span class="ml-1" aria-hidden="true"> ↗ </span>{/if}

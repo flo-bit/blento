@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Button, Icon, Input, Modal } from '@atmo-dev/kit';
-	import { ArrowUp, ArrowDown, Plus, Trash2, Image as Photo } from '@sketchyicons/svelte';
+	import { ArrowUp, ArrowDown, Plus, Trash2, Link, Image as Photo } from '@sketchyicons/svelte';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { attachPhoto } from './photo.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -74,10 +74,24 @@
 			.querySelectorAll<HTMLTextAreaElement>('[data-first]')
 			[Math.min(target, Math.max(count - 1, 0))]?.focus();
 	}
+	function rename(index: number, id: string, value: string) {
+		change(
+			index,
+			(row) => {
+				const node = row.find((n) => n.id === id);
+				if (node?.content?.$type !== 'page.atmo.content#link') return;
+				row[row.indexOf(node)] = {
+					...node,
+					content: { ...node.content, title: value }
+				} as PageNode;
+			},
+			`label:${id}`
+		);
+	}
 	function edit(index: number, link?: Leaf) {
 		editing = { index, id: link?.id, page: ed.open, section: section.id };
 		address = link ? href(link) : '';
-		title = text(link);
+		title = text(link) || (link ? href(link) : '');
 		invalid = false;
 	}
 	function save(remove = false) {
@@ -157,21 +171,46 @@
 		{/snippet}
 		{#snippet actions(index, links)}
 			{#each links as link, i (link.id)}
-				<button
+				<span
 					class={[
-						'story-action',
+						'story-action group/action relative',
 						timeline
 							? 'underline underline-offset-4'
 							: i === 0
 								? 'story-primary'
 								: 'story-secondary'
 					]}
-					type="button"
-					title="Edit link"
-					onclick={() => edit(index, link)}
 				>
-					<ActionLabel {link} {timeline} />
-				</button>
+					<ActionLabel {link} {timeline}>
+						<span class="field action-text">
+							<span aria-hidden="true">
+								{text(link) || (timeline ? 'Link text' : 'Button text')}&#8203;
+							</span>
+							<textarea
+								rows="1"
+								maxlength={300}
+								aria-label={timeline ? 'Edit link text' : 'Edit button text'}
+								placeholder={timeline ? 'Link text' : 'Button text'}
+								value={text(link)}
+								oninput={(e) => rename(index, link.id, e.currentTarget.value)}
+								onkeydown={(e) => {
+									if (e.key === 'Enter' && !e.isComposing) {
+										e.preventDefault();
+										e.currentTarget.blur();
+									}
+								}}></textarea>
+						</span>
+					</ActionLabel>
+					<button
+						type="button"
+						class="card-action absolute -top-3 -right-3 z-10 size-8 group-focus-within/action:opacity-100! group-hover/action:opacity-100! pointer-fine:opacity-0"
+						aria-label="Change URL"
+						title={href(link)}
+						onclick={() => edit(index, link)}
+					>
+						<Icon img={Link} size={16} />
+					</button>
+				</span>
 			{/each}
 			{#if links.length < (timeline ? 1 : 3)}<button
 					type="button"
@@ -247,14 +286,14 @@
 				save();
 			}}
 		>
-			<label class="grid gap-1.5 text-sm font-medium">
-				{timeline ? 'Link text' : 'Button text'}<Input
-					data-autofocus
-					maxlength={300}
-					bind:value={title}
-					aria-invalid={invalid && !title.trim()}
-				/>
-			</label>
+			{#if !editing.id}<label class="grid gap-1.5 text-sm font-medium">
+					{timeline ? 'Link text' : 'Button text'}<Input
+						data-autofocus
+						maxlength={300}
+						bind:value={title}
+						aria-invalid={invalid && !title.trim()}
+					/>
+				</label>{/if}
 			<label class="grid gap-1.5 text-sm font-medium">
 				URL<Input
 					inputmode="url"
@@ -296,6 +335,19 @@
 		text-wrap: wrap;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	.field.action-text {
+		display: inline-grid;
+		vertical-align: bottom;
+		max-width: 100%;
+	}
+	.action-text textarea {
+		position: absolute;
+		inset: 0;
+		cursor: text;
+	}
+	.action-text {
+		position: relative;
 	}
 	.field > span,
 	textarea {
