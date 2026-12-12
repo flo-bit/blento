@@ -21,7 +21,7 @@
 			title: 'Add a card',
 			icon: Shapes,
 			done: ed.content.some((s) => s.children?.length),
-			hint: 'Paste a link or choose a card. Drag to move it. Select it to change its size.'
+			hint: 'Choose a card or paste a link. Drag to reorder. In Grid, you can resize cards too.'
 		},
 		{
 			id: 'style',
@@ -42,7 +42,7 @@
 			title: 'Check both sizes',
 			icon: Eye,
 			done: previewed,
-			hint: 'Switch between phone and desktop. Each has its own arrangement.'
+			hint: 'Switch between phone and desktop in Preview to see both layouts.'
 		},
 		{
 			id: 'publish',

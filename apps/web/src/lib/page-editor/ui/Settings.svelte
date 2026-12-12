@@ -127,25 +127,32 @@
 			</p>{/if}
 		{#if !fixed}
 			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
-				<IconButton
+				{#if ed.content.length > 1}
+					<IconButton
+						size="sm"
+						label="Move up"
+						disabled={ed.content.indexOf(node) <= 0}
+						onclick={() => ed.moveSection(node, -1)}
+					>
+						<Icon img={ArrowUp} size={16} />
+					</IconButton>
+					<IconButton
+						size="sm"
+						label="Move down"
+						disabled={ed.content.indexOf(node) === ed.content.length - 1}
+						onclick={() => ed.moveSection(node, 1)}
+					>
+						<Icon img={ArrowDown} size={16} />
+					</IconButton>
+				{/if}
+				<Button
 					size="sm"
-					label="Move up"
-					disabled={ed.content.indexOf(node) <= 0}
-					onclick={() => ed.moveSection(node, -1)}
+					variant="ghost"
+					class="red ml-auto gap-1.5 px-2"
+					onclick={() => ed.remove(node.id)}
 				>
-					<Icon img={ArrowUp} size={16} />
-				</IconButton>
-				<IconButton
-					size="sm"
-					label="Move down"
-					disabled={ed.content.indexOf(node) === ed.content.length - 1}
-					onclick={() => ed.moveSection(node, 1)}
-				>
-					<Icon img={ArrowDown} size={16} />
-				</IconButton>
-				<IconButton size="sm" label="Delete" class="red ml-auto" onclick={() => ed.remove(node.id)}>
-					<Icon img={Trash2} size={16} />
-				</IconButton>
+					<Icon img={Trash2} size={15} />Delete section
+				</Button>
 			</div>
 		{/if}
 	{:else}

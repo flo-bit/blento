@@ -44,12 +44,15 @@
 	];
 	let openSection = $state<string | null>(null);
 	let openPage = $state<string | null>(null);
-	const row = 'min-w-0 rounded-ui';
-	const rowOpen = 'bg-base-50 dark:bg-base-900';
+	const row = 'min-w-0 rounded-xl';
+	const rowOpen = 'bg-base-50 dark:bg-base-800/50';
+	const rowHeader = 'flex items-center rounded-xl p-1 transition-colors';
+	const rowHover = 'hover:bg-base-100 dark:hover:bg-base-800';
+	const chevron = 'shrink-0 motion-safe:transition-transform motion-safe:duration-150';
 	const grip =
-		'grid h-9 w-6 shrink-0 cursor-grab touch-none place-items-center text-base-400 dark:text-base-600';
+		'grid size-8 shrink-0 cursor-grab touch-none place-items-center text-base-500 hover:text-base-900 dark:hover:text-base-200';
 	const rowButton =
-		'flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-ui pr-2 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300';
+		'flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300';
 	const field = 'grid gap-1.5';
 	const reorder = (event: KeyboardEvent, move: (by: number) => void) => {
 		const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -98,15 +101,17 @@
 						</div>
 					{:else}
 						<div data-row class={[row, open && rowOpen]}>
-							<div class="flex items-center">
-								<span
-									aria-hidden="true"
-									class={grip}
-									onpointerdown={(event) =>
-										dragReorder(event, index, (_from, to) => moveSectionTo(section, to))}
-								>
-									<Icon img={GripVertical} size={15} />
-								</span>
+							<div class={[rowHeader, rowHover]}>
+								{#if ed.content.length > 1}
+									<span
+										aria-hidden="true"
+										class={grip}
+										onpointerdown={(event) =>
+											dragReorder(event, index, (_from, to) => moveSectionTo(section, to))}
+									>
+										<Icon img={GripVertical} size={15} />
+									</span>
+								{/if}
 								<button
 									type="button"
 									aria-expanded={open}
@@ -127,11 +132,15 @@
 										class="shrink-0 opacity-70"
 									/>
 									<span class="min-w-0 flex-1 truncate font-medium">{ed.sectionName(section)}</span>
-									<Icon img={ChevronDown} size={14} class={['opacity-50', open && 'rotate-180']} />
+									<Icon
+										img={ChevronDown}
+										size={14}
+										class={[chevron, 'mx-0.5 opacity-70', open && 'rotate-180']}
+									/>
 								</button>
 							</div>
 							{#if open}
-								<div class="px-2 pt-1 pb-3">
+								<div class="px-3 pt-2 pb-3">
 									<Settings {ed} node={section} />
 								</div>
 							{/if}
@@ -159,10 +168,10 @@
 					<div data-row class={[row, open && rowOpen]}>
 						<div
 							class={[
-								'flex items-center rounded-xl py-0.5 pl-3',
+								rowHeader,
 								item.rkey === ed.open
 									? 'bg-accent-500/10 text-accent-700 dark:text-accent-300'
-									: 'hover:bg-base-100 dark:hover:bg-base-800'
+									: rowHover
 							]}
 						>
 							<button
@@ -188,18 +197,20 @@
 							<IconButton
 								size="sm"
 								label="{ed.pageTitle(item)} settings"
+								class="rounded-lg! text-inherit! hover:bg-current/10! active:bg-current/15!"
 								aria-expanded={open}
 								onclick={() => (openPage = open ? null : item.rkey)}
 							>
-								<Icon img={ChevronDown} size={14} class={open ? 'rotate-180' : ''} />
+								<Icon img={ChevronDown} size={14} class={[chevron, open && 'rotate-180']} />
 							</IconButton>
 						</div>
 						{#if open}
-							<div class="grid gap-4 px-2 pt-1 pb-3">
+							<div class="grid gap-3.5 px-3 py-3">
 								<div class={field}>
 									<Label for="{id}-title-{item.rkey}">Title</Label>
 									<Input
 										id="{id}-title-{item.rkey}"
+										placeholder={ed.pageTitle(item)}
 										value={typeof item.value.title === 'string' ? item.value.title : ''}
 										oninput={(event) => ed.rename(item, event.currentTarget.value)}
 									/>

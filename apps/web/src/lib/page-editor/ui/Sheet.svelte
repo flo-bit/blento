@@ -11,6 +11,7 @@
 		anchor = null,
 		toggleAnchor = false,
 		side = 'bottom',
+		sideOffset,
 		align = 'center',
 		button,
 		class: className,
@@ -24,6 +25,7 @@
 		anchor?: HTMLElement | null;
 		toggleAnchor?: boolean;
 		side?: 'top' | 'right' | 'bottom' | 'left';
+		sideOffset?: number;
 		align?: 'start' | 'center' | 'end';
 		button?: Snippet<[{ props: Record<string, unknown> }]>;
 		class?: string;
@@ -59,7 +61,7 @@
 			if (toggleAnchor && anchor?.contains(event.target as Node)) event.preventDefault();
 		}}
 		{side}
-		sideOffset={side === 'top' ? 18 : 10}
+		sideOffset={sideOffset ?? (side === 'top' ? 18 : 10)}
 		{align}
 		collisionPadding={12}
 		{onCloseAutoFocus}

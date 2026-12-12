@@ -87,7 +87,7 @@
 		aria-label={expanded ? 'Close' : 'Add'}
 		aria-expanded={expanded}
 		aria-controls={open ? 'add-choices' : undefined}
-		class="h-12 min-w-28 gap-1.5 rounded-full! px-5 text-base shadow-[0_4px_12px_#0002,0_10px_28px_#0001] transition-transform hover:-translate-y-0.5 active:scale-95 motion-reduce:transform-none"
+		class="h-11 min-w-24 gap-1.5 rounded-full! px-3 text-base shadow-[0_4px_12px_#0002,0_10px_28px_#0001] transition-transform hover:-translate-y-0.5 active:scale-95 motion-reduce:transform-none sm:h-12 sm:min-w-28 sm:px-5"
 		onclick={() => {
 			if (active) onclose();
 			else if (visible.length === 1) onchoose('page');

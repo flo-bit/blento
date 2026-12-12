@@ -154,7 +154,7 @@
 							/><path fill="currentColor" opacity=".55" d="M0 56Q50 52 69 36T100 42V56Z" />
 						</svg>
 					{:else if !wide && entry.name === 'Countdown'}<span
-							class="flex items-center gap-2 text-sm font-bold tabular-nums"
+							class="flex items-center gap-1.5 text-sm font-bold tabular-nums max-[380px]:gap-1 max-[380px]:text-xs"
 						>
 							{#each ['12d', '08h', '30m'] as part (part)}<span>
 									{part.slice(0, -1)}<small class="font-normal opacity-60">{part.slice(-1)}</small>
@@ -163,7 +163,7 @@
 					{:else if !wide && entry.name === 'Social icons'}<span class="flex -space-x-0.5">
 							{#each ['bluesky', 'github', 'instagram'] as platform, i (platform)}<span
 									class={[
-										'grid size-7 place-items-center rounded-full p-1.5 text-white [&_svg]:size-full [&_svg]:fill-current',
+										'grid size-7 place-items-center rounded-full p-1.5 text-white max-[380px]:size-6 max-[380px]:p-1 [&_svg]:size-full [&_svg]:fill-current',
 										i === 1 ? 'bg-base-800' : 'bg-accent-500'
 									]}
 								>
@@ -236,13 +236,15 @@
 				{/each}
 			</ul>
 		{:else}
-			<div class="-mx-1 flex [scrollbar-width:none] gap-0.5 overflow-x-auto px-1" data-no-swipe>
+			<div
+				class="-mx-1 flex shrink-0 flex-wrap gap-0.5 px-1 max-[420px]:grid max-[420px]:grid-cols-4"
+			>
 				{#each [{ name: 'All' }, ...groups] as group (group.name)}
 					<Button
 						variant="ghost"
 						size="sm"
 						aria-pressed={group.name === (category || 'All')}
-						class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 aria-pressed:text-base-950 h-8 shrink-0 rounded-full px-2.5 text-xs dark:aria-pressed:text-white"
+						class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 aria-pressed:text-base-950 h-8 shrink-0 rounded-full px-2.5 text-xs max-[420px]:px-1 max-md:px-2 dark:aria-pressed:text-white"
 						onclick={() => jump(group.name === 'All' ? '' : group.name)}
 					>
 						{group.name}

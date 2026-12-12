@@ -783,6 +783,7 @@
 			anchor={siteButton}
 			toggleAnchor
 			align="end"
+			sideOffset={20}
 			class="max-h-[calc(100dvh-5rem)] w-[23rem]"
 		>
 			<SiteSettings
@@ -877,7 +878,7 @@
 									<button
 										type="button"
 										class={[
-											'cursor-pointer transition-colors',
+											'min-w-0 cursor-pointer text-left wrap-anywhere transition-colors',
 											target.rkey === ed.open
 												? 'text-accent-600 dark:text-accent-400'
 												: 'text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50'
@@ -890,7 +891,7 @@
 										{item.label}
 									</button>
 								{:else}
-									<span class="text-base-500">{item.label} ↗</span>
+									<span class="text-base-500 min-w-0 wrap-anywhere">{item.label} ↗</span>
 								{/if}
 							{/each}
 						</nav>
@@ -952,7 +953,7 @@
 											'relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
 											section.style?.width === 'narrow' &&
 												'mx-auto! w-[calc(100%-4rem)] max-w-[31rem]',
-											ed.several && 'outline-1 outline-transparent',
+											ed.several && 'mt-11 scroll-mt-24 outline-1 outline-transparent',
 											current && 'outline-base-400! dark:outline-base-600! outline-dashed',
 											ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
 										]}
@@ -967,7 +968,7 @@
 												type="button"
 												data-settings={section.id}
 												aria-label="{ed.sectionName(section)}, section settings"
-												class="border-base-300 bg-base-50 text-base-700 outline-accent-700 hover:text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-300 dark:hover:text-base-50 absolute -top-[26px] left-0 z-10 flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs focus-visible:outline-2"
+												class="border-base-300 bg-base-50 text-base-700 outline-accent-700 hover:text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-300 dark:hover:text-base-50 absolute -top-[26px] left-6 z-10 h-6 max-w-[calc(100%-3rem)] cursor-pointer truncate rounded-full border px-2.5 text-xs focus-visible:outline-2"
 												style:transform={scaled ? `scale(${1 / ed.zoom})` : undefined}
 												style:transform-origin="bottom left"
 												onclick={(event) => {

@@ -275,6 +275,29 @@ test('one Add button opens and closes every picker without reopening the menu', 
 	await expect(page.getByRole('button', { name: 'Guide' })).toHaveCount(0);
 });
 
+test('page settings stay inset in the row, including with a long page title', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
+	const home = page.getByRole('button', { name: 'Home settings' });
+	await home.click();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveAttribute('placeholder', 'Home');
+	const toggle = page.locator('[data-row] button[aria-expanded=true]:visible');
+	for (const title of ['', 'A much longer title than will fit in this sidebar']) {
+		if (title) await page.getByRole('textbox', { name: 'Title' }).fill(title);
+		await toggle.hover();
+		const inset = await toggle.evaluate((button) => {
+			const row = button.parentElement!.getBoundingClientRect();
+			const rect = button.getBoundingClientRect();
+			return [rect.top - row.top, row.right - rect.right, row.bottom - rect.bottom];
+		});
+		expect(inset[0]).toBeGreaterThan(0);
+		expect(inset).toEqual([inset[0], inset[0], inset[0]]);
+	}
+	await toggle.click();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0);
+});
+
 test('site picture is local, undoable and shown in preview after reload', async ({ page }) => {
 	await page.getByRole('button', { name: 'Start editing' }).click();
 	const picker = page.waitForEvent('filechooser');
@@ -550,6 +573,23 @@ test('List text stays editable and timers fit a row in editor and preview', asyn
 
 test.describe('small screen', () => {
 	test.use({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
+	test('all card categories and samples fit on a small phone', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 640 });
+		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
+		const picker = page.getByRole('dialog');
+		await expect(picker.getByRole('button', { name: 'Visual', exact: true })).toBeInViewport({
+			ratio: 1
+		});
+		const sample = picker
+			.getByRole('button', { name: 'Countdown', exact: true })
+			.locator('span[aria-hidden=true]')
+			.first();
+		await expect(sample).toBeVisible();
+		expect(await sample.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		await picker.getByRole('button', { name: 'Visual', exact: true }).tap();
+		await expect(picker.locator('[data-group]')).toHaveAttribute('data-group', 'Visual');
+	});
 	test('only Preview offers desktop on a phone and Edit restores phone sizing', async ({
 		page
 	}) => {
