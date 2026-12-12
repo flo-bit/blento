@@ -74,7 +74,7 @@
 	data-ready={ready || undefined}
 	class="bg-base-50 dark:bg-base-950 fixed inset-0 z-50 flex overflow-y-auto p-5 sm:p-9"
 >
-	<div class="m-auto w-full max-w-[54rem]">
+	<div class="m-auto w-full max-w-[54rem] max-md:flex max-md:max-h-full max-md:flex-col">
 		{#if trial && !fresh}
 			<div class="mx-auto grid max-w-sm gap-4 text-center">
 				<h1 class="font-hand text-3xl font-bold">Pick up where you left off?</h1>
@@ -91,149 +91,155 @@
 				</Button>
 			</div>
 		{:else}
-			<h1 class="font-hand text-3xl font-bold tracking-tight sm:text-4xl">Let’s make your page.</h1>
-			<p class="text-base-600 dark:text-base-400 mt-1 text-sm sm:text-base">
-				Choose a starting point. {guest
-					? 'Your draft stays in this browser.'
-					: 'Nothing goes live until you publish.'}
-			</p>
-			<div
-				class="mt-5 grid items-stretch gap-5 md:mt-8 md:grid-cols-[minmax(17rem,0.86fr)_1.2fr] md:gap-9"
-			>
-				<div class="grid content-center gap-1.5 max-md:order-2">
-					{#if designed.length}
-						<div
-							class="bg-base-200/70 dark:bg-base-800 mb-1 grid grid-cols-2 gap-1 rounded-xl p-1 text-[.8125rem]"
-							role="group"
-							aria-label="Starting points"
-						>
-							{#each ['Basics', 'Templates'] as name, i (name)}
-								<button
-									type="button"
-									class="dark:aria-pressed:bg-base-700 min-h-9 cursor-pointer rounded-lg font-medium aria-pressed:bg-white aria-pressed:shadow-sm"
-									aria-pressed={isRecipe(selected) === (i === 1)}
-									onclick={() => {
-										if (isRecipe(selected) !== (i === 1)) selected = i ? designed[0].id : 'bento';
-									}}
-								>
-									{name}
-								</button>
-							{/each}
-						</div>
-					{/if}
-					{#each entries as kind (kind.id)}
-						{@const [icon, hint] = isRecipe(kind.id)
-							? ([blocks[recipes[kind.id].parts[0].kind].icon, recipes[kind.id].hint] as const)
-							: layouts[kind.id]}
-						<button
-							type="button"
-							aria-pressed={selected === kind.id}
-							onclick={() => (selected = kind.id)}
-							class="hover:bg-base-100 dark:hover:bg-base-900 aria-pressed:bg-accent-50 aria-pressed:border-accent-400 dark:aria-pressed:bg-accent-950/40 focus-visible:outline-accent-500 flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 text-left transition-colors md:py-3"
-						>
-							<Icon img={icon} size={22} class="text-accent-600 dark:text-accent-400 shrink-0" />
-							<span class="flex-1">
-								<span class="block text-sm font-semibold">{kind.label}</span><span
-									class="text-base-600 dark:text-base-400 block text-[.8125rem]"
-								>
-									{hint}
-								</span>
-							</span>
-							{#if kind.id === selected}<Icon img={Check} size={18} />{/if}
-						</button>
-					{/each}
-				</div>
-				<div class="sample" style:--paint={colors[color]}>
-					{#key selected}
-						<div class="paper" aria-hidden="true">
-							{#if selected === 'multipage'}<div
-									class="mb-3 flex justify-center gap-4 text-[.72rem]"
-								>
-									<strong>Home</strong> About
-								</div>{/if}
-							{#if !isRecipe(selected) || recipes[selected].profile}
-								<div class="flex items-center gap-3">
-									{#if avatar}<img
-											src={avatar}
-											alt=""
-											class="size-11 rounded-full object-cover"
-										/>{:else}<span class="portrait"><Icon img={Sparkles} size={23} /></span>{/if}
-									<div class="min-w-0">
-										<div class="truncate font-bold">{name || 'Your name'}</div>
-										<div class="truncate text-xs opacity-70">
-											{description || 'A little about you'}
-										</div>
-									</div>
-								</div>
-							{/if}
-							{#if isRecipe(selected)}
-								<div
-									class="grid justify-items-center gap-1"
-									style="--color-accent-500:var(--paint)"
-								>
-									{#each recipes[selected].parts as part (part.kind)}
-										<div class={recipes[selected].parts.length > 1 ? 'w-3/5' : 'w-full'}>
-											<SectionSample kind={part.kind} />
-										</div>
-									{/each}
-								</div>
-							{:else if selected === 'links'}
-								{#each ['My portfolio', 'Bluesky', 'Get in touch'] as title (title)}<div
-										class="sample-link"
-									>
-										{title}<span>↗</span>
-									</div>{/each}
-							{:else if selected === 'posts'}
-								{#each ['A new beginning', 'Notes from the studio'] as title (title)}<article
-										class="mt-3 border-t border-current/10 pt-2"
-									>
-										<strong class="text-sm">{title}</strong>
-										<div class="line"></div>
-										<div class="line w-2/3"></div>
-									</article>{/each}
-							{:else}
-								{#if selected === 'sections'}<div class="mt-3 text-xs font-semibold">
-										Latest work
-									</div>{/if}
-								<div class="tiles">
-									<div class="landscape">
-										<svg
-											viewBox="0 0 160 95"
-											preserveAspectRatio="xMidYMid slice"
-											width="100%"
-											height="100%"
-										>
-											<circle cx="112" cy="30" r="16" fill="white" /><path
-												d="M0 68Q30 19 89 62T160 46V95H0Z"
-												fill="var(--paint)"
-											/><path d="M0 92Q35 99 90 65T160 75V95H0Z" fill="currentColor" />
-										</svg>
-									</div>
-									<div class="sample-tile font-hand">Hello!</div>
-									{#if selected === 'bento'}<div class="sample-tile">♫</div>
-										<div class="sample-tile text-xs">My work ↗</div>{/if}
-								</div>
-								{#if selected === 'sections'}<div class="sample-link">
-										Contact <span>↗</span>
-									</div>{/if}
-							{/if}
-						</div>
-					{/key}
-					<div role="group" aria-label="Accent color" class="flex gap-2">
-						{#each Object.entries(colors) as [key, value] (key)}<button
-								type="button"
-								class="swatch"
-								aria-label={key}
-								aria-pressed={color === key}
-								style:background={value}
-								onclick={() => (color = key as keyof typeof colors)}
+			<div class="max-md:-mx-5 max-md:overflow-y-auto max-md:px-5 max-md:pb-1">
+				<h1 class="font-hand text-2xl font-bold tracking-tight min-[370px]:text-3xl sm:text-4xl">
+					Let’s make your page.
+				</h1>
+				<p class="text-base-600 dark:text-base-400 mt-1 text-sm sm:text-base">
+					Choose a starting point. {guest
+						? 'Your draft stays in this browser.'
+						: 'Nothing goes live until you publish.'}
+				</p>
+				<div
+					class="mt-5 grid items-stretch gap-5 md:mt-8 md:grid-cols-[minmax(17rem,0.86fr)_1.2fr] md:gap-9"
+				>
+					<div class="grid content-center gap-1.5 max-md:order-2">
+						{#if designed.length}
+							<div
+								class="bg-base-200/70 dark:bg-base-800 mb-1 grid grid-cols-2 gap-1 rounded-xl p-1 text-[.8125rem]"
+								role="group"
+								aria-label="Starting points"
 							>
-								{#if color === key}<Icon img={Check} size={16} />{/if}
-							</button>{/each}
+								{#each ['Basics', 'Templates'] as name, i (name)}
+									<button
+										type="button"
+										class="dark:aria-pressed:bg-base-700 min-h-9 cursor-pointer rounded-lg font-medium aria-pressed:bg-white aria-pressed:shadow-sm"
+										aria-pressed={isRecipe(selected) === (i === 1)}
+										onclick={() => {
+											if (isRecipe(selected) !== (i === 1)) selected = i ? designed[0].id : 'bento';
+										}}
+									>
+										{name}
+									</button>
+								{/each}
+							</div>
+						{/if}
+						{#each entries as kind (kind.id)}
+							{@const [icon, hint] = isRecipe(kind.id)
+								? ([blocks[recipes[kind.id].parts[0].kind].icon, recipes[kind.id].hint] as const)
+								: layouts[kind.id]}
+							<button
+								type="button"
+								aria-pressed={selected === kind.id}
+								onclick={() => (selected = kind.id)}
+								class="hover:bg-base-100 dark:hover:bg-base-900 aria-pressed:bg-accent-50 aria-pressed:border-accent-400 dark:aria-pressed:bg-accent-950/40 focus-visible:outline-accent-500 flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 text-left transition-colors md:py-3"
+							>
+								<Icon img={icon} size={22} class="text-accent-600 dark:text-accent-400 shrink-0" />
+								<span class="flex-1">
+									<span class="block text-sm font-semibold">{kind.label}</span><span
+										class="text-base-600 dark:text-base-400 block text-[.8125rem]"
+									>
+										{hint}
+									</span>
+								</span>
+								{#if kind.id === selected}<Icon img={Check} size={18} />{/if}
+							</button>
+						{/each}
+					</div>
+					<div class="sample" style:--paint={colors[color]}>
+						{#key selected}
+							<div class="paper" aria-hidden="true">
+								{#if selected === 'multipage'}<div
+										class="mb-3 flex justify-center gap-4 text-[.72rem]"
+									>
+										<strong>Home</strong> About
+									</div>{/if}
+								{#if !isRecipe(selected) || recipes[selected].profile}
+									<div class="flex items-center gap-3">
+										{#if avatar}<img
+												src={avatar}
+												alt=""
+												class="size-11 rounded-full object-cover"
+											/>{:else}<span class="portrait"><Icon img={Sparkles} size={23} /></span>{/if}
+										<div class="min-w-0">
+											<div class="truncate font-bold">{name || 'Your name'}</div>
+											<div class="truncate text-xs opacity-70">
+												{description || 'A little about you'}
+											</div>
+										</div>
+									</div>
+								{/if}
+								{#if isRecipe(selected)}
+									<div
+										class="grid justify-items-center gap-1"
+										style="--color-accent-500:var(--paint)"
+									>
+										{#each recipes[selected].parts as part (part.kind)}
+											<div class={recipes[selected].parts.length > 1 ? 'w-3/5' : 'w-full'}>
+												<SectionSample kind={part.kind} />
+											</div>
+										{/each}
+									</div>
+								{:else if selected === 'links'}
+									{#each ['My portfolio', 'Bluesky', 'Get in touch'] as title (title)}<div
+											class="sample-link"
+										>
+											{title}<span>↗</span>
+										</div>{/each}
+								{:else if selected === 'posts'}
+									{#each ['A new beginning', 'Notes from the studio'] as title (title)}<article
+											class="mt-3 border-t border-current/10 pt-2"
+										>
+											<strong class="text-sm">{title}</strong>
+											<div class="line"></div>
+											<div class="line w-2/3"></div>
+										</article>{/each}
+								{:else}
+									{#if selected === 'sections'}<div class="mt-3 text-xs font-semibold">
+											Latest work
+										</div>{/if}
+									<div class="tiles">
+										<div class="landscape">
+											<svg
+												viewBox="0 0 160 95"
+												preserveAspectRatio="xMidYMid slice"
+												width="100%"
+												height="100%"
+											>
+												<circle cx="112" cy="30" r="16" fill="white" /><path
+													d="M0 68Q30 19 89 62T160 46V95H0Z"
+													fill="var(--paint)"
+												/><path d="M0 92Q35 99 90 65T160 75V95H0Z" fill="currentColor" />
+											</svg>
+										</div>
+										<div class="sample-tile font-hand">Hello!</div>
+										{#if selected === 'bento'}<div class="sample-tile">♫</div>
+											<div class="sample-tile text-xs">My work ↗</div>{/if}
+									</div>
+									{#if selected === 'sections'}<div class="sample-link">
+											Contact <span>↗</span>
+										</div>{/if}
+								{/if}
+							</div>
+						{/key}
+						<div role="group" aria-label="Accent color" class="flex gap-2">
+							{#each Object.entries(colors) as [key, value] (key)}<button
+									type="button"
+									class="swatch"
+									aria-label={key}
+									aria-pressed={color === key}
+									style:background={value}
+									onclick={() => (color = key as keyof typeof colors)}
+								>
+									{#if color === key}<Icon img={Check} size={16} />{/if}
+								</button>{/each}
+						</div>
 					</div>
 				</div>
 			</div>
-			<div class="mt-5 flex flex-wrap items-center justify-between gap-4">
+			<div
+				class="mt-5 flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:mt-2 max-md:gap-2"
+			>
 				<div class="min-w-0 text-[.8125rem]">
 					{#if links.length}
 						<Label>
@@ -368,6 +374,15 @@
 		.swatch {
 			width: 1.55rem;
 			height: 1.55rem;
+		}
+	}
+	@media (max-width: 47.99rem) and (max-height: 38rem) {
+		.sample {
+			height: 10rem;
+			gap: 0.4rem;
+		}
+		.paper {
+			zoom: 0.43;
 		}
 	}
 </style>

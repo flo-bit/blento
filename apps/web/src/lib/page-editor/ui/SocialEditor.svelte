@@ -30,8 +30,8 @@
 	let width = $state(0);
 	// Reserve no space for editing controls. On a tight line, tuck the plus
 	// onto the last icon instead of shifting the link under the pointer.
-	// The row has two 20px gutters. Icons are at most 52px (44px in a List), with 8px gaps.
-	let free = $derived(width - (row ? 40 : 0) - group.links.length * (row ? 52 : 60) + 8);
+	// Icons are at most 52px (44px in a List), with 8px gaps.
+	let free = $derived(width - group.links.length * (row ? 52 : 60) + 8);
 	let space = $derived(
 		group.align === 'center' ? free / 2 : group.align === 'start' ? free - (row ? 0 : 40) : 0
 	);
@@ -112,13 +112,16 @@
 
 <div
 	bind:clientWidth={width}
-	class={['editable', row ? 'px-5' : 'size-full', selected && 'selected', open && 'editing']}
+	class={['editable', !row && 'size-full', selected && 'selected', open && 'editing']}
 >
 	<SocialIcons {group} {row} active={open ? index : undefined} onpick={pick}>
 		{#snippet actions(i, title)}
 			<button
 				type="button"
-				class="action remove border-base-300 bg-base-50 text-base-800 dark:border-base-700 dark:bg-base-900 dark:text-base-100 absolute -top-1.5 -left-1.5 size-5 shadow-sm hover:text-red-500"
+				class={[
+					'action remove border-base-300 bg-base-50 text-base-800 dark:border-base-700 dark:bg-base-900 dark:text-base-100 absolute -left-1.5 size-5 shadow-sm hover:text-red-500',
+					row ? '-bottom-1.5' : '-top-1.5'
+				]}
 				aria-label="Remove icon {i + 1}: {title}"
 				onclick={(event) => {
 					event.stopPropagation();

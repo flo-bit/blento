@@ -5,6 +5,7 @@
 	import { Ellipsis, GripVertical, Plus, Link, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
+	import { sectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
 	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
@@ -33,6 +34,7 @@
 	} = $props();
 
 	let rows = $derived(section.children ?? []);
+	let narrow = $derived((sectionLook(section).width ?? section.style?.width) === 'narrow');
 	let dragging = $state<string | null>(null);
 	let duration = $derived(prefersReducedMotion.current ? 0 : 190);
 	let views = $state<Record<string, Leaf>>({});
@@ -58,16 +60,27 @@
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
 		{@const leaf = leaves.get(node.id) ?? null}
+		{@const social = leaf?.body.kind === 'social'}
+		<!-- Narrow sections reserve an extra rem per side for editing. Give it back to
+		     social rows so icons wrap at the same width as the published list. -->
 		<div
 			data-row
-			class={['group/row relative', dragging === node.id && 'z-20']}
+			class={[
+				'group/row relative',
+				social && narrow && 'max-lg:-mx-4',
+				dragging === node.id && 'z-20'
+			]}
 			animate:flip={{ duration, easing: cubicOut }}
 			in:fly={{ y: 8, duration, easing: cubicOut }}
 		>
-			<span
+			<!-- A native target prevents touch hit testing from snapping to the adjacent row button. -->
+			<button
+				type="button"
+				tabindex="-1"
 				aria-hidden="true"
 				class={[
-					'text-base-500 absolute top-1/2 -left-6 grid h-9 w-5 -translate-y-1/2 cursor-grab touch-none place-items-center',
+					'text-base-500 absolute top-1/2 grid h-9 -translate-y-1/2 cursor-grab touch-none place-items-center',
+					social ? '-left-4 w-4' : '-left-6 w-5',
 					!selected && !touch && 'opacity-0 group-hover/row:opacity-100'
 				]}
 				onpointerdown={(event) => {
@@ -85,7 +98,7 @@
 				}}
 			>
 				<Icon img={GripVertical} size={16} />
-			</span>
+			</button>
 			<div
 				data-node={node.id}
 				data-sticker-card={node.id}
@@ -106,7 +119,7 @@
 				}}
 				onkeydown={(event) => keys(event, node)}
 			>
-				<ListSurface {leaf} editing>
+				<ListSurface {leaf} editing={!social}>
 					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={{ kind: kindOf(section) }} />
 				</ListSurface>
 				{#if selected}<button
