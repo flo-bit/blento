@@ -107,6 +107,7 @@
 {#snippet line()}
 	<EditLine
 		value={title}
+		wrap
 		label={button ? 'Button text' : 'Title'}
 		placeholder={button ? 'Button text' : domain}
 		class={button
@@ -150,7 +151,14 @@
 		{@render favicon()}
 		<div class="min-w-0 flex-1">
 			{@render line()}
-			{#if data.description}<span class="text-sm opacity-70">{String(data.description)}</span>{/if}
+			{#if data.description}<EditLine
+					wrap
+					label="Description"
+					value={String(data.description)}
+					class="block w-full text-left text-sm wrap-anywhere opacity-70"
+					onstart={select}
+					onchange={(description) => change({ description })}
+				/>{/if}
 		</div>
 		{@render destination(true)}
 	</div>

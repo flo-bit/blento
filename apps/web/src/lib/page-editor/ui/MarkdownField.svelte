@@ -10,7 +10,7 @@
 	 *
 	 * Moves to `@atmo-dev/kit/page-editor` with the v3 UI (spec §4.5).
 	 */
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { Editor } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
@@ -24,6 +24,7 @@
 		placeholder = '',
 		label,
 		focus = false,
+		hit,
 		onexit
 	}: {
 		value: string;
@@ -33,6 +34,8 @@
 		label: string;
 		/** Puts the cursor at the end once it runs. */
 		focus?: boolean;
+		/** Pointer location on the rendered text, before the editor mounted. */
+		hit?: { left: number; top: number };
 		/** Escape, or the focus left the field. */
 		onexit?: () => void;
 	} = $props();
@@ -121,7 +124,13 @@
 			}
 		});
 		mounted = true;
-		if (focus) editor.commands.focus('end');
+		if (focus) {
+			await tick();
+			if (editor && !editor.isDestroyed) {
+				const pos = hit && editor.view.posAtCoords(hit)?.pos;
+				editor.commands.focus(pos ?? 'end', { scrollIntoView: false });
+			}
+		}
 	});
 
 	onDestroy(() => editor?.destroy());

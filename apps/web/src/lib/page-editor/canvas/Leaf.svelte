@@ -9,6 +9,7 @@
 	import LinkEditor from './LinkEditor.svelte';
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
+	import { caretOffset } from './caret.ts';
 	import { controlsFor } from './controls.ts';
 	import { readSocial } from '../../page/social.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
@@ -44,8 +45,12 @@
 	let editing = $state(false);
 	let headingInput = $state<HTMLInputElement>();
 
-	function start(event: MouseEvent | KeyboardEvent) {
+	let caret: number | undefined;
+	let hit = $state<{ left: number; top: number }>();
+	function start(event: MouseEvent) {
 		event.stopPropagation();
+		caret = kind === 'section' ? caretOffset(event) : undefined;
+		hit = event.detail ? { left: event.clientX, top: event.clientY } : undefined;
 		ed.select(node.id);
 		editing = true;
 	}
@@ -54,10 +59,15 @@
 		document.querySelector<HTMLElement>(`[data-node="${node.id}"]`)?.focus({ preventScroll: true });
 	}
 	$effect(() => {
-		if (editing && kind === 'section') headingInput?.focus();
+		if (!editing || kind !== 'section' || !headingInput) return;
+		headingInput.focus({ preventScroll: true });
+		if (caret !== undefined) headingInput.setSelectionRange(caret, caret);
 	});
 	/** Started from outside (a new Text or Heading): edit at once. */
 	export function edit() {
+		if (editing) return;
+		caret = undefined;
+		hit = undefined;
 		editing = true;
 	}
 	const text = (value: string) => {
@@ -78,6 +88,7 @@
 			label="Text"
 			placeholder="Write something"
 			focus
+			{hit}
 			onchange={text}
 			onexit={leave}
 		/>
@@ -153,7 +164,7 @@
 				onpointerdown={(event) => event.stopPropagation()}
 				onkeydown={(event) => {
 					event.stopPropagation();
-					if (event.key === 'Enter' || event.key === 'Escape') {
+					if (!event.isComposing && (event.key === 'Enter' || event.key === 'Escape')) {
 						event.preventDefault();
 						leave();
 					}

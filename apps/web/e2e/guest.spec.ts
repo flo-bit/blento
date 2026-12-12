@@ -206,7 +206,7 @@ test('Grid link backgrounds use the same framing in preview', async ({ page }) =
 	await page.keyboard.press('Escape');
 	const image = page.locator('.card img.atmo-framed-image');
 	await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
-	await page.getByRole('button', { name: 'Preview' }).click();
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
 	await expect(page.locator('.link-title')).toHaveText('Photos');
 });
@@ -401,7 +401,7 @@ test('one Add button opens and closes every picker without reopening the menu', 
 	const bounds = await plus.boundingBox();
 	expect(bounds!.x + bounds!.width).toBeGreaterThan(page.viewportSize()!.width - 40);
 	await plus.click();
-	await expect(page.locator('[data-choice]')).toHaveText(['Page', 'Card']);
+	await expect(page.locator('[data-choice]')).toHaveText(['Page', 'Sticker', 'Card']);
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('radio', { name: 'Advanced' }).click();
@@ -617,6 +617,9 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	const height = await headingCard.evaluate((el) => el.offsetHeight);
 	await headingCard.getByText('Get in touch').click();
 	await expect(title).toBeFocused();
+	const headingCaret = await title.evaluate((el: HTMLInputElement) => el.selectionStart);
+	expect(headingCaret).toBeGreaterThan(0);
+	expect(headingCaret).toBeLessThan('Get in touch'.length);
 	await expect(title).toHaveCSS('font-size', '36px');
 	await expect(title).toHaveCSS('text-align', 'center');
 	expect(await headingCard.evaluate((el) => el.offsetHeight)).toBe(height);
@@ -627,6 +630,10 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await dialog.getByRole('button', { name: 'Add button' }).click();
 	await page.getByText('Say hello').click();
 	const buttonText = page.getByRole('textbox', { name: 'Button text' });
+	await expect(buttonText).toBeFocused();
+	const buttonCaret = await buttonText.evaluate((el: HTMLInputElement) => el.selectionStart);
+	expect(buttonCaret).toBeGreaterThan(0);
+	expect(buttonCaret).toBeLessThan('Say hello'.length);
 	await buttonText.fill('Write to me');
 	await buttonText.press('Enter');
 	await page.getByRole('button', { name: 'Change URL' }).click();
@@ -727,8 +734,11 @@ test('List text stays editable and timers fit a row in editor and preview', asyn
 	await expect(card.locator('[data-inline]')).toBeVisible();
 	const height = await card.evaluate((el) => el.offsetHeight);
 	const lineHeight = await paragraph.evaluate((el) => getComputedStyle(el).lineHeight);
-	await page.getByText('Making something new').click();
+	await page.getByText('Making something new').click({ position: { x: 34, y: 10 } });
 	await expect(text).toBeFocused();
+	const richCaret = await text.evaluate(() => document.getSelection()?.focusOffset);
+	expect(richCaret).toBeGreaterThan(0);
+	expect(richCaret).toBeLessThan(9);
 	await expect(paragraph).toHaveCSS('line-height', lineHeight);
 	expect(await card.evaluate((el) => el.offsetHeight)).toBe(height);
 	await text.press('ControlOrMeta+a');
@@ -816,7 +826,20 @@ test.describe('small screen', () => {
 		await chooser.setFiles(picture);
 		await expect(card.locator('img')).toBeVisible();
 		await card.getByText('example.org').tap();
-		await card.getByRole('textbox', { name: 'Title' }).fill('My work');
+		const title = card.getByRole('textbox', { name: 'Title' });
+		const long = 'My work in the studio and on the road, a collection of photographs';
+		await title.fill(long);
+		await title.press('Enter');
+		const label = card.getByText(long);
+		// Let the List finish animating the previous edit from one line to three.
+		await label.tap({ trial: true });
+		const before = await label.boundingBox();
+		expect(before!.height).toBeGreaterThan(40);
+		await label.tap({ position: { x: 38, y: 34 } });
+		await expect(title).toBeFocused();
+		expect(await title.boundingBox()).toEqual(before);
+		expect(await title.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBeGreaterThan(8);
+		await title.fill('My work');
 		await page.getByRole('button', { name: 'Preview' }).tap();
 		const link = page.getByRole('link', { name: 'My work' });
 		await expect(link).toHaveAttribute('href', 'https://example.org/test');
