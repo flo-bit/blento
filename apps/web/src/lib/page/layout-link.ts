@@ -1,6 +1,7 @@
 import { isPresetId, paletteName, findFont, RADII, SURFACES } from '@atmo-dev/kit/page-theme';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { isSticker } from './stickers.ts';
+import { isSectionPhoto } from './section-photo.ts';
 import { readType } from './typography.ts';
 import { readHeader } from './header.ts';
 import { blockOptions, isBlock } from './blocks.ts';
@@ -109,6 +110,7 @@ function options(input: unknown) {
 			shape: choice(v.shape, 'Square', 'Portrait', 'Landscape', 'square', 'portrait', 'landscape'),
 			tone: choice(v.tone, 'clear', 'accent', 'gradient'),
 			position: v.position === undefined ? undefined : int(v.position, 0, 8, 4),
+			phonePosition: int(v.phonePosition, 0, 8),
 			height: choice(v.height, 'regular', 'compact', 'tall', 'viewport'),
 			side: choice(v.side, 'left', 'right'),
 			order: choice(v.order, 'text', 'photo'),
@@ -172,7 +174,7 @@ export function layoutCode(sections: readonly PageNode[], theme: unknown) {
 	const profile = sections.find((node) => node.content?.$type === 'page.atmo.content#profile');
 	const parts = sections.flatMap((node) => {
 		const look = sectionLook(node);
-		if (look.hidden || node === profile || isSticker(node)) return [];
+		if (look.hidden || node === profile || isSticker(node) || isSectionPhoto(node)) return [];
 		const kind =
 			node.layout?.$type === 'page.atmo.layout#grid'
 				? 'grid'

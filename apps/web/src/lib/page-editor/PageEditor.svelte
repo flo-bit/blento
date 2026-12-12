@@ -85,6 +85,9 @@
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
+	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
+	import InlineCrop from './canvas/InlineCrop.svelte';
+	import { isSectionPhoto, photoViews } from '../page/section-photo.ts';
 	import { sectionLook, publicLook } from '../page/section-look.ts';
 	import { sections } from '../page/sections.ts';
 	import { blockOptions, isBlock } from '../page/blocks.ts';
@@ -230,6 +233,7 @@
 		return out;
 	});
 	let stickers = $derived(stickerViews(ed.sections, (node) => leaves.get(node.id) ?? null));
+	const photos = $derived(photoViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	let pageRoot = $state<HTMLDivElement>();
 	let stickerFile = $state<HTMLInputElement>();
 	let stickerPage = '';
@@ -278,7 +282,10 @@
 		];
 	}
 	let shape = $derived(
-		JSON.stringify([ed.open, ed.sections.filter((node) => !isSticker(node)).map(sourceShape)])
+		JSON.stringify([
+			ed.open,
+			ed.sections.filter((node) => !isSticker(node) && !isSectionPhoto(node)).map(sourceShape)
+		])
 	);
 	let refreshing: ReturnType<typeof setTimeout> | undefined;
 	let firstShape = '';
@@ -1107,9 +1114,10 @@
 								{@const Block = blockEditor(kind)}
 								{@const current = !ed.preview && ed.several && ed.section === section}
 								{@const look = sectionLook(section)}
+								{@const photo = photos.get(section.id)}
 								{#if ed.preview}
 									{#if !look.hidden}
-										<SectionFrame look={publicLook(look)} side={!!side}>
+										<SectionFrame look={publicLook(look)} {photo} side={!!side}>
 											<Preview
 												{section}
 												{leaves}
@@ -1119,7 +1127,7 @@
 										</SectionFrame>
 									{/if}
 								{:else}
-									<SectionFrame {look} editing side={!!side}>
+									<SectionFrame {look} {photo} editing side={!!side}>
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<section
 											data-section={section.id}
@@ -1141,6 +1149,12 @@
 												ed.currentId = section.id;
 											}}
 										>
+											{#if photo}
+												{@const image = ed.find(photo.leaf.id)?.node}
+												<PhotoPaper {photo}>
+													{#if image}<InlineCrop {ed} node={image} placement="feature" />{/if}
+												</PhotoPaper>
+											{/if}
 											{#if ed.several}
 												<SectionHandle
 													{ed}
@@ -1252,7 +1266,7 @@
 			{/if}
 		</ContextProvider>
 
-		{#if selected && !isSticker(selected)}
+		{#if selected && !isSticker(selected) && !isSectionPhoto(selected)}
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
 				onCloseAutoFocus={closeFocus}
@@ -1268,7 +1282,7 @@
 
 		{#if !ed.preview}
 			<div
-				class="floating-add fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
+				class="floating-add pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
 			>
 				<AddButton
 					advanced={ed.several}

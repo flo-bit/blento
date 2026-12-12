@@ -164,6 +164,7 @@ export interface AtmoView {
 	sections: ViewNode[];
 	layoutCode?: string;
 	stickers?: import('./stickers.ts').PlacedSticker[];
+	sectionPhotos?: import('./section-photo.ts').SectionPhoto[];
 	/** The owner has not added anything yet. */
 	empty: boolean;
 }

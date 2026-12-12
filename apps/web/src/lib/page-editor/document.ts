@@ -23,6 +23,7 @@ import {
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
 import { isSticker } from '../page/stickers.ts';
+import { isSectionPhoto } from '../page/section-photo.ts';
 import { sectionLook } from '../page/section-look.ts';
 import { sections, variantOf, type SectionKind as Kind } from '../page/sections.ts';
 
@@ -41,7 +42,9 @@ export function kindOf(node: PageNode): Kind {
 
 /** Sections that are not the profile: what the page stacks. */
 export const contentOf = (page: StoredPage | undefined) =>
-	sectionsOf(page).filter((node) => !isSticker(node) && kindOf(node) !== 'profile');
+	sectionsOf(page).filter(
+		(node) => !isSticker(node) && !isSectionPhoto(node) && kindOf(node) !== 'profile'
+	);
 
 export const holdsCards = (node: PageNode | undefined) =>
 	!!node && sections[kindOf(node)].cards !== 'none';

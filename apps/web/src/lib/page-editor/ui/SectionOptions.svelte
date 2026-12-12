@@ -87,7 +87,7 @@
 		{#if ed.content[0]?.id !== node.id}
 			<SectionSurfaceGap {look} {change} />
 		{/if}
-		<SectionSurface {look} {change} />
+		<SectionSurface {ed} section={node} {look} {change} />
 	</div>
 </details>
 {#if !fixed || look.hidden}

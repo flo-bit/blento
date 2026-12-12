@@ -302,6 +302,32 @@ describe('golden renders', () => {
 		expect(atmo.sections.some((s: Value) => s.id === 'decoration')).toBe(false);
 	});
 
+	it('renders a background only inside its target section with no independent card or controls', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const photo = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		const paper = (target: string) => ({
+			...photo,
+			id: `background-${target}`,
+			preset: 'section-photo',
+			style: {
+				sectionPhoto: { target, shade: 46, ink: 'dark' },
+				imageFrame: { ratio: 'original', x: 200, y: 500, zoom: 175 }
+			}
+		});
+		page.value.sections = [...sections, paper('work'), paper('absent')];
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html, data } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html.match(/data-section-photo/g)).toHaveLength(1);
+		expect(html).toContain('--shade: 0.46');
+		expect(html).toContain('--crop-x: 20%; --crop-y: 50%; --crop-scale: 1.75');
+		expect(html).not.toContain('Crop image');
+		const { atmo } = JSON.parse(data);
+		expect(atmo.sectionPhotos).toHaveLength(1);
+		expect(atmo.sections.some((s: { id: string }) => s.id.startsWith('background-'))).toBe(false);
+	});
+
 	it('renders the profile crop on the avatar only, without editor controls', async () => {
 		const bundle: Bundle = fixture('sections/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;

@@ -294,7 +294,12 @@
 }
 
 /* Unboxed writing follows the paper's ink. Cards and photos retain their own color roles. */
-.section-frame:is([data-surface='solid'], [data-surface='dusk'], [data-surface='accent'])
+.section-frame:is(
+		[data-surface='solid'],
+		[data-surface='dusk'],
+		[data-surface='accent'],
+		[data-surface='photo']
+	)
 	:is(.prose, .section-heading, h2[id]):not(.card *) {
 	color: var(--frame-fg);
 	--tw-prose-body: currentColor;
@@ -307,7 +312,12 @@
 	--tw-prose-bullets: currentColor;
 }
 
-.section-frame:is([data-surface='solid'], [data-surface='dusk'], [data-surface='accent'])
+.section-frame:is(
+		[data-surface='solid'],
+		[data-surface='dusk'],
+		[data-surface='accent'],
+		[data-surface='photo']
+	)
 	.prose:not(.card *)
 	a {
 	color: inherit;

@@ -55,6 +55,7 @@ import { createCardRegistry } from '#lib/page/registry.ts';
 import { leaves, pageSections } from '#lib/page/layout.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { stickerViews } from '#lib/page/stickers.ts';
+import { photoViews } from '#lib/page/section-photo.ts';
 import { layoutCode } from '#lib/page/layout-link.ts';
 import { repairGrid } from './repair.ts';
 import {
@@ -816,10 +817,15 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		repair: migrated ? undefined : repairGrid
 	});
 	const stickers = stickerViews(nodes as PageNode[], (node) => bridge.leaf(node));
+	const photos = photoViews(nodes as PageNode[], (node) => bridge.leaf(node));
+	const sectionPhotos = sections.flatMap((section) =>
+		section.type === 'profile' ? [] : (photos.get(section.id) ?? [])
+	);
 	// Uploaded artwork needs ordinary blob resolution (including SVG). An original-artwork
 	// link is verified by the viewer, never by a link preview or other card source.
 	const all = [
 		...leaves(sections),
+		...sectionPhotos.filter((p) => p.leaf.body.kind === 'image').map((p) => p.leaf),
 		...stickers.filter((s) => !s.ref && s.leaf.body.kind === 'image').map((s) => s.leaf)
 	];
 	const byId = new Map<string, AnyNode>();
@@ -995,6 +1001,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		...(header && { header }),
 		sections,
 		...(stickers.length && { stickers }),
+		...(sectionPhotos.length && { sectionPhotos }),
 		empty: all.length === 0 && !stickers.length && path === '/' && !migrated
 	};
 	const routes = options.routes ? sitePaths(await pages(), home) : undefined;

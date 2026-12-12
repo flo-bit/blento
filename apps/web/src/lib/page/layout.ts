@@ -13,6 +13,7 @@ import { blockOptions } from './blocks.ts';
 import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
 import { STICKER } from './stickers.ts';
+import { SECTION_PHOTO } from './section-photo.ts';
 import { readFrame } from './image-frame.ts';
 import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
@@ -114,7 +115,7 @@ export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
 		nodes
 			.map((node) => {
 				const look = sectionLook({ style: node.style });
-				if (look.hidden || node.preset === STICKER) return null;
+				if (look.hidden || node.preset === STICKER || node.preset === SECTION_PHOTO) return null;
 				const view = toView(node, ctx, true);
 				const frame = publicLook(look);
 				if (view && view.type !== 'profile' && frame) {

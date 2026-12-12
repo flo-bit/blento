@@ -163,7 +163,11 @@
 									</div>
 								{/if}
 							{:else}
-								<SectionFrame look={node.frame} side={!!side}>
+								<SectionFrame
+									look={node.frame}
+									photo={view.sectionPhotos?.find((p) => p.target === node.id)}
+									side={!!side}
+								>
 									<Section {node} {isMobile} />
 								</SectionFrame>
 							{/if}

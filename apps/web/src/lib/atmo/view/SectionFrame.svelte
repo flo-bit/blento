@@ -3,12 +3,22 @@
 	import type { SectionLook } from '#lib/page/section-look.ts';
 	import { cellStyle } from '#lib/page/safe.ts';
 	import { typeAttributes } from '#lib/page/typography.ts';
+	import type { SectionPhoto } from '#lib/page/section-photo.ts';
+	import PhotoPaper from './PhotoPaper.svelte';
 	let {
-		look,
+		look: options,
+		photo,
 		editing = false,
 		side = false,
 		children
-	}: { look?: SectionLook; editing?: boolean; side?: boolean; children: Snippet } = $props();
+	}: {
+		look?: SectionLook;
+		photo?: SectionPhoto;
+		editing?: boolean;
+		side?: boolean;
+		children: Snippet;
+	} = $props();
+	const look = $derived(options ?? (photo ? ({} as SectionLook) : undefined));
 	const color = $derived(look?.color ?? '#f6dfbc');
 	function foreground(hex: string) {
 		const [r, g, b] = [1, 3, 5].map((i) => {
@@ -26,7 +36,8 @@
 		class:side
 		data-width={look.width}
 		data-space={look.space}
-		data-surface={look.surface}
+		data-surface={photo ? 'photo' : look.surface}
+		data-ink={photo?.ink}
 		data-corners={look.corners}
 		data-texture={look.texture}
 		data-gap-before={look.gapBefore}
@@ -36,6 +47,7 @@
 			'--section-gap': look.gapBefore === undefined ? undefined : `${look.gapBefore}px`
 		})}
 	>
+		{#if photo && !editing}<PhotoPaper {photo} />{/if}
 		{@render children()}
 	</div>
 {:else}
@@ -94,6 +106,19 @@
 		background: var(--frame-texture, none), var(--frame-bg, transparent);
 		color: var(--frame-fg, inherit);
 		border-radius: var(--frame-radius, 0);
+	}
+	.section-frame:not(.editing)[data-ink],
+	.editing[data-ink] > :global(section) {
+		position: relative;
+		isolation: isolate;
+	}
+	[data-ink='dark'] {
+		--frame-fg: #111;
+		--backdrop: #fff;
+	}
+	[data-ink='light'] {
+		--frame-fg: #fff;
+		--backdrop: #111;
 	}
 	[data-texture] {
 		--mark: color-mix(in srgb, currentColor 9%, transparent);

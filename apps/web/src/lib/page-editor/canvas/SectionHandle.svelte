@@ -150,7 +150,7 @@
 	>
 		<div class="grid gap-3 text-[.8125rem]">
 			{#if hasGap}<SectionSurfaceGap {look} {change} />{/if}
-			<SectionSurface {look} {change} samples />
+			<SectionSurface {ed} {section} {look} {change} samples />
 		</div>
 	</Sheet>
 {/if}

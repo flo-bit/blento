@@ -79,6 +79,8 @@ import {
 	type SimpleLayout
 } from './recipes.ts';
 import { isSticker } from '../page/stickers.ts';
+import { isSectionPhoto } from '../page/section-photo.ts';
+import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
@@ -287,7 +289,8 @@ export class EditorState {
 		const top = sectionsOf(this.page).find(
 			(node) => node.id === (where.path.length > 1 ? sectionsOf(this.page)[where.path[0]].id : id)
 		);
-		if (top && !isSticker(top) && kindOf(top) !== 'profile') this.currentId = top.id;
+		if (top && !isSticker(top) && !isSectionPhoto(top) && kindOf(top) !== 'profile')
+			this.currentId = top.id;
 	}
 	// Reset stateful legacy field components when history replaces their values.
 	historyRevision = $state(0);
@@ -690,7 +693,16 @@ export class EditorState {
 	}
 	remove(id: string) {
 		const name = this.find(id) ? this.nameOf(this.find(id)!.node) : 'Element';
-		if ('error' in this.core.run('removeNode', { page: this.open, node: id })) return;
+		const photo = photoFor(this, id);
+		const tx = this.core.transaction();
+		if (
+			'error' in tx.run('removeNode', { page: this.open, node: id }) ||
+			(photo && 'error' in tx.run('removeNode', { page: this.open, node: photo.id }))
+		) {
+			tx.cancel();
+			return;
+		}
+		tx.commit();
 		this.select(null);
 		this.say(`${name} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
@@ -761,18 +773,32 @@ export class EditorState {
 			return { ...node, id, ...(node.children && { children: node.children.map(copy) }) };
 		}
 		const node = copy(from.node);
-		const tasks = tasksOf(this.doc, this.page, everyId([from.node])).map((task) =>
-			task.kind === 'reuploadIcon' ? task : { ...task, node: ids.get(task.node) ?? task.node }
-		);
+		const photo = photoFor(this, section.id);
+		const background = photo && stylePhoto(copy(photo), { target: node.id });
+		const copiedTasks = (source: PageNode) =>
+			tasksOf(this.doc, this.page, everyId([source])).map((task) =>
+				task.kind === 'reuploadIcon' ? task : { ...task, node: ids.get(task.node) ?? task.node }
+			);
 		const tx = this.core.transaction();
 		const insert = tx.run('insertNode', {
 			page: target.rkey,
 			node,
-			tasks,
+			tasks: copiedTasks(from.node),
 			...(!destination && { index: from.index + 1 })
 		});
 		if (
 			'error' in insert ||
+			(photo &&
+				background &&
+				'error' in
+					tx.run('insertNode', {
+						page: target.rkey,
+						node: background,
+						tasks: copiedTasks(photo)
+					})) ||
+			(destination &&
+				photo &&
+				'error' in tx.run('removeNode', { page: this.open, node: photo.id })) ||
 			(destination && 'error' in tx.run('removeNode', { page: this.open, node: section.id }))
 		) {
 			tx.cancel();
