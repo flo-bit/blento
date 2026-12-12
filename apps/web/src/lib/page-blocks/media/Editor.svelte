@@ -26,12 +26,31 @@
 	import { photo, preferences } from './media.ts';
 	import { accepts, upload, validImage } from './upload.ts';
 	import Layout from './Layout.svelte';
+	import Adjust from '../adjust.svelte';
 	import Picture from './Picture.svelte';
 	import TickerItem from './TickerItem.svelte';
 	import TickerUrl from './TickerUrl.svelte';
 	let { ed, section, kind, options, leaves, onslot, onkey, touch }: EditorProps = $props();
 	const host = getPageHost();
-	let prefs = $derived(preferences(options));
+	let draft = $state<{
+		columns?: number;
+		gapPx?: number;
+		stripHeight?: number;
+		frameHeight?: number;
+	}>({});
+	let prefs = $derived(preferences({ ...options, ...draft }));
+	function measureFrame(handle: HTMLElement) {
+		const { width, height } = handle.closest('[data-media-id]')!.getBoundingClientRect();
+		return (dy: number) => ((height + dy) * 100) / width;
+	}
+	function measureColumns(handle: HTMLElement) {
+		const tile = handle.closest<HTMLElement>('[data-media-id]')!;
+		const track = tile.parentElement!;
+		const gap = parseFloat(getComputedStyle(track).columnGap);
+		const width = track.getBoundingClientRect().width;
+		const cell = tile.getBoundingClientRect().width;
+		return (dx: number) => (width + gap) / Math.max(1, cell + gap + dx);
+	}
 	let nodes = $derived(section.children ?? []);
 	let selected = $derived(nodes.findIndex((node) => node.id === ed.selected));
 	let active = $derived(nodes[selected]);
@@ -169,6 +188,90 @@
 			ratios={photos.map((p) => p?.ratio ?? 0)}
 			editing
 		>
+			{#snippet boundaries(columns, limit, gap, width)}
+				{#if kind === 'gallery' && width}
+					{#if prefs.layout === 'Filmstrip'}
+						{@const max = Math.min(440, Math.floor(width * 0.78))}
+						{@const height = Math.min(
+							max,
+							prefs.stripHeight ?? { Small: 138, Medium: 220, Large: 340 }[prefs.size]
+						)}
+						{#if max > 100}<div class="strip-boundary">
+								<Adjust
+									vertical
+									label="Photo height"
+									value={height}
+									min={100}
+									{max}
+									unit="px"
+									stops={[138, 220, 340]}
+									measure={() => {
+										const start = height;
+										return (dy) => start + dy;
+									}}
+									preview={(v) => (draft = v === undefined ? {} : { stripHeight: v })}
+									commit={(stripHeight) => ed.setBlock(section, { stripHeight })}
+								/>
+							</div>{/if}
+					{:else}
+						{#if prefs.layout === 'Grid'}
+							<div class="frame-boundary">
+								<Adjust
+									vertical
+									label="Frame height"
+									value={prefs.frameHeight ??
+										{ Square: 100, Portrait: 125, Landscape: 67 }[prefs.shape]}
+									min={65}
+									max={150}
+									unit="%"
+									stops={[67, 100, 125]}
+									measure={measureFrame}
+									preview={(v) => (draft = v === undefined ? {} : { frameHeight: v })}
+									commit={(frameHeight) => ed.setBlock(section, { frameHeight })}
+								/>
+							</div>
+						{/if}
+						{#if prefs.layout !== 'Justified' && limit > 1}
+							<div class="column-boundary" class:edge={columns === 1}>
+								<Adjust
+									label="Columns"
+									value={columns}
+									min={1}
+									max={limit}
+									unit=""
+									stops={[]}
+									reversed
+									measure={measureColumns}
+									preview={(v) => (draft = v === undefined ? {} : { columns: v })}
+									commit={(columns) => ed.setBlock(section, { columns })}
+								/>
+							</div>
+						{/if}
+						{#if nodes.length > 1}<div
+								class="gap-boundary"
+								class:corner={prefs.layout === 'Grid'}
+								class:edge={columns === 1}
+							>
+								<Adjust
+									vertical
+									label="Spacing"
+									value={gap}
+									min={0}
+									max={40}
+									unit="px"
+									snapDistance={2}
+									stops={[0, 8, 16, 24]}
+									measure={() => {
+										const start = gap;
+										return (dy) => start + dy;
+									}}
+									preview={(v) => (draft = v === undefined ? {} : { gapPx: v })}
+									commit={(gapPx) => ed.setBlock(section, { gapPx })}
+								/>
+							</div>{/if}
+					{/if}
+				{/if}
+			{/snippet}
 			{#snippet children(i)}
 				{@const node = nodes[i]}
 				{@const leaf = leaves.get(node.id) ?? null}
@@ -430,6 +533,52 @@
 		container-type: inline-size;
 		position: relative;
 		min-width: 0;
+	}
+	.editor :global(.media):has(> .strip-boundary) {
+		position: relative;
+	}
+	.editor :global(.tile):has(:global(.adjust)) {
+		z-index: 1;
+	}
+	@media (hover: none) {
+		.editor:not(:has(.element[aria-pressed='true'], :global(.adjust:focus))) :global(.adjust) {
+			opacity: 0;
+			pointer-events: none;
+		}
+	}
+	.column-boundary,
+	.frame-boundary,
+	.gap-boundary,
+	.strip-boundary {
+		position: absolute;
+		z-index: 11;
+	}
+	.column-boundary {
+		top: min(50%, 8rem);
+		right: calc(var(--gap) / -2);
+	}
+	.column-boundary.edge {
+		right: 5px;
+	}
+	.gap-boundary.corner {
+		left: auto;
+		right: calc(var(--gap) / -2);
+	}
+	.gap-boundary.corner.edge {
+		right: 24px;
+	}
+	.frame-boundary,
+	.gap-boundary {
+		left: 50%;
+		bottom: 0;
+	}
+	.strip-boundary {
+		left: 50%;
+		top: min(78cqw, var(--height));
+	}
+	.editor:has(:global(.reposition), :global(.caption :focus))
+		:is(.column-boundary, .gap-boundary, .frame-boundary, .strip-boundary) {
+		display: none;
 	}
 	.editor.over {
 		outline: 2px solid currentColor;

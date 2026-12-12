@@ -39,6 +39,14 @@ const action = (uri: string) => ({
 });
 
 describe('story flow', () => {
+	it('accepts integral split widths without replacing legacy presets on malformed values', () => {
+		for (const photoWidth of [28, 41, 68])
+			expect(appearance({ photoWidth }, false).photoWidth).toBe(photoWidth);
+		for (const photoWidth of [27, 69, 32.1, '40%'])
+			expect(appearance({ photoWidth, proportion: 'large' }, false)).toEqual(
+				appearance({ proportion: 'large' }, false)
+			);
+	});
 	it('ignores malformed options, escapes text and omits invalid destinations', () => {
 		const bad = {
 			overlay: Infinity,
@@ -124,7 +132,7 @@ describe('story flow', () => {
 		const children = blank(2);
 		children[0].content = { $type: 'page.atmo.content#text', text: 'My photo' };
 		ed.replaceBlock({ ...section(), children: [...children, photo()] });
-		ed.setBlock(section(), { side: 'right' });
+		ed.setBlock(section(), { side: 'right', photoWidth: 41 });
 		expect(ed.pageTasks).toHaveLength(1);
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();
@@ -132,8 +140,10 @@ describe('story flow', () => {
 		expect(validateRecord(stored)).toEqual([]);
 		expect(JSON.stringify(stored)).not.toContain('blob:');
 		const block = (stored.sections as AnyNode[]).find((n) => n.id === id)!;
-		expect(block.style).toMatchObject({ block: { side: 'right' } });
-		const html = draw('split', block.children!);
+		expect(block.style).toMatchObject({ block: { side: 'right', photoWidth: 41 } });
+		const html = draw('split', block.children!, { side: 'right', photoWidth: 41 });
+		expect(html).toMatch(/--first:\s*59fr/);
+		expect(html).toMatch(/--last:\s*41fr/);
 		expect(html).toContain('My photo');
 		expect(html).toContain('alt="A pixel"');
 		expect(html).toContain('--crop-scale: 1.75');

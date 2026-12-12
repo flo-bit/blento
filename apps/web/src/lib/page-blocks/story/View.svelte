@@ -16,16 +16,25 @@
 		field,
 		actions,
 		photoControl,
+		divider,
 		tools
 	}: ViewProps & {
 		field?: Snippet<[number, number, string, string, string]>;
 		actions?: Snippet<[number, Leaf[]]>;
 		photoControl?: Snippet<[boolean]>;
+		divider?: Snippet;
 		tools?: Snippet<[number]>;
 	} = $props();
 	const host = getPageHost();
 	const hero = $derived(kind === 'hero');
 	const look = $derived(appearance(options, hero));
+	const first = $derived(
+		!hero && look.photoWidth
+			? look.side === 'left'
+				? look.photoWidth
+				: 100 - look.photoWidth
+			: undefined
+	);
 	const photo = $derived(items.find(photoLeaf));
 	const data = $derived(photo?.item.cardData);
 	const src = $derived(
@@ -87,6 +96,8 @@
 			data-order={look.order}
 			data-proportion={look.proportion}
 			data-placement={placement}
+			style:--first={first ? `${first}fr` : undefined}
+			style:--last={first ? `${100 - first}fr` : undefined}
 			class:withMedia={!!src || !!photoControl}
 		>
 			{#if hero}
@@ -95,6 +106,7 @@
 			{:else if src || photoControl}
 				<div class="media" data-shape={look.shape}>{@render picture()}</div>
 			{/if}
+			{#if !hero && divider}<div class="divider">{@render divider()}</div>{/if}
 			<div class="copy" data-align={align}>
 				{#if field || text(fields[0]).trim()}
 					<h2>
@@ -193,7 +205,8 @@
 		background: white;
 	}
 	.split {
-		gap: clamp(1.4rem, 5cqw, 4rem);
+		--split-gap: clamp(1.4rem, 5cqw, 4rem);
+		gap: var(--split-gap);
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.split:not(.clear) {
@@ -317,7 +330,20 @@
 	.actions :global(.story-action:hover) {
 		opacity: 0.82;
 	}
+	.divider {
+		position: absolute;
+		grid-column: 1 / 2;
+		top: min(50%, 10rem);
+		right: calc(var(--split-gap) / -2);
+		z-index: 2;
+	}
+	.split:has(:global(.reposition)) .divider {
+		display: none;
+	}
 	@container (width < 36rem) {
+		.divider {
+			display: none;
+		}
 		.split[data-order='text'] .media {
 			order: 1;
 		}

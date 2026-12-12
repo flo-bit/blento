@@ -13,7 +13,12 @@ function choice<T extends string>(value: unknown, values: readonly T[], fallback
 }
 export function preferences(options: BlockOptions) {
 	const columns = options.columns;
+	const bounded = (n: unknown, min: number, max: number) =>
+		typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max ? n : undefined;
 	return {
+		frameHeight: bounded(options.frameHeight, 65, 150),
+		gapPx: bounded(options.gapPx, 0, 40),
+		stripHeight: bounded(options.stripHeight, 100, 440),
 		layout: choice(options.layout, layouts, 'Grid'),
 		size: choice(options.size, sizes, 'Medium'),
 		shape: choice(options.shape, shapes, 'Square'),

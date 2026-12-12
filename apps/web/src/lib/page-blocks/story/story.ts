@@ -63,6 +63,13 @@ export function appearance(options: BlockOptions, hero: boolean) {
 		ink: options.ink === 'dark' ? 'dark' : 'light',
 		side: options.side === 'right' ? 'right' : 'left',
 		order: options.order === 'text' ? 'text' : 'photo',
+		photoWidth:
+			typeof options.photoWidth === 'number' &&
+			Number.isInteger(options.photoWidth) &&
+			options.photoWidth >= 28 &&
+			options.photoWidth <= 68
+				? options.photoWidth
+				: undefined,
 		proportion: choice(options.proportion, ['half', 'small', 'large']),
 		shape: choice(options.shape, ['square', 'landscape', 'portrait']),
 		expanded: options.expanded === true,

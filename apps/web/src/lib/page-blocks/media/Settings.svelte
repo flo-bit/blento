@@ -6,19 +6,33 @@
 	let { ed, section, kind, options }: SettingsProps = $props();
 	let prefs = $derived(preferences(options));
 	let rail = $derived(kind === 'carousel' || ['Filmstrip', 'Slideshow'].includes(prefs.layout));
+	function customValue(key: string) {
+		if (kind !== 'gallery') return;
+		if (key === 'gap') return prefs.gapPx;
+		if (key === 'size') return prefs.stripHeight;
+		if (key === 'shape') return prefs.frameHeight;
+	}
 	function set(key: string, value: unknown) {
-		ed.setBlock(section, { [key]: value });
+		const patch: Record<string, unknown> = { [key]: value };
+		if (key === 'gap') patch.gapPx = undefined;
+		if (key === 'size') patch.stripHeight = undefined;
+		if (key === 'shape') patch.frameHeight = undefined;
+		ed.setBlock(section, patch);
 	}
 </script>
 
 {#snippet select(key: keyof typeof prefs, label: string, values: readonly string[])}
+	{@const custom = customValue(key)}
 	<label class="grid gap-1.5 text-sm font-medium">
 		{label}
 		<Select
-			value={String(prefs[key])}
+			value={custom === undefined ? String(prefs[key]) : 'custom'}
 			onchange={(e) =>
 				set(key, key === 'columns' ? Number(e.currentTarget.value) : e.currentTarget.value)}
 		>
+			{#if custom !== undefined}<option disabled value="custom">
+					{custom}{key === 'shape' ? '%' : 'px'}
+				</option>{/if}
 			{#each values as value (value)}<option {value}>{value}</option>{/each}
 		</Select>
 	</label>

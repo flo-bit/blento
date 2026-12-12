@@ -9,7 +9,10 @@
 	const photo = $derived(section.children?.find(photoNode));
 	const data = $derived(photo ? ed.settingsOf(photo) : {});
 	function set(key: string, value: string | number | boolean) {
-		ed.setBlock(section, { [key]: value });
+		ed.setBlock(
+			section,
+			key === 'proportion' ? { proportion: value, photoWidth: undefined } : { [key]: value }
+		);
 	}
 	function remove() {
 		ed.replaceBlock({
@@ -21,12 +24,13 @@
 
 {#snippet choices(key: keyof typeof look, label: string, values: Record<string, string>)}
 	<div class="grid gap-1.5 text-sm font-medium">
-		{label}
+		{label}{#if key === 'proportion' && look.photoWidth}
+			· {look.photoWidth}%{/if}
 		<ToggleGroup
 			aria-label={label}
 			class="grid auto-cols-fr grid-flow-col"
 			bind:value={
-				() => String(look[key]),
+				() => (key === 'proportion' && look.photoWidth ? '' : String(look[key])),
 				(v) => {
 					if (v) set(key, v);
 				}
@@ -65,6 +69,17 @@
 	{:else}
 		{@render choices('side', 'Photo side', { left: 'Left', right: 'Right' })}
 		{@render choices('proportion', 'Photo width', { small: '38%', half: '50%', large: '62%' })}
+		<input
+			type="range"
+			class="accent-accent-600 w-full cursor-pointer"
+			min="28"
+			max="68"
+			aria-label="Photo width on wide screens"
+			value={look.photoWidth ??
+				(look.proportion === 'small' ? 38 : look.proportion === 'large' ? 62 : 50)}
+			oninput={(event) =>
+				ed.setBlock(section, { photoWidth: event.currentTarget.valueAsNumber }, 'photoWidth')}
+		/>
 		{@render choices('shape', 'Photo shape', {
 			portrait: 'Portrait',
 			square: 'Square',

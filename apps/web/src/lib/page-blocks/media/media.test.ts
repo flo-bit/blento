@@ -7,6 +7,19 @@ import { openEditor } from '#lib/page-editor/document.ts';
 import { newGuest } from '#lib/page-editor/guest.ts';
 
 describe('Media layouts', () => {
+	it('only accepts portable integer dimensions for gallery boundaries', () => {
+		expect(preferences({ gapPx: 0, stripHeight: 440, frameHeight: 65 })).toMatchObject({
+			gapPx: 0,
+			stripHeight: 440,
+			frameHeight: 65
+		});
+		for (const options of [
+			{ gapPx: -1, stripHeight: 99, frameHeight: 64 },
+			{ gapPx: 41, stripHeight: 441, frameHeight: 151 },
+			{ gapPx: 1.5, stripHeight: '140px', frameHeight: 100.1 }
+		])
+			expect(preferences(options)).toEqual(preferences({}));
+	});
 	it('does not interpret malformed display options as style, dimensions or behavior', () => {
 		const bad = {
 			columns: Infinity,

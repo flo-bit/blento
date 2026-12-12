@@ -6,7 +6,8 @@
 	import { attachPhoto } from './photo.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import type { EditorProps } from '../types.ts';
-	import { blank, buttonNode, groups, href, photoNode, text } from './story.ts';
+	import Adjust from '../adjust.svelte';
+	import { appearance, blank, buttonNode, groups, href, photoNode, text } from './story.ts';
 	import View from './View.svelte';
 	import ActionLabel from './ActionLabel.svelte';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
@@ -19,6 +20,19 @@
 	const photo = $derived(section.children?.find(photoNode));
 	const count = $derived(groups(section.children ?? [], width, buttonNode).length);
 	let root: HTMLDivElement;
+	let draftWidth = $state<number>();
+	const look = $derived(appearance(options, false));
+	const photoWidth = $derived(
+		draftWidth ??
+			look.photoWidth ??
+			(look.proportion === 'small' ? 38 : look.proportion === 'large' ? 62 : 50)
+	);
+	function measureSplit() {
+		const media = root.querySelector('.split > .media')!.getBoundingClientRect().width;
+		const copy = root.querySelector('.split > .copy')!.getBoundingClientRect().width;
+		const sign = look.side === 'right' ? -1 : 1;
+		return (dx: number) => ((media + dx * sign) * 100) / (media + copy);
+	}
 	let input = $state<HTMLInputElement>();
 	let picker: { page: string; id: string; kind: string };
 	let editing = $state<{ index: number; id?: string; page: string; section: string }>();
@@ -165,7 +179,27 @@
 			accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
 			onchange={upload}
 		/>{/if}
-	<View {items} {kind} {options} id={section.id} isMobile={ed.arrangement === 'default'}>
+	<View
+		{items}
+		{kind}
+		options={draftWidth === undefined ? options : { ...options, photoWidth: draftWidth }}
+		id={section.id}
+		isMobile={ed.arrangement === 'default'}
+	>
+		{#snippet divider()}
+			<Adjust
+				label="Photo width"
+				min={28}
+				max={68}
+				value={photoWidth}
+				unit="%"
+				stops={[38, 50, 62]}
+				reversed={look.side === 'right'}
+				measure={measureSplit}
+				preview={(v) => (draftWidth = v)}
+				commit={(v) => ed.setBlock(section, { photoWidth: v })}
+			/>
+		{/snippet}
 		{#snippet field(index, col, value, name, hint)}
 			<span class="field">
 				<span aria-hidden="true">{value || hint}&#8203;</span>

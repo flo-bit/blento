@@ -12,6 +12,7 @@
 		prefs,
 		ratios,
 		children,
+		boundaries,
 		editing = false
 	}: {
 		ids: string[];
@@ -20,6 +21,7 @@
 		ratios: number[];
 		children: Snippet<[number]>;
 		editing?: boolean;
+		boundaries?: Snippet<[number, number, number, number]>;
 	} = $props();
 	let layout = $derived(kind === 'gallery' ? prefs.layout : kind);
 	let rail = $derived(['Filmstrip', 'Slideshow', 'carousel', 'marquee'].includes(layout));
@@ -33,12 +35,8 @@
 			0
 		)
 	);
-	let columns = $derived(
-		Math.max(
-			1,
-			Math.min(ids.length, prefs.columns, width ? Math.floor(width / 133) : prefs.columns)
-		)
-	);
+	let limit = $derived(Math.max(1, Math.min(ids.length, 6, width ? Math.floor(width / 133) : 6)));
+	let columns = $derived(Math.min(prefs.columns, limit));
 	let natural = new SvelteMap<string, number>();
 	const size = { Small: 0, Medium: 1, Large: 2 };
 	let gap = $derived(
@@ -46,7 +44,8 @@
 			? 0
 			: layout === 'marquee'
 				? 28
-				: { None: 0, Small: 8, Medium: 16, Large: 24 }[prefs.gap]
+				: ((kind === 'gallery' ? prefs.gapPx : undefined) ??
+					{ None: 0, Small: 8, Medium: 16, Large: 24 }[prefs.gap])
 	);
 	let aspects = $derived(
 		ids.map((id, i) => Math.min(3, Math.max(0.35, ratios[i] || natural.get(id) || 1)))
@@ -181,9 +180,11 @@
 	style={cellStyle({
 		'--gap': `${gap}px`,
 		'--columns': columns,
-		'--frame': { Square: 1, Portrait: 0.8, Landscape: 1.5 }[prefs.shape],
+		'--frame': prefs.frameHeight
+			? 100 / prefs.frameHeight
+			: { Square: 1, Portrait: 0.8, Landscape: 1.5 }[prefs.shape],
 		'--tile': `${[188, 282, 434][size[prefs.size]]}px`,
-		'--height': `${[138, 220, 340][size[prefs.size]]}px`,
+		'--height': `${prefs.stripHeight ?? [138, 220, 340][size[prefs.size]]}px`,
 		'--radius': prefs.rounded ? '12px' : '0px'
 	})}
 >
@@ -209,9 +210,11 @@
 				})}
 			>
 				{@render children(i)}
+				{#if i === 0 && !rail && boundaries}{@render boundaries(columns, limit, gap, width)}{/if}
 			</div>
 		{/each}
 	</div>
+	{#if layout === 'Filmstrip' && boundaries}{@render boundaries(columns, limit, gap, width)}{/if}
 	{#if rail && points.length > 1 && (prefs.arrows || prefs.dots || editing)}
 		<div class="navigation">
 			{#if prefs.arrows || editing}<button
