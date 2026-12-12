@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import { addExternal, blankDocument, FakeRepo, pageUri } from '@atmo-dev/kit/page-editor/core';
 import { readHeader } from '#lib/page/header.ts';
 import { addMenuPage, setHeader } from './header.ts';
+import { setType } from './appearance.ts';
 
 vi.mock('$app/state', () => ({
 	page: { data: {}, params: {}, url: new URL('https://example.org/') }
@@ -61,6 +62,10 @@ it('saves page-local presentation and renders a single menu on the server', asyn
 			header: { future: true },
 			shareLayout: true
 		};
+		setType(draft, 'headingTracking', 'tight');
+		setType(draft, 'bodyLeading', 'airy');
+		setType(draft, 'textMeasure', 'narrow');
+		setType(draft, 'buttonStyle', 'print');
 		addExternal(draft, 'Shop', 'shop.example.org');
 	});
 	setHeader(ed, { layout: 'rail', fade: true });
@@ -90,6 +95,10 @@ it('saves page-local presentation and renders a single menu on the server', asyn
 	const { body } = await render(Site, { props });
 	expect(body.match(/<nav\b/g)).toHaveLength(1);
 	expect(body).toContain('data-layout="rail"');
+	expect(body).toContain('data-heading-tracking="tight"');
+	expect(body).toContain('data-body-leading="airy"');
+	expect(body).toContain('data-text-measure="narrow"');
+	expect(body).toContain('data-button-style="print"');
 	expect(body).toContain('Lucent Press');
 	expect(body).toContain('href="/editions"');
 	expect(body).toContain(

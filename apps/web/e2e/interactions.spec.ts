@@ -48,8 +48,8 @@ test('List header edits the name and style, adds a live row, and inserts another
 	await b(page, 'Structure').click();
 	const dialog = page.getByRole('dialog');
 	await b(page, 'List, section settings').click();
-	await expect(dialog.getByRole('radio', { name: 'Grid' })).toHaveCount(0);
-	await expect(dialog.getByLabel('Width')).toBeVisible();
+	await expect(dialog.getByLabel('Layout', { exact: true })).toHaveCount(0);
+	await expect(dialog.getByLabel('Width', { exact: true })).toBeVisible();
 	await dialog.getByLabel('Section name').fill('Notebook');
 	await page.keyboard.press('Escape');
 	await b(page, 'Insert after Notebook').click();

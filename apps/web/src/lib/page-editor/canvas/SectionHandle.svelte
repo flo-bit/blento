@@ -50,8 +50,21 @@
 	// Only bare paper is clickable. Never intercept a field, link, crop or layout gesture.
 	function paperClick(point: HTMLElement) {
 		const root = point.closest('section')!;
+		// Releasing pointer capture on Escape can send a click to the common
+		// ancestor of the drag handle and the release point, e.g. Split paper.
+		let pressed: EventTarget | null = null;
+		function down(event: PointerEvent) {
+			pressed = event.target;
+		}
 		function click(event: MouseEvent) {
-			if (event.defaultPrevented || event.button !== 0 || !(event.target instanceof HTMLElement))
+			const start = pressed;
+			pressed = null;
+			if (
+				event.defaultPrevented ||
+				event.button !== 0 ||
+				start !== event.target ||
+				!(event.target instanceof HTMLElement)
+			)
 				return;
 			if (
 				event.target !== root &&
@@ -66,8 +79,14 @@
 			point.style.top = `${((event.clientY - box.top) * 100) / box.height}%`;
 			showPaper(point);
 		}
+		root.addEventListener('pointerdown', down, true);
 		root.addEventListener('click', click);
-		return { destroy: () => root.removeEventListener('click', click) };
+		return {
+			destroy() {
+				root.removeEventListener('pointerdown', down, true);
+				root.removeEventListener('click', click);
+			}
+		};
 	}
 	let drag = $state<{
 		pointer: number;
