@@ -184,16 +184,25 @@
 		{@render favicon()}
 		{#if background}
 			{@render destination(false)}
-			<InlineCrop {ed} {node} background />
+			<InlineCrop {ed} {node} placement="background" />
 		{/if}
 		{@render line()}
 		{#if !background}
 			{@render destination(false)}
-			{#if data.image}<img
-					class="link-image mt-auto hidden aspect-2/1 min-h-0 w-full object-cover"
-					src={imageSrc(data.image, host)}
-					alt=""
-				/>{/if}
+			{#if data.image}
+				{@const crop = frameStyle(readFrame(node.style))}
+				<div
+					class="link-image relative mt-auto hidden min-h-0 w-full shrink-0 overflow-hidden rounded-xl"
+				>
+					<img
+						class={['size-full object-cover', crop && 'atmo-framed-image']}
+						style={cellStyle(crop ?? {})}
+						src={imageSrc(data.image, host)}
+						alt=""
+					/>
+					<InlineCrop {ed} {node} placement="preview" />
+				</div>
+			{/if}
 		{/if}
 	</div>
 {/if}
@@ -239,6 +248,13 @@
 	@container card (height >= 18rem) {
 		.link-image {
 			display: block;
+			aspect-ratio: 2;
+		}
+	}
+	@container card (height >= 18rem) and (height < 22rem) {
+		.link-image {
+			aspect-ratio: 2.6;
+			max-height: 4.5rem;
 		}
 	}
 </style>

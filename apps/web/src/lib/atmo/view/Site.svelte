@@ -33,7 +33,7 @@
 	// svelte-ignore state_referenced_locally
 	setHandleContext(view.handle as Handle);
 
-	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
+	const side = $derived(view.sections.find((n) => n.type === 'profile' && n.position === 'side'));
 	const intro = $derived(view.sections.find((n) => n.type !== 'profile'));
 	const narrowIntro = $derived(
 		intro?.type === 'flow' && !intro.sectionKind && !intro.horizontal && intro.width === 'narrow'
@@ -99,8 +99,8 @@
 			{#if view.navigation.length && !side}
 				<Navigation {view} />
 			{/if}
-			{#if side}
-				<Profile {data} href={avatar} />
+			{#if side?.type === 'profile'}
+				<Profile {data} href={avatar} imageFrame={side.imageFrame} />
 			{/if}
 
 			<div
@@ -127,11 +127,13 @@
 							{#if node.type === 'profile'}
 								{#if node.position !== 'side'}
 									<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
-										<Profile {data} href={avatar} />
+										<Profile {data} href={avatar} imageFrame={node.imageFrame} />
 									</div>
 								{/if}
 							{:else}
-								<SectionFrame look={node.frame} {side}><Section {node} {isMobile} /></SectionFrame>
+								<SectionFrame look={node.frame} side={!!side}>
+									<Section {node} {isMobile} />
+								</SectionFrame>
 							{/if}
 						{/each}
 					{/if}

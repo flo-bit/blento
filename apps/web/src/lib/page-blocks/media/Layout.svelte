@@ -104,7 +104,7 @@
 				e.pointerType !== 'mouse' ||
 				e.button !== 0 ||
 				!(e.target instanceof Element) ||
-				e.target.closest('input,textarea,[contenteditable=true],.grip,video,audio') ||
+				e.target.closest('input,textarea,[contenteditable=true],.grip,.reposition,video,audio') ||
 				el.scrollWidth <= el.clientWidth
 			)
 				return;

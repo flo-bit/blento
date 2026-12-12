@@ -109,9 +109,14 @@
 		</div>
 
 		{#if settings.image}
-			<div class="link-preview-wrap mt-auto">
+			{@const crop = frameStyle(settings.imageFrame)}
+			<div class="link-preview-wrap link-image mt-auto mb-2 shrink-0 overflow-hidden rounded-xl">
 				<img
-					class="link-preview link-image mb-2 aspect-2/1 w-full rounded-xl object-cover opacity-100 transition-opacity duration-100 starting:opacity-0"
+					class={[
+						'link-preview aspect-2/1 w-full object-cover opacity-100 transition-opacity duration-100 starting:opacity-0',
+						crop && 'atmo-framed-image'
+					]}
+					style={cellStyle(crop ?? {})}
 					src={imageSrc(settings.image, host)}
 					alt=""
 				/>

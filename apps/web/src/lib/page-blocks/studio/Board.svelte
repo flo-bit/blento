@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
+	import type { Snippet } from 'svelte';
 	import { RotateCw, MoveDiagonal2, Move, Lock } from '@sketchyicons/svelte';
 	import type { Leaf } from '#lib/page/types.ts';
 	import { clamp, place, snap, turn, type Piece } from './scene.ts';
@@ -15,6 +16,7 @@
 		remove,
 		duplicate,
 		placeFile,
+		crop,
 		editText
 	}: {
 		pieces: Piece[];
@@ -22,6 +24,7 @@
 		ratio: number;
 		background: string;
 		selected?: Piece;
+		crop?: Snippet<[Piece, () => HTMLImageElement | null]>;
 		select: (key?: string) => void;
 		patch: (p: Piece, delta: Partial<Piece>, typing?: string) => void;
 		remove: (p: Piece) => void;
@@ -91,6 +94,9 @@
 	let vertical = $state<number>(),
 		horizontal = $state<number>();
 	const active = $derived(live ?? selected);
+	function photo(key: string) {
+		return stage?.querySelector<HTMLImageElement>(`[data-piece="${CSS.escape(key)}"] img`);
+	}
 	export function focus(key: string) {
 		stage
 			.querySelector<HTMLElement>(`[data-piece="${CSS.escape(key)}"]`)
@@ -273,6 +279,9 @@
 				<div class="invisible" aria-hidden="true">
 					<Art piece={p} leaf={items[p.slot]} editing />
 				</div>
+				{#if p.kind === 'photo' && !p.sticker && !p.locked}
+					{@render crop?.(p, () => photo(p.key))}
+				{/if}
 			{/if}
 		</div>
 		{#each handles(p) as { mode, x, y } (mode)}
@@ -361,6 +370,9 @@
 		pointer-events: none;
 		outline: 2px solid #6366f1;
 		box-shadow: 0 0 0 3px #fff9;
+	}
+	.handles:has(:global(.reposition)) ~ .handle {
+		display: none;
 	}
 	.handle {
 		display: grid;

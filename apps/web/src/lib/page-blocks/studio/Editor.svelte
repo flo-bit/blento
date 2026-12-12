@@ -5,6 +5,7 @@
 	import { pin, type Pin } from '../stickers/records.ts';
 	import {
 		ImagePlus,
+		Crop,
 		Sticker,
 		Type,
 		Shapes,
@@ -35,6 +36,7 @@
 	} from './scene.ts';
 	import { change } from './changes.ts';
 	import Board from './Board.svelte';
+	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	import Inspector from '#lib/page-editor/ui/Sheet.svelte';
 	import Sheet from './Sheet.svelte';
 	import Art from './Art.svelte';
@@ -56,6 +58,15 @@
 			: undefined
 	);
 	let detailsButton = $state<HTMLButtonElement | null>(null);
+	let cropping = $state<string>();
+	let cropButton = $state<HTMLButtonElement | null>(null);
+	$effect(() => {
+		if (active?.key !== cropping || active?.locked || details) cropping = undefined;
+	});
+	function finishCrop() {
+		cropping = undefined;
+		cropButton?.focus({ preventScroll: true });
+	}
 	let fileInput: HTMLInputElement,
 		board: Board,
 		strip = $state<HTMLDivElement>();
@@ -264,7 +275,16 @@
 			{duplicate}
 			placeFile={placeSticker}
 			editText={(p, value) => change(ed, section).text(p, value)}
-		/>
+		>
+			{#snippet crop(p, image)}
+				{@const node = section.children?.[p.slot]}
+				{#if cropping === p.key && node}<InlineCrop
+						{ed}
+						{node}
+						layer={{ image, angle: p.angle, finish: finishCrop }}
+					/>{/if}
+			{/snippet}
+		</Board>
 	</div>
 	<div class="tools layer-tools" data-layer-tools>
 		{@render layers()}
@@ -273,6 +293,20 @@
 			{@const data = items[p.slot]?.item.cardData}
 			{#key p.key}
 				{#if !p.locked}
+					{#if p.kind === 'photo' && !p.sticker}
+						<IconButton
+							label="Crop image"
+							size="sm"
+							bind:ref={cropButton}
+							aria-pressed={cropping === p.key}
+							onclick={() => {
+								details = false;
+								cropping = cropping === p.key ? undefined : p.key;
+							}}
+						>
+							<Icon img={Crop} size={17} />
+						</IconButton>
+					{/if}
 					{#if p.kind !== 'photo'}<input
 							type="color"
 							class="size-8 cursor-pointer"
@@ -511,6 +545,15 @@
 	}
 	.layer-tools > :global(*) {
 		flex-shrink: 0;
+	}
+	/* Native selects can otherwise extend over the next layer tool. */
+	.layer-tools label {
+		overflow: hidden;
+	}
+	.layer-tools select {
+		min-width: 0;
+		max-width: 100%;
+		padding: 0;
 	}
 	.face {
 		position: relative;

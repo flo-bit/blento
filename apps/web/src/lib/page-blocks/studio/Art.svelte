@@ -7,7 +7,8 @@
 
 <script lang="ts">
 	import { getPageHost } from '#lib/page/context.ts';
-	import { imageSrc } from '#lib/page/safe.ts';
+	import { cellStyle, imageSrc } from '#lib/page/safe.ts';
+	import { frameStyle } from '#lib/page/image-frame.ts';
 	import Artwork from '../stickers/Artwork.svelte';
 	let {
 		piece: p,
@@ -49,13 +50,18 @@
 {#if p.kind === 'photo'}
 	{#if p.sticker && leaf && data?.href === p.sticker.uri}
 		<span class="block aspect-square"><Artwork {leaf} ref={p.sticker} {editing} /></span>
-	{:else if src}<img
-			{src}
-			{alt}
-			decoding="async"
-			draggable="false"
-			class="block h-auto w-full"
-		/>{:else if editing}<span class="block aspect-square bg-zinc-400/20"></span>{/if}
+	{:else if src}
+		{@const crop = frameStyle(data?.imageFrame)}
+		<span class="block overflow-hidden">
+			<img
+				{src}
+				{alt}
+				decoding="async"
+				draggable="false"
+				class={['block h-auto w-full object-cover', crop && 'atmo-framed-image']}
+				style={cellStyle(crop ?? {})}
+			/>
+		</span>{:else if editing}<span class="block aspect-square bg-zinc-400/20"></span>{/if}
 {:else if p.kind === 'type'}
 	<span class="type" data-face={p.face} style:color={p.color}>
 		{text || (editing ? 'Type here' : '')}

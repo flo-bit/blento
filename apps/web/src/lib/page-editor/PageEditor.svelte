@@ -744,13 +744,7 @@
 		try {
 			const { blob } = await compressImage(file, 900 * 1024, 640);
 			const image = await icons.add(blob);
-			ed.edit((draft) => {
-				const previous = draft.site.value.icon;
-				draft.site.value.icon = {
-					...(previous && typeof previous === 'object' ? previous : {}),
-					image
-				};
-			});
+			ed.setSitePicture(image);
 		} catch {
 			ed.say('Could not read that picture. Try another image.');
 		} finally {

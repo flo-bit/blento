@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { getPageHost } from '#lib/page/context.ts';
-	import { safeHref, imageSrc } from '#lib/page/safe.ts';
+	import { cellStyle, safeHref, imageSrc } from '#lib/page/safe.ts';
+	import { frameStyle } from '#lib/page/image-frame.ts';
+	import type { Snippet } from 'svelte';
 	import type { ViewProps } from '../types.ts';
 	import { site, design, designs, string, type Site } from './model.ts';
 	import Badge from './Badge.svelte';
@@ -11,8 +13,10 @@
 		kind,
 		items,
 		options,
-		edit
+		edit,
+		cropControl
 	}: Pick<ViewProps, 'kind' | 'items' | 'options'> & {
+		cropControl?: Snippet<[Site]>;
 		edit?: {
 			open: (id: string) => void;
 			rename: (title: string) => void;
@@ -37,9 +41,13 @@
 {#snippet picture(s: Site)}
 	{@const src = imageSrc(s.image, host)}
 	<span class="portrait" data-tint={s.index % 4}>
-		{#if src}<img alt="" {src} loading="lazy" class="size-full object-cover" />{:else}{Array.from(
-				s.name.replace(/^@/, '').trim()
-			)[0]?.toUpperCase()}{/if}
+		{#if src}{@const crop = frameStyle(items[s.index]?.item.cardData.imageFrame)}<img
+				alt=""
+				{src}
+				loading="lazy"
+				class={['size-full object-cover', crop && 'atmo-framed-image']}
+				style={cellStyle(crop ?? {})}
+			/>{:else}{Array.from(s.name.replace(/^@/, '').trim())[0]?.toUpperCase()}{/if}
 	</span>
 {/snippet}
 {#snippet contents(s: Site)}
@@ -125,15 +133,17 @@
 								<Icon img={Ellipsis} size={16} />
 							</button>
 						{:else}
-							<button
-								type="button"
-								class="shrink-0 cursor-pointer outline-offset-2 hover:outline"
-								class:w-full={style === 'scraps'}
-								aria-label="Edit {s.name}"
-								onclick={() => edit?.open(s.id)}
-							>
-								{@render picture(s)}
-							</button>
+							<div class="relative shrink-0" class:w-full={style === 'scraps'}>
+								<button
+									type="button"
+									class="block w-full cursor-pointer outline-offset-2 hover:outline"
+									aria-label="Edit {s.name}"
+									onclick={() => edit?.open(s.id)}
+								>
+									{@render picture(s)}
+								</button>
+								{#if imageSrc(s.image, host)}{@render cropControl?.(s)}{/if}
+							</div>
 							<span class="caption w-full flex-1">
 								<strong>{@render name()}</strong>
 								{#if style !== 'avatars'}<span class="note">

@@ -4,7 +4,7 @@
 	import CardLayout from './CardLayout.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
 	import SectionOptions from './SectionOptions.svelte';
-	import ImageCrop from './ImageCrop.svelte';
+	import ImageRatio from './ImageRatio.svelte';
 	import CardSize from './CardSize.svelte';
 	import Position from './Position.svelte';
 	import { readSocial } from '../../page/social.ts';
@@ -43,13 +43,13 @@
 	let type = $derived(isSection ? undefined : ed.typeOf(node));
 	let grid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
 	let controls = $derived(controlsFor(type, grid));
-	const fixedCrop = $derived.by(() => {
+	const canChangeRatio = $derived.by(() => {
 		const parent = where?.parent;
 		if (!parent) return false;
-		if (kindOf(parent) === 'carousel') return true;
-		if (kindOf(parent) !== 'gallery') return grid;
+		const section = kindOf(parent);
+		if (section !== 'gallery') return section === 'links' || section === 'marquee';
 		const layout = blockOptions(parent).layout;
-		return !layout || layout === 'Grid' || layout === 'Slideshow';
+		return layout === 'Masonry' || layout === 'Justified' || layout === 'Filmstrip';
 	});
 	function format(patch: Record<string, unknown>) {
 		const error = ed.editCard(node, { ...ed.settingsOf(node), ...patch });
@@ -171,11 +171,7 @@
 			</div>
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
-			{#if where?.parent && isBlock(kindOf(where.parent))}<ImageCrop
-					{ed}
-					{node}
-					grid={fixedCrop}
-				/>{:else if !grid}<ImageCrop {ed} {node} grid={false} ratiosOnly />{/if}
+			{#if canChangeRatio}<ImageRatio {ed} {node} />{/if}
 			<label class="grid gap-1 text-sm font-medium">
 				Alt text
 				<Input

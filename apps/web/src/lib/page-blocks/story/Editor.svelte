@@ -9,6 +9,7 @@
 	import { blank, buttonNode, groups, href, photoNode, text } from './story.ts';
 	import View from './View.svelte';
 	import ActionLabel from './ActionLabel.svelte';
+	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	let { ed, section, leaves, kind, options }: EditorProps = $props();
 	const items = $derived((section.children ?? []).flatMap((node) => leaves.get(node.id) ?? []));
 	const feature = $derived(kind === 'hero' || kind === 'split');
@@ -231,6 +232,9 @@
 			{#if kind === 'hero'}{@render photoButton()}{/if}
 		{/snippet}
 		{#snippet photoControl(hasPhoto)}
+			{#if hasPhoto && photo}
+				{#key photo.id}<InlineCrop {ed} node={photo} placement="feature" />{/key}
+			{/if}
 			{#if kind === 'split'}
 				{#if !hasPhoto}<button
 						class="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 text-sm font-medium hover:bg-current/5"

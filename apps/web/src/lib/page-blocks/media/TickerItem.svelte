@@ -23,7 +23,7 @@
 			<img
 				class={[
 					'object-cover',
-					!entry.ratio && 'natural',
+					!entry.ratio && !crop && 'natural',
 					entry.invert && 'dark:invert',
 					crop && 'atmo-framed-image'
 				]}

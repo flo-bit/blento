@@ -20,6 +20,7 @@
 	import Leaf from '#lib/page-editor/canvas/Leaf.svelte';
 	import EditLine from '#lib/page-editor/canvas/EditLine.svelte';
 	import CardActions from '#lib/page-editor/canvas/CardActions.svelte';
+	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	import { controlsFor } from '#lib/page-editor/canvas/controls.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { photo, preferences } from './media.ts';
@@ -213,6 +214,7 @@
 							editing
 							caption={selectedHere || (prefs.captions && item.caption) ? caption : undefined}
 						/>
+						{#if item.src}<InlineCrop {ed} {node} placement="tile" />{/if}
 					{:else if kind === 'marquee' && leaf}
 						<div
 							class:line={controls.text || controls.link}
@@ -254,6 +256,7 @@
 								</div>
 							{:else}<TickerItem {leaf} editing />{/if}
 						</div>
+						{#if controls.image}<InlineCrop {ed} {node} placement="logo" />{/if}
 					{:else if leaf}
 						<BaseCard item={leaf.item} style={leaf.style} isEditing>
 							{#if controls.text || controls.link || controls.social}
@@ -262,7 +265,11 @@
 								<div inert class="pointer-events-none contents">
 									<Body {leaf} section={{ kind: 'grid' }} />
 								</div>
-								{#if !controls.image}<CardActions {ed} {node} row={false} />{/if}
+								{#if controls.image}<InlineCrop {ed} {node} placement="slide" />{:else}<CardActions
+										{ed}
+										{node}
+										row={false}
+									/>{/if}
 							{/if}
 							<!-- Other card types already render their label through CardActions. -->
 							{#if controls.image ? node.label || selectedHere : (controls.text || controls.link) && node.label}
@@ -511,6 +518,9 @@
 	}
 	.element :global(:is(input, textarea, [contenteditable])) {
 		user-select: text;
+	}
+	.element:has(:global(.reposition)) :is(.grip, .settings, :global(.caption), .card-label) {
+		display: none;
 	}
 	.element:not([aria-pressed='true']) .grip {
 		visibility: hidden;

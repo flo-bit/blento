@@ -9,6 +9,8 @@
 	import { getPageHost } from '#lib/page/context.ts';
 	import type { EditorProps } from '../types.ts';
 	import Directory from './Directory.svelte';
+	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
+	import { centered, withFrame } from '#lib/page/image-frame.ts';
 	import Designer from './Designer.svelte';
 	import { design, designs, destination, siteName, string, type Site } from './model.ts';
 	let { ed, section, leaves, kind, options }: EditorProps = $props();
@@ -132,7 +134,8 @@
 		const nodes = [...children],
 			styles = rows();
 		const pos = existing ? index : nodes.length;
-		nodes[pos] = { ...existing, kind: 'leaf', id, content };
+		const node: PageNode = { ...existing, kind: 'leaf', id, content };
+		nodes[pos] = file === undefined ? node : withFrame(node, { ...centered, ratio: 'original' });
 		styles[pos] = $state.snapshot(d);
 		const tasks = tasksOf(ed.doc, ed.page, everyId([section])).filter(
 			(t) => file === undefined || t.node !== id || !('field' in t) || t.field !== 'content.image'
@@ -161,7 +164,12 @@
 			{items}
 			{options}
 			edit={{ open, update, rename: (title) => ed.setBlock(section, { title }, 'ring-name') }}
-		/>
+		>
+			{#snippet cropControl(site)}
+				{@const node = children.find((n) => n.id === site.id)}
+				{#if node}<InlineCrop {ed} {node} placement="portrait" />{/if}
+			{/snippet}
+		</Directory>
 		{#if ring && children.length > 1}<p class="text-center text-xs opacity-70">
 				First site is next · Last site is previous
 			</p>{/if}

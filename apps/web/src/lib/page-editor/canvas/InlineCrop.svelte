@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { autoUpdate, computePosition, flip, hide, offset, shift } from '@floating-ui/dom';
 	import { Button, Icon, IconButton } from '@atmo-dev/kit';
@@ -16,11 +16,29 @@
 	} from '#lib/page/image-frame.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
+	const positions = {
+		card: 'bottom-3 left-[3.25rem]',
+		background: 'top-3 right-3',
+		preview: 'top-1 right-1',
+		portrait: '-bottom-2 -right-2 z-10',
+		avatar: 'bottom-0 left-0',
+		logo: 'bottom-[3px] right-[5px] z-10',
+		feature: 'top-3 right-3 z-10',
+		tile: 'top-[5px] left-1/2 -translate-x-1/2 z-10',
+		slide: 'bottom-2 left-2 z-10'
+	};
 	let {
 		ed,
 		node,
-		background = false
-	}: { ed: EditorState; node: PageNode; background?: boolean } = $props();
+		placement = 'card',
+		layer
+	}: {
+		ed: EditorState;
+		node: PageNode;
+		placement?: keyof typeof positions;
+		// Studio owns its selection and puts the trigger in its layer toolbar.
+		layer?: { angle: number; image: () => HTMLImageElement | null; finish: () => void };
+	} = $props();
 	let selected = $derived(ed.selected === node.id);
 	let active = $state(false);
 	let trigger = $state<HTMLButtonElement>();
@@ -33,6 +51,7 @@
 	let dragging = $state(false);
 
 	function finish() {
+		if (layer) return layer.finish();
 		active = false;
 		void tick().then(() => trigger?.focus({ preventScroll: true }));
 	}
@@ -47,9 +66,13 @@
 		const target = viewport,
 			bar = tools;
 		if (!target || !bar) return;
-		image =
-			target.closest('[data-node]')?.querySelector<HTMLImageElement>('img.object-cover') ??
-			undefined;
+		// Scope to the actual frame, not the whole card (which can also contain
+		// an icon). Story controls are siblings of the photo, above the copy.
+		image = untrack(() =>
+			layer
+				? (layer.image() ?? undefined)
+				: (target.parentElement?.querySelector<HTMLImageElement>('img.object-cover') ?? undefined)
+		);
 		target.focus({ preventScroll: true });
 		bar.showPopover();
 		const stop = autoUpdate(target, bar, () => {
@@ -84,10 +107,17 @@
 		if (!img || !draft) return;
 		const crop = frameStyle(draft);
 		const position = crop ? `${crop['--crop-x']} ${crop['--crop-y']}` : '50% 50%';
+		// Slideshow starts in contain mode. Match its committed cover behavior
+		// while dragging too, and return to contain on Reset.
+		img.style.objectFit = crop ? 'cover' : '';
 		img.style.objectPosition = img.style.transformOrigin = position;
 		img.style.transform = `scale(${crop?.['--crop-scale'] ?? 1})`;
 		return () => {
-			img.style.objectPosition = img.style.transformOrigin = img.style.transform = '';
+			img.style.objectFit =
+				img.style.objectPosition =
+				img.style.transformOrigin =
+				img.style.transform =
+					'';
 		};
 	});
 
@@ -99,8 +129,24 @@
 	const zoom = (value: number) => Math.min(maxZoom, Math.max(100, Math.round(value)));
 	function move(from: ImageFrame, dx: number, dy: number) {
 		if (!viewport || !image?.naturalHeight) return from;
-		const { width, height } = viewport.getBoundingClientRect();
-		return panFrame(from, image.naturalWidth / image.naturalHeight, width, height, dx, dy);
+		// Use the original dimensions, not the zoomed or rotated bounding box.
+		const delta = local(dx, dy);
+		return panFrame(
+			from,
+			image.naturalWidth / image.naturalHeight,
+			image.clientWidth,
+			image.clientHeight,
+			delta.x,
+			delta.y
+		);
+	}
+	// Convert screen drag to image axes; invert for the pinch origin.
+	function local(x: number, y: number, inverse = false) {
+		const angle = (((layer?.angle ?? 0) * Math.PI) / 180) * (inverse ? -1 : 1);
+		return {
+			x: x * Math.cos(angle) + y * Math.sin(angle),
+			y: y * Math.cos(angle) - x * Math.sin(angle)
+		};
 	}
 	const pointers = new SvelteMap<number, PointerEvent>();
 	function gesture() {
@@ -133,8 +179,13 @@
 			// Pin the point between the fingers even for an off-centre pinch.
 			const box = viewport.getBoundingClientRect();
 			const growth = scale / start.frame.zoom - 1;
-			dx -= growth * (start.x - box.left - (box.width * start.frame.x) / 1000);
-			dy -= growth * (start.y - box.top - (box.height * start.frame.y) / 1000);
+			const origin = local(
+				(start.frame.x / 1000 - 0.5) * (image?.clientWidth ?? box.width),
+				(start.frame.y / 1000 - 0.5) * (image?.clientHeight ?? box.height),
+				true
+			);
+			dx -= growth * (start.x - box.left - box.width / 2 - origin.x);
+			dy -= growth * (start.y - box.top - box.height / 2 - origin.y);
 		}
 		draft = move({ ...start.frame, zoom: scale }, dx, dy);
 	}
@@ -195,13 +246,13 @@
 	}
 </script>
 
-{#if active}
+{#if active || layer}
 	<button
 		bind:this={viewport}
 		type="button"
 		aria-label="Reposition image"
 		title="Drag or use the arrow keys to reposition"
-		class="reposition absolute inset-0 z-20 size-full cursor-grab touch-none rounded-[inherit] outline-offset-[-2px] select-none focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing"
+		class="reposition pointer-events-auto absolute inset-0 z-20 size-full cursor-grab touch-none rounded-[inherit] outline-offset-[-2px] select-none focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing"
 		onpointerdown={down}
 		onpointermove={drag}
 		onlostpointercapture={end}
@@ -219,7 +270,7 @@
 	<div
 		bind:this={tools}
 		popover="manual"
-		class="bg-base-50 text-base-950 dark:bg-base-900 dark:text-base-50 fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] items-center gap-2 rounded-2xl p-1.5 pl-3 shadow-lg ring-1 ring-current/10 [&:popover-open]:flex"
+		class="bg-base-50 text-base-950 dark:bg-base-900 dark:text-base-50 pointer-events-auto fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] items-center gap-2 rounded-2xl p-1.5 pl-3 shadow-lg ring-1 ring-current/10 [&:popover-open]:flex"
 		onkeydown={key}
 		onpointerdown={(event) => event.stopPropagation()}
 		onclick={(event) => event.stopPropagation()}
@@ -256,8 +307,8 @@
 		title="Crop image"
 		class={[
 			'card-action absolute',
-			background ? 'top-3 right-3' : 'bottom-3 left-[3.25rem]',
-			!selected && 'on-hover'
+			positions[placement],
+			!['feature', 'portrait', 'avatar'].includes(placement) && !selected && 'on-hover'
 		]}
 		onclick={(event) => {
 			event.stopPropagation();

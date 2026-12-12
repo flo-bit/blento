@@ -5,6 +5,9 @@
 	import { Icon } from '@atmo-dev/kit';
 	import { Sparkles, Camera } from '@sketchyicons/svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
+	import InlineCrop from './InlineCrop.svelte';
+	import { frameStyle, readFrame } from '#lib/page/image-frame.ts';
+	import { cellStyle } from '#lib/page/safe.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let {
@@ -24,6 +27,7 @@
 	} = $props();
 
 	let site = $derived(ed.doc.site.value);
+	const crop = $derived(frameStyle(readFrame(ed.profile?.style)));
 	let name = $derived(typeof site.name === 'string' ? site.name : '');
 	let description = $derived(typeof site.description === 'string' ? site.description : '');
 	function updateName(input: HTMLTextAreaElement) {
@@ -57,26 +61,34 @@
 		{:else}
 			{#key avatar}<Avatar
 					src={avatar}
+					style={cellStyle(crop ?? {})}
 					class="profile-avatar border-base-300 dark:border-base-700 size-28 shrink-0 rounded-full border object-cover [&>div]:size-full"
 				/>{/key}
 		{/if}
 	{/snippet}
 	{#if ed.preview}{@render picture()}
 	{:else}
-		<button
-			type="button"
-			class="group/photo outline-accent-500 relative w-fit cursor-pointer rounded-full outline-offset-4 focus-visible:outline-2"
-			aria-label="Change site picture"
-			title="Change site picture"
-			onclick={onphoto}
-		>
-			{@render picture()}
-			<span
-				class="text-base-800 ring-base-950/10 dark:bg-base-800 absolute right-0 bottom-0 grid size-8 place-items-center rounded-full bg-white shadow-md ring-1 transition-transform group-hover/photo:scale-110 dark:text-white dark:ring-white/20"
+		<div class="relative w-fit rounded-full">
+			<button
+				type="button"
+				class="group/photo outline-accent-500 relative block w-fit cursor-pointer rounded-full outline-offset-4 focus-visible:outline-2"
+				aria-label="Change site picture"
+				title="Change site picture"
+				onclick={onphoto}
 			>
-				<Icon img={Camera} size={16} />
-			</span>
-		</button>
+				{@render picture()}
+				<span
+					class="text-base-800 ring-base-950/10 dark:bg-base-800 absolute right-0 bottom-0 grid size-8 place-items-center rounded-full bg-white shadow-md ring-1 transition-transform group-hover/photo:scale-110 dark:text-white dark:ring-white/20"
+				>
+					<Icon img={Camera} size={16} />
+				</span>
+			</button>
+			{#if avatar && ed.profile}{#key avatar}<InlineCrop
+						{ed}
+						node={ed.profile}
+						placement="avatar"
+					/>{/key}{/if}
+		</div>
 	{/if}
 	{#if ed.preview}
 		<h1 class="profile-name w-full text-4xl font-bold wrap-anywhere">{name || fallbackName}</h1>

@@ -302,11 +302,13 @@ describe('Getting started', () => {
 		);
 		const local = new SiteIcons();
 		const image = await local.add(file);
-		expect(
-			guest.edit((draft) => {
-				draft.site.value.icon = { image };
-			})
-		).toBe(true);
+		expect(guest.setSitePicture(image)).toBe(true);
+		const frame = { ratio: 'original' as const, x: 250, y: 500, zoom: 175 };
+		guest.setImageFrame(guest.profile!, frame);
+		guest.setSitePicture();
+		expect(guest.profile?.style ?? {}).not.toHaveProperty('imageFrame');
+		guest.undo();
+		expect(guest.profile?.style).toMatchObject({ imageFrame: frame });
 		const blank = blankDocument(owner, '3lcqwrgw7yy22');
 		const repo = new FakeRepo(owner);
 		const icons = new SiteIcons();
@@ -327,6 +329,11 @@ describe('Getting started', () => {
 		expect((await target.core.save()).error).toBeFalsy();
 		expect(repo.blobs.has(image.ref.$link)).toBe(true);
 		expect(iconCid(repo.records.get('page.atmo.site/self')?.value)).toBe(image.ref.$link);
+		expect(repo.records.get(`page.atmo.page/${target.page.rkey}`)?.value).toMatchObject({
+			sections: expect.arrayContaining([
+				expect.objectContaining({ style: expect.objectContaining({ imageFrame: frame }) })
+			])
+		});
 	});
 	it('upgrades a single social icon on edit and keeps the group intact through layout changes and publication', async () => {
 		const repo = new FakeRepo(owner);

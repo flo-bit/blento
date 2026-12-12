@@ -3,6 +3,8 @@
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { WebsiteData } from '#lib/types.ts';
 	import { getImage } from '#lib/helpers/images.ts';
+	import { frameStyle, type ImageFrame } from '#lib/page/image-frame.ts';
+	import { cellStyle } from '#lib/page/safe.ts';
 	import { getDescription, getName, getProfilePosition } from '#lib/helpers/website.ts';
 	import { page } from '$app/state';
 	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
@@ -11,9 +13,11 @@
 
 	let {
 		data,
-		href
+		href,
+		imageFrame
 	}: {
 		data: WebsiteData;
+		imageFrame?: ImageFrame;
 		/** Where the avatar links; the site's own address unless given. */
 		href?: string;
 	} = $props();
@@ -66,6 +70,7 @@
 			}}
 		>
 			<Avatar
+				style={imageFrame ? cellStyle(frameStyle(imageFrame) ?? {}) : undefined}
 				src={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
 				class={[
 					'profile-avatar border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',

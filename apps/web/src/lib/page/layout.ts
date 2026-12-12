@@ -13,6 +13,7 @@ import { blockOptions } from './blocks.ts';
 import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
 import { STICKER } from './stickers.ts';
+import { readFrame } from './image-frame.ts';
 import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
 
@@ -52,6 +53,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 		return {
 			type: 'profile',
 			id: node.id,
+			...(obj(node.style).imageFrame ? { imageFrame: readFrame(node.style) } : {}),
 			position: obj(node.presentation).position === 'side' ? 'side' : 'top'
 		};
 	}

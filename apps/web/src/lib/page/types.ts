@@ -96,6 +96,7 @@ export interface Leaf {
 
 export interface Profile {
 	type: 'profile';
+	imageFrame?: import('./image-frame.ts').ImageFrame;
 	id: string;
 	position: 'side' | 'top';
 }

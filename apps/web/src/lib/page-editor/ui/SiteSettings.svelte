@@ -76,10 +76,7 @@
 	{#if ed.doc.site.value.icon}<button
 			type="button"
 			class="text-base-600 dark:text-base-400 -mt-3 w-fit cursor-pointer text-xs hover:underline"
-			onclick={() =>
-				ed.edit((draft) => {
-					delete draft.site.value.icon;
-				})}
+			onclick={() => ed.setSitePicture()}
 		>
 			Remove site picture
 		</button>{/if}

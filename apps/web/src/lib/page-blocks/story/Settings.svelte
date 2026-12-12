@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Button, Input, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
-	import ImageCrop from '#lib/page-editor/ui/ImageCrop.svelte';
 	import type { SettingsProps } from '../types.ts';
 	import { appearance, photoNode, positions, string } from './story.ts';
 	let { ed, section, kind, options }: SettingsProps = $props();
@@ -117,7 +116,6 @@
 		</label>
 	{/if}
 	{#if photo}
-		{#key photo.id}<ImageCrop {ed} node={photo} grid />{/key}
 		{#if !hero}
 			<label class="grid gap-1.5 text-sm font-medium">
 				Alt text

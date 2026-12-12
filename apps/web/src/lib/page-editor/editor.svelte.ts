@@ -5,6 +5,7 @@
  * pipeline see all of them.
  */
 import * as TID from '@atcute/tid';
+import type { SiteIcons } from './site-icons.ts';
 import { configuredFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -1138,6 +1139,31 @@ export class EditorState {
 				sections.unshift(node);
 			}
 			target.value.sections = sections;
+		});
+	}
+	setSitePicture(image?: Awaited<ReturnType<SiteIcons['add']>>) {
+		return this.edit((draft) => {
+			const previous = draft.site.value.icon;
+			if (image)
+				draft.site.value.icon = {
+					...(previous && typeof previous === 'object' ? previous : {}),
+					image
+				};
+			else delete draft.site.value.icon;
+			// The picture is shared; framing belongs to each page's profile.
+			// Don't carry a previous photo's zoom onto a replacement or fallback.
+			for (const page of draft.pages) {
+				if (!Array.isArray(page.value.sections)) continue;
+				const sections = page.value.sections as PageNode[];
+				const index = sections.findIndex(
+					(node) => obj(node?.content).$type === 'page.atmo.content#profile'
+				);
+				if (index < 0 || !obj(sections[index].style).imageFrame) continue;
+				sections[index] = withFrame(sections[index], {
+					...centered,
+					ratio: 'original'
+				});
+			}
 		});
 	}
 	setSiteText(field: 'name' | 'description', value: string) {

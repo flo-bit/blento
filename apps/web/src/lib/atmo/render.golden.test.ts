@@ -302,6 +302,19 @@ describe('golden renders', () => {
 		expect(atmo.sections.some((s: Value) => s.id === 'decoration')).toBe(false);
 	});
 
+	it('renders the profile crop on the avatar only, without editor controls', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const profile = (page.value.sections as Value[]).find((node) => node.id === 'profile')!;
+		profile.style = { imageFrame: { ratio: 'original', x: 200, y: 500, zoom: 175 } };
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html).toMatch(
+			/<div(?=[^>]*profile-avatar)[^>]*--crop-x: 20%; --crop-y: 50%; --crop-scale: 1.75/
+		);
+		expect(html).not.toContain('Crop image');
+	});
+
 	it('renders stored Grid and List crops without changing the source image', async () => {
 		const bundle: Bundle = fixture('sections/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
