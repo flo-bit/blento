@@ -37,6 +37,31 @@
 	} = $props();
 
 	const phone = new MediaQuery('(width < 48rem)', false);
+	// Keep the menu aligned with the dots, but don't flip the palette onto a
+	// right-edge card when there's ample space beyond its other edge.
+	let leftOffset = $state<number>();
+	$effect(() => {
+		leftOffset = undefined;
+		if (!open || phone.current || side !== 'right' || !anchor?.hasAttribute('data-settings-button'))
+			return;
+		const trigger = anchor;
+		const card = trigger.closest('[data-sticker-card]');
+		if (!card) return;
+		function place() {
+			const dot = trigger.getBoundingClientRect();
+			const edge = card!.getBoundingClientRect().left;
+			const room = 20 * parseFloat(getComputedStyle(document.documentElement).fontSize) + 32;
+			leftOffset = innerWidth - dot.right < room && edge >= room ? dot.left - edge + 16 : undefined;
+		}
+		const observer = new ResizeObserver(place);
+		observer.observe(card);
+		window.addEventListener('resize', place);
+		place();
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('resize', place);
+		};
+	});
 </script>
 
 {#if phone.current}
@@ -60,8 +85,8 @@
 		onInteractOutside={(event) => {
 			if (toggleAnchor && anchor?.contains(event.target as Node)) event.preventDefault();
 		}}
-		{side}
-		sideOffset={sideOffset ?? (side === 'top' ? 18 : 10)}
+		side={leftOffset === undefined ? side : 'left'}
+		sideOffset={leftOffset ?? sideOffset ?? (side === 'top' ? 18 : 10)}
 		{align}
 		collisionPadding={12}
 		{onCloseAutoFocus}
