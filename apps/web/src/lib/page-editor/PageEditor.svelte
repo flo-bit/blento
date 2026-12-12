@@ -474,8 +474,9 @@
 		const id = ed.selected;
 		const node = id && document.querySelector<HTMLElement>(`[data-node="${id}"]`);
 		if (!node) return;
-		// Already typing into it: leave the cursor where it is.
-		if (node.contains(document.activeElement) && document.activeElement !== node) return;
+		// The chooser may finish closing after focus has already arrived. Escape
+		// puts focus on the card itself; don't reopen its text field in that case.
+		if (node.contains(document.activeElement)) return;
 		node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		if (ed.settingsOpen) return;
 		node.focus({ preventScroll: true });
@@ -491,7 +492,9 @@
 		if (!added && !id) return plus?.focus();
 		if (added) {
 			added = false;
-			return void setTimeout(focusAdded, 60);
+			return void setTimeout(() => {
+				if (ed.selected === id && !ed.settingsOpen) focusAdded();
+			}, 60);
 		}
 		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
 	}
