@@ -11,6 +11,9 @@
  * Then the stored sites (the records just written) are opened again and saved: nothing is written
  * but the pages whose sections have labels, which v3 turns into Heading elements (spec E5 step 5).
  *
+ * A third copy is edited before first publication. Removing just the added section from that
+ * output must recover the same original site and pages, including all resolved blob references.
+ *
  * Only with `pnpm test:replay`; `BLENTO_SNAPSHOT` points at it.
  */
 import { describe, expect, it } from 'vitest';
@@ -23,6 +26,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import { listRepos, readRepo } from '../../../../../packages/legacy-migrate/scripts/snapshot.ts';
 import { kindOf, openEditor } from './document.ts';
+import { EditorState } from './editor.svelte.ts';
 
 const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
 const sites = import.meta.env.MODE === 'replay' ? listRepos() : [];
@@ -55,7 +59,7 @@ function repoFor(did: string, records: unknown) {
 }
 
 describe.skipIf(!sites.length)('v3 over the card-usage snapshot', () => {
-	it('opens and publishes every site without edits: records as migrate() gives them', async () => {
+	it('preserves migrated records on first publish, with and without a new styled section', async () => {
 		let compared = 0;
 		let converted = 0;
 		const failures: string[] = [];
@@ -87,16 +91,60 @@ describe.skipIf(!sites.length)('v3 over the card-usage snapshot', () => {
 				refused[why] = (refused[why] ?? 0) + 1;
 				continue;
 			}
-			const records = (repo: FakeRepo) =>
+			const records = (repo: FakeRepo, added?: { page: string; id: string }) =>
 				JSON.stringify(
 					[...repo.records.entries()]
 						.filter(([key]) => key.startsWith('page.atmo.'))
-						.map(([key, entry]) => [key, { ...entry.value, updatedAt: undefined }])
+						.map(([key, entry]) => {
+							const value = { ...entry.value, updatedAt: undefined };
+							if (added && key === added.page && Array.isArray(entry.value.sections))
+								return [
+									key,
+									{
+										...value,
+										sections: entry.value.sections.filter((n: { id: string }) => n.id !== added.id)
+									}
+								];
+							return [key, value];
+						})
 						.sort()
 				);
 			if (records(direct) !== records(viaEditor)) failures.push(`${did}: records differ`);
 			if ([...viaEditor.records.keys()].some((key) => key.startsWith('app.blento.')))
 				failures.push(`${did}: wrote a legacy record`);
+			// A separate first publish, not a second save of the no-edit control above.
+			const edited = repoFor(did, result);
+			const doc = asDocument(did, result);
+			const ed = new EditorState(
+				openEditor(edited.host(legacy), doc, { save: { resolveHandle } }),
+				async () => doc
+			);
+			const id = ed.addSection('links', 'divider');
+			const added = ed.find(id)?.node;
+			if (!added) {
+				failures.push(`${did}: could not insert section`);
+				continue;
+			}
+			ed.setBlock(added, { pattern: 'stars' });
+			ed.setSectionLook(added, { surface: 'wash', space: 'compact' });
+			ed.undo();
+			ed.redo();
+			await ed.core.refreshWritable();
+			const saved = await ed.core.save();
+			const page = `page.atmo.page/${ed.open}`;
+			const nodes = edited.records.get(page)?.value.sections;
+			const section = Array.isArray(nodes) && nodes.find((node) => node.id === id);
+			if (
+				saved.error ||
+				section?.preset !== 'divider' ||
+				section.style?.block?.pattern !== 'stars' ||
+				section.style?.section?.surface !== 'wash'
+			)
+				failures.push(`${did}: creative section did not survive publish`);
+			if (records(edited, { page, id }) !== records(direct))
+				failures.push(`${did}: edit changed original records`);
+			if ([...edited.records.keys()].some((key) => key.startsWith('app.blento.')))
+				failures.push(`${did}: edit wrote a legacy record`);
 			// Stored now: opened again and saved, nothing is written.
 			const stored: PageDocument = {
 				did,
