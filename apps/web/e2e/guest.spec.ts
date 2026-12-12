@@ -275,6 +275,24 @@ test('one Add button opens and closes every picker without reopening the menu', 
 	await expect(page.getByRole('button', { name: 'Guide' })).toHaveCount(0);
 });
 
+test('menu membership is only offered once there is another page', async ({ page }) => {
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
+	const home = page.getByRole('button', { name: 'Home settings' });
+	const membership = page.getByRole('checkbox', { name: 'In the menu' });
+	await home.click();
+	await expect(membership).toHaveCount(0);
+	await page.getByRole('button', { name: 'Add page', exact: true }).click();
+	await expect(membership).toBeChecked();
+	await membership.uncheck();
+	await expect(membership).not.toBeChecked();
+	await membership.check();
+	await page.getByRole('button', { name: 'Delete page' }).click();
+	await home.click();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+	await expect(membership).toHaveCount(0);
+});
+
 test('page settings stay inset in the row, including with a long page title', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await page.getByRole('button', { name: 'Start editing' }).click();

@@ -205,6 +205,7 @@
 							</IconButton>
 						</div>
 						{#if open}
+							{@const inMenu = ed.inMenu(item)}
 							<div class="grid gap-3.5 px-3 py-3">
 								<div class={field}>
 									<Label for="{id}-title-{item.rkey}">Title</Label>
@@ -246,12 +247,15 @@
 										<ToggleGroupItem value="none">Off</ToggleGroupItem>
 									</ToggleGroup>
 								</div>
-								<Label>
-									<Checkbox
-										checked={ed.inMenu(item)}
-										onchange={(event) => ed.setInMenu(item, event.currentTarget.checked)}
-									/>In the menu
-								</Label>
+								<!-- A single page only needs this if the menu also has an external link. -->
+								{#if ed.pages.length > 1 || ed.menu.length > (inMenu ? 1 : 0)}
+									<Label>
+										<Checkbox
+											checked={inMenu}
+											onchange={(event) => ed.setInMenu(item, event.currentTarget.checked)}
+										/>In the menu
+									</Label>
+								{/if}
 								{#if !home}
 									<div class="-mx-1 -mb-1 flex items-center">
 										<Button variant="ghost" size="sm" onclick={() => ed.setHome(item)}>
