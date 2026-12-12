@@ -52,7 +52,8 @@ for (const key of sites) {
 				const path = '/e2e/showcase/drafts.ts';
 				return (await import(path)).prepare(key);
 			}, key);
-			await page.goto(origin + '/edit/try');
+			const response = await page.goto(origin + '/edit/try');
+			expect(response?.status(), 'Guest server GET /edit/try').toBe(200);
 			await expect(page.locator('[data-atmo-site=editor]')).toBeVisible({ timeout: 45000 });
 			await expect(page.locator('[data-section]')).toHaveCount(draft.sections);
 			if (edit) {

@@ -1,10 +1,10 @@
 export const catalog = {
-	tide: ['Ida Rook', 'Photography', 'A winter survey of the North Sea, told in five exposures.'],
-	orbit: ['Lio Static', 'Music', 'A hot pink sleeve, a tour ticker and three late shows.'],
+	tide: ['Ida Rook', 'Photography', 'A winter survey of the North Sea, told in six exposures.'],
+	orbit: ['Lio Static', 'Music', 'A pink sleeve, a release ticker and three late shows.'],
 	kitchen: [
 		'Nell’s kitchen',
 		'Personal homepage',
-		'Meet Pepper, borrow a recipe and visit the neighbors.'
+		'Meet Pepper, check the oven and visit the neighbors.'
 	],
 	garden: ['/sprout', 'Digital garden', 'Growing notes on small programs and recursive trees.'],
 	court: ['North Wall', 'Architecture', 'One courtyard house at two hours of the day.'],
