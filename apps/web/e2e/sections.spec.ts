@@ -92,6 +92,74 @@ test('a guest can upload stickers and keep the sheet across reload and Preview',
 		.toBe(true);
 });
 
+test('a layout link is optional, opens with consent and never replaces an existing draft', async ({
+	page
+}) => {
+	page.setDefaultTimeout(12000);
+	const b = (name: string) => button(page, name);
+	await page.evaluate(() =>
+		Object.defineProperty(navigator, 'clipboard', {
+			value: {
+				writeText: async (value: string) => {
+					document.body.dataset.clip = value;
+				}
+			}
+		})
+	);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Product/ }).click();
+	await b('Start editing').click();
+	await b('Site settings').click();
+	await page.getByLabel('Site name', { exact: true }).fill('Secret sender');
+	await page.getByText('Share this page’s layout').click();
+	const share = page.getByRole('checkbox', { name: /Use this layout/ });
+	await expect(share).not.toBeChecked();
+	await share.check();
+	await b('Copy layout link').click();
+	const url = await page.locator('body').getAttribute('data-clip');
+	expect(url).toContain('/edit/try#layout=');
+	const hash = new URL(url!).hash;
+	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toContain('Secret sender');
+	await page.keyboard.press('Escape');
+	await b('Saved in this browser').waitFor();
+	await page.reload();
+	await b('Site settings').click();
+	await page.getByText('Share this page’s layout').click();
+	await expect(share).toBeChecked();
+	await page.keyboard.press('Escape');
+	await page.goto('about:blank');
+	await page.goto(`/edit/try${hash}`);
+	await b('Not now').click();
+	await expect(page).toHaveURL(/\/edit\/try$/);
+	await page.goto('about:blank');
+	await page.goto(`/edit/try${hash}`);
+	await b('Add as new page').click();
+	await expect(page.locator('[data-section="section-1"]')).toBeVisible();
+	await b('Undo').click();
+	await expect(page.locator('[data-section="hero"]')).toBeVisible();
+	await b('Site settings').click();
+	await expect(page.getByLabel('Site name', { exact: true })).toHaveValue('Secret sender');
+});
+
+test('a layout can start a guest draft at 320px without importing the sender', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	const code = Buffer.from(
+		JSON.stringify({ version: 1, parts: [{ kind: 'hero' }, { kind: 'quote' }], name: 'Not mine' })
+	).toString('base64url');
+	await page.goto('about:blank');
+	await page.goto(`/edit/try#layout=${code}`);
+	await button(page, 'Use this layout').click({ timeout: 15000 });
+	await expect(page.locator('[data-section]')).toHaveCount(2);
+	await expect(page.getByText('Not mine')).toHaveCount(0);
+	await expect(page).toHaveURL(/\/edit\/try$/);
+	await expect(
+		page.locator('header button').filter({ hasText: 'Saved in this browser' })
+	).toBeAttached();
+	await page.reload();
+	await expect(page.locator('[data-section]')).toHaveCount(2);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('choosing Photography keeps Simple mode and alternatives usable at 320px', async ({
 	page
 }) => {

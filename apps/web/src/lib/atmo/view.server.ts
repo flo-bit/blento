@@ -52,6 +52,8 @@ import type { IndexReader, RepoRecord } from '@atmo-dev/kit/page';
 import { bridgeCards } from '#lib/page/bridge/cards.ts';
 import { createCardRegistry } from '#lib/page/registry.ts';
 import { leaves, pageSections } from '#lib/page/layout.ts';
+import type { PageNode } from '@atmo-dev/kit/page';
+import { layoutCode } from '#lib/page/layout-link.ts';
 import { repairGrid } from './repair.ts';
 import {
 	itemHref,
@@ -959,6 +961,9 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		canonical:
 			canonical ?? (siteCanonical ? siteCanonical + (path === '/' ? '' : path) : undefined),
 		theme: siteTheme(site.theme, page.theme, options.preset),
+		...(obj(page.theme).shareLayout === true && {
+			layoutCode: layoutCode(stored as PageNode[], { ...obj(site.theme), ...obj(page.theme) })
+		}),
 		navigation,
 		sections,
 		empty: all.length === 0 && path === '/' && !migrated

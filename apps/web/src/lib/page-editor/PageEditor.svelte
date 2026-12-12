@@ -63,6 +63,7 @@
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import FirstPage from './ui/FirstPage.svelte';
+	import LayoutGift from './ui/LayoutGift.svelte';
 	import GuestDraft from './ui/GuestDraft.svelte';
 	import Guide from './ui/Guide.svelte';
 	import { importTrial, readTrial, type Trial } from './guest.ts';
@@ -1244,6 +1245,7 @@
 			}}
 		/>
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
+	{#if guest && restored && !guest.failed}<LayoutGift {ed} />{/if}
 </div>
 
 <style>

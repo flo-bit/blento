@@ -160,6 +160,7 @@ export interface AtmoView {
 	theme: ThemeView;
 	navigation: NavItem[];
 	sections: ViewNode[];
+	layoutCode?: string;
 	/** The owner has not added anything yet. */
 	empty: boolean;
 }

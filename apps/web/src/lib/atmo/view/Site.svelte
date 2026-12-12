@@ -2,6 +2,8 @@
 	import { innerWidth } from 'svelte/reactivity/window';
 	import type { Did, Handle } from '@atcute/lexicons';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import { trialEnabled } from '#lib/page-editor/trial-enabled.ts';
+	import { safeHref } from '#lib/page/safe.ts';
 	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import QRModalProvider from '#lib/components/qr/QRModalProvider.svelte';
 	import type { WebsiteData } from '#lib/types.ts';
@@ -126,6 +128,14 @@
 						{/each}
 					{/if}
 					<!-- At the end of the page, under the cards, whatever the profile's place. -->
+					{#if trialEnabled && view.layoutCode}
+						<a
+							class="mx-auto my-4 block w-fit text-sm underline underline-offset-4"
+							href={safeHref(`${PUBLIC_DOMAIN}/edit/try#layout=${view.layoutCode}`)}
+						>
+							Use this layout
+						</a>
+					{/if}
 					<MadeWithBlento class="block pb-8 text-center" />
 				</div>
 			</div>

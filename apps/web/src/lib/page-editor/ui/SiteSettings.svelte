@@ -4,6 +4,10 @@
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Look from './Look.svelte';
+	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import { layoutCode } from '../../page/layout-link.ts';
+	import { shareLayout } from '../layout-link.ts';
+	import { trialEnabled } from '../trial-enabled.ts';
 	let {
 		ed,
 		name,
@@ -18,6 +22,26 @@
 		onaddress?: () => void;
 	} = $props();
 	const id = $props.id();
+	let sharing = $state(false);
+	const enabled = $derived(
+		(ed.page.value.theme as { shareLayout?: unknown } | undefined)?.shareLayout === true
+	);
+	const code = $derived(
+		sharing
+			? layoutCode(ed.sections, { ...ed.doc.site.value.theme, ...ed.page.value.theme })
+			: undefined
+	);
+	const link = $derived(code ? `${PUBLIC_DOMAIN}/edit/try#layout=${code}` : '');
+	let fallback = $state('');
+	async function copy() {
+		const url = link;
+		try {
+			await navigator.clipboard.writeText(url);
+			ed.say('Layout link copied.');
+		} catch {
+			fallback = url;
+		}
+	}
 </script>
 
 <div class="grid gap-5 px-1">
@@ -62,4 +86,29 @@
 			Page address
 		</Button>{/if}
 	<Look {ed} {avatar} {name} />
+	{#if trialEnabled}
+		<details bind:open={sharing} class="text-sm">
+			<summary class="cursor-pointer font-medium">Share this page’s layout</summary>
+			<div class="mt-3 grid gap-3">
+				<p class="text-base-600 dark:text-base-400 text-xs">
+					Give someone a blank copy of this design. No writing, links, photos or profile details.
+				</p>
+				{#if code}<Button size="sm" variant="secondary" onclick={copy}>Copy layout link</Button>
+					{#if fallback === link}<Input
+							aria-label="Layout link"
+							readonly
+							value={link}
+							onfocus={(e) => e.currentTarget.select()}
+						/>{/if}
+				{:else}<p class="text-xs">Try a shorter page with at least one visible section.</p>{/if}
+				{#if code || enabled}<label class="flex items-start gap-2 text-xs">
+						<input
+							type="checkbox"
+							checked={enabled}
+							onchange={(event) => shareLayout(ed, event.currentTarget.checked)}
+						/>Show “Use this layout” on this published page
+					</label>{/if}
+			</div>
+		</details>
+	{/if}
 </div>
