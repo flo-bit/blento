@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon, IconButton, Input, Label, Select } from '@atmo-dev/kit';
+	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
@@ -15,7 +15,8 @@
 	import CardFields from './CardFields.svelte';
 	import { controlsFor } from '../canvas/controls.ts';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
-	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
+	import { readFeed, configuredFeed } from '../../page/feed.ts';
+	import FeedSettings from './FeedSettings.svelte';
 	import CardColor from './CardColor.svelte';
 	import { sections } from '../../page/sections.ts';
 	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
@@ -26,9 +27,15 @@
 		ed,
 		node,
 		fixed = false,
+		structure = false,
 		touch = false
-	}: { ed: EditorState; node: PageNode; fixed?: boolean; touch?: boolean } = $props();
-	const id = $props.id();
+	}: {
+		ed: EditorState;
+		node: PageNode;
+		structure?: boolean;
+		fixed?: boolean;
+		touch?: boolean;
+	} = $props();
 	let preview = $state<LinkImage>();
 	let where = $derived(ed.find(node.id));
 	let isSection = $derived(!where?.parent);
@@ -52,49 +59,38 @@
 		node.style?.surface ??
 			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
 	);
-	let list = $derived(kind === 'list' ? readList(node as never) : undefined);
+	let feed = $derived(isSection ? readFeed(node) : configuredFeed(node));
 </script>
 
 <div class="grid gap-4">
 	{#if isSection}
 		{@const Fields = blockSettings(kind)}
 		{#if isBlock(kind)}
-			{#if isSimpleLayout(kind)}
+			{#if structure && isSimpleLayout(kind)}
 				<details class="text-[.8125rem]">
 					<summary class="cursor-pointer py-1 font-medium">Change layout</summary>
 					<div class="mt-2 grid gap-2"><CardLayout {ed} {node} /></div>
 				</details>
 			{/if}
 			{#if Fields}<Fields {ed} {kind} section={node} options={blockOptions(node)} {touch} />{/if}
-		{:else if kind === 'grid' || kind === 'links'}<CardLayout {ed} {node} />
-		{:else if kind === 'list' && list}
-			<div class="grid gap-1.5">
-				<Label for="{id}-source">Shows</Label>
-				<Select
-					id="{id}-source"
-					value={list.source ?? ''}
-					onchange={(event) => ed.editList(node, { source: event.currentTarget.value as Source })}
-				>
-					<option value="posts">Bluesky posts</option><option value="blog">
-						Blog posts
-					</option><option value="events">Events</option>
-				</Select>
-			</div>
-			<Select
-				aria-label="How many"
-				value={String(list.count ?? 5)}
-				onchange={(event) => ed.editList(node, { count: Number(event.currentTarget.value) })}
-			>
-				{#each COUNTS as count (count)}<option value={String(count)}>
-						The latest {count}
-					</option>{/each}
-			</Select>
+		{:else if kind === 'grid' || kind === 'links'}{#if structure}<CardLayout {ed} {node} />{/if}
+		{:else if feed}
+			<FeedSettings
+				{feed}
+				publications={ed.publications}
+				onchange={(next) => ed.editFeed(node, next)}
+			/>
 		{:else if kind !== 'profile' && kind !== 'text'}<p
 				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
 				Made in another app. It stays as it is.
 			</p>{/if}
-		{#if kind !== 'profile' && kind !== 'other'}<SectionOptions {ed} {node} {fixed} />{/if}
+		{#if kind !== 'profile' && kind !== 'other'}<SectionOptions
+				{ed}
+				{node}
+				{fixed}
+				expanded={!structure && (kind === 'grid' || kind === 'links')}
+			/>{/if}
 		{#if !fixed}
 			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
 				{#if ed.content.length > 1}
@@ -125,6 +121,12 @@
 				</Button>
 			</div>
 		{/if}
+	{:else if feed}
+		<FeedSettings
+			{feed}
+			publications={ed.publications}
+			onchange={(next) => ed.editFeed(node, next)}
+		/>
 	{:else}
 		{#if controls.social}
 			{@const group = readSocial(node)}
@@ -169,7 +171,11 @@
 			</div>
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
-			<ImageCrop {ed} {node} grid={fixedCrop} />
+			{#if where?.parent && isBlock(kindOf(where.parent))}<ImageCrop
+					{ed}
+					{node}
+					grid={fixedCrop}
+				/>{:else if !grid}<ImageCrop {ed} {node} grid={false} ratiosOnly />{/if}
 			<label class="grid gap-1 text-sm font-medium">
 				Alt text
 				<Input
@@ -213,7 +219,6 @@
 			</label>
 		{:else if type?.type === 'link' && grid}
 			{@const data = ed.settingsOf(node)}
-			{#if data.image && data.showBackgroundImage}<ImageCrop {ed} {node} {grid} />{/if}
 			{#if data.favicon}<Button
 					variant="secondary"
 					size="sm"

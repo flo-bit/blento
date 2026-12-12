@@ -14,7 +14,12 @@
 	} from '#lib/page/image-frame.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
-	let { ed, node, grid }: { ed: EditorState; node: PageNode; grid: boolean } = $props();
+	let {
+		ed,
+		node,
+		grid,
+		ratiosOnly = false
+	}: { ed: EditorState; node: PageNode; grid: boolean; ratiosOnly?: boolean } = $props();
 	const ratios = [
 		['original', 'Original', 'Original'],
 		['square', 'Square', 'Square'],
@@ -29,7 +34,7 @@
 	let cell = $state(1);
 	let aspect = $derived(grid ? cell : imageRatios[frame.ratio] || natural);
 	let movable = $derived(frame.zoom > 100 || Math.abs(natural - aspect) > 0.001);
-	let viewport: HTMLButtonElement;
+	let viewport = $state<HTMLButtonElement>();
 	let dragging = $state(false);
 
 	// Use the very same source as the canvas (including pending files and PDS
@@ -40,6 +45,7 @@
 		);
 		const image = card?.querySelector<HTMLImageElement>('img.object-cover');
 		if (!card || !image) return;
+		if (ratiosOnly && image.naturalHeight) natural = image.naturalWidth / image.naturalHeight;
 		src = image.src;
 		if (!grid) return;
 		const observer = new ResizeObserver(([{ contentRect }]) => {
@@ -64,6 +70,7 @@
 		frame = { ...frame, zoom: Math.min(maxZoom, Math.max(100, Math.round(value))) };
 	}
 	function move(from: ImageFrame, dx: number, dy: number) {
+		if (!viewport) return;
 		const { width, height } = viewport.getBoundingClientRect();
 		frame = panFrame(from, natural, width, height, dx, dy);
 	}
@@ -81,7 +88,7 @@
 	let start: ReturnType<typeof gesture>;
 	function down(event: PointerEvent) {
 		if (event.button !== 0 || Object.keys(pointers).length >= 2) return;
-		viewport.setPointerCapture(event.pointerId);
+		viewport?.setPointerCapture(event.pointerId);
 		pointers[event.pointerId] = event;
 		start = gesture();
 		dragging = true;
@@ -92,7 +99,7 @@
 		const point = gesture();
 		let dx = point.x - start.x;
 		let dy = point.y - start.y;
-		if (start.distance) {
+		if (start.distance && viewport) {
 			zoom((start.frame.zoom * point.distance) / start.distance);
 			// Keep the point between the fingers under them, even off-center.
 			const box = viewport.getBoundingClientRect();
@@ -177,70 +184,72 @@
 			{/each}
 		</ToggleGroup>
 	{/if}
-	<div class="flex h-7 items-center justify-between">
-		<span class="text-sm font-medium">{movable ? 'Drag to reposition' : 'Zoom to crop'}</span>
-		<Button
-			size="sm"
-			variant="ghost"
-			class="-mr-2 h-7 px-2 text-xs"
-			disabled={isCentered(frame)}
-			onclick={() => apply({ ...frame, ...centered })}
+	{#if !ratiosOnly}
+		<div class="flex h-7 items-center justify-between">
+			<span class="text-sm font-medium">{movable ? 'Drag to reposition' : 'Zoom to crop'}</span>
+			<Button
+				size="sm"
+				variant="ghost"
+				class="-mr-2 h-7 px-2 text-xs"
+				disabled={isCentered(frame)}
+				onclick={() => apply({ ...frame, ...centered })}
+			>
+				Reset
+			</Button>
+		</div>
+		<div
+			class="bg-base-100 dark:bg-base-950/60 [container-type:size] grid h-[min(22dvh,12rem)] place-items-center overflow-hidden rounded-xl"
 		>
-			Reset
-		</Button>
-	</div>
-	<div
-		class="bg-base-100 dark:bg-base-950/60 [container-type:size] grid h-[min(22dvh,12rem)] place-items-center overflow-hidden rounded-xl"
-	>
-		<button
-			type="button"
-			aria-label="Reposition image"
-			title="Drag or use the arrow keys to reposition"
-			bind:this={viewport}
-			class={[
-				'focus-visible:outline-accent-500 relative touch-none overflow-hidden rounded-lg outline-offset-[-2px] select-none focus-visible:outline-2',
-				movable && 'cursor-grab active:cursor-grabbing'
-			]}
-			style:aspect-ratio={aspect}
-			style:width="min(100cqw, {100 * aspect}cqh)"
-			onpointerdown={down}
-			onpointermove={drag}
-			onlostpointercapture={end}
-			onkeydown={key}
-		>
-			<img
-				class="atmo-framed-image pointer-events-none absolute inset-0 size-full object-cover"
-				src={safeSrc(src)}
-				alt=""
-				draggable="false"
-				style={cellStyle(frameStyle(frame) ?? {})}
-				onload={({ currentTarget: img }) => {
-					if (img instanceof HTMLImageElement && img.naturalHeight)
-						natural = img.naturalWidth / img.naturalHeight;
-				}}
+			<button
+				type="button"
+				aria-label="Reposition image"
+				title="Drag or use the arrow keys to reposition"
+				bind:this={viewport}
+				class={[
+					'focus-visible:outline-accent-500 relative touch-none overflow-hidden rounded-lg outline-offset-[-2px] select-none focus-visible:outline-2',
+					movable && 'cursor-grab active:cursor-grabbing'
+				]}
+				style:aspect-ratio={aspect}
+				style:width="min(100cqw, {100 * aspect}cqh)"
+				onpointerdown={down}
+				onpointermove={drag}
+				onlostpointercapture={end}
+				onkeydown={key}
+			>
+				<img
+					class="atmo-framed-image pointer-events-none absolute inset-0 size-full object-cover"
+					src={safeSrc(src)}
+					alt=""
+					draggable="false"
+					style={cellStyle(frameStyle(frame) ?? {})}
+					onload={({ currentTarget: img }) => {
+						if (img instanceof HTMLImageElement && img.naturalHeight)
+							natural = img.naturalWidth / img.naturalHeight;
+					}}
+				/>
+				{#if dragging}
+					<span class="pointer-events-none absolute inset-x-1/3 inset-y-0 border-x border-white/60"
+					></span>
+					<span class="pointer-events-none absolute inset-x-0 inset-y-1/3 border-y border-white/60"
+					></span>
+				{/if}
+			</button>
+		</div>
+		<label class="flex min-h-9 items-center gap-3 text-xs font-medium">
+			Zoom
+			<input
+				type="range"
+				aria-label="Zoom"
+				class="accent-accent-500 h-8 min-w-0 flex-1 cursor-pointer"
+				min="100"
+				max={maxZoom}
+				step="1"
+				value={frame.zoom}
+				aria-valuetext="{frame.zoom}%"
+				oninput={(event) => zoom(event.currentTarget.valueAsNumber)}
+				onchange={() => apply(frame)}
 			/>
-			{#if dragging}
-				<span class="pointer-events-none absolute inset-x-1/3 inset-y-0 border-x border-white/60"
-				></span>
-				<span class="pointer-events-none absolute inset-x-0 inset-y-1/3 border-y border-white/60"
-				></span>
-			{/if}
-		</button>
-	</div>
-	<label class="flex min-h-9 items-center gap-3 text-xs font-medium">
-		Zoom
-		<input
-			type="range"
-			aria-label="Zoom"
-			class="accent-accent-500 h-8 min-w-0 flex-1 cursor-pointer"
-			min="100"
-			max={maxZoom}
-			step="1"
-			value={frame.zoom}
-			aria-valuetext="{frame.zoom}%"
-			oninput={(event) => zoom(event.currentTarget.valueAsNumber)}
-			onchange={() => apply(frame)}
-		/>
-		<span class="w-9 text-right tabular-nums">{frame.zoom}%</span>
-	</label>
+			<span class="w-9 text-right tabular-nums">{frame.zoom}%</span>
+		</label>
+	{/if}
 </div>

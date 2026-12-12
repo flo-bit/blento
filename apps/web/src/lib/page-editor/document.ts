@@ -76,7 +76,17 @@ export function sectionName(node: PageNode): string {
 	const text = first && isHeading(first) ? String(obj(first.content).text ?? '').trim() : '';
 	// A list keeps its stored label (it is published above it): that is its name.
 	const label = typeof node.label === 'string' ? node.label.trim() : '';
-	return text || label || (kind === 'links' ? 'Cards' : sections[kind].name);
+	return (
+		text ||
+		label ||
+		(kind === 'links'
+			? 'List'
+			: kind === 'list'
+				? 'Live list'
+				: kind === 'grid'
+					? 'Grid'
+					: sections[kind].name)
+	);
 }
 
 export interface Cell {

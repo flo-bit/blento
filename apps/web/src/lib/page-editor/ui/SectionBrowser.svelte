@@ -14,6 +14,7 @@
 		Social: ['neighbors', 'buttons', 'guestbook', 'webring', 'now'],
 		Live: ['feed']
 	};
+	const uid = $props.id();
 	const cues: Record<string, string> = {
 		neighbors: 'Blogroll',
 		buttons: '88×31 badges',
@@ -161,7 +162,7 @@
 				type="button"
 				data-tile
 				aria-label={entry.name}
-				aria-description={cues[entry.id]}
+				aria-describedby={cues[entry.id] ? `${uid}-${entry.id}` : undefined}
 				class="group/sample hover:bg-base-100 dark:hover:bg-base-700/70 focus-visible:outline-accent-500 grid cursor-pointer content-start gap-1.5 rounded-2xl p-1.5 pb-2 text-left text-xs font-medium outline-offset-[-2px] transition-colors focus-visible:outline-2"
 				onclick={() => choose(entry)}
 			>
@@ -170,7 +171,10 @@
 				</span>
 				<span class="px-1">
 					{entry.name}
-					{#if cues[entry.id]}<span class="block text-[11px] font-normal opacity-70">
+					{#if cues[entry.id]}<span
+							id="{uid}-{entry.id}"
+							class="block text-[11px] font-normal opacity-70"
+						>
 							{cues[entry.id]}
 						</span>{/if}
 				</span>

@@ -5,7 +5,12 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { sectionLook, type SectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
-	let { ed, node, fixed }: { ed: EditorState; node: PageNode; fixed: boolean } = $props();
+	let {
+		ed,
+		node,
+		fixed,
+		expanded = false
+	}: { ed: EditorState; node: PageNode; fixed: boolean; expanded?: boolean } = $props();
 	const look = $derived(sectionLook(node));
 	const other = $derived(ed.pages.filter((page) => page.rkey !== ed.open));
 	function change(patch: SectionLook) {
@@ -21,7 +26,21 @@
 	}
 </script>
 
-<details class="group/details border-base-200 dark:border-base-700 border-y py-1 text-[.8125rem]">
+{#if !fixed}
+	<label class="grid gap-1.5 text-[.8125rem] font-medium">
+		Section name
+		<Input
+			maxlength={80}
+			placeholder={ed.sectionName(node)}
+			value={look.name ?? ''}
+			oninput={(e) => change({ name: e.currentTarget.value || undefined })}
+		/>
+	</label>
+{/if}
+<details
+	open={expanded}
+	class="group/details border-base-200 dark:border-base-700 border-y py-1 text-[.8125rem]"
+>
 	<summary class="flex min-h-9 cursor-pointer list-none items-center justify-between font-medium">
 		Section style <Icon
 			img={ChevronDown}
@@ -100,17 +119,6 @@
 		{/if}
 	</div>
 </details>
-{#if !fixed}
-	<label class="grid gap-1.5 text-[.8125rem] font-medium">
-		Section name
-		<Input
-			maxlength={80}
-			placeholder={ed.sectionName(node)}
-			value={look.name ?? ''}
-			oninput={(e) => change({ name: e.currentTarget.value || undefined })}
-		/>
-	</label>
-{/if}
 {#if !fixed || look.hidden}
 	<div class="grid gap-1.5">
 		<Label>

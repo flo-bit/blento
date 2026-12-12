@@ -34,6 +34,10 @@
 	setHandleContext(view.handle as Handle);
 
 	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
+	const intro = $derived(view.sections.find((n) => n.type !== 'profile'));
+	const narrowIntro = $derived(
+		intro?.type === 'flow' && !intro.sectionKind && !intro.horizontal && intro.width === 'narrow'
+	);
 	// Keep the top profile in the same column as a narrow page's content.
 	const narrow = $derived(
 		view.sections.some((n) => n.type === 'profile' && n.position === 'top') &&
@@ -122,7 +126,9 @@
 						{#each view.sections as node (node.id)}
 							{#if node.type === 'profile'}
 								{#if node.position !== 'side'}
-									<Profile {data} href={avatar} />
+									<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
+										<Profile {data} href={avatar} />
+									</div>
 								{/if}
 							{:else}
 								<SectionFrame look={node.frame} {side}><Section {node} {isMobile} /></SectionFrame>

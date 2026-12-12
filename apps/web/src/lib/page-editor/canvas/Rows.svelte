@@ -8,6 +8,8 @@
 	import { sectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import FeedRow from './FeedRow.svelte';
+	import { configuredFeed } from '../../page/feed.ts';
 	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
@@ -56,11 +58,12 @@
 	}
 </script>
 
-<div class="relative mx-auto flex max-w-xl flex-col gap-3">
+<div class="relative mx-auto flex flex-col gap-3">
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
 		{@const leaf = leaves.get(node.id) ?? null}
 		{@const social = leaf?.body.kind === 'social'}
+		{@const feed = configuredFeed(node)}
 		<!-- Narrow sections reserve an extra rem per side for editing. Give it back to
 		     social rows so icons wrap at the same width as the published list. -->
 		<div
@@ -119,9 +122,19 @@
 				}}
 				onkeydown={(event) => keys(event, node)}
 			>
-				<ListSurface {leaf} editing={!social}>
-					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={{ kind: kindOf(section) }} />
-				</ListSurface>
+				{#if feed && (leaf?.body.kind !== 'list' || !leaf.body.entries?.length)}
+					<FeedRow {feed} edit={() => ed.select(node.id, true)} />
+				{:else}
+					<ListSurface {leaf} editing={!social}>
+						<Leaf
+							bind:this={views[node.id]}
+							{ed}
+							{node}
+							{leaf}
+							section={{ kind: kindOf(section) }}
+						/>
+					</ListSurface>
+				{/if}
 				{#if selected}<button
 						type="button"
 						data-remove
@@ -134,7 +147,7 @@
 					>
 						<Icon img={X} size={16} />
 					</button>{/if}
-				{#if selected && controlsFor(ed.typeOf(node), false).settings}
+				{#if selected && (feed || controlsFor(ed.typeOf(node), false).settings)}
 					<button
 						type="button"
 						aria-label="Settings"

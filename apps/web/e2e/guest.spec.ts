@@ -198,13 +198,13 @@ test('Grid link backgrounds use the same framing in preview', async ({ page }) =
 	]);
 	await chooser.setFiles(picture);
 	await dialog.getByText('Fill the card with the preview image').click();
-	const preview = dialog.getByRole('button', { name: 'Reposition image' }).locator('img');
-	await expect
-		.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth))
-		.toBe(1);
-	await dialog.getByRole('slider', { name: 'Zoom' }).fill('175');
 	await page.keyboard.press('Escape');
 	const image = page.locator('.card img.atmo-framed-image');
+	await expect(image).toHaveJSProperty('naturalWidth', 1);
+	await page.getByRole('button', { name: 'Crop image' }).click();
+	await expect(dialog).toHaveCount(0);
+	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
 	await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(image).toHaveCSS('transform', 'matrix(1.75, 0, 0, 1.75, 0, 0)');
@@ -233,7 +233,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	const image = card.locator('img');
 	const ratio = () => image.evaluate((el) => el.clientWidth / el.clientHeight);
 	await expect.poll(ratio).toBeCloseTo(2, 1);
-	await card.getByRole('button', { name: 'Crop image' }).click();
+	await card.locator('[data-settings-button]').click();
 	for (const [name, aspect] of [
 		['Landscape', 16 / 9],
 		['Portrait', 4 / 5],
@@ -244,8 +244,10 @@ test('List images start at natural size and keep their crop through Grid, undo a
 		await panel.getByRole('radio', { name }).click();
 		await expect.poll(ratio).toBeCloseTo(aspect, 1);
 	}
-	await panel.getByRole('slider', { name: 'Zoom' }).fill('200');
-	const viewport = panel.getByRole('button', { name: 'Reposition image' });
+	await page.keyboard.press('Escape');
+	await card.getByRole('button', { name: 'Crop image' }).click();
+	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+	const viewport = page.getByRole('button', { name: 'Reposition image' });
 	const box = (await viewport.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
@@ -297,11 +299,15 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 	await image.locator('[data-settings-button]').click();
 	const panel = page.getByRole('dialog');
 	await expect(panel.getByRole('group', { name: 'Aspect ratio' })).toHaveCount(0);
-	await panel.getByRole('slider', { name: 'Zoom' }).fill('250');
-	await panel.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
+	await page.keyboard.press('Escape');
+	await image.getByRole('button', { name: 'Crop image' }).click();
+	await page.getByRole('slider', { name: 'Zoom' }).fill('250');
+	await page.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
 	await expect(image.locator('img')).not.toHaveCSS('object-position', '50% 50%');
-	await panel.getByRole('button', { name: 'Reset' }).click();
+	await page.getByRole('button', { name: 'Reset', exact: true }).click();
 	await expect(image.locator('img')).toHaveCSS('transform', 'none');
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
+	await image.locator('[data-settings-button]').click();
 	await panel.getByLabel('Alt text').fill('A beautiful day');
 	await page.keyboard.press('Escape');
 	await expect(image.locator('img')).toHaveAttribute('alt', 'A beautiful day');
@@ -702,7 +708,7 @@ test('List moves cards by handle and keyboard, and clock labels stay editable', 
 	await clock.getByRole('button', { name: 'Change timezone' }).click();
 	await expect(page.getByRole('dialog').getByText('Timezone', { exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
-	const handle = rows.first().locator(':scope > span');
+	const handle = rows.first().locator(':scope > button[aria-hidden=true]');
 	const from = (await handle.boundingBox())!;
 	const end = (await rows.last().boundingBox())!;
 	await page.mouse.move(from.x + 8, from.y + 12);

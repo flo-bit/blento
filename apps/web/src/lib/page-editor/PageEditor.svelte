@@ -5,7 +5,7 @@
 	 * place. One + adds elements, sections and pages; settings open next to what they set; the
 	 * sidebar holds the structure. Every change is a core command (undo, drafts, save pipeline).
 	 */
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import NewLink from './ui/NewLink.svelte';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
@@ -33,7 +33,9 @@
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import { readList, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { readFeed } from '../page/feed.ts';
+	import FeedRow from './canvas/FeedRow.svelte';
+	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ViewNode } from '#lib/page/types.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
@@ -86,7 +88,8 @@
 	import StickerPicker from '../page-blocks/stickers/Picker.svelte';
 	import Artwork from '../page-blocks/stickers/Artwork.svelte';
 	import { accepts } from '../page-blocks/media/upload.ts';
-	import { isSticker, stickerViews } from '../page/stickers.ts';
+	import { isSticker, stickerViews, type Point } from '../page/stickers.ts';
+	import { dragSticker } from './canvas/sticker-drag.ts';
 	import { addSticker } from './stickers.ts';
 	import PageStickers from './canvas/PageStickers.svelte';
 	import StickerLayer from '#lib/atmo/view/StickerLayer.svelte';
@@ -157,6 +160,17 @@
 		openEditor(host, initial, { save: { resolveHandle: resolveHandleTask } }),
 		load
 	);
+	if (!guest && host.viewer?.did === initial.did)
+		ed.publications = async () => {
+			const records = await host.repo.listRecords(initial.did, 'site.standard.publication', {
+				limit: 100
+			});
+			return records.flatMap(({ uri, value }) => {
+				if (!uri.startsWith(`at://${initial.did}/site.standard.publication/`)) return [];
+				const name = (value as { name?: unknown })?.name;
+				return [{ uri, name: typeof name === 'string' && name.trim() ? name : uri }];
+			});
+		};
 
 	let publicAddress = $derived(
 		typeof ed.doc.site.value.canonicalUrl === 'string' &&
@@ -213,11 +227,30 @@
 	let pageRoot = $state<HTMLDivElement>();
 	let stickerFile = $state<HTMLInputElement>();
 	let stickerPage = '';
-	function placeSticker(source: File | Pin) {
+	let cancelLift: (() => void) | undefined;
+	onDestroy(() => cancelLift?.());
+	function liftSticker(
+		event: PointerEvent,
+		image: HTMLImageElement,
+		resolve: (accept: (source: File | Pin) => void) => void
+	) {
+		if (!pageRoot || ed.preview || stickerPage !== ed.open || cancelLift) return;
+		const page = ed.open,
+			arrangement = ed.arrangement;
+		cancelLift = dragSticker(event, image, pageRoot, arrangement === 'wide' ? 128 : 92, (at) => {
+			cancelLift = undefined;
+			if (at)
+				resolve((source) => {
+					if (page === ed.open && arrangement === ed.arrangement) placeSticker(source, at);
+				});
+		});
+		adding = null;
+	}
+	function placeSticker(source: File | Pin, at?: Point) {
 		if (ed.open !== stickerPage || !pageRoot || ed.preview) return;
 		const rect = pageRoot.getBoundingClientRect();
 		const y = (Math.max(rect.top, 56) + Math.min(rect.bottom, window.innerHeight)) / 2 - rect.top;
-		const id = addSticker(ed, source, y);
+		const id = addSticker(ed, source, at?.y ?? y, at?.x);
 		if (id) {
 			added = adding === 'sticker';
 			adding = null;
@@ -226,12 +259,20 @@
 	}
 	// Card data for what was added or changed here: the page drawn again on the server, a moment
 	// after the last change of a card's settings or a list's source.
+	function sourceShape(node: PageNode): unknown {
+		return [
+			node.id,
+			node.inputs,
+			node.generatedChildren,
+			node.content,
+			(node.style as Record<string, unknown> | undefined)?.feed,
+			// Only sourced rows require a server refresh. In particular, typing
+			// in an ordinary child must not re-request every feed on the page.
+			node.children?.filter((child) => child.inputs || child.generatedChildren).map(sourceShape)
+		];
+	}
 	let shape = $derived(
-		JSON.stringify(
-			ed.sections
-				.filter((node) => !isSticker(node))
-				.map((node) => [node.id, node.inputs, node.generatedChildren, node.content])
-		)
+		JSON.stringify([ed.open, ed.sections.filter((node) => !isSticker(node)).map(sourceShape)])
 	);
 	let refreshing: ReturnType<typeof setTimeout> | undefined;
 	let firstShape = '';
@@ -248,6 +289,7 @@
 	});
 	async function refresh() {
 		const rkey = ed.open;
+		const requested = shape;
 		try {
 			const result = await previewPage({
 				site: ed.doc.site.value as unknown as Record<string, unknown>,
@@ -259,7 +301,7 @@
 				migrated: ed.doc.site.cid !== null,
 				base: v3.base
 			});
-			views = { ...views, [rkey]: result as PageView };
+			if (requested === shape) views = { ...views, [rkey]: result as PageView };
 		} catch (cause) {
 			console.warn('v3 preview:', cause);
 		}
@@ -352,7 +394,29 @@
 	let added = false;
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<Record<string, { editText?(id: string): void }>>({});
+	let grids = $state<Record<string, { editText?(id: string): void; addContent?(): void }>>({});
+	function contentAction(section: PageNode) {
+		const kind = kindOf(section);
+		if (['grid', 'links', 'carousel', 'marquee', 'now'].includes(kind))
+			return () => add('elements');
+		if (kind === 'list' && readFeed(section)) return () => ed.select(section.id, true);
+		if (kind === 'guestbook' && section.children?.length) return;
+		if (
+			[
+				'gallery',
+				'accordion',
+				'timeline',
+				'split',
+				'hero',
+				'neighbors',
+				'webring',
+				'buttons',
+				'stickers',
+				'guestbook'
+			].includes(kind)
+		)
+			return () => grids[section.id]?.addContent?.();
+	}
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
 		element: Element;
@@ -387,6 +451,12 @@
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
 	let side = $derived(ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop');
 
+	const firstVisible = $derived(ed.content.find((node) => !sectionLook(node).hidden));
+	const narrowIntro = $derived(
+		firstVisible &&
+			kindOf(firstVisible) === 'links' &&
+			(sectionLook(firstVisible).width ?? firstVisible.style?.width) === 'narrow'
+	);
 	let narrow = $derived(
 		ed.profile &&
 			!side &&
@@ -401,7 +471,18 @@
 	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
 	let column = $derived(device === 'desktop' && !narrow && !ed.preview ? 'max-w-4xl' : 'max-w-lg');
 
+	let editingPosition: { page: string; y: number } | undefined;
+	let renaming = $state<string>();
+	let pageTitleInput = $state<HTMLInputElement>();
+	$effect(() => {
+		if (pageTitleInput) {
+			pageTitleInput.focus({ preventScroll: true });
+			pageTitleInput.select();
+		}
+	});
 	function togglePreview() {
+		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
+		renaming = undefined;
 		phonePreview = 'phone';
 		ed.preview = !ed.preview;
 		if (ed.preview) {
@@ -412,6 +493,14 @@
 			adding = null;
 			helpOpen = false;
 			siteOpen = false;
+		} else {
+			const previous = editingPosition;
+			void tick().then(() =>
+				requestAnimationFrame(() => {
+					if (!ed.preview && previous?.page === ed.open)
+						window.scrollTo({ top: previous.y, behavior: 'instant' });
+				})
+			);
 		}
 	}
 	function showSite() {
@@ -539,10 +628,14 @@
 	function closeFocus(event: Event) {
 		const id = ed.selected;
 		event.preventDefault();
-		if (!added && !id) return plus?.focus();
+		if (!added && !id) return plus?.focus({ preventScroll: true });
 		if (added) {
 			added = false;
 			return void setTimeout(() => {
+				// Retry only if closing the picker dropped focus. In particular, never
+				// steal it back after Enter and a quick switch to the other device.
+				const focus = document.activeElement;
+				if (focus && focus !== document.body && focus !== plus) return;
 				if (ed.selected === id && !ed.settingsOpen) focusAdded();
 			}, 60);
 		}
@@ -941,8 +1034,44 @@
 						>
 							{#each ed.menu as item (item.uri)}
 								{@const target = ed.pages.find((page) => item.uri.endsWith(`/${page.rkey}`))}
-								{#if target}
+								{#if target && renaming === target.rkey && ed.open === target.rkey && !ed.preview}
+									<input
+										bind:this={pageTitleInput}
+										aria-label="Page name"
+										class="text-accent-600 dark:text-accent-400 field-sizing-content max-w-full min-w-14 rounded-sm border-none bg-transparent p-0 outline-offset-2"
+										value={item.label}
+										maxlength={160}
+										onblur={(event) => {
+											const title = event.currentTarget.value.trim();
+											if (renaming === target.rkey && title && title !== item.label)
+												ed.rename(target, title);
+											renaming = undefined;
+										}}
+										onkeydown={(event) => {
+											if (event.isComposing) return;
+											if (event.key === 'Escape' || event.key === 'Enter') {
+												event.preventDefault();
+												event.stopPropagation();
+												if (event.key === 'Escape') renaming = undefined;
+												event.currentTarget.blur();
+											}
+										}}
+									/>
+								{:else if target}
 									<button
+										aria-current={target.rkey === ed.open ? 'page' : undefined}
+										title={!ed.preview && target.rkey === ed.open
+											? 'Double-click to rename'
+											: undefined}
+										ondblclick={() => {
+											if (!ed.preview && target.rkey === ed.open) renaming = target.rkey;
+										}}
+										onkeydown={(event) => {
+											if (!ed.preview && target.rkey === ed.open && event.key === 'F2') {
+												event.preventDefault();
+												renaming = target.rkey;
+											}
+										}}
 										type="button"
 										class={[
 											'min-w-0 cursor-pointer text-left wrap-anywhere transition-colors',
@@ -952,7 +1081,7 @@
 										]}
 										onclick={(event) => {
 											event.stopPropagation();
-											ed.openPage(target.rkey);
+											if (target.rkey !== ed.open) ed.openPage(target.rkey);
 										}}
 									>
 										{item.label}
@@ -991,13 +1120,15 @@
 						{/if}
 						<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
 							{#if ed.profile && !side}
-								<Profile
-									{onphoto}
-									{ed}
-									{avatar}
-									fallbackName={site.profile?.displayName || site.handle}
-									fallbackDescription={site.profile?.description ?? ''}
-								/>
+								<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
+									<Profile
+										{onphoto}
+										{ed}
+										{avatar}
+										fallbackName={site.profile?.displayName || site.handle}
+										fallbackDescription={site.profile?.description ?? ''}
+									/>
+								</div>
 							{/if}
 							{#each ed.content as section (section.id)}
 								{@const kind = kindOf(section)}
@@ -1028,7 +1159,7 @@
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
 													'mx-auto! w-[calc(100%-4rem)] max-w-[31rem]',
-												ed.several && 'mt-11 scroll-mt-24 outline-1 outline-transparent',
+												ed.several && 'mt-11 mb-9 scroll-mt-24 outline-1 outline-transparent',
 												current && 'outline-base-400! dark:outline-base-600! outline-dashed',
 												ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
 											]}
@@ -1045,6 +1176,7 @@
 													{current}
 													{touch}
 													hidden={!!look.hidden}
+													addContent={contentAction(section)}
 													insert={() => add('sections')}
 												/>
 											{/if}
@@ -1073,7 +1205,7 @@
 												/>
 											{:else if layout.canvas === 'Text'}
 												<div
-													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 w-full max-w-none"
+													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 mx-auto w-full px-6 py-5"
 												>
 													{#key section.id}
 														<MarkdownField
@@ -1092,40 +1224,11 @@
 												)}
 												{#if shown && shown.type !== 'profile'}
 													<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
-												{:else if kind === 'list'}
-													{@const feed = readList(section as never)}
-													{@const source = sections.list.create.find(
-														(item) => item.source === feed.source
-													)}
-													<button
-														type="button"
-														class="group/feed flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-current/25 bg-current/[.025] p-5 text-left transition-colors hover:bg-current/5"
-														onclick={(event) => {
-															event.stopPropagation();
-															ed.select(section.id, true);
-														}}
-													>
-														<span
-															class="bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 grid size-11 shrink-0 place-items-center rounded-xl"
-														>
-															<Icon img={source?.icon ?? sections.list.icon} size={22} />
-														</span>
-														<span class="grid gap-1">
-															<span class="font-semibold">
-																{feed.source === 'posts'
-																	? 'Bluesky posts'
-																	: feed.source === 'blog'
-																		? 'Blog posts'
-																		: (source?.name ?? 'Feed')}
-															</span><span class="text-sm opacity-70">
-																Updates automatically after publishing.
-															</span><span
-																class="mt-1 text-sm font-medium group-hover/feed:underline"
-															>
-																Edit feed
-															</span>
-														</span>
-													</button>
+												{:else if readFeed(section)}
+													<FeedRow
+														feed={readFeed(section)!}
+														edit={() => ed.select(section.id, true)}
+													/>
 												{:else}
 													<p class="text-base-500 py-8 text-center text-sm">
 														Made in another app. It stays as it is.
@@ -1193,7 +1296,7 @@
 
 		{#if !ed.preview}
 			<div
-				class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
+				class="floating-add fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
 			>
 				<AddButton
 					advanced={ed.several}
@@ -1233,6 +1336,7 @@
 			{#if adding === 'sticker'}
 				<StickerPicker
 					onselect={placeSticker}
+					onlift={liftSticker}
 					onfile={placeSticker}
 					onupload={() => {
 						if (!stickerFile) return;
@@ -1370,6 +1474,12 @@
 			transition:
 				opacity 120ms,
 				color 120ms;
+		}
+	}
+	@media (width < 48rem) {
+		main:has(:global(:is(input:not([type='file']), textarea, [contenteditable='true']):focus))
+			~ .floating-add {
+			visibility: hidden;
 		}
 	}
 	.extend-canvas::before {

@@ -5,6 +5,7 @@
  * pipeline see all of them.
  */
 import * as TID from '@atcute/tid';
+import { configuredFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -36,7 +37,6 @@ import {
 	setColor,
 	setScheme,
 	setSource,
-	setCount,
 	startSite,
 	isBlank,
 	writeColor,
@@ -118,6 +118,7 @@ export class EditorState {
 	note = $state<{ text: string; action?: { label: string; run: () => void } } | null>(null);
 	#noteTimer: ReturnType<typeof setTimeout> | undefined;
 	#load: () => Promise<PageDocument>;
+	publications?: () => Promise<{ uri: string; name: string }[]>;
 
 	constructor(core: CorePageEditor, load: () => Promise<PageDocument>) {
 		this.core = core;
@@ -217,6 +218,9 @@ export class EditorState {
 		return this.doc.tasks.filter((task) => task.page === key);
 	}
 	typeOf(node: PageNode): CoreCardType | undefined {
+		// A composed row may have the same native fallback as a single-source
+		// card. Never offer its card-specific controls or convert it into a Grid.
+		if (configuredFeed(node)) return;
 		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
@@ -227,6 +231,7 @@ export class EditorState {
 	/** What a node is called in titles. */
 	nameOf(node: PageNode): string {
 		if (!this.find(node.id)?.parent) return sectionName(node);
+		if (configuredFeed(node)) return 'Live list';
 		return this.elementOf(node)?.name ?? this.typeOf(node)?.meta.name ?? 'Element';
 	}
 	sectionName = sectionName;
@@ -841,17 +846,32 @@ export class EditorState {
 		});
 		if (ok) this.currentId = id;
 	}
-	editList(section: PageNode, change: { source?: Source; count?: number }) {
-		const did = this.did;
-		this.edit((draft) => {
-			const page = draft.pages.find((entry) => entry.rkey === this.open)!;
-			const node = (page.value.sections as (Data & { id: string })[]).find(
-				(entry) => entry.id === section.id
-			);
-			if (!node) return;
-			if (change.source) setSource(node as never, change.source, { did });
-			if (change.count) setCount(node as never, change.count);
-		});
+	addFeedRow() {
+		const section = this.section;
+		if (!section || kindOf(section) !== 'links') return;
+		const id = this.core.freeId(this.open);
+		const node = withFeed(
+			{ id, kind: 'container', preset: 'list', layout: { $type: 'page.atmo.layout#flow' } },
+			{ sources: [{ kind: 'posts', count: 5 }], count: 5 }
+		);
+		const result = this.core.run('insertNode', { page: this.open, parent: section.id, node });
+		if ('error' in result) return this.say(result.error.message);
+		this.slot = null;
+		this.select(id, true);
+	}
+	editFeed(node: PageNode, feed: Feed) {
+		const current = this.find(node.id)?.node;
+		if (!current || !readFeed(current)) return;
+		try {
+			const result = this.core.run('replaceNode', {
+				page: this.open,
+				node: withFeed(current, feed),
+				tasks: tasksOf(this.doc, this.page, everyId([current]))
+			});
+			if ('error' in result) this.say(result.error.message);
+		} catch (error) {
+			this.say(error instanceof Error ? error.message : 'Could not change the feed.');
+		}
 	}
 	moveSection(section: PageNode, by: number) {
 		const sections = this.sections;

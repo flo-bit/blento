@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Add a card, a section (Advanced only), or a page.
 	import { Button, Icon, Input } from '@atmo-dev/kit';
-	import { CornerDownLeft, type IconNode } from '@sketchyicons/svelte';
+	import { kindOf } from '../document.ts';
+	import { CornerDownLeft, Rss, type IconNode } from '@sketchyicons/svelte';
 	import SectionBrowser from './SectionBrowser.svelte';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { GROUPS, matches, type Element } from '../registry.ts';
@@ -26,6 +27,17 @@
 	let title = $state('');
 	let list = $state<HTMLElement>();
 	let fitting = $derived(ed.fitting);
+	const inList = $derived(ed.section && kindOf(ed.section) === 'links');
+	const live = {
+		key: 'live-list',
+		name: 'Live list',
+		icon: Rss,
+		hint: 'Blog, RSS, events, Bluesky',
+		run: () => {
+			ed.addFeedRow();
+			ondone();
+		}
+	};
 	let groups = $derived(
 		GROUPS.map((name) => ({
 			name,
@@ -52,7 +64,7 @@
 		}
 		const words = text.toLowerCase().split(/\s+/);
 		const rank = (name: string) => (name.toLowerCase().startsWith(words[0]) ? 0 : 1);
-		return fitting
+		const found: Result[] = fitting
 			.filter((entry) => matches(entry, words))
 			.sort((a, b) => rank(a.name) - rank(b.name))
 			.map((entry) => ({
@@ -62,6 +74,14 @@
 				hint: entry.group,
 				run: () => onpick(entry)
 			}));
+		if (
+			inList &&
+			words.every((word) =>
+				'live list feed sources rss blog publication events posts bluesky'.includes(word)
+			)
+		)
+			found.unshift(live);
+		return found;
 	});
 	$effect(() => {
 		if (active >= results.length) active = 0;
@@ -212,7 +232,11 @@
 					</li>
 				{:else}
 					<li class="text-base-600 dark:text-base-400 px-2.5 py-3 text-[.8125rem]">
-						No matching cards in this section. Try a different name or paste a link.
+						{#if ed.section?.preset === 'gallery'}
+							Galleries only take images. {ed.several
+								? 'Use Add → Sections for other content.'
+								: 'For text and other sections, choose Advanced in Structure.'}
+						{:else}No matching cards in this section. Try a different name or paste a link.{/if}
 					</li>
 				{/each}
 			</ul>
@@ -241,15 +265,15 @@
 				{#each groups.filter((group) => !category || group.name === category) as group (group.name)}
 					<section data-group={group.name} aria-label={group.name}>
 						<h3 class={heading}>{group.name}</h3>
-						{@render tiles(
-							false,
-							group.entries.map((entry) => ({
+						{@render tiles(false, [
+							...group.entries.map((entry) => ({
 								key: entry.type.type,
 								name: entry.name,
 								icon: entry.icon,
 								run: () => onpick(entry)
-							}))
-						)}
+							})),
+							...(inList && group.name === 'Basics' ? [live] : [])
+						])}
 					</section>
 				{/each}
 			</div>
