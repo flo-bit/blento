@@ -15,6 +15,7 @@ import type { PageHost } from '@atmo-dev/kit/page';
 import { compressImage } from '#lib/atproto/image-helper.ts';
 import { getCDNImageBlobUrl, getClient, resolveHandle } from '#lib/atproto/methods.ts';
 import { registry } from './registry.ts';
+import type { SiteIcons } from './site-icons.ts';
 import { idbDrafts } from './drafts.ts';
 
 const statusOf = (err: unknown) => (err as { status?: number } | undefined)?.status;
@@ -75,6 +76,7 @@ function pdsReader(client: unknown, did: string) {
 }
 
 export interface BlentoHostOptions {
+	icons?: SiteIcons;
 	/** The signed-in account (the server's session). */
 	viewer: { did: string; handle?: string } | null;
 	/** `PUBLIC_ATMO_WRITE` for this account, as the server decided it. */
@@ -197,7 +199,7 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 		features: { customDomain: false },
 		...(options.legacy ? { legacy: { migrate: options.legacy } } : {}),
 		forbiddenRecords: (uri) => isPlaceholderTile(uri),
-		drafts: idbDrafts(),
+		drafts: idbDrafts(options.icons),
 		afterSave: (result) => {
 			// Only the owner can request bounded regeneration of the preview image.
 			if (result.written.length && session) {

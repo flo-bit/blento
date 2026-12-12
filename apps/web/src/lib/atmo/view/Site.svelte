@@ -30,6 +30,12 @@
 	setHandleContext(view.handle as Handle);
 
 	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
+	// Keep the top profile in the same column as a narrow page's content.
+	const narrow = $derived(
+		view.sections.some((n) => n.type === 'profile' && n.position === 'top') &&
+			view.sections.some((n) => n.type === 'flow') &&
+			view.sections.every((n) => n.type === 'profile' || n.width === 'narrow')
+	);
 	// The avatar: the site's own address, as on blento.app (`profile-link.ts`).
 	const avatar = $derived(avatarHref(view.base, data.publication?.url));
 	// `?v=`: the page's last edit, when it has one.
@@ -93,7 +99,9 @@
 					'mx-auto max-w-lg',
 					side
 						? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
-						: '@5xl/wrapper:max-w-4xl'
+						: narrow
+							? '@5xl/wrapper:max-w-xl'
+							: '@5xl/wrapper:max-w-4xl'
 				]}
 			>
 				<div></div>

@@ -23,7 +23,7 @@
 			views: {},
 			write: false,
 			base: '',
-			guest: { failed }
+			guest: { failed, icon: trial.icon }
 		}}
 	/>
 {:else}

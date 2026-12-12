@@ -1,104 +1,98 @@
 <script lang="ts">
-	// The add button in the editor dock. It opens three choices above it: an element for the
-	// current section, a section, or a page. Escape or a click elsewhere puts them away.
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { Button, Icon } from '@atmo-dev/kit';
-	import { FilePlus, LayoutTemplate, Plus, Shapes, type IconNode } from '@sketchyicons/svelte';
-
-	export type AddKind = 'elements' | 'sections' | 'page';
+	import { FilePlus, LayoutTemplate, Plus, Shapes } from '@sketchyicons/svelte';
+	import type { AddKind } from '../editor.svelte.ts';
 	let {
 		open = $bindable(false),
 		ref = $bindable(null),
-		onchoose
+		active,
+		onchoose,
+		onclose
 	}: {
 		open?: boolean;
-		/** The + itself, which the choosers point at. */
 		ref?: HTMLButtonElement | null;
+		active: boolean;
 		onchoose: (kind: AddKind) => void;
+		onclose: () => void;
 	} = $props();
-
-	// Top to bottom; Elements, the common one, is next to the +.
-	const choices: { kind: AddKind; label: string; icon: IconNode }[] = [
+	const choices = [
 		{ kind: 'page', label: 'Page', icon: FilePlus },
 		{ kind: 'sections', label: 'Sections', icon: LayoutTemplate },
 		{ kind: 'elements', label: 'Card', icon: Shapes }
-	];
+	] as const;
 	let box = $state<HTMLElement>();
-	const close = (focus = true) => {
-		open = false;
-		if (focus) ref?.focus();
-	};
+	let expanded = $derived(open || active);
 	$effect(() => {
 		if (!open) return;
-		// The nearest choice takes the focus, so Enter adds an element.
 		box?.querySelector<HTMLElement>('[data-choice="elements"]')?.focus({ preventScroll: true });
-		const outside = (event: PointerEvent) => !box?.contains(event.target as Node) && close(false);
+		const outside = (event: PointerEvent) => {
+			if (!box?.contains(event.target as Node)) open = false;
+		};
 		window.addEventListener('pointerdown', outside, true);
 		return () => window.removeEventListener('pointerdown', outside, true);
 	});
-	const motion = (index: number) => ({
-		y: 10,
-		duration: prefersReducedMotion.current ? 0 : 160,
-		delay: prefersReducedMotion.current ? 0 : (choices.length - 1 - index) * 35
-	});
 	function keydown(event: KeyboardEvent) {
+		if (!open) return;
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
-			close();
+			open = false;
+			ref?.focus();
 			return;
 		}
 		const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-		if (!by || !open) return;
+		if (!by) return;
 		event.preventDefault();
-		const items = [...(box?.querySelectorAll<HTMLElement>('[data-choice], [data-plus]') ?? [])];
-		const at = items.indexOf(document.activeElement as HTMLElement);
-		items[(at + by + items.length) % items.length]?.focus();
+		const buttons = [...(box?.querySelectorAll<HTMLElement>('[data-choice], [data-plus]') ?? [])];
+		const index = buttons.indexOf(document.activeElement as HTMLElement);
+		buttons[(index + by + buttons.length) % buttons.length]?.focus();
 	}
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div bind:this={box} class="relative flex flex-col items-start" onkeydown={keydown}>
+<div bind:this={box} class="relative flex flex-col items-center" onkeydown={keydown}>
 	{#if open}
-		<div id="add-choices" class="absolute bottom-full left-0 flex flex-col items-start gap-2 pb-4">
-			{#each choices as choice, index (choice.kind)}
-				<div in:fly={motion(index)} out:fly={{ ...motion(index), delay: 0, duration: 90 }}>
-					<Button
-						variant="secondary"
-						size="sm"
-						data-choice={choice.kind}
-						class="border-base-300 dark:border-base-600 dark:bg-base-800 pointer-events-auto rounded-full! border bg-white pr-4 pl-3 shadow-md"
-						onclick={() => {
-							close(false);
-							onchoose(choice.kind);
-						}}
-					>
-						<Icon img={choice.icon} size={16} />{choice.label}
-					</Button>
-				</div>
+		<div
+			id="add-choices"
+			in:fly={{ y: 8, duration: prefersReducedMotion.current ? 0 : 140 }}
+			class="border-base-300/80 dark:border-base-700 dark:bg-base-900 absolute bottom-full mb-3 flex w-40 flex-col gap-0.5 rounded-2xl border bg-white p-1.5 shadow-[0_8px_32px_#0002]"
+		>
+			{#each choices as choice (choice.kind)}
+				<Button
+					variant="ghost"
+					data-choice={choice.kind}
+					class="w-full justify-start gap-3 rounded-xl! px-3 py-2.5"
+					onclick={() => {
+						open = false;
+						onchoose(choice.kind);
+					}}
+				>
+					<Icon img={choice.icon} size={18} />{choice.label}
+				</Button>
 			{/each}
 		</div>
 	{/if}
 	<Button
 		bind:ref
 		data-plus
-		aria-label={open ? 'Close' : 'Add'}
-		variant="primary"
-		size="md"
-		aria-expanded={open}
+		aria-label={expanded ? 'Close' : 'Add'}
+		aria-expanded={expanded}
 		aria-controls={open ? 'add-choices' : undefined}
-		class="gap-1 rounded-full! px-4"
-		onclick={() => (open = !open)}
+		class="h-12 min-w-28 gap-1.5 rounded-full! px-5 text-base shadow-[0_4px_12px_#0002,0_10px_28px_#0001] transition-transform hover:-translate-y-0.5 active:scale-95 motion-reduce:transform-none"
+		onclick={() => {
+			if (active) onclose();
+			else open = !open;
+		}}
 	>
 		<Icon
 			img={Plus}
-			size={20}
+			size={21}
 			class={[
 				'transition-transform duration-150 motion-reduce:transition-none',
-				open && 'rotate-45'
+				expanded && 'rotate-45'
 			]}
-		/>
-		{open ? 'Close' : 'Add'}
+		/>{expanded ? 'Close' : 'Add'}
 	</Button>
 </div>

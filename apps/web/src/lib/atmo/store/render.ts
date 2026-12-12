@@ -36,8 +36,9 @@ import { safePath } from './links.ts';
  * 2: absolute asset URLs (`/_app/…`, asset-archive.ts), `base` and `routes` in the metadata.
  * 3: no theme toggle (light/dark follows the site's mode or the system), no avatar and name in
  *    the navigation.
+ * 4: align narrow lists with the profile and render compact time, contact and social rows.
  */
-export const RENDER_VERSION = 3;
+export const RENDER_VERSION = 4;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

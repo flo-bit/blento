@@ -2,7 +2,7 @@
 	// A links column: one element per row, as the published page draws it. Rows are reordered by
 	// their handle or with the arrow keys; the dashed row adds one.
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, GripVertical, Plus } from '@sketchyicons/svelte';
+	import { Ellipsis, GripVertical, Plus, Link } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -105,23 +105,26 @@
 			</div>
 		</div>
 	{/each}
-	{#if ed.fitting.some((entry) => entry.type.cardType === 'link')}
-		<button
-			type="button"
-			data-free
-			aria-label="Add link"
-			class={[
-				'rounded-card border-base-400 text-base-500 outline-accent-600 hover:border-accent-600 hover:text-accent-700 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300 grid h-14 cursor-pointer place-items-center border border-dashed outline-offset-2 focus-visible:outline-2',
-				'hover:bg-accent-500/5 transition-colors'
-			]}
-			onclick={(event) => {
-				event.stopPropagation();
-				onslot(section, { x: 0, y: 0, width: 1, height: 1 }, 'link');
-			}}
-		>
-			<span class="flex items-center gap-2 text-sm font-medium">
-				<Icon img={Plus} size={20} />Add a link
-			</span>
-		</button>
-	{/if}
+	<div class="grid grid-cols-2 gap-2">
+		{#each ['link', 'card'] as action (action)}
+			<button
+				type="button"
+				data-free
+				aria-label={action === 'link' ? 'Add link' : 'Add a card'}
+				class="border-base-400/80 text-base-600 hover:border-accent-600 hover:text-accent-700 hover:bg-accent-500/5 dark:border-base-600 dark:text-base-400 dark:hover:border-accent-400 dark:hover:text-accent-300 focus-visible:outline-accent-500 flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed text-sm font-medium transition-colors"
+				onclick={(event) => {
+					event.stopPropagation();
+					onslot(
+						section,
+						{ x: 0, y: 0, width: 1, height: 1 },
+						action === 'link' ? 'link' : undefined
+					);
+				}}
+			>
+				<Icon img={action === 'link' ? Link : Plus} size={17} />{action === 'link'
+					? 'Add a link'
+					: 'Add a card'}
+			</button>
+		{/each}
+	</div>
 </div>

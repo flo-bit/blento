@@ -3,19 +3,21 @@
 	// and the description edited in place. They are the site's (`site.name`, `site.description`);
 	// empty means the Bluesky profile's, as the page shows it.
 	import { Icon } from '@atmo-dev/kit';
-	import { Sparkles } from '@sketchyicons/svelte';
+	import { Sparkles, Camera } from '@sketchyicons/svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let {
 		ed,
 		avatar,
+		onphoto,
 		fallbackName,
 		fallbackDescription,
 		side = false
 	}: {
 		ed: EditorState;
 		avatar?: string;
+		onphoto: () => void;
 		fallbackName: string;
 		fallbackDescription: string;
 		side?: boolean;
@@ -30,26 +32,42 @@
 
 <div
 	data-profile
-	class={[
-		'flex flex-col gap-4 px-8 pt-10',
-		side ? 'items-start' : 'mx-auto max-w-lg @5xl/wrapper:max-w-4xl @5xl/wrapper:px-12'
-	]}
+	class={['flex flex-col gap-4 px-8 pt-10', side ? 'items-start' : '@5xl/wrapper:px-12']}
 >
-	{#if !avatar && ed.did === 'did:example:atmo-guest'}
-		<div
-			class="profile-avatar bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 font-hand grid size-28 place-items-center rounded-full text-5xl"
-			aria-hidden="true"
-		>
-			{#if name.trim()}{Array.from(name.trim())[0].toUpperCase()}{:else}<Icon
-					img={Sparkles}
-					size={44}
-				/>{/if}
-		</div>
+	{#snippet picture()}
+		{#if !avatar && ed.did === 'did:example:atmo-guest'}
+			<div
+				class="profile-avatar bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 font-hand grid size-28 place-items-center rounded-full text-5xl"
+				aria-hidden="true"
+			>
+				{#if name.trim()}{Array.from(name.trim())[0].toUpperCase()}{:else}<Icon
+						img={Sparkles}
+						size={44}
+					/>{/if}
+			</div>
+		{:else}
+			{#key avatar}<Avatar
+					src={avatar}
+					class="profile-avatar border-base-300 dark:border-base-700 size-28 shrink-0 rounded-full border object-cover [&>div]:size-full"
+				/>{/key}
+		{/if}
+	{/snippet}
+	{#if ed.preview}{@render picture()}
 	{:else}
-		<Avatar
-			src={avatar}
-			class="profile-avatar border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover"
-		/>
+		<button
+			type="button"
+			class="group/photo outline-accent-500 relative w-fit cursor-pointer rounded-full outline-offset-4 focus-visible:outline-2"
+			aria-label="Change site picture"
+			title="Change site picture"
+			onclick={onphoto}
+		>
+			{@render picture()}
+			<span
+				class="text-base-800 ring-base-950/10 dark:bg-base-800 absolute right-0 bottom-0 grid size-8 place-items-center rounded-full bg-white shadow-md ring-1 transition-transform group-hover/photo:scale-110 dark:text-white dark:ring-white/20"
+			>
+				<Icon img={Camera} size={16} />
+			</span>
+		</button>
 	{/if}
 	{#if ed.preview}
 		<h1 class="profile-name text-4xl font-bold break-words">{name || fallbackName}</h1>

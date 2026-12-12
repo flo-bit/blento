@@ -10,6 +10,7 @@
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import Body from './Body.svelte';
+	import TimeRow from './TimeRow.svelte';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
 
@@ -52,7 +53,7 @@
 	</a>
 {:else if type === 'bigsocial' && platform}
 	<BigSocialRow item={leaf.item} {section} />
-{:else if type === 'link' || type === 'vcard'}
+{:else if type === 'link' || type === 'vcard' || type === 'bigsocial'}
 	<a
 		id={leaf.id}
 		href={vcard ?? safeLinkHref(data.href)}
@@ -61,8 +62,8 @@
 		rel={vcard ? undefined : 'noopener noreferrer'}
 		class={surface}
 	>
-		<span class="text-base-900 dark:text-base-50 font-semibold">
-			{data.title ?? data.displayName ?? data.domain}
+		<span class="text-base-900 dark:text-base-50 font-semibold wrap-anywhere">
+			{data.title || data.displayName || data.domain || data.href || 'Contact'}
 		</span>
 		{#if data.description}
 			<span class="text-base-600 dark:text-base-400 text-sm">{data.description}</span>
@@ -76,13 +77,26 @@
 		{/if}
 	</div>
 {:else}
-	<!-- Any other card keeps its own look, in a box shaped like its grid cell. -->
+	<!-- Time rows keep the card surface but size to their content rather than a grid cell. -->
+	{@const timer = type === 'clock' || type === 'countdown'}
 	<div
-		class="box relative w-full"
-		style="aspect-ratio: {leaf.span?.wide[0] ?? 2} / {leaf.span?.wide[1] ?? 1}; {leaf.style ?? ''}"
+		id={timer ? leaf.id : undefined}
+		class={timer ? undefined : 'box relative w-full'}
+		style={timer
+			? leaf.style
+			: `aspect-ratio: ${leaf.span?.wide[0] ?? 2} / ${leaf.span?.wide[1] ?? 1}; ${leaf.style ?? ''}`}
 	>
 		<BaseCard item={leaf.item}>
-			<Body {leaf} {section} />
+			{#if timer}
+				<TimeRow
+					clock={type === 'clock'}
+					timezone={data.timezone}
+					targetDate={data.targetDate}
+					label={data.label}
+				/>
+			{:else}
+				<Body {leaf} {section} />
+			{/if}
 		</BaseCard>
 	</div>
 {/if}

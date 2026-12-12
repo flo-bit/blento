@@ -3,23 +3,36 @@
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
+	import type { SiteIcons } from '../site-icons.ts';
 	import { discardTrial, trialWriter } from '../guest.ts';
 	let {
 		ed,
 		guest,
+		icons,
+		preparing,
 		open = $bindable(false)
-	}: { ed: EditorState; guest: { failed: boolean }; open?: boolean } = $props();
+	}: {
+		ed: EditorState;
+		icons: SiteIcons;
+		preparing: boolean;
+		guest: { failed: boolean };
+		open?: boolean;
+	} = $props();
 	let status = $state<'pending' | 'saved' | 'failed'>('pending');
 	const write = trialWriter();
 	$effect(() => {
 		const doc = ed.doc;
+		if (preparing) {
+			status = 'pending';
+			return;
+		}
 		if (guest.failed) {
 			status = 'failed';
 			return;
 		}
 		status = 'pending';
 		let active = true;
-		void write(doc)
+		void write(doc, icons.file(doc.site.value))
 			.then((saved) => {
 				if (active && saved) status = 'saved';
 			})

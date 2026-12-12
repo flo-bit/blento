@@ -160,7 +160,7 @@ const SPECS: Spec[] = [
 		icon: Contact,
 		group: 'Utilities',
 		keywords: 'vcard phone email address save',
-		needs: 'create'
+		needs: { field: 'vcard' }
 	},
 	// Media
 	{

@@ -22,7 +22,7 @@ export const guestData: WebsiteData = {
 	updatedAt: 0
 };
 export const newGuest = () => blankDocument(guest, TID.now());
-export type Trial = { doc: PageDocument };
+export type Trial = { doc: PageDocument; icon?: Blob };
 
 /** Only offer an explicit import into a pristine account. Never carry deletions or stored records. */
 export function importTrial(source: PageDocument, target: PageDocument) {
@@ -108,11 +108,11 @@ export async function readTrial(): Promise<Trial | undefined> {
 				{ uri?: string } | undefined;
 			if (content?.uri === previous) content.uri = task.url;
 		}
-	return { doc: saved.doc };
+	return { doc: saved.doc, icon: saved.icon };
 }
 export function trialWriter() {
 	let version = 0;
-	return async (doc: PageDocument) => {
+	return async (doc: PageDocument, icon?: Blob) => {
 		const current = ++version;
 		const images = new Map<string, Blob>();
 		for (const task of doc.tasks)
@@ -122,7 +122,7 @@ export function trialWriter() {
 				images.set(task.url, await response.blob());
 			}
 		if (current !== version) return false;
-		await store('readwrite', (s) => s.put({ doc, images } satisfies Saved, 'draft'));
+		await store('readwrite', (s) => s.put({ doc, images, icon } satisfies Saved, 'draft'));
 		return current === version;
 	};
 }

@@ -112,7 +112,7 @@
 	}
 
 	const hover = 'hover:bg-base-100 dark:hover:bg-base-950';
-	const tile = `flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-ui px-1 pt-3 pb-2.5 text-center text-xs leading-tight text-base-700 outline-accent-700 hover:text-base-950 focus-visible:outline-2 dark:text-base-300 dark:outline-accent-300 dark:hover:text-base-50 ${hover}`;
+	const tile = `group/tile flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-xl px-1 pt-2 pb-2.5 text-center text-xs leading-tight text-base-700 outline-accent-700 hover:text-base-950 focus-visible:outline-2 dark:text-base-300 dark:outline-accent-300 dark:hover:text-base-50 ${hover}`;
 	const line = `flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-ui px-2.5 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300 ${hover}`;
 	const heading = 'px-1 pt-3 pb-1 text-xs font-medium text-base-600 dark:text-base-400';
 </script>
@@ -121,12 +121,12 @@
 	wide: boolean,
 	entries: { key: string; name: string; icon: IconNode; run: () => void }[]
 )}
-	<div data-tiles class={['grid gap-1', wide ? 'grid-cols-3' : 'grid-cols-3']}>
+	<div data-tiles class="grid grid-cols-3 gap-1">
 		{#each entries as entry (entry.key)}
 			<button type="button" data-tile class={tile} onclick={entry.run}>
 				<span
 					aria-hidden="true"
-					class="bg-base-100 dark:bg-base-800 grid h-14 w-full place-items-center overflow-hidden rounded-xl"
+					class="bg-base-100 dark:bg-base-900/80 grid h-14 w-full place-items-center overflow-hidden rounded-xl transition-transform group-hover/tile:-translate-y-0.5 motion-reduce:transform-none"
 				>
 					{#if !wide && entry.name === 'Button'}<span
 							class="bg-accent-500 text-base-950 rounded-full px-3 py-1.5 text-[.68rem] font-semibold"
@@ -154,6 +154,18 @@
 								d="M0 42 Q19 12 49 35 T100 25 V56 H0Z"
 							/><path fill="currentColor" opacity=".55" d="M0 56Q50 52 69 36T100 42V56Z" />
 						</svg>
+					{:else if !wide && entry.name === 'Countdown'}<span
+							class="flex items-center gap-2 text-sm font-bold tabular-nums"
+						>
+							{#each ['12d', '08h', '30m'] as part (part)}<span>
+									{part.slice(0, -1)}<small class="font-normal opacity-60">{part.slice(-1)}</small>
+								</span>{/each}
+						</span>
+					{:else if !wide && entry.name === 'Social icon'}<span
+							class="bg-accent-500 grid size-9 place-items-center rounded-full text-white"
+						>
+							<Icon img={entry.icon} size={18} />
+						</span>
 					{:else if !wide && entry.name === 'Clock'}<span class="font-mono text-lg font-bold">
 							10:24
 						</span>
@@ -226,7 +238,7 @@
 						variant="ghost"
 						size="sm"
 						aria-pressed={group.name === (category || 'All')}
-						class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-800 h-8 shrink-0 rounded-full px-2.5 text-xs"
+						class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 aria-pressed:text-base-950 h-8 shrink-0 rounded-full px-2.5 text-xs dark:aria-pressed:text-white"
 						onclick={() => jump(group.name === 'All' ? '' : group.name)}
 					>
 						{group.name}

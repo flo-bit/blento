@@ -9,6 +9,7 @@
 		open = $bindable(false),
 		title,
 		anchor = null,
+		toggleAnchor = false,
 		side = 'bottom',
 		align = 'center',
 		button,
@@ -21,6 +22,7 @@
 		title: string;
 		/** The element the popover points at when there is no button. */
 		anchor?: HTMLElement | null;
+		toggleAnchor?: boolean;
 		side?: 'top' | 'right' | 'bottom' | 'left';
 		align?: 'start' | 'center' | 'end';
 		button?: Snippet<[{ props: Record<string, unknown> }]>;
@@ -53,6 +55,9 @@
 	<Popover
 		bind:open
 		customAnchor={button ? undefined : anchor}
+		onInteractOutside={(event) => {
+			if (toggleAnchor && anchor?.contains(event.target as Node)) event.preventDefault();
+		}}
 		{side}
 		sideOffset={side === 'top' ? 18 : 10}
 		{align}

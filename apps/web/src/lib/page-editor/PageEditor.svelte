@@ -23,9 +23,6 @@
 	import {
 		Eye,
 		PenLine,
-		Palette,
-		CircleHelp,
-		X,
 		Ellipsis,
 		Monitor,
 		PanelLeft,
@@ -35,11 +32,14 @@
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { readList, type PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ViewNode } from '#lib/page/types.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
 	import { getImage } from '#lib/helpers/images.ts';
+	import { compressImage } from '#lib/atproto/image-helper.ts';
+	import { SiteIcons, iconCid } from './site-icons.ts';
+	import { isImageBlob } from '@atmo-dev/kit/page';
 	import { getName } from '#lib/helpers/website.ts';
 	import ContextProvider from '#lib/website/view/ContextProvider.svelte';
 	import Head from '#lib/website/view/Head.svelte';
@@ -91,7 +91,7 @@
 			doc: PageDocument;
 			views: Record<string, PageView>;
 			pds?: string;
-			guest?: { failed: boolean };
+			guest?: { failed: boolean; icon?: Blob };
 			write: boolean;
 			base: string;
 		};
@@ -99,8 +99,10 @@
 
 	// svelte-ignore state_referenced_locally
 	const initial = v3.doc;
+	const icons = new SiteIcons();
 	// svelte-ignore state_referenced_locally
 	const host = blentoHost({
+		icons,
 		viewer: data.authDid ? { did: data.authDid } : null,
 		write: v3.write,
 		pds: v3.pds,
@@ -108,6 +110,8 @@
 	});
 	const guest = untrack(() => v3.guest);
 	if (guest) delete host.drafts;
+	else icons.attach(host.repo);
+	onMount(() => () => icons.dispose());
 	let trial = $state.raw<Trial>();
 	let publishOpen = $state(false);
 	let addresses = $derived(
@@ -116,11 +120,8 @@
 	let addressOpen = $state(false);
 	let offerAddress = $state(false);
 	let helpOpen = $state(false);
-	let showTip = $state(false);
-	let typingInField = $state(false);
 	let previewed = $state(false);
 	let styled = $state(false);
-	let helpButton = $state<HTMLButtonElement | null>(null);
 	let publishButton = $state<HTMLButtonElement | null>(null);
 	let restored = $state(false);
 	/** The records as stored now, for Reload after a conflict. */
@@ -240,10 +241,18 @@
 		if (unlabelCalls(initial).some((call) => call.name === 'insertNode'))
 			ed.say('Section titles are Heading elements now. Publish to keep it.');
 		if (guest) {
-			restored = true;
+			if (guest.icon)
+				void icons
+					.add(guest.icon)
+					.then(() => (restored = true))
+					.catch(() => {
+						ed.say('Could not restore the site picture.');
+						restored = true;
+					});
+			else restored = true;
 			return;
 		}
-		void ed.core
+		void ed
 			.restoreDrafts()
 			.then(async ({ stale }) => {
 				ed.stale = stale;
@@ -306,6 +315,16 @@
 		ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop' && !scaled
 	);
 
+	let narrow = $derived(
+		ed.profile &&
+			!side &&
+			ed.content.some((section) => sections[kindOf(section)].view === 'flow') &&
+			ed.content.every((section) => section.style?.width === 'narrow')
+	);
+
+	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
+	let column = $derived(device === 'desktop' && !narrow && !ed.preview ? 'max-w-4xl' : 'max-w-lg');
+
 	function togglePreview() {
 		ed.preview = !ed.preview;
 		if (ed.preview) {
@@ -337,10 +356,12 @@
 			}
 		}, 100);
 	}
-	function useTrial() {
+	async function useTrial() {
 		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
-		const { doc } = trial;
+		const { doc, icon } = trial;
 		try {
+			if (icon) await icons.add(icon);
+			if (!ed.blank || ed.snap.dirty || ed.stale.length) return;
 			const draft = importTrial(doc, ed.doc);
 			if (
 				!ed.edit((current) => {
@@ -470,7 +491,7 @@
 		if (mod && key === 's') {
 			event.preventDefault();
 			if (guest) ed.say('Guest drafts save automatically in this browser.');
-			else if (v3.write && ed.dirty) void ed.save();
+			else if (!preparing && v3.write && ed.dirty) void ed.save();
 		} else if (mod && (key === 'z' || key === 'y') && !typing(event.target)) {
 			event.preventDefault();
 			if (key === 'y' || event.shiftKey) ed.redo();
@@ -521,16 +542,54 @@
 		wasStored = true;
 		untrack(() => launchConfetti());
 	});
-	let avatar = $derived(getImage(site.publication, site.did, 'icon') || site.profile?.avatar);
+	let pictureInput = $state<HTMLInputElement>();
+	let preparing = $state(false);
+	function onphoto() {
+		if (!pictureInput || preparing) return;
+		pictureInput.value = '';
+		pictureInput.click();
+	}
+	async function changePhoto(file?: File) {
+		if (!file || preparing) return;
+		if (file.size > 10_000_000) {
+			ed.say('Choose a picture up to 10 MB.');
+			return;
+		}
+		preparing = true;
+		try {
+			const { blob } = await compressImage(file, 900 * 1024, 640);
+			const image = await icons.add(blob);
+			ed.edit((draft) => {
+				const previous = draft.site.value.icon;
+				draft.site.value.icon = {
+					...(previous && typeof previous === 'object' ? previous : {}),
+					image
+				};
+			});
+		} catch {
+			ed.say('Could not read that picture. Try another image.');
+		} finally {
+			preparing = false;
+		}
+	}
+	let avatar = $derived.by(() => {
+		const value = ed.doc.site.value;
+		const local = restored && icons.preview(value);
+		if (local) return local;
+		const icon = value.icon?.image;
+		if (isImageBlob(icon)) return host.images.blobUrl(ed.did, icon, { size: 'full' });
+		return (
+			(!iconCid(initial.site.value) && getImage(site.publication, site.did, 'icon')) ||
+			site.profile?.avatar
+		);
+	});
 </script>
 
 <svelte:window
 	onkeydown={keydown}
-	onfocusin={(event) => (typingInField = typing(event.target))}
-	onfocusout={() => (typingInField = false)}
 	onpaste={paste}
 	onbeforeunload={(event) => {
-		if (ed.dirty && v3.write) event.preventDefault();
+		if (preparing || (ed.dirty && v3.write)) event.preventDefault();
 	}}
 />
 
@@ -544,7 +603,13 @@
 {#snippet structure()}
 	<Sidebar
 		{ed}
-		bind:view={tab}
+		bind:view={
+			() => tab,
+			(value) => {
+				tab = value;
+				if (value === 'site') styled = true;
+			}
+		}
 		{avatar}
 		name={String(ed.doc.site.value.name || getName(site))}
 		onaddress={addresses
@@ -553,6 +618,11 @@
 					addressOpen = true;
 				}
 			: undefined}
+		onguide={() => {
+			if (small.current) sidebar = false;
+			helpOpen = true;
+		}}
+		{onphoto}
 		onadd={() => add('sections')}
 		onopen={() => small.current && (sidebar = false)}
 	/>
@@ -564,6 +634,14 @@
 	data-ready={restored || undefined}
 >
 	{#if !ed.blank && restored}
+		<input
+			hidden
+			type="file"
+			bind:this={pictureInput}
+			accept="image/png,image/jpeg,image/webp,image/gif"
+			aria-label="Choose site picture"
+			onchange={(event) => void changePhoto(event.currentTarget.files?.[0])}
+		/>
 		<input
 			hidden
 			type="file"
@@ -636,14 +714,14 @@
 				</IconButton>
 			{/if}
 			{#if guest}<div class={ed.preview ? 'hidden' : 'flex items-center gap-2'}>
-					<GuestDraft {ed} {guest} bind:open={publishOpen} />
+					<GuestDraft {ed} {guest} {icons} {preparing} bind:open={publishOpen} />
 				</div>{:else if !ed.preview}
 				<Button
 					bind:ref={publishButton}
 					size="sm"
 					class="sm:min-w-22"
 					loading={ed.publish === 'saving'}
-					disabled={!v3.write || (!ed.dirty && ed.publish !== 'saving')}
+					disabled={preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
 					onclick={() => ed.save()}
 				>
 					{label}
@@ -672,7 +750,7 @@
 			<WorkspaceSidebar
 				label="Structure"
 				bind:open={() => sidebar, (value) => small.current && (sidebar = value)}
-				class="dark:bg-base-900 dark:border-base-700 rounded-2xl bg-white shadow-sm transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 dark:shadow-sm starting:-translate-x-3 starting:opacity-0"
+				class="dark:bg-base-900 dark:border-base-700 rounded-2xl bg-white shadow-sm transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 dark:shadow-sm starting:-translate-x-3 starting:opacity-0 [&>nav]:flex [&>nav]:flex-col"
 			>
 				{@render structure()}
 			</WorkspaceSidebar>
@@ -686,7 +764,6 @@
 				inert={ed.publish === 'saving'}
 				class={[
 					'min-h-[calc(100dvh-3.5rem)] overflow-x-clip',
-
 					'transition-[padding] duration-200 motion-reduce:transition-none',
 					docked && 'pl-[calc(var(--atmo-sidebar-width)+12px)]',
 					device === 'phone' && !small.current && 'bg-base-200 dark:bg-base-950 py-6'
@@ -706,18 +783,23 @@
 					style:width={scaled ? `${DESKTOP}px` : undefined}
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
 					class={[
-						'group/wrapper @container/wrapper relative mx-auto pb-40',
+						'group/wrapper @container/wrapper relative mx-auto pb-36',
+						device === 'desktop' && !small.current && 'extend-canvas',
 						theme.scheme,
 						device === 'phone' && !small.current
 							? 'min-h-[40rem] max-w-[390px] overflow-hidden rounded-2xl'
-							: 'min-h-[calc(100dvh-3.25rem)] w-full',
+							: 'min-h-[calc(100dvh-3.5rem)] w-full',
 						scaled && 'origin-top-left'
 					]}
 				>
 					{#if ed.menu.length > 1}
 						<nav
 							aria-label="Pages"
-							class="mx-auto flex max-w-lg flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:max-w-4xl @5xl/wrapper:px-12"
+							class={[
+								'mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12',
+								column,
+								narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'
+							]}
 						>
 							{#each ed.menu as item (item.uri)}
 								{@const target = ed.pages.find((page) => item.uri.endsWith(`/${page.rkey}`))}
@@ -746,10 +828,13 @@
 					<div
 						data-preview={ed.preview || undefined}
 						class={[
-							'mx-auto max-w-lg',
+							'mx-auto',
+							column,
 							side
 								? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
-								: '@5xl/wrapper:max-w-4xl'
+								: narrow
+									? '@5xl/wrapper:max-w-xl'
+									: '@5xl/wrapper:max-w-4xl'
 						]}
 					>
 						{#if side}
@@ -759,6 +844,7 @@
 									{avatar}
 									fallbackName={site.profile?.displayName || site.handle}
 									fallbackDescription={site.profile?.description ?? ''}
+									{onphoto}
 									side
 								/>
 							</div>
@@ -768,6 +854,7 @@
 						<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
 							{#if ed.profile && !side}
 								<Profile
+									{onphoto}
 									{ed}
 									{avatar}
 									fallbackName={site.profile?.displayName || site.handle}
@@ -793,7 +880,8 @@
 										aria-current={current ? 'true' : undefined}
 										class={[
 											'relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
-											section.style?.width === 'narrow' && 'mx-auto! max-w-xl',
+											section.style?.width === 'narrow' &&
+												'mx-auto! w-[calc(100%-4rem)] max-w-[31rem]',
 											ed.several && 'outline-1 outline-transparent',
 											current && 'outline-base-400! dark:outline-base-600! outline-dashed',
 											ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
@@ -850,17 +938,47 @@
 											{@const shown = views[ed.open]?.atmo.sections.find(
 												(node) => node.id === section.id
 											)}
-											<div inert>
-												{#if shown && shown.type !== 'profile'}
-													<Section node={shown} isMobile={device === 'phone'} />
-												{:else}
-													<p class="text-base-500 py-8 text-center text-sm">
-														{kind === 'list'
-															? 'Your list shows here once it is published.'
-															: 'Made in another app. It stays as it is.'}
-													</p>
-												{/if}
-											</div>
+											{#if shown && shown.type !== 'profile'}
+												<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
+											{:else if kind === 'list'}
+												{@const feed = readList(section as never)}
+												{@const source = sections.list.create.find(
+													(item) => item.source === feed.source
+												)}
+												<button
+													type="button"
+													class="group/feed flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-current/25 bg-current/[.025] p-5 text-left transition-colors hover:bg-current/5"
+													onclick={(event) => {
+														event.stopPropagation();
+														ed.select(section.id, true);
+													}}
+												>
+													<span
+														class="bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 grid size-11 shrink-0 place-items-center rounded-xl"
+													>
+														<Icon img={source?.icon ?? sections.list.icon} size={22} />
+													</span>
+													<span class="grid gap-1">
+														<span class="font-semibold">
+															{feed.source === 'posts'
+																? 'Bluesky posts'
+																: feed.source === 'blog'
+																	? 'Blog posts'
+																	: (source?.name ?? 'Feed')}
+														</span><span class="text-sm opacity-70">
+															Updates automatically after publishing.
+														</span><span
+															class="mt-1 text-sm font-medium group-hover/feed:underline"
+														>
+															Edit feed
+														</span>
+													</span>
+												</button>
+											{:else}
+												<p class="text-base-500 py-8 text-center text-sm">
+													Made in another app. It stays as it is.
+												</p>
+											{/if}
 										{/if}
 									</section>
 								{/if}
@@ -959,68 +1077,20 @@
 						docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
 					]}
 				>
-					{#if showTip && !typingInField && !ed.selected && !adding && !choosing && !helpOpen && !sidebar}
-						<div
-							class="bg-base-900 text-base-50 dark:bg-base-800 dark:ring-base-600 flex w-[min(21rem,92vw)] items-center gap-1 rounded-2xl py-3 pr-2 pl-4 text-[.8125rem] shadow-[0_8px_30px_#0003] dark:ring-1"
-						>
-							<button
-								type="button"
-								class="flex-1 cursor-pointer text-left"
-								onclick={() => (helpOpen = true)}
-							>
-								<strong class="mb-0.5 block font-semibold">Make it yours</strong><span
-									class="text-base-300"
-								>
-									{ed.content.some((s) => s.children?.length)
-										? 'Select a card to edit it or drag to move it.'
-										: ed.canInsertCard
-											? 'Add a card, or paste a link anywhere.'
-											: 'Open the guide to explore your page.'}
-								</span>
-							</button>
-							<IconButton
-								class="rounded-full! text-white! hover:bg-white/15!"
-								label="Dismiss tip"
-								onclick={() => (showTip = false)}
-							>
-								<Icon img={X} size={15} />
-							</IconButton>
-						</div>
-					{/if}
-					<div
-						class="border-base-300/90 dark:border-base-600 dark:bg-base-800 flex items-center gap-1 rounded-full border bg-white p-1.5 shadow-[0_3px_8px_#0001,0_12px_36px_#0002]"
-					>
-						<AddButton bind:open={choosing} bind:ref={plus} onchoose={add} />
-						<Button
-							variant="ghost"
-							class="aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 rounded-full! px-3"
-							aria-pressed={sidebar && tab === 'site'}
-							onclick={() => (sidebar && tab === 'site' ? (sidebar = false) : panel('site'))}
-						>
-							<Icon img={Palette} size={19} />Appearance
-						</Button>
-						<span class="bg-base-200 dark:bg-base-700 h-5 w-px"></span>
-						<IconButton
-							class="rounded-full!"
-							aria-expanded={helpOpen}
-							bind:ref={helpButton}
-							label="Guide"
-							onclick={() => (helpOpen = !helpOpen)}
-						>
-							<Icon img={CircleHelp} size={20} />
-						</IconButton>
-					</div>
+					<AddButton
+						bind:open={choosing}
+						bind:ref={plus}
+						onchoose={add}
+						active={!!adding}
+						onclose={() => {
+							adding = null;
+							ed.slot = null;
+						}}
+					/>
 				</div>
-				<Sheet
-					title="Make it yours"
-					bind:open={helpOpen}
-					anchor={helpButton}
-					side="top"
-					align="end"
-					class="w-80"
-				>
+				<Modal title="Quick guide" bind:open={helpOpen}>
 					<Guide {ed} guest={!!guest} {styled} {previewed} go={guide} />
-				</Sheet>
+				</Modal>
 			{/if}
 		{/if}
 
@@ -1030,6 +1100,7 @@
 				? `Add to ${ed.sectionName(ed.section)}`
 				: titles[adding ?? 'elements']}
 			anchor={plus}
+			toggleAnchor
 			side="top"
 			align="center"
 			full={adding === 'elements'}
@@ -1096,13 +1167,20 @@
 			onpick={(kind, color, links) => {
 				ed.start(kind, color, links);
 				offerAddress = true;
-				showTip = true;
 			}}
 		/>
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 </div>
 
 <style>
+	.extend-canvas::before {
+		content: '';
+		position: absolute;
+		inset: 0 100% 0 auto;
+		width: calc(var(--atmo-sidebar-width) + 12px);
+		background: inherit;
+		pointer-events: none;
+	}
 	[data-editing] :global(.card:not([data-card-surface='transparent'])),
 	[data-editing] :global(.row-card) {
 		outline: 1px solid color-mix(in srgb, var(--theme-text) 9%, transparent);

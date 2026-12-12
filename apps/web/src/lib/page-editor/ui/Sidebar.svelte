@@ -12,7 +12,16 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import { ChevronDown, GripVertical, House, Trash2, Plus } from '@sketchyicons/svelte';
+	import Avatar from '#lib/components/site/Avatar.svelte';
+	import {
+		ChevronDown,
+		GripVertical,
+		House,
+		Trash2,
+		Plus,
+		FileText,
+		Camera
+	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { StoredPage } from '@atmo-dev/kit/page-editor/core';
 	import { sections } from '../../page/sections.ts';
@@ -21,11 +30,14 @@
 	import { dragReorder } from '../canvas/reorder.ts';
 	import Look from './Look.svelte';
 	import Settings from './Settings.svelte';
+	import CardLayout from './CardLayout.svelte';
 
 	let {
 		ed,
 		view = $bindable('pages'),
 		onaddress,
+		onphoto,
+		onguide,
 		avatar,
 		name,
 		onadd,
@@ -34,6 +46,8 @@
 		ed: EditorState;
 		view?: string;
 		onaddress?: () => void;
+		onphoto: () => void;
+		onguide: () => void;
 		avatar?: string;
 		name?: string;
 		/** Asks for the chooser, at its sections. */
@@ -85,7 +99,7 @@
 	{items}
 	bind:value={view}
 	label="Structure"
-	class="[&_[role=tab]]:px-3 [&>[role=tablist]]:w-full [&>[role=tablist]]:justify-between [&>[role=tabpanel]]:pt-3"
+	class="flex-1 pb-5 [&_[role=tab]]:px-3 [&>[role=tablist]]:w-full [&>[role=tablist]]:justify-between [&>[role=tabpanel]]:pt-3"
 >
 	{#snippet children(value)}
 		{#if value === 'sections'}
@@ -142,6 +156,13 @@
 							{/if}
 						</div>
 					{/if}
+				{:else}
+					{#if !ed.several}
+						<div class="grid gap-3 px-1 pt-1">
+							<h3 class="text-sm font-medium">Card layout</h3>
+							<CardLayout {ed} />
+						</div>
+					{/if}
 				{/each}
 				{#if ed.several}
 					<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}>
@@ -155,8 +176,14 @@
 					{@const open = openPage === item.rkey}
 					{@const home = item === ed.home}
 					<div data-row class={[row, open && rowOpen]}>
-						<div class="flex items-center">
-							<span class={grip} aria-hidden="true"></span>
+						<div
+							class={[
+								'flex items-center rounded-xl py-0.5 pl-3',
+								item.rkey === ed.open
+									? 'bg-accent-500/10 text-accent-700 dark:text-accent-300'
+									: 'hover:bg-base-100 dark:hover:bg-base-800'
+							]}
+						>
 							<button
 								type="button"
 								aria-current={item.rkey === ed.open ? 'page' : undefined}
@@ -167,6 +194,7 @@
 								}}
 								onkeydown={(event) => reorder(event, (by) => movePage(item, by))}
 							>
+								<Icon img={home ? House : FileText} size={16} class="shrink-0 opacity-80" />
 								<span
 									class={[
 										'min-w-0 truncate',
@@ -175,9 +203,6 @@
 								>
 									{ed.pageTitle(item)}
 								</span>
-								{#if home}
-									<Icon img={House} size={14} label="Home" class="shrink-0 opacity-60" />
-								{/if}
 							</button>
 							<IconButton
 								size="sm"
@@ -268,15 +293,44 @@
 			</div>
 		{:else}
 			<div class="grid gap-5 px-1">
-				<div class={field}>
-					<Label for="{id}-name">Site name</Label>
-					<Input
-						id="{id}-name"
-						value={typeof ed.doc.site.value.name === 'string' ? ed.doc.site.value.name : ''}
-						placeholder={name}
-						oninput={(event) => ed.setSiteText('name', event.currentTarget.value)}
-					/>
+				<div class="flex items-end gap-3">
+					<button
+						type="button"
+						class="focus-visible:outline-accent-500 relative shrink-0 cursor-pointer rounded-full outline-offset-2"
+						aria-label="Choose site picture"
+						onclick={onphoto}
+					>
+						{#key avatar}<Avatar
+								src={avatar}
+								fallback={name?.slice(0, 1)}
+								class="size-12 [&>div]:size-full"
+							/>{/key}
+						<span
+							class="dark:bg-base-700 absolute -right-1 bottom-0 rounded-full bg-white p-1 shadow"
+						>
+							<Icon img={Camera} size={12} />
+						</span>
+					</button>
+					<div class="grid min-w-0 flex-1 gap-1.5">
+						<Label for="{id}-name">Site name</Label>
+						<Input
+							id="{id}-name"
+							value={typeof ed.doc.site.value.name === 'string' ? ed.doc.site.value.name : ''}
+							placeholder={name}
+							oninput={(event) => ed.setSiteText('name', event.currentTarget.value)}
+						/>
+					</div>
 				</div>
+				{#if ed.doc.site.value.icon}<button
+						type="button"
+						class="text-base-600 dark:text-base-400 -mt-3 w-fit cursor-pointer text-xs hover:underline"
+						onclick={() =>
+							ed.edit((draft) => {
+								delete draft.site.value.icon;
+							})}
+					>
+						Remove site picture
+					</button>{/if}
 				{#if onaddress}<Button variant="secondary" size="sm" onclick={onaddress}>
 						Page address
 					</Button>{/if}
@@ -285,7 +339,7 @@
 		{/if}
 	{/snippet}
 </Tabs>
-<div class="border-base-300/70 dark:border-base-700 mt-5 grid gap-2 border-t px-1 pt-4">
+<div class="border-base-300/70 dark:border-base-700 grid gap-2 border-t px-1 pt-4">
 	<h3 class="text-sm font-medium">Editor mode</h3>
 	<ToggleGroup
 		aria-label="Editor mode"
@@ -297,16 +351,32 @@
 			}
 		}
 	>
-		<ToggleGroupItem class="flex-1" value="simple" disabled={ed.content.length > 1}>
+		<ToggleGroupItem
+			class="flex-1 py-2 data-[state=on]:font-semibold data-[state=on]:shadow-sm"
+			value="simple"
+			disabled={ed.content.length > 1}
+		>
 			Simple
 		</ToggleGroupItem>
-		<ToggleGroupItem class="flex-1" value="advanced">Advanced</ToggleGroupItem>
+		<ToggleGroupItem
+			class="flex-1 py-2 data-[state=on]:font-semibold data-[state=on]:shadow-sm"
+			value="advanced"
+		>
+			Advanced
+		</ToggleGroupItem>
 	</ToggleGroup>
 	<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
 		{ed.content.length > 1
 			? 'Keep Advanced while this page has multiple sections.'
 			: ed.several
 				? 'Mix several sections on a page.'
-				: 'One section per page. Use Advanced to mix layouts.'}
+				: 'One section per page.'}
 	</p>
+	<button
+		type="button"
+		class="text-base-600 hover:text-base-950 dark:text-base-400 dark:hover:text-base-50 mt-2 w-fit cursor-pointer text-xs font-medium underline-offset-4 hover:underline"
+		onclick={onguide}
+	>
+		Quick guide
+	</button>
 </div>

@@ -43,6 +43,18 @@ test('guest draft survives reload and publishing asks only for sign-in', async (
 	await expect(page.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
 });
 
+test('an empty Bento page can switch to List before adding its first card', async ({ page }) => {
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await expect(page.getByRole('radio', { name: 'Grid' })).toBeChecked();
+	await page.getByRole('radio', { name: 'List', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Add link', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByRole('button', { name: 'Write text' })).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Grid' })).toBeChecked();
+});
+
 test('List adds a real link, then switches card layout without renaming it', async ({ page }) => {
 	await page.getByRole('button', { name: /^Links/ }).click();
 	await page.getByRole('button', { name: 'Start editing' }).click();
@@ -66,16 +78,16 @@ test('List adds a real link, then switches card layout without renaming it', asy
 	await expect(page.locator('a[href="https://example.org/work"]').first()).toBeVisible();
 });
 
+const picture = {
+	name: 'pixel.png',
+	mimeType: 'image/png',
+	buffer: Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+		'base64'
+	)
+};
 test('images from a grid shortcut and the card picker survive reload', async ({ page }) => {
 	await page.getByRole('button', { name: 'Start editing' }).click();
-	const picture = {
-		name: 'pixel.png',
-		mimeType: 'image/png',
-		buffer: Buffer.from(
-			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-			'base64'
-		)
-	};
 	for (const name of ['Add image', 'Image']) {
 		if (name === 'Image') {
 			await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -89,6 +101,19 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 	}
 	const images = page.locator('[data-node][aria-label="Image"]');
 	await expect(images).toHaveCount(2);
+	const placement = await images.evaluateAll((nodes) =>
+		nodes.map((el) => el.getAttribute('style'))
+	);
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await page.getByRole('radio', { name: 'List', exact: true }).click();
+	await expect(page.locator('[data-row] [data-node] img')).toHaveCount(2);
+	await page.getByRole('radio', { name: 'Grid', exact: true }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await expect
+		.poll(() => images.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('style'))))
+		.toEqual(placement);
+	await expect(page.getByRole('button', { name: 'Saved in this browser' })).toBeVisible();
 	await page.reload();
 	await expect(images).toHaveCount(2, { timeout: 60000 });
 	await expect
@@ -102,13 +127,140 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 		.toBe(2);
 });
 
+test('one Add button opens and closes every picker without reopening the menu', async ({
+	page
+}) => {
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	const plus = page.locator('[data-plus]');
+	for (const kind of ['Card', 'Page', 'Sections']) {
+		await plus.click();
+		await page.getByRole('button', { name: kind, exact: true }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await plus.click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.locator('[data-choice]')).toHaveCount(0);
+		await expect(plus).toHaveAttribute('aria-expanded', 'false');
+	}
+	await expect(page.getByRole('button', { name: 'Appearance' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Guide' })).toHaveCount(0);
+});
+
+test('site picture is local, undoable and shown in preview after reload', async ({ page }) => {
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	const picker = page.waitForEvent('filechooser');
+	await page.getByRole('button', { name: 'Change site picture' }).click();
+	await (await picker).setFiles(picture);
+	const avatar = page.locator('[data-profile] img');
+	await expect(avatar).toHaveAttribute('src', /^blob:/);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(avatar).toHaveCount(0);
+	await page.getByRole('button', { name: 'Redo' }).click();
+	await expect(avatar).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Saved in this browser' })).toBeVisible();
+	await page.reload();
+	await expect(avatar).toBeVisible({ timeout: 60000 });
+	await page.getByRole('button', { name: 'Preview' }).click();
+	await expect(avatar).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Change site picture' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.getByRole('tab', { name: 'Site' }).click();
+	await page.getByRole('button', { name: 'Remove site picture' }).click();
+	await expect(avatar).toHaveCount(0);
+});
+
+test('List keeps headings, buttons, social links and contact downloads in preview', async ({
+	page
+}) => {
+	await page.getByRole('button', { name: /^Links/ }).click();
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	const dialog = page.getByRole('dialog');
+	const add = async (name: string) => {
+		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+		await dialog.getByRole('button', { name, exact: true }).click();
+	};
+	await add('Heading');
+	const title = page.getByRole('textbox', { name: 'Heading' });
+	await title.fill('Get in touch');
+	await title.press('Enter');
+	await add('Button');
+	await dialog.getByLabel('URL').fill('example.org/hello');
+	await dialog.getByLabel('Button text').fill('Say hello');
+	await dialog.getByRole('button', { name: 'Add button' }).click();
+	await add('Social icon');
+	const social = page.getByPlaceholder('https://instagram.com/username');
+	await social.fill('https://github.com/example');
+	await social.press('Enter');
+	await add('Contact card');
+	await page.getByPlaceholder('First name').fill('River');
+	await page.getByPlaceholder('Last name').fill('Stone');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('[data-row] [data-node]')).toHaveCount(4);
+	await page.getByRole('button', { name: 'Preview' }).click();
+	await expect(page.getByRole('heading', { name: 'Get in touch' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Say hello' })).toHaveAttribute(
+		'href',
+		'https://example.org/hello'
+	);
+	await expect(page.locator('a[href="https://github.com/example"]')).toBeVisible();
+	await expect(page.locator('a[download="contact.vcf"]')).toContainText('River Stone');
+});
+
+test('List text stays editable and timers fit a row in editor and preview', async ({ page }) => {
+	await page.getByRole('button', { name: /^Links/ }).click();
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	const add = async (name: string) => {
+		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+	};
+	await add('Text');
+	const text = page.locator('[contenteditable=true]').first();
+	await expect(text).toBeFocused();
+	await text.fill('Making something new');
+	await text.press('Escape');
+	await page.getByText('Making something new').click();
+	await text.fill('Edited twice');
+	await text.press('Escape');
+	await add('Clock');
+	await add('Countdown');
+	const date = page.locator('input[type=datetime-local]');
+	await date.fill('2032-05-01T12:00');
+	await date.press('Tab');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('[data-row] [data-node]')).toHaveCount(3);
+	for (const width of [1280, 375]) {
+		await page.setViewportSize({ width, height: 800 });
+		const sizes = await page
+			.locator('[data-row] [data-node]')
+			.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+		expect(sizes.every((h) => h >= 44 && h < 150)).toBe(true);
+		await page.getByRole('button', { name: 'Preview' }).click();
+		await expect(page.getByText('Edited twice')).toBeVisible();
+		await expect(page.getByText(/d \d\d:\d\d:\d\d/)).toBeVisible();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width
+		);
+		await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	}
+});
+
 test.describe('small screen', () => {
 	test.use({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
+	test('Posts starter lets you change the feed on the page', async ({ page }) => {
+		await page.getByRole('button', { name: /^Posts/ }).tap();
+		await page.getByRole('button', { name: 'Start editing' }).tap();
+		const feed = page.getByRole('button', { name: /Edit feed/ });
+		await feed.tap();
+		await page.getByRole('dialog').getByLabel('Shows').selectOption('events');
+		await page.keyboard.press('Escape');
+		await expect(feed).toContainText('Events');
+	});
 	test('links, guide and advanced mode', async ({ page }) => {
 		await page.getByRole('button', { name: /^Links/ }).tap();
 		await page.getByRole('button', { name: 'Start editing' }).tap();
 		await expect(page.getByText('Add a link', { exact: true })).toBeVisible();
-		await page.getByRole('button', { name: 'Guide', exact: true }).tap();
+		await page.getByRole('button', { name: 'Structure' }).tap();
+		await page.getByRole('button', { name: 'Quick guide', exact: true }).tap();
 		await page.getByRole('button', { name: /Organize your page/ }).tap();
 		await page.getByRole('radio', { name: 'Advanced' }).tap();
 		await expect(page.getByRole('button', { name: 'Add section' })).toBeVisible();

@@ -13,7 +13,8 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import { ArrowDown, ArrowUp, Trash2, LayoutGrid, List } from '@sketchyicons/svelte';
+	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
+	import CardLayout from './CardLayout.svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -87,6 +88,10 @@
 	}
 	// Size presets on a mouse (touch has them in the card bar), as the current editors offer them.
 	let inGrid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
+	// Plain rows use their own typography and surfaces, not the grid card's styling.
+	let cardSurface = $derived(
+		inGrid || ['clock', 'countdown', 'image'].includes(type?.cardType ?? '')
+	);
 	let presets = $derived(
 		inGrid && type?.size?.resizable !== false
 			? presetsFor(definition, ed.arrangement === 'default')
@@ -138,21 +143,7 @@
 <div class="grid gap-4">
 	{#if isSection}
 		{#if kind === 'grid' || kind === 'links'}
-			<ToggleGroup
-				class="w-full"
-				aria-label="Layout"
-				bind:value={
-					() => kind,
-					(value) => void (value && value !== kind && ed.setLayout(node, value as 'grid' | 'links'))
-				}
-			>
-				<ToggleGroupItem class="flex flex-1 items-center justify-center gap-2 py-2" value="grid">
-					<Icon img={LayoutGrid} size={16} />Grid
-				</ToggleGroupItem>
-				<ToggleGroupItem class="flex flex-1 items-center justify-center gap-2 py-2" value="links">
-					<Icon img={List} size={16} />List
-				</ToggleGroupItem>
-			</ToggleGroup>
+			<CardLayout {ed} {node} />
 		{:else if kind === 'list' && list}
 			<div class="grid gap-1.5">
 				<Label for="{id}-source">Shows</Label>
@@ -206,7 +197,7 @@
 		<p role="alert" class="text-[.8125rem] text-red-700 dark:text-red-400">{error}</p>
 	{/if}
 
-	{#if !isSection && type && definition?.canHaveLabel && type.level !== 'cell'}
+	{#if !isSection && type && definition?.canHaveLabel && type.level !== 'cell' && (inGrid || type.cardType === 'clock' || type.cardType === 'countdown')}
 		<div class="grid gap-1.5">
 			<Label for="{id}-label">Label</Label>
 			{#if editable && type.caption === 'title'}
@@ -228,7 +219,7 @@
 		</div>
 	{/if}
 
-	{#if !isSection && type && definition?.allowSetColor !== false}
+	{#if !isSection && type && cardSurface && definition?.allowSetColor !== false}
 		<div class="grid gap-2">
 			<ToggleGroup
 				class="w-fit"

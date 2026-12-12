@@ -276,15 +276,22 @@
 			<button
 				type="button"
 				data-free
-				class={slot}
+				class={[
+					slot,
+					'group/starter text-base-600 dark:text-base-300 hover:bg-accent-500/10! border-base-400/70 dark:border-base-600 bg-white/30 dark:bg-black/10'
+				]}
 				style={box(cell)}
 				onclick={(event) => {
 					event.stopPropagation();
 					onslot(section, cell, quick);
 				}}
 			>
-				<span class="flex flex-col items-center gap-2 text-xs font-medium">
-					<Icon img={quick === 'text' ? Type : quick === 'image' ? Image : Plus} size={21} />{label}
+				<span class="flex flex-col items-center gap-2 text-[.8125rem] font-medium">
+					<span
+						class="text-base-700 group-hover/starter:text-accent-600 dark:bg-base-800 dark:text-base-200 dark:group-hover/starter:text-accent-300 grid size-10 place-items-center rounded-full bg-white shadow-sm transition-transform group-hover/starter:scale-110 motion-reduce:transform-none"
+					>
+						<Icon img={quick === 'text' ? Type : quick === 'image' ? Image : Plus} size={20} />
+					</span>{label}
 				</span>
 			</button>
 		{/each}

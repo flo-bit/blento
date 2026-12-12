@@ -6,12 +6,15 @@
  */
 import * as TID from '@atcute/tid';
 import {
+	applyDrafts,
+	blankDocument,
 	blankSection,
 	cellsOf,
 	coreCardForNew,
 	coreCardType,
 	editCalls,
 	everyId,
+	tasksOf,
 	locate,
 	matchCoreCard,
 	newCardNode,
@@ -596,13 +599,21 @@ export class EditorState {
 			index: sections.indexOf(target)
 		});
 	}
+	// Trying another layout and switching back should not rearrange a custom grid.
+	#previousGrid?: { page: string; section: string; children: PageNode[] };
 	/** Grid or links: what a cards section is shown as. */
 	setLayout(section: PageNode, layout: 'grid' | 'links') {
 		if (section.children?.some((child) => !fits(layout, elementOf(this.typeOf(child)?.cardType)))) {
 			this.say('Some elements don’t fit this layout.');
 			return;
 		}
+		const tasks = tasksOf(this.doc, this.page, everyId([section]));
 		if (layout === 'links') {
+			this.#previousGrid = {
+				page: this.open,
+				section: section.id,
+				children: section.children ?? []
+			};
 			const children = (section.children ?? []).map((child) => {
 				const copy = { ...child };
 				delete copy.placement;
@@ -610,6 +621,7 @@ export class EditorState {
 			});
 			this.core.run('replaceNode', {
 				page: this.open,
+				tasks,
 				node: {
 					...section,
 					preset: 'links',
@@ -620,8 +632,16 @@ export class EditorState {
 			});
 			return;
 		}
+		const previous = this.#previousGrid;
+		const restore =
+			previous &&
+			previous.page === this.open &&
+			previous.section === section.id &&
+			previous.children.length === section.children?.length &&
+			previous.children.every((node, i) => node.placement && node.id === section.children?.[i].id);
 		const items: GridItem[] = [];
-		const children = (section.children ?? []).map((child) => {
+		const children = (section.children ?? []).map((child, index) => {
+			if (restore) return { ...child, placement: previous.children[index].placement };
 			const type = this.typeOf(child);
 			const item: GridItem = {
 				id: child.id,
@@ -649,6 +669,7 @@ export class EditorState {
 		delete style.width;
 		this.core.run('replaceNode', {
 			page: this.open,
+			tasks,
 			node: {
 				...section,
 				preset: 'grid',
@@ -827,6 +848,27 @@ export class EditorState {
 		this.publish = 'saving';
 		this.#after(await this.core.overwrite());
 	}
+	/** A brand new account gets a fresh home TID on every server load. Restore the
+	 * original blank base before replay, or all its page commands target a missing page.
+	 * Other new pages have their own addPage command and need no such base. */
+	async restoreDrafts() {
+		if (!this.blank) return this.core.restoreDrafts();
+		const drafts = await this.core.drafts.list();
+		const homes = drafts.filter(
+			(d) =>
+				d.collection === 'page.atmo.page' &&
+				d.base === null &&
+				TID.validate(d.rkey) &&
+				!d.calls.some((call) => call.name === 'addPage')
+		);
+		if (homes.length === 1 && this.blank && !this.snap.dirty && this.open !== homes[0].rkey) {
+			const base = blankDocument(this.did, homes[0].rkey);
+			this.core.drafts.rebase(base);
+			this.core.reset(base);
+		}
+		return applyDrafts(this.core, drafts);
+	}
+
 	/** After a conflict: keep these edits as drafts and load the other version. */
 	async reload() {
 		this.publish = 'saving';

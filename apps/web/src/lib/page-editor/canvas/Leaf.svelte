@@ -61,13 +61,15 @@
 	};
 </script>
 
-{#if kind === 'text' && !row && editing}
+{#if kind === 'text' && editing}
 	<div
 		class={cn(
 			'prose dark:prose-invert prose-neutral prose-sm prose-a:no-underline prose-a:text-accent-600 dark:prose-a:text-accent-400 accent:prose-p:text-base-900 prose-p:first:mt-0 prose-p:last:mb-0 inline-flex h-full w-full max-w-none cursor-text overflow-y-auto rounded-xl px-6 py-5 text-lg',
-			textAlignClasses[data.textAlign as string],
-			verticalAlignClasses[data.verticalAlign as string],
-			textSizeClasses[(data.textSize ?? 0) as number]
+			row
+				? 'block h-auto min-h-14 px-2 py-3 text-base break-words'
+				: textAlignClasses[data.textAlign as string],
+			!row && verticalAlignClasses[data.verticalAlign as string],
+			!row && textSizeClasses[(data.textSize ?? 0) as number]
 		)}
 	>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -86,10 +88,22 @@
 			/>
 		</div>
 	</div>
-{:else if kind === 'text' && !row}
+{:else if kind === 'text'}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div data-inline class={['h-full w-full', armed && 'cursor-text']} onclick={start}>
-		{#if String(data.text ?? '').trim() && leaf}
+	<div
+		data-inline
+		class={[
+			'w-full',
+			row ? 'hover:bg-base-500/5 min-h-14 rounded-xl px-2 py-3 break-words' : 'h-full',
+			armed && 'cursor-text'
+		]}
+		onclick={start}
+	>
+		{#if row}
+			{#if String(data.text ?? '').trim() && leaf}<div class="pointer-events-none">
+					<Row {leaf} {section} />
+				</div>{:else}<span class="opacity-55">Write something…</span>{/if}
+		{:else if String(data.text ?? '').trim() && leaf}
 			<Body {leaf} {section} />
 		{:else}
 			<p class="px-6 py-5 text-lg opacity-45">Write something</p>
@@ -127,7 +141,12 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<span
 				data-inline
-				class={['line-clamp-1', armed && 'cursor-text', !data.text && 'opacity-45']}
+				class={[
+					'line-clamp-1',
+					row && 'w-full',
+					armed && 'cursor-text',
+					!data.text && 'opacity-45'
+				]}
 				onclick={start}
 			>
 				{data.text || 'Heading'}

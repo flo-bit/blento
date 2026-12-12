@@ -4,6 +4,7 @@
  * core then keeps drafts in memory.
  */
 import type { PageHost } from '@atmo-dev/kit/page';
+import type { SiteIcons } from './site-icons.ts';
 
 const DB = 'page-editor-v3';
 const STORE = 'drafts';
@@ -95,12 +96,21 @@ export function draftImages() {
 	};
 }
 
-export function idbDrafts(): NonNullable<PageHost['drafts']> {
+export function idbDrafts(icons?: SiteIcons): NonNullable<PageHost['drafts']> {
 	const images = draftImages();
 	return {
-		get: async (key) => images.unpack(await run('readonly', (store) => store.get(key))),
+		get: async (key) => {
+			const record = await run('readonly', (store) => store.get(key));
+			if (record?.localIcon instanceof Blob && icons) {
+				await icons.add(record.localIcon);
+				delete record.localIcon;
+			}
+			return images.unpack(record);
+		},
 		set: async (key, value) => {
 			const record = await images.pack(value);
+			const icon = record?.collection === 'page.atmo.site' && icons?.file(record.value);
+			if (icon) record.localIcon = icon;
 			await run('readwrite', (store) => store.put(record, key));
 		},
 		delete: async (key) => {
