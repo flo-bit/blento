@@ -48,6 +48,13 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	const caption = page.getByRole('textbox', { name: 'Caption' });
 	await caption.fill('On the trail');
 	await caption.press('Enter');
+	await images.last().click();
+	const overlay = group.locator('[data-node]').first().locator('.caption');
+	await overlay.getByText('On the trail').click();
+	await expect(overlay.getByRole('textbox', { name: 'Caption' })).toBeFocused();
+	await caption.fill('Uncommitted');
+	await caption.press('Escape');
+	await expect(overlay).toContainText('On the trail');
 	await button(page, 'Move later').click();
 	await expect(group.locator('[data-node]').nth(1)).toContainText('On the trail');
 	await group.locator('[aria-pressed=true] .grip').dragTo(images.first());
@@ -138,13 +145,104 @@ test('Carousel scrolls between real cards and uses the narrow viewport', async (
 	const group = page.getByRole('group', { name: 'carousel editor' });
 	await group.getByLabel('Upload images').setInputFiles(photos);
 	await expect(group.locator('[data-node]')).toHaveCount(3);
+	const first = group.locator('[data-node]').first();
+	await first.click();
+	await first.getByRole('button', { name: 'Add caption' }).click();
+	const label = first.locator('.card-label').getByRole('textbox', { name: 'Caption' });
+	await label.fill('Road trip');
+	await label.press('Enter');
 	await button(page, 'Preview').click();
 	await page.setViewportSize({ width: 360, height: 720 });
 	const rail = page.locator('[data-layout=carousel]');
 	await expect(rail.locator('img')).toHaveCount(3);
+	await expect(rail.locator('.card-label')).toHaveText('Road trip');
 	await button(page, 'Next slide').click();
 	await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
 	await expect(button(page, 'Previous slide')).toBeEnabled();
+});
+
+test('Carousel edits headings, formatted text and link titles on the cards', async ({ page }) => {
+	await add(page, 'Carousel');
+	const group = page.getByRole('group', { name: 'carousel editor' });
+	const dialog = page.getByRole('dialog');
+	async function card(name: string) {
+		await group.getByRole('button', { name: 'Add card' }).click();
+		await dialog.getByRole('button', { name, exact: true }).click();
+	}
+	await card('Heading');
+	const heading = group.getByRole('textbox', { name: 'Heading' });
+	await heading.fill('Heading west');
+	await heading.press('Enter');
+	await group.getByText('Heading west').click();
+	await expect(heading).toBeFocused();
+	await heading.press('Enter');
+	await card('Text');
+	await page.setViewportSize({ width: 320, height: 680 });
+	const text = group.getByRole('textbox', { name: 'Text', exact: true });
+	await text.fill('Next stop');
+	await text.press('Escape');
+	await group.getByText('Next stop').click();
+	await expect(text).toBeFocused();
+	await text.press('ControlOrMeta+a');
+	await page.getByRole('button', { name: 'Bold', exact: true }).click();
+	await expect(text.locator('strong')).toHaveText('Next stop');
+	await text.press('Escape');
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await card('Link');
+	await dialog.getByLabel('URL').fill('example.org/trail');
+	await dialog.getByLabel('Title').fill('View route');
+	await dialog.getByRole('button', { name: 'Add link' }).click();
+	await group.getByText('View route').click();
+	const title = group.getByRole('textbox', { name: 'Title' });
+	await expect(title).toBeFocused();
+	await title.fill('Route map');
+	await title.press('Enter');
+	await button(page, 'Preview').click();
+	const rail = page.locator('[data-layout=carousel]');
+	await expect(rail).toContainText('Heading west');
+	await expect(rail.locator('strong')).toHaveText('Next stop');
+	await expect(rail).toContainText('Route map');
+});
+
+test.describe('Narrow media editor', () => {
+	test.use({ hasTouch: true });
+	test('Marquee keeps a link title in place while editing by touch', async ({ page }) => {
+		await add(page, 'Marquee');
+		const group = page.getByRole('group', { name: 'marquee editor' });
+		await group.getByRole('button', { name: 'Link', exact: true }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('URL').fill('example.org/trail');
+		await dialog.getByLabel('Title').fill('View route');
+		await dialog.getByRole('button', { name: 'Add link' }).click();
+		await page.setViewportSize({ width: 320, height: 680 });
+		const label = group.getByText('View route');
+		await label.scrollIntoViewIfNeeded();
+		const tile = group.locator('[data-media-id]');
+		const before = await tile.boundingBox();
+		const size = await label.evaluate((el) => getComputedStyle(el).fontSize);
+		await label.tap();
+		const title = group.getByRole('textbox', { name: 'Title' });
+		await expect(title).toBeFocused();
+		await expect(title).toHaveCSS('font-size', size);
+		const after = await tile.boundingBox();
+		expect(Math.abs(before!.width - after!.width)).toBeLessThan(2);
+		expect(after!.height).toBe(before!.height);
+		await title.fill('On foot');
+		await title.press('Enter');
+		await button(page, 'Change URL').tap();
+		const url = dialog.getByLabel('URL');
+		await url.fill('not a link');
+		await url.press('Enter');
+		await expect(dialog.getByRole('alert')).toBeVisible();
+		await url.fill('example.org/walk');
+		await url.press('Enter');
+		await button(page, 'Preview').click();
+		await expect(page.locator('.marquee a').first()).toHaveAttribute(
+			'href',
+			'https://example.org/walk'
+		);
+		await expect(page.locator('.marquee a').first()).toHaveText('On foot');
+	});
 });
 
 test('Marquee edits text in place, pauses and respects reduced motion', async ({ page }) => {

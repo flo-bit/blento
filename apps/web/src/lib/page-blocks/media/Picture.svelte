@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Icon } from '@atmo-dev/kit';
 	import { ArrowUpRight } from '@sketchyicons/svelte';
 	import { cellStyle } from '#lib/page/safe.ts';
@@ -8,8 +9,15 @@
 		item,
 		prefs,
 		open,
-		editing = false
-	}: { item: Photo; prefs: Preferences; open?: () => void; editing?: boolean } = $props();
+		editing = false,
+		caption
+	}: {
+		item: Photo;
+		prefs: Preferences;
+		open?: () => void;
+		editing?: boolean;
+		caption?: Snippet;
+	} = $props();
 	let crop = $derived(frameStyle(item.frame));
 </script>
 
@@ -24,7 +32,9 @@
 			alt={item.alt}
 		/>
 	{/if}
-	{#if item.caption && prefs.captions}<span class="caption">{item.caption}</span>{/if}
+	{#if caption || (item.caption && prefs.captions)}<span class="caption">
+			{#if caption}{@render caption()}{:else}{item.caption}{/if}
+		</span>{/if}
 	{#if open && prefs.zoom && item.src}
 		<button
 			type="button"

@@ -27,6 +27,7 @@
 	import Layout from './Layout.svelte';
 	import Picture from './Picture.svelte';
 	import TickerItem from './TickerItem.svelte';
+	import TickerUrl from './TickerUrl.svelte';
 	let { ed, section, kind, options, leaves, onslot, onkey, touch }: EditorProps = $props();
 	const host = getPageHost();
 	let prefs = $derived(preferences(options));
@@ -170,6 +171,16 @@
 				{@const item = photos[i]}
 				{@const selectedHere = selected === i}
 				{@const controls = controlsFor(ed.typeOf(node), false, touch)}
+				{#snippet caption()}
+					<EditLine
+						label="Caption"
+						value={node.label ?? ''}
+						class="block field-sizing-content max-w-full min-w-0 truncate text-left"
+						placeholder="Add caption"
+						onstart={() => ed.select(node.id)}
+						onchange={(label) => ed.setLabel(node, label)}
+					/>
+				{/snippet}
 				<div
 					data-node={node.id}
 					class="element outline-accent-500"
@@ -177,6 +188,7 @@
 					class:marked={target === node.id && dragging !== node.id}
 					class:ticker={kind === 'marquee'}
 					class:carousel={kind === 'carousel'}
+					class:lowerGrip={kind === 'carousel' && (controls.text || node.label || controls.image)}
 					role="button"
 					tabindex="0"
 					aria-label={`${ed.nameOf(node)} ${i + 1}`}
@@ -192,9 +204,15 @@
 					onkeydown={(e) => keys(e, node)}
 				>
 					{#if kind === 'gallery' && item}
-						<Picture {item} {prefs} editing />
+						<Picture
+							{item}
+							{prefs}
+							editing
+							caption={selectedHere || (prefs.captions && item.caption) ? caption : undefined}
+						/>
 					{:else if kind === 'marquee' && leaf}
 						<div
+							class:line={controls.text || controls.link}
 							class={[
 								'ticker-content',
 								prefs.size === 'Small'
@@ -204,23 +222,32 @@
 										: 'text-[28px]'
 							]}
 						>
-							{#if controls.text}
-								<div bind:this={lines[node.id]} class="min-w-0 flex-1">
+							{#if controls.text || controls.link}
+								{@const data = ed.settingsOf(node)}
+								{@const field = controls.kind === 'link' ? 'title' : 'text'}
+								{@const fallback = String(data.domain || data.href || 'Write something…')}
+								<div bind:this={lines[node.id]} class="max-w-full min-w-0">
 									<EditLine
-										label="Text"
-										value={String(leaf.item.cardData.text ?? '')}
-										placeholder="Write something…"
-										class="block w-full truncate text-left"
+										label={controls.kind === 'link'
+											? 'Title'
+											: controls.kind === 'button'
+												? 'Button text'
+												: controls.kind === 'section'
+													? 'Heading'
+													: 'Text'}
+										value={String(data[field] ?? '')}
+										placeholder={fallback}
+										class="block field-sizing-content max-w-full truncate text-left"
 										onstart={() => ed.select(node.id)}
 										onchange={(text) => {
-											const error = ed.editCard(node, { ...ed.settingsOf(node), text });
+											const error = ed.editCard(node, {
+												...ed.settingsOf(node),
+												[field]:
+													text || (field === 'title' && data.showBackgroundImage ? fallback : '')
+											});
 											if (error) ed.say(error);
 										}}
 									/>
-								</div>
-							{:else if controls.link && selectedHere}
-								<div class="relative w-72 min-w-0 pt-9 text-base">
-									<Leaf {ed} {node} {leaf} section={{ kind: 'links' }} />
 								</div>
 							{:else}<TickerItem {leaf} editing />{/if}
 						</div>
@@ -233,6 +260,14 @@
 									<Body {leaf} section={{ kind: 'grid' }} />
 								</div>
 								{#if !controls.image}<CardActions {ed} {node} row={false} />{/if}
+							{/if}
+							<!-- Other card types already render their label through CardActions. -->
+							{#if controls.image ? node.label || selectedHere : (controls.text || controls.link) && node.label}
+								<div
+									class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-3.25rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
+								>
+									{@render caption()}
+								</div>
 							{/if}
 						</BaseCard>
 					{:else}<span class="text-sm opacity-60">{ed.nameOf(node)}</span>{/if}
@@ -300,17 +335,10 @@
 					<Icon img={ChevronRight} size={18} />
 				</button>
 			{/if}
+			{#if kind === 'marquee' && controlsFor(ed.typeOf(active), false).link}
+				{#key active.id}<TickerUrl {ed} node={active} />{/key}
+			{/if}
 			{#if image}
-				{#if kind !== 'marquee'}
-					{#key active.id}<EditLine
-							label="Caption"
-							value={active.label ?? ''}
-							class="min-w-0 flex-1 truncate px-2 text-left text-sm"
-							placeholder="Add caption"
-							onstart={() => {}}
-							onchange={(label) => ed.setLabel(active, label)}
-						/>{/key}
-				{/if}
 				<button
 					type="button"
 					aria-label="Replace image"
@@ -421,6 +449,10 @@
 		line-height: 1.3;
 		padding-inline: 4px;
 	}
+	/* Leave the entire line available for taps, even at the largest ticker size. */
+	.ticker-content.line {
+		padding-block: 38px 6px;
+	}
 	.element:focus-visible,
 	.element[aria-pressed='true'],
 	.element.marked {
@@ -459,6 +491,20 @@
 		left: 50%;
 		transform: translateX(-50%);
 	}
+	.lowerGrip .grip {
+		top: auto;
+		bottom: 5px;
+	}
+	.ticker-content :global(input),
+	.element :global(.caption input),
+	.card-label :global(input) {
+		font: inherit;
+		letter-spacing: inherit;
+		text-shadow: inherit;
+	}
+	.element :global(:is(input, textarea, [contenteditable])) {
+		user-select: text;
+	}
 	.element:not([aria-pressed='true']) .grip {
 		visibility: hidden;
 	}
@@ -486,7 +532,7 @@
 	}
 	.actions.photos {
 		position: sticky;
-		/* Keep caption, replace and remove above the floating Add button on narrow screens. */
+		/* Keep replace and remove above the floating Add button on narrow screens. */
 		bottom: max(5rem, calc(env(safe-area-inset-bottom) + 3.5rem));
 		z-index: 11;
 		background: var(--color-base-50, #fafafa);
@@ -504,7 +550,7 @@
 		background: var(--color-base-900, #18181b);
 		color: var(--color-base-50, #fafafa);
 	}
-	.actions > button {
+	.actions > :global(button) {
 		display: grid;
 		place-items: center;
 		cursor: pointer;
@@ -517,7 +563,7 @@
 		opacity: 0.3;
 		cursor: default;
 	}
-	.actions > button:enabled:hover,
+	.actions > :global(button:enabled:hover),
 	.add button:hover {
 		background: color-mix(in srgb, currentColor 12%, transparent);
 	}
@@ -551,7 +597,7 @@
 			gap: 2px;
 			font-size: 12px;
 		}
-		.actions > button {
+		.actions > :global(button) {
 			min-width: 32px;
 		}
 	}
