@@ -1,4 +1,4 @@
-import { isPresetId, paletteName } from '@atmo-dev/kit/page-theme';
+import { isPresetId, paletteName, findFont, RADII, SURFACES } from '@atmo-dev/kit/page-theme';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { blockOptions, isBlock } from './blocks.ts';
 import { publicLook, sectionLook } from './section-look.ts';
@@ -123,6 +123,22 @@ function part(input: unknown) {
 			: undefined;
 	return [{ kind, frame, options: options(value.options), cards }];
 }
+function design(input: unknown) {
+	const value = obj(input);
+	const font = (v: unknown) => {
+		const face = findFont(obj(v).family);
+		return face && { family: face.family, generic: face.generic };
+	};
+	return Object.fromEntries(
+		Object.entries({
+			bodyFont: font(value.bodyFont),
+			headingFont: font(value.headingFont),
+			cardRadius: choice(value.cardRadius, ...RADII),
+			buttonRadius: choice(value.buttonRadius, ...RADII),
+			surface: choice(value.surface, ...SURFACES)
+		}).filter(([, v]) => v !== undefined)
+	);
+}
 function clean(input: unknown) {
 	const v = obj(input);
 	if (v.version !== 1 || !Array.isArray(v.parts) || v.parts.length > 24) return;
@@ -132,6 +148,7 @@ function clean(input: unknown) {
 		version: 1,
 		profile: choice(v.profile, 'top', 'side'),
 		preset: isPresetId(v.preset) ? v.preset : undefined,
+		design: design(v.design),
 		accent: paletteName(v.accent),
 		base: paletteName(v.base),
 		scheme: choice(v.scheme, 'light', 'dark', 'auto'),
@@ -184,6 +201,7 @@ export function layoutCode(sections: readonly PageNode[], theme: unknown) {
 		version: 1,
 		profile: profile ? (obj(profile.presentation).position === 'side' ? 'side' : 'top') : undefined,
 		preset: style.preset,
+		design: style,
 		accent: obj(style.accent).name,
 		base: obj(style.base).name,
 		scheme: style.scheme,

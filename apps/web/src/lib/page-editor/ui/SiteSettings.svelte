@@ -4,6 +4,7 @@
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Look from './Look.svelte';
+	import ThemeDetails from './ThemeDetails.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import { layoutCode } from '../../page/layout-link.ts';
 	import { shareLayout } from '../layout-link.ts';
@@ -86,6 +87,7 @@
 			Page address
 		</Button>{/if}
 	<Look {ed} {avatar} {name} />
+	<ThemeDetails {ed} />
 	{#if trialEnabled}
 		<details bind:open={sharing} class="text-sm">
 			<summary class="cursor-pointer font-medium">Share this page’s layout</summary>

@@ -247,6 +247,7 @@
 		margin: 0;
 	}
 	h2 {
+		font-family: var(--theme-font-heading, inherit);
 		max-width: 20ch;
 		font-size: clamp(2rem, 4.7cqw, 4.75rem);
 		letter-spacing: -0.043em;

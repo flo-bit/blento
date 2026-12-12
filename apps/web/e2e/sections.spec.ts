@@ -160,6 +160,48 @@ test('a layout can start a guest draft at 320px without importing the sender', a
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('heading and body fonts work independently through Undo, a draft and phone Preview', async ({
+	page
+}) => {
+	page.setDefaultTimeout(14000);
+	await page.setViewportSize({ width: 320, height: 680 });
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Product/ }).click();
+	await b('Start editing').click();
+	const title = page.getByRole('textbox', { name: 'Hero title' });
+	await title.fill('North');
+	const body = page.locator('[data-section=hero]').getByRole('textbox', { name: 'Description' });
+	await body.fill('Evening edition');
+	await b('Site settings').click();
+	await page.getByText('Fonts & corners', { exact: true }).click();
+	const font = (name: string, face: string) =>
+		page.getByRole('group', { name, exact: true }).getByRole('radio', { name: face, exact: true });
+	await font('Headings', 'Source Serif 4').click();
+	await font('Body text', 'Nunito').click();
+	await expect(title).toHaveCSS('font-family', /Source Serif/);
+	await expect(body).toHaveCSS('font-family', /Nunito/);
+	const settings = page.getByRole('dialog');
+	expect(await settings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+	await page.keyboard.press('Escape');
+	await b('Undo').click();
+	await expect(body).toHaveCSS('font-family', /Geist/);
+	await b('Redo').click();
+	await expect(
+		page.locator('header button').filter({ hasText: 'Saved in this browser' })
+	).toBeAttached();
+	await page.reload();
+	await b('Preview').click();
+	await expect(page.getByRole('heading', { name: 'North' })).toHaveCSS(
+		'font-family',
+		/Source Serif/
+	);
+	await expect(page.getByText('Evening edition', { exact: true })).toHaveCSS(
+		'font-family',
+		/Nunito/
+	);
+});
+
 test('choosing Photography keeps Simple mode and alternatives usable at 320px', async ({
 	page
 }) => {

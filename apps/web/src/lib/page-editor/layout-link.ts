@@ -91,6 +91,10 @@ export function useLayout(ed: EditorState, code: string) {
 			if (layout.accent) setColor(draft, 'accent', layout.accent);
 			if (layout.base) setColor(draft, 'base', layout.base);
 			if (layout.scheme) setScheme(draft, layout.scheme);
+			draft.site.value.theme = {
+				...(draft.site.value.theme as Record<string, unknown>),
+				...layout.design
+			};
 		} else
 			addPage(
 				draft,

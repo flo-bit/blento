@@ -1132,7 +1132,10 @@ export class EditorState {
 				kind === 'posts' ? TID.now() : undefined
 			);
 			setColor(draft, 'accent', color);
-			if (isRecipe(kind)) draft.pages[0].value.sections = recipeSections(kind);
+			if (isRecipe(kind)) {
+				setPreset(draft, recipes[kind].preset);
+				draft.pages[0].value.sections = recipeSections(kind);
+			}
 			if (kind === 'links' || kind === 'sections') {
 				const sections = draft.pages[0].value.sections as PageNode[];
 				if (kind === 'sections') sections.push(blankSection('text', 'intro'));

@@ -110,6 +110,7 @@
 	summary,
 	.prompt,
 	h3 {
+		font-family: var(--theme-font-heading, inherit);
 		font-weight: 620;
 		font-size: clamp(1.15rem, 3cqw, 1.55rem);
 		line-height: 1.3;

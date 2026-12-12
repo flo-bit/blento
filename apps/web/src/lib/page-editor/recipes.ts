@@ -1,5 +1,6 @@
 import { blankSection, profileNode, type FirstKind } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
+import type { PresetId } from '@atmo-dev/kit/page-theme';
 import { type BlockKind, type BlockOptions, patchBlock } from '../page/blocks.ts';
 import { withSectionLook, type SectionLook } from '../page/section-look.ts';
 
@@ -14,11 +15,13 @@ interface Recipe {
 	label: string;
 	hint: string;
 	profile: boolean;
+	preset: PresetId;
 	parts: Part[];
 }
 export const recipes = {
 	photographer: {
 		label: 'Photography',
+		preset: 'minimal-1',
 		hint: 'A wide, flowing photo gallery.',
 		profile: true,
 		parts: [
@@ -27,6 +30,7 @@ export const recipes = {
 	},
 	portfolio: {
 		label: 'Portfolio',
+		preset: 'classic-1',
 		hint: 'An introduction, work and timeline.',
 		profile: false,
 		parts: [
@@ -37,6 +41,7 @@ export const recipes = {
 	},
 	landing: {
 		label: 'Product',
+		preset: 'classic-1',
 		hint: 'A headline, feature and FAQ.',
 		profile: false,
 		parts: [
@@ -47,22 +52,25 @@ export const recipes = {
 	},
 	scrapbook: {
 		label: 'Scrapbook',
+		preset: 'playful-1',
 		hint: 'Arrange photos, lettering and shapes.',
 		profile: false,
 		parts: [{ kind: 'collage', look: { width: 'wide' }, options: { ratio: 'square' } }]
 	},
 	personal: {
 		label: 'Personal',
+		preset: 'playful-1',
 		hint: 'Updates, stickers and favorite sites.',
 		profile: true,
 		parts: [
 			{ kind: 'now', look: { width: 'narrow' } },
-			{ kind: 'stickers' },
+			{ kind: 'stickers', look: { width: 'narrow' } },
 			{ kind: 'neighbors', look: { width: 'narrow' } }
 		]
 	},
 	magazine: {
 		label: 'Magazine',
+		preset: 'minimal-1',
 		hint: 'A cover, a zine and a pull quote.',
 		profile: false,
 		parts: [

@@ -27,7 +27,13 @@ describe('Personal layout links', () => {
 		});
 		donor.addSection('links', 'neighbors');
 		donor.setSectionLook(donor.content[2], { hidden: true });
-		const code = layoutCode(donor.sections, donor.doc.site.value.theme)!;
+		const code = layoutCode(donor.sections, {
+			...donor.doc.site.value.theme,
+			bodyFont: { family: 'Nunito' },
+			headingFont: { family: 'Source Serif 4' },
+			cardRadius: 'sm',
+			surface: 'bordered'
+		})!;
 		const text = atob(code.replaceAll('-', '+').replaceAll('_', '/'));
 		for (const word of [
 			'Never shared',
@@ -49,7 +55,13 @@ describe('Personal layout links', () => {
 		expect(receiver.content[0].children![0].content).toMatchObject({ text: '' });
 		expect(blockOptions(receiver.content[1])).toEqual({ paper: '#123456', ratio: 'portrait' });
 		expect(receiver.doc.tasks).toEqual([]);
-		expect(receiver.doc.site.value.theme).toMatchObject({ accent: { name: 'violet' } });
+		expect(receiver.doc.site.value.theme).toMatchObject({
+			accent: { name: 'violet' },
+			bodyFont: { family: 'Nunito', generic: 'rounded' },
+			headingFont: { family: 'Source Serif 4', generic: 'serif' },
+			cardRadius: 'sm',
+			surface: 'bordered'
+		});
 		receiver.undo();
 		expect(receiver.blank).toBe(true);
 	});
@@ -103,6 +115,12 @@ describe('Personal layout links', () => {
 		const untrusted = encode({
 			version: 1,
 			profile: 'malicious',
+			design: {
+				bodyFont: { family: 'malicious' },
+				headingFont: { family: 'Geist', generic: 'malicious' },
+				cardRadius: 'malicious',
+				surface: 'malicious'
+			},
 			parts: [
 				{
 					kind: 'hero',
