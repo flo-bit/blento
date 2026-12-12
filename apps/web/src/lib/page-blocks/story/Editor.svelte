@@ -243,7 +243,9 @@
 					>
 						<Icon img={Photo} size={32} />Add photo
 					</button>
-				{:else}<div class="absolute right-3 bottom-3 rounded-full bg-black/70 text-white">
+				{:else}<div
+						class="replace-photo absolute right-3 bottom-3 rounded-full bg-black/70 text-white"
+					>
 						{@render photoButton()}
 					</div>{/if}
 			{/if}
@@ -342,6 +344,9 @@
 {/if}
 
 <style>
+	:global([data-story='split'] .media:has(.reposition)) .replace-photo {
+		display: none;
+	}
 	.field {
 		display: grid;
 		min-width: 0;

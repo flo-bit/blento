@@ -211,12 +211,24 @@ test.describe('small screen', () => {
 			}
 			const image = section.locator('img');
 			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-			await section.getByRole('button', { name: 'Crop image' }).tap();
+			const toggle = section.getByRole('button', { name: 'Crop image' });
+			const before = await toggle.boundingBox();
+			await toggle.tap();
+			expect(await button(page, 'Done').boundingBox()).toEqual(before);
+			if (kind === 'Split') await expect(button(page, 'Replace photo')).toBeHidden();
 			const frame = button(page, 'Reposition image');
 			const box = (await frame.boundingBox())!;
 			const x = box.x + box.width / 2,
 				y = box.y + box.height / 2;
 			await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+			const zoom = page.getByRole('slider', { name: 'Zoom' });
+			const slider = (await zoom.boundingBox())!;
+			expect(slider.y).toBeGreaterThan(box.y);
+			expect(slider.y + slider.height).toBeLessThan(box.y + box.height);
+			await zoom.tap();
+			await expect(zoom).not.toHaveValue('100');
+			await button(page, 'Reset').tap();
+			await expect(zoom).toHaveValue('100');
 			for (const d of [20, 30, 40])
 				await touch.send('Input.dispatchTouchEvent', {
 					type: d === 20 ? 'touchStart' : 'touchMove',

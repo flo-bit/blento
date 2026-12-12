@@ -38,7 +38,13 @@ test('dragging the photo pans in Crop and moves the card again after Done', asyn
 	const viewport = card.getByRole('button', { name: 'Reposition image' });
 	await card.hover();
 	const before = (await card.boundingBox())!;
+	const toggle = await crop.elementHandle();
+	const position = await crop.boundingBox();
 	await crop.click();
+	await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(1);
+	await expect.poll(() => toggle!.getAttribute('aria-label')).toBe('Done');
+	expect(await toggle!.boundingBox()).toEqual(position);
+	await expect(card.locator('[popover] input[type=range]')).toHaveCount(0);
 	await expect(viewport).toBeFocused();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	expect(await viewport.boundingBox()).toEqual(before);
@@ -96,6 +102,12 @@ test.describe('compact photo crop', () => {
 		const done = card.getByRole('button', { name: 'Done', exact: true });
 		await expect(slider).toBeInViewport({ ratio: 1 });
 		await expect(done).toBeInViewport({ ratio: 1 });
+		const area = (await viewport.boundingBox())!;
+		const bar = (await slider.boundingBox())!;
+		expect(bar.x).toBeGreaterThanOrEqual(area.x);
+		expect(bar.y).toBeGreaterThanOrEqual(area.y);
+		expect(bar.x + bar.width).toBeLessThanOrEqual(area.x + area.width);
+		expect(bar.y + bar.height).toBeLessThanOrEqual(area.y + area.height);
 		await slider.fill('200');
 		await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
 		const box = (await viewport.boundingBox())!;

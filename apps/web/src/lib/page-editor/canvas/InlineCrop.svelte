@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { autoUpdate, computePosition, flip, hide, offset, shift } from '@floating-ui/dom';
-	import { Button, Icon, IconButton } from '@atmo-dev/kit';
-	import { Crop, Undo2 } from '@sketchyicons/svelte';
+	import { Icon, IconButton } from '@atmo-dev/kit';
+	import { Check, Crop, Undo2 } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import {
 		centered,
@@ -43,7 +42,12 @@
 	let active = $state(false);
 	let trigger = $state<HTMLButtonElement>();
 	let viewport = $state<HTMLButtonElement>();
-	let tools = $state<HTMLDivElement>();
+	let width = $state(0),
+		height = $state(0);
+	// Use the edge opposite the toggle so the middle stays free for panning.
+	const top = $derived(
+		!layer && ['card', 'slide', 'avatar', 'logo', 'portrait'].includes(placement)
+	);
 	let saved = $derived(readFrame(node.style));
 	let draft = $state<ImageFrame>();
 	let frame = $derived(draft ?? saved);
@@ -60,12 +64,9 @@
 		if (!selected || ed.settingsOpen) active = false;
 	});
 
-	// Keep the toolbar next to the photo, outside the clipped card, including
-	// when the card is narrower than the controls or near a viewport edge.
 	$effect(() => {
-		const target = viewport,
-			bar = tools;
-		if (!target || !bar) return;
+		const target = viewport;
+		if (!target) return;
 		// Scope to the actual frame, not the whole card (which can also contain
 		// an icon). Story controls are siblings of the photo, above the copy.
 		image = untrack(() =>
@@ -74,25 +75,7 @@
 				: (target.parentElement?.querySelector<HTMLImageElement>('img.object-cover') ?? undefined)
 		);
 		target.focus({ preventScroll: true });
-		bar.showPopover();
-		const stop = autoUpdate(target, bar, () => {
-			void computePosition(target, bar, {
-				strategy: 'fixed',
-				placement: 'bottom',
-				middleware: [
-					offset(10),
-					flip(),
-					shift({ crossAxis: true, padding: { top: 64, left: 8, right: 8, bottom: 8 } }),
-					hide()
-				]
-			}).then(({ x, y, middlewareData }) => {
-				bar.style.visibility = middlewareData.hide?.referenceHidden ? 'hidden' : 'visible';
-				bar.style.left = `${x}px`;
-				bar.style.top = `${y}px`;
-			});
-		});
 		return () => {
-			stop();
 			image = undefined;
 			draft = undefined;
 			dragging = false;
@@ -249,6 +232,8 @@
 {#if active || layer}
 	<button
 		bind:this={viewport}
+		bind:clientWidth={width}
+		bind:clientHeight={height}
 		type="button"
 		aria-label="Reposition image"
 		title="Drag or use the arrow keys to reposition"
@@ -268,23 +253,28 @@
 	</button>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		bind:this={tools}
-		popover="manual"
-		class="bg-base-50 text-base-950 dark:bg-base-900 dark:text-base-50 pointer-events-auto fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] items-center gap-2 rounded-2xl p-1.5 pl-3 shadow-lg ring-1 ring-current/10 [&:popover-open]:flex"
+		class="zoom pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full bg-black/65 pl-3 text-white shadow-sm backdrop-blur-md"
+		class:top
+		class:compact={height < 100 || width < 130}
+		class:tiny={width < 90}
+		class:dragging
+		class:upright={layer && Math.abs(layer.angle) > 90}
 		onkeydown={key}
 		onpointerdown={(event) => event.stopPropagation()}
 		onclick={(event) => event.stopPropagation()}
 	>
-		<label class="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
-			Zoom
+		<label class="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium tabular-nums">
+			{#if width >= 176}<span class="w-9 text-right" aria-hidden="true">{frame.zoom}%</span>{/if}
 			<input
+				aria-label="Zoom"
 				type="range"
 				min="100"
 				max={maxZoom}
 				step="1"
 				value={frame.zoom}
 				aria-valuetext="{frame.zoom}%"
-				class="accent-accent-500 h-8 min-w-0 flex-1 cursor-pointer"
+				class="h-8 min-w-0 flex-1 cursor-pointer accent-white"
+				style:--progress={`${((frame.zoom - 100) / (maxZoom - 100)) * 100}%`}
 				oninput={(event) => (draft = { ...frame, zoom: zoom(event.currentTarget.valueAsNumber) })}
 				onchange={() => apply()}
 			/>
@@ -292,37 +282,107 @@
 		<IconButton
 			size="sm"
 			label="Reset"
+			class="size-8! text-white! hover:bg-white/15!"
 			disabled={isCentered(frame)}
 			onclick={() => apply({ ...frame, ...centered })}
 		>
 			<Icon img={Undo2} size={16} />
 		</IconButton>
-		<Button size="sm" onclick={finish}>Done</Button>
 	</div>
-{:else}
+{/if}
+{#if !layer}
 	<button
 		bind:this={trigger}
 		type="button"
-		aria-label="Crop image"
-		title="Crop image"
+		aria-label={active ? 'Done' : 'Crop image'}
+		title={active ? 'Done' : 'Crop image'}
+		aria-pressed={active}
 		class={[
-			'card-action absolute',
+			'card-action crop-toggle absolute',
 			positions[placement],
+			active && 'bg-accent-500! text-accent-950! z-40!',
 			!['feature', 'portrait', 'avatar'].includes(placement) && !selected && 'on-hover'
 		]}
+		onkeydown={(event) => {
+			if (active) key(event);
+		}}
 		onclick={(event) => {
 			event.stopPropagation();
+			if (active) return finish();
 			ed.select(node.id);
 			active = true;
 		}}
 	>
-		<Icon img={Crop} size={16} />
+		<Icon img={active ? Check : Crop} size={16} />
 	</button>
 {/if}
 
 <style>
 	:global([data-node]):has(.reposition)
-		:global(:is(.card-action, .card-label, [data-remove], [data-settings-button], [data-handle])) {
+		:global(
+			:is(
+				.card-action:not(.crop-toggle),
+				.card-label,
+				[data-remove],
+				[data-settings-button],
+				[data-handle]
+			)
+		) {
 		display: none;
+	}
+	.zoom {
+		width: min(13rem, calc(100% - 1.5rem));
+		bottom: 12px;
+		padding-block: 2px;
+		padding-right: 2px;
+		gap: 4px;
+		touch-action: none;
+	}
+	.zoom.top {
+		top: 12px;
+		bottom: auto;
+	}
+	.zoom.compact {
+		width: min(13rem, calc(100% - 10px));
+		padding-block: 0;
+		bottom: 3px;
+	}
+	.zoom.compact.top {
+		top: 3px;
+		bottom: auto;
+	}
+	.zoom.tiny {
+		width: 96px;
+		bottom: -10px;
+	}
+	.zoom.tiny.top {
+		top: -10px;
+		bottom: auto;
+	}
+	.zoom.upright {
+		rotate: 180deg;
+	}
+	.zoom.dragging {
+		opacity: 0;
+		pointer-events: none;
+	}
+	.zoom input {
+		appearance: none;
+		background: linear-gradient(to right, white var(--progress), #ffffff55 var(--progress)) center /
+			100% 3px no-repeat;
+	}
+	.zoom input::-webkit-slider-thumb {
+		appearance: none;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: white;
+	}
+	.zoom input::-moz-range-thumb {
+		width: 14px;
+		height: 14px;
+		border: 0;
+		border-radius: 50%;
+		background: white;
 	}
 </style>

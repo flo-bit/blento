@@ -6,6 +6,7 @@
 	import {
 		ImagePlus,
 		Crop,
+		Check,
 		Sticker,
 		Type,
 		Shapes,
@@ -295,7 +296,8 @@
 				{#if !p.locked}
 					{#if p.kind === 'photo' && !p.sticker}
 						<IconButton
-							label="Crop image"
+							label={cropping === p.key ? 'Done' : 'Crop image'}
+							class={cropping === p.key ? 'bg-accent-500! text-accent-950!' : ''}
 							size="sm"
 							bind:ref={cropButton}
 							aria-pressed={cropping === p.key}
@@ -304,7 +306,7 @@
 								cropping = cropping === p.key ? undefined : p.key;
 							}}
 						>
-							<Icon img={Crop} size={17} />
+							<Icon img={cropping === p.key ? Check : Crop} size={17} />
 						</IconButton>
 					{/if}
 					{#if p.kind !== 'photo'}<input
