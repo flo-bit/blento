@@ -133,6 +133,64 @@ describe('content verdict', () => {
 		expect(found.some((finding) => finding.what.startsWith('grouping'))).toBe(true);
 		expect(found.every((finding) => finding.kind === 'regression')).toBe(true);
 	});
+	it('recognizes the exact image link alt fallback, not a lost caption or a changed label', () => {
+		const records = siteRecords(
+			{
+				cards: [
+					{
+						rkey: 'x',
+						cid: 'c',
+						value: {
+							id: 'x',
+							cardType: 'image',
+							cardData: { alt: 'Ticket desk', href: 'https://example.org' }
+						}
+					}
+				],
+				sections: []
+			},
+			undefined
+		);
+		const label = (text: string) => content([item('x', { text })]);
+		const result = (next: string) =>
+			compareContent(label('Learn more Concert'), label(next), { ...release, records })[0].kind;
+		expect(result('Ticket desk Concert')).toBe('expected');
+		expect(result('Ticket desk')).toBe('regression');
+		expect(result('Tickets Concert')).toBe('regression');
+	});
+	it('recognizes native clocks on the home page without borrowing clock IDs from other pages', () => {
+		const clock = (id: string) => ({ id, content: { $type: 'page.atmo.card#clock' } });
+		const page = (rkey: string) => ({
+			rkey,
+			cid: rkey,
+			value: { $type: 'page.atmo.page', sections: [{ children: [clock(rkey)] }] }
+		});
+		const records = siteRecords(
+			{
+				cards: [],
+				sections: [],
+				atmo: [
+					{
+						rkey: 'self',
+						cid: 's',
+						value: { $type: 'page.atmo.site', home: 'at://did:plc:a/page.atmo.page/home' }
+					},
+					page('other'),
+					page('home')
+				]
+			},
+			undefined
+		);
+		const a = content([item('home'), item('other')]);
+		const b = content([
+			item('home', { text: 'Berlin 10:01:00' }),
+			item('other', { text: 'changed' })
+		]);
+		expect(compareContent(a, b, { ...release, records }).map((f) => f.kind)).toEqual([
+			'live',
+			'regression'
+		]);
+	});
 	it('applies decided differences only against blento.app', () => {
 		const records = siteRecords(
 			{
