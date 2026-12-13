@@ -5,12 +5,15 @@
 	import {
 		CalendarDays,
 		CornerDownLeft,
+		Image,
+		TextInitial,
 		MessageCircle,
 		Newspaper,
 		Rss,
 		type IconNode
 	} from '@sketchyicons/svelte';
 	import SectionBrowser from './SectionBrowser.svelte';
+	import { splitSide } from '../../page/split.ts';
 	import { addMenuPage } from '../header.ts';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { GROUPS, matches, type Element } from '../registry.ts';
@@ -67,6 +70,23 @@
 				]
 			: []
 	);
+	const originalSide = $derived.by((): Result[] => {
+		const slot = ed.splitSlot;
+		if (!slot?.original.children?.some((n) => splitSide(n.style) === slot.split)) return [];
+		const copy = slot.split === 'copy';
+		return [
+			{
+				key: 'split-default',
+				name: copy ? 'Title & buttons' : 'Photo panel',
+				icon: copy ? TextInitial : Image,
+				hint: 'Split',
+				run: () => {
+					ed.resetSplitSide();
+					ondone();
+				}
+			}
+		];
+	});
 	let groups = $derived(
 		[GROUPS[0], 'Live', ...GROUPS.slice(1)]
 			.map((name) => ({
@@ -74,14 +94,17 @@
 				entries:
 					name === 'Live'
 						? live
-						: fitting
-								.filter((entry) => entry.group === name)
-								.map((entry) => ({
-									key: entry.type.type,
-									name: entry.name,
-									icon: entry.icon,
-									run: () => onpick(entry)
-								}))
+						: [
+								...(name === GROUPS[0] ? originalSide : []),
+								...fitting
+									.filter((entry) => entry.group === name)
+									.map((entry) => ({
+										key: entry.type.type,
+										name: entry.name,
+										icon: entry.icon,
+										run: () => onpick(entry)
+									}))
+							]
 			}))
 			.filter((group) => group.entries.length)
 	);
@@ -116,6 +139,9 @@
 				run: () => onpick(entry)
 			}));
 		found.unshift(
+			...originalSide.filter((entry) =>
+				words.every((word) => entry.name.toLowerCase().includes(word))
+			),
 			...live.filter((entry) =>
 				words.every((word) =>
 					`live list feed sources ${entry.name.toLowerCase()} ${entry.keywords}`.includes(word)

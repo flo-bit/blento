@@ -1,12 +1,21 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Icon } from '@atmo-dev/kit';
-	import { EyeOff, GripVertical, Palette, Plus, SlidersHorizontal, X } from '@sketchyicons/svelte';
+	import {
+		ArrowLeftRight,
+		ArrowUpDown,
+		EyeOff,
+		GripVertical,
+		Palette,
+		Plus,
+		SlidersHorizontal,
+		X
+	} from '@sketchyicons/svelte';
 	import { blockSettings } from '#lib/page-blocks/editor.ts';
 	import { kindOf } from '../document.ts';
 	import SectionWidth from './SectionWidth.svelte';
 	import { sectionLook, withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
-	import { patchBlock } from '#lib/page/blocks.ts';
+	import { blockOptions, patchBlock } from '#lib/page/blocks.ts';
 	import SectionSurface from '../ui/SectionSurface.svelte';
 	import SectionSurfaceGap from '../ui/SectionSurfaceGap.svelte';
 	import Sheet from '../ui/Sheet.svelte';
@@ -293,7 +302,27 @@
 	>
 		<Icon img={Palette} size={15} />
 	</button>
-	{#if addContent && kind !== 'list'}
+	{#if kind === 'split'}
+		{@const phone = ed.arrangement === 'default'}
+		{@const label = phone ? 'Swap phone order' : 'Swap sides'}
+		<button
+			type="button"
+			title={label}
+			aria-label={label}
+			onclick={(event) => {
+				event.stopPropagation();
+				const options = blockOptions(section);
+				ed.setBlock(
+					section,
+					phone
+						? { order: options.order === 'text' ? 'photo' : 'text' }
+						: { side: options.side === 'right' ? 'left' : 'right' }
+				);
+			}}
+		>
+			<Icon img={phone ? ArrowUpDown : ArrowLeftRight} size={16} />
+		</button>
+	{:else if addContent && kind !== 'list'}
 		<button
 			type="button"
 			title="Add to {name}"

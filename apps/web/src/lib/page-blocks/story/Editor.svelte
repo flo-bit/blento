@@ -3,7 +3,7 @@
 	import { Button, Icon, Input, Modal } from '@atmo-dev/kit';
 	import OrderHandle from '#lib/page-editor/ui/OrderHandle.svelte';
 	import DatePicker from './DatePicker.svelte';
-	import { Plus, Trash2, Link, Image as Photo } from '@sketchyicons/svelte';
+	import { Plus, Trash2, Link, Replace, Image as Photo } from '@sketchyicons/svelte';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { attachPhoto } from './photo.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -16,7 +16,20 @@
 	import { withFrame, type ImageFrame } from '#lib/page/image-frame.ts';
 	import { patchBlock } from '#lib/page/blocks.ts';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
-	let { ed, section, leaves, kind, options }: EditorProps = $props();
+	import RowCard from '#lib/page-editor/canvas/RowCard.svelte';
+	import { splitSide, type SplitSide } from '#lib/page/split.ts';
+	let { ed, section, leaves, kind, options, touch, onslot, onkey }: EditorProps = $props();
+	let cards = $state<Record<string, RowCard>>({});
+	function sideNode(side: SplitSide) {
+		return section.children?.find((child) => splitSide(child.style) === side);
+	}
+	export function editText(id: string, event?: KeyboardEvent) {
+		return cards[id]?.edit(event);
+	}
+	function sideName(side: SplitSide) {
+		if (phone) return (side === 'media') === (look.order === 'photo') ? 'top' : 'bottom';
+		return (side === 'media') === (look.side === 'left') ? 'left' : 'right';
+	}
 	const items = $derived((section.children ?? []).flatMap((node) => leaves.get(node.id) ?? []));
 	const feature = $derived(kind === 'hero' || kind === 'split');
 	const width = $derived(kind === 'timeline' ? 3 : 2);
@@ -51,8 +64,12 @@
 			(look.proportion === 'small' ? 38 : look.proportion === 'large' ? 62 : 50)
 	);
 	function measureSplit() {
-		const media = root.querySelector('.split > .media')!.getBoundingClientRect().width;
-		const copy = root.querySelector('.split > .copy')!.getBoundingClientRect().width;
+		const media = root
+			.querySelector('.split > [data-split-side="media"]')!
+			.getBoundingClientRect().width;
+		const copy = root
+			.querySelector('.split > [data-split-side="copy"]')!
+			.getBoundingClientRect().width;
 		const sign = look.side === 'right' ? -1 : 1;
 		return (dx: number) => ((media + dx * sign) * 100) / (media + copy);
 	}
@@ -73,7 +90,7 @@
 		if (!current || current.preset !== kind) return false;
 		const children = current.children ?? [];
 		const rows = feature
-			? [children.filter((node) => !photoNode(node))]
+			? [children.filter((node) => !photoNode(node) && !splitSide(node.style))]
 			: groups(children, width, buttonNode);
 		if (index > rows.length) return false;
 		if (!rows[index]) rows.push([]);
@@ -86,7 +103,7 @@
 		// A partial legacy tail must not swallow fields from a row moved after it.
 		if (!feature && rows.length > 1) pad(rows[rows.length - 2]);
 		const next = rows.flat();
-		if (feature) next.push(...children.filter(photoNode));
+		if (feature) next.push(...children.filter((node) => photoNode(node) || splitSide(node.style)));
 		return ed.replaceBlock({ ...current, children: next }, undefined, key);
 	}
 	function write(index: number, col: number, value: string) {
@@ -232,9 +249,39 @@
 		id={section.id}
 		isMobile={phone}
 	>
+		{#snippet card(side)}
+			{@const node = sideNode(side)}
+			{#if node}
+				{#key node.id}
+					<RowCard
+						bind:this={cards[node.id]}
+						{ed}
+						{node}
+						{touch}
+						{onkey}
+						leaf={leaves.get(node.id) ?? null}
+					/>
+				{/key}
+			{/if}
+		{/snippet}
+		{#snippet chooseSide(side)}
+			<button
+				type="button"
+				class="change-side card-action"
+				class:touch
+				aria-label={`Change ${sideName(side)} card`}
+				title="Change card"
+				onclick={(event) => {
+					event.stopPropagation();
+					onslot(section, side);
+				}}
+			>
+				<Icon img={Replace} size={15} /> Change card
+			</button>
+		{/snippet}
 		{#snippet divider()}
 			<Adjust
-				label="Photo width"
+				label={sideNode('media') ? 'Column width' : 'Photo width'}
 				min={28}
 				max={68}
 				value={photoWidth}
@@ -458,6 +505,35 @@
 {/if}
 
 <style>
+	.change-side.card-action {
+		display: inline-flex;
+		position: absolute;
+		z-index: 4;
+		left: 50%;
+		top: -3rem;
+		transform: translateX(-50%);
+		width: max-content;
+		padding-inline: 0.65rem;
+		gap: 0.3rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+	:global(.media) .change-side.card-action {
+		top: 0.75rem;
+		left: 0.75rem;
+		transform: none;
+	}
+	@container (width < 36rem) {
+		:global(.media) .change-side.card-action {
+			left: 50%;
+			transform: translateX(-50%);
+		}
+	}
+	:global(.split:not(:hover, :focus-within)) .change-side:not(.touch) {
+		opacity: 0;
+	}
+	:global([data-split-side]:has(.reposition)) .change-side,
 	:global([data-story='split'] .media:has(.reposition)) .replace-photo {
 		display: none;
 	}

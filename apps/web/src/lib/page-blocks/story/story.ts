@@ -2,10 +2,9 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import type { Leaf } from '#lib/page/types.ts';
 import type { BlockOptions } from '#lib/page/blocks.ts';
 import { readFrame } from '#lib/page/image-frame.ts';
+import { isPhoto, splitSide } from '#lib/page/split.ts';
 
-export const photoNode = (node: PageNode) =>
-	node.presentation?.$type === 'page.atmo.presentation#image' ||
-	node.content?.$type === 'page.atmo.content#image';
+export const photoNode = (node: PageNode) => !splitSide(node.style) && isPhoto(node);
 export const buttonNode = (node: PageNode) =>
 	node.presentation?.$type === 'page.atmo.presentation#button';
 export const photoLeaf = (leaf: Leaf) =>

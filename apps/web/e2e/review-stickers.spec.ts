@@ -38,6 +38,37 @@ test.beforeEach(async ({ page, baseURL }) => {
 	await expect(page.locator('[data-section]')).toHaveCount(2);
 });
 
+for (const width of [1280, 320]) {
+	test(`sticker picker stays put through loading, search and empty results at ${width}px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 760 });
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		const catalog = Promise.withResolvers<void>();
+		await page.route('**/api/stickers?*', async (route) => {
+			await catalog.promise;
+			await route.fulfill({ json: { items: [] } });
+		});
+		await button(page, 'Add').click();
+		await page.locator('[data-choice="sticker"]').click();
+		const dialog = page.getByRole('dialog');
+		const search = dialog.getByLabel('Search stickers');
+		await expect(dialog.getByText('Loading stickers…')).toBeVisible();
+		await search.hover({ trial: true });
+		const geometry = async () => [await dialog.boundingBox(), await search.boundingBox()];
+		const initial = await geometry();
+		catalog.resolve();
+		await expect(button(page, 'Daisy')).toBeVisible();
+		expect(await geometry()).toEqual(initial);
+		await search.fill('butterfly');
+		await expect(dialog.locator('[data-slot="sticker-picker"] img')).toHaveCount(1);
+		expect(await geometry()).toEqual(initial);
+		await search.fill('nothing-matches-this');
+		await expect(dialog.getByText('No matching stickers.')).toBeVisible();
+		expect(await geometry()).toEqual(initial);
+	});
+}
+
 test('first drag selects and moves, including after a text edit and when leaving a small pin target', async ({
 	page
 }) => {

@@ -2,21 +2,17 @@
 	// A links column: one element per row, as the published page draws it. Rows are reordered by
 	// their handle or with the arrow keys; the dashed row adds one.
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, GripVertical, Plus, Link, X } from '@sketchyicons/svelte';
+	import { GripVertical, Plus, Link } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import { sectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
-	import Leaf from './Leaf.svelte';
-	import TextScale from './TextScale.svelte';
-	import FeedRow from './FeedRow.svelte';
-	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
+	import RowCard from './RowCard.svelte';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { controlsFor } from './controls.ts';
-	import { kindOf, type Cell } from '../document.ts';
+	import type { Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
 	import { trackTransfer } from '../compose-drag.ts';
 
@@ -45,13 +41,10 @@
 	// scale rows back to that stale width when the section preset commits.
 	const reorder: typeof flip = (element, boxes, options) =>
 		boxes.from.width === boxes.to.width ? flip(element, boxes, options) : { duration: 0 };
-	let views = $state<Record<string, Leaf>>({});
-	const handle =
-		'absolute z-10 grid size-8 place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50';
+	let views = $state<Record<string, RowCard>>({});
 
 	function keys(event: KeyboardEvent, node: PageNode) {
-		if (event.target !== event.currentTarget || event.isComposing || event.defaultPrevented) return;
-		if (editText(node.id, event) || onkey(event, node)) return;
+		if (onkey(event, node)) return;
 		const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
 		if (!by || event.metaKey || event.ctrlKey || event.altKey) return;
 		event.preventDefault();
@@ -70,7 +63,6 @@
 		{@const selected = ed.selected === node.id}
 		{@const leaf = leaves.get(node.id) ?? null}
 		{@const social = leaf?.body.kind === 'social'}
-		{@const feed = ed.cardFeed(node)}
 		<!-- Narrow sections reserve an extra rem per side for editing. Give it back to
 		     social rows so icons wrap at the same width as the published list. -->
 		<div
@@ -118,77 +110,15 @@
 			>
 				<Icon img={GripVertical} size={16} />
 			</button>
-			<div
-				data-node={node.id}
-				data-sticker-card={node.id}
-				role="button"
-				tabindex="0"
-				aria-pressed={selected}
-				aria-label={ed.nameOf(node)}
-				class={[
-					'rounded-card outline-accent-600 dark:outline-accent-400 relative isolate outline-offset-2 focus-visible:outline-2 has-focus-visible:outline-2',
-					'transition-[scale,box-shadow,outline-color] duration-150 select-none motion-reduce:transition-none',
-					!touch && !dragging && 'hover:outline-accent-500/60 hover:outline-2',
-					dragging === node.id && 'shadow-xl motion-safe:scale-[1.025]',
-					selected && 'outline-2'
-				]}
-				onclick={(event) => {
-					event.stopPropagation();
-					ed.select(node.id);
-				}}
-				onkeydown={(event) => keys(event, node)}
-			>
-				{#if feed && (leaf?.body.kind === 'fallback' || (leaf?.body.kind === 'list' && !leaf.body.entries?.length && !leaf.body.events))}
-					<FeedRow
-						{feed}
-						guest={!ed.publications}
-						edit={() => {
-							ed.select(node.id);
-							ed.openFeed(feed, node);
-						}}
-					/>
-				{:else}
-					<ListSurface {leaf} editing={!social}>
-						<Leaf
-							bind:this={views[node.id]}
-							{ed}
-							{node}
-							{leaf}
-							section={{ kind: kindOf(section) }}
-						/>
-					</ListSurface>
-				{/if}
-				{#if selected}<button
-						type="button"
-						data-remove
-						aria-label="Delete {ed.nameOf(node)}"
-						class={[handle, '-top-3 -left-3 cursor-pointer hover:text-red-500']}
-						onclick={(event) => {
-							event.stopPropagation();
-							ed.remove(node.id);
-						}}
-					>
-						<Icon img={X} size={16} />
-					</button>{/if}
-				{#if selected && controlsFor(ed.typeOf(node), false).text}
-					<TextScale {ed} {node} row preview={(size) => views[node.id]?.previewSize(size)} />
-				{/if}
-				{#if selected && (feed || controlsFor(ed.typeOf(node), false).settings)}
-					<button
-						type="button"
-						aria-label="Settings"
-						data-settings-button
-						aria-expanded={ed.settingsOpen}
-						class={[handle, '-top-3 -right-3 cursor-pointer']}
-						onclick={(event) => {
-							event.stopPropagation();
-							ed.settingsOpen = !ed.settingsOpen;
-						}}
-					>
-						<Icon img={Ellipsis} size={15} />
-					</button>
-				{/if}
-			</div>
+			<RowCard
+				bind:this={views[node.id]}
+				{ed}
+				{node}
+				{leaf}
+				{touch}
+				dragging={dragging === node.id}
+				onkey={keys}
+			/>
 		</div>
 	{/each}
 	<div class="grid grid-cols-2 gap-2">

@@ -10,6 +10,7 @@ import { TILES, type Todo } from '@blento/legacy-migrate';
 import { tilePointer } from '../webtile.ts';
 import { nodeColor } from '../theme.ts';
 import { configuredFeed } from '../feed.ts';
+import { splitSide } from '../split.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
 import { isSocialGroup, readSocial } from '../social.ts';
@@ -662,7 +663,9 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	for (const key of Object.keys(item.cardData)) {
 		if (item.cardData[key] === undefined) delete item.cardData[key];
 	}
+	const side = splitSide(style);
 	const leaf: Leaf = {
+		...(side && { splitSide: side }),
 		type: 'leaf',
 		id: node.id,
 		item,

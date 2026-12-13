@@ -25,7 +25,7 @@
 		grid: 'cards bento',
 		links: 'links cards column',
 		hero: 'banner headline introduction cover landing call to action',
-		split: 'columns feature about photo',
+		split: 'columns two cards side by side feature about photo',
 		gallery: 'images photos portfolio slideshow masonry',
 		carousel: 'slider horizontal scroll cards',
 		collage: 'poster canvas drawing scrapbook',

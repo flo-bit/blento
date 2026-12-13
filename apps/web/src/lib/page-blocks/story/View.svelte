@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Leaf } from '#lib/page/types.ts';
+	import type { SplitSide } from '#lib/page/split.ts';
+	import Row from '#lib/atmo/view/Row.svelte';
+	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { cellStyle, imageSrc, safeHref, safeSrc } from '#lib/page/safe.ts';
 	import { readFrame, frameStyle } from '#lib/page/image-frame.ts';
@@ -18,12 +21,16 @@
 		actions,
 		photoControl,
 		divider,
+		card,
+		chooseSide,
 		tools
 	}: ViewProps & {
 		field?: Snippet<[number, number, string, string, string]>;
 		actions?: Snippet<[number, Leaf[]]>;
 		photoControl?: Snippet<[boolean]>;
 		divider?: Snippet;
+		card?: Snippet<[SplitSide]>;
+		chooseSide?: Snippet<[SplitSide]>;
 		tools?: Snippet<[number]>;
 	} = $props();
 	const host = getPageHost();
@@ -36,7 +43,14 @@
 				: 100 - look.photoWidth
 			: undefined
 	);
-	const photo = $derived(items.find(photoLeaf));
+	const mediaCard = $derived(
+		kind === 'split' ? items.find((item) => item.splitSide === 'media') : undefined
+	);
+	const copyCard = $derived(
+		kind === 'split' ? items.find((item) => item.splitSide === 'copy') : undefined
+	);
+	const story = $derived(kind === 'split' ? items.filter((item) => !item.splitSide) : items);
+	const photo = $derived(story.find(photoLeaf));
 	const data = $derived(photo?.item.cardData);
 	const src = $derived(
 		photo?.body.kind === 'image' ? safeSrc(photo.body.src) : imageSrc(data?.image, host)
@@ -46,14 +60,25 @@
 		frameStyle(isMobile && phone ? phone : readFrame({ imageFrame: data?.imageFrame }))
 	);
 	const alt = $derived(photo?.body.kind === 'image' ? string(photo.body.alt) : string(data?.alt));
-	const fields = $derived(items.filter((i) => !photoLeaf(i) && !buttonLeaf(i)));
-	const buttons = $derived(items.filter(buttonLeaf));
+	const fields = $derived(story.filter((i) => !photoLeaf(i) && !buttonLeaf(i)));
+	const buttons = $derived(story.filter(buttonLeaf));
 	const alignment = ['left', 'center', 'right'];
 	const placement = ['start', 'center', 'end'];
 	const position = $derived(isMobile ? (look.phonePosition ?? look.position) : look.position);
 	const mobile = $derived(look.phonePosition);
 	const rows = $derived(groups(items, kind === 'timeline' ? 3 : 2, buttonLeaf));
 </script>
+
+{#snippet sideCard(side: SplitSide, leaf: Leaf)}
+	<div class="split-slot" data-split-side={side}>
+		{#if card}
+			{@render card(side)}
+		{:else}
+			<ListSurface {leaf}><Row {leaf} section={{ kind: 'links' }} /></ListSurface>
+		{/if}
+		{@render chooseSide?.(side)}
+	</div>
+{/snippet}
 
 {#snippet picture()}
 	{#if src}
@@ -100,7 +125,7 @@
 
 {#if kind === 'accordion' || kind === 'timeline'}
 	<Entries {rows} timeline={kind === 'timeline'} {look} {field} {links} {tools} />
-{:else if field || src || fields.some( (item) => text(item).trim() ) || buttons.some((item) => safeHref(href(item)) && text(item).trim())}
+{:else if field || mediaCard || copyCard || src || fields.some( (item) => text(item).trim() ) || buttons.some((item) => safeHref(href(item)) && text(item).trim())}
 	<div class="story-frame" data-story={kind}>
 		<div
 			class={['story-feature', hero ? 'hero' : 'split', hero && src ? 'photo' : look.tone]}
@@ -116,45 +141,59 @@
 			style:--phone-axis={mobile === undefined ? undefined : placement[mobile % 3]}
 			style:--first={first ? `${first}fr` : undefined}
 			style:--last={first ? `${100 - first}fr` : undefined}
-			class:withMedia={!!src || !!photoControl}
+			class:withMedia={!!src || !!mediaCard || !!photoControl}
 		>
 			{#if hero}
 				{@render picture()}
 				{#if src}<div class="wash" style={cellStyle({ opacity: look.overlay / 100 })}></div>{/if}
+			{:else if mediaCard}
+				{@render sideCard('media', mediaCard)}
 			{:else if src || photoControl}
-				<div class="media" data-shape={look.shape}>{@render picture()}</div>
+				<div class="media" data-split-side="media" data-shape={look.shape}>
+					{@render picture()}
+					{@render chooseSide?.('media')}
+				</div>
 			{/if}
 			{#if !hero && divider}<div class="divider">{@render divider()}</div>{/if}
-			<div class="copy" data-align={alignment[position % 3]}>
-				{#if field || text(fields[0]).trim()}
-					<h2>
-						{#if field}{@render field(
-								0,
-								0,
-								text(fields[0]),
-								hero ? 'Hero title' : 'Split title',
-								hero ? 'Your headline' : 'Tell your story'
-							)}{:else}{text(fields[0])}{/if}
-					</h2>
-				{/if}
-				{#if field || text(fields[1]).trim()}
-					<p>
-						{#if field}{@render field(
-								0,
-								1,
-								text(fields[1]),
-								'Description',
-								hero ? 'Add a short introduction…' : 'Add a description…'
-							)}{:else}{text(fields[1])}{/if}
-					</p>
-				{/if}
-				{#if (actions && !(hero && isMobile)) || buttons.length}<div
-						class="actions"
-						class:empty-split={!hero && !buttons.length}
-					>
-						{@render links(0, buttons)}
-					</div>{/if}
-			</div>
+			{#if copyCard}
+				{@render sideCard('copy', copyCard)}
+			{:else}
+				<div
+					class="copy"
+					data-split-side={hero ? undefined : 'copy'}
+					data-align={alignment[position % 3]}
+				>
+					{#if !hero}{@render chooseSide?.('copy')}{/if}
+					{#if field || text(fields[0]).trim()}
+						<h2>
+							{#if field}{@render field(
+									0,
+									0,
+									text(fields[0]),
+									hero ? 'Hero title' : 'Split title',
+									hero ? 'Your headline' : 'Tell your story'
+								)}{:else}{text(fields[0])}{/if}
+						</h2>
+					{/if}
+					{#if field || text(fields[1]).trim()}
+						<p>
+							{#if field}{@render field(
+									0,
+									1,
+									text(fields[1]),
+									'Description',
+									hero ? 'Add a short introduction…' : 'Add a description…'
+								)}{:else}{text(fields[1])}{/if}
+						</p>
+					{/if}
+					{#if (actions && !(hero && isMobile)) || buttons.length}<div
+							class="actions"
+							class:empty-split={!hero && !buttons.length}
+						>
+							{@render links(0, buttons)}
+						</div>{/if}
+				</div>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -244,6 +283,17 @@
 	.split.clear {
 		border-radius: 0;
 		overflow: visible;
+	}
+	/* Leave room for the two change controls above the content, including
+	   selected cards with handles. Never change spacing on hover or selection. */
+	.split:has(:global(.change-side)) :is(.split-slot, .copy) {
+		margin-top: 3rem;
+	}
+	.split-slot {
+		position: relative;
+		min-width: 0;
+		width: 100%;
+		overflow-wrap: anywhere;
 	}
 	.media {
 		position: relative;
@@ -403,7 +453,7 @@
 		.divider {
 			display: none;
 		}
-		.split[data-order='text'] .media {
+		.split[data-order='text'] [data-split-side='media'] {
 			order: 1;
 		}
 	}
@@ -411,7 +461,7 @@
 		.split.withMedia {
 			grid-template-columns: minmax(0, var(--first, 1fr)) minmax(0, var(--last, 1fr));
 		}
-		.split[data-side='right'] .media {
+		.split[data-side='right'] [data-split-side='media'] {
 			order: 1;
 		}
 		.split[data-proportion='small'][data-side='left'],
