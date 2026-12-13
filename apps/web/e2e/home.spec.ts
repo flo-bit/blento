@@ -10,39 +10,84 @@ test.beforeEach(async ({ page, baseURL }) => {
 		if (request.method() === 'POST' && !request.url().endsWith('/api/csp-report'))
 			throw new Error(`Unexpected request: ${request.url()}`);
 	});
+	await page.goto('/');
+	await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled({
+		timeout: 60000
+	});
 });
 
-test('remix an example and try both live cards without publishing', async ({ page }) => {
+test('scroll and drag between websites, keeping each remix', async ({ page }) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const rail = page.getByRole('group', { name: 'Website previews' });
+	const position = () =>
+		rail.evaluate(
+			(el) => Math.round((el.scrollLeft * 400) / (el.scrollWidth - el.clientWidth)) / 100
+		);
+	await expect.poll(position).toBe(2);
+	await button('Background color 2').click();
+	await button('Change typeface').click();
+	await button('Add sticker').click();
+	await rail.hover();
+	await page.mouse.wheel(650, 0);
+	await expect.poll(position).toBe(3);
+	await expect(button('Add sticker')).toHaveAttribute('aria-pressed', 'false');
+	const box = (await rail.boundingBox())!;
+	const x = box.width * 0.3,
+		y = box.y + box.height * 0.5;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + 175, y, { steps: 5 });
+	expect(await position()).toBeGreaterThan(2);
+	expect(await position()).toBeLessThan(3);
+	await page.mouse.move(x + 495, y, { steps: 6 });
+	await page.mouse.up();
+	await expect.poll(position).toBe(2);
+	await expect(button('Add sticker')).toHaveAttribute('aria-pressed', 'true');
+	await expect(button('Background color 2')).toHaveAttribute('aria-pressed', 'true');
+	await button('Previous website').press('Enter');
+	await expect.poll(position).toBe(1);
+	await rail.hover();
+	const before = await page.evaluate(() => window.scrollY);
+	await page.mouse.wheel(0, 200);
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+	expect(await position()).toBe(1);
+});
+
+test('choose a live card, see its source and result, and start a guest draft', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 680 });
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await page.goto('/');
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
-	const site = page.getByRole('region', { name: 'Mina’s example website' });
+	const site = page.getByRole('region', { name: 'Leo’s example website' });
+	const story = page.getByRole('region', { name: 'How live cards update' });
 	for (const [name, href] of Object.entries({
 		Bluesky: 'https://bsky.app',
 		'atmo.social': 'https://atmo.social',
 		'atmo.watch': 'https://atmo.watch',
-		Popfeed: 'https://popfeed.social'
+		Popfeed: 'https://popfeed.social',
+		'atmo.rsvp': 'https://atmo.rsvp'
 	})) {
 		await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
 	}
-	await expect(button('Sign in')).toBeEnabled({ timeout: 60000 });
-	await button('Background color 2').click();
-	await button('Change typeface').click();
-	await button('Add sticker').click();
-	await button('Next website').click();
-	await expect(button('Add sticker')).toHaveAttribute('aria-pressed', 'false');
-	await button('Previous website').click();
-	await expect(button('Add sticker')).toHaveAttribute('aria-pressed', 'true');
-	await page.getByLabel('Example post').fill('Drawing dogs all day.');
-	await button('Try posting').press('Enter');
-	await expect(site.getByText('Drawing dogs all day.')).toBeInViewport();
-	await button('Rate Night Bus 3 out of 5').click();
-	await expect(site.getByText('Night Bus')).toBeInViewport();
-	await expect(site.getByText('★★★', { exact: true })).toBeVisible();
+	await expect(story.getByRole('img', { name: 'Night Bus' })).toHaveCount(2);
+	await expect(site.getByRole('img', { name: 'Night Bus' })).toHaveCount(0);
+	const live = button('Move live card');
+	await live.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	const first = (await live.boundingBox())!;
+	await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(first.x - first.width / 2, first.y - first.height / 2, { steps: 6 });
+	await page.mouse.up();
+	await expect.poll(async () => (await live.boundingBox())!.x).toBeLessThan(first.x);
+	await button('Shuffle layout').click();
+	await button('Latest post').press('Enter');
+	await expect(site).toContainText('last tram home');
+	await expect(story.getByText('I found a cinema that lets you bring your dog.')).toHaveCount(2);
+	await story.getByRole('button', { name: 'Events' }).click();
+	await expect(story.getByText('Rooftop film club')).toHaveCount(2);
+	await expect(site).toContainText('Summer screenings');
+	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
 	await page.reload();
-	await expect(site).not.toContainText('Drawing dogs all day.');
-	await expect(site).not.toContainText('Night Bus');
+	await expect(button('Film ratings')).toHaveAttribute('aria-pressed', 'true');
 	await button('Sign in').click();
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await page.keyboard.press('Escape');

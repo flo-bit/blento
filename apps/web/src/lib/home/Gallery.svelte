@@ -1,43 +1,114 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Button } from '@atmo-dev/kit';
-	let { mina = $bindable() }: { mina: { background: string; font: string } } = $props();
+	import Showcase from './Showcase.svelte';
 	const examples = [
+		{
+			name: 'Cosmic Cat Club',
+			work: 'Pixel art',
+			colors: ['#07071e', '#401658', '#11266a'],
+			ink: '#ffabe7',
+			font: 3
+		},
+		{
+			name: 'Low Tide',
+			work: 'Journal',
+			colors: ['#f5f2ec', '#d4e4f6', '#ffe0c4'],
+			ink: '#232b3a',
+			font: 2
+		},
 		{
 			name: 'Mina Mori',
 			work: 'Illustration',
-			colors: ['#fff5d8', '#ffcbdd', '#cad8ff'],
-			ink: '#191933'
+			colors: ['#fff5d8', '#ffdee5', '#cad8ff'],
+			ink: '#191933',
+			font: 0
 		},
 		{
 			name: 'Signal Club',
 			work: 'Music',
 			colors: ['#ff502f', '#c4a4ff', '#edf358'],
-			ink: '#151313'
+			ink: '#151313',
+			font: 1
 		},
-		{ name: 'Low Tide', work: 'Journal', colors: ['#f5f2ec', '#d4e4f6', '#ffe0c4'], ink: '#232b3a' }
+		{
+			name: 'Flora',
+			work: 'Magazine',
+			colors: ['#ffbfde', '#ffc142', '#c4adff'],
+			ink: '#261438',
+			font: 2
+		}
 	];
-	let current = $state(0);
-	let designs = $state(examples.map(() => ({ color: 0, font: 0, sticker: false })));
+	const fonts = [
+		'Shantell Sans Variable',
+		'Geist Variable',
+		'Georgia, serif',
+		'Geist Mono Variable'
+	];
+	let current = $state(2);
+	const designs = $state(examples.map(({ font }) => ({ color: 0, font, sticker: false })));
 	const active = $derived(designs[current]);
-	const fonts = ['Shantell Sans Variable', 'Geist Variable', 'Georgia, serif'];
-	function typeface(index: number) {
-		return fonts[(index + designs[index].font) % fonts.length];
+	let rail: HTMLDivElement;
+	function stride() {
+		return (rail.scrollWidth - rail.clientWidth) / (examples.length - 1);
 	}
-	function styleSite(color: number, font: number) {
-		active.color = color;
-		active.font = font;
-		if (current === 0) mina = { background: examples[0].colors[color], font: typeface(0) };
-	}
-	let start: Touch | undefined;
-	function swipe(e: TouchEvent) {
-		if (!start) return;
-		const dx = e.changedTouches[0].clientX - start.clientX;
-		const dy = e.changedTouches[0].clientY - start.clientY;
-		if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.5))
-			current = (current + (dx > 0 ? 2 : 1)) % examples.length;
-		start = undefined;
-	}
+	let drag = $state<{ x: number; scroll: number; pointer: number }>();
+	let moved = false;
 	const arrow = 'size-11 rounded-full border-zinc-300 dark:border-zinc-700';
+	function go(index: number) {
+		rail.scrollTo({
+			left: stride() * index,
+			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+		});
+	}
+	function sync() {
+		const step = stride();
+		if (!step) return;
+		const position = rail.scrollLeft / step;
+		current = Math.max(0, Math.min(examples.length - 1, Math.round(position)));
+		rail.style.setProperty('--position', String(position));
+	}
+	onMount(() => {
+		// Use native scrolling and snapping for trackpads, touch and Shift+wheel. The
+		// static first paint already has Mina centered while the app hydrates.
+		rail.dataset.ready = '';
+		rail.scrollLeft = current * stride();
+	});
+	// Some mice still send a vertical delta when Shift is held. Never consume a
+	// regular vertical wheel event (or a horizontal gesture handled natively).
+	function wheel(e: WheelEvent) {
+		if (!e.shiftKey || e.ctrlKey || e.deltaX || !e.deltaY) return;
+		const target = current + Math.sign(e.deltaY);
+		if (target < 0 || target >= examples.length) return;
+		e.preventDefault();
+		go(target);
+	}
+	function down(e: PointerEvent) {
+		moved = false;
+		if (e.pointerType === 'mouse' && e.button === 0)
+			drag = { x: e.clientX, scroll: rail.scrollLeft, pointer: e.pointerId };
+	}
+	function move(e: PointerEvent) {
+		if (!drag || drag.pointer !== e.pointerId) return;
+		const dx = e.clientX - drag.x;
+		if (!moved && Math.abs(dx) < 4) return;
+		moved = true;
+		rail.setPointerCapture(e.pointerId);
+		rail.scrollLeft = drag.scroll - dx;
+	}
+	function release(e: PointerEvent) {
+		if (!drag || drag.pointer !== e.pointerId) return;
+		const delta = drag.x - e.clientX;
+		const step = stride();
+		const from = Math.round(drag.scroll / step);
+		drag = undefined;
+		if (moved) {
+			const nearest = Math.round(rail.scrollLeft / step);
+			const target =
+				nearest === from && Math.abs(delta) > step * 0.16 ? from + Math.sign(delta) : nearest;
+			go(target);
+		}
+	}
 </script>
 
 {#snippet arrowIcon(direction: number)}
@@ -56,91 +127,57 @@
 		<path d="M4 12h16m-7-7 7 7-7 7" />
 	</svg>
 {/snippet}
-{#snippet smile()}
-	<svg
-		aria-hidden="true"
-		viewBox="-54 -54 108 108"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="5"
-		stroke-linecap="round"
-	>
-		<circle r="47" /><path d="M-25 9Q0 49 25 9" /><path
-			stroke-width="9"
-			d="M-13 -21v13m26 -13v13"
-		/>
-	</svg>
-{/snippet}
 <section aria-label="Example websites" class="gallery">
 	<div
-		class="stage"
+		class="rail"
 		role="group"
 		aria-label="Website previews"
-		ontouchstart={(e) => (start = e.touches.length === 1 ? e.touches[0] : undefined)}
-		ontouchend={swipe}
+		bind:this={rail}
+		class:dragging={drag}
+		onscroll={sync}
+		onwheel={wheel}
+		onpointerdown={down}
+		onpointermove={move}
+		onpointerup={release}
+		onpointercancel={release}
+		onlostpointercapture={release}
 	>
 		{#each examples as site, i (site.name)}
 			{@const design = designs[i]}
-			<div
-				class="page"
-				class:previous={i === (current + 2) % 3}
-				class:next={i === (current + 1) % 3}
-				style:background={site.colors[design.color]}
-				style:color={site.ink}
-				style:--face={typeface(i)}
-			>
-				<div aria-hidden="true">
-					{#if i === 0}
-						<div class="mina">
-							<div class="mast">
-								<svg viewBox="-25 -25 50 50" fill="#ff5839">
-									{#each [0, 60, 120, 180, 240, 300] as a (a)}<ellipse
-											cy="-13"
-											rx="8"
-											ry="11"
-											transform="rotate({a})"
-										/>{/each}<circle r="7" fill="currentColor" />
+			<div class="slot" style:--i={i}>
+				<div
+					class="page"
+					style:background={site.colors[design.color]}
+					style:color={site.ink}
+					style:--face={fonts[design.font]}
+				>
+					<div aria-hidden="true">
+						<Showcase index={i} />
+						{#if design.sticker}<div class="sticker">
+								<svg
+									viewBox="-54 -54 108 108"
+									fill="none"
+									stroke="#181833"
+									stroke-width="5"
+									stroke-linecap="round"
+								>
+									<circle r="47" /><path d="M-25 9Q0 49 25 9" /><path
+										stroke-width="9"
+										d="M-13 -21v13m26 -13v13"
+									/>
 								</svg>
-								<b>Mina Mori</b>
-								<span>Illustrator in Osaka, Japan<br />Dogs, flowers & other friends</span>
-							</div>
-							<img src="/home/walk.webp" alt="" width="1360" height="612" fetchpriority="high" />
-							<div class="caption"><span>A very good day, 2026</span><span>01 / 06</span></div>
-						</div>
-					{:else if i === 1}
-						<div class="signal">
-							<div class="flex justify-between">
-								<span>INDEPENDENT RADIO</span><span>BERLIN, DE &nbsp; ● ON AIR</span>
-							</div>
-							<b>Signal Club</b>
-							<div class="record">
-								<div class="groove"></div>
-								<div class="groove"></div>
-							</div>
-							<div class="flex justify-between">
-								<span>SC 014 &nbsp; / &nbsp; KAI + RO</span><span>
-									FREQUENCY SHIFT &nbsp; ▶ 48:32
-								</span>
-							</div>
-						</div>
-					{:else}
-						<div class="tide">
-							<div class="mast"><b>Low Tide</b><span>NOTES FROM<br />THE COAST</span></div>
-							<img src="/home/coast.webp" alt="" width="1360" height="612" />
-							<div class="caption">
-								The long way home <span>Vol. 04 &nbsp; / &nbsp; Autumn</span>
-							</div>
-						</div>
-					{/if}
-					{#if design.sticker}<div class="sticker">{@render smile()}</div>{/if}
-				</div>
-				{#if i !== current}<button
+							</div>{/if}
+					</div>
+					<button
 						type="button"
-						class="absolute inset-0 cursor-pointer"
+						class="absolute inset-0"
 						tabindex="-1"
 						aria-label="Show {site.name}"
-						onclick={() => (current = i)}
-					></button>{/if}
+						onclick={() => {
+							if (!moved) go(i);
+						}}
+					></button>
+				</div>
 			</div>
 		{/each}
 	</div>
@@ -150,7 +187,8 @@
 			variant="secondary"
 			class={arrow}
 			aria-label="Previous website"
-			onclick={() => (current = (current + 2) % 3)}
+			disabled={!current}
+			onclick={() => go(current - 1)}
 		>
 			{@render arrowIcon(-1)}
 		</Button>
@@ -160,7 +198,7 @@
 					type="button"
 					aria-label="Background color {i + 1}"
 					aria-pressed={i === active.color}
-					onclick={() => styleSite(i, active.font)}
+					onclick={() => (active.color = i)}
 				>
 					<span style:background={color}></span>
 				</button>
@@ -170,7 +208,7 @@
 				type="button"
 				aria-label="Change typeface"
 				title="Change typeface"
-				onclick={() => styleSite(active.color, (active.font + 1) % fonts.length)}
+				onclick={() => (active.font = (active.font + 1) % fonts.length)}
 			>
 				Aa
 			</button>
@@ -181,7 +219,16 @@
 				aria-pressed={active.sticker}
 				onclick={() => (active.sticker = !active.sticker)}
 			>
-				{@render smile()}
+				<svg
+					aria-hidden="true"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.65"
+					stroke-linecap="round"
+				>
+					<circle cx="12" cy="12" r="10" /><path d="M7 14Q12 21 17 14M9 8v2m6-2v2" />
+				</svg>
 			</button>
 		</div>
 		<Button
@@ -189,27 +236,63 @@
 			variant="secondary"
 			class={arrow}
 			aria-label="Next website"
-			onclick={() => (current = (current + 1) % 3)}
+			disabled={current === examples.length - 1}
+			onclick={() => go(current + 1)}
 		>
 			{@render arrowIcon(1)}
 		</Button>
 	</div>
 	<p aria-live="polite" class="sr-only">
 		{examples[current].name}, {examples[current].work} website. Background {active.color + 1},
-		typeface {typeface(current)}.
+		typeface {fonts[active.font]}.
 	</p>
-	<p class="hint">Try a new color, change the type or add a sticker.</p>
+	<p class="hint">
+		<span>Drag or Shift + scroll to explore.</span><span>Swipe to explore.</span> Try a color or a sticker.
+	</p>
 </section>
 
 <style>
-	.stage {
+	.rail {
+		--size: min(56vw, 46rem);
+		--gap: clamp(10px, 1.2vw, 24px);
+		--position: 2;
+		display: flex;
 		position: relative;
-		width: min(58vw, 48rem);
-		aspect-ratio: 1.6;
-		margin: auto;
-		isolation: isolate;
+		gap: var(--gap);
+		padding: 3rem calc((100% - var(--size)) / 2) 3.2rem;
+		overflow-x: auto;
+		scrollbar-width: none;
+		scroll-snap-type: x mandatory;
+		overscroll-behavior-x: contain;
+		user-select: none;
+		cursor: grab;
+	}
+	.rail::-webkit-scrollbar {
+		display: none;
+	}
+	.rail:not([data-ready]) {
+		scroll-snap-type: none;
+		overflow-anchor: none;
+	}
+	.rail.dragging {
+		scroll-snap-type: none;
+		cursor: grabbing;
+	}
+	.rail button {
+		cursor: inherit;
+	}
+	.rail:not([data-ready]) .page {
+		translate: calc(-2 * (var(--size) + var(--gap)));
+	}
+	.slot {
+		position: relative;
+		flex: 0 0 var(--size);
+		aspect-ratio: 1.5;
+		scroll-snap-align: center;
 	}
 	.page {
+		--offset: clamp(-1, var(--i) - var(--position), 1);
+		--distance: max(var(--offset), -1 * var(--offset));
 		position: absolute;
 		inset: 0;
 		container-type: inline-size;
@@ -217,128 +300,16 @@
 			0 2px 6px #0001,
 			0 20px 44px -12px #11112a33,
 			inset 0 0 0 1px #0001;
-		border-radius: clamp(10px, 1.35vw, 22px);
-		transition:
-			transform 0.48s cubic-bezier(0.22, 0.75, 0.19, 1),
-			background 0.25s;
+		border-radius: clamp(11px, 1.5vw, 24px);
+		transition: background 0.25s;
 		overflow: hidden;
-	}
-	.previous,
-	.next {
-		z-index: -1;
-	}
-	.previous {
-		transform: translate(-91%, 6%) rotate(-6deg) scale(0.86);
-	}
-	.next {
-		transform: translate(91%, 6%) rotate(6deg) scale(0.86);
-	}
-	.previous:hover {
-		transform: translate(-93%, 4%) rotate(-4deg) scale(0.87);
-	}
-	.next:hover {
-		transform: translate(93%, 4%) rotate(4deg) scale(0.87);
-	}
-	.mast,
-	.caption {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.mina {
-		padding: 0 4cqw;
-		font-family: 'Shantell Sans Variable', sans-serif;
-	}
-	.mast {
-		height: 13.6cqw;
-	}
-	.mina .mast svg {
-		width: 7cqw;
-		transform: rotate(-15deg);
-	}
-	.mina b {
-		margin-right: auto;
-		margin-left: 1.4cqw;
-		letter-spacing: -0.07em;
-		font: 850 6.7cqw/1 var(--face, 'Shantell Sans Variable');
-		transform: rotate(-3deg);
-	}
-	.mina .mast span {
-		text-align: right;
-		font-size: 1.95cqw;
-		font-weight: 550;
-		line-height: 1.28;
-	}
-	.mina img {
-		border-radius: 1.6cqw;
-	}
-	.caption {
-		height: 7.3cqw;
-		font-size: 1.95cqw;
-		font-weight: 550;
-	}
-	.signal {
-		padding: 3cqw 3.4cqw;
-		font:
-			600 1.85cqw/1.1 'Geist Mono Variable',
-			monospace;
-	}
-	.signal b {
-		display: block;
-		font: 800 16cqw/1.15 var(--face, 'Geist Variable');
-		text-align: center;
-		letter-spacing: -0.07em;
-		white-space: nowrap;
-		transform: scaleX(1.02);
-	}
-	.record {
-		margin: 1cqw 0 2.8cqw;
-		height: 30cqw;
-		overflow: hidden;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-	.groove {
-		background: repeating-radial-gradient(
-			closest-side,
-			currentColor 0 1cqw,
-			transparent 1.1cqw 1.6cqw
-		);
-		min-width: 60cqw;
-		aspect-ratio: 1;
-		border-radius: 50%;
-		transform: skew(-22deg);
-	}
-	.groove + .groove {
-		margin-left: -17cqw;
-	}
-	.tide {
-		padding: 0 4cqw;
-		font-family: Georgia, serif;
-	}
-	.tide b {
-		font: 400 8cqw/1 var(--face, Georgia);
-		letter-spacing: -0.07em;
-	}
-	.tide .mast span {
-		font: 500 1.65cqw/1.15 'Geist Mono Variable';
-		letter-spacing: 0.07em;
-		text-align: right;
-	}
-	.tide .caption {
-		font-size: 3cqw;
-		font-style: italic;
-		font-weight: 400;
-	}
-	.tide .caption span {
-		font: 400 1.8cqw Georgia;
+		transform: rotate(calc(var(--offset) * 4deg)) scale(calc(1 - var(--distance) * 0.06));
 	}
 	.sticker {
 		position: absolute;
 		width: 18cqw;
-		bottom: 8%;
-		right: 5%;
+		bottom: 7%;
+		right: 19%;
 		background: #ffdf29;
 		border: 0.85cqw solid white;
 		box-shadow: 0 0.6cqw 1cqw #15153844;
@@ -360,7 +331,7 @@
 		justify-content: center;
 	}
 	.tools {
-		margin: clamp(1.3rem, 2.7vw, 2.5rem) auto 0.9rem;
+		margin: -0.3rem auto 0.85rem;
 		gap: clamp(0.4rem, 1.6vw, 1.5rem);
 	}
 	.palette {
@@ -395,14 +366,25 @@
 		outline: 2px solid currentColor;
 		outline-offset: 2px;
 	}
-	.palette :global(svg) {
-		width: 25px;
+	.palette svg {
+		width: 26px;
 	}
 	.divider {
 		height: 23px;
 		width: 1px;
 		background: var(--rule);
 		margin: 0 6px;
+	}
+	.hint span:last-child {
+		display: none;
+	}
+	@media (pointer: coarse) {
+		.hint span:first-child {
+			display: none;
+		}
+		.hint span:last-child {
+			display: inline;
+		}
 	}
 	.hint {
 		text-align: center;
@@ -412,13 +394,15 @@
 		text-wrap: balance;
 	}
 	@media (max-width: 850px) {
-		.stage {
-			width: 82vw;
+		.rail {
+			--size: 78vw;
+			padding-block: 2rem 2.4rem;
 		}
 	}
 	@media (max-width: 540px) {
-		.stage {
-			width: 90vw;
+		.rail {
+			--size: 86vw;
+			--gap: 4px;
 		}
 		.palette {
 			padding: 4px;
@@ -437,13 +421,11 @@
 		.hint {
 			font-size: 0.85rem;
 		}
-		.tools {
-			margin-top: 1.75rem;
-		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.page {
 			transition: none;
+			transform: none;
 		}
 		.sticker {
 			animation: none;

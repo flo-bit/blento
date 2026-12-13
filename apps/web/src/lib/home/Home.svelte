@@ -8,12 +8,15 @@
 	import Head from '#lib/website/view/Head.svelte';
 	import Gallery from './Gallery.svelte';
 	import LivingSite from './LivingSite.svelte';
+	import Bento from './Bento.svelte';
+	import Garden from './Garden.svelte';
+	import type { Card } from './LiveCard.svelte';
 	import Start from './Start.svelte';
 	let ready = $state(false);
 	onMount(() => {
 		ready = true;
 	});
-	let mina = $state({ background: '#fff5d8', font: '' });
+	let card = $state<Card>('Film ratings');
 	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 </script>
 
@@ -67,21 +70,36 @@
 	</header>
 	<main>
 		<section class="intro wrap">
-			<h1>Make a website<br />that feels <em>like you.</em></h1>
+			<h1>
+				Make a website<br />that feels
+				<em>
+					like you.<svg
+						viewBox="0 0 310 25"
+						fill="none"
+						stroke="currentColor"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path d="M4 20Q131 -4 305 13Q186 5 88 22" stroke-width="4" />
+					</svg>
+				</em>
+			</h1>
 			<div class="lead">
-				<p>Arrange photos, links and little life updates on your own personal site.</p>
+				<p>A portfolio, a scrapbook, a home for all your favorite things.</p>
 				<Start />
 			</div>
 		</section>
-		<Gallery bind:mina />
-		<LivingSite {mina} />
-		<section class="wrap end">
-			<h2>Your <em>turn.</em></h2>
+		<Gallery />
+		<Bento bind:card />
+		<LivingSite bind:card />
+		<section class="end">
+			<h2>See you <em>on the web.</em></h2>
 			<Start />
+			<Garden />
 		</section>
 	</main>
 	<footer
-		class="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 px-5 pb-9 text-sm text-zinc-600 sm:px-10 dark:text-zinc-400"
+		class="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 bg-[#2941cd] px-5 py-7 text-sm text-white sm:px-10"
 	>
 		<span class="w-full text-center sm:mr-auto sm:w-auto">atmo.page, formerly Blento</span>
 		<a href="https://github.com/flo-bit/blento">GitHub</a><a href="/imprint">Imprint</a><a
@@ -110,25 +128,34 @@
 		width: min(86%, 70rem);
 		margin-inline: auto;
 	}
-	.intro,
-	.end {
+	.intro {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 2rem;
 	}
 	.intro {
-		padding-block: clamp(1.5rem, 3vw, 3rem) clamp(2.5rem, 4vw, 4rem);
+		padding-block: clamp(1.5rem, 2.45vw, 3rem) 1.5rem;
 	}
 	h1,
-	h2,
-	.landing :global(.living-title) {
+	.landing :global(h2) {
 		font-size: clamp(3rem, 6.6vw, 5.55rem);
 		font-weight: 560;
 		letter-spacing: -0.065em;
 		line-height: 1.02;
 	}
-	em {
+	h1 em {
+		position: relative;
+		white-space: nowrap;
+	}
+	h1 svg {
+		position: absolute;
+		width: 100%;
+		left: 0;
+		bottom: -0.17em;
+		transform: rotate(-2deg);
+	}
+	.landing :global(em) {
 		font-family: Georgia, 'Times New Roman', serif;
 		color: var(--ink);
 		font-weight: 400;
@@ -146,21 +173,34 @@
 		margin-bottom: 1.4rem;
 	}
 	.end {
-		border-top: 1px solid var(--rule);
-		padding-block: clamp(4rem, 9vw, 9rem);
+		text-align: center;
+		display: grid;
+		justify-items: center;
+		gap: 2.1rem;
+		padding-top: clamp(4rem, 7vw, 7.5rem);
+		background: var(--paper);
+		grid-template-columns: 100%;
+		overflow: clip;
 	}
-	h2 {
-		font-size: clamp(2.6rem, 5.6vw, 5rem);
+	.landing :global(h2) {
+		font-size: clamp(2.65rem, 5.25vw, 4.6rem);
+		text-wrap: balance;
+	}
+	.landing .end h2 {
+		font-size: clamp(2.65rem, 6.6vw, 5.75rem);
+		padding: 0 1rem;
+	}
+	.end :global(.garden) {
+		justify-self: start;
 	}
 	footer a:hover {
 		text-decoration: underline;
 	}
 	@media (max-width: 850px) {
-		.intro,
-		.end {
+		.intro {
 			flex-direction: column;
 			text-align: center;
-			gap: 1.2rem;
+			gap: 1.8rem;
 		}
 		.lead {
 			max-width: 22rem;
@@ -172,7 +212,7 @@
 			font-size: clamp(2.25rem, 10.45vw, 4.7rem);
 		}
 		.intro {
-			padding-block: 1.6rem 2.25rem;
+			padding-block: 1.4rem 0.3rem;
 		}
 		.lead p {
 			margin: 0 auto 1.15rem;

@@ -1,172 +1,304 @@
 <script lang="ts">
-	import { Button, Textarea } from '@atmo-dev/kit';
-	import { tick } from 'svelte';
-	let { mina }: { mina: { background: string; font: string } } = $props();
-	let latest = $state<HTMLDivElement>();
-	let films = $state<HTMLDivElement>();
-	async function reveal(section: 'post' | 'rating') {
-		await tick();
-		const target = section === 'post' ? latest : films;
-		target?.scrollIntoView({
-			block: 'nearest',
-			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-		});
-	}
-	const notes = [
-		'My first print run is here! See you at the zine fair on Sunday.',
-		'Looking for dogs to draw. Floppy ears especially welcome.',
-		'A tiny victory: I finally got the reds to print right.'
-	];
-	let note = $state(0);
-	let draft = $state(notes[0]);
-	let post = $state('Out sketching in the park. Every dog here has a job.');
-	let rating = $state(0);
-	function send() {
-		if (!draft.trim()) return;
-		post = draft.trim();
-		note += 1;
-		draft = notes[note % notes.length];
-		void reveal('post');
-	}
+	import { Button } from '@atmo-dev/kit';
+	import LiveCard, { cards, event, post, type Card } from './LiveCard.svelte';
+	import Portrait from './Portrait.svelte';
+	let { card = $bindable() }: { card: Card } = $props();
+	const examples = {
+		'Film ratings': { action: 'rates a film', app: 'atmo.watch', label: 'rating' },
+		'Latest post': { action: 'writes a post', app: 'Bluesky', label: 'post' },
+		Events: { action: 'hosts an event', app: 'atmo.rsvp', label: 'event' }
+	};
+	const example = $derived(examples[card]);
 </script>
 
 <section class="wrap living">
 	<div class="words">
-		<h2 class="living-title">It grows <br /><em>with you.</em></h2>
+		<h2>Your site <em>keeps up.</em></h2>
 		<p>
-			Choose which cards to add to your site. Your latest posts and film ratings can update
-			automatically as you use apps across the Atmosphere.
+			Use the same account across independent apps in the Atmosphere. Your live cards update
+			automatically, without reopening atmo.page.<span>
+				Already on Bluesky? You have an account.
+			</span>
 		</p>
-		<p>Sign in to each app with the same account. Already on Bluesky? You already have one.</p>
 	</div>
-	<div class="demo">
-		<div class="actions">
-			<h3>
-				Post on <a href="https://atmo.social">atmo.social</a> or
-				<a href="https://bsky.app">Bluesky</a>
-			</h3>
-			<div class="composer">
-				<Textarea
-					aria-label="Example post"
-					bind:value={draft}
-					rows={2}
-					maxlength={90}
-					class="min-h-16 w-full resize-none border-0 bg-transparent p-1 text-base shadow-none dark:bg-transparent"
-				/>
-				<Button
-					disabled={!draft.trim()}
-					class="rounded-full bg-blue-700 px-5 text-sm text-white hover:bg-blue-800 active:bg-blue-900"
-					onclick={send}
-				>
-					Try posting
-				</Button>
-			</div>
-			<h3>
-				Review a film on <a href="https://atmo.watch">atmo.watch</a> or
-				<a href="https://popfeed.social">Popfeed</a>
-			</h3>
-			<div class="rate">
-				<span>Night Bus <small>2026</small></span>
-				<div class="flex">
-					{#each [1, 2, 3, 4, 5] as n (n)}<button
-							type="button"
-							class:lit={n <= rating}
-							aria-label="Rate Night Bus {n} out of 5"
-							aria-pressed={rating === n}
-							onclick={() => {
-								rating = n;
-								void reveal('rating');
-							}}
-						>
-							★
-						</button>{/each}
+	<div class="example" aria-label="How live cards update" role="region">
+		<div class="story" aria-live="polite">
+			<div class="step">
+				<h3>Leo {example.action} on <b>{example.app}</b></h3>
+				<div class="source">
+					{#key card}
+						{#if card === 'Film ratings'}<img
+								src="/home/night-bus.svg"
+								alt="Night Bus"
+								width="100"
+								height="150"
+							/>
+							<div>
+								<strong>Night Bus</strong><span class="stars">★★★★★</span>
+								<p>“I’d watch two more hours of those lights.”</p>
+							</div>
+						{:else if card === 'Latest post'}<div>
+								<div class="author"><Portrait /><strong>Leo Santos</strong></div>
+								<p>{post}</p>
+							</div>
+						{:else}<div class="ticket">
+								<div>
+									<strong>{event}</strong>
+									<p>July 12 · 8:00 PM<br />Lisbon</p>
+								</div>
+								<div class="date">12<small>JUL</small></div>
+							</div>{/if}
+					{/key}
 				</div>
 			</div>
-			<p class="notice">Just a demo. Nothing gets published.</p>
+			<svg
+				class="arrow"
+				viewBox="0 0 118 68"
+				fill="none"
+				stroke="var(--ink)"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				stroke-width="4"
+				aria-hidden="true"
+			>
+				<path d="M5 38C36 75 78 24 61 14C44 4 25 62 110 30M94 21L111 30L101 47" />
+			</svg>
+			<div class="step">
+				<h3>His {example.label} appears on <b>his site</b></h3>
+				<div class="result">
+					<div class="author"><Portrait />Leo Santos <span>atmo.page</span></div>
+					{#key card}<div class="update"><LiveCard {card} updated /></div>{/key}
+				</div>
+			</div>
 		</div>
-		<div
-			class="preview"
-			style:background={mina.background}
-			aria-label="Mina’s example website"
-			role="region"
-		>
-			<div class="profile">
-				<img src="/home/walk.webp" alt="" width="70" height="70" /><strong
-					style:font-family={mina.font || undefined}
+		<div class="options" role="group" aria-label="Live card examples">
+			{#each cards as choice, i (choice)}
+				<Button
+					variant="ghost"
+					class="rounded-full px-4"
+					aria-pressed={choice === card}
+					onclick={() => (card = choice)}
 				>
-					Mina Mori
-				</strong>
-			</div>
-			<div aria-live="polite">
-				{#key note}<div bind:this={latest} class="update" class:fresh={note > 0}>
-						<b>Latest post</b>
-						<p>{post}</p>
-					</div>{/key}
-				<b>Film diary</b>
-				<div class="films" bind:this={films}>
-					{#each rating ? ['Night Bus', 'Figs', 'Orbit'] : ['Figs', 'Orbit', 'High Noon'] as movie (movie)}
-						<div
-							class="poster"
-							class:night={movie === 'Night Bus'}
-							class:figs={movie === 'Figs'}
-							class:orbit={movie === 'Orbit'}
-						>
-							<span>{movie}</span>
-							{#key movie === 'Night Bus' && rating}<div class="stars">
-									{'★'.repeat(movie === 'Night Bus' ? rating : movie === 'Orbit' ? 5 : 4)}
-								</div>{/key}
-						</div>
-					{/each}
-				</div>
-			</div>
+					{['Movies', 'Posts', 'Events'][i]}
+				</Button>
+			{/each}
+		</div>
+	</div>
+	<div class="apps">
+		<div>
+			<h3>Review a film</h3>
+			<a href="https://atmo.watch">atmo.watch</a> or <a href="https://popfeed.social">Popfeed</a>
+		</div>
+		<div>
+			<h3>Share a post</h3>
+			<a href="https://atmo.social">atmo.social</a> or <a href="https://bsky.app">Bluesky</a>
+		</div>
+		<div>
+			<h3>Host an event</h3>
+			<a href="https://atmo.rsvp">atmo.rsvp</a>
 		</div>
 	</div>
 </section>
 
 <style>
 	.living {
-		margin-block: clamp(5rem, 10vw, 10rem);
+		padding-block: clamp(4rem, 8vw, 8rem);
 	}
-	.words,
-	.demo {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0 10%;
+	.words {
+		display: flex;
 		align-items: center;
+		justify-content: space-between;
+		gap: 1.2rem;
 	}
-	.living .living-title {
-		grid-row: span 2;
-		font-size: clamp(3rem, 5.25vw, 4.7rem);
-		text-wrap: balance;
-	}
-	em {
-		font:
-			italic 1.1em/1 Georgia,
-			serif;
-		color: var(--ink);
-		letter-spacing: -0.07em;
+	.words em {
 		white-space: nowrap;
 	}
+	.words p span {
+		display: block;
+		margin-top: 0.7em;
+	}
 	.words p {
+		max-width: 28rem;
+		font-size: clamp(1rem, 1.42vw, 1.22rem);
+		letter-spacing: -0.02em;
+		line-height: 1.5;
 		color: var(--dim);
-		font-size: clamp(1rem, 1.35vw, 1.2rem);
-		line-height: 1.45;
-		letter-spacing: -0.015em;
 	}
-	.words p + p {
-		margin-top: 0.7rem;
+	.example {
+		margin: clamp(2rem, 4vw, 4rem) 0 3rem;
+		background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+		border-radius: 2rem;
+		padding: clamp(1.4rem, 4vw, 3rem) 5% 2rem;
 	}
-	.demo {
-		margin-top: clamp(2rem, 4vw, 4rem);
+	.story {
+		display: grid;
+		grid-template-columns: 41% 14% 41%;
+		gap: 2%;
+		align-items: center;
+		max-width: 58rem;
+		margin: auto;
+	}
+	.step {
+		container-type: inline-size;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1.25rem;
 	}
 	h3 {
-		font-size: clamp(1rem, 1.5vw, 1.25rem);
+		font-size: clamp(1rem, 1.45vw, 1.18rem);
+		line-height: 1.35;
 		letter-spacing: -0.03em;
+		text-align: center;
+	}
+	.story h3 {
+		font-size: max(0.96rem, 5.1cqw);
+		min-height: 2.7em;
+		display: block;
+		text-wrap: balance;
+		align-content: center;
+	}
+	.source,
+	.result {
+		display: flex;
+		border-radius: 6cqw;
+		box-shadow:
+			0 10px 24px -8px #170e421f,
+			0 0 0 1px #0000000a;
+		font-size: 4.7cqw;
+		letter-spacing: -0.02em;
+		color: #201d27;
+		width: 100%;
+		height: 68cqw;
+	}
+	.source {
+		background: white;
+		align-items: center;
+		padding: 6cqw;
+		gap: 5cqw;
+		font-size: 5.1cqw;
+		line-height: 1.3;
+	}
+	.source img {
+		width: 37cqw;
+		box-shadow: 0 2cqw 4cqw #28134533;
+		border-radius: 2.4cqw;
+		transform: rotate(-4deg);
+	}
+	strong {
+		display: block;
+		font-weight: 680;
+		letter-spacing: -0.045em;
+		font-size: 6cqw;
+	}
+	.source p {
+		margin-top: 2cqw;
+		color: #49434e;
+	}
+	.stars {
+		font-size: 6cqw;
+		letter-spacing: -0.05em;
+		color: #e48c0a;
+	}
+	.ticket {
+		display: flex;
+		width: 100%;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.date {
+		background: #ffdedf;
+		padding: 2cqw 5cqw;
+		color: #992647;
+		border-radius: 3cqw;
+		font-size: 10cqw;
+		font-weight: 720;
+		text-align: center;
+	}
+	.date small {
+		display: block;
+		font-size: 5cqw;
+	}
+	.arrow {
+		margin-top: 4rem;
+		width: 100%;
+	}
+	.result {
+		background: #fff2f5;
+		flex-direction: column;
+		justify-content: center;
+		gap: 3.5cqw;
+		padding: 4cqw 7cqw;
+	}
+	.author {
+		display: flex;
+		align-items: center;
+		gap: 2.4cqw;
+		font-weight: 680;
+		letter-spacing: -0.04em;
+	}
+	.author :global(svg) {
+		width: 11cqw;
+	}
+	.author span {
+		margin-left: auto;
 		font-weight: 500;
-		line-height: 1.6;
+		opacity: 0.65;
+		font-size: 4cqw;
+	}
+	.update {
+		width: 100%;
+		aspect-ratio: 2.1;
+		overflow: hidden;
+		border-radius: 5cqw;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.update {
+			animation: land 0.45s ease-out;
+		}
+		@keyframes land {
+			from {
+				transform: translateX(-1.5rem) rotate(-4deg);
+				opacity: 0.2;
+			}
+		}
+	}
+	.options {
+		display: flex;
+		justify-content: center;
+		gap: 0.3rem;
+		margin-top: 2.1rem;
+	}
+	.options :global(button) {
+		font-size: 0.95rem;
+		color: var(--dim);
+	}
+	.options :global([aria-pressed='true']) {
+		background: var(--paper);
+		box-shadow: 0 2px 6px #0001;
+		color: inherit;
+	}
+	.apps {
+		display: flex;
+		gap: 1rem;
+		justify-content: space-around;
+		font-size: clamp(1rem, 1.45vw, 1.18rem);
+		color: var(--dim);
+		text-align: center;
+		letter-spacing: -0.025em;
+	}
+	.apps h3 {
+		font-size: 1.12em;
+		font-weight: 620;
+		margin-bottom: 0.6rem;
+		color: #18181b;
+	}
+	:global(.dark) .apps h3 {
+		color: #fafafa;
 	}
 	a {
 		color: var(--ink);
+		font-weight: 550;
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 		text-decoration-thickness: 1px;
@@ -175,194 +307,91 @@
 	a:hover {
 		text-decoration-style: wavy;
 	}
-	.composer,
-	.rate {
-		display: flex;
-		padding: 0.85rem 1rem;
-		margin-top: 1rem;
-		border-radius: 1rem;
-		background: var(--paper);
-		border: 1px solid var(--rule);
-		align-items: center;
-	}
-	.composer {
-		flex-direction: column;
-		align-items: end;
-		gap: 0.45rem;
-		margin-bottom: 2rem;
-	}
-	.rate {
-		justify-content: space-between;
-		font-weight: 550;
-		flex-wrap: wrap;
-		gap: 0.2rem;
-	}
-	small,
-	.notice {
-		font-weight: 400;
-		font-size: 0.875rem;
-		color: var(--dim);
-	}
-	.notice {
-		margin-top: 1rem;
-	}
-	.rate button {
-		font-size: 1.75rem;
-		color: var(--dim);
-		cursor: pointer;
-		width: clamp(1.9rem, 3vw, 2.4rem);
-		line-height: 1.5;
-	}
-	.rate .lit,
-	.rate div:has(button:hover) button {
-		color: var(--ink);
-	}
-	.rate button:hover ~ button {
-		color: var(--dim) !important;
-	}
-	.preview {
-		background: #fff5d8;
-		color: #191933;
-		border-radius: 1.3rem;
-		box-shadow:
-			0 10px 24px #19193312,
-			inset 0 0 0 1px #0001;
-		padding: 7%;
-		font-size: 1rem;
-		container-type: inline-size;
-		min-width: 0;
-	}
-	.profile {
-		display: flex;
-		align-items: center;
-		gap: 4cqw;
-		font: 800 9cqw/1 'Shantell Sans Variable';
-		letter-spacing: -0.07em;
-	}
-	img {
-		width: 16cqw;
-		height: 16cqw;
-		object-fit: cover;
-		object-position: 70%;
-		border-radius: 50%;
-	}
-	b {
-		font: 600 max(0.9rem, 4cqw)/1.4 'Shantell Sans Variable';
-	}
-	.update,
-	.films {
-		scroll-margin-block: 2rem;
-	}
-	.update {
-		margin-block: 5cqw;
-		padding: 4cqw;
-		background: #fffdf6;
-		border-radius: 3cqw;
-		font-size: max(0.92rem, 4.2cqw);
-		line-height: 1.3;
-		letter-spacing: -0.02em;
-		overflow-wrap: anywhere;
-	}
-	.update p {
-		margin-top: 0.35em;
-		min-height: 2.6em;
-	}
-	.films {
-		display: flex;
-		gap: 3cqw;
-		margin-top: 2cqw;
-	}
-	.poster {
-		width: 31.33%;
-		aspect-ratio: 2/3;
-		border-radius: 2cqw;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-direction: column;
-		overflow: hidden;
-		padding: 3cqw 0 1.2cqw;
-		color: white;
-		background:
-			radial-gradient(circle at 50% 62%, #ffb717 20%, transparent 21%),
-			linear-gradient(155deg, #d73416 65%, #431830 65%);
-		font: 800 5.2cqw/1 'Geist Variable';
-		letter-spacing: -0.07em;
-	}
-	.figs {
-		background:
-			radial-gradient(ellipse at 38% 54%, #721b38 21%, transparent 22%),
-			radial-gradient(ellipse at 69% 59%, #af3743 22%, transparent 23%), #ff9288;
-		font: italic 8cqw/1 Georgia;
-		color: #48132f;
-	}
-	.orbit {
-		background: repeating-radial-gradient(ellipse at 25% 80%, #091447 0 5%, #314cc4 6% 8%);
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-	}
-	.night {
-		background:
-			linear-gradient(160deg, transparent 58%, #e84b16 58% 64%, #21153a 65%),
-			radial-gradient(circle at 67% 46%, #ffbf35 13%, #513395 14%, #140f30 48%);
-		color: #ffc535;
-		font-style: italic;
-	}
-	.stars {
-		font: 500 4.6cqw/1.1 Arial;
-		letter-spacing: 0;
-		color: #ffdc54;
-		text-shadow: 0 1px 3px #0008;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.fresh,
-		.night,
-		.night .stars {
-			animation: appear 0.43s ease-out;
+	@media (max-width: 980px) {
+		.living {
+			max-width: 44rem;
 		}
-		@keyframes appear {
-			from {
-				transform: translateY(-0.6rem) rotate(-4deg);
-				opacity: 0.2;
-			}
-			65% {
-				transform: rotate(2deg);
-			}
-		}
-	}
-	@media (max-width: 850px) {
-		.words,
-		.demo {
-			grid-template-columns: 100%;
-			max-width: 31rem;
-			margin-inline: auto;
-		}
-		.living .living-title {
-			font-size: clamp(2.42rem, 10vw, 3.8rem);
-			margin-bottom: 1.2rem;
-		}
-		.preview {
-			margin-top: 1.4rem;
-		}
-		.composer {
-			margin-bottom: 1.25rem;
-		}
-		.rate {
-			padding: 0.5rem 0.75rem;
-		}
-		.notice {
-			margin-top: 0.6rem;
+		.words {
+			display: block;
 		}
 		.words p {
-			font-size: 1.03rem;
+			margin-top: 1rem;
+			max-width: none;
 		}
 	}
-	@media (max-width: 380px) {
-		small {
-			display: none;
+	@media (max-width: 740px) {
+		.living {
+			max-width: 34rem;
 		}
-		.rate button {
-			width: 1.8rem;
+		.example {
+			padding: 1.6rem 1rem 1.2rem;
+			margin-bottom: 1.8rem;
+			border-radius: 1.4rem;
+		}
+		.story {
+			display: flex;
+			flex-direction: column;
+			gap: 0.3rem;
+		}
+		.step {
+			width: min(100%, 19rem);
+			gap: 0.65rem;
+		}
+		.story h3 {
+			min-height: 0;
+			font-size: 1rem;
+		}
+		.arrow {
+			width: 3.25rem;
+			margin: 0.5rem 0;
+			transform: rotate(85deg);
+		}
+		.source {
+			height: 41cqw;
+			padding: 4cqw 6cqw;
+			font-size: 4.9cqw;
+		}
+		.source img {
+			width: 24cqw;
+		}
+		.source p {
+			margin-top: 0.7cqw;
+		}
+		.stars {
+			font-size: 5cqw;
+		}
+		.options {
+			margin-top: 1.3rem;
+			gap: 0;
+		}
+		.options :global(button) {
+			padding-inline: 0.85rem;
+			font-size: 0.88rem;
+		}
+		.apps {
+			display: grid;
+			grid-template-columns: 100%;
+			gap: 0;
+			text-align: left;
+		}
+		.apps > div {
+			padding-block: 1.15rem;
+			display: flex;
+			align-items: baseline;
+			gap: 0.32rem;
+			border-bottom: 1px solid var(--rule);
+			flex-wrap: wrap;
+		}
+		.apps h3 {
+			text-align: left;
+			margin: 0 auto 0 0;
+			font-size: 1rem;
+		}
+	}
+	@media (max-width: 440px) {
+		.apps h3 {
+			width: 100%;
+			margin-bottom: 0.2rem;
 		}
 	}
 </style>

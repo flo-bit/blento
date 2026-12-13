@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0c1041"/><stop offset=".55" stop-color="#5e4ad1"/><stop offset=".85" stop-color="#ff7456"/></linearGradient>
+  <linearGradient id="road" x2="0" y2="1"><stop stop-color="#ff8e52"/><stop offset="1" stop-color="#271e6c"/></linearGradient>
+  <pattern id="lit" patternUnits="userSpaceOnUse" width="19" height="25"><rect width="6" height="12" fill="#ffb968" /></pattern>
+ </defs>
+ <rect width="300" height="450" fill="url(#sky)"/>
+ <circle fill="#ffdb8d" cx="197" cy="182" r="58"/>
+ <g fill="#fcdba4"><circle cx="30" cy="120" r="2"/><circle cx="129" cy="145" r="1.5"/><circle cx="90" cy="190" r="2"/><circle cx="265" cy="86" r="2"/><circle cx="102" cy="27" r="1.5"/></g>
+ <path d="M0 220H44V173H74V233H108V262H130V242H171V278H192V194H223V156H234V229H300V355H0" fill="#413288"/>
+ <path d="M0 117L37 143V220H63V244H90V288H116V323H190V272H204V218H252V172L300 147V400H0Z" fill="#14123c"/>
+ <path d="M0 144H30V327H0M46 228H63V317H46M215 227H245V325H215M263 178H300V348H263" fill="url(#lit)"/>
+ <path d="M-30 450L131 310H182L349 450" fill="url(#road)"/>
+ <path d="M29 450L127 335M172 336L262 450" stroke="#ff9e59" stroke-width="4"/>
+ <g transform="translate(81 254) rotate(-3)"><path d="M30 7L139 0L117 77L66 91H19L15 19Z" fill="#130e35"/><path d="M23 18L41 6L139 0L124 77L36 85L17 73Z" fill="#ec4c36"/><rect x="37" y="6" width="102" height="76" rx="8" fill="#412155"/><rect x="45" y="14" width="86" height="35" rx="4" fill="#ffb24c"/><path d="M45 46Q59 23 76 46H90Q98 31 107 45H131V49H45" fill="#633059"/><path d="M23 22L33 13V46L22 51Z" fill="#ffb24c"/><path d="M43 69H58M115 69H131" stroke="#ff4f2a" stroke-width="10"/><path d="M44 69H57M116 69H130" stroke="#ffcca5" stroke-width="4"/></g>
+ <text x="142" y="91" font-family="Georgia,serif" font-weight="bold" font-style="italic" font-size="58" letter-spacing="-4" text-anchor="middle" fill="#ffcf5e" transform="rotate(-8 140 90)">Night Bus</text>
+</svg>
