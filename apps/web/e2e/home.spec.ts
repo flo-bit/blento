@@ -21,12 +21,15 @@ test('scroll and drag between editor examples and inspect a full page', async ({
 	const rail = page.getByRole('group', { name: 'Website previews' });
 	const position = () =>
 		rail.evaluate(
-			(el) => Math.round((el.scrollLeft * 600) / (el.scrollWidth - el.clientWidth)) / 100
+			(el) =>
+				Math.round(
+					(el.scrollLeft * (el.childElementCount - 1) * 100) / (el.scrollWidth - el.clientWidth)
+				) / 100
 		);
 	await expect.poll(position).toBe(3);
-	await button('Preview Pulp').click();
-	const preview = page.getByRole('dialog', { name: 'Pulp' });
-	await expect(preview.getByRole('img')).toHaveAttribute('src', '/home/sites/pear-1360.webp');
+	await button('Preview Mina Mori').click();
+	const preview = page.getByRole('dialog', { name: 'Mina Mori' });
+	await expect(preview.getByRole('img')).toHaveAttribute('src', '/home/sites/mina-1360.webp');
 	await page.keyboard.press('Escape');
 	await expect(preview).toBeHidden();
 	await rail.hover();
@@ -73,7 +76,7 @@ test('choose a live card, see its source and result, and start a guest draft', a
 	})) {
 		await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
 	}
-	await button('View full page: Pulp').click();
+	await button('View full page: Mina Mori').click();
 	await expect
 		.poll(() =>
 			page
@@ -81,7 +84,7 @@ test('choose a live card, see its source and result, and start a guest draft', a
 				.getByRole('img')
 				.evaluate((img: HTMLImageElement) => img.currentSrc)
 		)
-		.toContain('/pear-390.webp');
+		.toContain('/mina-390.webp');
 	await button('Close dialog').click();
 	await expect(story.getByRole('img', { name: 'Night Bus' })).toBeVisible();
 	const stories = story.getByRole('heading', { level: 3 });

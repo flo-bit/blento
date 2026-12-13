@@ -3,7 +3,6 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { Button } from '@atmo-dev/kit';
 	import { siBluesky, siInstagram, siYoutube } from 'simple-icons';
-	import Portrait from './Portrait.svelte';
 	import LiveCard, { cards, type Card } from './LiveCard.svelte';
 	let card = $state<Card>('Film ratings');
 	// Each possible drop position has a complete layout, in reading order.
@@ -79,7 +78,14 @@
 		<div class="workspace">
 			<div class="bento" role="region" aria-label="Leo’s example website">
 				<div class="profile">
-					<Portrait />
+					<img
+						class="rounded-full"
+						src="/home/leo.webp"
+						width="220"
+						height="220"
+						alt=""
+						loading="lazy"
+					/>
 					<div>
 						<b>Leo Santos</b>
 						<div>Film nerd, dog dad, Lisbon.</div>
@@ -111,8 +117,8 @@
 							animate:flip={{ duration: prefersReducedMotion.current ? 0 : 450 }}
 						>
 							{#if name === 'tram'}<img
-									src="/home/lisbon.svg"
-									alt="A yellow tram climbing a steep street in Lisbon"
+									src="/home/lisbon.webp"
+									alt="A yellow tram on a narrow Lisbon street"
 									loading="lazy"
 								/>
 							{:else if name === 'map'}
@@ -290,7 +296,8 @@
 		line-height: 1.2;
 		letter-spacing: -0.055em;
 	}
-	.profile :global(> svg) {
+	.profile > img {
+		height: auto;
 		width: 15.5cqw;
 	}
 	.icons {

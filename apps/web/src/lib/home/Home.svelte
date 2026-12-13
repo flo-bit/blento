@@ -34,7 +34,7 @@
 	<meta property="og:image:height" content="630" />
 	<meta
 		property="og:image:alt"
-		content="atmo.page: Make a website that feels like you. A dog in a red scarf bounds through flowers."
+		content="atmo.page: Make a website that feels like you. Mina’s Blento grid of photos from Japan."
 	/>
 </svelte:head>
 

@@ -10,7 +10,7 @@
 			id: 'kitchen',
 			name: 'Nell’s kitchen',
 			kind: 'Personal homepage',
-			alt: 'A cat on a checked tablecloth above notes from the kitchen and links to friends.'
+			alt: 'A sketch of a reader hugging a cup above kitchen notes and links to friends.'
 		},
 		{
 			id: 'orbit',
@@ -22,34 +22,40 @@
 			id: 'tide',
 			name: 'Salt air',
 			kind: 'Photography portfolio',
-			alt: 'A dark gallery of North Sea photographs with captions, a field note and a print enquiry link.'
+			alt: 'A dark gallery of coastal photographs with captions, a field note and a contact link.'
+		},
+		{
+			id: 'mina',
+			name: 'Mina Mori',
+			kind: 'Classic Blento grid',
+			alt: 'A personal grid with photos from Japan, a Shiba named Mochi, a photo diary and social links.'
 		},
 		{
 			id: 'pear',
 			name: 'Pulp',
 			kind: 'Independent magazine',
-			alt: 'A pink and red pear on a magazine cover, followed by a table of contents and a link to order the issue.'
+			alt: 'A magazine cover with a photograph of a pear, a table of contents and a link to order the issue.'
 		},
 		{
 			id: 'port',
 			name: 'Post from Procida',
 			kind: 'Travel journal',
-			alt: 'A sketchbook from the Bay of Naples with cut-paper illustrations and notes from the harbour.'
+			alt: 'A journal from the Bay of Naples with photographs and notes from the harbour.'
 		},
 		{
 			id: 'modem',
 			name: 'Kitty Dial-Up',
 			kind: 'Personal homepage',
-			alt: 'A pixel cat flying over a rainbow, a wall of website buttons, a guestbook and a webring.'
+			alt: 'A black cat with green eyes, a wall of website buttons, personal updates and a webring.'
 		},
 		{
 			id: 'court',
 			name: 'North Wall',
-			kind: 'Architecture studio',
-			alt: 'A minimalist project page with large views of a courtyard house in daylight and at dusk.'
+			kind: 'Architecture archive',
+			alt: 'An architectural photo essay about light and shadow on concrete buildings.'
 		}
 	];
-	const first = examples.findIndex(({ id }) => id === 'pear');
+	const first = examples.findIndex(({ id }) => id === 'mina');
 	let current = $state(first);
 	let preview = $state<(typeof examples)[number]>();
 	let open = $state(false);
@@ -240,7 +246,7 @@
 	.page {
 		flex: 0 0 var(--size);
 		position: relative;
-		aspect-ratio: 1.24;
+		aspect-ratio: 1.32;
 		scroll-snap-align: center;
 		overflow: hidden;
 		cursor: zoom-in;
@@ -301,7 +307,7 @@
 			padding-block: 2rem 1.4rem;
 		}
 		.page {
-			aspect-ratio: 0.78;
+			aspect-ratio: 0.67;
 		}
 	}
 </style>

@@ -7,7 +7,6 @@
 
 <script lang="ts">
 	import { siBluesky } from 'simple-icons';
-	import Portrait from './Portrait.svelte';
 	let { card, updated = false }: { card: Card; updated?: boolean } = $props();
 </script>
 
@@ -35,7 +34,14 @@
 	{:else if card === 'Latest post'}
 		<div class="entry">
 			<div class="who">
-				<Portrait />Leo Santos
+				<img
+					class="rounded-full"
+					src="/home/leo.webp"
+					alt=""
+					width="220"
+					height="220"
+					loading="lazy"
+				/>Leo Santos
 				<svg viewBox="0 0 24 24" fill="#147af4"><path d={siBluesky.path} /></svg>
 			</div>
 			<span>{updated ? post : 'I’m making a short film about the last tram home.'}</span>
@@ -133,7 +139,8 @@
 	.who {
 		font-weight: 680;
 	}
-	.who :global(svg) {
+	.who img {
+		height: auto;
 		width: 11cqw;
 	}
 	.who svg:last-child {
