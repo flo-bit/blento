@@ -92,6 +92,7 @@ describe('a stored page’s policy', () => {
 	// RENDER_VERSION 3 the system mode script (after the homepage's mode script).
 	const systemMode = `sha256-${createHash('sha256').update(SYSTEM_MODE_SCRIPT).digest('base64')}`;
 	const current = live
+		.replace('https://stream.place', '$& https://*.webtil.es')
 		.replace("'sha256-55FVTxwEL0JH6rYDOYjvZqMeDNn9DxaXRARt2hnHO58='", `$& '${systemMode}'`)
 		.replace(
 			"'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='",

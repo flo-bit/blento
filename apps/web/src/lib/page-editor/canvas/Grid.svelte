@@ -1,17 +1,20 @@
 <script lang="ts">
 	// A cards section: the published grid (8 columns, square rows), with free places shown as
 	// dashed slots that add an element there. Elements are dragged and resized from their corner
-	// with a mouse; on touch a selected one gets a move handle and the size buttons in the bar.
+	// with a mouse; on touch a selected one gets a move handle and size presets in Settings.
 	// Arrow keys move, Shift and arrow keys resize. Every move is one `setCell` transaction, so a
 	// drag is one undo step and the core fixes collisions and mirrors the other arrangement.
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, Move, MoveDiagonal2, Plus } from '@sketchyicons/svelte';
+	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { cellOf, kindOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Leaf from './Leaf.svelte';
+	import TextScale from './TextScale.svelte';
+	import { controlsFor } from './controls.ts';
+	import { trackTransfer, swallowClick } from '../compose-drag.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import { boundsOf, dropOf, nudged, resized, type Hysteresis } from './rules.ts';
 
@@ -27,7 +30,7 @@
 		section: PageNode;
 		leaves: Map<string, LeafView | null>;
 		touch: boolean;
-		onslot: (section: PageNode, cell: Cell) => void;
+		onslot: (section: PageNode, cell: Cell, quick?: 'text' | 'image') => void;
 		onkey: (event: KeyboardEvent, node: PageNode) => boolean;
 	} = $props();
 
@@ -61,25 +64,33 @@
 					{ x: 0, y: 4, width: 8, height: 4 }
 				];
 	});
-	let step = $derived(wide ? 1 : 2);
+	// Show card-sized guides, not the underlying placement units. Odd-height
+	// cards can still end halfway through a guide, so scan each column separately.
+	let step = $derived(wide ? 2 : 4);
 	let cardRows = $derived(Math.max(0, ...cells.map((cell) => cell.y + cell.height)));
+	// Keep room to extend the last grid, but don't insert a phantom row between sections.
+	let trailingRow = $derived(
+		(dragging || !touch) && cards.length && ed.content.at(-1)?.id === section.id
+	);
 	let rows = $derived(
-		Math.max(
-			cardRows + (dragging ? step * 2 : 0),
-			...starters.map((cell) => cell.y + cell.height),
-			cards.length ? cardRows + (touch ? 0 : step) : 0
-		)
+		Math.max(cardRows + (trailingRow ? step : 0), ...starters.map((cell) => cell.y + cell.height))
 	);
 	/** Free places, one per `step` cells. */
 	let free = $derived.by(() => {
 		if (!cards.length) return [];
 		const list: Cell[] = [];
-		for (let y = 0; y < rows; y += step)
-			for (let x = 0; x < COLS; x += step) {
+		for (let x = 0; x < COLS; x += step) {
+			for (let y = 0; y + step <= rows;) {
 				const cell = { x, y, width: step, height: step };
-				if (!cells.some((other) => hit(other, cell))) list.push(cell);
+				const occupied = cells.find((other) => hit(other, cell));
+				if (occupied) y = occupied.y + occupied.height;
+				else {
+					list.push(cell);
+					y += step;
+				}
 			}
-		return list;
+		}
+		return list.sort((a, b) => a.y - b.y || a.x - b.x);
 	});
 	const box = (cell: Cell, inset = gap / 2) =>
 		`left:${cell.x * unit + inset}px;top:${cell.y * unit + inset}px;width:${cell.width * unit - inset * 2}px;height:${cell.height * unit - inset * 2}px`;
@@ -103,15 +114,23 @@
 	 * where they were at the start on every step, so neighbours aren't pushed further and further.
 	 */
 	function gesture(event: PointerEvent, node: PageNode, mode: 'move' | 'resize') {
-		if (event.button !== 0 || !grid) return;
+		if (event.button !== 0 || !event.isPrimary || !grid || dragging) return;
 		const onHandle = !!(event.currentTarget as HTMLElement).dataset.handle;
 		// A finger on the card itself scrolls the page; its handle moves it.
 		if (touch && !onHandle) return;
 		const target = event.target as HTMLElement;
-		if (!onHandle && target.closest('[contenteditable=true], input, textarea, select')) return;
+		if (
+			!onHandle &&
+			target.closest(
+				'[contenteditable=true], input, textarea, select, button:not([data-draggable])'
+			)
+		)
+			return;
 		if (onHandle) event.preventDefault();
 		event.stopPropagation();
 		const box = grid;
+		const transfer = mode === 'move' ? trackTransfer(ed, node.id, box) : undefined;
+		const originalRows = rows;
 		const start = { x: event.clientX, y: event.clientY };
 		const from = cellOf(node, ed.arrangement);
 		const resizable = ed.typeOf(node)?.size?.resizable !== false;
@@ -153,6 +172,12 @@
 		};
 		const place = () => {
 			const at = offset(pointer.x, pointer.y);
+			if (transfer?.update(pointer.x, pointer.y)) {
+				tx?.cancel();
+				tx = null;
+				last = '';
+				return;
+			}
 			if (mode === 'resize') {
 				const next = resized(from, at.x - grabbed.x, at.y - grabbed.y, bounds, phone());
 				const key = JSON.stringify(next);
@@ -164,7 +189,10 @@
 			}
 			const drop = dropOf(
 				{ id: node.id, cell: from },
-				{ x: from.x + at.x - grabbed.x, y: from.y + at.y - grabbed.y },
+				{
+					x: from.x + at.x - grabbed.x,
+					y: Math.min(from.y + at.y - grabbed.y, transfer ? originalRows - from.height : Infinity)
+				},
 				placed,
 				phone(),
 				memory
@@ -197,6 +225,7 @@
 			frame = requestAnimationFrame(scroll);
 		};
 		const onMove = (move: PointerEvent) => {
+			if (move.pointerId !== event.pointerId) return;
 			pointer = { x: move.clientX, y: move.clientY };
 			if (!dragging) {
 				if (Math.hypot(move.clientX - start.x, move.clientY - start.y) < 5) return;
@@ -213,25 +242,33 @@
 			window.removeEventListener('pointerup', up);
 			window.removeEventListener('pointercancel', cancel);
 			window.removeEventListener('scroll', follow);
+			window.removeEventListener('keydown', escape, true);
+			window.removeEventListener('blur', cancel);
 			cancelAnimationFrame(frame);
 			// Cancelled (the browser took the pointer): every card back, and no history entry.
-			if (cancelled) tx?.cancel();
+			if (cancelled || transfer?.outside) tx?.cancel();
 			else tx?.commit();
+			transfer?.end(cancelled);
 			// The click that ends a drag is not a selection, nor a caret in a text.
 			if (dragging) {
-				const swallow = (click: MouseEvent) => {
-					click.stopPropagation();
-					click.preventDefault();
-				};
-				window.addEventListener('click', swallow, { capture: true, once: true });
-				setTimeout(() => {
-					window.removeEventListener('click', swallow, { capture: true });
-					dragging = null;
-				});
+				swallowClick();
+				dragging = null;
 			}
 		};
-		const up = () => end(false);
-		const cancel = () => end(true);
+		const up = (e: PointerEvent) => {
+			if (e.pointerId === event.pointerId) end(false);
+		};
+		const cancel = (e: Event) => {
+			if (!(e instanceof PointerEvent) || e.pointerId === event.pointerId) end(true);
+		};
+		const escape = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				end(true);
+			}
+		};
+		window.addEventListener('keydown', escape, true);
+		window.addEventListener('blur', cancel);
 		// The page scrolled under a held card (a wheel, the auto-scroll): it follows.
 		const follow = () => dragging && place();
 		window.addEventListener('scroll', follow, { passive: true });
@@ -240,7 +277,8 @@
 		window.addEventListener('pointercancel', cancel);
 	}
 	function keys(event: KeyboardEvent, node: PageNode) {
-		if (event.target !== event.currentTarget || onkey(event, node)) return;
+		if (event.target !== event.currentTarget || event.isComposing || event.defaultPrevented) return;
+		if (editText(node.id, event) || onkey(event, node)) return;
 		const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
 			event.key
 		];
@@ -254,34 +292,53 @@
 	const handle =
 		'absolute z-10 grid size-(--handle) place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 touch-none dark:border-base-700 dark:bg-base-900 dark:text-base-50';
 	const slot =
-		'absolute grid cursor-pointer place-items-center rounded-card border border-dashed border-base-400 text-base-500 outline-offset-2 outline-accent-600 hover:border-accent-600 hover:text-accent-700 focus-visible:outline-2 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300';
+		'absolute grid cursor-pointer place-items-center rounded-card border border-dashed border-base-300 text-base-500 hover:bg-accent-500/5 transition-colors outline-offset-2 outline-accent-600 hover:border-accent-600 hover:text-accent-700 focus-visible:outline-2 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300';
 
-	export function editText(id: string) {
-		views[id]?.edit();
+	export function editText(id: string, event?: KeyboardEvent) {
+		return views[id]?.edit(event);
 	}
 </script>
 
 <div
 	bind:this={grid}
+	data-transfer-grid
 	bind:clientWidth={width}
-	class="@container/grid relative"
+	class="group/grid @container/grid relative"
 	style:--handle="{32 / ed.zoom}px"
 	style:height="{rows * unit}px"
 >
 	{#if width}
 		{#each starters as cell, index (`${cell.x}-${cell.y}`)}
+			{@const quick = index === 0 ? undefined : index === (wide ? 1 : 2) ? 'text' : 'image'}
+			{@const label =
+				quick === 'text' ? 'Write text' : quick === 'image' ? 'Add image' : 'Add a card'}
 			<button
 				type="button"
 				data-free
-				aria-label="Add here"
-				class={slot}
+				class={[
+					slot,
+					'group/starter text-base-600 dark:text-base-300 hover:bg-accent-500/10! border-base-400/70 dark:border-base-600 bg-white/30 dark:bg-black/10'
+				]}
 				style={box(cell)}
 				onclick={(event) => {
 					event.stopPropagation();
-					onslot(section, cell);
+					onslot(section, cell, quick);
 				}}
 			>
-				{#if index === 0}<Icon img={Plus} size={22 / ed.zoom} />{/if}
+				<span
+					class={[
+						'flex flex-col items-center font-medium',
+						wide && width < 512
+							? 'gap-1 text-[.6875rem] [&_svg]:size-4 [&>span]:size-8'
+							: 'gap-2 text-[.8125rem]'
+					]}
+				>
+					<span
+						class="text-base-700 group-hover/starter:text-accent-600 dark:bg-base-800 dark:text-base-200 dark:group-hover/starter:text-accent-300 grid size-10 place-items-center rounded-full bg-white shadow-sm transition-transform group-hover/starter:scale-110 motion-reduce:transform-none"
+					>
+						<Icon img={quick === 'text' ? Type : quick === 'image' ? Image : Plus} size={20} />
+					</span>{label}
+				</span>
 			</button>
 		{/each}
 		{#each free as cell (`${cell.x}-${cell.y}`)}
@@ -296,12 +353,12 @@
 						? 'pointer-events-none opacity-50'
 						: touch
 							? 'opacity-40'
-							: 'opacity-0 hover:opacity-100 focus-visible:opacity-100'
+							: 'opacity-0 transition-opacity group-hover/grid:opacity-50 hover:opacity-100! focus-visible:opacity-100 motion-reduce:transition-none'
 				]}
-				style={box(cell, 6)}
+				style={box(cell)}
 				onclick={(event) => {
 					event.stopPropagation();
-					onslot(section, cell);
+					onslot(section, { ...cell, width: 1, height: 1 });
 				}}
 			>
 				{#if !dragging}<Icon img={Plus} size={16 / ed.zoom} />{/if}
@@ -313,6 +370,7 @@
 		{@const leaf = leaves.get(node.id) ?? null}
 		<div
 			data-node={node.id}
+			data-sticker-card={node.id}
 			role="button"
 			tabindex="0"
 			aria-pressed={selected}
@@ -323,7 +381,7 @@
 				dragging === node.id
 					? 'z-20 scale-[1.03] cursor-grabbing shadow-2xl'
 					: 'transition-all duration-150 motion-reduce:transition-none',
-				!touch && 'cursor-grab'
+				!touch && 'hover:outline-accent-500/60 cursor-grab hover:outline-2'
 			]}
 			style={box(cellOf(node, ed.arrangement))}
 			onpointerdown={(event) => gesture(event, node, 'move')}
@@ -343,43 +401,41 @@
 						item={{ ...leaf.item, cardData: { ...leaf.item.cardData, label: undefined } }}
 						style={leaf.style}
 					>
-						<Leaf
-							bind:this={views[node.id]}
-							{ed}
-							{node}
-							{leaf}
-							section={context}
-							armed={!touch || selected}
-						/>
-						{#if node.label}
-							<div
-								class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-1rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
-							>
-								{node.label}
-							</div>
-						{/if}
+						<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
 					</BaseCard>
 				{:else}
-					<Leaf
-						bind:this={views[node.id]}
-						{ed}
-						{node}
-						{leaf}
-						section={context}
-						armed={!touch || selected}
-					/>
+					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
 				{/if}
 			</div>
-			{#if selected && !touch && !ed.settingsOpen}
+			{#if selected}
+				<button
+					type="button"
+					data-remove
+					aria-label="Delete {ed.nameOf(node)}"
+					class={[handle, '-top-3 -left-3 cursor-pointer hover:text-red-500']}
+					onpointerdown={(event) => event.stopPropagation()}
+					onclick={(event) => {
+						event.stopPropagation();
+						ed.remove(node.id);
+					}}
+				>
+					<Icon img={X} size={16 / ed.zoom} />
+				</button>
+			{/if}
+			{#if selected && controlsFor(ed.typeOf(node), true, touch).text}
+				<TextScale {ed} {node} preview={(size) => views[node.id]?.previewSize(size)} />
+			{/if}
+			{#if selected && controlsFor(ed.typeOf(node), true, touch).settings}
 				<button
 					type="button"
 					aria-label="Settings"
 					data-settings-button
+					aria-expanded={ed.settingsOpen}
 					class={[handle, '-top-3 -right-3 cursor-pointer']}
 					onpointerdown={(event) => event.stopPropagation()}
 					onclick={(event) => {
 						event.stopPropagation();
-						ed.settingsOpen = true;
+						ed.settingsOpen = !ed.settingsOpen;
 					}}
 				>
 					<Icon img={Ellipsis} size={15 / ed.zoom} />
@@ -390,7 +446,7 @@
 					<span
 						data-handle="move"
 						aria-hidden="true"
-						class={[handle, '-top-3 -left-3']}
+						class={[handle, '-top-3 left-1/2 -translate-x-1/2']}
 						onpointerdown={(event) => gesture(event, node, 'move')}
 					>
 						<Icon img={Move} size={15 / ed.zoom} />

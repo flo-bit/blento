@@ -10,7 +10,7 @@
 	 *
 	 * Moves to `@atmo-dev/kit/page-editor` with the v3 UI (spec §4.5).
 	 */
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { Editor } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
@@ -24,6 +24,7 @@
 		placeholder = '',
 		label,
 		focus = false,
+		hit,
 		onexit
 	}: {
 		value: string;
@@ -33,6 +34,8 @@
 		label: string;
 		/** Puts the cursor at the end once it runs. */
 		focus?: boolean;
+		/** Pointer location on the rendered text, before the editor mounted. */
+		hit?: { left: number; top: number };
 		/** Escape, or the focus left the field. */
 		onexit?: () => void;
 	} = $props();
@@ -103,7 +106,7 @@
 			content: initial,
 			editorProps: {
 				attributes: {
-					class: 'outline-none w-full min-h-[1.5em]',
+					class: 'outline-none w-full min-h-[1lh]',
 					role: 'textbox',
 					'aria-multiline': 'true',
 					'aria-label': label
@@ -121,7 +124,13 @@
 			}
 		});
 		mounted = true;
-		if (focus) editor.commands.focus('end');
+		if (focus) {
+			await tick();
+			if (editor && !editor.isDestroyed) {
+				const pos = hit && editor.view.posAtCoords(hit)?.pos;
+				editor.commands.focus(pos ?? 'end', { scrollIntoView: false });
+			}
+		}
 	});
 
 	onDestroy(() => editor?.destroy());
@@ -149,9 +158,10 @@
 		class={['w-full cursor-text', !mounted && 'hidden']}
 		bind:this={element}
 		onkeydown={(event) => {
-			if (event.key !== 'Escape') return;
+			if (event.key !== 'Escape' || event.isComposing) return;
 			event.stopPropagation();
-			onexit?.();
+			if (onexit) onexit();
+			else editor?.view.dom.blur();
 		}}
 	></div>
 {/if}
@@ -163,7 +173,7 @@
 	bind:this={menu}
 	role="toolbar"
 	aria-label="Format"
-	class="bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 not-prose z-30 flex items-center gap-0.5 rounded-xl border p-0.5 shadow-md"
+	class="bg-base-50 dark:bg-base-900 border-base-200 dark:border-base-800 not-prose absolute z-30 flex items-center gap-0.5 rounded-xl border p-0.5 shadow-md"
 	style="visibility: hidden"
 >
 	{#if linking}
@@ -228,6 +238,14 @@
 </div>
 
 <style>
+	/* Typography normally resets these on direct children of .prose. While
+	   editing, the content is nested under Tiptap instead. */
+	div :global(.tiptap > :first-child) {
+		margin-top: 0;
+	}
+	div :global(.tiptap > :last-child) {
+		margin-bottom: 0;
+	}
 	div :global(.tiptap p.is-editor-empty:first-child::before) {
 		color: var(--color-base-400);
 		content: attr(data-placeholder);

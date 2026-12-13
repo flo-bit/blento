@@ -1,6 +1,10 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { CardSection } from '#lib/page/sections.ts';
+	import { imageSrc } from '#lib/page/safe.ts';
+	import { getPageHost } from '#lib/page/context.ts';
 	import BigSocialRow from '#lib/page/cards/bigsocial/BigSocialRow.svelte';
+	import SocialIcons from '#lib/page/cards/bigsocial/SocialIcons.svelte';
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import { buttonClass } from '#lib/page/components/Button.svelte';
 	import { marked } from 'marked';
@@ -10,12 +14,27 @@
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import Body from './Body.svelte';
+	import { imageRatios, type ImageRatio } from '#lib/page/image-frame.ts';
+	import TimeRow from './TimeRow.svelte';
+	import { textAlignClasses, textSizeClasses } from '#lib/page/cards/text/styles.ts';
+	import { textSizeClasses as headingSizes } from '#lib/page/cards/section/styles.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
 
 	// A leaf outside a grid: in a links column, or as a section of its own.
 	// Keep link/button anchors here: moving them drops this file's scoped CSS class from stored HTML.
-	let { leaf, section }: { leaf: Leaf; section: CardSection } = $props();
+	let {
+		leaf,
+		section,
+		editing = false,
+		caption
+	}: {
+		leaf: Leaf;
+		section: CardSection;
+		editing?: boolean;
+		caption?: Snippet<[string]>;
+	} = $props();
+	const host = getPageHost();
 
 	const data = $derived(leaf.item.cardData);
 	const type = $derived(leaf.body.kind === 'card' ? leaf.item.cardType : leaf.body.kind);
@@ -37,9 +56,28 @@
 {:else if leaf.body.kind === 'document'}
 	<div id={leaf.id}><Document document={leaf.body.document} /></div>
 {:else if type === 'text'}
-	<Prose id={leaf.id} size="md">{@html sanitize(marked.parse(data.text ?? '') as string)}</Prose>
+	<Prose
+		id={leaf.id}
+		size="md"
+		class={[
+			textAlignClasses[data.textAlign],
+			data.textSize ? textSizeClasses[data.textSize] : undefined
+		]}
+	>
+		{@html sanitize(marked.parse(data.text ?? '') as string)}
+	</Prose>
 {:else if type === 'section'}
-	<h2 id={leaf.id} class="text-base-900 dark:text-base-50 text-2xl font-semibold">{data.text}</h2>
+	<h2
+		id={leaf.id}
+		class={[
+			'text-base-900 dark:text-base-50',
+			headingSizes[data.textSize] ?? 'text-2xl',
+			'font-semibold',
+			textAlignClasses[data.textAlign]
+		]}
+	>
+		{data.text}
+	</h2>
 {:else if type === 'button'}
 	<a
 		id={leaf.id}
@@ -52,17 +90,22 @@
 	</a>
 {:else if type === 'bigsocial' && platform}
 	<BigSocialRow item={leaf.item} {section} />
-{:else if type === 'link' || type === 'vcard'}
+{:else if type === 'link' || type === 'vcard' || type === 'bigsocial'}
 	<a
 		id={leaf.id}
 		href={vcard ?? safeLinkHref(data.href)}
 		download={vcard ? 'contact.vcf' : undefined}
 		target={vcard ? undefined : '_blank'}
 		rel={vcard ? undefined : 'noopener noreferrer'}
-		class={surface}
+		class={[surface, type === 'link' && data.favicon && 'relative pl-16!']}
 	>
-		<span class="text-base-900 dark:text-base-50 font-semibold">
-			{data.title ?? data.displayName ?? data.domain}
+		{#if type === 'link' && data.favicon}<img
+				src={imageSrc(data.favicon, host)}
+				alt=""
+				class="absolute top-1/2 left-5 size-8 -translate-y-1/2 rounded-lg object-cover"
+			/>{/if}
+		<span class="text-base-900 dark:text-base-50 font-semibold wrap-anywhere">
+			{data.title || data.displayName || data.domain || data.href || 'Contact'}
 		</span>
 		{#if data.description}
 			<span class="text-base-600 dark:text-base-400 text-sm">{data.description}</span>
@@ -75,14 +118,46 @@
 			<span class="text-base-600 dark:text-base-400 text-sm">{leaf.body.description}</span>
 		{/if}
 	</div>
+{:else if leaf.body.kind === 'social'}
+	<div id={leaf.id}><SocialIcons group={leaf.body.group} row /></div>
 {:else}
-	<!-- Any other card keeps its own look, in a box shaped like its grid cell. -->
+	<!-- Time rows keep the card surface but size to their content rather than a grid cell. -->
+	{@const timer = type === 'clock' || type === 'countdown'}
+	{@const photo = leaf.item.cardType === 'image'}
+	{@const ratio =
+		type === 'webtile'
+			? 4 / 3
+			: photo
+				? imageRatios[(data.imageFrame?.ratio ?? 'original') as ImageRatio]
+				: undefined}
+	<!-- Without a fixed ratio, let the actual image size the row, including while its upload is pending. -->
 	<div
-		class="box relative w-full"
-		style="aspect-ratio: {leaf.span?.wide[0] ?? 2} / {leaf.span?.wide[1] ?? 1}; {leaf.style ?? ''}"
+		id={timer ? leaf.id : undefined}
+		class={timer
+			? undefined
+			: photo && !ratio
+				? 'natural-image-row relative w-full'
+				: 'box relative w-full'}
+		style={timer || (photo && !ratio)
+			? leaf.style
+			: `aspect-ratio: ${ratio ?? `${leaf.span?.wide[0] ?? 2} / ${leaf.span?.wide[1] ?? 1}`}; ${leaf.style ?? ''}`}
 	>
-		<BaseCard item={leaf.item}>
-			<Body {leaf} {section} />
+		<BaseCard
+			item={timer || editing
+				? { ...leaf.item, cardData: { ...data, label: undefined } }
+				: leaf.item}
+		>
+			{#if timer}
+				<TimeRow
+					clock={type === 'clock'}
+					timezone={data.timezone}
+					targetDate={data.targetDate}
+					label={data.label}
+					{caption}
+				/>
+			{:else}
+				<Body {leaf} {section} {editing} />
+			{/if}
 		</BaseCard>
 	</div>
 {/if}

@@ -16,6 +16,7 @@ import {
 import type { AnyCardType, CardMatch, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import {
 	AudioLines,
+	Blocks,
 	BookOpen,
 	Bookmark,
 	CalendarDays,
@@ -54,6 +55,8 @@ import {
 	type IconNode
 } from '@sketchyicons/svelte';
 
+import { webTile } from './webtile.ts';
+import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 
 /** The groups of the chooser, in order. */
@@ -68,14 +71,12 @@ export interface Element {
 	keywords: string;
 	/** Omit to use each section's default. Only controls insertion, never rendering. */
 	sections?: readonly SectionKind[];
-	/**
-	 * What it needs before it shows anything: the settings field that opens focused when it is
-	 * added, or `create` for types that are made with Blento's creation dialog (a map's place).
-	 */
-	needs?: { field: string } | 'create';
+	/** Use the card's creation dialog before inserting it (for example, a map's place). */
+	needs?: 'create';
 }
 
 export function fits(kind: SectionKind, element?: Element): boolean {
+	if (isBlock(kind)) return !!element && blocks[kind].accept.includes(element.type.cardType);
 	const policy = sections[kind].cards;
 	return policy !== 'none' && (element?.sections?.includes(kind) ?? policy === 'all');
 }
@@ -90,8 +91,7 @@ const SPECS: Spec[] = [
 		name: 'Link',
 		icon: Link,
 		group: 'Basics',
-		keywords: 'url website bookmark',
-		needs: { field: 'href' }
+		keywords: 'url website bookmark'
 	},
 	{
 		cardType: 'text',
@@ -107,8 +107,7 @@ const SPECS: Spec[] = [
 		name: 'Image',
 		icon: Image,
 		group: 'Basics',
-		keywords: 'photo picture',
-		needs: { field: 'image' }
+		keywords: 'photo picture'
 	},
 	{
 		cardType: 'button',
@@ -116,8 +115,7 @@ const SPECS: Spec[] = [
 		name: 'Button',
 		icon: MousePointerClick,
 		group: 'Basics',
-		keywords: 'cta call to action link',
-		needs: { field: 'href' }
+		keywords: 'cta call to action link'
 	},
 	{
 		cardType: 'section',
@@ -131,7 +129,7 @@ const SPECS: Spec[] = [
 		cardType: 'mapLocation',
 		name: 'Map',
 		icon: MapPin,
-		group: 'Basics',
+		group: 'Utilities',
 		keywords: 'location place city where',
 		needs: 'create'
 	},
@@ -150,8 +148,7 @@ const SPECS: Spec[] = [
 		name: 'Countdown',
 		icon: Hourglass,
 		group: 'Utilities',
-		keywords: 'date days until launch timer',
-		needs: { field: 'targetDate' }
+		keywords: 'date days until launch timer'
 	},
 	{
 		cardType: 'vcard',
@@ -159,8 +156,7 @@ const SPECS: Spec[] = [
 		name: 'Contact card',
 		icon: Contact,
 		group: 'Utilities',
-		keywords: 'vcard phone email address save',
-		needs: 'create'
+		keywords: 'vcard phone email address save'
 	},
 	// Media
 	{
@@ -306,11 +302,10 @@ const SPECS: Spec[] = [
 	{
 		cardType: 'bigsocial',
 		sections: ['grid', 'links'],
-		name: 'Social icon',
+		name: 'Social icons',
 		icon: Share2,
-		group: 'Social',
-		keywords: 'instagram youtube tiktok mastodon github icon germ',
-		needs: 'create'
+		group: 'Basics',
+		keywords: 'social media instagram youtube tiktok mastodon github icon germ row profiles bluesky'
 	},
 	{
 		cardType: 'latestPost',
@@ -332,8 +327,7 @@ const SPECS: Spec[] = [
 		name: 'Bluesky feed',
 		icon: Rss,
 		group: 'Social',
-		keywords: 'posts timeline',
-		needs: { field: 'handle' }
+		keywords: 'posts timeline'
 	},
 	{
 		cardType: 'friends',
@@ -438,8 +432,7 @@ const SPECS: Spec[] = [
 		name: 'RSS feed',
 		icon: Rss,
 		group: 'Content',
-		keywords: 'blog news articles atom',
-		needs: { field: 'href' }
+		keywords: 'blog news articles atom'
 	},
 	{
 		cardType: 'publicationList',
@@ -447,6 +440,14 @@ const SPECS: Spec[] = [
 		icon: Newspaper,
 		group: 'Content',
 		keywords: 'articles writing publication'
+	},
+	{
+		cardType: 'webtile',
+		name: 'WebTile',
+		icon: Blocks,
+		group: 'Media',
+		sections: ['grid', 'links'],
+		keywords: 'web tile interactive mini app games widgets atmo apps'
 	},
 	// Visual
 	{
@@ -467,8 +468,9 @@ const SPECS: Spec[] = [
 ];
 
 /** The type a new card of a legacy card type is (the creatable one of its kinds). */
+const cardTypes = [...coreCardTypes, webTile];
 const byType = new Map(
-	coreCardTypes
+	cardTypes
 		.filter((type) => type.create && type.type === type.cardType)
 		.map((type) => [type.cardType, type])
 );
@@ -535,7 +537,7 @@ function buildRegistry(types: readonly AnyPureCardType[]): CardRegistry {
 	return registry;
 }
 
-export const registry: CardRegistry = buildRegistry(coreCardTypes);
+export const registry: CardRegistry = buildRegistry(cardTypes);
 
 /** The search words of an element: its name, its other names and its group. */
 export function matches(entry: Element, query: string[]): boolean {

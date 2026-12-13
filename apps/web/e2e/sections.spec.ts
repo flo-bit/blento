@@ -1,0 +1,277 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+test.beforeEach(async ({ page, baseURL }) => {
+	test.setTimeout(150000);
+	const origin = new URL(baseURL!).origin;
+	await page.route(
+		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
+		(route) => route.abort()
+	);
+	page.on('request', (req) => {
+		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
+			throw new Error(`Unexpected request: ${req.url()}`);
+	});
+	await page.goto('/edit/try');
+	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
+});
+
+test('an untouched Portfolio explains why Preview shows no sections', async ({ page }) => {
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Portfolio/ }).click();
+	await b('Start editing').click();
+	await b('Preview').click();
+	await expect(page.getByText('Empty and hidden sections don’t appear in Preview.')).toBeVisible();
+});
+
+test('the starter offers redo and standalone writing follows the same history as Preview', async ({
+	page
+}) => {
+	const b = (name: string) => button(page, name);
+	await page.getByRole('button', { name: /^Sections/ }).click();
+	await b('Start editing').click();
+	await b('Undo').click();
+	await expect(b('Start editing')).toBeVisible();
+	await b('Redo').click();
+	await b('Undo').click();
+	await expect(b('Start editing')).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	const text = page.getByRole('textbox', { name: 'Text', exact: true });
+	await text.fill('A letter to the coast');
+	await text.press('Escape');
+	await expect(text).not.toBeFocused();
+	await b('Undo').click();
+	await expect(text).not.toContainText('coast');
+	await b('Redo').click();
+	await expect(text).toContainText('A letter to the coast');
+	await b('Undo').click();
+	await text.click();
+	await page.keyboard.type('New edition');
+	await b('Preview').click();
+	await expect(page.locator('[data-preview]')).toContainText('New edition');
+	await expect(page.locator('[data-preview]')).not.toContainText('coast');
+});
+
+test('insert between sections, rename, style, duplicate, hide, reorder and undo', async ({
+	page
+}) => {
+	const b = (name: string) => button(page, name);
+	await page.getByRole('button', { name: /^Sections/ }).click();
+	await b('Start editing').click();
+	await b('Insert after Text').click();
+	await b('Quote').click();
+	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
+	await quote.fill('Make a small thing.');
+	const ids = () =>
+		page
+			.locator('[data-section]')
+			.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-section')));
+	expect(await ids()).toEqual(['intro', 'quote', 'grid']);
+	await b('Quote, section settings').click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Section name').fill('Postscript');
+	await dialog.getByText('Section style', { exact: true }).click();
+	await dialog.getByLabel('Background', { exact: true }).selectOption('gradient');
+	await dialog.getByLabel('Width', { exact: true }).selectOption('wide');
+	await dialog.getByRole('button', { name: 'Duplicate section' }).click();
+	await expect(quote).toHaveCount(2);
+	await page.locator('[data-section="quote-2"] [data-settings]').click();
+	await dialog.getByLabel('Hide on site').check();
+	await expect(dialog.getByText(/still public/)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page
+		.locator('[data-section="quote"] [aria-label="Move Postscript section"]')
+		.press('ArrowUp');
+	expect((await ids())[0]).toBe('quote');
+	await b('Undo').click();
+	expect((await ids())[0]).toBe('intro');
+	await b('Preview').click();
+	await expect(page.locator('blockquote')).toHaveCount(1);
+	await expect(page.locator('[data-section-handle]')).toHaveCount(0);
+	await expect(page.locator('[data-width="wide"][data-surface="gradient"] blockquote')).toHaveText(
+		'Make a small thing.'
+	);
+});
+
+test('a guest can search and place local stickers without a catalog', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/stickers?*', (route) => route.fulfill({ status: 503 }));
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Personal/ }).click();
+	await b('Start editing').click();
+	await b('Add sticker').click();
+	const picker = page.locator('[data-slot="sticker-picker"]');
+	await expect(picker.locator('img')).toHaveCount(20);
+	await picker.getByLabel('Search stickers').fill('butterfly');
+	await expect(picker.locator('img')).toHaveCount(1);
+	await b('Butterfly').click();
+	await expect(picker).toHaveCount(0);
+	await page.getByText('Saved in this browser', { exact: true }).waitFor({ state: 'attached' });
+	await page.reload();
+	await expect(page.locator('[data-section="stickers"] img')).toHaveJSProperty('naturalWidth', 512);
+});
+
+test('a guest can upload stickers and keep the sheet across reload and Preview', async ({
+	page
+}) => {
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Personal/ }).click();
+	await b('Start editing').click();
+	await b('Add sticker').click();
+	const chooser = page.waitForEvent('filechooser');
+	await b('Upload sticker').click();
+	const file = {
+		name: 'cutout.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR4nGP4HxX1nwEIABGOArM2ixpuAAAAAElFTkSuQmCC',
+			'base64'
+		)
+	};
+	await (await chooser).setFiles([file, file]);
+	await expect(page.locator('[data-section="stickers"] img')).toHaveCount(2);
+	await b('Move sticker right').click();
+	await b('Saved in this browser').waitFor();
+	await page.reload();
+	await expect(b('Sticker 2')).toBeVisible();
+	await b('Preview').click();
+	await expect(page.locator('#stickers img')).toHaveCount(2);
+	await expect
+		.poll(() =>
+			page
+				.locator('#stickers img')
+				.evaluateAll((imgs) => imgs.every((el) => (el as HTMLImageElement).naturalWidth === 2))
+		)
+		.toBe(true);
+});
+
+test('a layout link is optional, opens with consent and never replaces an existing draft', async ({
+	page
+}) => {
+	page.setDefaultTimeout(12000);
+	const b = (name: string) => button(page, name);
+	await page.evaluate(() =>
+		Object.defineProperty(navigator, 'clipboard', {
+			value: {
+				writeText: async (value: string) => {
+					document.body.dataset.clip = value;
+				}
+			}
+		})
+	);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Product/ }).click();
+	await b('Start editing').click();
+	await b('Site settings').click();
+	await page.getByLabel('Site name', { exact: true }).fill('Secret sender');
+	await page.getByText('Share this page’s layout').click();
+	const share = page.getByRole('checkbox', { name: /Use this layout/ });
+	await expect(share).not.toBeChecked();
+	await share.check();
+	await b('Copy layout link').click();
+	const url = await page.locator('body').getAttribute('data-clip');
+	expect(url).toContain('/edit/try#layout=');
+	const hash = new URL(url!).hash;
+	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toContain('Secret sender');
+	await page.keyboard.press('Escape');
+	await b('Saved in this browser').waitFor();
+	await page.reload();
+	await b('Site settings').click();
+	await page.getByText('Share this page’s layout').click();
+	await expect(share).toBeChecked();
+	await page.keyboard.press('Escape');
+	await page.goto('about:blank');
+	await page.goto(`/edit/try${hash}`);
+	await b('Not now').click();
+	await expect(page).toHaveURL(/\/edit\/try$/);
+	await page.goto('about:blank');
+	await page.goto(`/edit/try${hash}`);
+	await b('Add as new page').click();
+	await expect(page.locator('[data-section="section-1"]')).toBeVisible();
+	await b('Undo').click();
+	await expect(page.locator('[data-section="hero"]')).toBeVisible();
+	await b('Site settings').click();
+	await expect(page.getByLabel('Site name', { exact: true })).toHaveValue('Secret sender');
+});
+
+test('a layout can start a guest draft at 320px without importing the sender', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	const code = Buffer.from(
+		JSON.stringify({ version: 1, parts: [{ kind: 'hero' }, { kind: 'quote' }], name: 'Not mine' })
+	).toString('base64url');
+	await page.goto('about:blank');
+	await page.goto(`/edit/try#layout=${code}`);
+	await button(page, 'Use this layout').click({ timeout: 15000 });
+	await expect(page.locator('[data-section]')).toHaveCount(2);
+	await expect(page.getByText('Not mine')).toHaveCount(0);
+	await expect(page).toHaveURL(/\/edit\/try$/);
+	await expect(
+		page.locator('header button').filter({ hasText: 'Saved in this browser' })
+	).toBeAttached();
+	await page.reload();
+	await expect(page.locator('[data-section]')).toHaveCount(2);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('heading and body fonts work independently through Undo, a draft and phone Preview', async ({
+	page
+}) => {
+	page.setDefaultTimeout(14000);
+	await page.setViewportSize({ width: 320, height: 680 });
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await page.getByRole('button', { name: /^Product/ }).click();
+	await b('Start editing').click();
+	const title = page.getByRole('textbox', { name: 'Hero title' });
+	await title.fill('North');
+	const body = page.locator('[data-section=hero]').getByRole('textbox', { name: 'Description' });
+	await body.fill('Evening edition');
+	await b('Site settings').click();
+	await page.getByText('Fonts & corners', { exact: true }).click();
+	const font = (name: string, face: string) =>
+		page.getByRole('group', { name, exact: true }).getByRole('radio', { name: face, exact: true });
+	await font('Headings', 'Source Serif 4').click();
+	await font('Body text', 'Nunito').click();
+	await expect(title).toHaveCSS('font-family', /Source Serif/);
+	await expect(body).toHaveCSS('font-family', /Nunito/);
+	const settings = page.getByRole('dialog');
+	expect(await settings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+	await page.keyboard.press('Escape');
+	await b('Undo').click();
+	await expect(body).toHaveCSS('font-family', /Geist/);
+	await b('Redo').click();
+	await expect(
+		page.locator('header button').filter({ hasText: 'Saved in this browser' })
+	).toBeAttached();
+	await page.reload();
+	await b('Preview').click();
+	await expect(page.getByRole('heading', { name: 'North' })).toHaveCSS(
+		'font-family',
+		/Source Serif/
+	);
+	await expect(page.getByText('Evening edition', { exact: true })).toHaveCSS(
+		'font-family',
+		/Nunito/
+	);
+});
+
+test('choosing Photography keeps Simple mode and alternatives usable at 320px', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	const b = (name: string) => button(page, name);
+	await b('Templates').click();
+	await b('Start editing').click();
+	await expect(page.locator('[data-section="gallery"]')).toBeVisible();
+	await b('Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await expect(page.getByRole('radio', { name: 'Simple' })).toBeChecked();
+	await page.getByText('Change section type', { exact: true }).click();
+	await page.getByRole('radio', { name: 'Carousel', exact: true }).click();
+	await expect(page.getByRole('radio', { name: 'Carousel', exact: true })).toBeChecked();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

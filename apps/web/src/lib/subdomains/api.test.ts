@@ -65,6 +65,18 @@ describe('/api/subdomain', () => {
 		expect((await call(GET, ev('did:plc:a'))).body).toEqual({});
 	});
 
+	it('a first address offer cannot rename a site or claim under a different account', async () => {
+		const firstFor = 'did:plc:a';
+		const claim = (name: string, owner = firstFor) =>
+			call(POST, ev(owner, 'POST', { name, firstFor }));
+		expect((await claim('bluemoon', 'did:plc:b')).status).toBe(409);
+		expect((await claim('bluemoon')).status).toBe(200);
+		expect((await claim('bluemoon')).status).toBe(200);
+		expect((await claim('greenmoon')).status).toBe(409);
+		expect((await call(GET, ev(firstFor))).body.name).toBe('bluemoon');
+		expect((await call(GET, ev('did:plc:b'))).body).toEqual({});
+	});
+
 	it('validates names', async () => {
 		for (const name of ['www', 'A', '-x-', 'a.b', 42]) {
 			const res = await call(POST, ev('did:plc:a', 'POST', { name }));

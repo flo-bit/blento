@@ -22,6 +22,9 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { isSticker } from '../page/stickers.ts';
+import { isSectionPhoto } from '../page/section-photo.ts';
+import { sectionLook } from '../page/section-look.ts';
 import { sections, variantOf, type SectionKind as Kind } from '../page/sections.ts';
 
 type Data = Record<string, unknown>;
@@ -39,7 +42,9 @@ export function kindOf(node: PageNode): Kind {
 
 /** Sections that are not the profile: what the page stacks. */
 export const contentOf = (page: StoredPage | undefined) =>
-	sectionsOf(page).filter((node) => kindOf(node) !== 'profile');
+	sectionsOf(page).filter(
+		(node) => !isSticker(node) && !isSectionPhoto(node) && kindOf(node) !== 'profile'
+	);
 
 export const holdsCards = (node: PageNode | undefined) =>
 	!!node && sections[kindOf(node)].cards !== 'none';
@@ -62,6 +67,9 @@ export function isHeading(node: PageNode): boolean {
 
 /** A section is called by the Heading element it starts with, else by its kind. */
 export function sectionName(node: PageNode): string {
+	if (isSticker(node)) return 'Sticker';
+	const name = sectionLook(node).name;
+	if (name) return name.trim();
 	const kind = kindOf(node);
 	const children = childrenOf(node);
 	const first =
@@ -71,7 +79,17 @@ export function sectionName(node: PageNode): string {
 	const text = first && isHeading(first) ? String(obj(first.content).text ?? '').trim() : '';
 	// A list keeps its stored label (it is published above it): that is its name.
 	const label = typeof node.label === 'string' ? node.label.trim() : '';
-	return text || label || sections[kind].name;
+	return (
+		text ||
+		label ||
+		(kind === 'links'
+			? 'List'
+			: kind === 'list'
+				? 'Live list'
+				: kind === 'grid'
+					? 'Grid'
+					: sections[kind].name)
+	);
 }
 
 export interface Cell {
@@ -202,9 +220,41 @@ export function openEditor(
 	doc: PageDocument,
 	options?: PageEditorOptions
 ): CorePageEditor {
-	const editor = createPageEditor(host, convert(doc), options);
+	// On a first save Kit may adopt a page CID it just read, assuming an interrupted
+	// migration. Another tab can have published that page since the site check. Only
+	// retry pages this editor already holds; replacing others needs explicit Overwrite.
+	let firstSave: PageDocument | undefined;
+	const guard = (collection: string, rkey: string, swap?: string | null) => {
+		if (!firstSave || collection !== 'page.atmo.page' || !swap) return;
+		const known = [...firstSave.pages, ...firstSave.deleted].find((item) => item.rkey === rkey);
+		if (known?.cid !== swap) throw new Error('InvalidSwap');
+	};
+	const repo = { ...host.repo };
+	if (host.repo.putRecord)
+		repo.putRecord = async (input) => {
+			guard(input.collection, input.rkey, input.swapRecord);
+			return host.repo.putRecord!(input);
+		};
+	if (host.repo.deleteRecord)
+		repo.deleteRecord = async (input) => {
+			guard(input.collection, input.rkey, input.swapRecord);
+			return host.repo.deleteRecord!(input);
+		};
+	const editor = createPageEditor({ ...host, repo }, convert(doc), options);
 	markStored(doc);
-	return editor;
+	return {
+		...editor,
+		async save() {
+			const { doc: current, saving } = editor.get();
+			if (saving || current.site.cid) return editor.save();
+			firstSave = current;
+			try {
+				return await editor.save();
+			} finally {
+				firstSave = undefined;
+			}
+		}
+	};
 }
 
 /** The document with stored section labels converted (unchanged when there are none). */

@@ -6,6 +6,7 @@ import {
 	getAuthorFeed,
 	getCDNImageBlobUrl,
 	getHandleOrDid,
+	getRecord,
 	resolveHandle
 } from '#lib/atproto/methods.ts';
 import { sourceReader, DEFAULT_ALLOWED_ORIGINS, memoryCache } from '@atmo-dev/kit/page-sources';
@@ -31,6 +32,16 @@ export function blentoPageHost(
 		},
 		blobUrl: (owner, blob, opts) =>
 			getCDNImageBlobUrl({ did: owner, blob, type: opts?.format === 'jpeg' ? 'jpeg' : 'webp' }),
+		async stickerUrl(ref) {
+			const { resolvePin } = await import('#lib/page-blocks/stickers/records.ts');
+			return resolvePin(
+				ref,
+				(owner, collection, rkey) =>
+					getRecord({ did: owner as Did, collection: collection as never, rkey }),
+				(owner, cid) =>
+					getCDNImageBlobUrl({ did: owner, blob: { $type: 'blob', ref: { $link: cid } } }) ?? ''
+			);
+		},
 		qr: qrOverlay as QrAction,
 		openImage: openImageViewer,
 		playVideo: (id) => videoPlayer.show(id),

@@ -15,6 +15,7 @@ import type { PageHost } from '@atmo-dev/kit/page';
 import { compressImage } from '#lib/atproto/image-helper.ts';
 import { getCDNImageBlobUrl, getClient, resolveHandle } from '#lib/atproto/methods.ts';
 import { registry } from './registry.ts';
+import type { SiteIcons } from './site-icons.ts';
 import { idbDrafts } from './drafts.ts';
 
 const statusOf = (err: unknown) => (err as { status?: number } | undefined)?.status;
@@ -75,6 +76,9 @@ function pdsReader(client: unknown, did: string) {
 }
 
 export interface BlentoHostOptions {
+	icons?: SiteIcons;
+	onDraftConflict?: () => void;
+	blankSite?: boolean;
 	/** The signed-in account (the server's session). */
 	viewer: { did: string; handle?: string } | null;
 	/** `PUBLIC_ATMO_WRITE` for this account, as the server decided it. */
@@ -110,6 +114,7 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 				const { putRecord } = await import('#lib/atproto/repo.remote.ts');
 				try {
 					const result = await putRecord({
+						expectedDid: input.repo,
 						collection: input.collection,
 						rkey: input.rkey,
 						record: input.record,
@@ -125,6 +130,7 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 				const { deleteRecord } = await import('#lib/atproto/repo.remote.ts');
 				try {
 					await deleteRecord({
+						expectedDid: input.repo,
 						collection: input.collection,
 						rkey: input.rkey,
 						...(input.swapRecord ? { swapRecord: input.swapRecord } : {})
@@ -135,10 +141,14 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 			},
 			async uploadBlob(input) {
 				own(input.repo);
-				const { uploadBlob } = await import('#lib/atproto/repo.remote.ts');
+				const { uploadEditorBlob } = await import('#lib/atproto/repo.remote.ts');
 				const bytes = new Uint8Array(await input.bytes.arrayBuffer());
 				try {
-					return await uploadBlob({ bytes: Array.from(bytes), mimeType: input.mimeType });
+					return await uploadEditorBlob({
+						expectedDid: input.repo,
+						bytes: Array.from(bytes),
+						mimeType: input.mimeType
+					});
 				} catch (err) {
 					throw writeError(err, 'Could not upload.');
 				}
@@ -167,12 +177,13 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 				return new Blob([await response.arrayBuffer()], { type });
 			},
 			async copyOwnBlob({ cid, as }) {
+				if (!session) throw new PageSaveError('Please sign in again.');
 				const { copyOwnBlob } = await import('#lib/atmo/write/write.remote.ts');
 				try {
-					return await copyOwnBlob({ cid, as });
+					return await copyOwnBlob({ expectedDid: session, cid, as });
 				} catch (err) {
 					const refused = copyRefusalFor(err, as);
-					if (!refused) throw err;
+					if (!refused) throw writeError(err, 'Could not copy the file. Try again.');
 					return { refused };
 				}
 			},
@@ -197,7 +208,7 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 		features: { customDomain: false },
 		...(options.legacy ? { legacy: { migrate: options.legacy } } : {}),
 		forbiddenRecords: (uri) => isPlaceholderTile(uri),
-		drafts: idbDrafts(),
+		drafts: idbDrafts(options.icons, options.onDraftConflict, options.blankSite),
 		afterSave: (result) => {
 			// Only the owner can request bounded regeneration of the preview image.
 			if (result.written.length && session) {

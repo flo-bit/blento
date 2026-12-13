@@ -1,310 +1,269 @@
 <script lang="ts">
-	// The settings of one element or section: what is not text on the page. An element's own
-	// settings are Blento's settings component for its card type, on an `Item` that is written back
-	// into the node through the core (`editCard`, a difference write: fields it does not know stay).
-	// Then the colour and Delete. Sections: their layout, list source, width, order.
-	import { untrack } from 'svelte';
-	import {
-		Icon,
-		IconButton,
-		Input,
-		Label,
-		Select,
-		ToggleGroup,
-		ToggleGroupItem
-	} from '@atmo-dev/kit';
+	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
 	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
-	import type { PageNode } from '@atmo-dev/kit/page';
-	import { COUNTS, readList, type Source } from '@atmo-dev/kit/page-editor/core';
-	import { CardDefinitionsByType } from '#lib/cards/index.ts';
-	import ColorSelect from '#lib/components/ui/ColorSelect.svelte';
-	import { nodeColor } from '#lib/page/theme.ts';
-	import type { Item } from '#lib/types.ts';
+	import CardLayout from './CardLayout.svelte';
+	import CardTransfer from './CardTransfer.svelte';
+	import WebTilePicker from './WebTilePicker.svelte';
+	import { isSimpleLayout } from '../recipes.ts';
+	import SectionOptions from './SectionOptions.svelte';
+	import ImageRatio from './ImageRatio.svelte';
+	import CardSize from './CardSize.svelte';
+	import Position from './Position.svelte';
+	import { readSocial } from '../../page/social.ts';
+	import LinkImage from './LinkImage.svelte';
+	import { SettingsTextSize, SettingsToggle } from '#lib/cards/_settings/index.ts';
+	import { textSizeClasses } from '../../page/cards/text/styles.ts';
+	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
+	import CardFields from './CardFields.svelte';
+	import { controlsFor } from '../canvas/controls.ts';
+	import { toUri, type PageNode } from '@atmo-dev/kit/page';
+	import { readFeed, configuredFeed } from '../../page/feed.ts';
+	import FeedSettings from './FeedSettings.svelte';
+	import CardColor from './CardColor.svelte';
 	import { sections } from '../../page/sections.ts';
-	import { cellOf, kindOf } from '../document.ts';
-	import { presetsFor } from '../canvas/rules.ts';
+	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
+	import { blockSettings } from '#lib/page-blocks/editor.ts';
+	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
-
 	let {
 		ed,
 		node,
 		fixed = false,
+		structure = false,
 		touch = false
 	}: {
 		ed: EditorState;
 		node: PageNode;
-		/** Sizes are in the card bar on touch. */
-		touch?: boolean;
-		/** The node stays where it is: no moving, no deleting. */
+		structure?: boolean;
 		fixed?: boolean;
+		touch?: boolean;
 	} = $props();
-
-	const id = $props.id();
+	let preview = $state<LinkImage>();
 	let where = $derived(ed.find(node.id));
 	let isSection = $derived(!where?.parent);
 	let kind = $derived(kindOf(node));
 	let type = $derived(isSection ? undefined : ed.typeOf(node));
-	let definition = $derived(type ? CardDefinitionsByType[type.cardType] : undefined);
-	let editable = $derived(type?.level === 'content');
-	let surface = $derived(
-		(node.style?.surface as string | undefined) ?? type?.defaultColor ?? 'base'
-	);
-	// The card's colour as the current editors name it: a role, or a palette colour (`custom`).
-	const PALETTE = [
-		'red',
-		'orange',
-		'amber',
-		'yellow',
-		'lime',
-		'green',
-		'emerald',
-		'teal',
-		'cyan',
-		'sky',
-		'blue',
-		'indigo',
-		'violet',
-		'purple',
-		'fuchsia',
-		'pink',
-		'rose'
-	].map((label) => ({ label, class: `text-${label}-500` }));
-	let own = $derived(node.style?.color ? nodeColor(node.style.color) : {});
-	let colorMode = $derived(
-		own.name || own.style
-			? 'custom'
-			: surface === 'accent' || surface === 'transparent'
-				? surface
-				: 'base'
-	);
-	let lastCustom = $state('rose');
-	let custom = $derived(PALETTE.find((entry) => entry.label === own.name));
-	function setMode(mode: string) {
-		if (mode === colorMode) return;
-		if (mode === 'custom') return ed.setCardColor(node, lastCustom);
-		if (own.name) lastCustom = own.name;
-		ed.setCardColor(node, mode);
-	}
-	// Size presets on a mouse (touch has them in the card bar), as the current editors offer them.
-	let inGrid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
-	let presets = $derived(
-		inGrid && type?.size?.resizable !== false
-			? presetsFor(definition, ed.arrangement === 'default')
-			: []
-	);
-	let cell = $derived(cellOf(node, ed.arrangement));
-	let list = $derived(kind === 'list' ? readList(node as never) : undefined);
-
-	// The element's settings as Blento's settings components edit them.
-	let item = $state<Item>(shim());
-	function shim(): Item {
-		return {
-			id: node.id,
-			x: 0,
-			y: 0,
-			w: 2,
-			h: 2,
-			mobileX: 0,
-			mobileY: 0,
-			mobileW: 4,
-			mobileH: 4,
-			cardType: type?.cardType ?? '',
-			cardData: structuredClone(ed.settingsOf(node)),
-			color: surface
-		};
-	}
-	let error = $state('');
-	// svelte-ignore state_referenced_locally
-	let written = JSON.stringify(item.cardData);
-	$effect(() => {
-		const next = JSON.stringify(item.cardData);
-		untrack(() => {
-			if (next === written || !editable) return;
-			const data = $state.snapshot(item.cardData) as Record<string, unknown>;
-			// A picture chosen in this browser: uploaded by the save (an `uploadImage` task).
-			const image = data.image as { blob?: Blob } | undefined;
-			if (type?.cardType === 'image' && image?.blob) {
-				written = next;
-				ed.addImageFile(new File([image.blob], 'image', { type: image.blob.type }), node);
-				return;
-			}
-			const message = ed.editCard(node, data);
-			error = message ?? '';
-			if (!message) written = next;
-		});
+	let grid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
+	let controls = $derived(controlsFor(type, grid));
+	const canChangeRatio = $derived.by(() => {
+		const parent = where?.parent;
+		if (!parent) return false;
+		const section = kindOf(parent);
+		if (section !== 'gallery') return section === 'links' || section === 'marquee';
+		const layout = blockOptions(parent).layout;
+		return layout === 'Masonry' || layout === 'Justified' || layout === 'Filmstrip';
 	});
+	function format(patch: Record<string, unknown>) {
+		const error = ed.editCard(node, { ...ed.settingsOf(node), ...patch });
+		if (error) ed.say(error);
+	}
+	let surface = $derived(
+		node.style?.surface ??
+			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
+	);
+	let feed = $derived(isSection ? readFeed(node) : configuredFeed(node));
 </script>
 
 <div class="grid gap-4">
 	{#if isSection}
-		{#if kind === 'grid' || kind === 'links'}
-			<ToggleGroup
-				class="w-fit"
-				aria-label="Layout"
-				bind:value={
-					() => kind,
-					(value) => void (value && value !== kind && ed.setLayout(node, value as 'grid' | 'links'))
-				}
+		{@const Fields = blockSettings(kind)}
+		{#if isBlock(kind)}
+			{#if structure && isSimpleLayout(kind)}
+				<details class="text-[.8125rem]">
+					<summary class="cursor-pointer py-1 font-medium">Change section type</summary>
+					<div class="mt-2 grid gap-2"><CardLayout {ed} {node} /></div>
+				</details>
+			{/if}
+			{#if Fields}<Fields {ed} {kind} section={node} options={blockOptions(node)} {touch} />{/if}
+		{:else if kind === 'grid' || kind === 'links'}{#if structure}<CardLayout {ed} {node} />{/if}
+		{:else if feed}
+			<FeedSettings
+				{feed}
+				publications={ed.publications}
+				onchange={(next) => ed.editFeed(node, next)}
+			/>
+		{:else if kind !== 'profile' && kind !== 'text'}<p
+				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
-				<ToggleGroupItem value="grid">Grid</ToggleGroupItem>
-				<ToggleGroupItem value="links">List</ToggleGroupItem>
-			</ToggleGroup>
-		{:else if kind === 'list' && list}
-			<div class="grid gap-1.5">
-				<Label for="{id}-source">Shows</Label>
-				<Select
-					id="{id}-source"
-					value={list.source ?? ''}
-					onchange={(event) => ed.editList(node, { source: event.currentTarget.value as Source })}
-				>
-					<option value="posts">Bluesky posts</option>
-					<option value="blog">Blog posts</option>
-					<option value="events">Events</option>
-				</Select>
-			</div>
-			<Select
-				aria-label="How many"
-				value={String(list.count ?? 5)}
-				onchange={(event) => ed.editList(node, { count: Number(event.currentTarget.value) })}
-			>
-				{#each COUNTS as count (count)}<option value={String(count)}>
-						The latest {count}
-					</option>{/each}
-			</Select>
-		{:else if kind === 'text'}
-			<ToggleGroup
-				class="w-fit"
-				aria-label="Width"
-				bind:value={
-					() => (node.style?.width === 'narrow' ? 'narrow' : 'wide'),
-					(value) => void (value && ed.setWidth(node, value === 'narrow' ? 'narrow' : 'normal'))
-				}
-			>
-				<ToggleGroupItem value="narrow">Narrow</ToggleGroupItem>
-				<ToggleGroupItem value="wide">Wide</ToggleGroupItem>
-			</ToggleGroup>
-		{:else if kind !== 'profile'}
-			<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
 				Made in another app. It stays as it is.
-			</p>
+			</p>{/if}
+		{#if kind !== 'profile' && kind !== 'other'}<SectionOptions
+				{ed}
+				{node}
+				{fixed}
+				expanded={!structure && (kind === 'grid' || kind === 'links')}
+			/>{/if}
+		{#if !fixed}
+			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
+				{#if ed.content.length > 1}
+					<IconButton
+						size="sm"
+						label="Move up"
+						disabled={ed.content.indexOf(node) <= 0}
+						onclick={() => ed.moveSection(node, -1)}
+					>
+						<Icon img={ArrowUp} size={16} />
+					</IconButton>
+					<IconButton
+						size="sm"
+						label="Move down"
+						disabled={ed.content.indexOf(node) === ed.content.length - 1}
+						onclick={() => ed.moveSection(node, 1)}
+					>
+						<Icon img={ArrowDown} size={16} />
+					</IconButton>
+				{/if}
+				<Button
+					size="sm"
+					variant="ghost"
+					class="red ml-auto gap-1.5 px-2"
+					onclick={() => ed.remove(node.id)}
+				>
+					<Icon img={Trash2} size={15} />Delete section
+				</Button>
+			</div>
 		{/if}
-	{:else if editable && definition?.settingsComponent}
-		<definition.settingsComponent bind:item onclose={() => (ed.settingsOpen = false)} />
-	{:else if !editable}
-		<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
-			{type
-				? 'Shown as published. Move, resize or delete it here.'
-				: 'Made in another app. It stays as it is.'}
-		</p>
-	{/if}
-
-	{#if error}
-		<p role="alert" class="text-[.8125rem] text-red-700 dark:text-red-400">{error}</p>
-	{/if}
-
-	{#if !isSection && type && definition?.canHaveLabel && type.level !== 'cell'}
-		<div class="grid gap-1.5">
-			<Label for="{id}-label">Label</Label>
-			{#if editable && type.caption === 'title'}
-				<Input
-					id="{id}-label"
-					bind:value={
-						() => String(item.cardData.label ?? ''), (value) => (item.cardData.label = value)
-					}
-					placeholder="Shown on the card"
-				/>
-			{:else}
-				<Input
-					id="{id}-label"
-					value={node.label ?? ''}
-					placeholder="Shown on the card"
-					oninput={(event) => ed.setLabel(node, event.currentTarget.value)}
-				/>
-			{/if}
-		</div>
-	{/if}
-
-	{#if !isSection && type && definition?.allowSetColor !== false}
-		<div class="grid gap-2">
-			<ToggleGroup
-				class="w-fit"
-				aria-label="Colour"
-				bind:value={() => colorMode, (value) => void (value && setMode(value))}
-			>
-				<ToggleGroupItem value="base">Plain</ToggleGroupItem>
-				<ToggleGroupItem value="accent">Accent</ToggleGroupItem>
-				<ToggleGroupItem value="transparent">None</ToggleGroupItem>
-				<ToggleGroupItem value="custom">Custom</ToggleGroupItem>
-			</ToggleGroup>
-			{#if colorMode === 'custom'}
-				<ColorSelect
-					label="Card colour"
-					selected={custom}
-					colors={PALETTE}
-					onselected={(color) => {
-						lastCustom = color.label;
-						ed.setCardColor(node, color.label);
+	{:else if feed}
+		<FeedSettings
+			{feed}
+			publications={ed.publications}
+			onchange={(next) => ed.editFeed(node, next)}
+		/>
+	{:else}
+		{#if type?.type === 'webtile'}
+			{#key ed.settingsOf(node).uri}<WebTilePicker
+					current={String(ed.settingsOf(node).uri)}
+					choose={(settings) => {
+						const error = ed.editCard(node, settings);
+						if (error) ed.say(error);
+						else ed.settingsOpen = false;
 					}}
-					class="gap-1.5"
+				/>{/key}
+		{:else if controls.social}
+			{@const group = readSocial(node)}
+			<Position
+				{grid}
+				align={group.align}
+				vertical={group.verticalAlign}
+				onchange={(align, verticalAlign) => {
+					const error = ed.saveSocial({ ...group, align, verticalAlign }, node);
+					if (error) ed.say(error);
+				}}
+			/>
+		{:else if controls.text}
+			{@const data = ed.settingsOf(node)}
+			{@const heading = controls.kind === 'section'}
+			<div class="grid gap-2">
+				<Position
+					{grid}
+					align={data.textAlign === 'right'
+						? 'end'
+						: data.textAlign === 'center'
+							? 'center'
+							: 'start'}
+					vertical={data.verticalAlign === 'bottom'
+						? 'bottom'
+						: data.verticalAlign === 'center' || (!data.verticalAlign && heading)
+							? 'center'
+							: 'top'}
+					onchange={(x, y) =>
+						format({
+							textAlign: x === 'start' ? 'left' : x === 'end' ? 'right' : 'center',
+							...(grid ? { verticalAlign: y } : {})
+						})}
+				/>
+				<SettingsTextSize
+					max={(heading ? headingSizes : textSizeClasses).length - 1}
+					fallback={heading ? 1 : 0}
+					bind:value={
+						() => data.textSize as number | undefined, (value) => format({ textSize: value })
+					}
+				/>
+			</div>
+		{:else if controls.image}
+			{@const data = ed.settingsOf(node)}
+			{#if canChangeRatio}<ImageRatio {ed} {node} />{/if}
+			<label class="grid gap-1 text-sm font-medium">
+				Alt text
+				<Input
+					placeholder="Describe the image"
+					value={String(data.alt ?? '')}
+					oninput={(event) => format({ alt: event.currentTarget.value })}
+				/>
+			</label>
+			<label class="grid gap-1 text-sm font-medium">
+				URL
+				<Input
+					inputmode="url"
+					placeholder="Add a link (optional)"
+					value={String(data.href ?? '')}
+					onkeydown={(event) => {
+						if (event.key === 'Enter') event.currentTarget.blur();
+					}}
+					onchange={(event) => {
+						const raw = event.currentTarget.value.trim();
+						const href = toUri(raw);
+						if (raw && !href) {
+							event.currentTarget.value = String(data.href ?? '');
+							return ed.say('Enter a valid address.');
+						}
+						format({ href: href ?? '' });
+					}}
+				/>
+			</label>
+		{:else if controls.fluid}
+			<label class="grid gap-2 text-sm">
+				Text size
+				<input
+					type="range"
+					min="0.1"
+					max="0.8"
+					step="0.01"
+					class="accent-accent-500"
+					value={Number(ed.settingsOf(node).fontSize ?? 0.33)}
+					oninput={(event) => format({ fontSize: event.currentTarget.value })}
+				/>
+			</label>
+		{:else if type?.type === 'link' && grid}
+			{@const data = ed.settingsOf(node)}
+			{#if data.favicon}<Button
+					variant="secondary"
+					size="sm"
+					onclick={() => format({ favicon: undefined })}
+				>
+					Remove link icon
+				</Button>{/if}
+			<LinkImage {ed} {node} bind:this={preview} />
+			<div class="flex flex-wrap gap-2">
+				<Button size="sm" variant="secondary" onclick={() => preview?.pick()}>
+					{data.image ? 'Replace preview image' : 'Add preview image'}
+				</Button>
+				{#if data.image}<Button
+						size="sm"
+						variant="ghost"
+						onclick={() => format({ image: undefined, showBackgroundImage: false })}
+					>
+						Remove
+					</Button>{/if}
+			</div>
+			{#if data.image}
+				<SettingsToggle
+					label="Fill the card with the preview image"
+					checked={!!data.showBackgroundImage}
+					onCheckedChange={(value) =>
+						format({ showBackgroundImage: value, title: data.title || data.domain || data.href })}
 				/>
 			{/if}
-		</div>
-	{/if}
-
-	{#if presets.length > 1 && !touch}
-		<ToggleGroup
-			class="w-fit"
-			aria-label="Size"
-			bind:value={
-				() =>
-					presets.find((size) => size.width === cell.width && size.height === cell.height)?.label ??
-					'',
-				(value) => {
-					const size = presets.find((entry) => entry.label === value);
-					if (size) ed.resize(node, size.width, size.height);
-				}
-			}
-		>
-			{#each presets as size (size.label)}
-				<ToggleGroupItem
-					value={size.label}
-					aria-label={size.label}
-					title={size.label}
-					class="grid size-8 place-items-center p-0"
-				>
-					<span
-						class="block rounded-[3px] bg-current"
-						style:width="{size.w * 5}px"
-						style:height="{size.h * 5}px"
-					></span>
-				</ToggleGroupItem>
-			{/each}
-		</ToggleGroup>
-	{/if}
-
-	{#if !fixed}
-		<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
-			{#if where && isSection}
-				<IconButton
-					size="sm"
-					label="Move up"
-					disabled={ed.content.indexOf(node) <= 0}
-					onclick={() => ed.moveSection(node, -1)}
-				>
-					<Icon img={ArrowUp} size={16} />
-				</IconButton>
-				<IconButton
-					size="sm"
-					label="Move down"
-					disabled={ed.content.indexOf(node) === ed.content.length - 1}
-					onclick={() => ed.moveSection(node, 1)}
-				>
-					<Icon img={ArrowDown} size={16} />
-				</IconButton>
-			{/if}
-			<IconButton size="sm" label="Delete" class="red ml-auto" onclick={() => ed.remove(node.id)}>
-				<Icon img={Trash2} size={16} />
-			</IconButton>
-		</div>
+		{:else if controls.extra}{#key ed.historyRevision}<CardFields {ed} {node} />{/key}
+		{:else if type?.level !== 'content'}<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
+				{type
+					? 'Shown as published. Move or resize it here.'
+					: 'Made in another app. It stays as it is.'}
+			</p>{/if}
+		{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{#if controls.color}
+			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
+		{/if}
+		<CardTransfer {ed} id={node.id} />
 	{/if}
 </div>

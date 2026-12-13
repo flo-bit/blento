@@ -9,7 +9,13 @@
 import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
+import { blockOptions } from './blocks.ts';
+import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
+import { STICKER } from './stickers.ts';
+import { SECTION_PHOTO } from './section-photo.ts';
+import { readFrame } from './image-frame.ts';
+import { isSocialGroup } from './social.ts';
 import type { Leaf, ViewNode } from './types.ts';
 
 type Data = Record<string, unknown>;
@@ -48,6 +54,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 		return {
 			type: 'profile',
 			id: node.id,
+			...(obj(node.style).imageFrame ? { imageFrame: readFrame(node.style) } : {}),
 			position: obj(node.presentation).position === 'side' ? 'side' : 'top'
 		};
 	}
@@ -83,7 +90,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	const align = flow.align;
 	return {
 		type: 'flow',
-		...(sectionKind && { sectionKind }),
+		...(sectionKind && { sectionKind, options: blockOptions({ style: node.style }) }),
 		id: node.id,
 		label: repair ? undefined : str(node.label),
 		horizontal: flow.direction === 'horizontal',
@@ -91,7 +98,9 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 		align: align === 'start' || align === 'center' || align === 'end' ? align : undefined,
 		children: (children ?? [])
 			.map((child) =>
-				Array.isArray(child.children) && !child.generatedChildren
+				Array.isArray(child.children) &&
+				!child.generatedChildren &&
+				!isSocialGroup(child as unknown as PageNode)
 					? toView(child, ctx, true)
 					: toLeaf(child, ctx)
 			)
@@ -104,7 +113,17 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
 	return (
 		nodes
-			.map((node) => toView(node, ctx, true))
+			.map((node) => {
+				const look = sectionLook({ style: node.style });
+				if (look.hidden || node.preset === STICKER || node.preset === SECTION_PHOTO) return null;
+				const view = toView(node, ctx, true);
+				const frame = publicLook(look);
+				if (view && view.type !== 'profile' && frame) {
+					view.frame = frame;
+					if (frame.width) view.width = frame.width === 'narrow' ? 'narrow' : undefined;
+				}
+				return view;
+			})
 			.filter((node): node is ViewNode => node !== null)
 			// A grid without cards or a heading draws nothing, as the legacy renderer did.
 			.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label)

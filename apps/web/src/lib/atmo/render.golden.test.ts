@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { writeColor } from '@atmo-dev/kit/page-editor/core';
 import type { Did } from '@atcute/lexicons';
 import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
 import {
@@ -206,6 +207,194 @@ describe('golden renders', () => {
 		await expect(`${JSON.stringify(out, null, '\t')}\n`).toMatchFileSnapshot(
 			'__golden__/legacy.json'
 		);
+	});
+
+	it('renders creative flows from public records, with a content-free invitation only after opt-in', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find(
+			(record) => record.uri.includes('/page.atmo.page/') && record.value.path === '/'
+		)!;
+		const flow = (preset: string, copy: string[], style: Value = {}) => ({
+			id: preset,
+			kind: 'container',
+			preset,
+			layout: { $type: 'page.atmo.layout#flow' },
+			style,
+			children: copy.map((text, index) => ({
+				id: `${preset}-${index}`,
+				kind: 'leaf',
+				content: { $type: 'page.atmo.content#text', format: 'plain', text }
+			}))
+		});
+		page.value.sections = [
+			flow('hero', ['A borrowed sky', 'A print journal'], {
+				section: { name: 'Outline only', width: 'full', space: 'flush' },
+				block: { tone: 'clear' }
+			}),
+			flow('accordion', ['How many copies?', 'An edition of twenty.']),
+			flow('quote', ['An untold story', 'K.'], { block: { font: 'serif' } }),
+			flow('divider', [], { block: { pattern: 'dots' } }),
+			flow('timeline', ['March', 'Under the stars', 'A night walk.']),
+			flow('split', ['Not for display'], { section: { hidden: true } })
+		];
+		const args = { did: bundle.did, path: '/', base: `/p/${bundle.handle}` };
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const original = await draw(args);
+		expect(original.html).toContain('data-story="hero"');
+		expect(original.html).toContain('data-width="full"');
+		for (const phrase of [
+			'A borrowed sky',
+			'An edition of twenty.',
+			'An untold story',
+			'Under the stars'
+		])
+			expect(original.html).toContain(phrase);
+		for (const word of [
+			'Add photo',
+			'Add question',
+			'data-section-handle',
+			'data-settings-button',
+			'Not for display',
+			'Outline only',
+			'Use this layout'
+		])
+			expect(original.html).not.toContain(word);
+		expect(JSON.parse(original.data).atmo.layoutCode).toBeUndefined();
+		page.value.theme = { shareLayout: true };
+		const enabled = await draw(args);
+		const code = JSON.parse(enabled.data).atmo.layoutCode;
+		expect(code).toBeTruthy();
+		const decoded = Buffer.from(code, 'base64url').toString();
+		expect(JSON.parse(decoded).parts.map((p: Value) => p.kind)).toEqual([
+			'hero',
+			'accordion',
+			'quote',
+			'divider',
+			'timeline'
+		]);
+		for (const word of ['A borrowed sky', 'Not for display', 'Outline only', bundle.did])
+			expect(decoded).not.toContain(word);
+		const { trialEnabled } = await import('#lib/page-editor/trial-enabled.ts');
+		expect(enabled.html.includes('Use this layout')).toBe(trialEnabled);
+	});
+
+	it('renders page stickers outside the content flow without controls or extra layout slots', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const photo = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		page.value.sections = [
+			...sections,
+			{
+				...photo,
+				id: 'decoration',
+				preset: 'page-sticker',
+				style: { sticker: { wide: { x: 265, y: 200, size: 130, angle: -35 } } }
+			}
+		];
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html, data } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html).toContain('data-artwork="decoration"');
+		expect(html).toContain('--angle: -35');
+		expect(html).not.toContain('Move sticker');
+		const { atmo } = JSON.parse(data);
+		expect(atmo.stickers).toHaveLength(1);
+		expect(atmo.sections.some((s: Value) => s.id === 'decoration')).toBe(false);
+	});
+
+	it('renders WebTiles as store links before hydration in both Grid and List', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const cell = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+		const content = { $type: 'page.atmo.content#tile', uri: `at://${did}/ing.dasl.masl/sun` };
+		cell.content = content;
+		cell.fallback = { title: 'Sky dial', uri: 'https://example.org/ignored' };
+		sections
+			.find((s) => s.id === 'contact')!
+			.children.push({ id: 'sundial', kind: 'leaf', content });
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html.match(/data-webtile="idle"/g)).toHaveLength(2);
+		expect(html).toContain(`href="https://apps.atmo.tools/app/${did}/sun"`);
+		expect(html).toContain('Sky dial');
+		expect(html).not.toContain('Runs in Preview');
+		expect(html).not.toContain('load.webtil.es');
+	});
+
+	it('renders a background only inside its target section with no independent card or controls', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const photo = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		const paper = (target: string) => ({
+			...photo,
+			id: `background-${target}`,
+			preset: 'section-photo',
+			style: {
+				sectionPhoto: { target, shade: 46, ink: 'dark' },
+				imageFrame: { ratio: 'original', x: 200, y: 500, zoom: 175 }
+			}
+		});
+		page.value.sections = [...sections, paper('work'), paper('absent')];
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html, data } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html.match(/data-section-photo/g)).toHaveLength(1);
+		expect(html).toContain('--shade: 0.46');
+		expect(html).toContain('--crop-x: 20%; --crop-y: 50%; --crop-scale: 1.75');
+		expect(html).not.toContain('Crop image');
+		const { atmo } = JSON.parse(data);
+		expect(atmo.sectionPhotos).toHaveLength(1);
+		expect(atmo.sections.some((s: { id: string }) => s.id.startsWith('background-'))).toBe(false);
+	});
+
+	it('renders the profile crop on the avatar only, without editor controls', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const profile = (page.value.sections as Value[]).find((node) => node.id === 'profile')!;
+		profile.style = { imageFrame: { ratio: 'original', x: 200, y: 500, zoom: 175 } };
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html).toMatch(
+			/<div(?=[^>]*profile-avatar)[^>]*--crop-x: 20%; --crop-y: 50%; --crop-scale: 1.75/
+		);
+		expect(html).not.toContain('Crop image');
+	});
+
+	it('renders stored Grid and List crops without changing the source image', async () => {
+		const bundle: Bundle = fixture('sections/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const sections = page.value.sections as { id: string; children: Value[] }[];
+		const photo = sections.find((s) => s.id === 'work')!.children.find((n) => n.id === 'work-4')!;
+		const rows = sections.find((s) => s.id === 'contact')!.children;
+		const imageFrame = { ratio: 'banner', x: 143, y: 920, zoom: 225 };
+		photo.style = { imageFrame };
+		rows.push({ ...photo, id: 'framed' }, { ...photo, id: 'original', style: {} });
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		expect(html.match(/--crop-x: 14.3%; --crop-y: 92%; --crop-scale: 2.25/g)).toHaveLength(2);
+		expect(html).toContain('aspect-ratio: 3;');
+		expect(html).toContain('natural-image-row');
+	});
+
+	it('renders a stored List with individual button, link and contact surfaces', async () => {
+		const bundle: Bundle = fixture('linktree/bundle.json');
+		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+		const rows = (page.value.sections as { id: string; children: Value[] }[]).find(
+			(section) => section.id === 'links'
+		)!.children;
+		const row = (id: string) => rows.find((item) => item.id === id)!;
+		writeColor(row('shop'), 'accent');
+		writeColor(row('press'), 'blue');
+		writeColor(row('contact'), 'transparent');
+		network(bundle.records, { [bundle.did]: bundle.handle });
+		const { html } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
+		// Ignore Svelte hydration markers between each surface and its anchor.
+		const markup = html.replace(/<!--.*?-->/gs, '');
+		expect(markup).toMatch(/data-card-surface="accent"[^>]*>\s*<a id="shop"/);
+		expect(markup).toMatch(/data-card-surface="accent"[^>]*\bblue\b[^>]*>\s*<a id="press"/);
+		expect(markup).toMatch(/data-card-surface="transparent"[^>]*>\s*<a id="contact"/);
 	});
 
 	it('a page over the budget renders only its fallback', async () => {

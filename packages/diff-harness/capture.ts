@@ -380,7 +380,7 @@ export async function contentSnapshot(
 		// The footer ("made with blento", Imprint, Privacy): the largest element around the imprint
 		// link with no other links and no cards in it.
 		const footerLink = (a: HTMLAnchorElement) =>
-			/\/(imprint|privacy)$|^https:\/\/blento\.app\/?$/.test(a.href);
+			/\/(imprint|privacy)$|^https:\/\/(blento\.app|atmo\.page)\/?$/.test(a.href);
 		const footers = [
 			...new Set(
 				[...document.querySelectorAll<HTMLAnchorElement>('a[href$="/imprint"]')].map((a) => {

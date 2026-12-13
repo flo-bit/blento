@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
-	import { imageSrc, safeHref } from '../../safe.ts';
+	import { cellStyle, imageSrc, safeHref } from '../../safe.ts';
+	import { frameStyle } from '../../image-frame.ts';
 
 	let { data, editing: isEditing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
@@ -9,8 +10,25 @@
 	const settings = $derived(data?.settings ?? {});
 
 	let src = $derived(imageSrc(settings.image, host));
+	let alt = $derived(String(settings.alt ?? ''));
 	let clickable = $derived(!settings.href && !isEditing && !!src);
+	let crop = $derived(frameStyle(settings.imageFrame));
 </script>
+
+{#snippet photo()}
+	<img
+		class={[
+			'absolute inset-0 h-full w-full object-cover opacity-100',
+			crop && 'atmo-framed-image',
+			!crop &&
+				(clickable || settings.href) &&
+				'transition-transform duration-300 ease-in-out group-hover/card:scale-101'
+		]}
+		style={cellStyle(crop ?? {})}
+		{src}
+		{alt}
+	/>
+{/snippet}
 
 {#key src}
 	{#if clickable}
@@ -18,23 +36,12 @@
 			type="button"
 			class="absolute inset-0 h-full w-full cursor-zoom-in"
 			onclick={() => src && host.openImage?.(src)}
-			aria-label="View image fullscreen"
+			aria-label={alt ? `View image fullscreen: ${alt}` : 'View image fullscreen'}
 		>
-			<img
-				class="absolute inset-0 h-full w-full object-cover opacity-100 transition-transform duration-300 ease-in-out group-hover/card:scale-101"
-				{src}
-				alt=""
-			/>
+			{@render photo()}
 		</button>
 	{:else}
-		<img
-			class={[
-				'absolute inset-0 h-full w-full object-cover opacity-100 transition-transform duration-300 ease-in-out',
-				settings.href ? 'group-hover/card:scale-101' : ''
-			]}
-			{src}
-			alt=""
-		/>
+		{@render photo()}
 	{/if}
 {/key}
 {#if settings.href && !isEditing}
@@ -46,7 +53,7 @@
 		use:qrOverlay={{ context: { title: settings.hrefText ?? 'Learn more' } }}
 	>
 		<span class="sr-only">
-			{settings.hrefText ?? 'Learn more'}
+			{settings.hrefText || alt || 'Learn more'}
 		</span>
 
 		<div

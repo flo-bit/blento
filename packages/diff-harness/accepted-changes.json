@@ -2,6 +2,30 @@
 	"$comment": "Deliberate visual changes, accepted for the release check (live-parity.ts, README: 'Accepting a change'). One rule per change; remove rules once the release that made the change is in production.",
 	"changes": [
 		{
+			"id": "atmo-page-credit",
+			"pr": "flo-bit/editor-polish",
+			"why": "The footer now credits atmo.page rather than blento.",
+			"selector": "div:has(> div > a[href$='/imprint']) > div:first-child",
+			"properties": ["pixels"],
+			"sites": "*"
+		},
+		{
+			"id": "heading-line-clamp",
+			"pr": "flo-bit/editor-polish",
+			"why": "Clamp the heading text inside a span rather than clamping the flex container, allowing another line when it fits.",
+			"selector": ".section-card",
+			"properties": ["presence", "padding-top", "overflow-x", "pixels"],
+			"sites": "*"
+		},
+		{
+			"id": "link-photo-frame",
+			"pr": "flo-bit/editor-polish",
+			"why": "Clip a link preview at its rounded frame rather than the image so panning and zoom retain the same corners.",
+			"selector": ".link-preview-wrap",
+			"properties": ["border-radius", "overflow-x"],
+			"sites": "*"
+		},
+		{
 			"id": "nav-without-avatar-and-name",
 			"pr": 433,
 			"why": "The multipage navigation drops the avatar and site name at its left (they linked home, as the Home item still does); the menu row gets lower and the page below moves up 8 px.",

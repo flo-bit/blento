@@ -52,8 +52,9 @@ export async function POST({ request, locals }) {
 	const { response, db, did } = guard(request, locals.did, true);
 	if (response) return response;
 	let name: unknown;
+	let firstFor: unknown;
 	try {
-		({ name } = await request.json());
+		({ name, firstFor } = await request.json());
 	} catch {
 		return fail('Invalid JSON body', 400);
 	}
@@ -61,7 +62,14 @@ export async function POST({ request, locals }) {
 	const problem = nameProblem(name);
 	if (problem) return fail(PROBLEM_TEXT[problem], 400);
 
-	const result = await claimSubdomain(db, did, name);
+	if (firstFor !== undefined && firstFor !== did)
+		return fail('Account changed. Reload the editor.', 409);
+	const result = await claimSubdomain(
+		db,
+		did,
+		name,
+		firstFor === did ? 'claim' : 'claim-or-rename'
+	);
 	if (!result.ok) {
 		return fail(result.reason === 'taken' ? 'Taken.' : 'This name is not available.', 409);
 	}

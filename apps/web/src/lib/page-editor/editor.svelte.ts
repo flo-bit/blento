@@ -5,13 +5,21 @@
  * pipeline see all of them.
  */
 import * as TID from '@atcute/tid';
+import type { SiteIcons } from './site-icons.ts';
+import { readHeader } from '../page/header.ts';
+import { configuredFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
+import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
+import { SvelteMap } from 'svelte/reactivity';
 import {
+	applyDrafts,
+	blankDocument,
 	blankSection,
 	cellsOf,
 	coreCardForNew,
 	coreCardType,
 	editCalls,
 	everyId,
+	tasksOf,
 	locate,
 	matchCoreCard,
 	newCardNode,
@@ -26,12 +34,13 @@ import {
 	setDraftHome,
 	toggleNavigation,
 	navigationOf,
+	pageUri,
+	titleOf,
 	setTitle,
 	setPreset,
 	setColor,
 	setScheme,
 	setSource,
-	setCount,
 	startSite,
 	isBlank,
 	writeColor,
@@ -40,7 +49,6 @@ import {
 	type CoreCardType,
 	type CorePageEditor,
 	type EditorSnapshot,
-	type FirstKind,
 	type GridItem,
 	type PageDocument,
 	type PageTask,
@@ -49,7 +57,7 @@ import {
 	type Source,
 	type StoredPage
 } from '@atmo-dev/kit/page-editor/core';
-import type { PageNode } from '@atmo-dev/kit/page';
+import { toUri, appLinkUri, type PageNode } from '@atmo-dev/kit/page';
 import {
 	cellOf,
 	contentOf,
@@ -63,7 +71,24 @@ import {
 	type Cell,
 	type ProfilePosition
 } from './document.ts';
+import {
+	isRecipe,
+	recipeSections,
+	recipes,
+	isSimpleLayout,
+	type Starter,
+	type SimpleLayout
+} from './recipes.ts';
+import { isSticker } from '../page/stickers.ts';
+import { newTile, webTile } from './webtile.ts';
+import { tileAddress } from '../page/webtile.ts';
+import { isSectionPhoto } from '../page/section-photo.ts';
+import { photoFor, stylePhoto } from './section-photo.ts';
+import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
+import { withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
+import { isSocialGroup, type SocialGroup } from '../page/social.ts';
+import { socialNode } from './social.ts';
 import { elementOf, elements, fits, registry, type Element } from './registry.ts';
 
 type Data = Record<string, unknown>;
@@ -71,9 +96,11 @@ const obj = (value: unknown): Data => (value && typeof value === 'object' ? (val
 
 export type Arrangement = 'default' | 'wide';
 export type PublishState = 'idle' | 'saving' | 'conflict';
-export type AddKind = 'elements' | 'sections' | 'page';
+export type AddKind = 'elements' | 'sections' | 'page' | 'sticker';
 
 const SEVERAL_KEY = 'page-editor:several-sections';
+// A row of icons needs more room than Kit's single social tile.
+const SOCIAL_WIDTH = { w: 4, mobileW: 8 };
 
 export class EditorState {
 	core: CorePageEditor;
@@ -93,12 +120,14 @@ export class EditorState {
 	/** This device asked for several sections (a page that has several shows them anyway). */
 	severalPreferred = $state(false);
 	publish = $state<PublishState>('idle');
+	partialPublish = $state(false);
 	/** Drafts whose base changed: offered to reapply. */
 	stale = $state.raw<RecordDraft[]>([]);
 	/** A short message at the bottom, with an optional action. */
 	note = $state<{ text: string; action?: { label: string; run: () => void } } | null>(null);
 	#noteTimer: ReturnType<typeof setTimeout> | undefined;
 	#load: () => Promise<PageDocument>;
+	publications?: () => Promise<{ uri: string; name: string }[]>;
 
 	constructor(core: CorePageEditor, load: () => Promise<PageDocument>) {
 		this.core = core;
@@ -106,6 +135,8 @@ export class EditorState {
 		this.snap = core.get();
 		this.open = this.home?.rkey ?? core.get().doc.pages[0].rkey;
 		core.subscribe((snapshot) => {
+			// A deletion's Undo must never undo a different, more recent edit.
+			if (snapshot.doc !== this.snap.doc && this.note?.action?.label === 'Undo') this.note = null;
 			this.snap = snapshot;
 			if (!pageOf(snapshot.doc, this.open))
 				this.open = this.home?.rkey ?? snapshot.doc.pages[0].rkey;
@@ -158,7 +189,12 @@ export class EditorState {
 	get several() {
 		return this.severalPreferred || this.content.length > 1;
 	}
+	get canInsertCard() {
+		return this.several || !this.content.length || holdsCards(this.section);
+	}
+	preview = $state(false);
 	setSeveral(on: boolean) {
+		if (!on && this.content.length > 1) return;
 		this.severalPreferred = on;
 		try {
 			localStorage.setItem(SEVERAL_KEY, on ? '1' : '0');
@@ -186,8 +222,17 @@ export class EditorState {
 	get selectedNode(): PageNode | undefined {
 		return this.selected ? this.find(this.selected)?.node : undefined;
 	}
+	get pageTasks() {
+		const key = this.page.key ?? this.open;
+		return this.doc.tasks.filter((task) => task.page === key);
+	}
 	typeOf(node: PageNode): CoreCardType | undefined {
-		return matchCoreCard(node, { did: this.did, tasks: this.doc.tasks } as never);
+		// A composed row may have the same native fallback as a single-source
+		// card. Never offer its card-specific controls or convert it into a Grid.
+		if (configuredFeed(node)) return;
+		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
+		if (webTile.match(node)) return webTile;
+		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
 		const type = this.typeOf(node);
@@ -196,6 +241,7 @@ export class EditorState {
 	/** What a node is called in titles. */
 	nameOf(node: PageNode): string {
 		if (!this.find(node.id)?.parent) return sectionName(node);
+		if (configuredFeed(node)) return 'Live list';
 		return this.elementOf(node)?.name ?? this.typeOf(node)?.meta.name ?? 'Element';
 	}
 	sectionName = sectionName;
@@ -209,7 +255,8 @@ export class EditorState {
 		return navigationOf(this.doc);
 	}
 	inMenu(page: StoredPage) {
-		return this.menu.some((item) => item.uri.endsWith(`/${page.rkey}`));
+		const uri = pageUri(this.doc, page.rkey);
+		return this.menu.some((item) => item.uri === uri);
 	}
 	profileOf(page: StoredPage): ProfilePosition {
 		return profilePosition(page);
@@ -247,13 +294,23 @@ export class EditorState {
 		const top = sectionsOf(this.page).find(
 			(node) => node.id === (where.path.length > 1 ? sectionsOf(this.page)[where.path[0]].id : id)
 		);
-		if (top && kindOf(top) !== 'profile') this.currentId = top.id;
+		if (top && !isSticker(top) && !isSectionPhoto(top) && kindOf(top) !== 'profile')
+			this.currentId = top.id;
 	}
+	// Reset stateful legacy field components when history replaces their values.
+	historyRevision = $state(0);
 	undo() {
 		this.core.undo();
+		this.historyRevision++;
 	}
 	redo() {
 		this.core.redo();
+		this.historyRevision++;
+	}
+	runNoteAction() {
+		const action = this.note?.action;
+		this.note = null;
+		action?.run();
 	}
 	say(text: string, action?: { label: string; run: () => void }) {
 		clearTimeout(this.#noteTimer);
@@ -303,7 +360,17 @@ export class EditorState {
 		return this.addNode(type, values);
 	}
 
-	addNode(type: CoreCardType, settings: CardSettings): { id: string } | { error: string } {
+	addNode(
+		type: CoreCardType,
+		settings: CardSettings,
+		input?: { file: File; url: string } | { group: SocialGroup }
+	): { id: string } | { error: string } {
+		const file = input && 'file' in input ? input : undefined;
+		const group = input && 'group' in input ? input.group : undefined;
+		if (type.cardType === 'link' && !toUri(settings.href) && !appLinkUri(settings.href))
+			return { error: 'Enter a valid link.' };
+		if (!this.canInsertCard)
+			return { error: 'Switch to Advanced to add cards below this section.' };
 		const slot = this.slot;
 		const { section, calls } = this.#target();
 		this.slot = null;
@@ -323,27 +390,41 @@ export class EditorState {
 			mobileW: size?.default?.width ?? 4,
 			mobileH: size?.default?.height ?? 4
 		};
+		if (group) Object.assign(item, SOCIAL_WIDTH);
 		if (grid) setPositionOfNewItem(item, cellsOf(section));
-		const made = newCardNode(type, settings, {
-			id,
-			page: this.page.key ?? this.open,
-			did: this.did,
-			...(type.defaultColor ? { color: type.defaultColor } : {}),
-			...(grid
-				? {
-						placement: {
-							$type: 'page.atmo.placement#gridCell',
-							default: {
-								x: item.mobileX,
-								y: item.mobileY,
-								width: item.mobileW,
-								height: item.mobileH
-							},
-							wide: { x: item.x, y: item.y, width: item.w, height: item.h }
-						} as PageNode['placement']
-					}
-				: {})
-		});
+		const placement = grid
+			? ({
+					$type: 'page.atmo.placement#gridCell',
+					default: { x: item.mobileX, y: item.mobileY, width: item.mobileW, height: item.mobileH },
+					wide: { x: item.x, y: item.y, width: item.w, height: item.h }
+				} as PageNode['placement'])
+			: undefined;
+		const pasted = file && pasteFile(this.doc, file.file, file.url, { page: this.open, id });
+		if (file && pasted?.name !== 'insertNode') return { error: 'Could not add that image.' };
+		const made =
+			type === webTile
+				? newTile(settings, id, placement)
+				: group
+					? {
+							node: socialNode(
+								{ id, kind: 'container', ...(placement ? { placement } : {}) },
+								group,
+								everyId(this.sections)
+							),
+							tasks: []
+						}
+					: pasted?.name === 'insertNode'
+						? {
+								node: { ...pasted.args.node, ...(placement ? { placement } : {}) },
+								tasks: pasted.args.tasks ?? []
+							}
+						: newCardNode(type, settings, {
+								id,
+								page: this.page.key ?? this.open,
+								did: this.did,
+								...(type.defaultColor ? { color: type.defaultColor } : {}),
+								...(placement ? { placement } : {})
+							});
 		if ('error' in made) return made;
 		const all: CommandCall[] = [
 			...calls,
@@ -382,6 +463,12 @@ export class EditorState {
 
 	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
 	detect(text: string): { element: Element; settings: CardSettings } | null {
+		const fitting = this.fitting;
+		if (text.trim().startsWith('at://')) {
+			const element = fitting.find((entry) => entry.type === webTile);
+			const pointer = tileAddress(text);
+			return element && pointer ? { element, settings: { uri: pointer.uri } } : null;
+		}
 		let url: URL;
 		try {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
@@ -390,7 +477,6 @@ export class EditorState {
 			return null;
 		}
 		if (!/^https?:$/.test(url.protocol)) return null;
-		const fitting = this.fitting;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
 		if (found && element) return { element, settings: found.settings as CardSettings };
@@ -406,8 +492,10 @@ export class EditorState {
 
 	/** A picked image file: an image card that uploads the file when the site is published. */
 	addImageFile(file: File, replace?: PageNode) {
+		if (!replace && !this.canInsertCard)
+			return this.say('Switch to Advanced to add an image below this section.');
 		const image = elementOf('image');
-		const { section, calls } = this.#target();
+		const { section } = this.#target();
 		const where = replace && this.find(replace.id);
 		if (!image || !fits(kindOf(where?.parent ?? section), image)) {
 			this.say('Could not add an image here.');
@@ -419,8 +507,19 @@ export class EditorState {
 				page: this.open,
 				id: `${replace.id}-swap`
 			});
-			if (!call || call.name !== 'insertNode' || !where) return;
-			const node = { ...call.args.node, id: replace.id, placement: replace.placement };
+			if (!call || call.name !== 'insertNode' || !where) {
+				URL.revokeObjectURL(url);
+				return;
+			}
+			const settings = this.settingsOf(replace);
+			// Keep the chosen row shape, but start the replacement photo centered.
+			const node = withFrame(
+				{ ...replace, ...call.args.node, id: replace.id },
+				{ ...centered, ratio: readFrame(replace.style).ratio }
+			);
+			const href = toUri(settings.href);
+			if (href && node.content?.$type === 'page.atmo.content#link')
+				node.content = { ...node.content, uri: href as `${string}:${string}` };
 			this.#run([
 				{
 					name: 'replaceNode',
@@ -428,60 +527,153 @@ export class EditorState {
 						page: this.open,
 						node,
 						tasks: (call.args.tasks ?? []).map(
-							(task) => ({ ...task, node: replace.id }) as PageTask
+							(task) =>
+								({
+									...task,
+									node: replace.id,
+									...(settings.alt ? { alt: settings.alt } : {})
+								}) as PageTask
 						)
 					}
 				}
 			]);
 			return;
 		}
-		this.slot = null;
-		const id = this.core.freeId(this.open);
-		const call = pasteFile(this.doc, file, url, { page: this.open, id, parent: section.id });
-		if (!call || call.name !== 'insertNode') return;
-		const size = image.type.size;
-		const item: GridItem = {
-			id,
-			x: 0,
-			y: 0,
-			w: size?.wide?.default?.width ?? 4,
-			h: size?.wide?.default?.height ?? 4,
-			mobileX: 0,
-			mobileY: 0,
-			mobileW: size?.default?.width ?? 4,
-			mobileH: size?.default?.height ?? 4
-		};
-		const grid = sections[kindOf(section)].view === 'grid';
-		if (grid) setPositionOfNewItem(item, cellsOf(section));
-		const node = grid
-			? {
-					...call.args.node,
-					placement: {
-						$type: 'page.atmo.placement#gridCell',
-						default: {
-							x: item.mobileX,
-							y: item.mobileY,
-							width: item.mobileW,
-							height: item.mobileH
-						},
-						wide: { x: item.x, y: item.y, width: item.w, height: item.h }
-					}
+		const result = this.addNode(image.type, {}, { file, url });
+		if ('error' in result) {
+			URL.revokeObjectURL(url);
+			this.say(result.error);
+		}
+	}
+
+	setImageFrame(node: PageNode, frame: ImageFrame) {
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: withFrame(node, frame),
+			tasks: tasksOf(this.doc, this.page, everyId([node]))
+		});
+		if ('error' in result) this.say(result.error.message);
+	}
+
+	/** The group is one card for placement and history, but every link is a real child node. */
+	saveSocial(
+		group: SocialGroup,
+		existing?: PageNode,
+		change?: { index: number; image: Blob | null }
+	): string | undefined {
+		try {
+			if (!existing) {
+				const result = this.addNode(elementOf('bigsocial')!.type, {}, { group });
+				return 'error' in result ? result.error : undefined;
+			}
+			const node = socialNode(existing, group, everyId(this.sections));
+			let tasks = tasksOf(this.doc, this.page, everyId([node]));
+			// An existing single icon becomes a child of the new group.
+			if (!isSocialGroup(existing)) {
+				const moved = node.children![group.links.findIndex((link) => link.id === existing.id)];
+				if (moved)
+					tasks = tasks.map((task) =>
+						task.kind === 'reuploadIcon' ? task : { ...task, node: moved.id }
+					);
+			}
+			let url: string | undefined;
+			if (change) {
+				const child = node.children![change.index];
+				if (child?.content?.$type !== 'page.atmo.content#link') return 'Select an icon.';
+				delete child.content.icon;
+				tasks = tasks.filter(
+					(task) => !(task.node === child.id && 'field' in task && task.field === 'content.icon')
+				);
+				if (change.image) {
+					url = URL.createObjectURL(change.image);
+					tasks.push({
+						kind: 'uploadImage',
+						page: this.page.key ?? this.open,
+						node: child.id,
+						field: 'content.icon',
+						url
+					});
 				}
-			: call.args.node;
-		this.#run([...calls, { ...call, args: { ...call.args, node } } as CommandCall]);
-		this.select(id);
+			}
+			const result = this.core.run('replaceNode', { page: this.open, node, tasks });
+			if ('error' in result) {
+				if (url) URL.revokeObjectURL(url);
+				return result.error.message;
+			}
+		} catch (error) {
+			return error instanceof Error ? error.message : 'Could not save your links.';
+		}
 	}
 
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
+		if (
+			['link', 'button'].includes(this.typeOf(node)?.cardType ?? '') &&
+			!toUri(settings.href) &&
+			!appLinkUri(settings.href)
+		)
+			return 'Enter a valid link.';
 		const tx = this.core.transaction({ key: `card:${node.id}` });
+		// A local image keeps its temporary self-link until publish. Its alt text lives
+		// on the upload task, not on a blob that has not been written yet.
+		if (
+			this.typeOf(node)?.cardType === 'image' &&
+			node.content?.$type === 'page.atmo.content#link'
+		) {
+			const tasks = tasksOf(this.doc, this.page, everyId([node]));
+			const pending = tasks.find((t) => t.kind === 'uploadImage' && t.field === 'content.image');
+			if (pending?.kind === 'uploadImage' && pending.url.startsWith('blob:')) {
+				const uri = toUri(settings.href) ?? pending.url;
+				const result = tx.run('replaceNode', {
+					page: this.open,
+					node: { ...node, content: { ...node.content, uri: uri as `${string}:${string}` } },
+					tasks: tasks.map((t) =>
+						t === pending ? { ...pending, alt: String(settings.alt ?? '') } : t
+					)
+				});
+				tx.commit();
+				return 'error' in result ? result.error.message : undefined;
+			}
+		}
+		if (
+			this.typeOf(node)?.type === 'link' &&
+			obj(node.style).imageFrame &&
+			settings.image !== this.settingsOf(node).image &&
+			(!settings.image || typeof settings.image === 'string')
+		) {
+			tx.run('replaceNode', {
+				page: this.open,
+				node: withFrame(node, { ...centered, ratio: 'original' }),
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+		}
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
 		tx.commit();
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}
 	settingsOf(node: PageNode): CardSettings {
+		if (isSocialGroup(node)) return {};
 		const type = this.typeOf(node);
-		return type ? type.read(node, { did: this.did, tasks: this.doc.tasks } as never) : {};
+		if (!type) return {};
+		const context = { did: this.did, tasks: this.pageTasks };
+		const data = type.read(node, context as never);
+		// The image presentation hides the link icon and description. Keep them
+		// through edits so switching back to a normal link restores both.
+		if (
+			type.type === 'link' &&
+			data.showBackgroundImage &&
+			node.content?.$type === 'page.atmo.content#link'
+		) {
+			const task = context.tasks.find(
+				(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === 'content.icon'
+			);
+			return {
+				...data,
+				description: node.content.description,
+				favicon: node.content.icon?.image ?? (task?.kind === 'uploadImage' ? task.url : undefined)
+			};
+		}
+		return data;
 	}
 	/**
 	 * A card's colour, as the current editors set it: `base`, `accent`, `transparent` (none), or a
@@ -514,7 +706,16 @@ export class EditorState {
 	}
 	remove(id: string) {
 		const name = this.find(id) ? this.nameOf(this.find(id)!.node) : 'Element';
-		if ('error' in this.core.run('removeNode', { page: this.open, node: id })) return;
+		const photo = photoFor(this, id);
+		const tx = this.core.transaction();
+		if (
+			'error' in tx.run('removeNode', { page: this.open, node: id }) ||
+			(photo && 'error' in tx.run('removeNode', { page: this.open, node: photo.id }))
+		) {
+			tx.cancel();
+			return;
+		}
+		tx.commit();
 		this.select(null);
 		this.say(`${name} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
@@ -544,12 +745,121 @@ export class EditorState {
 
 	// --- Sections ----------------------------------------------------------------------------
 
+	setSectionLook(section: PageNode, patch: SectionLook) {
+		const current = this.find(section.id);
+		if (!current || current.parent || kindOf(current.node) === 'profile') return;
+		const keyed = 'name' in patch ? 'name' : 'color' in patch ? 'color' : null;
+		const tx = this.core.transaction(
+			keyed ? { key: `look:${this.open}:${section.id}:${keyed}` } : {}
+		);
+		const result = tx.run('replaceNode', {
+			page: this.open,
+			node: withSectionLook(current.node, patch),
+			tasks: tasksOf(this.doc, this.page, everyId([current.node]))
+		});
+		tx.commit();
+		if ('error' in result) this.say(result.error.message);
+	}
+
+	/** A copy stays on this page. A move goes to another page, where even `grid` may already exist. */
+	transferSection(section: PageNode, destination?: StoredPage) {
+		const from = this.find(section.id);
+		const target = destination
+			? this.pages.find((page) => page.rkey === destination.rkey)
+			: this.page;
+		if (
+			!target ||
+			!from ||
+			from.parent ||
+			!this.content.includes(from.node) ||
+			(destination && target === this.page)
+		)
+			return;
+		const taken = everyId(sectionsOf(target));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- temporary id translation, not UI state
+		const ids = new Map<string, string>();
+		function copy(node: PageNode): PageNode {
+			let id = node.id;
+			for (let n = 2; taken.has(id); n++) id = `${node.id.slice(0, 54)}-${n}`;
+			taken.add(id);
+			ids.set(node.id, id);
+			return { ...node, id, ...(node.children && { children: node.children.map(copy) }) };
+		}
+		const node = copy(from.node);
+		const photo = photoFor(this, section.id);
+		const background = photo && stylePhoto(copy(photo), { target: node.id });
+		const copiedTasks = (source: PageNode) =>
+			tasksOf(this.doc, this.page, everyId([source])).map((task) =>
+				task.kind === 'reuploadIcon' ? task : { ...task, node: ids.get(task.node) ?? task.node }
+			);
+		const tx = this.core.transaction();
+		const insert = tx.run('insertNode', {
+			page: target.rkey,
+			node,
+			tasks: copiedTasks(from.node),
+			...(!destination && { index: from.index + 1 })
+		});
+		if (
+			'error' in insert ||
+			(photo &&
+				background &&
+				'error' in
+					tx.run('insertNode', {
+						page: target.rkey,
+						node: background,
+						tasks: copiedTasks(photo)
+					})) ||
+			(destination &&
+				photo &&
+				'error' in tx.run('removeNode', { page: this.open, node: photo.id })) ||
+			(destination && 'error' in tx.run('removeNode', { page: this.open, node: section.id }))
+		) {
+			tx.cancel();
+			this.say('Could not transfer this section.');
+			return;
+		}
+		tx.commit();
+		this.select(null);
+		this.currentId = destination ? null : node.id;
+		this.say(destination ? `Moved to ${this.pageTitle(target)}` : 'Section duplicated', {
+			label: 'Undo',
+			run: () => this.undo()
+		});
+		return node.id;
+	}
+
+	/** Patch display options on the current section, preserving children, tasks and other apps' fields. */
+	setBlock(section: PageNode, patch: BlockOptions, key?: string) {
+		const current = this.find(section.id)?.node;
+		if (!current || current.preset !== section.preset) return false;
+		return this.replaceBlock(patchBlock(current, patch), undefined, key);
+	}
+	/** A compound content edit is one command, including all pending uploads in this subtree. */
+	replaceBlock(next: PageNode, tasks?: PageTask[], key?: string) {
+		const current = this.find(next.id);
+		if (!current || current.parent || current.node.preset !== next.preset || !isBlock(kindOf(next)))
+			return false;
+		const args = {
+			page: this.open,
+			node: next,
+			tasks: tasks ?? tasksOf(this.doc, this.page, everyId([next]))
+		};
+		const tx = key ? this.core.transaction({ key: `block:${next.id}:${key}` }) : undefined;
+		const result = tx ? tx.run('replaceNode', args) : this.core.run('replaceNode', args);
+		tx?.commit();
+		if ('error' in result) this.say(result.error.message);
+		return !('error' in result);
+	}
 	addSection(preset: 'grid' | 'links' | 'text', kind: SectionKind = preset) {
 		const current = this.section;
 		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
 		const id = this.#freeSectionId(kind);
 		const section = { ...blankSection(preset, id), preset: kind };
-		this.core.run('addSection', { page: this.open, preset, section, id, index });
+		if (isBlock(kind)) delete section.style;
+		this.#runLayout(kind, {
+			name: 'addSection',
+			args: { page: this.open, preset, section, id, index }
+		});
 		this.currentId = id;
 		this.select(null);
 		return id;
@@ -579,56 +889,160 @@ export class EditorState {
 		});
 		if (ok) this.currentId = id;
 	}
-	editList(section: PageNode, change: { source?: Source; count?: number }) {
-		const did = this.did;
-		this.edit((draft) => {
-			const page = draft.pages.find((entry) => entry.rkey === this.open)!;
-			const node = (page.value.sections as (Data & { id: string })[]).find(
-				(entry) => entry.id === section.id
-			);
-			if (!node) return;
-			if (change.source) setSource(node as never, change.source, { did });
-			if (change.count) setCount(node as never, change.count);
-		});
+	addFeedRow() {
+		const section = this.section;
+		if (!section || kindOf(section) !== 'links') return;
+		const id = this.core.freeId(this.open);
+		const node = withFeed(
+			{ id, kind: 'container', preset: 'list', layout: { $type: 'page.atmo.layout#flow' } },
+			{ sources: [{ kind: 'posts', count: 5 }], count: 5 }
+		);
+		const result = this.core.run('insertNode', { page: this.open, parent: section.id, node });
+		if ('error' in result) return this.say(result.error.message);
+		this.slot = null;
+		this.select(id, true);
+	}
+	editFeed(node: PageNode, feed: Feed) {
+		const current = this.find(node.id)?.node;
+		if (!current || !readFeed(current)) return;
+		try {
+			const result = this.core.run('replaceNode', {
+				page: this.open,
+				node: withFeed(current, feed),
+				tasks: tasksOf(this.doc, this.page, everyId([current]))
+			});
+			if ('error' in result) this.say(result.error.message);
+		} catch (error) {
+			this.say(error instanceof Error ? error.message : 'Could not change the feed.');
+		}
 	}
 	moveSection(section: PageNode, by: number) {
 		const sections = this.sections;
 		const content = this.content;
 		const at = content.indexOf(section);
 		const target = content[at + by];
-		if (!target) return;
+		if (!target || at < 0 || !by) return;
+		this.currentId = section.id;
 		this.core.run('moveSection', {
 			page: this.open,
 			section: section.id,
 			index: sections.indexOf(target)
 		});
 	}
-	/** Grid or links: what a cards section is shown as. */
-	setLayout(section: PageNode, layout: 'grid' | 'links') {
-		if (section.children?.some((child) => !fits(layout, elementOf(this.typeOf(child)?.cardType)))) {
-			this.say('Some elements don’t fit this layout.');
+	// A single Grid with the default side profile can follow the layout. Never
+	// reposition a mixed page, a hidden profile or a profile the user pinned.
+	#followLayout = new SvelteMap<string, boolean>();
+	#runLayout(layout: SectionKind, change: CommandCall) {
+		const page = this.open;
+		const profile = this.profile;
+		const single = this.content.length === (change.name === 'addSection' ? 0 : 1);
+		if (
+			!profile ||
+			!single ||
+			readHeader(this.page.value.theme) ||
+			(layout !== 'links' && layout !== 'grid')
+		)
+			return this.#run([change]);
+		if (!this.#followLayout.has(page)) {
+			this.#followLayout.set(
+				page,
+				profilePosition(this.page) === 'side' &&
+					(!this.content.length || kindOf(this.content[0]) === 'grid')
+			);
+		}
+		const position = layout === 'links' ? 'top' : 'side';
+		if (!this.#followLayout.get(page) || profilePosition(this.page) === position)
+			return this.#run([change]);
+		// Store the position in the page, in the same undo step as the layout.
+		return this.#run([
+			change,
+			{
+				name: 'replaceNode',
+				args: {
+					page,
+					node: {
+						...profile,
+						presentation: {
+							...obj(profile.presentation),
+							$type: 'page.atmo.presentation#profile',
+							position
+						}
+					},
+					tasks: tasksOf(this.doc, this.page, everyId([profile]))
+				}
+			}
+		]);
+	}
+	// Trying another layout and switching back should not rearrange a custom grid.
+	#previousGrid?: { page: string; section: string; children: PageNode[] };
+	canChangeLayout(section: PageNode, layout: SimpleLayout) {
+		const current = kindOf(section);
+		if (current === layout) return true;
+		if (!isSimpleLayout(current)) return false;
+		// These layouts have roles (title, buttons, canvas slots) rather than interchangeable cards.
+		if (current === 'collage' || current === 'hero') {
+			const { pieces, sheets } = blockOptions(section);
+			if (
+				section.children?.length ||
+				(Array.isArray(pieces) && pieces.length) ||
+				(Array.isArray(sheets) && sheets.length > 1)
+			)
+				return false;
+		}
+		return !section.children?.some((child) => {
+			const element = elementOf(this.typeOf(child)?.cardType);
+			return !element || !fits(layout, element);
+		});
+	}
+	/** Conversions preserve every child, including pending media. Never flatten a designed section. */
+	setLayout(section: PageNode, layout: SimpleLayout) {
+		if (kindOf(section) === layout) return;
+		if (!this.canChangeLayout(section, layout)) {
+			this.say('This layout can’t show all your content. Add a section in Advanced instead.');
 			return;
 		}
-		if (layout === 'links') {
+		const tasks = tasksOf(this.doc, this.page, everyId([section]));
+		if (layout !== 'grid') {
+			if (kindOf(section) === 'grid')
+				this.#previousGrid = {
+					page: this.open,
+					section: section.id,
+					children: section.children ?? []
+				};
 			const children = (section.children ?? []).map((child) => {
 				const copy = { ...child };
 				delete copy.placement;
 				return copy;
 			});
-			this.core.run('replaceNode', {
-				page: this.open,
-				node: {
-					...section,
-					preset: 'links',
-					layout: { $type: 'page.atmo.layout#flow' },
-					style: { ...obj(section.style), width: 'narrow' },
-					children
-				} as PageNode
+			const style = { ...obj(section.style) };
+			if (layout === 'links') style.width = 'narrow';
+			else delete style.width;
+			this.#runLayout(layout, {
+				name: 'replaceNode',
+				args: {
+					page: this.open,
+					tasks,
+					node: {
+						...section,
+						preset: layout,
+						layout: { $type: 'page.atmo.layout#flow' },
+						style,
+						children
+					} as PageNode
+				}
 			});
 			return;
 		}
+		const previous = this.#previousGrid;
+		const restore =
+			previous &&
+			previous.page === this.open &&
+			previous.section === section.id &&
+			previous.children.length === section.children?.length &&
+			previous.children.every((node, i) => node.placement && node.id === section.children?.[i].id);
 		const items: GridItem[] = [];
-		const children = (section.children ?? []).map((child) => {
+		const children = (section.children ?? []).map((child, index) => {
+			if (restore) return { ...child, placement: previous.children[index].placement };
 			const type = this.typeOf(child);
 			const item: GridItem = {
 				id: child.id,
@@ -641,6 +1055,7 @@ export class EditorState {
 				mobileW: type?.size?.default?.width ?? 8,
 				mobileH: type?.size?.default?.height ?? 2
 			};
+			if (isSocialGroup(child)) Object.assign(item, SOCIAL_WIDTH);
 			setPositionOfNewItem(item, items);
 			items.push(item);
 			return {
@@ -654,20 +1069,24 @@ export class EditorState {
 		});
 		const style = { ...obj(section.style) };
 		delete style.width;
-		this.core.run('replaceNode', {
-			page: this.open,
-			node: {
-				...section,
-				preset: 'grid',
-				layout: {
-					$type: 'page.atmo.layout#grid',
-					default: { columns: 8 },
-					wide: { columns: 8 },
-					rows: 'square'
-				},
-				...(Object.keys(style).length ? { style } : { style: undefined }),
-				children
-			} as PageNode
+		this.#runLayout(layout, {
+			name: 'replaceNode',
+			args: {
+				page: this.open,
+				tasks,
+				node: {
+					...section,
+					preset: 'grid',
+					layout: {
+						$type: 'page.atmo.layout#grid',
+						default: { columns: 8 },
+						wide: { columns: 8 },
+						rows: 'square'
+					},
+					...(Object.keys(style).length ? { style } : { style: undefined }),
+					children
+				} as PageNode
+			}
 		});
 	}
 	setWidth(section: PageNode, width: 'narrow' | 'normal') {
@@ -700,17 +1119,27 @@ export class EditorState {
 		if (ok) this.openPage(rkey);
 		return ok ? rkey : undefined;
 	}
-	rename(page: StoredPage, title: string) {
+	defaultMenuLabel(page: StoredPage) {
+		return Array.from(titleOf(this.doc, page).trim()).slice(0, 64).join('');
+	}
+	rename(page: StoredPage, title: string, keepMenuLabel = false) {
 		const tx = this.core.transaction({ key: `title:${page.rkey}` });
 		const draft = editCalls(this.doc, (doc) => {
 			const target = doc.pages.find((entry) => entry.rkey === page.rkey)!;
 			setTitle(target, title);
-			const items = navigationOf(this.doc).map((item) =>
-				item.uri.endsWith(`/${page.rkey}`) && title.trim()
-					? { ...item, label: Array.from(title.trim()).slice(0, 64).join('') }
-					: item
-			);
-			if (items.length) doc.site.value.navigation = items;
+			if (keepMenuLabel) return;
+			const uri = pageUri(this.doc, page.rkey);
+			// Follow Kit's generated label, including its fallback for a cleared title.
+			const previous = this.defaultMenuLabel(page);
+			const items = navigationOf(this.doc);
+			const matching = items.filter((item) => item.uri === uri && item.label === previous);
+			if (!matching.length) return;
+			const label = this.defaultMenuLabel({
+				...page,
+				value: { ...page.value, title: title.trim() }
+			});
+			for (const item of matching) item.label = label;
+			doc.site.value.navigation = items;
 		});
 		for (const call of draft.calls) tx.run(call.name, call.args as never);
 		tx.commit();
@@ -739,6 +1168,7 @@ export class EditorState {
 		this.say(`${this.pageTitle(page)} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
 	setProfile(page: StoredPage, position: ProfilePosition) {
+		this.#followLayout.set(page.rkey, false);
 		this.edit((draft) => {
 			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
 			const sections = Array.isArray(target.value.sections)
@@ -768,13 +1198,66 @@ export class EditorState {
 			target.value.sections = sections;
 		});
 	}
+	setSitePicture(image?: Awaited<ReturnType<SiteIcons['add']>>) {
+		return this.edit((draft) => {
+			const previous = draft.site.value.icon;
+			if (image)
+				draft.site.value.icon = {
+					...(previous && typeof previous === 'object' ? previous : {}),
+					image
+				};
+			else delete draft.site.value.icon;
+			// The picture is shared; framing belongs to each page's profile.
+			// Don't carry a previous photo's zoom onto a replacement or fallback.
+			for (const page of draft.pages) {
+				if (!Array.isArray(page.value.sections)) continue;
+				const sections = page.value.sections as PageNode[];
+				const index = sections.findIndex(
+					(node) => obj(node?.content).$type === 'page.atmo.content#profile'
+				);
+				if (index < 0 || !obj(sections[index].style).imageFrame) continue;
+				sections[index] = withFrame(sections[index], {
+					...centered,
+					ratio: 'original'
+				});
+			}
+		});
+	}
 	setSiteText(field: 'name' | 'description', value: string) {
 		const tx = this.core.transaction({ key: `site:${field}` });
 		tx.run('setSite', { patch: { [field]: value.trim() ? value : null } });
 		tx.commit();
 	}
-	start(kind: FirstKind) {
-		this.edit((draft) => startSite(draft, kind, kind === 'posts' ? TID.now() : undefined));
+	start(kind: Starter, color = 'pink', links: string[] = []) {
+		const ok = this.edit((draft) => {
+			startSite(
+				draft,
+				isRecipe(kind) ? 'sections' : kind,
+				kind === 'posts' ? TID.now() : undefined
+			);
+			setColor(draft, 'accent', color);
+			if (isRecipe(kind)) {
+				setPreset(draft, recipes[kind].preset);
+				draft.pages[0].value.sections = recipeSections(kind);
+			}
+			if (kind === 'links' || kind === 'sections') {
+				const sections = draft.pages[0].value.sections as PageNode[];
+				if (kind === 'sections') sections.push(blankSection('text', 'intro'));
+				sections.push(
+					blankSection(kind === 'links' ? 'links' : 'grid', kind === 'links' ? 'links' : 'grid')
+				);
+			}
+		});
+		if (!ok) return;
+		this.setSeveral(kind === 'sections' || (isRecipe(kind) && recipes[kind].parts.length > 1));
+		if (isRecipe(kind)) {
+			this.currentId = this.content[0]?.id ?? null;
+			this.select(null);
+			return;
+		}
+		const link = elementOf('link');
+		if (link) for (const href of links) this.addElement(link, { href });
+		this.select(null);
 		if (kind === 'multipage') this.addPage('About');
 		this.open = this.home?.rkey ?? this.doc.pages[0].rkey;
 	}
@@ -794,6 +1277,10 @@ export class EditorState {
 	// --- Publishing --------------------------------------------------------------------------
 
 	#after(result: SaveResult) {
+		// A retry can fail before its first write. Keep the warning until the whole
+		// publish succeeds or the owner reloads the actual records.
+		if (!result.error) this.partialPublish = false;
+		else if (result.written.length || result.deleted.length) this.partialPublish = true;
 		if (result.error?.kind === 'conflict') {
 			this.publish = 'conflict';
 			return;
@@ -819,11 +1306,33 @@ export class EditorState {
 		this.publish = 'saving';
 		this.#after(await this.core.overwrite());
 	}
+	/** A brand new account gets a fresh home TID on every server load. Restore the
+	 * original blank base before replay, or all its page commands target a missing page.
+	 * Other new pages have their own addPage command and need no such base. */
+	async restoreDrafts() {
+		if (!this.blank) return this.core.restoreDrafts();
+		const drafts = await this.core.drafts.list();
+		const homes = drafts.filter(
+			(d) =>
+				d.collection === 'page.atmo.page' &&
+				d.base === null &&
+				TID.validate(d.rkey) &&
+				!d.calls.some((call) => call.name === 'addPage')
+		);
+		if (homes.length === 1 && this.blank && !this.snap.dirty && this.open !== homes[0].rkey) {
+			const base = blankDocument(this.did, homes[0].rkey);
+			this.core.drafts.rebase(base);
+			this.core.reset(base);
+		}
+		return applyDrafts(this.core, drafts);
+	}
+
 	/** After a conflict: keep these edits as drafts and load the other version. */
 	async reload() {
 		this.publish = 'saving';
 		try {
 			const { stale } = await this.core.reload(this.#load);
+			this.partialPublish = false;
 			this.stale = stale;
 		} catch {
 			this.say('Could not load the site. Try again.');
@@ -841,7 +1350,8 @@ export class EditorState {
 		if (dropped.length) this.say(`Reapplied. ${dropped.length} edits no longer had a place.`);
 	}
 	async discardStale() {
-		for (const draft of this.stale) await this.core.drafts.discard(draft.collection, draft.rkey);
+		for (const draft of this.stale)
+			await this.core.drafts.discard(draft.collection, draft.rkey, draft);
 		this.stale = [];
 	}
 }

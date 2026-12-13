@@ -1,0 +1,102 @@
+import { validImage } from '../page-blocks/media/upload.ts';
+import type { EditorState } from './editor.svelte.ts';
+import { cardOf, cardSection, duplicateCard, revealCard, transfer, type Card } from './compose.ts';
+
+// A fresh opaque marker only. Neither authored data, task URLs, nor Kit records leave this tab.
+// A different system clipboard (even another editor's marker) never reuses a stale card.
+const marker = 'application/x-atmo-page-card';
+export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
+	let copied: { key: string; card: Card } | undefined;
+	let composing = false;
+	function available(event: Event) {
+		if (
+			event.defaultPrevented ||
+			composing ||
+			blocked() ||
+			ed.blank ||
+			ed.preview ||
+			ed.settingsOpen ||
+			ed.publish !== 'idle'
+		)
+			return false;
+		if (
+			document.getSelection()?.isCollapsed === false ||
+			document.querySelector(
+				'[role=dialog]:not([data-state=closed]),dialog[open],[aria-modal=true]'
+			)
+		)
+			return false;
+		return !event
+			.composedPath()
+			.some(
+				(el) =>
+					el instanceof HTMLElement &&
+					(el.isContentEditable ||
+						el.matches(
+							'input,textarea,select,[role=textbox],[role=menu],[role=listbox],[role=slider],aside'
+						))
+			);
+	}
+	// Tab can move to another card without changing the pointer selection. Native
+	// copy events can target the document body, so use focus for both shortcuts.
+	function shortcutCard() {
+		const focused = document.activeElement?.closest<HTMLElement>('[data-node]');
+		return cardOf(ed, focused?.dataset.node ?? ed.selected);
+	}
+	function copy(event: ClipboardEvent) {
+		if (!event.clipboardData || !available(event)) return;
+		const card = shortcutCard();
+		if (!card) return;
+		const key = crypto.randomUUID();
+		event.clipboardData.setData(marker, key);
+		event.preventDefault();
+		copied = { key, card };
+		ed.say('Card copied. Paste on any page here.');
+	}
+	function paste(event: ClipboardEvent) {
+		const data = event.clipboardData;
+		if (!data || !available(event)) return;
+		const key = data.getData(marker);
+		if (key) {
+			if (key !== copied?.key) return;
+			event.preventDefault();
+			transfer(ed, copied.card, { page: ed.open, section: ed.section?.id }, 'copy');
+			return;
+		}
+		const file = data.files[0];
+		const text = data.getData('text/plain').trim();
+		if (file) {
+			if (!file.type.startsWith('image/')) return;
+			if (data.files.length !== 1 || !validImage(file) || file.type === 'image/svg+xml')
+				return ed.say('Paste one PNG, JPEG, GIF or WebP up to 10 MB.');
+		} else if (text.startsWith('at://')) {
+			if (!ed.detect(text)) return;
+		} else {
+			if (!/^https?:\/\/[^\s\\]+$/i.test(text) || !URL.canParse(text)) return;
+			const url = new URL(text);
+			if (url.username || url.password) return;
+		}
+		event.preventDefault();
+		if (ed.section && !cardSection(ed.section))
+			return ed.say('Select a card section to paste here.');
+		ed.slot = null;
+		if (file) {
+			const before = ed.selected;
+			ed.addImageFile(file);
+			if (ed.selected && ed.selected !== before) revealCard(ed, ed.selected);
+		} else {
+			const result = ed.addFromUrl(text);
+			if (!result) ed.say('Choose a section that accepts links.');
+			else if ('error' in result) ed.say(result.error);
+			else revealCard(ed, result.id);
+		}
+	}
+	function duplicate(event: KeyboardEvent) {
+		if (event.isComposing || event.altKey || event.shiftKey || !available(event)) return;
+		const card = shortcutCard();
+		if (!card) return;
+		event.preventDefault();
+		if (!event.repeat) duplicateCard(ed, card);
+	}
+	return { copy, paste, duplicate, setComposing: (on: boolean) => (composing = on) };
+}

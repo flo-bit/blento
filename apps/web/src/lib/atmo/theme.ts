@@ -8,12 +8,31 @@ import {
 	presets,
 	rampVars,
 	STEPS,
-	resolveTheme,
+	resolveTheme as resolveKitTheme,
 	themeAttributes,
 	themeToCss,
 	type ThemeInput
 } from '@atmo-dev/kit/page-theme';
 import type { ThemeView } from '#lib/page/types.ts';
+import { typeAttributes } from '#lib/page/typography.ts';
+
+// Keep the site's full-strength accent in dark mode, including on cards with their own
+// palette. Minimal's pale foreground is intended for its near-black accent surface.
+function resolveTheme(site: ThemeInput, page?: ThemeInput) {
+	const theme = resolveKitTheme(site, page);
+	const dark = { ...theme.tokens.dark, cardAccentBg: 'accent-500' as const };
+	if (theme.preset === 'minimal-1') {
+		Object.assign(dark, {
+			cardAccentText: 'base-950',
+			cardAccentHeading: 'base-950',
+			cardAccentBody: 'base-950',
+			cardAccentTextMuted: 'base-900',
+			cardAccentLink: 'accent-950',
+			cardAccentInsetBg: 'white/50'
+		});
+	}
+	return { ...theme, tokens: { ...theme.tokens, dark } };
+}
 
 /**
  * Site theme with the page's fields replacing the site's, field by field. `preview` is a preset id
@@ -25,7 +44,7 @@ export function siteTheme(site: unknown, page?: unknown, preview?: string | null
 	const theme = resolveTheme(site as ThemeInput, { ...(page as ThemeInput), ...look });
 	const css = themeToCss(theme, { dark: 'class' });
 	const { class: scheme, ...attributes } = themeAttributes(theme);
-	return { css, scheme, attributes };
+	return { css, scheme, attributes: { ...attributes, ...typeAttributes(site, page) } };
 }
 
 /** The editor's page wrapper: the site's theme applies inside it, the edit chrome stays outside. */
@@ -48,11 +67,14 @@ export function editorTheme(site: unknown, page?: unknown): ThemeView {
 		'\t--base-925: color-mix(in srgb, var(--base-900) 50%, var(--base-950));',
 		'\t--base-975: color-mix(in srgb, var(--base-950) 80%, black);'
 	].join('\n');
+	// Card swatches live in a portal outside the canvas. Give just the samples
+	// the same color roles, including the page's explicit light or dark scheme.
+	const selector = `:is(${EDITOR_SCOPE}, [data-card-palette])`;
 	const css =
-		themeToCss(theme, { selector: EDITOR_SCOPE, dark: 'class' }) +
+		themeToCss(theme, { selector, dark: 'class' }) +
 		`${EDITOR_SCOPE} {\n${derived}\n}\n:root {\n${accent}\n}\n`;
 	const { class: scheme, ...attributes } = themeAttributes(theme);
-	return { css, scheme, attributes };
+	return { css, scheme, attributes: { ...attributes, ...typeAttributes(site, page) } };
 }
 
 /**

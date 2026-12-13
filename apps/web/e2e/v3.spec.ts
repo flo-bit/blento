@@ -53,7 +53,7 @@ const leaves = (nodes: Node[]): Node[] =>
 
 async function addElement(page: Page, name: string) {
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await page.getByRole('button', { name: 'Elements', exact: true }).click();
+	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	const search = page.getByLabel('Search, or paste a link');
 	await search.fill(name);
 	await page.getByRole('option').filter({ hasText: name }).first().click();
@@ -82,6 +82,7 @@ test('first visit: pick a kind, edit, publish', async ({ page }) => {
 	await expect(choice).toBeVisible();
 	await shot(page, '80-first-visit');
 	await choice.getByRole('button', { name: /^Bento/ }).click();
+	await choice.getByRole('button', { name: 'Start editing' }).click();
 	await expect(choice).toHaveCount(0);
 	// An empty grid shows its dashed block slots.
 	await expect(page.locator('[data-free]').first()).toBeVisible();
@@ -137,8 +138,8 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await legacySite(person);
 	await open(page, person);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await shot(page, '61-three-buttons');
-	await page.getByRole('button', { name: 'Elements', exact: true }).click();
+	await shot(page, '61-add-menu');
+	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	await shot(page, '62-elements');
 	await page.getByLabel('Search, or paste a link').fill('music');
 	await expect(page.getByRole('option').filter({ hasText: 'Spotify' })).toBeVisible();
@@ -169,11 +170,10 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await expect(page.getByLabel('Site name')).toHaveValue('Legacy site');
 	await page.getByRole('button', { name: 'Redo' }).click();
 	await expect(page.getByLabel('Site name')).toHaveValue('Renamed site');
-	// Cmd/Ctrl+S publishes.
+	// A routine Save shortcut must never make unfinished work public.
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect(page.getByRole('button', { name: 'Published', exact: true })).toBeVisible({
-		timeout: 60_000
-	});
+	await expect(page.getByText('Use Publish to make your changes public.')).toBeVisible();
+	await publish(page);
 	await shot(page, '83-elements-added');
 	const { site, sections } = await stored(person);
 	expect(site.value.name).toBe('Renamed site');
@@ -192,11 +192,12 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await clearRecords(person, [...LEGACY, ...ATMO]);
 	await legacySite(person);
 	await open(page, person);
-	// Sections: simple mode asks for the switch first.
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await shot(page, '65-sections-simple');
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('button', { name: 'Sections', exact: true }).click();
-	await shot(page, '65-sections-simple');
-	await page.getByRole('dialog').getByLabel('Several sections').click();
 	await shot(page, '66-sections-more');
 	await page.getByRole('button', { name: 'Links', exact: true }).click();
 	await expect(page.locator('[data-section]')).toHaveCount(2);
@@ -215,14 +216,15 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await shot(page, '67-add-page');
 	await page.getByRole('button', { name: 'Add page' }).click();
 	await expect(page.getByRole('navigation', { name: 'Pages' })).toContainText('About');
-	// The look, in the sidebar's Site tab.
+	// Site settings stay separate from the page structure.
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('tab', { name: 'Pages' }).click();
 	await shot(page, '71-sidebar-pages');
-	await page.getByRole('tab', { name: 'Site' }).click();
+	await page.getByRole('button', { name: 'Site settings' }).click();
 	await page.getByRole('radio', { name: 'Minimal' }).click();
 	await page.getByRole('radio', { name: 'Dark' }).click();
-	await shot(page, '68-site-tab');
+	await shot(page, '68-site-settings');
+	await page.keyboard.press('Escape');
 	await publish(page);
 	const { site, sections } = await stored(person);
 	expect((site.value.theme as { preset?: string; scheme?: string }).preset).not.toBe('classic-1');
@@ -287,15 +289,17 @@ test('phone width: the drawer, the sheet, the card bar', async ({ page }) => {
 	await open(page, person);
 	await shot(page, '60-phone');
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await page.getByRole('button', { name: 'Elements', exact: true }).click();
+	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Add' })).toBeVisible();
 	await shot(page, '62-elements-phone');
 	await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).click();
-	// The new element is selected; the card bar shows its sizes.
-	const bar = page.getByRole('toolbar');
+	// Size presets are secondary settings on touch screens.
+	await page.locator('[data-settings-button]').click();
+	const bar = page.getByRole('toolbar', { name: 'Card size' });
 	await expect(bar).toBeVisible();
 	await bar.getByRole('button', { name: 'Wide' }).click();
 	await shot(page, '85-card-bar-phone');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await expect(page.getByRole('tab', { name: 'Sections' })).toBeVisible();
 	await shot(page, '70-sidebar-phone');
@@ -384,9 +388,9 @@ test('a card gets a palette colour and a label; both are stored and published', 
 	await page.keyboard.press('Escape');
 	// A Clock has a caption.
 	await addElement(page, 'Clock');
-	await page.getByRole('button', { name: 'Settings' }).click();
+	await page.getByRole('button', { name: 'Add label', exact: true }).click();
 	await page.getByLabel('Label', { exact: true }).fill('Berlin');
-	await page.keyboard.press('Escape');
+	await page.getByLabel('Label', { exact: true }).press('Enter');
 	await publish(page);
 	const all = leaves((await stored(person)).sections);
 	expect(all.find((node) => node.id === 'hello')?.style).toMatchObject({
@@ -430,8 +434,10 @@ test('phone: the move handle drags in row pairs; presets follow the type', async
 	await expect
 		.poll(async () => ((await second.boundingBox())!.y < (await hello.boundingBox())!.y ? 1 : 0))
 		.toBe(1);
-	const bar = page.getByRole('toolbar');
+	await second.locator('[data-settings-button]').click();
+	const bar = page.getByRole('toolbar', { name: 'Card size' });
 	await expect(bar.getByRole('button', { name: 'Large' })).toBeVisible();
+	await page.keyboard.press('Escape');
 	await publish(page);
 	const all = leaves((await stored(person)).sections);
 	const narrow = (id: string) =>

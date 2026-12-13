@@ -29,6 +29,21 @@
 		font-family: var(--theme-font-body);
 	}
 
+	/* The same frame applies to the canvas, Preview and the published page. */
+	.atmo-framed-image,
+	.profile-avatar img {
+		object-position: var(--crop-x, 50%) var(--crop-y, 50%);
+		transform-origin: var(--crop-x, 50%) var(--crop-y, 50%);
+		transform: scale(var(--crop-scale, 1));
+	}
+	:where([data-atmo-site]) .natural-image-row :is(.card, .card-inner, button, img) {
+		height: auto;
+	}
+	:where([data-atmo-site]) .natural-image-row :is(button, img) {
+		position: relative;
+		display: block;
+	}
+
 	/* Card: the surface picks which set of roles the content uses. */
 	:where([data-atmo-site]) .card {
 		--c-bg: var(--theme-card-bg);
@@ -109,6 +124,22 @@
 		--tw-prose-invert-headings: var(--c-heading);
 		--tw-prose-invert-bold: var(--c-heading);
 	}
+	/* A fixed Grid card can contain more writing than fits. Only soften the
+	   bottom edge while there's actually more text to scroll to. */
+	@supports (animation-timeline: scroll(self)) {
+		:where([data-atmo-site]) .text-card {
+			animation: more-card-text 1s steps(1, end) both;
+			animation-timeline: scroll(self block);
+		}
+		@keyframes more-card-text {
+			from {
+				mask-image: linear-gradient(black calc(100% - 1.75rem), transparent);
+			}
+			to {
+				mask-image: none;
+			}
+		}
+	}
 	:where([data-atmo-site]) .text-card p {
 		color: var(--c-body);
 	}
@@ -182,4 +213,155 @@
 	:where([data-atmo-site]:not([data-preset='classic-1'])) .section-heading {
 		color: var(--theme-text);
 	}
+}
+
+/* Optional site typography. Keep native line boxes for fixed-height headings, captions and
+ * controls. These unlayered rules also reach the scoped story styles on the published page. */
+:is([data-atmo-site], .section-frame)[data-heading-tracking='tight'] {
+	--theme-heading-tracking: -0.045em;
+}
+:is([data-atmo-site], .section-frame)[data-heading-tracking='regular'] {
+	--theme-heading-tracking: 0em;
+}
+:is([data-atmo-site], .section-frame)[data-heading-tracking='open'] {
+	--theme-heading-tracking: 0.045em;
+}
+:is([data-atmo-site], .section-frame)[data-heading-tracking]
+	:is(
+		.profile-name,
+		.section-heading,
+		.section-card,
+		.link-title,
+		h2[id],
+		.prose :is(h1, h2, h3, h4),
+		[data-story] :is(h2, h3, summary, .prompt)
+	) {
+	letter-spacing: var(--theme-heading-tracking);
+}
+[data-atmo-site] h2[id] {
+	font-family: var(--theme-font-heading);
+}
+:is([data-atmo-site], .section-frame)[data-body-leading='compact'] {
+	--theme-body-leading: 1.35;
+}
+:is([data-atmo-site], .section-frame)[data-body-leading='relaxed'] {
+	--theme-body-leading: 1.6;
+}
+:is([data-atmo-site], .section-frame)[data-body-leading='airy'] {
+	--theme-body-leading: 1.85;
+}
+:is([data-atmo-site], .section-frame)[data-body-leading]
+	:is(.profile-description, [data-story] p, .prose :is(p, li)) {
+	line-height: var(--theme-body-leading);
+}
+:is([data-atmo-site], .section-frame)[data-text-measure='narrow'] {
+	--theme-text-measure: 36ch;
+}
+:is([data-atmo-site], .section-frame)[data-text-measure='medium'] {
+	--theme-text-measure: 54ch;
+}
+:is([data-atmo-site], .section-frame)[data-text-measure='wide'] {
+	--theme-text-measure: 72ch;
+}
+:is([data-atmo-site], .section-frame)[data-text-measure]
+	:is(.profile-description, [data-story] p, .prose :is(p, ol, ul)) {
+	max-width: min(100%, var(--theme-text-measure));
+}
+:is([data-atmo-site], .section-frame)[data-text-measure] .prose.text-center :is(p, ol, ul) {
+	margin-inline: auto;
+}
+:is([data-atmo-site], .section-frame)[data-text-measure] .prose.text-right :is(p, ol, ul) {
+	margin-inline-start: auto;
+}
+
+/* Both section paper and its picker swatches use these site-relative fills. */
+:is(.section-frame, [data-paper-sample])[data-surface='plain'] {
+	--frame-bg: var(--theme-card-bg, var(--color-base-100));
+}
+:is(.section-frame, [data-paper-sample])[data-surface='wash'] {
+	--frame-bg: color-mix(in srgb, var(--accent-500) 16%, var(--theme-page-bg));
+}
+:is(.section-frame, [data-paper-sample])[data-surface='accent'] {
+	--frame-bg: var(--theme-card-accent-bg);
+	--frame-fg: var(--theme-card-accent-text);
+}
+:is(.section-frame, [data-paper-sample])[data-surface='gradient'] {
+	--frame-bg: linear-gradient(
+		130deg,
+		color-mix(in srgb, var(--accent-500) 32%, var(--theme-page-bg)),
+		var(--theme-page-bg) 85%
+	);
+}
+:is(.section-frame, [data-paper-sample])[data-surface='glow'] {
+	--frame-bg: radial-gradient(
+		ellipse at 50% 100%,
+		color-mix(in srgb, var(--accent-400) 46%, var(--theme-page-bg)),
+		var(--theme-page-bg) 80%
+	);
+}
+:is(.section-frame, [data-paper-sample])[data-surface='dusk'] {
+	--frame-fg: white;
+	--frame-bg: linear-gradient(
+		145deg,
+		var(--base-950) 12%,
+		var(--accent-900) 68%,
+		var(--accent-800)
+	);
+}
+
+/* Unboxed writing follows the paper's ink. Cards and photos retain their own color roles. */
+.section-frame:is(
+		[data-surface='solid'],
+		[data-surface='dusk'],
+		[data-surface='accent'],
+		[data-surface='photo']
+	)
+	:is(.prose, .section-heading, h2[id]):not(.card *) {
+	color: var(--frame-fg);
+	--tw-prose-body: currentColor;
+	--tw-prose-headings: currentColor;
+	--tw-prose-links: currentColor;
+	--tw-prose-bold: currentColor;
+	--tw-prose-quotes: currentColor;
+	--tw-prose-code: currentColor;
+	--tw-prose-counters: currentColor;
+	--tw-prose-bullets: currentColor;
+}
+
+.section-frame:is(
+		[data-surface='solid'],
+		[data-surface='dusk'],
+		[data-surface='accent'],
+		[data-surface='photo']
+	)
+	.prose:not(.card *)
+	a {
+	color: inherit;
+	text-decoration: underline;
+}
+
+/* Only content actions, never editing buttons. The outline and relief use local ink, so they
+ * reverse with a photo, gradient, or individually coloured card. */
+[data-atmo-site][data-button-style] .button-label:not(.button-pill) {
+	max-width: 100%;
+	padding-block: 0.25em;
+}
+[data-atmo-site][data-button-style] :is(.button-label, .row-button, .actions .story-primary) {
+	border: 0;
+	border-radius: var(--theme-button-radius);
+	background: transparent;
+	color: inherit;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+[data-atmo-site][data-button-style='solid']
+	:is(.button-label, .row-button, .actions .story-primary) {
+	background: var(--primary, var(--theme-text));
+	color: var(--on-primary, var(--theme-page-bg));
+	box-shadow: none;
+}
+[data-atmo-site][data-button-style='print']
+	:is(.button-label, .row-button, .actions .story-primary) {
+	box-shadow:
+		inset 0 0 0 2px currentColor,
+		3px 3px currentColor;
 }

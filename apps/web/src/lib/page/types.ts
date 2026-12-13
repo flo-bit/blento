@@ -2,7 +2,9 @@
  * What the `page.atmo` renderer receives: one page of one site, already routed, with every
  * network read done on the server. Plain data, so it survives the server → client hop.
  */
+import type { SectionLook } from './section-look.ts';
 import type { SectionKind } from './sections.ts';
+import type { SocialGroup } from './social.ts';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 
 /** The legacy card shape (`app.blento.card`) that the existing card components draw. */
@@ -69,11 +71,14 @@ export interface DocumentData {
  * components render it; `body` says which component draws the inside.
  */
 export interface Leaf {
+	frame?: SectionLook;
 	type: 'leaf';
 	id: string;
 	item: Item;
 	body:
 		| { kind: 'card' }
+		| { kind: 'webtile'; pointer: import('@atmo-dev/kit/tiles-data').TilePointer; title: string }
+		| { kind: 'social'; group: SocialGroup }
 		| { kind: 'image'; src: string; alt: string; invertInDark: boolean; zoom?: boolean }
 		| {
 				kind: 'list';
@@ -92,11 +97,13 @@ export interface Leaf {
 
 export interface Profile {
 	type: 'profile';
+	imageFrame?: import('./image-frame.ts').ImageFrame;
 	id: string;
 	position: 'side' | 'top';
 }
 
 export interface Grid {
+	frame?: SectionLook;
 	type: 'grid';
 	sectionKind?: SectionKind;
 	id: string;
@@ -110,7 +117,9 @@ export interface Grid {
 }
 
 export interface Flow {
+	frame?: SectionLook;
 	type: 'flow';
+	options?: Record<string, unknown>;
 	sectionKind?: SectionKind;
 	id: string;
 	label?: string;
@@ -152,7 +161,11 @@ export interface AtmoView {
 	canonical?: string;
 	theme: ThemeView;
 	navigation: NavItem[];
+	header?: import('./header.ts').HeaderLook;
 	sections: ViewNode[];
+	layoutCode?: string;
+	stickers?: import('./stickers.ts').PlacedSticker[];
+	sectionPhotos?: import('./section-photo.ts').SectionPhoto[];
 	/** The owner has not added anything yet. */
 	empty: boolean;
 }

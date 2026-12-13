@@ -1,0 +1,169 @@
+import type { PageNode } from '@atmo-dev/kit/page';
+import type { EditorState } from './editor.svelte.ts';
+import { kindOf } from './document.ts';
+import { accepts, cardOf, freeCell, transfer, type Destination } from './compose.ts';
+
+// Share hit testing and commit across the grid's live transaction, List preview and media grips.
+// A different section never receives an edit until release, even during auto-scroll.
+export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) {
+	const source = handle.closest<HTMLElement>('[data-section]');
+	const card = cardOf(ed, id);
+	if (!source || !card || ed.content.length < 2) return;
+	const page = ed.open;
+	const root = source.closest('[data-atmo-site]');
+	let marked: HTMLElement | undefined;
+	let insertion: HTMLElement | undefined;
+	let destination: Destination | undefined;
+	let outside = false;
+	function clear() {
+		if (marked) {
+			delete marked.dataset.transfer;
+			for (const name of ['label', 'x', 'y', 'w', 'h'])
+				marked.style.removeProperty(`--drop-${name}`);
+		}
+		if (insertion) delete insertion.dataset.insert;
+		marked = insertion = undefined;
+		destination = undefined;
+	}
+	const update = (x: number, y: number) => {
+		clear();
+		const el = document.elementFromPoint(x, y);
+		const section = el?.closest<HTMLElement>('[data-section]');
+		const rect = source.getBoundingClientRect();
+		outside = section ? section !== source : y < rect.top || y > rect.bottom;
+		if (!outside || !section || !root?.contains(section) || ed.open !== page) return outside;
+		const target = ed.content.find((s) => s.id === section.dataset.section);
+		if (!target || !accepts(target, card)) return true;
+		destination = { page, section: target.id };
+		marked = section;
+		section.dataset.transfer = ed.sectionName(target);
+		const box = section.getBoundingClientRect();
+		section.style.setProperty(
+			'--drop-label',
+			`${Math.max(0, Math.min(box.height - 20, 86 - box.top)) / ed.zoom}px`
+		);
+		const grid = section.querySelector<HTMLElement>('[data-transfer-grid]');
+		if (grid) {
+			const box = grid.getBoundingClientRect();
+			const unit = box.width / 8;
+			if (unit > 0) {
+				destination.point = { x: (x - box.left) / unit, y: (y - box.top) / unit };
+				try {
+					const cell = freeCell(card, target, ed.arrangement, destination.point);
+					section.style.setProperty('--drop-x', `${cell.x * 12.5}%`);
+					section.style.setProperty('--drop-y', `${(cell.y * grid.clientWidth) / 8}px`);
+					section.style.setProperty('--drop-w', `${cell.width * 12.5}%`);
+					section.style.setProperty('--drop-h', `${(cell.height * grid.clientWidth) / 8}px`);
+				} catch {
+					clear();
+				}
+			}
+		} else {
+			const hit = el?.closest<HTMLElement>('[data-node]');
+			const i = target.children?.findIndex((n) => n.id === hit?.dataset.node) ?? -1;
+			if (hit && i >= 0) {
+				const box = hit.getBoundingClientRect();
+				const row = kindOf(target) === 'links';
+				const after = row ? y > box.top + box.height / 2 : x > box.left + box.width / 2;
+				destination.index = i + Number(after);
+				insertion = hit;
+				hit.dataset.insert = row ? (after ? 'bottom' : 'top') : after ? 'right' : 'left';
+			}
+		}
+		return true;
+	};
+	const end = (cancel: boolean) => {
+		const to = destination;
+		clear();
+		if (!cancel && outside && ed.open === page) {
+			const current = cardOf(ed, id);
+			if (current && current.source === card.source && to) transfer(ed, current, to, 'move');
+			else if (!to) ed.say('Drop on a compatible card section.');
+		}
+	};
+	return {
+		update,
+		end,
+		get outside() {
+			return outside;
+		}
+	};
+}
+
+/** Media's own pointer capture still handles reordering. Listen beside it, and only act if
+ * the pointer leaves the block. A sole slide has no reorder grip: its body can drag by mouse. */
+export function mediaTransfer(event: PointerEvent, ed: EditorState, section: PageNode) {
+	if (
+		event.button !== 0 ||
+		!event.isPrimary ||
+		ed.content.length < 2 ||
+		!['carousel', 'gallery'].includes(kindOf(section))
+	)
+		return;
+	const el = event.target;
+	if (!(el instanceof Element)) return;
+	const tile = el.closest<HTMLElement>('[data-media-id]');
+	const id = tile?.dataset.mediaId;
+	if (!tile || !id) return;
+	const grip = el.closest('.grip');
+	if (
+		!grip &&
+		(event.pointerType !== 'mouse' ||
+			section.children?.length !== 1 ||
+			el.closest(
+				'input,textarea,button,a,[contenteditable=true],.caption,.reposition,[role=slider]'
+			))
+	)
+		return;
+	const drag = trackTransfer(ed, id, tile);
+	if (!drag) return;
+	let active = false;
+	let frame = 0;
+	let point = event;
+	const scroll = () => {
+		frame = 0;
+		const delta = edgeScroll(point.clientY);
+		if (!delta) return;
+		window.scrollBy(0, delta);
+		drag.update(point.clientX, point.clientY);
+		frame = requestAnimationFrame(scroll);
+	};
+	const move = (e: PointerEvent) => {
+		if (e.pointerId !== event.pointerId) return;
+		if (!active && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) return;
+		active = true;
+		point = e;
+		drag.update(e.clientX, e.clientY);
+		if (!frame) frame = requestAnimationFrame(scroll);
+	};
+	const finish = (e: Event) => {
+		if (e instanceof PointerEvent && e.pointerId !== event.pointerId) return;
+		if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+		window.removeEventListener('pointermove', move, true);
+		window.removeEventListener('pointerup', finish, true);
+		window.removeEventListener('pointercancel', finish, true);
+		window.removeEventListener('keydown', finish, true);
+		window.removeEventListener('blur', finish);
+		cancelAnimationFrame(frame);
+		if (active && drag.outside) swallowClick();
+		if (e.type !== 'pointerup' && grip?.hasPointerCapture(event.pointerId))
+			grip.releasePointerCapture(event.pointerId);
+		drag.end(e.type !== 'pointerup');
+	};
+	window.addEventListener('pointermove', move, true);
+	window.addEventListener('pointerup', finish, true);
+	window.addEventListener('pointercancel', finish, true);
+	window.addEventListener('keydown', finish, true);
+	window.addEventListener('blur', finish);
+}
+export function swallowClick() {
+	const swallow = (e: MouseEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	window.addEventListener('click', swallow, { capture: true, once: true });
+	setTimeout(() => window.removeEventListener('click', swallow, true));
+}
+export function edgeScroll(y: number) {
+	return y < 72 ? -10 : y > window.innerHeight - 72 ? 10 : 0;
+}

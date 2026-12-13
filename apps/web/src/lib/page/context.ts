@@ -18,6 +18,8 @@ export interface PageViewHost {
 	did: string;
 	/** URL of a blob of `did` (the kit's `ImageHooks.blobUrl`). `jpeg`: a JPEG rendition. */
 	blobUrl(did: string, blob: BlobRef, opts?: { format?: 'jpeg' }): string | undefined;
+	/** Resolve a pinned public sticker only while the creator's current record still matches. */
+	stickerUrl?(ref: import('./sticker-pin.ts').Pin): Promise<string | undefined>;
 	qr?: QrAction;
 	/** Show an image full screen. */
 	openImage?(src: string): void;

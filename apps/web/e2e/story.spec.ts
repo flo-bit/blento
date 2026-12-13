@@ -1,0 +1,284 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
+
+test.beforeEach(async ({ page, baseURL, isMobile }) => {
+	test.setTimeout(150_000);
+	const origin = new URL(baseURL!).origin;
+	await page.route(
+		(url) => /^https?:/.test(url.protocol) && url.origin !== origin,
+		(route) => route.abort()
+	);
+	page.on('request', (req) => {
+		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
+			throw new Error(`Unexpected request: ${req.url()}`);
+	});
+	await page.goto('/edit/try');
+	if (isMobile) {
+		await page.getByRole('button', { name: /^Sections Mix layouts/ }).tap({ timeout: 60000 });
+		await button(page, 'Start editing').tap();
+		return;
+	}
+	await button(page, 'Start editing').click({ timeout: 60000 });
+	await button(page, 'Structure').click();
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	await button(page, 'Structure').click();
+});
+async function add(page: Page, name: string) {
+	await button(page, 'Add').click();
+	await button(page, 'Sections').click();
+	const search = page.getByRole('searchbox', { name: 'Search sections' });
+	await search.fill(name);
+	await page.getByRole('dialog').locator('[data-tile]').getByText(name, { exact: true }).click();
+}
+async function photo(page: Page) {
+	const data = await page.evaluate(() => {
+		const c = document.createElement('canvas');
+		c.width = 180;
+		c.height = 100;
+		const ctx = c.getContext('2d')!;
+		ctx.fillStyle = '#404080';
+		ctx.fillRect(0, 0, 180, 100);
+		ctx.fillStyle = '#fbacbc';
+		ctx.fillRect(0, 0, 70, 100);
+		return c.toDataURL();
+	});
+	const ready = page.waitForEvent('filechooser');
+	await page
+		.locator('[data-story]')
+		.getByRole('button', { name: 'Add photo', exact: true })
+		.click();
+	await (
+		await ready
+	).setFiles({
+		name: 'cover.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(data.split(',')[1], 'base64')
+	});
+}
+
+test('hero: pending image, section settings, validated action and Preview', async ({ page }) => {
+	await add(page, 'Hero');
+	const hero = page.locator('[data-story=hero]');
+	await field(page, 'Hero title').pressSequentially('Winter sessions');
+	await hero.getByRole('textbox', { name: 'Description' }).fill('Five concerts in Reykjavík.');
+	await photo(page);
+	await expect(hero.locator('img')).toHaveAttribute('src', /^blob:/);
+	await button(page, 'Add button').click();
+	await field(page, 'Button text').fill('Book a seat');
+	await field(page, 'URL').fill('javascript:alert(0)');
+	const save = page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true });
+	await save.click();
+	await expect(page.getByRole('alert')).toContainText('valid address');
+	await field(page, 'URL').fill('example.org/tickets');
+	await save.click();
+	await button(page, 'Crop image').click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
+	await button(page, 'Reposition image').press('ArrowLeft');
+	await expect(hero.locator('img')).not.toHaveCSS('object-position', '50% 50%');
+	await button(page, 'Done').click();
+	await button(page, 'Hero, section settings').click();
+	await button(page, 'Bottom left').click();
+	await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveCount(0);
+	await page.getByRole('combobox', { name: 'Height', exact: true }).selectOption('compact');
+	await page.keyboard.press('Escape');
+	await button(page, 'Undo').click();
+	await expect(hero.locator('[data-height]')).toHaveAttribute('data-height', 'regular');
+	await button(page, 'Redo').click();
+	await button(page, 'Saved in this browser').waitFor();
+	await page.reload();
+	await expect(hero.locator('img')).toHaveAttribute('src', /^blob:/, { timeout: 60000 });
+	await button(page, 'Preview').click();
+	await expect(hero.getByRole('heading')).toHaveText('Winter sessions');
+	await expect(hero.locator('img')).toHaveAttribute('src', /^blob:/);
+	await expect(hero.locator('[data-placement=end][data-height=compact]')).toHaveCount(1);
+	await expect(hero.locator('img')).toHaveAttribute('style', /--crop-scale/);
+	await expect(hero.getByRole('link')).toHaveAttribute('href', 'https://example.org/tickets');
+	await expect(hero.getByRole('button')).toHaveCount(0);
+	await page.getByRole('radio', { name: 'Phone' }).click();
+	await expect(hero.getByRole('heading')).toBeVisible();
+});
+
+test('split: photo, alt text, responsive ordering and undo remove', async ({ page }) => {
+	await add(page, 'Split');
+	await field(page, 'Split title').fill('At the studio');
+	await button(page, 'Add button').click();
+	await field(page, 'Button text').fill('On GitHub');
+	await field(page, 'URL').fill('github.com/example');
+	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+	await photo(page);
+	await button(page, 'Crop image').click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+	const view = button(page, 'Reposition image');
+	await view.hover();
+	const r = (await view.boundingBox())!;
+	await page.mouse.down();
+	await page.mouse.move(r.x + r.width * 0.2, r.y + r.height * 0.3, { steps: 8 });
+	await page.mouse.up();
+	const img = page.locator('[data-story=split] img');
+	await expect(img).not.toHaveCSS('object-position', '50% 50%');
+	const position = await img.evaluate((el) => getComputedStyle(el).objectPosition);
+	await button(page, 'Done').click();
+	await button(page, 'Split, section settings').click();
+	await field(page, 'Alt text').fill('Two color swatches');
+	await page.getByRole('radio', { name: 'Right', exact: true }).click();
+	await page.getByRole('radio', { name: 'Photo first', exact: true }).click();
+	await button(page, 'Remove photo').click();
+	await page.keyboard.press('Escape');
+	const split = page.locator('[data-story=split]');
+	await expect(split.locator('img')).toHaveCount(0);
+	await button(page, 'Undo').click();
+	await button(page, 'Preview').click();
+	const image = split.getByRole('img', { name: 'Two color swatches' });
+	await expect(image).toBeVisible();
+	await expect(image).toHaveCSS('object-position', position);
+	await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+	await expect(split.getByRole('link', { name: 'On GitHub' }).locator('svg path')).toHaveCount(1);
+	const heading = split.getByRole('heading');
+	expect((await image.boundingBox())!.x).toBeGreaterThan((await heading.boundingBox())!.x);
+	await page.getByRole('radio', { name: 'Phone' }).click();
+	await expect
+		.poll(async () => (await image.boundingBox())!.y < (await heading.boundingBox())!.y)
+		.toBe(true);
+});
+
+test('accordion and timeline keep editable groups together through reorder, undo, reload and Preview', async ({
+	page
+}) => {
+	await add(page, 'Accordion');
+	await field(page, 'Question').fill('Where?');
+	await field(page, 'Answer').fill('The old library');
+	await button(page, 'Add question').click();
+	await field(page, 'Question').last().fill('When?');
+	await field(page, 'Answer').last().fill('At noon');
+	await button(page, 'Move question up').last().click();
+	await expect(field(page, 'Question').first()).toHaveValue('When?');
+	await button(page, 'Remove question').last().click();
+	await button(page, 'Undo').click();
+	await expect(field(page, 'Question')).toHaveCount(2);
+	await add(page, 'Timeline');
+	await field(page, 'Date').fill('2019');
+	await field(page, 'Milestone').fill('Opened');
+	await field(page, 'Details').fill('At the library');
+	await page.locator('[data-story=timeline]').getByRole('button', { name: 'Add link' }).click();
+	await field(page, 'Link text').fill('Read more');
+	await field(page, 'URL').fill('example.org');
+	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+	await button(page, 'Add milestone').click();
+	await field(page, 'Milestone').last().fill('Second edition');
+	await button(page, 'Move milestone up').last().click();
+	await button(page, 'Saved in this browser').waitFor();
+	await page.reload();
+	await expect(field(page, 'Milestone').first()).toHaveValue('Second edition', { timeout: 60000 });
+	await button(page, 'Preview').click();
+	const entries = page.locator('[data-story=timeline] li');
+	await expect(entries.last().getByRole('link')).toHaveAttribute(
+		'href',
+		/^https:\/\/example.org\/?$/
+	);
+	await expect(page.getByText('At noon')).not.toBeVisible();
+	await page.getByText('When?', { exact: true }).click();
+	await expect(page.getByText('At noon')).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 780 });
+	for (const row of await page.locator('[data-story]').all())
+		expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test.describe('small screen', () => {
+	test.use({
+		viewport: { width: 320, height: 740 },
+		hasTouch: true,
+		isMobile: true,
+		colorScheme: 'dark'
+	});
+	test('pinch and pan Split and Gallery photos on a narrow portfolio page', async ({
+		page
+	}, info) => {
+		const touch = await page.context().newCDPSession(page);
+		for (const kind of ['Split', 'Gallery']) {
+			await add(page, kind);
+			const section =
+				kind === 'Split'
+					? page.locator('[data-story=split]')
+					: page.getByRole('group', { name: 'gallery editor' });
+			if (kind === 'Split') await photo(page);
+			else {
+				await section.getByLabel('Upload images').setInputFiles('static/home/corgi.webp');
+				await section.locator('img[data-photo]').tap();
+			}
+			const image = section.locator('img');
+			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+			const toggle = section.getByRole('button', { name: 'Crop image' });
+			const before = await toggle.boundingBox();
+			await toggle.tap();
+			expect(await button(page, 'Done').boundingBox()).toEqual(before);
+			if (kind === 'Split') await expect(button(page, 'Replace photo')).toBeHidden();
+			const frame = button(page, 'Reposition image');
+			const box = (await frame.boundingBox())!;
+			const x = box.x + box.width / 2,
+				y = box.y + box.height / 2;
+			await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+			const zoom = page.getByRole('slider', { name: 'Zoom' });
+			const slider = (await zoom.boundingBox())!;
+			expect(slider.y).toBeGreaterThan(box.y);
+			expect(slider.y + slider.height).toBeLessThan(box.y + box.height);
+			await zoom.tap();
+			await expect(zoom).not.toHaveValue('100');
+			await button(page, 'Reset').tap();
+			await expect(zoom).toHaveValue('100');
+			for (const d of [20, 30, 40])
+				await touch.send('Input.dispatchTouchEvent', {
+					type: d === 20 ? 'touchStart' : 'touchMove',
+					touchPoints: [
+						{ x: x - d, y, id: 1 },
+						{ x: x + d, y, id: 2 }
+					]
+				});
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveValue('200');
+			for (const dx of [0, 15, 35])
+				await touch.send('Input.dispatchTouchEvent', {
+					type: dx ? 'touchMove' : 'touchStart',
+					touchPoints: [{ x: x + dx, y }]
+				});
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await expect(image).not.toHaveCSS('object-position', '50% 50%');
+			await page.screenshot({ path: info.outputPath(`${kind}-crop.png`) });
+			await button(page, 'Done').tap();
+			await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+		}
+		await button(page, 'Preview').tap();
+		await expect(page.locator('main img.atmo-framed-image')).toHaveCount(2);
+	});
+	test('a narrow hero wraps long words and keeps its link editable by touch', async ({ page }) => {
+		await add(page, 'Hero');
+		const hero = page.locator('[data-story=hero]');
+		const title = field(page, 'Hero title');
+		await title.tap();
+		await title.fill('Nightfall'.repeat(5));
+		await hero.getByRole('button', { name: 'Add button' }).tap();
+		await field(page, 'Button text').fill('Visit');
+		await field(page, 'URL').fill('example.org');
+		await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).tap();
+		const action = field(page, 'Edit button text');
+		const before = await action.boundingBox();
+		await action.tap();
+		await expect(action).toBeFocused();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(await action.boundingBox()).toEqual(before);
+		await action.fill('Join us');
+		await hero.getByRole('button', { name: 'Change URL' }).tap();
+		await field(page, 'URL').fill('example.org/join');
+		await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).tap();
+		await expect(action).toHaveValue('Join us');
+		await button(page, 'Preview').tap();
+		await expect(hero.getByRole('link', { name: 'Join us' })).toHaveAttribute(
+			'href',
+			'https://example.org/join'
+		);
+		expect(await hero.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+	});
+});

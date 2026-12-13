@@ -2,6 +2,8 @@
 	import { innerWidth } from 'svelte/reactivity/window';
 	import type { Did, Handle } from '@atcute/lexicons';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import { trialEnabled } from '#lib/page-editor/trial-enabled.ts';
+	import { safeHref } from '#lib/page/safe.ts';
 	import ImageViewerProvider from '#lib/components/image-viewer/ImageViewerProvider.svelte';
 	import QRModalProvider from '#lib/components/qr/QRModalProvider.svelte';
 	import type { WebsiteData } from '#lib/types.ts';
@@ -15,7 +17,10 @@
 	import { avatarHref } from '../profile-link.ts';
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
+	import Header from './Header.svelte';
 	import Section from './Section.svelte';
+	import SectionFrame from './SectionFrame.svelte';
+	import StickerLayer from './StickerLayer.svelte';
 
 	let { view, data }: { view: AtmoView; data: WebsiteData } = $props();
 	// Every link inside the site is a full page load (`data-sveltekit-reload` below): each page
@@ -29,7 +34,20 @@
 	// svelte-ignore state_referenced_locally
 	setHandleContext(view.handle as Handle);
 
-	const side = $derived(view.sections.some((n) => n.type === 'profile' && n.position === 'side'));
+	const profileNode = $derived(view.sections.find((n) => n.type === 'profile'));
+	const layout = $derived(view.header?.layout);
+	const side = $derived(layout ? layout === 'rail' : profileNode?.position === 'side');
+	const intro = $derived(view.sections.find((n) => n.type !== 'profile'));
+	const narrowIntro = $derived(
+		intro?.type === 'flow' && !intro.sectionKind && !intro.horizontal && intro.width === 'narrow'
+	);
+	// Keep the top profile in the same column as a narrow page's content.
+	const narrow = $derived(
+		(!layout || layout === 'center') &&
+			view.sections.some((n) => n.type === 'profile' && n.position === 'top') &&
+			view.sections.some((n) => n.type === 'flow') &&
+			view.sections.every((n) => n.type === 'profile' || n.width === 'narrow')
+	);
 	// The avatar: the site's own address, as on blento.app (`profile-link.ts`).
 	const avatar = $derived(avatarHref(view.base, data.publication?.url));
 	// `?v=`: the page's last edit, when it has one.
@@ -71,7 +89,10 @@
 		<ImageViewerProvider />
 		<div
 			class={[
-				'@container/wrapper relative w-full overflow-x-hidden',
+				layout === 'rail'
+					? '@container/wrapper relative w-full overflow-x-clip'
+					: '@container/wrapper relative w-full overflow-x-hidden',
+				view.stickers?.length && 'isolate min-h-screen',
 				view.theme.scheme,
 				view.theme.scheme &&
 					'bg-base-100 text-base-950 dark:bg-base-900 dark:text-base-50 min-h-screen'
@@ -80,12 +101,34 @@
 			{...view.theme.attributes}
 			data-atmo-site={view.migrated ? 'stored' : 'converted'}
 			data-sveltekit-reload
+			data-header-fade={view.header?.fade}
 		>
-			{#if view.navigation.length && !side}
+			{#snippet masthead()}
+				{#if layout}
+					<Header
+						{layout}
+						items={view.navigation}
+						overlay={intro?.type === 'flow' && intro.sectionKind === 'hero'}
+					>
+						{#snippet profile()}
+							<Profile
+								{data}
+								header={layout}
+								href={safeHref(avatar)}
+								imageFrame={profileNode?.imageFrame}
+							/>
+						{/snippet}
+						{#snippet links()}<Navigation {view} />{/snippet}
+					</Header>
+				{/if}
+			{/snippet}
+			{#if layout && !side}
+				{@render masthead()}
+			{:else if !layout && view.navigation.length && !side}
 				<Navigation {view} />
 			{/if}
-			{#if side}
-				<Profile {data} href={avatar} />
+			{#if !layout && side && profileNode}
+				<Profile {data} href={avatar} imageFrame={profileNode.imageFrame} />
 			{/if}
 
 			<div
@@ -93,12 +136,18 @@
 					'mx-auto max-w-lg',
 					side
 						? '@5xl/wrapper:grid @5xl/wrapper:max-w-7xl @5xl/wrapper:grid-cols-4'
-						: '@5xl/wrapper:max-w-4xl'
+						: narrow
+							? '@5xl/wrapper:max-w-xl'
+							: '@5xl/wrapper:max-w-4xl'
 				]}
 			>
-				<div></div>
+				{#if layout === 'rail'}
+					<div class="min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-0 @5xl/wrapper:self-start">
+						{@render masthead()}
+					</div>
+				{:else}<div></div>{/if}
 				<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-					{#if view.navigation.length && side}
+					{#if !layout && view.navigation.length && side}
 						<Navigation {view} />
 					{/if}
 					{#if view.empty}
@@ -108,19 +157,36 @@
 					{:else}
 						{#each view.sections as node (node.id)}
 							{#if node.type === 'profile'}
-								{#if node.position !== 'side'}
-									<Profile {data} href={avatar} />
+								{#if !layout && node.position !== 'side'}
+									<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
+										<Profile {data} href={avatar} imageFrame={node.imageFrame} />
+									</div>
 								{/if}
 							{:else}
-								<Section {node} {isMobile} />
+								<SectionFrame
+									look={node.frame}
+									photo={view.sectionPhotos?.find((p) => p.target === node.id)}
+									side={!!side}
+								>
+									<Section {node} {isMobile} />
+								</SectionFrame>
 							{/if}
 						{/each}
 					{/if}
 					<!-- At the end of the page, under the cards, whatever the profile's place. -->
+					{#if trialEnabled && view.layoutCode}
+						<a
+							class="mx-auto my-4 block w-fit text-sm underline underline-offset-4"
+							href={safeHref(`${PUBLIC_DOMAIN}/edit/try#layout=${view.layoutCode}`)}
+						>
+							Use this layout
+						</a>
+					{/if}
 					<MadeWithBlento class="block pb-8 text-center" />
 				</div>
 			</div>
 
+			{#if view.stickers?.length}<StickerLayer stickers={view.stickers} phone={isMobile} />{/if}
 			<EditButton did={view.did} handle={view.handle} />
 		</div>
 	</ContextProvider>

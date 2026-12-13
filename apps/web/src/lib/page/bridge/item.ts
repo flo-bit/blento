@@ -7,8 +7,13 @@
  * gets a `body` of its own instead.
  */
 import { TILES, type Todo } from '@blento/legacy-migrate';
+import { tilePointer } from '../webtile.ts';
 import { nodeColor } from '../theme.ts';
+import { configuredFeed } from '../feed.ts';
 import type { Item, Leaf } from '../types.ts';
+import { readFrame } from '../image-frame.ts';
+import { isSocialGroup, readSocial } from '../social.ts';
+import type { PageNode } from '@atmo-dev/kit/page';
 
 type Data = Record<string, unknown>;
 export type AnyNode = Data & { id: string; children?: AnyNode[] };
@@ -380,6 +385,7 @@ function list(node: AnyNode): Mapped {
 	const params = obj(source.params);
 	const fallback = obj(node.fallback);
 	const generic: Mapped = { body: { kind: 'list', entries: [] }, kind: 'list' };
+	if (configuredFeed(node as unknown as PageNode)) return generic;
 
 	if (typeOf(source) === 'page.atmo.source#repoRecords') {
 		if (source.repo) return generic;
@@ -536,11 +542,15 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 			return recordRef(node);
 		case `${CONTENT}view`:
 			return view(node);
-		case `${CONTENT}tile`:
-			// Until tiles run through Kit's TilePlayer, the two built-in games use their cards.
+		case `${CONTENT}tile`: {
+			// Old migration placeholders still use their original local cards.
 			if (value.uri === TILES.dino) return card('dino-game');
 			if (value.uri === TILES.tetris) return card('tetris');
-			return fallbackOf(node);
+			const pointer = tilePointer(value);
+			if (!pointer) return fallbackOf(node);
+			const title = str(obj(node.fallback).title)?.slice(0, 100) || 'WebTile';
+			return { kind: 'webtile', cardType: 'webtile', body: { kind: 'webtile', pointer, title } };
+		}
 		case `${CARD}clock`:
 			return card('clock', { timezone: str(value.timezone) });
 		case `${CARD}countdown`:
@@ -551,6 +561,21 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 			return card('atprotocollections');
 	}
 	if (Array.isArray(node.children)) {
+		const group = node as unknown as PageNode;
+		if (isSocialGroup(group))
+			return {
+				kind: 'group',
+				cardType: 'bigsocial',
+				body: {
+					kind: 'social',
+					group: readSocial(group, (id) => {
+						const task = ctx.todo.find(
+							(t) => t.kind === 'uploadImage' && t.node === id && t.field === 'content.icon'
+						);
+						return task?.kind === 'uploadImage' ? task.url : undefined;
+					})
+				}
+			};
 		const known = margin(node);
 		if (known) return known;
 		// A plain group inside a grid cell: its links as a list.
@@ -617,6 +642,9 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	else if (surface === 'base' || surface === 'transparent' || surface === 'accent') color = surface;
 
 	const data: Data = 'cardData' in mapped ? mapped.cardData : {};
+	if (style.imageFrame && (mapped.cardType === 'image' || mapped.cardType === 'link')) {
+		data.imageFrame = readFrame(style);
+	}
 	const item: Item = {
 		id: node.id,
 		x: wide.x ?? 0,

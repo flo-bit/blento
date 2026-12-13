@@ -18,6 +18,34 @@ pnpm build
 
 To test against an unreleased kit, see [kit-local.md](kit-local.md).
 
+## Guest editor in a local browser
+
+No Docker or account needed. Move `apps/web/.dev.vars` and `.dev.vars.e2e` aside first. The guest
+config starts a fresh loopback server on port 5199 with the test Wrangler config, v3 enabled and
+publishing disabled. Set `E2E_PORT` to another free port if needed.
+
+```sh
+pnpm --filter @blento/web exec playwright install chromium
+pnpm --filter @blento/web exec playwright test -c playwright.guest.config.ts
+```
+
+This includes compact screens, typography, section actions, navigation, live lists, in-place image
+cropping, media, story, studio, community and page stickers. Tests use browser-local drafts and
+block external HTTP requests. Sticker tests cover drag from the picker, upload, offline cutouts,
+a simulated original record and a changed CID. See `docs/creative-sections.md` for local Explore
+setup and the remaining signed-in checks. This is not a replacement for the OAuth suite below.
+
+## Optional design review
+
+The guest suite also covers card transfers, palette clearance, keyboard viewport changes, section photos and direct resizing. For a visual review of ten complete sites, run these separately from `apps/web` against a guest Vite server already on `127.0.0.1:5199` with v3 enabled and publishing disabled:
+
+```sh
+pnpm exec playwright test -c e2e/showcase/playwright.config.ts --workers=1
+SHOWCASE_EDIT=tide pnpm exec playwright test -c e2e/showcase/playwright.config.ts --headed
+```
+
+The first command writes a local gallery under `../../../../planning/editor-showcase-2026-12-12/` with 1360, 390 and 320px captures. The second opens an editable, disposable browser context. The examples contain fictional copy, original local drawings and, on the journal, offline feed results. No example is seeded in onboarding. These tests demonstrate rendering and editing, not live retrieval or publication.
+
 ## Browser tests on a private AT Protocol network
 
 Based on RSVP's Snowglobe setup, but `snowglobe.yml` owns a separate `blentoe2e` network.

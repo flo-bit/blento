@@ -36,8 +36,20 @@ import { safePath } from './links.ts';
  * 2: absolute asset URLs (`/_app/…`, asset-archive.ts), `base` and `routes` in the metadata.
  * 3: no theme toggle (light/dark follows the site's mode or the system), no avatar and name in
  *    the navigation.
+ * 4: align narrow lists with the profile and render compact time, contact and social rows.
+ * 5: render horizontal social icon groups in cards and lists.
+ * 6: uploaded social icons, List typography and stronger dark-mode accent cards.
+ * 7: List link icons and single captions for timer rows.
+ * 8: individual List card colors.
+ * 9: original List image proportions and non-destructive image framing.
+ * 10: creative flow sections and shared section presentation.
+ * 11: independent page sticker layers and anchors.
+ * 12: combined live lists, profile alignment, Gallery and typography.
+ * 13: non-destructive framing across photo surfaces and profile pictures.
+ * 14: page headers, section photos and spacing, type options and phone art direction.
+ * 15: native WebTile leaves with a portable store link before hydration.
  */
-export const RENDER_VERSION = 3;
+export const RENDER_VERSION = 15;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

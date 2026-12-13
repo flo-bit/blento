@@ -1,3 +1,4 @@
+import { blocks } from './blocks.ts';
 import type { ViewNode } from './types.ts';
 import { CalendarDays, LayoutGrid, List, Newspaper, Rss, Shapes, Type } from '@sketchyicons/svelte';
 
@@ -20,6 +21,7 @@ export const sections = {
 		cards: 'opt-in',
 		create: [{ preset: 'links' }]
 	},
+	...blocks,
 	text: {
 		name: 'Text',
 		icon: Type,
