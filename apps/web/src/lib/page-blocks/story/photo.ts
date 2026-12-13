@@ -1,6 +1,7 @@
 import { everyId, pasteFile, tasksOf } from '@atmo-dev/kit/page-editor/core';
 import type { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { photoNode } from './story.ts';
+import { splitSide } from '#lib/page/split.ts';
 import { patchBlock } from '#lib/page/blocks.ts';
 
 // Read the live section after the file picker closes. Remove only the previous
@@ -13,6 +14,7 @@ export function attachPhoto(
 	if (ed.open !== target.page) return;
 	const current = ed.find(target.id)?.node;
 	if (!current || current.preset !== target.kind) return;
+	if (current.children?.some((child) => splitSide(child.style) === 'media')) return;
 	if (
 		!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(file.type) ||
 		!file.size ||

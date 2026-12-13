@@ -427,6 +427,7 @@
 			return;
 		}
 		ed.addImageFile(file);
+		ed.slot = null;
 		void tick().then(focusAdded);
 	}
 	let choosing = $state(false);
@@ -435,7 +436,9 @@
 	let added = false;
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<Record<string, { editText?(id: string): void; addContent?(): void }>>({});
+	let grids = $state<
+		Record<string, { editText?(id: string): void; addContent?(): void; stacked?(): boolean }>
+	>({});
 	function contentAction(section: PageNode) {
 		const kind = kindOf(section);
 		if (['grid', 'links', 'carousel', 'marquee', 'now'].includes(kind))
@@ -447,7 +450,6 @@
 				'gallery',
 				'accordion',
 				'timeline',
-				'split',
 				'hero',
 				'neighbors',
 				'webring',
@@ -660,6 +662,7 @@
 	}
 	function finish(element: Element, settings?: Record<string, unknown>) {
 		const result = ed.addElement(element, settings);
+		ed.slot = null;
 		adding = null;
 		if ('error' in result) {
 			ed.say(result.error);
@@ -704,12 +707,15 @@
 	}
 	function onslot(
 		section: PageNode,
-		cell: Cell,
+		cell: Cell | import('../page/split.ts').SplitSide,
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) {
 		ed.select(null);
 		ed.currentId = section.id;
-		ed.slot = { section: section.id, ...cell };
+		ed.slot =
+			typeof cell === 'string'
+				? { section: section.id, split: cell, page: ed.open, original: section }
+				: { section: section.id, ...cell };
 		const entry = quick && ed.fitting.find((e) => e.type.cardType === quick);
 		if (entry) {
 			pick(entry);
@@ -1010,6 +1016,7 @@
 							align: 'center',
 							verticalAlign: 'center'
 						});
+						ed.slot = null;
 						if (error) ed.say(error);
 						else void tick().then(focusAdded);
 					} else if (newLink) finish(newLink, settings);
@@ -1351,6 +1358,7 @@
 													{section}
 													{current}
 													{touch}
+													stacked={kind === 'split' && grids[section.id]?.stacked?.()}
 													hidden={!!look.hidden}
 													addContent={contentAction(section)}
 													insert={() => add('sections')}
@@ -1452,7 +1460,10 @@
 						creating = null;
 						finish(element, $state.snapshot(item.cardData) as Record<string, unknown>);
 					}}
-					oncancel={() => (creating = null)}
+					oncancel={() => {
+						creating = null;
+						cancelPick();
+					}}
 				/>
 			{/if}
 		</ContextProvider>
@@ -1522,9 +1533,11 @@
 
 		<Sheet
 			bind:open={() => !!adding && !!plus, (value) => !value && ((adding = null), (ed.slot = null))}
-			title={adding === 'elements' && ed.several && ed.section
-				? `Add to ${ed.sectionName(ed.section)}`
-				: titles[adding ?? 'elements']}
+			title={ed.splitSlot
+				? 'Choose a card'
+				: adding === 'elements' && ed.several && ed.section
+					? `Add to ${ed.sectionName(ed.section)}`
+					: titles[adding ?? 'elements']}
 			anchor={plus}
 			toggleAnchor
 			side="top"

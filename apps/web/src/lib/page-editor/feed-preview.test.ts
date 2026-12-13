@@ -34,13 +34,18 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it.each(['bento', 'links'] as const)(
+it.each(['bento', 'links', 'split'] as const)(
 	'saves and renders live data in %s, in Preview and published HTML',
 	async (layout) => {
 		const repo = new FakeRepo(did);
 		const doc = blankDocument(did, '3lcqwrgw7yy22');
 		const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
-		ed.start(layout);
+		ed.start(layout === 'split' ? 'links' : layout);
+		if (layout === 'split') {
+			ed.setSeveral(true);
+			const section = ed.addSection('links', 'split');
+			ed.slot = { section, page: ed.open, split: 'media', original: ed.find(section)!.node };
+		}
 		const result = ed.addFeedRow(feed);
 		if ('error' in result) throw new Error(result.error);
 		const id = result.id;
@@ -98,6 +103,10 @@ it.each(['bento', 'links'] as const)(
 		}).body;
 		const html = render(Site, { props: { view, data } }).body;
 		for (const output of [preview, html]) {
+			if (layout === 'split') {
+				expect(output).toContain('data-split-side="media"');
+				expect(output).not.toContain('Change card');
+			}
 			expect(output).toContain('From the reader');
 			expect(output).toContain('Featured event');
 			expect(output.indexOf('Featured event')).toBeLessThan(output.indexOf('From the reader'));

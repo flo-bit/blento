@@ -100,8 +100,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class:draggable={!!onlift}
-	class:twoRows={visible.length > 4}
-	class="contents"
+	class="picker"
 	oninput={(e) => {
 		if (e.target instanceof HTMLInputElement && e.target.type === 'search')
 			filter = e.target.value.trim().toLowerCase();
@@ -180,12 +179,20 @@
 			transform: rotate(-5deg) scale(1.09);
 		}
 	}
-	/* Leave room for the page's recovery strip under the scrolling Kit results. */
-	.draggable :global([data-slot='sticker-picker'] > .overflow-y-auto) {
-		max-height: clamp(9rem, calc(min(72dvh, 37rem) - 21rem), 18rem);
+	/* Reserve the loaded size from the first paint. Only Kit's results scroll,
+	   taking back the space from Paper & ink when a search hides it. */
+	.picker {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		height: min(33rem, calc(48dvh + 11rem));
 	}
-	.draggable.twoRows :global([data-slot='sticker-picker'] > .overflow-y-auto) {
-		max-height: clamp(8rem, calc(min(72dvh, 37rem) - 25rem), 14rem);
+	/* Leave room for the page's recovery strip below the picker. */
+	.draggable {
+		height: clamp(20rem, calc(72dvh - 10.25rem), 26.75rem);
+	}
+	.picker :global([data-slot='sticker-picker'] > .overflow-y-auto) {
+		flex: 1;
+		max-height: none;
 	}
 	.draggable :global(button:has(img)) {
 		cursor: grab;

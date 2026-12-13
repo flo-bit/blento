@@ -3,11 +3,18 @@
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import type { SettingsProps } from '../types.ts';
 	import { patchBlock } from '#lib/page/blocks.ts';
+	import { splitSide } from '#lib/page/split.ts';
 	import { appearance, photoNode, positions, string } from './story.ts';
 	let { ed, section, kind, options }: SettingsProps = $props();
 	const hero = $derived(kind === 'hero');
 	const look = $derived(appearance(options, hero));
 	const photo = $derived(section.children?.find(photoNode));
+	const mediaCard = $derived(
+		!hero && section.children?.some((child) => splitSide(child.style) === 'media')
+	);
+	const copyCard = $derived(
+		!hero && section.children?.some((child) => splitSide(child.style) === 'copy')
+	);
 	const ownPosition = $derived(ed.arrangement === 'default' && look.phonePosition !== undefined);
 	const data = $derived(photo ? ed.settingsOf(photo) : {});
 	function set(key: string, value: string | number | boolean) {
@@ -69,47 +76,60 @@
 			</Select>
 		</label>
 	{:else}
-		{@render choices('side', 'Photo side', { left: 'Left', right: 'Right' })}
-		{@render choices('proportion', 'Photo width', { small: '38%', half: '50%', large: '62%' })}
+		{#if !mediaCard}{@render choices('side', 'Photo side', { left: 'Left', right: 'Right' })}{/if}
+		{@render choices(
+			'proportion',
+			mediaCard ? `${look.side === 'left' ? 'Left' : 'Right'} column width` : 'Photo width',
+			{ small: '38%', half: '50%', large: '62%' }
+		)}
 		<input
 			type="range"
 			class="accent-accent-600 w-full cursor-pointer"
 			min="28"
 			max="68"
-			aria-label="Photo width on wide screens"
+			aria-label={mediaCard ? 'Column width on wide screens' : 'Photo width on wide screens'}
 			value={look.photoWidth ??
 				(look.proportion === 'small' ? 38 : look.proportion === 'large' ? 62 : 50)}
 			oninput={(event) =>
 				ed.setBlock(section, { photoWidth: event.currentTarget.valueAsNumber }, 'photoWidth')}
 		/>
-		{@render choices('shape', 'Photo shape', {
-			portrait: 'Portrait',
-			square: 'Square',
-			landscape: 'Wide'
-		})}
-		{@render choices('order', 'On phones', { photo: 'Photo first', text: 'Text first' })}
+		{#if !mediaCard}{@render choices('shape', 'Photo shape', {
+				portrait: 'Portrait',
+				square: 'Square',
+				landscape: 'Wide'
+			})}{/if}
+		{@render choices(
+			'order',
+			'On phones',
+			mediaCard || copyCard
+				? {
+						photo: look.side === 'left' ? 'Left first' : 'Right first',
+						text: look.side === 'left' ? 'Right first' : 'Left first'
+					}
+				: { photo: 'Photo first', text: 'Text first' }
+		)}
 	{/if}
-	<div class="flex items-center justify-between gap-2 text-sm font-medium">
-		{ownPosition ? 'Phone text position' : 'Text position'}
-		<div
-			role="group"
-			aria-label="Text position"
-			class="bg-base-100 dark:bg-base-800 grid grid-cols-3 gap-0.5 rounded-xl p-1"
-		>
-			{#each positions as position, i (position)}
-				<button
-					class="hover:bg-base-200 dark:hover:bg-base-700 aria-pressed:bg-accent-600 grid h-8 w-11 cursor-pointer place-items-center rounded-lg aria-pressed:text-white"
-					type="button"
-					title={position}
-					aria-label={position}
-					aria-pressed={i === (ownPosition ? look.phonePosition : look.position)}
-					onclick={() => set(ownPosition ? 'phonePosition' : 'position', i)}
-				>
-					<span class="size-1.5 rounded-full bg-current"></span>
-				</button>
-			{/each}
-		</div>
-	</div>
+	{#if !copyCard}<div class="flex items-center justify-between gap-2 text-sm font-medium">
+			{ownPosition ? 'Phone text position' : 'Text position'}
+			<div
+				role="group"
+				aria-label="Text position"
+				class="bg-base-100 dark:bg-base-800 grid grid-cols-3 gap-0.5 rounded-xl p-1"
+			>
+				{#each positions as position, i (position)}
+					<button
+						class="hover:bg-base-200 dark:hover:bg-base-700 aria-pressed:bg-accent-600 grid h-8 w-11 cursor-pointer place-items-center rounded-lg aria-pressed:text-white"
+						type="button"
+						title={position}
+						aria-label={position}
+						aria-pressed={i === (ownPosition ? look.phonePosition : look.position)}
+						onclick={() => set(ownPosition ? 'phonePosition' : 'position', i)}
+					>
+						<span class="size-1.5 rounded-full bg-current"></span>
+					</button>
+				{/each}
+			</div>
+		</div>{/if}
 	{#if !hero || !photo}
 		{@render choices('tone', 'Panel color', {
 			clear: 'None',

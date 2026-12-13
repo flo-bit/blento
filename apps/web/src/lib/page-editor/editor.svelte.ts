@@ -90,6 +90,7 @@ import { sectionLook, withSectionLook, type SectionLook } from '../page/section-
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, type SocialGroup } from '../page/social.ts';
 import { socialNode } from './social.ts';
+import { replaceSide, splitSide, type SplitSlot } from '../page/split.ts';
 import { elementOf, elements, fits, liveFeed, registry, type Element } from './registry.ts';
 
 type Data = Record<string, unknown>;
@@ -110,8 +111,11 @@ export class EditorState {
 	open = $state('');
 	/** The section new elements go to, when it still exists. */
 	currentId = $state<string | null>(null);
-	/** A free place in a grid picked for the next element. */
-	slot = $state<({ section: string } & Cell) | null>(null);
+	/** An explicit card destination. Keep the original Split for stale dialog checks. */
+	slot = $state.raw<({ section: string } & Cell) | SplitSlot | null>(null);
+	get splitSlot() {
+		return this.slot && 'split' in this.slot ? this.slot : undefined;
+	}
 	/** The arrangement edited. */
 	arrangement = $state<Arrangement>('wide');
 	/** A narrow Grid uses phone cells without changing the device for the rest of the page. */
@@ -198,7 +202,7 @@ export class EditorState {
 		return this.severalPreferred || this.content.length > 1;
 	}
 	get canInsertCard() {
-		return this.several || !this.content.length || holdsCards(this.section);
+		return !!this.splitSlot || this.several || !this.content.length || holdsCards(this.section);
 	}
 	preview = $state(false);
 	setSeveral(on: boolean) {
@@ -272,7 +276,7 @@ export class EditorState {
 	}
 	/** Elements that fit where the next one goes: some only fit a card grid. */
 	get fitting(): Element[] {
-		const kind = kindOf(this.#target().section);
+		const kind = this.splitSlot ? 'grid' : kindOf(this.#target().section);
 		return elements.filter((entry) => fits(kind, entry));
 	}
 
@@ -335,10 +339,21 @@ export class EditorState {
 
 	// --- Elements ----------------------------------------------------------------------------
 
+	/** A default Split side needs no stored placeholder or sample content. */
+	resetSplitSide() {
+		const slot = this.splitSlot;
+		this.slot = null;
+		if (!slot || slot.page !== this.open || this.find(slot.section)?.node !== slot.original)
+			return this.say('This Split changed. Choose a side again.');
+		const next = replaceSide(slot.original, slot.split);
+		if (!next) return this.say('This side contains other content. Add a new Split instead.');
+		this.replaceBlock(next);
+	}
+
 	/** Where an element goes: the picked slot's section, the current one, or a new cards section. */
 	#target(): { section: PageNode; calls: CommandCall[] } {
 		const picked = this.content.find((node) => node.id === this.slot?.section);
-		if (picked && holdsCards(picked)) return { section: picked, calls: [] };
+		if (picked && (this.splitSlot || holdsCards(picked))) return { section: picked, calls: [] };
 		const current = this.section;
 		if (current && holdsCards(current)) return { section: current, calls: [] };
 		const id = this.#freeSectionId('grid');
@@ -381,10 +396,16 @@ export class EditorState {
 			return { error: 'Enter a valid link.' };
 		if (!this.canInsertCard)
 			return { error: 'Switch to Advanced to add cards below this section.' };
-		const slot = this.slot;
+		const split = this.splitSlot;
+		const slot = this.slot && 'x' in this.slot ? this.slot : null;
 		const { section, calls } = this.#target();
-		this.slot = null;
-		if (!fits(kindOf(section), elementOf(type.cardType)))
+		if (
+			split &&
+			(split.page !== this.open || section !== split.original || kindOf(section) !== 'split')
+		)
+			return { error: 'This Split changed. Choose a side again.' };
+		if (!split) this.slot = null;
+		if (!fits(split ? 'grid' : kindOf(section), elementOf(type.cardType)))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
 		const grid = sections[kindOf(section)].view === 'grid';
@@ -449,6 +470,16 @@ export class EditorState {
 								...(placement ? { placement } : {})
 							});
 		if ('error' in made) return made;
+		if (split) {
+			const next = replaceSide(section, split.split, made.node);
+			if (!next) return { error: 'This side contains other content. Add a new Split instead.' };
+			const kept = tasksOf(this.doc, this.page, everyId([next]));
+			if (!this.replaceBlock(next, [...kept, ...made.tasks]))
+				return { error: 'Could not change this side.' };
+			this.slot = null;
+			this.select(id);
+			return { id };
+		}
 		const all: CommandCall[] = [
 			...calls,
 			{
@@ -525,7 +556,10 @@ export class EditorState {
 		const image = elementOf('image');
 		const { section } = this.#target();
 		const where = replace && this.find(replace.id);
-		if (!image || !fits(kindOf(where?.parent ?? section), image)) {
+		const split = replace
+			? where?.parent?.preset === 'split' && splitSide(replace.style)
+			: this.splitSlot;
+		if (!image || (!split && !fits(kindOf(where?.parent ?? section), image))) {
 			this.say('Could not add an image here.');
 			return;
 		}
@@ -542,7 +576,12 @@ export class EditorState {
 			const settings = this.settingsOf(replace);
 			// Keep the chosen row shape, but start the replacement photo centered.
 			const node = withFrame(
-				{ ...replace, ...call.args.node, id: replace.id },
+				{
+					...replace,
+					...call.args.node,
+					...(split && { style: { ...replace.style, ...call.args.node.style } }),
+					id: replace.id
+				},
 				{ ...centered, ratio: readFrame(replace.style).ratio }
 			);
 			const href = toUri(settings.href);
@@ -919,7 +958,10 @@ export class EditorState {
 		if (ok) this.currentId = id;
 	}
 	get canAddFeed() {
-		return this.canInsertCard && ['grid', 'links'].includes(kindOf(this.#target().section));
+		return (
+			!!this.splitSlot ||
+			(this.canInsertCard && ['grid', 'links'].includes(kindOf(this.#target().section)))
+		);
 	}
 	// Keep legacy cards untouched until the author explicitly saves a live feed.
 	cardFeed(node: PageNode) {

@@ -78,6 +78,7 @@ export interface DocumentData {
  * components render it; `body` says which component draws the inside.
  */
 export interface Leaf {
+	splitSide?: import('./split.ts').SplitSide;
 	frame?: SectionLook;
 	type: 'leaf';
 	id: string;

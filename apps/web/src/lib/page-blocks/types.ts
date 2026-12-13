@@ -22,7 +22,7 @@ export interface EditorProps extends SettingsProps {
 	leaves: Map<string, Leaf | null>;
 	onslot: (
 		section: PageNode,
-		cell: Cell,
+		cell: Cell | import('#lib/page/split.ts').SplitSide,
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) => void;
 	onkey: (event: KeyboardEvent, node: PageNode) => boolean;

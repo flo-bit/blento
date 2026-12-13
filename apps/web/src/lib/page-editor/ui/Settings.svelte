@@ -49,7 +49,8 @@
 		const parent = where?.parent;
 		if (!parent) return false;
 		const section = kindOf(parent);
-		if (section !== 'gallery') return section === 'links' || section === 'marquee';
+		if (section !== 'gallery')
+			return section === 'links' || section === 'marquee' || section === 'split';
 		const layout = blockOptions(parent).layout;
 		return layout === 'Masonry' || layout === 'Justified' || layout === 'Filmstrip';
 	});
