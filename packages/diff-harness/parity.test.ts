@@ -159,7 +159,10 @@ describe('content verdict', () => {
 		expect(result('Tickets Concert')).toBe('regression');
 	});
 	it('recognizes native clocks on the home page without borrowing clock IDs from other pages', () => {
-		const clock = (id: string) => ({ id, content: { $type: 'page.atmo.card#clock' } });
+		const clock = (id: string) => ({
+			id,
+			content: { $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' }
+		});
 		const page = (rkey: string) => ({
 			rkey,
 			cid: rkey,
@@ -181,7 +184,11 @@ describe('content verdict', () => {
 			},
 			undefined
 		);
-		const a = content([item('home'), item('other')]);
+		const a = content([item('home', { text: 'Berlin 10:00:00' }), item('other')]);
+		const stripped = content([item('home', { text: '10:01:00' }), item('other')]);
+		expect(compareContent(a, stripped, { ...release, records })[0].kind).toBe('regression');
+		const old = content([item('home', { text: ': : GMT+1' }), item('other')]);
+		expect(compareContent(old, a, { ...release, records })[0].kind).toBe('live');
 		const b = content([
 			item('home', { text: 'Berlin 10:01:00' }),
 			item('other', { text: 'changed' })
@@ -274,6 +281,22 @@ describe('visual verdict and accepted changes', () => {
 		},
 		undefined
 	);
+	it('only the 8px vertical margin moves outside the link frame', () => {
+		const size = (next: string) =>
+			compareVisual(
+				before,
+				visual({ a: { ...before.cards.a, elements: [line('24px').replace('100x100', next)] } }),
+				{
+					view: 'v',
+					records,
+					legacy: false,
+					rules: [{ ...rule, id: 'link-photo-frame', properties: ['size'] }]
+				}
+			)[0].kind;
+		expect(size('100x92')).toBe('accepted');
+		expect(size('99x92')).toBe('regression');
+		expect(size('100x91')).toBe('regression');
+	});
 	it('a style change is a regression without a rule', () => {
 		const found = compareVisual(before, after, { view: 'v', records, legacy: false, rules: [] });
 		expect(found.map((finding) => finding.kind)).toEqual(['regression']);

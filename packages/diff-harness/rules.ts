@@ -239,7 +239,7 @@ export function siteRecords(base: RawRecords, other: RawRecords | undefined): Re
 			if (!Array.isArray(section?.children)) continue;
 			for (const leaf of section.children) {
 				if (leaf?.content?.$type === 'page.atmo.card#clock' && typeof leaf.id === 'string')
-					byId.set(leaf.id, { type: 'clock', data: leaf.content });
+					byId.set(leaf.id, { type: 'clock', data: { ...leaf.content, label: leaf.label } });
 			}
 		}
 	}

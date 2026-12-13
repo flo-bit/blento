@@ -115,7 +115,17 @@ function acceptedFor(
 		const fields = changedFields(left[index], right[index]);
 		const candidates = [...rulesAt(leftMarks, index), ...rulesAt(rightMarks, index)];
 		for (const field of fields) {
-			const rule = candidates.find((candidate) => allows(candidate, field));
+			const rule = candidates.find((candidate) => {
+				if (!allows(candidate, field)) return false;
+				if (field !== 'size' || candidate.id !== 'link-photo-frame') return true;
+				// The preview margin moved outside its wrapper. Neither its width nor
+				// any other height change is part of that adjustment.
+				const size = (line: string) =>
+					line.split('|')[FIELDS.indexOf('size')].split('x').map(Number);
+				const [w, h] = size(left[index]);
+				const [nextW, nextH] = size(right[index]);
+				return w === nextW && h - nextH === 8;
+			});
 			if (!rule) return undefined;
 			used.add(rule);
 		}
