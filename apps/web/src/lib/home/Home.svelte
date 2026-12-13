@@ -10,13 +10,11 @@
 	import LivingSite from './LivingSite.svelte';
 	import Bento from './Bento.svelte';
 	import Garden from './Garden.svelte';
-	import type { Card } from './LiveCard.svelte';
 	import Start from './Start.svelte';
 	let ready = $state(false);
 	onMount(() => {
 		ready = true;
 	});
-	let card = $state<Card>('Film ratings');
 	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 </script>
 
@@ -85,13 +83,13 @@
 				</em>
 			</h1>
 			<div class="lead">
-				<p>A portfolio, a scrapbook, a home for all your favorite things.</p>
+				<p>Give your photos, writing and favorite things a home that stays up to date.</p>
 				<Start />
 			</div>
 		</section>
 		<Gallery />
-		<Bento bind:card />
-		<LivingSite bind:card />
+		<Bento />
+		<LivingSite />
 		<section class="end">
 			<h2>See you <em>on the web.</em></h2>
 			<Start />
@@ -133,9 +131,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 2rem;
-	}
-	.intro {
-		padding-block: clamp(1.5rem, 2.45vw, 3rem) 1.5rem;
+		padding-block: clamp(1rem, 2vw, 2.25rem) 0.6rem;
 	}
 	h1,
 	.landing :global(h2) {
@@ -195,6 +191,17 @@
 	}
 	footer a:hover {
 		text-decoration: underline;
+	}
+	@media (min-width: 851px) and (max-height: 820px) {
+		header {
+			padding-block: 1.1rem;
+		}
+		.intro {
+			padding-block: 1rem 0.45rem;
+		}
+		h1 {
+			font-size: clamp(3rem, 9.5vh, 6.6vw);
+		}
 	}
 	@media (max-width: 850px) {
 		.intro {

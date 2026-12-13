@@ -16,21 +16,20 @@ test.beforeEach(async ({ page, baseURL }) => {
 	});
 });
 
-test('scroll and drag between websites, keeping each remix', async ({ page }) => {
+test('scroll and drag between editor examples and inspect a full page', async ({ page }) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	const rail = page.getByRole('group', { name: 'Website previews' });
 	const position = () =>
 		rail.evaluate(
-			(el) => Math.round((el.scrollLeft * 400) / (el.scrollWidth - el.clientWidth)) / 100
+			(el) => Math.round((el.scrollLeft * 600) / (el.scrollWidth - el.clientWidth)) / 100
 		);
-	await expect.poll(position).toBe(2);
-	await button('Background color 2').click();
-	await button('Change typeface').click();
-	await button('Add sticker').click();
-	await rail.hover();
-	await page.mouse.wheel(650, 0);
 	await expect.poll(position).toBe(3);
-	await expect(button('Add sticker')).toHaveAttribute('aria-pressed', 'false');
+	await button('Preview Pulp').click();
+	const preview = page.getByRole('dialog', { name: 'Pulp' });
+	await expect(preview.getByRole('img')).toHaveAttribute('src', '/home/sites/pear-1360.webp');
+	await page.keyboard.press('Escape');
+	await expect(preview).toBeHidden();
+	await rail.hover();
 	const box = (await rail.boundingBox())!;
 	const x = box.width * 0.3,
 		y = box.y + box.height * 0.5;
@@ -39,11 +38,13 @@ test('scroll and drag between websites, keeping each remix', async ({ page }) =>
 	await page.mouse.move(x + 175, y, { steps: 5 });
 	expect(await position()).toBeGreaterThan(2);
 	expect(await position()).toBeLessThan(3);
-	await page.mouse.move(x + 495, y, { steps: 6 });
+	await page.mouse.move(x + 415, y, { steps: 6 });
 	await page.mouse.up();
 	await expect.poll(position).toBe(2);
-	await expect(button('Add sticker')).toHaveAttribute('aria-pressed', 'true');
-	await expect(button('Background color 2')).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await button('View full page: Salt air').press('Enter');
+	await expect(page.getByRole('dialog', { name: 'Salt air' })).toBeVisible();
+	await button('Close dialog').click();
 	await button('Previous website').press('Enter');
 	await expect.poll(position).toBe(1);
 	await rail.hover();
@@ -51,6 +52,10 @@ test('scroll and drag between websites, keeping each remix', async ({ page }) =>
 	await page.mouse.wheel(0, 200);
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
 	expect(await position()).toBe(1);
+	// Native wheel momentum can carry past one site, especially in WebKit.
+	await rail.hover();
+	await page.mouse.wheel(420, 0);
+	await expect.poll(position).toBeGreaterThanOrEqual(2);
 });
 
 test('choose a live card, see its source and result, and start a guest draft', async ({ page }) => {
@@ -68,7 +73,24 @@ test('choose a live card, see its source and result, and start a guest draft', a
 	})) {
 		await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
 	}
-	await expect(story.getByRole('img', { name: 'Night Bus' })).toHaveCount(2);
+	await button('View full page: Pulp').click();
+	await expect
+		.poll(() =>
+			page
+				.getByRole('dialog')
+				.getByRole('img')
+				.evaluate((img: HTMLImageElement) => img.currentSrc)
+		)
+		.toContain('/pear-390.webp');
+	await button('Close dialog').click();
+	await expect(story.getByRole('img', { name: 'Night Bus' })).toBeVisible();
+	const stories = story.getByRole('heading', { level: 3 });
+	await expect(stories).toHaveCount(3);
+	const tops = await stories.evaluateAll((items) =>
+		items.map((item) => item.getBoundingClientRect().top)
+	);
+	expect(tops[0]).toBeLessThan(tops[1]);
+	expect(tops[1]).toBeLessThan(tops[2]);
 	await expect(site.getByRole('img', { name: 'Night Bus' })).toHaveCount(0);
 	const live = button('Move live card');
 	await live.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -81,9 +103,9 @@ test('choose a live card, see its source and result, and start a guest draft', a
 	await button('Shuffle layout').click();
 	await button('Latest post').press('Enter');
 	await expect(site).toContainText('last tram home');
-	await expect(story.getByText('I found a cinema that lets you bring your dog.')).toHaveCount(2);
-	await story.getByRole('button', { name: 'Events' }).click();
-	await expect(story.getByText('Rooftop film club')).toHaveCount(2);
+	await expect(story.getByText('I found a cinema that lets you bring your dog.')).toBeVisible();
+	await expect(story.getByText('Rooftop film club')).toBeVisible();
+	await button('Events').click();
 	await expect(site).toContainText('Summer screenings');
 	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
 	await page.reload();

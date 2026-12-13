@@ -5,7 +5,7 @@
 	import { siBluesky, siInstagram, siYoutube } from 'simple-icons';
 	import Portrait from './Portrait.svelte';
 	import LiveCard, { cards, type Card } from './LiveCard.svelte';
-	let { card = $bindable() }: { card: Card } = $props();
+	let card = $state<Card>('Film ratings');
 	// Each possible drop position has a complete layout, in reading order.
 	// The big illustration spans two rows, the dog and map share a slot.
 	const layouts = [
@@ -57,11 +57,11 @@
 		<div class="copy">
 			<h2>Put the pieces <em>together.</em></h2>
 			<p>
-				Arrange photos, music and links on a classic Blento grid. Mix in a live card for the things
-				you do on other apps.
+				Start with the classic Blento grid. Arrange your photos, music and links, then add a live
+				card that updates itself.
 			</p>
 			<fieldset>
-				<legend>Pick a card and drag it into place</legend>
+				<legend>Try a live card, then drag it on the grid.</legend>
 				<div class="options">
 					{#each cards as choice (choice)}
 						<Button
@@ -201,7 +201,7 @@
 
 <style>
 	.studio {
-		margin-top: clamp(4rem, 8vw, 8rem);
+		margin-top: clamp(3rem, 5vw, 5rem);
 		padding-block: clamp(4rem, 7vw, 7.5rem);
 		background-color: color-mix(in srgb, var(--ink) 5%, var(--paper));
 		background-image: radial-gradient(
