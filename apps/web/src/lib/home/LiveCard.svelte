@@ -7,7 +7,11 @@
 
 <script lang="ts">
 	import { siBluesky } from 'simple-icons';
-	let { card, updated = false }: { card: Card; updated?: boolean } = $props();
+	let {
+		card,
+		updated = false,
+		author = 'Leo Santos'
+	}: { card: Card; updated?: boolean; author?: string } = $props();
 </script>
 
 <div class="live-card">
@@ -41,7 +45,7 @@
 					width="220"
 					height="220"
 					loading="lazy"
-				/>Leo Santos
+				/><strong class="truncate">{author}</strong>
 				<svg viewBox="0 0 24 24" fill="#147af4"><path d={siBluesky.path} /></svg>
 			</div>
 			<span>{updated ? post : 'I’m making a short film about the last tram home.'}</span>

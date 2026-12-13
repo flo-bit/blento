@@ -131,7 +131,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 2rem;
-		padding-block: clamp(1rem, 2vw, 2.25rem) 0.6rem;
+		padding-block: clamp(3rem, 5vw, 6rem) clamp(2rem, 3.25vw, 4rem);
 	}
 	h1,
 	.landing :global(h2) {
@@ -197,7 +197,7 @@
 			padding-block: 1.1rem;
 		}
 		.intro {
-			padding-block: 1rem 0.45rem;
+			padding-block: clamp(2rem, 5.2vh, 3rem) 1.65rem;
 		}
 		h1 {
 			font-size: clamp(3rem, 9.5vh, 6.6vw);
@@ -207,7 +207,8 @@
 		.intro {
 			flex-direction: column;
 			text-align: center;
-			gap: 1.8rem;
+			gap: 2.1rem;
+			padding-block: clamp(2.15rem, 6vw, 3.5rem) 1.15rem;
 		}
 		.lead {
 			max-width: 22rem;
@@ -217,9 +218,6 @@
 		}
 		h1 {
 			font-size: clamp(2.25rem, 10.45vw, 4.7rem);
-		}
-		.intro {
-			padding-block: 1.4rem 0.3rem;
 		}
 		.lead p {
 			margin: 0 auto 1.15rem;

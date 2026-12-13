@@ -61,11 +61,56 @@ test('scroll and drag between editor examples and inspect a full page', async ({
 	await expect.poll(position).toBeGreaterThanOrEqual(2);
 });
 
+test('edit the sample in place, move individual cards and undo without changing the site', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const site = page.getByRole('region', { name: 'Example website editor' });
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const name = site.getByRole('textbox', { name: 'Example name' });
+	const bio = site.getByRole('textbox', { name: 'Example bio' });
+	const undo = button('Undo');
+	await expect(undo).toBeDisabled();
+	await name.fill('Theo Park');
+	await name.press('Enter');
+	await bio.fill('Changed my mind');
+	await bio.press('Escape');
+	await expect(bio).toHaveValue('Film nerd, dog dad, Lisbon.');
+	await button('Latest post').click();
+	await expect(site).toContainText('Theo Park');
+	await expect(page.getByRole('region', { name: 'How live cards update' })).not.toContainText(
+		'Theo Park'
+	);
+	const tram = button('Move tram photo');
+	const map = button('Move map');
+	const dog = button('Move dog photo');
+	const x = async (target: typeof tram) => (await target.boundingBox())!.x;
+	const before = await x(tram);
+	const left = await x(map);
+	const right = await x(dog);
+	await dog.click();
+	await map.click();
+	await expect.poll(() => x(dog)).toBeCloseTo(left, 0);
+	await expect.poll(() => x(map)).toBeCloseTo(right, 0);
+	await expect.poll(() => x(tram)).toBe(before);
+	await undo.click();
+	await expect.poll(() => x(dog)).toBe(right);
+	await tram.press('ArrowRight');
+	await expect.poll(() => x(tram)).toBeGreaterThan(before);
+	await undo.click();
+	await expect.poll(() => x(tram)).toBe(before);
+	await undo.click();
+	await expect(button('Film ratings')).toHaveAttribute('aria-pressed', 'true');
+	await undo.click();
+	await expect(name).toHaveValue('Leo Santos');
+	await expect(undo).toBeDisabled();
+});
+
 test('choose a live card, see its source and result, and start a guest draft', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 680 });
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
-	const site = page.getByRole('region', { name: 'Leo’s example website' });
+	const site = page.getByRole('region', { name: 'Example website editor' });
 	const story = page.getByRole('region', { name: 'How live cards update' });
 	for (const [name, href] of Object.entries({
 		Bluesky: 'https://bsky.app',
