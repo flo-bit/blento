@@ -499,9 +499,14 @@ site's timer (24 h, 6 h for posts, 1 h for backlinks).
 
 ## Testing the v3 editor and write path
 
-Off on atmo.page: `PUBLIC_EDITOR`, `PUBLIC_ATMO_WRITE` and `PUBLIC_ATMO_WRITE_DIDS` are not in
-`env.atmo-page.vars`, so everyone has the legacy editor and legacy saves (docs/phase-2.md,
-"Flags"). The test turns them on for one account, `test1234321.eurosky.social`
+The soft launch sets `PUBLIC_EDITOR=v3` and `PUBLIC_ATMO_WRITE=1` in `env.atmo-page.vars`.
+Leave `PUBLIC_ATMO_WRITE_DIDS` unset, including on the command line: this enables `/edit/try`
+and signed-in publishing for all eligible sites. A DID list disables guest onboarding and
+restricts v3 to those accounts; an empty list disables it for everyone. Rolling back the Worker
+cannot undo records users have already published.
+
+The following is the **pre-launch** procedure, starting with all three flags unset in an
+isolated environment. It turns them on for one account, `test1234321.eurosky.social`
 (`did:plc:y57igqldvutzs7gpmmrrqbw7`), which has no Blento records.
 
 **1. A legacy page first (flags still off).** Sign in on https://atmo.page as the test account,
