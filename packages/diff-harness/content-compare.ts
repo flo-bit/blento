@@ -82,6 +82,18 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+// Only the digits tick. The old NumberFlow clock exposed separators and a zone
+// abbreviation; a List clock now exposes its city and the actual time.
+function clockTick(before: string, after: string, data: Record<string, unknown>) {
+	const time = /\b\d{1,2}:\d{2}(?::\d{2})?\b/;
+	if (time.test(before) && time.test(after))
+		return before.replace(time, '#') === after.replace(time, '#');
+	if (data.label || typeof data.timezone !== 'string' || !/^: : GMT[+-]\d{1,2}$/.test(before))
+		return false;
+	const city = data.timezone.split('/').at(-1)?.replaceAll('_', ' ');
+	return after.replace(time, '#') === `${city} #`;
+}
+
 /** Live cards that show a single latest item. */
 const SINGLE_ITEM = new Set(
 	'latestPost latestLivestream livestreamEmbed listenbrainzNowPlaying statusphere bufoStatus blueskyPost'.split(
@@ -218,12 +230,12 @@ export function compareContent(
 					(old.textLength ?? 0) <= 4000 &&
 					(now.textLength ?? 0) <= 4000 &&
 					clean(now.text) === clean(alt + old.text.slice('Learn more'.length));
+				const liveText =
+					live &&
+					!newError(old.text, now.text) &&
+					(type !== 'clock' || clockTick(clean(old.text), clean(now.text), record!.data));
 				push(
-					decided || altFallback
-						? 'expected'
-						: live && !newError(old.text, now.text)
-							? 'live'
-							: 'regression',
+					decided || altFallback ? 'expected' : liveText ? 'live' : 'regression',
 					`text "${old.text.slice(0, 70)}" → "${now.text.slice(0, 70)}"`,
 					altFallback
 						? { ...extra, reason: 'image link uses its stored alt text instead of Learn more' }
