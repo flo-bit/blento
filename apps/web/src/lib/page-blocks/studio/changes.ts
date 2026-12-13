@@ -15,44 +15,50 @@ import {
 	type Piece
 } from './scene.ts';
 
-// A fresh snapshot for each command. A page clone includes the matching queued uploads;
-// an erased piece relinquishes only its own slot (and shifts later slots by one).
+// Read only validated fields for display, but keep extension fields and unrecognized
+// rows on writes. Unknown media still reference child slots after a deletion.
+export function storedPieces(section: PageNode, pieces: Piece[], removed: number[] = []) {
+	const options = blockOptions(section);
+	if (!Array.isArray(options.pieces)) return pieces;
+	const known = new Set(readScene(options).pieces.map((p) => p.key));
+	const originals = new Map<string, Record<string, unknown>>();
+	const extra = [];
+	for (const row of options.pieces) {
+		if (known.has(row?.key) && !originals.has(row.key)) originals.set(row.key, row);
+		else if (Number.isInteger(row?.slot) && removed.length)
+			extra.push({ ...row, slot: row.slot - removed.filter((i) => i < row.slot).length });
+		else extra.push(row);
+	}
+	return [...pieces.map((p) => ({ ...originals.get(p.key), ...p })), ...extra];
+}
+
+// A fresh snapshot for each command. An erased piece relinquishes only its own slot.
 export function change(ed: EditorState, section: PageNode) {
-	const scene = readScene(blockOptions(section));
+	const scene = readScene(blockOptions(section), section.preset === 'zine');
 	let children = [...(section.children ?? [])];
 	let tasks = tasksOf(ed.doc, ed.page, everyId([section]));
-	function save(typing?: string) {
+	function save(typing?: string, removed?: number[]) {
 		const ids = everyId(children);
 		return ed.replaceBlock(
-			{ ...patchBlock(section, { ...scene }), children },
+			{
+				...patchBlock(section, {
+					sheets: scene.sheets,
+					pieces: storedPieces(section, scene.pieces, removed)
+				}),
+				children
+			},
 			tasks.filter((t) => ids.has(t.node) || t.node === section.id),
 			typing
 		);
 	}
-	function room(count = 1) {
-		if (scene.pieces.length + count <= maxPieces) return true;
+	function room() {
+		if (scene.pieces.length < maxPieces) return true;
 		ed.say(`This section holds up to ${maxPieces} pieces.`);
 		return false;
 	}
 	function append(node: PageNode, extra: PageTask[] = []) {
 		tasks.push(...extra);
 		return children.push(node) - 1;
-	}
-	function clone(p: Piece, sheet: string) {
-		const copy = { ...p, key: crypto.randomUUID(), sheet };
-		if (p.slot >= 0) {
-			const node = children[p.slot];
-			if (!node) return;
-			const id = `piece-${crypto.randomUUID()}`;
-			copy.slot = append(
-				{ ...node, id },
-				tasks.flatMap((t) =>
-					t.kind !== 'reuploadIcon' && t.node === node.id ? [{ ...t, node: id }] : []
-				)
-			);
-		}
-		scene.pieces.push(copy);
-		return copy;
 	}
 	return {
 		add(sheet: string, kind: Kind, file?: File, point?: { x: number; y: number }, sticker?: Pin) {
@@ -139,35 +145,26 @@ export function change(ed: EditorState, section: PageNode) {
 			}
 			save(`alt:${p.key}`);
 		},
-		duplicate(piece: Piece) {
-			if (!room()) return;
-			const copy = clone(piece, piece.sheet);
-			if (!copy) return;
-			copy.x += copy.x > 900 ? -40 : 40;
-			copy.y += copy.y > 900 ? -40 : 40;
-			copy.locked = false;
-			if (save()) return copy.key;
-		},
-		drop(sheet: string, key?: string) {
-			if (!key && scene.sheets.length === 1) return;
+		drop(sheet: string, key?: string, partner?: string) {
+			const doomed = new Set([sheet, partner]);
+			if (!key && scene.sheets.every((id) => doomed.has(id))) return;
 			const { pieces, slots } = remove(
 				scene,
-				scene.pieces.filter((p) => (key ? p.key === key : p.sheet === sheet))
+				scene.pieces.filter((p) => (key ? p.key === key : doomed.has(p.sheet)))
 			);
 			children = children.filter((_, i) => !slots.includes(i));
 			scene.pieces = pieces;
-			if (!key) scene.sheets = scene.sheets.filter((id) => id !== sheet);
-			return save();
+			if (!key) scene.sheets = scene.sheets.filter((id) => !doomed.has(id));
+			return save(undefined, slots);
 		},
-		insert(sheet: string, duplicate: boolean) {
-			if (scene.sheets.length >= maxSheets) return;
+		addSpread(after: string) {
+			if (scene.sheets.length + 2 > maxSheets) return;
 			const id = crypto.randomUUID();
-			scene.sheets.splice(scene.sheets.indexOf(sheet) + 1, 0, id);
-			if (duplicate) {
-				const original = scene.pieces.filter((p) => p.sheet === sheet);
-				if (!room(original.length)) return;
-				for (const p of original) if (!clone(p, id)) return;
-			}
+			// Always keep the existing back cover last, even when selected.
+			const last = scene.sheets.length - 1;
+			// Insert before any unpaired legacy leaf so the new pages face each other.
+			const at = Math.max(1, Math.min(scene.sheets.indexOf(after) + 1, last % 2 ? last : last - 1));
+			scene.sheets.splice(at, 0, id, crypto.randomUUID());
 			if (save()) return id;
 		}
 	};

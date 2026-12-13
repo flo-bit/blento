@@ -97,6 +97,7 @@ describe('section-aware insertion', () => {
 			'clock',
 			'countdown',
 			'vcard',
+			'grain-gallery',
 			'bigsocial',
 			'webtile'
 		]);

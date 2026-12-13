@@ -35,6 +35,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { readFeed } from '../page/feed.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
+	import FeedSettings from './ui/FeedSettings.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ViewNode } from '#lib/page/types.ts';
@@ -43,6 +44,7 @@
 	import { compressImage } from '#lib/atproto/image-helper.ts';
 	import { SiteIcons, iconCid } from './site-icons.ts';
 	import { isImageBlob } from '@atmo-dev/kit/page';
+	import { siteImage, type SiteImage } from '../page/site-images.ts';
 	import { getName } from '#lib/helpers/website.ts';
 	import ContextProvider from '#lib/website/view/ContextProvider.svelte';
 	import Head from '#lib/website/view/Head.svelte';
@@ -59,10 +61,14 @@
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { canvasClipboard } from './compose-clipboard.ts';
+	import { cardOf } from './compose.ts';
+	import CardTransfer from './ui/CardTransfer.svelte';
 	import { mediaTransfer } from './compose-drag.ts';
 	import { blentoHost, resolveHandleTask } from './host.ts';
 	import type { PageView } from './load.server.ts';
 	import { previewPage } from './preview.remote.ts';
+	import { myGalleries } from './grain.remote.ts';
+	import GrainPicker from './ui/GrainPicker.svelte';
 	import { elementOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
@@ -81,9 +87,10 @@
 	import HeaderTools from './canvas/HeaderTools.svelte';
 	import HeaderLinks from './canvas/HeaderLinks.svelte';
 	import Header from '#lib/atmo/view/Header.svelte';
-	import { readHeader } from '#lib/page/header.ts';
+	import { headerSlots, readHeader } from '#lib/page/header.ts';
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
+	import { sectionMotion } from './canvas/section-motion.ts';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
 	import InlineCrop from './canvas/InlineCrop.svelte';
@@ -120,7 +127,7 @@
 			doc: PageDocument;
 			views: Record<string, PageView>;
 			pds?: string;
-			guest?: { failed: boolean; icon?: Blob; writer: TrialWriter };
+			guest?: { failed: boolean; siteFiles?: ArrayBuffer[]; writer: TrialWriter };
 			write: boolean;
 			base: string;
 		};
@@ -173,6 +180,8 @@
 		load
 	);
 	if (!guest && host.viewer?.did === initial.did)
+		ed.grainGalleries = () => myGalleries(initial.did);
+	if (!guest && host.viewer?.did === initial.did)
 		ed.publications = async () => {
 			const records = await host.repo.listRecords(initial.did, 'site.standard.publication', {
 				limit: 100
@@ -197,6 +206,17 @@
 	let views = $state.raw<Record<string, PageView>>(v3.views);
 	let view = $derived(views[ed.open] ?? views[ed.home?.rkey ?? ''] ?? Object.values(views)[0]);
 	let site: WebsiteData = $derived(view?.data ?? data);
+	// ContextProvider captures additionalData once. Follow only the active page's Grain
+	// preview as it refreshes; never fall back to another page's same-id source.
+	const previewSite: WebsiteData = $derived({
+		...site,
+		additionalData: {
+			...site.additionalData,
+			get 'grain-gallery'() {
+				return views[ed.open]?.data.additionalData?.['grain-gallery'];
+			}
+		}
+	});
 	/** What the server read for each leaf (list entries, documents), by node id. */
 	let published = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
@@ -229,7 +249,7 @@
 					walk(node.children as PageNode[]);
 					continue;
 				}
-				out.set(node.id, leafOf(node, doc, published.get(node.id), v3.pds));
+				out.set(node.id, leafOf(node, doc, published.get(node.id), v3.pds, !!guest));
 			}
 		};
 		walk(ed.sections);
@@ -238,6 +258,7 @@
 	let stickers = $derived(stickerViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	const photos = $derived(photoViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	let pageRoot = $state<HTMLDivElement>();
+	ed.beforeSectionMove = () => sectionMotion(pageRoot, ed.zoom);
 	let stickerFile = $state<HTMLInputElement>();
 	let stickerPage = '';
 	let cancelLift: (() => void) | undefined;
@@ -281,7 +302,15 @@
 			(node.style as Record<string, unknown> | undefined)?.feed,
 			// Only sourced rows require a server refresh. In particular, typing
 			// in an ordinary child must not re-request every feed on the page.
-			node.children?.filter((child) => child.inputs || child.generatedChildren).map(sourceShape)
+			node.children
+				?.filter(
+					(child) =>
+						child.inputs ||
+						child.generatedChildren ||
+						(child.content?.$type === 'page.atmo.content#recordRef' &&
+							child.content.uri?.includes('/social.grain.gallery/'))
+				)
+				.map(sourceShape)
 		];
 	}
 	let shape = $derived(
@@ -357,15 +386,12 @@
 		if (unlabelCalls(initial).some((call) => call.name === 'insertNode'))
 			ed.say('Section titles are Heading elements now. Publish to keep it.');
 		if (guest) {
-			if (guest.icon)
-				void icons
-					.add(guest.icon)
-					.then(() => (restored = true))
-					.catch(() => {
-						ed.say('Could not restore the site picture.');
-						restored = true;
-					});
-			else restored = true;
+			try {
+				icons.restore(guest.siteFiles);
+			} catch {
+				ed.say('Could not restore the site pictures.');
+			}
+			restored = true;
 			return;
 		}
 		void ed
@@ -383,7 +409,6 @@
 	let sidebar = $state(false);
 	let tab = $state('pages');
 	let siteOpen = $state(false);
-	let siteButton = $state<HTMLButtonElement | null>(null);
 	let newLink = $state.raw<Element>();
 	let filePicker = $state<HTMLInputElement>();
 	function cancelPick() {
@@ -415,7 +440,7 @@
 		const kind = kindOf(section);
 		if (['grid', 'links', 'carousel', 'marquee', 'now'].includes(kind))
 			return () => add('elements');
-		if (kind === 'list' && readFeed(section)) return () => ed.select(section.id, true);
+		if (kind === 'list' && readFeed(section)) return () => ed.openFeed(readFeed(section)!, section);
 		if (kind === 'guestbook' && section.children?.length) return;
 		if (
 			[
@@ -466,11 +491,8 @@
 	let selected = $derived(ed.selectedNode);
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
 	const headerLook = $derived(readHeader(ed.page.value.theme));
-	let side = $derived(
-		headerLook
-			? headerLook.layout === 'rail'
-			: ed.profile && ed.profileOf(ed.page) === 'side' && device === 'desktop'
-	);
+	const slots = $derived(headerSlots(headerLook, ed.profileOf(ed.page), ed.menu.length));
+	let side = $derived(slots.side && (!!headerLook || device === 'desktop'));
 
 	const firstVisible = $derived(ed.content.find((node) => !sectionLook(node).hidden));
 	const narrowIntro = $derived(
@@ -479,7 +501,7 @@
 			(sectionLook(firstVisible).width ?? firstVisible.style?.width) === 'narrow'
 	);
 	let narrow = $derived(
-		(!headerLook || headerLook.layout === 'center') &&
+		(!headerLook || headerLook.layout === 'center' || slots.topProfile) &&
 			ed.profile &&
 			!side &&
 			ed.content.some((section) => sections[kindOf(section)].view === 'flow') &&
@@ -512,8 +534,8 @@
 		if (ed.preview) {
 			previewed = true;
 			if (
-				!ed.profile &&
-				!ed.menu.length &&
+				ed.profileOf(ed.page) === 'none' &&
+				(!ed.menu.length || headerLook?.layout === 'none') &&
 				!stickers.length &&
 				!photos.size &&
 				ed.content.every(
@@ -569,10 +591,9 @@
 	}
 	async function useTrial() {
 		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
-		const { doc, icon } = trial;
+		const { doc, siteFiles } = trial;
 		try {
-			if (icon) await icons.add(icon);
-			if (!ed.blank || ed.snap.dirty || ed.stale.length) return;
+			icons.restore(siteFiles);
 			const draft = importTrial(doc, ed.doc);
 			if (
 				!ed.edit((current) => {
@@ -607,7 +628,10 @@
 			filePicker.click();
 			return;
 		}
-		if (!settings && ['link', 'button', 'bigsocial', 'rssFeed', 'webtile'].includes(kind)) {
+		if (
+			!settings &&
+			['link', 'button', 'bigsocial', 'rssFeed', 'webtile', 'grain-gallery'].includes(kind)
+		) {
 			adding = null;
 			newLink = element;
 			return;
@@ -678,7 +702,11 @@
 		}
 		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
 	}
-	function onslot(section: PageNode, cell: Cell, quick?: 'text' | 'image' | 'link') {
+	function onslot(
+		section: PageNode,
+		cell: Cell,
+		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
+	) {
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.slot = { section: section.id, ...cell };
@@ -693,7 +721,9 @@
 	function onkey(event: KeyboardEvent, node: PageNode) {
 		if (event.key === 'Enter' || event.key === ' ') {
 			const grid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid';
-			ed.select(node.id, controlsFor(ed.typeOf(node), grid, touch).settings);
+			const feed = ed.cardFeed(node);
+			ed.select(node.id, !feed && controlsFor(ed.typeOf(node), grid, touch).settings);
+			if (feed) ed.openFeed(feed, node);
 		} else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
 		else return false;
 		event.preventDefault();
@@ -701,8 +731,32 @@
 	}
 	const typing = (target: EventTarget | null) =>
 		!!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
+	let contextCard = $state<string>();
+	$effect(() => {
+		if (!ed.settingsOpen || ed.selected !== contextCard) contextCard = undefined;
+	});
+	function cardMenu(event: MouseEvent | KeyboardEvent) {
+		if (
+			ed.preview ||
+			event.defaultPrevented ||
+			typing(event.target) ||
+			!(event.target instanceof Element)
+		)
+			return;
+		const id = event.target.closest<HTMLElement>('main [data-node]')?.dataset.node;
+		if (
+			!id ||
+			!cardOf(ed, id) ||
+			event.target.closest('a, [role=slider]') ||
+			window.getSelection()?.toString()
+		)
+			return;
+		event.preventDefault();
+		ed.select(id, true);
+		contextCard = id;
+	}
 	function keydown(event: KeyboardEvent) {
-		if (!restored || event.isComposing) return;
+		if (!restored || event.isComposing || ed.feedDraft) return;
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.toLowerCase();
 		if (ed.blank) {
@@ -722,6 +776,7 @@
 			if (event.key === 'Escape') togglePreview();
 			return;
 		}
+		if ((key === 'f10' && event.shiftKey) || key === 'contextmenu') return cardMenu(event);
 		if (mod && key === 'd') clipboard.duplicate(event);
 		else if (mod && key === 's') {
 			// Saving a draft and making a site public are different actions.
@@ -792,28 +847,56 @@
 	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
 	let buffered = $state(false);
+	let pictureTarget: SiteImage = 'icon';
+	let pictureError = $state('');
 	function onphoto() {
+		chooseImage('icon');
+	}
+	function chooseImage(target: SiteImage) {
 		if (!pictureInput || preparing) return;
+		pictureTarget = target;
+		pictureError = '';
 		pictureInput.value = '';
 		pictureInput.click();
 	}
 	async function changePhoto(file?: File) {
 		if (!file || preparing) return;
+		const target = pictureTarget;
+		function error(message: string) {
+			if (siteOpen) pictureError = message;
+			else ed.say(message);
+		}
 		if (file.size > 10_000_000) {
-			ed.say('Choose a picture up to 10 MB.');
+			error('Choose a picture up to 10 MB.');
 			return;
 		}
 		preparing = true;
 		try {
-			const { blob } = await compressImage(file, 900 * 1024, 640);
+			const max = { icon: 640, favicon: 256, openGraphImage: 1600 }[target];
+			// Keep transparency in tab icons even on Safari's JPEG fallback path.
+			const { blob } = await compressImage(
+				file,
+				900 * 1024,
+				max,
+				target === 'favicon' ? 'image/png' : undefined
+			);
 			const image = await icons.add(blob);
-			ed.setSitePicture(image);
+			if (target === 'icon') ed.setSitePicture(image);
+			else ed.setSharingImage(target, image);
 		} catch {
-			ed.say('Could not read that picture. Try another image.');
+			error('Could not read that picture. Try another image.');
 		} finally {
 			preparing = false;
 		}
 	}
+	function sharingPreview(key: 'favicon' | 'openGraphImage') {
+		const site = ed.doc.site.value;
+		const image = siteImage(site, key);
+		if (restored && image)
+			return icons.preview(site, key) ?? host.images.blobUrl(ed.did, image, { size: 'full' });
+	}
+	const favicon = $derived(sharingPreview('favicon'));
+	const openGraphImage = $derived(sharingPreview('openGraphImage'));
 	let avatar = $derived.by(() => {
 		const value = ed.doc.site.value;
 		const local = restored && icons.preview(value);
@@ -829,6 +912,7 @@
 
 <svelte:window
 	onkeydown={keydown}
+	oncontextmenu={cardMenu}
 	oncopy={clipboard.copy}
 	onpaste={clipboard.paste}
 	oncompositionstart={() => clipboard.setComposing(true)}
@@ -839,7 +923,7 @@
 />
 
 <Head
-	favicon={avatar ?? null}
+	favicon={favicon ?? avatar ?? null}
 	title={guest ? 'Draft · atmo.page' : getName(site)}
 	image=""
 	palette={false}
@@ -893,7 +977,27 @@
 				if (file) placeSticker(file);
 			}}
 		/>
-		{#if newLink}<NewLink
+		{#if newLink?.type.cardType === 'grain-gallery'}
+			{@const Dialog = small.current ? Sheet : Modal}
+			<Dialog
+				title="Link a Grain gallery"
+				bind:open={
+					() => true,
+					(open) => {
+						if (!open) cancelPick();
+					}
+				}
+			>
+				<GrainPicker
+					{ed}
+					cancel={cancelPick}
+					choose={(settings) => {
+						if (newLink) finish(newLink, settings);
+						newLink = undefined;
+					}}
+				/>
+			</Dialog>
+		{:else if newLink}<NewLink
 				social={newLink.type.cardType === 'bigsocial'}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
@@ -971,7 +1075,7 @@
 			{:else}
 				<IconButton
 					label="Site settings"
-					bind:ref={siteButton}
+					aria-haspopup="dialog"
 					aria-expanded={siteOpen}
 					class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
 					onclick={() => (siteOpen ? (siteOpen = false) : showSite())}
@@ -997,18 +1101,19 @@
 				</Button>
 			{/if}
 		</header>
-		<Sheet
+		<Modal
 			title="Site settings"
 			bind:open={siteOpen}
-			anchor={siteButton}
-			toggleAnchor
-			align="end"
-			sideOffset={20}
-			class="max-h-[calc(100dvh-5rem)] w-[23rem]"
+			class="max-w-[38rem] p-4 sm:p-6 [&>header]:mb-4"
 		>
 			<SiteSettings
 				{ed}
 				{avatar}
+				{favicon}
+				{openGraphImage}
+				{preparing}
+				{pictureError}
+				{chooseImage}
 				{onphoto}
 				name={String(ed.doc.site.value.name || getName(site))}
 				onaddress={addresses
@@ -1018,7 +1123,7 @@
 						}
 					: undefined}
 			/>
-		</Sheet>
+		</Modal>
 
 		{#if draftConflict}
 			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
@@ -1057,7 +1162,7 @@
 			</WorkspaceSidebar>
 		{/if}
 
-		<ContextProvider data={site} isEditing={!ed.preview}>
+		<ContextProvider data={previewSite} isEditing={!ed.preview}>
 			<ImageViewerProvider />
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<main
@@ -1104,28 +1209,34 @@
 					]}
 				>
 					{#if !ed.preview}<HeaderTools {ed} />{/if}
+					{#snippet identity()}
+						<Profile
+							{ed}
+							{avatar}
+							{onphoto}
+							header={headerLook?.separate ? slots.profileLayout : headerLook?.layout}
+							separate={headerLook?.separate}
+							fallbackName={site.profile?.displayName || site.handle}
+							fallbackDescription={site.profile?.description ?? ''}
+						/>
+					{/snippet}
 					{#snippet masthead()}
 						{#if headerLook}
 							<Header
 								layout={headerLook.layout}
 								items={ed.menu}
-								overlay={ed.preview && !!firstVisible && kindOf(firstVisible) === 'hero'}
+								profile={headerLook.separate ? undefined : identity}
+								overlay={ed.preview &&
+									!side &&
+									!slots.topProfile &&
+									!!firstVisible &&
+									kindOf(firstVisible) === 'hero'}
 							>
-								{#snippet profile()}
-									<Profile
-										{ed}
-										{avatar}
-										{onphoto}
-										header={headerLook?.layout}
-										fallbackName={site.profile?.displayName || site.handle}
-										fallbackDescription={site.profile?.description ?? ''}
-									/>
-								{/snippet}
 								{#snippet links()}<HeaderLinks {ed} />{/snippet}
 							</Header>
 						{/if}
 					{/snippet}
-					{#if headerLook && !side}
+					{#if headerLook && !slots.rail}
 						{@render masthead()}
 					{:else if !headerLook && ed.menu.length}
 						<HeaderLinks
@@ -1146,9 +1257,16 @@
 									: '@5xl/wrapper:max-w-4xl'
 						]}
 					>
-						{#if headerLook?.layout === 'rail'}
-							<div class="min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
-								{@render masthead()}
+						{#if headerLook && side}
+							<div
+								class="min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:max-h-[calc(100dvh-4rem)] @5xl/wrapper:self-start @5xl/wrapper:overflow-y-auto"
+							>
+								{#if slots.rail}{@render masthead()}{/if}
+								{#if slots.sideProfile}<Header
+										layout={slots.profileLayout}
+										profileOnly
+										profile={identity}
+									/>{/if}
 							</div>
 						{:else if side}
 							<div class="@5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
@@ -1165,8 +1283,12 @@
 							<div></div>
 						{/if}
 						<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
-							{#if ed.profile && !side && !headerLook}
-								<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
+							{#if headerLook && slots.topProfile}
+								<div data-profile-column class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
+									<Header layout={slots.profileLayout} profileOnly profile={identity} />
+								</div>
+							{:else if ed.profile && !side && !headerLook}
+								<div data-profile-column class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
 									<Profile
 										{onphoto}
 										{ed}
@@ -1281,7 +1403,8 @@
 												{:else if readFeed(section)}
 													<FeedRow
 														feed={readFeed(section)!}
-														edit={() => ed.select(section.id, true)}
+														guest={!!guest}
+														edit={() => ed.openFeed(readFeed(section)!, section)}
 													/>
 												{:else}
 													<p class="text-base-500 py-8 text-center text-sm">
@@ -1334,6 +1457,30 @@
 			{/if}
 		</ContextProvider>
 
+		{#if ed.feedDraft}
+			{@const draft = ed.feedDraft}
+			<FeedSettings
+				feed={draft.feed}
+				creating={!draft.node}
+				publications={ed.publications}
+				oncancel={() => {
+					ed.feedDraft = undefined;
+					ed.slot = null;
+				}}
+				onsave={(feed) => {
+					if (draft.node) {
+						const error = ed.editFeed(draft.node, feed);
+						if (error) return error;
+					} else {
+						const result = ed.addFeedRow(feed);
+						if ('error' in result) return result.error;
+					}
+					ed.feedDraft = undefined;
+					void tick().then(focusAdded);
+				}}
+			/>
+		{/if}
+
 		{#if selected && !isSticker(selected) && !isSectionPhoto(selected)}
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
@@ -1344,7 +1491,10 @@
 				side={selectedCard ? 'right' : 'bottom'}
 				align="start"
 			>
-				{#key selected.id}<Settings {ed} node={selected} {touch} />{/key}
+				{#key selected.id}
+					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
+					{:else}<Settings {ed} node={selected} {touch} />{/if}
+				{/key}
 			</Sheet>
 		{/if}
 

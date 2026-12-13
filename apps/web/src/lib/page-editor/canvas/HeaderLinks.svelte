@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { navPage, moveNavigation, renameNavigation } from '@atmo-dev/kit/page-editor/core';
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -56,7 +57,7 @@
 				ondblclick={() => {
 					if (!ed.preview && (current || !target)) renaming = i;
 				}}
-				onkeydown={(event) => {
+				onkeydown={async (event) => {
 					if (ed.preview) return;
 					if (event.key === 'F2') {
 						event.preventDefault();
@@ -65,7 +66,13 @@
 					const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
 					if (event.altKey && by) {
 						event.preventDefault();
-						ed.edit((draft) => moveNavigation(draft, i, i + by));
+						event.stopPropagation();
+						const nav = event.currentTarget.parentElement;
+						const to = i + by;
+						if (to < 0 || to >= ed.menu.length) return;
+						if (!ed.edit((draft) => moveNavigation(draft, i, to))) return;
+						await tick();
+						(nav?.children[to] as HTMLElement | undefined)?.focus();
 					}
 				}}
 				class={className

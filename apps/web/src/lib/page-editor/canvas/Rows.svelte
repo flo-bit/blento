@@ -10,7 +10,6 @@
 	import Leaf from './Leaf.svelte';
 	import TextScale from './TextScale.svelte';
 	import FeedRow from './FeedRow.svelte';
-	import { configuredFeed } from '../../page/feed.ts';
 	import ListSurface from '#lib/atmo/view/ListSurface.svelte';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
@@ -42,6 +41,10 @@
 	let narrow = $derived((sectionLook(section).width ?? section.style?.width) === 'narrow');
 	let dragging = $state<string | null>(null);
 	let duration = $derived(prefersReducedMotion.current ? 0 : 190);
+	// FLIP remembers the size before a drag. Only animate reordering, never
+	// scale rows back to that stale width when the section preset commits.
+	const reorder: typeof flip = (element, boxes, options) =>
+		boxes.from.width === boxes.to.width ? flip(element, boxes, options) : { duration: 0 };
 	let views = $state<Record<string, Leaf>>({});
 	const handle =
 		'absolute z-10 grid size-8 place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50';
@@ -62,12 +65,12 @@
 	}
 </script>
 
-<div class="relative mx-auto flex flex-col gap-3">
+<div data-list-rows class="relative mx-auto flex flex-col gap-3">
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
 		{@const leaf = leaves.get(node.id) ?? null}
 		{@const social = leaf?.body.kind === 'social'}
-		{@const feed = configuredFeed(node)}
+		{@const feed = ed.cardFeed(node)}
 		<!-- Narrow sections reserve an extra rem per side for editing. Give it back to
 		     social rows so icons wrap at the same width as the published list. -->
 		<div
@@ -77,7 +80,7 @@
 				social && narrow && 'max-lg:-mx-4',
 				dragging === node.id && 'z-20'
 			]}
-			animate:flip={{ duration, easing: cubicOut }}
+			animate:reorder={{ duration, easing: cubicOut }}
 			in:fly={{ y: 8, duration, easing: cubicOut }}
 		>
 			<!-- A native target prevents touch hit testing from snapping to the adjacent row button. -->
@@ -135,8 +138,15 @@
 				}}
 				onkeydown={(event) => keys(event, node)}
 			>
-				{#if feed && (leaf?.body.kind !== 'list' || !leaf.body.entries?.length)}
-					<FeedRow {feed} edit={() => ed.select(node.id, true)} />
+				{#if feed && (leaf?.body.kind === 'fallback' || (leaf?.body.kind === 'list' && !leaf.body.entries?.length && !leaf.body.events))}
+					<FeedRow
+						{feed}
+						guest={!ed.publications}
+						edit={() => {
+							ed.select(node.id);
+							ed.openFeed(feed, node);
+						}}
+					/>
 				{:else}
 					<ListSurface {leaf} editing={!social}>
 						<Leaf

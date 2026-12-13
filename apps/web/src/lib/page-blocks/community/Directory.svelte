@@ -14,9 +14,11 @@
 		items,
 		options,
 		edit,
-		cropControl
+		cropControl,
+		controls
 	}: Pick<ViewProps, 'kind' | 'items' | 'options'> & {
 		cropControl?: Snippet<[Site]>;
+		controls?: Snippet<[Site, number]>;
 		edit?: {
 			open: (id: string) => void;
 			rename: (title: string) => void;
@@ -117,6 +119,7 @@
 					{/snippet}
 					<div
 						class="entry"
+						data-site={s.id}
 						style:cursor="auto"
 						style:transform="none"
 						style:outline="none"
@@ -157,6 +160,7 @@
 									</span>{/if}
 							</span>
 						{/if}
+						{@render controls?.(s, sites.length)}
 					</div>
 				{:else}
 					<a

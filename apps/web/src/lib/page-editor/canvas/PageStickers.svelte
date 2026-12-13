@@ -22,7 +22,13 @@
 	} from '#lib/page/stickers.ts';
 	import { cellStyle } from '#lib/page/safe.ts';
 	import { setSticker } from '../stickers.ts';
-	import { alignSticker, stickerGuides, settleSticker } from './sticker-drag.ts';
+	import {
+		alignSticker,
+		moveSticker,
+		peelSticker,
+		stickerGuides,
+		settleSticker
+	} from './sticker-drag.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let { ed, stickers, phone }: { ed: EditorState; stickers: PlacedSticker[]; phone: boolean } =
@@ -36,9 +42,10 @@
 		const root = marker?.parentElement;
 		if (!root) return;
 		const rect = root.getBoundingClientRect();
+		const scale = rect.width / root.offsetWidth || 1;
 		visible = {
-			top: Math.max(0, 56 - rect.top),
-			bottom: Math.min(rect.height, window.innerHeight - rect.top)
+			top: Math.max(0, (56 - rect.top) / scale),
+			bottom: Math.min(root.offsetHeight, (window.innerHeight - rect.top) / scale)
 		};
 	}
 	$effect(() => {
@@ -111,39 +118,46 @@
 		id: string,
 		p: Pose,
 		center: Point,
-		page: Rect,
-		targets: Target[]
+		layout: () => { page: Rect; targets: Target[] }
 	) {
 		if (event.button !== 0 || !event.isPrimary || cancel) return;
+		event.preventDefault();
 		event.stopPropagation();
 		const el = event.currentTarget as HTMLButtonElement;
 		const root = el.closest<HTMLElement>('[data-atmo-site]')!;
+		// Focusing can commit a pending field edit, replacing the document. Take
+		// the history guard after blur, not before that unrelated edit.
+		el.focus({ preventScroll: true });
+		ed.select(id);
 		const original = ed.find(id)?.node;
 		const from = ed.open;
 		const device = ed.arrangement;
-		const anchor = targets.find((t) => t.id === p.anchor?.id);
-		ed.select(id);
-		el.focus({ preventScroll: true });
 		el.setPointerCapture(event.pointerId);
 		dragged = false;
 		const start = local(event);
 		let guides: ReturnType<typeof stickerGuides> | undefined;
+		let peel: Animation | undefined;
+		const controller = new AbortController();
 		let last = event;
 		let frame = 0;
 		function local(e: PointerEvent) {
 			const rect = root.getBoundingClientRect();
+			const scale = rect.width / root.offsetWidth;
 			return {
-				x: ((e.clientX - rect.left) * page.width) / rect.width,
-				y: ((e.clientY - rect.top) * page.height) / rect.height
+				x: (e.clientX - rect.left) / scale,
+				y: (e.clientY - rect.top) / scale
 			};
 		}
 		function update() {
 			const pt = local(last);
 			const dx = pt.x - start.x,
 				dy = pt.y - start.y;
-			if (!draft && Math.hypot(dx, dy) < 3) return;
+			if (!draft && Math.hypot(last.clientX - event.clientX, last.clientY - event.clientY) < 3)
+				return;
+			const { page, targets } = layout();
 			let pose: Pose;
 			if (mode === 'move') {
+				if (!draft) peel = peelSticker(id);
 				const aligned = alignSticker(
 					{ x: center.x + dx, y: center.y + dy },
 					p.size,
@@ -153,7 +167,12 @@
 					last.altKey ? -1 : 5
 				);
 				(guides ??= stickerGuides(root)).show(aligned);
-				pose = place(p, aligned.point, page, anchor);
+				pose = moveSticker(
+					p,
+					aligned.point,
+					page,
+					targets.find((t) => t.id === p.anchor?.id)
+				);
 			} else if (mode === 'rotate') {
 				const delta =
 					Math.atan2(pt.y - center.y, pt.x - center.x) -
@@ -198,9 +217,11 @@
 				last = e;
 				update();
 				if (draft) {
-					dragged = true;
 					setSticker(ed, id, draft.pose);
-					if (mode === 'move') settleSticker(id);
+					if (mode === 'move') {
+						if (p.anchor && !draft.pose.anchor) ed.say('Unpinned. Stays on the page.');
+						settleSticker(id);
+					}
 				}
 			}
 			stop();
@@ -208,19 +229,21 @@
 		function stop() {
 			cancelAnimationFrame(frame);
 			guides?.remove();
-
-			el.removeEventListener('pointermove', move);
-			el.removeEventListener('pointerup', end);
-			el.removeEventListener('lostpointercapture', end);
-			el.removeEventListener('pointercancel', end);
+			// A cancelled drag can still synthesize a click on its original handle.
+			if (draft) dragged = true;
+			peel?.cancel();
+			controller.abort();
 			cancel = undefined;
 			draft = undefined;
 		}
 		cancel = stop;
-		el.addEventListener('pointermove', move);
-		el.addEventListener('pointerup', end);
-		el.addEventListener('lostpointercapture', end);
-		el.addEventListener('pointercancel', end);
+		// Capture can be transferred as selection mounts its handles. Don't lose
+		// the first drag or leave a stale gesture when the window loses focus.
+		const options = { capture: true, signal: controller.signal };
+		window.addEventListener('pointermove', move, options);
+		window.addEventListener('pointerup', end, options);
+		window.addEventListener('pointercancel', end, options);
+		window.addEventListener('blur', stop, { signal: controller.signal });
 	}
 	function key(
 		e: KeyboardEvent,
@@ -243,17 +266,14 @@
 		e.preventDefault();
 		ed.select(id);
 		const point = { x: center.x + dx * Math.max(1, page.width / 1000), y: center.y + dy };
-		setSticker(
-			ed,
-			id,
-			place(
-				p,
-				point,
-				page,
-				targets.find((t) => t.id === p.anchor?.id)
-			),
-			'move'
+		const next = moveSticker(
+			p,
+			point,
+			page,
+			targets.find((t) => t.id === p.anchor?.id)
 		);
+		setSticker(ed, id, next, 'move');
+		if (p.anchor && !next.anchor) ed.say('Unpinned. Stays on the page.');
 	}
 </script>
 
@@ -302,10 +322,10 @@
 			})}
 			onclick={(e) => {
 				e.stopPropagation();
-				ed.select(id);
+				if (!e.detail) ed.select(id);
 			}}
 			onkeydown={(e) => key(e, id, p, center, page, targets)}
-			onpointerdown={(e) => gesture(e, 'move', id, p, center, page, targets)}
+			onpointerdown={(e) => gesture(e, 'move', id, p, center, () => ({ page, targets }))}
 		></button>
 		{#if active}
 			{@const tools = handles(p, center, page)}
@@ -326,10 +346,10 @@
 			<div class="contents" onclick={(e) => e.stopPropagation()}>
 				<IconButton
 					label="Rotate sticker"
-					title="Drag to rotate, or click for 15°"
+					title="Drag to rotate or click for 15°. Shift-click to turn back."
 					style={location(tools.rotate)}
 					class={[corner, 'cursor-grab touch-none', !tools.show && !draft && 'invisible']}
-					onpointerdown={(e) => gesture(e, 'rotate', id, p, center, page, targets)}
+					onpointerdown={(e) => gesture(e, 'rotate', id, p, center, () => ({ page, targets }))}
 					onclick={(e) => {
 						if (!e.detail || !dragged)
 							setSticker(ed, id, { ...p, angle: turn(p.angle + (e.shiftKey ? -15 : 15)) });
@@ -339,10 +359,10 @@
 				</IconButton>
 				<IconButton
 					label="Resize sticker"
-					title="Drag to resize, or click to enlarge"
+					title="Drag to resize or click to enlarge. Shift-click to shrink."
 					style={location(tools.resize)}
 					class={[corner, 'cursor-nwse-resize touch-none', !tools.show && !draft && 'invisible']}
-					onpointerdown={(e) => gesture(e, 'resize', id, p, center, page, targets)}
+					onpointerdown={(e) => gesture(e, 'resize', id, p, center, () => ({ page, targets }))}
 					onclick={(e) => {
 						if (!e.detail || !dragged)
 							setSticker(ed, id, { ...p, size: clamp(p.size + (e.shiftKey ? -12 : 12), 32, 480) });

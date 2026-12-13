@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Button, Icon, Input, Modal } from '@atmo-dev/kit';
-	import { ArrowUp, ArrowDown, Plus, Trash2, Link, Image as Photo } from '@sketchyicons/svelte';
+	import OrderHandle from '#lib/page-editor/ui/OrderHandle.svelte';
+	import DatePicker from './DatePicker.svelte';
+	import { Plus, Trash2, Link, Image as Photo } from '@sketchyicons/svelte';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { attachPhoto } from './photo.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -11,7 +13,8 @@
 	import View from './View.svelte';
 	import ActionLabel from './ActionLabel.svelte';
 	import PhonePosition from './PhonePosition.svelte';
-	import type { ImageFrame } from '#lib/page/image-frame.ts';
+	import { withFrame, type ImageFrame } from '#lib/page/image-frame.ts';
+	import { patchBlock } from '#lib/page/blocks.ts';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	let { ed, section, leaves, kind, options }: EditorProps = $props();
 	const items = $derived((section.children ?? []).flatMap((node) => leaves.get(node.id) ?? []));
@@ -22,15 +25,25 @@
 	const photo = $derived(section.children?.find(photoNode));
 	const count = $derived(groups(section.children ?? [], width, buttonNode).length);
 	let root: HTMLDivElement;
+	let dismissed = $state(false);
 	let draftWidth = $state<number>();
 	const look = $derived(appearance(options, kind === 'hero'));
 	const phone = $derived(ed.arrangement === 'default');
 	let draftPosition = $state<number>();
-	function changePhone(frame?: ImageFrame) {
+	function changePhone(frame?: ImageFrame, shared?: ImageFrame) {
 		const prior = look.phoneFrame ? (options.phoneFrame as object) : {};
-		ed.setBlock(section, {
+		const patch = {
 			phoneFrame: frame ? { ...prior, x: frame.x, y: frame.y, zoom: frame.zoom } : undefined
-		});
+		};
+		if (shared && photo) {
+			// Changing the phone override and the shared crop is one edit.
+			ed.replaceBlock({
+				...patchBlock(section, patch),
+				children: section.children?.map((node) =>
+					node.id === photo?.id ? withFrame(node, shared) : node
+				)
+			});
+		} else ed.setBlock(section, patch);
 	}
 	const photoWidth = $derived(
 		draftWidth ??
@@ -64,10 +77,14 @@
 			: groups(children, width, buttonNode);
 		if (index > rows.length) return false;
 		if (!rows[index]) rows.push([]);
-		const row = rows[index];
-		const missing = width - row.filter((node) => !buttonNode(node)).length;
-		if (missing > 0) row.splice(width - missing, 0, ...blank(missing));
-		mutate(row, rows);
+		function pad(row: PageNode[]) {
+			const missing = width - row.filter((node) => !buttonNode(node)).length;
+			if (missing > 0) row.splice(width - missing, 0, ...blank(missing));
+		}
+		pad(rows[index]);
+		mutate(rows[index], rows);
+		// A partial legacy tail must not swallow fields from a row moved after it.
+		if (!feature && rows.length > 1) pad(rows[rows.length - 2]);
 		const next = rows.flat();
 		if (feature) next.push(...children.filter(photoNode));
 		return ed.replaceBlock({ ...current, children: next }, undefined, key);
@@ -84,17 +101,27 @@
 		);
 	}
 	async function arrange(index: number, by: number) {
-		const target = index < 0 ? Math.max(count, 1) : index + by;
+		const before = count;
+		const target = index < 0 ? Math.max(before, dismissed ? 0 : 1) : index + by;
 		if (index < 0) {
-			if (!change(0, (_, rows) => rows.push(blank(width)))) return;
+			if (
+				!change(0, (_, rows) => {
+					if (target) rows.push(blank(width));
+				})
+			)
+				return;
 		} else if (
+			before &&
 			!change(index, (row, rows) => {
 				rows.splice(index, 1);
 				if (by) rows.splice(target, 0, row);
 			})
 		)
 			return;
+		if (by) return; // OrderHandle restores focus to the moved grip.
+		if (index >= 0 && before <= 1) dismissed = true;
 		await tick();
+		if (!count) return root.querySelector<HTMLButtonElement>('[data-add-entry]')?.focus();
 		root
 			.querySelectorAll<HTMLTextAreaElement>('[data-first]')
 			[Math.min(target, Math.max(count - 1, 0))]?.focus();
@@ -180,7 +207,12 @@
 		<Icon img={Photo} size={16} />{photo ? 'Replace photo' : 'Add photo'}
 	</button>
 {/snippet}
-<div bind:this={root}>
+{#snippet addEntry()}
+	<button class="small" data-add-entry type="button" onclick={addContent}>
+		<Icon img={Plus} size={16} />Add {label}
+	</button>
+{/snippet}
+{#snippet editor()}
 	{#if feature}<input
 			hidden
 			type="file"
@@ -215,6 +247,10 @@
 			/>
 		{/snippet}
 		{#snippet field(index, col, value, name, hint)}
+			{#if timeline && col === 0}<DatePicker
+					{value}
+					select={(date) => write(index, col, date)}
+				/>{/if}
 			<span class="field">
 				<span aria-hidden="true">{value || hint}&#8203;</span>
 				<textarea
@@ -335,24 +371,11 @@
 			{/if}
 		{/snippet}
 		{#snippet tools(index)}
-			{#if index < 0}<button class="small mt-4" type="button" onclick={addContent}>
-					<Icon img={Plus} size={16} />Add {label}
-				</button>
-			{:else if count > 0}
+			{#if index < 0}<div class="mt-4">{@render addEntry()}</div>
+			{:else}
 				<div class="tools">
 					{#if count > 1}
-						{#each [-1, 1] as by (by)}
-							{@const name = `Move ${label} ${by === -1 ? 'up' : 'down'}`}
-							<button
-								type="button"
-								aria-label={name}
-								title={name}
-								disabled={index + by < 0 || index + by >= count}
-								onclick={() => arrange(index, by)}
-							>
-								<Icon img={by === -1 ? ArrowUp : ArrowDown} size={16} />
-							</button>
-						{/each}
+						<OrderHandle {index} {count} {label} onmove={(from, to) => arrange(from, to - from)} />
 					{/if}
 					<button
 						type="button"
@@ -366,6 +389,13 @@
 			{/if}
 		{/snippet}
 	</View>
+{/snippet}
+<div bind:this={root}>
+	{#if !feature && dismissed && !count}
+		{@render addEntry()}
+	{:else}
+		{@render editor()}
+	{/if}
 </div>
 
 {#if editing}
@@ -490,8 +520,48 @@
 	}
 	.tools {
 		display: flex;
-		gap: 0.18rem;
-		margin-top: 0.55rem;
+		flex: none;
+	}
+	/* Preserve whitespace inside the fields, not between the snippet's elements. */
+	:global(.stories [data-order-row] :is(h3, p, .label, .date)) {
+		white-space: normal;
+	}
+	:global(.question[data-order-row] .prompt) {
+		gap: 0.35rem;
+		align-items: flex-start;
+	}
+	:global(.question[data-order-row] .label) {
+		padding-top: 0.25rem;
+	}
+	:global(li[data-order-row] .date) {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.3rem;
+		margin-left: -0.4rem;
+	}
+	:global(li[data-order-row] .date) .field {
+		flex: 1;
+	}
+	:global(li[data-order-row]) .tools {
+		position: absolute;
+		right: 0;
+		top: 0;
+	}
+	:global(li[data-order-row]) {
+		--actions: 2.4rem;
+	}
+	:global(li[data-order-row]:has([data-order-handle])) {
+		--actions: 4.4rem;
+	}
+	@container (width < 34rem) {
+		:global(li[data-order-row] .date) {
+			padding-right: var(--actions);
+		}
+	}
+	@container (width >= 34rem) {
+		:global(li[data-order-row] h3) {
+			padding-right: var(--actions);
+		}
 	}
 	.small,
 	.tools button {
@@ -515,10 +585,6 @@
 	.tools button {
 		width: 2.15rem;
 		opacity: 0.65;
-	}
-	.tools button:disabled {
-		opacity: 0.25;
-		cursor: default;
 	}
 	.small:hover,
 	.tools button:enabled:hover {

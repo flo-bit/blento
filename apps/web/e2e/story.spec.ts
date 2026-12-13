@@ -6,9 +6,13 @@ const field = (page: Page, name: string) => page.getByRole('textbox', { name, ex
 test.beforeEach(async ({ page, baseURL, isMobile }) => {
 	test.setTimeout(150_000);
 	const origin = new URL(baseURL!).origin;
+	await page.routeWebSocket('**/*', (socket) => socket.close());
 	await page.route(
 		(url) => /^https?:/.test(url.protocol) && url.origin !== origin,
 		(route) => route.abort()
+	);
+	await page.route('**/*', (route) =>
+		route.request().method() === 'GET' ? route.fallback() : route.abort()
 	);
 	page.on('request', (req) => {
 		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
@@ -87,7 +91,7 @@ test('hero: pending image, section settings, validated action and Preview', asyn
 	await button(page, 'Undo').click();
 	await expect(hero.locator('[data-height]')).toHaveAttribute('data-height', 'regular');
 	await button(page, 'Redo').click();
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(hero.locator('img')).toHaveAttribute('src', /^blob:/, { timeout: 60000 });
 	await button(page, 'Preview').click();
@@ -154,7 +158,7 @@ test('accordion and timeline keep editable groups together through reorder, undo
 	await button(page, 'Add question').click();
 	await field(page, 'Question').last().fill('When?');
 	await field(page, 'Answer').last().fill('At noon');
-	await button(page, 'Move question up').last().click();
+	await button(page, 'Move question').last().press('ArrowUp');
 	await expect(field(page, 'Question').first()).toHaveValue('When?');
 	await button(page, 'Remove question').last().click();
 	await button(page, 'Undo').click();
@@ -169,8 +173,11 @@ test('accordion and timeline keep editable groups together through reorder, undo
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await button(page, 'Add milestone').click();
 	await field(page, 'Milestone').last().fill('Second edition');
-	await button(page, 'Move milestone up').last().click();
-	await button(page, 'Saved in this browser').waitFor();
+	await expect(field(page, 'Milestone').last()).toHaveValue('Second edition');
+	await button(page, 'Move milestone').last().press('ArrowUp');
+	await expect(field(page, 'Milestone').first()).toHaveValue('Second edition');
+	await expect(field(page, 'Date').last()).toHaveValue('2019');
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(field(page, 'Milestone').first()).toHaveValue('Second edition', { timeout: 60000 });
 	await button(page, 'Preview').click();
@@ -209,7 +216,7 @@ test.describe('small screen', () => {
 				await section.getByLabel('Upload images').setInputFiles('static/home/corgi.webp');
 				await section.locator('img[data-photo]').tap();
 			}
-			const image = section.locator('img');
+			const image = section.locator(kind === 'Gallery' ? 'img[data-photo]' : 'img');
 			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 			const toggle = section.getByRole('button', { name: 'Crop image' });
 			const before = await toggle.boundingBox();

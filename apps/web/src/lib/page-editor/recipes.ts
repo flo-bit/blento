@@ -53,18 +53,17 @@ export const recipes = {
 	scrapbook: {
 		label: 'Scrapbook',
 		preset: 'playful-1',
-		hint: 'Arrange photos, lettering and shapes.',
+		hint: 'Arrange photos, text and stickers.',
 		profile: false,
 		parts: [{ kind: 'collage', look: { width: 'wide' }, options: { ratio: 'square' } }]
 	},
 	personal: {
 		label: 'Personal',
 		preset: 'playful-1',
-		hint: 'Updates, stickers and favorite sites.',
+		hint: 'Updates and favorite sites.',
 		profile: true,
 		parts: [
 			{ kind: 'now', look: { width: 'narrow' } },
-			{ kind: 'stickers', look: { width: 'narrow' } },
 			{ kind: 'neighbors', look: { width: 'narrow' } }
 		]
 	},

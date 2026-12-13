@@ -48,8 +48,9 @@ import { safePath } from './links.ts';
  * 13: non-destructive framing across photo surfaces and profile pictures.
  * 14: page headers, section photos and spacing, type options and phone art direction.
  * 15: native WebTile leaves with a portable store link before hydration.
+ * 16: independent headers, facing Zine pages, live cards, Grain and site sharing images.
  */
-export const RENDER_VERSION = 15;
+export const RENDER_VERSION = 16;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

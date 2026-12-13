@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { iconOrder } from './icon-order.ts';
 	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
-	import { ArrowLeft, ArrowRight, Image, Undo2, Plus, X } from '@sketchyicons/svelte';
+	import { Image, Undo2, Plus, X } from '@sketchyicons/svelte';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
 	import SocialIcons from '../../page/cards/bigsocial/SocialIcons.svelte';
@@ -71,18 +71,15 @@
 		error = ed.saveSocial(next, node) ?? '';
 		return !error;
 	}
-	function move(to: number) {
+	function move(from: number, to: number) {
+		if (loading) return;
+		close();
 		const next = readSocial(node);
-		const [current] = next.links.splice(index, 1);
+		const [current] = next.links.splice(from, 1);
 		next.links.splice(to, 0, current);
-		error = ed.saveSocial(next, node) ?? '';
-		if (error) return;
-		const root = anchor?.closest('[data-social-icons]');
-		index = to;
-		void tick().then(() => {
-			if (open)
-				anchor = root?.querySelector<HTMLButtonElement>(`[data-icon-index="${to}"]`) ?? null;
-		});
+		const message = ed.saveSocial(next, node);
+		if (message) ed.say(message);
+		else ed.select(node.id);
 	}
 	async function upload(image?: File) {
 		if (!image || loading) return;
@@ -111,6 +108,7 @@
 </script>
 
 <div
+	use:iconOrder={move}
 	bind:clientWidth={width}
 	class={['editable', !row && 'size-full', selected && 'selected', open && 'editing']}
 >
@@ -233,27 +231,6 @@
 							<Icon img={Undo2} size={16} />
 						</IconButton>
 					{/if}
-					{#if group.links.length > 1}
-						<IconButton
-							type="button"
-							class="ml-auto"
-							size="sm"
-							label="Move icon left"
-							disabled={loading || index === 0}
-							onclick={() => move(index - 1)}
-						>
-							<Icon img={ArrowLeft} size={16} />
-						</IconButton>
-						<IconButton
-							type="button"
-							size="sm"
-							label="Move icon right"
-							disabled={loading || index === group.links.length - 1}
-							onclick={() => move(index + 1)}
-						>
-							<Icon img={ArrowRight} size={16} />
-						</IconButton>
-					{/if}
 				</div>
 			{/if}
 		</form>
@@ -261,6 +238,20 @@
 {/if}
 
 <style>
+	.editable:has(:global([data-icon-index='1'])) :global([data-icon-index]) {
+		touch-action: none;
+	}
+	.editable :global([data-lifted]) {
+		position: relative;
+		z-index: 11;
+		cursor: grabbing;
+		transition: none;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.editable:has(:global([data-lifted])) :global([data-icon-index]:not([data-lifted])) {
+			transition: translate 150ms ease-out;
+		}
+	}
 	.action {
 		display: none;
 		z-index: 10;

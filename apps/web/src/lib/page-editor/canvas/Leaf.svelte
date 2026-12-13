@@ -9,6 +9,7 @@
 	import LinkEditor from './LinkEditor.svelte';
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
+	import FeedRow from './FeedRow.svelte';
 	import { caretOffset } from './caret.ts';
 	import { controlsFor } from './controls.ts';
 	import { readSocial } from '../../page/social.ts';
@@ -52,6 +53,7 @@
 				}
 	);
 	let row = $derived(sections[section.kind].view === 'flow');
+	const feed = $derived(!row && ed.cardFeed(node));
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
 	let controls = $derived(controlsFor(type, !row));
@@ -123,7 +125,17 @@
 	</div>
 {/snippet}
 
-{#if kind === 'text' && editing}
+{#if feed && (leaf?.body.kind === 'fallback' || (leaf?.body.kind === 'list' && !leaf.body.entries?.length && !leaf.body.events))}
+	<FeedRow
+		{feed}
+		grid
+		guest={!ed.publications}
+		edit={() => {
+			ed.select(node.id);
+			if (feed) ed.openFeed(feed, node);
+		}}
+	/>
+{:else if kind === 'text' && editing}
 	{#if row}
 		<div class="min-h-14 w-full cursor-text rounded-xl px-2 py-3 break-words">
 			<Prose

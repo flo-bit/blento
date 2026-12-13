@@ -1,57 +1,30 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Icon, IconButton, Input, Modal } from '@atmo-dev/kit';
+	import { Button, Icon, Input, Modal } from '@atmo-dev/kit';
+	import { ImagePlus, Sticker, Type, ArrowDown, ArrowUp } from '@sketchyicons/svelte';
 	import Picker from '../stickers/Picker.svelte';
 	import { pin, type Pin } from '../stickers/records.ts';
-	import {
-		ImagePlus,
-		Crop,
-		Check,
-		Sticker,
-		Type,
-		Shapes,
-		Copy,
-		ArrowDown,
-		ArrowUp,
-		Lock,
-		LockOpen,
-		Trash2,
-		SlidersHorizontal,
-		Plus,
-		ChevronLeft,
-		ChevronRight,
-		Layers
-	} from '@sketchyicons/svelte';
 	import type { EditorProps } from '../types.ts';
 	import { safeHref } from '#lib/page/safe.ts';
-	import {
-		readScene,
-		paper,
-		forms,
-		faces,
-		maxSheets,
-		clamp,
-		turn,
-		type Piece,
-		type Kind
-	} from './scene.ts';
-	import { change } from './changes.ts';
+	import { readScene, spread, paper, faces, clamp, turn, type Piece } from './scene.ts';
+	import { change, storedPieces } from './changes.ts';
 	import Board from './Board.svelte';
+	import Strip from './Strip.svelte';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	import Inspector from '#lib/page-editor/ui/Sheet.svelte';
-	import Sheet from './Sheet.svelte';
-	import Art from './Art.svelte';
+
 	let { ed, section, options, leaves, kind }: EditorProps = $props();
 	const zine = $derived(kind === 'zine');
 	const stock = $derived(paper(options, zine));
 	const items = $derived((section.children ?? []).map((node) => leaves.get(node.id)));
-	const scene = $derived(readScene(options));
-	let pageKey = $state('cover'),
-		selection = $state<string>(),
-		shapes = $state(false),
-		details = $state(false);
+	const scene = $derived(readScene(options, zine));
+	let pageKey = $state(''),
+		selection = $state<string>();
 	const sheet = $derived(scene.sheets.includes(pageKey) ? pageKey : scene.sheets[0]);
 	const index = $derived(scene.sheets.indexOf(sheet));
+	const pages = $derived(spread(scene.sheets, index));
+	let width = $state(0);
+	const facing = $derived(zine && scene.sheets.length > 2 && width >= 540);
 	const pieces = $derived(scene.pieces.filter((p) => p.sheet === sheet));
 	const active = $derived(
 		!ed.selected && ed.section?.id === section.id
@@ -60,8 +33,6 @@
 	);
 	let artboard: HTMLDivElement;
 	let smallType = $state<number>();
-	// Read the actual rendered font; a resize or face change can make the
-	// same lettering quite different. Keep the warning in the existing slot.
 	$effect(() => {
 		smallType = undefined;
 		if (zine || ed.arrangement !== 'default' || active?.kind !== 'type') return;
@@ -74,19 +45,24 @@
 		observer.observe(field);
 		return () => observer.disconnect();
 	});
+	let details = $state(false),
+		cropping = $state<string>();
 	let detailsButton = $state<HTMLButtonElement | null>(null);
-	let cropping = $state<string>();
-	let cropButton = $state<HTMLButtonElement | null>(null);
 	$effect(() => {
 		if (active?.key !== cropping || active?.locked || details) cropping = undefined;
+		if (!active) details = false;
 	});
+	async function inspect(p: Piece) {
+		select(p.sheet, p.key);
+		await tick();
+		detailsButton = artboard.querySelector('[data-action=details]');
+		details = !details;
+	}
 	function finishCrop() {
 		cropping = undefined;
-		cropButton?.focus({ preventScroll: true });
+		artboard.querySelector<HTMLButtonElement>('[data-action=crop]')?.focus({ preventScroll: true });
 	}
-	let fileInput: HTMLInputElement,
-		board: Board,
-		strip = $state<HTMLDivElement>();
+	let fileInput: HTMLInputElement;
 	type Target = { page: string; id: string; sheet: string };
 	let target: Target | undefined;
 	let picker = $state.raw<Target>();
@@ -105,28 +81,33 @@
 			ed.currentId = section.id;
 		}
 	}
-	function select(key?: string) {
+	function select(id: string, key?: string) {
 		activate();
-		shapes = false;
 		if (key !== selection) details = false;
+		pageKey = id;
 		selection = key;
 	}
-	function navigate(key?: string) {
-		if (!key) return;
-		select();
-		pageKey = key;
-		void tick().then(() =>
-			strip
-				?.querySelector('[aria-pressed=true]')
-				?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-		);
-	}
-	function shift(by: number) {
+	function reorder(from: number, to: number) {
 		const sheets = [...scene.sheets];
-		sheets.splice(index, 1);
-		sheets.splice(index + by, 0, sheet);
-		ed.setBlock(section, { sheets });
-		navigate(sheet);
+		const [id] = sheets.splice(from, 1);
+		sheets.splice(to, 0, id);
+		if (from !== to) ed.setBlock(section, { sheets });
+		select(id);
+	}
+	let confirming = $state(false);
+	const first = $derived(scene.sheets.indexOf(pages[0]));
+	const removeLabel = $derived(
+		first === 0 || first === scene.sheets.length - 1
+			? undefined
+			: pages.length === 2
+				? `Delete pages ${first + 1} and ${first + 2}`
+				: `Delete page ${first + 1}`
+	);
+	function removePages() {
+		confirming = false;
+		if (!removeLabel) return;
+		const next = scene.sheets[first - 1];
+		if (change(ed, section).drop(pages[0], undefined, pages[1])) select(next);
 	}
 	function layer(p: Piece, by: number) {
 		const other = pieces[pieces.indexOf(p) + by];
@@ -134,32 +115,31 @@
 		const list = [...scene.pieces];
 		list[scene.pieces.indexOf(p)] = other;
 		list[scene.pieces.indexOf(other)] = p;
-		ed.setBlock(section, { pieces: list });
+		ed.setBlock(section, { pieces: storedPieces(section, list) });
 	}
 	function patch(p: Piece, delta: Partial<Piece>, typing?: string) {
-		ed.setBlock(
-			section,
-			{ pieces: scene.pieces.map((item) => (item.key === p.key ? { ...item, ...delta } : item)) },
-			typing
-		);
+		const updated = scene.pieces.map((item) => (item.key === p.key ? { ...item, ...delta } : item));
+		ed.setBlock(section, { pieces: storedPieces(section, updated) }, typing);
 	}
 	function remove(p: Piece) {
-		if (!p.locked && change(ed, section).drop(sheet, p.key)) select();
+		if (!p.locked && change(ed, section).drop(p.sheet, p.key)) select(p.sheet);
 	}
-	function duplicate(p: Piece) {
-		const key = change(ed, section).duplicate(p);
-		if (key) {
-			select(key);
-			void tick().then(() => board.focus(key));
-		}
-	}
-	function add(type: Kind, file?: File, point?: { x: number; y: number }) {
-		const key = change(ed, section).add(sheet, type, file, point);
+	function add(
+		type: 'photo' | 'type',
+		file?: File,
+		point?: { x: number; y: number },
+		id = sheet,
+		sticker?: Pin
+	) {
+		const key = change(ed, section).add(id, type, file, point, sticker);
 		if (!key) return;
-		select(key);
-		void tick().then(() => board.focus(key));
+		select(id, key);
+		void tick().then(() =>
+			artboard
+				?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(key)}"]`)
+				?.focus({ preventScroll: true })
+		);
 	}
-	// Sticker drawers and local files follow the same pending-image path.
 	export function placeSticker(file: File, point?: { x: number; y: number }) {
 		add('photo', file, point);
 	}
@@ -167,8 +147,7 @@
 		const ref = pin(value);
 		if (!ref || !current(picker)) return;
 		picker = undefined;
-		const key = change(ed, section).add(sheet, 'photo', undefined, undefined, ref);
-		if (key) select(key);
+		add('photo', undefined, undefined, sheet, ref);
 	}
 	function choose() {
 		target = { page: ed.open, id: section.id, sheet };
@@ -202,6 +181,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (stop section delegation for nested actions) -->
 <div
 	class="studio"
+	bind:clientWidth={width}
 	onclick={(e) => {
 		e.stopPropagation();
 		activate();
@@ -215,7 +195,16 @@
 		bind:this={fileInput}
 		onchange={picked}
 	/>
-	<div class="tools create">
+	<div class="tools" data-layer-tools>
+		{#if smallType !== undefined}
+			<span
+				role="status"
+				class="absolute right-1 text-xs underline decoration-dotted"
+				title="Small on phone. Enlarge the text layer."
+			>
+				{smallType}px<span class="sr-only">Small on phone. Enlarge the text layer.</span>
+			</span>
+		{/if}
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={choose}>
 			<Icon img={ImagePlus} size={17} />Photo
 		</Button>
@@ -232,282 +221,168 @@
 		<Button size="sm" variant="ghost" class="gap-1.5" onclick={() => add('type')}>
 			<Icon img={Type} size={17} />Text
 		</Button>
-		<Button
-			size="sm"
-			variant="ghost"
-			class="gap-1.5"
-			aria-expanded={shapes}
-			onclick={() => (shapes = !shapes)}
-		>
-			<Icon img={Shapes} size={17} />Shape
-		</Button>
 	</div>
-	{#snippet layers()}
-		{#if pieces.length}
-			<label
-				class="relative flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs focus-within:ring-2"
-				title="Select layer"
-			>
-				<Icon img={Layers} size={17} />{#if !active}Layers{/if}
-				<select
-					class="absolute inset-0 w-full cursor-pointer opacity-0"
-					aria-label="Select layer"
-					value={active?.key ?? ''}
-					onchange={(e) => select(e.currentTarget.value)}
-				>
-					<option value="">Layers</option>
-					{#each [...pieces].reverse() as p, i (p.key)}<option value={p.key}>
-							{pieces.length - i} · {String(
-								items[p.slot]?.item.cardData.text || items[p.slot]?.item.cardData.alt || p.kind
-							).slice(0, 30)}{p.locked ? ' (locked)' : ''}
-						</option>{/each}
-				</select>
-			</label>
-		{/if}
-	{/snippet}
-	<div class="relative" bind:this={artboard}>
-		{#if shapes}<div
-				class="tools absolute top-1 left-1/2 z-20 w-max max-w-full -translate-x-1/2 rounded-xl bg-white p-1 text-zinc-900 shadow-md dark:bg-zinc-800 dark:text-white"
-			>
-				{#each forms as shape (shape)}
-					<button
-						class="grid size-9 place-items-center rounded-lg hover:bg-zinc-500/10"
-						aria-label={`Add ${shape}`}
-						onclick={() => add(shape)}
-					>
-						<span class="w-6"><Art piece={{ kind: shape, color: 'currentColor' } as Piece} /></span>
-					</button>
-				{/each}
-			</div>{/if}
-		<Board
-			bind:this={board}
-			{pieces}
-			{items}
-			ratio={stock.ratio}
-			background={stock.background}
-			selected={active}
-			{select}
-			{patch}
-			{remove}
-			{duplicate}
-			placeFile={placeSticker}
-			editText={(p, value) => change(ed, section).text(p, value)}
-		>
-			{#snippet crop(p, image)}
-				{@const node = section.children?.[p.slot]}
-				{#if cropping === p.key && node}<InlineCrop
-						{ed}
-						{node}
-						layer={{ image, angle: p.angle, finish: finishCrop }}
-					/>{/if}
-			{/snippet}
-		</Board>
-	</div>
-	<div class="tools layer-tools" data-layer-tools>
-		{@render layers()}
-		{#if active}
-			{@const p = active}
-			{@const data = items[p.slot]?.item.cardData}
-			{#key p.key}
-				{#if !p.locked}
-					{#if p.kind === 'photo' && !p.sticker}
-						<IconButton
-							label={cropping === p.key ? 'Done' : 'Crop image'}
-							class={cropping === p.key ? 'bg-accent-500! text-accent-950!' : ''}
-							size="sm"
-							bind:ref={cropButton}
-							aria-pressed={cropping === p.key}
-							onclick={() => {
-								details = false;
-								cropping = cropping === p.key ? undefined : p.key;
-							}}
-						>
-							<Icon img={cropping === p.key ? Check : Crop} size={17} />
-						</IconButton>
-					{/if}
-					{#if p.kind !== 'photo'}<input
-							type="color"
-							class="size-8 cursor-pointer"
-							value={p.color}
-							aria-label="Layer color"
-							oninput={(e) => patch(p, { color: e.currentTarget.value }, `color:${p.key}`)}
-						/>{/if}
-					{#if p.kind === 'type'}<label
-							class="face"
-							title={smallType !== undefined
-								? 'Small on phone. Enlarge the text layer.'
-								: `Typeface: ${p.face}`}
-						>
-							{#if smallType !== undefined}<span
-									class="text-accent-700 dark:text-accent-300 font-sans text-xs underline decoration-dotted"
-								>
-									{smallType}px
-								</span><span class="sr-only" role="status">
-									Small on phone. Enlarge the text layer.
-								</span>{:else}<span aria-hidden="true">Aa</span>{/if}
-							<select
-								class="absolute inset-0 w-full cursor-pointer opacity-0"
-								aria-label="Typeface"
-								value={p.face}
-								onchange={(e) => patch(p, { face: e.currentTarget.value as Piece['face'] })}
-							>
-								{#each faces as face (face)}<option>{face}</option>{/each}
-							</select>
-						</label>{/if}
-					<IconButton
-						label="Send backward"
-						size="sm"
-						disabled={pieces[0] === p}
-						onclick={() => layer(p, -1)}
-					>
-						<Icon img={ArrowDown} size={17} />
-					</IconButton>
-					<IconButton
-						label="Bring forward"
-						size="sm"
-						disabled={pieces.at(-1) === p}
-						onclick={() => layer(p, 1)}
-					>
-						<Icon img={ArrowUp} size={17} />
-					</IconButton>
-					<IconButton
-						label="Layer details"
-						bind:ref={detailsButton}
-						size="sm"
-						aria-expanded={details}
-						onclick={() => (details = !details)}
-					>
-						<Icon img={SlidersHorizontal} size={17} />
-					</IconButton>
-				{/if}
-				<IconButton
-					label={p.locked ? 'Unlock' : 'Lock'}
-					size="sm"
-					onclick={() => {
-						details = false;
-						patch(p, { locked: !p.locked });
-					}}
-				>
-					<Icon img={p.locked ? LockOpen : Lock} size={17} />
-				</IconButton>
-				<IconButton label="Duplicate layer" size="sm" onclick={() => duplicate(p)}>
-					<Icon img={Copy} size={17} />
-				</IconButton>
-				<IconButton label="Delete layer" size="sm" disabled={p.locked} onclick={() => remove(p)}>
-					<Icon img={Trash2} size={17} />
-				</IconButton>
-				{#if !p.locked}
-					<Inspector
-						title="Layer details"
-						bind:open={details}
-						anchor={detailsButton}
-						toggleAnchor
-						side="top"
-					>
-						<div class="grid gap-2 text-sm">
-							<div class="grid grid-cols-2 gap-2">
-								<label>
-									Width (%)<Input
-										type="number"
-										min="6"
-										max="180"
-										step="0.1"
-										value={p.width / 10}
-										onchange={(e) =>
-											patch(p, { width: clamp(Number(e.currentTarget.value) * 10, 60, 1800) })}
-									/>
-								</label>
-								<label>
-									Angle (°)<Input
-										type="number"
-										min="-180"
-										max="180"
-										value={p.angle}
-										onchange={(e) => patch(p, { angle: turn(Number(e.currentTarget.value)) })}
-									/>
-								</label>
-							</div>
-							{#if p.kind === 'photo' && !p.sticker}<label>
-									Alt text<Input
-										maxlength={1000}
-										value={String(data?.alt ?? '')}
-										oninput={(e) => change(ed, section).alt(p, e.currentTarget.value)}
-									/>
-								</label>{/if}
-							<label>
-								Link<Input
-									value={p.href}
-									maxlength={2000}
-									placeholder="https://"
-									onchange={(e) => address(p, e.currentTarget)}
-								/>
-							</label>
-						</div>
-					</Inspector>
-				{/if}
-			{/key}
-		{/if}
-	</div>
-	{#if zine}
-		<div class="strip" bind:this={strip}>
-			{#each scene.sheets as id, i (id)}
-				<button
-					class="thumb"
-					aria-label={i === 0 ? 'Cover' : `Page ${i + 1}`}
-					aria-pressed={id === sheet}
-					onclick={() => navigate(id)}
-				>
-					<span style:aspect-ratio={stock.ratio} style:background={stock.background}>
-						<Sheet thumbnail pieces={scene.pieces.filter((p) => p.sheet === id)} {items} />
-					</span>
-					{i === 0 ? 'Cover' : i + 1}
-				</button>
-			{/each}
-			<IconButton
-				label="Add zine page"
-				disabled={scene.sheets.length >= maxSheets}
-				onclick={() => navigate(change(ed, section).insert(sheet, false))}
-			>
-				<Icon img={Plus} size={18} />
-			</IconButton>
-		</div>
-		<div class="tools">
-			<IconButton
-				label="Move page earlier"
-				size="sm"
-				disabled={index === 0}
-				onclick={() => shift(-1)}
-			>
-				<Icon img={ChevronLeft} size={17} />
-			</IconButton>
-			<IconButton
-				label="Move page later"
-				size="sm"
-				disabled={index === scene.sheets.length - 1}
-				onclick={() => shift(1)}
-			>
-				<Icon img={ChevronRight} size={17} />
-			</IconButton>
-			<IconButton
-				label="Duplicate zine page"
-				size="sm"
-				disabled={scene.sheets.length >= maxSheets}
-				onclick={() => navigate(change(ed, section).insert(sheet, true))}
-			>
-				<Icon img={Copy} size={17} />
-			</IconButton>
-			<IconButton
-				label="Remove zine page"
-				size="sm"
-				disabled={scene.sheets.length === 1}
-				onclick={() => {
-					const next = scene.sheets[index - 1] ?? scene.sheets[1];
-					if (change(ed, section).drop(sheet)) navigate(next);
+	<div
+		class="artboard"
+		data-sticker-anchor
+		bind:this={artboard}
+		style:--ratio={stock.ratio}
+		class:facing
+		class:pair={facing && pages.length === 2}
+	>
+		{#each facing ? pages : [sheet] as id (id)}
+			<Board
+				pieces={scene.pieces.filter((p) => p.sheet === id)}
+				{items}
+				ratio={stock.ratio}
+				background={stock.background}
+				selected={id === sheet ? active : undefined}
+				current={id === sheet}
+				select={(key) => select(id, key)}
+				{patch}
+				{remove}
+				{inspect}
+				cropping={!!cropping && id === sheet}
+				toggleCrop={() => {
+					if (cropping) finishCrop();
+					else cropping = active?.key;
 				}}
+				placeFile={(file, point) => add('photo', file, point, id)}
+				editText={(p, value) => change(ed, section).text(p, value)}
 			>
-				<Icon img={Trash2} size={17} />
-			</IconButton>
-		</div>
+				{#snippet crop(p, image)}
+					{@const node = section.children?.[p.slot]}
+					{#if cropping === p.key && node}<InlineCrop
+							{ed}
+							{node}
+							layer={{ image, angle: p.angle, finish: finishCrop }}
+						/>{/if}
+				{/snippet}
+			</Board>
+		{/each}
+	</div>
+	{#if active && !active.locked}
+		{@const p = active}
+		{@const data = items[p.slot]?.item.cardData}
+		{#key p.key}
+			<Inspector
+				title="Layer details"
+				bind:open={details}
+				anchor={detailsButton}
+				toggleAnchor
+				side="top"
+			>
+				<div class="grid gap-2 text-sm">
+					{#if pieces.length > 1}
+						<div class="flex flex-wrap gap-1">
+							<Button
+								size="sm"
+								variant="ghost"
+								disabled={pieces[0] === p}
+								onclick={() => layer(p, -1)}
+							>
+								<Icon img={ArrowDown} size={16} />Send backward
+							</Button>
+							<Button
+								size="sm"
+								variant="ghost"
+								disabled={pieces.at(-1) === p}
+								onclick={() => layer(p, 1)}
+							>
+								<Icon img={ArrowUp} size={16} />Bring forward
+							</Button>
+						</div>
+					{/if}
+					{#if p.kind !== 'photo'}
+						<div class="flex items-center gap-2">
+							<input
+								type="color"
+								class="size-8 cursor-pointer"
+								value={p.color}
+								aria-label="Layer color"
+								oninput={(e) => patch(p, { color: e.currentTarget.value }, `color:${p.key}`)}
+							/>
+							{#if p.kind === 'type'}
+								<select
+									aria-label="Typeface"
+									value={p.face}
+									onchange={(e) => patch(p, { face: e.currentTarget.value as Piece['face'] })}
+								>
+									{#each faces as face (face)}<option>{face}</option>{/each}
+								</select>
+							{/if}
+						</div>
+					{/if}
+					<div class="grid grid-cols-2 gap-2">
+						<label>
+							Width (%)<Input
+								type="number"
+								min="6"
+								max="180"
+								step="0.1"
+								value={p.width / 10}
+								onchange={(e) =>
+									patch(p, { width: clamp(Number(e.currentTarget.value) * 10, 60, 1800) })}
+							/>
+						</label>
+						<label>
+							Angle (°)<Input
+								type="number"
+								min="-180"
+								max="180"
+								value={p.angle}
+								onchange={(e) => patch(p, { angle: turn(Number(e.currentTarget.value)) })}
+							/>
+						</label>
+					</div>
+					{#if p.kind === 'photo' && !p.sticker}<label>
+							Alt text<Input
+								maxlength={1000}
+								value={String(data?.alt ?? '')}
+								oninput={(e) => change(ed, section).alt(p, e.currentTarget.value)}
+							/>
+						</label>{/if}
+					<label>
+						Link<Input
+							value={p.href}
+							maxlength={2000}
+							placeholder="https://"
+							onchange={(e) => address(p, e.currentTarget)}
+						/>
+					</label>
+				</div>
+			</Inspector>
+		{/key}
+	{/if}
+	{#if zine}
+		<Strip
+			{scene}
+			{items}
+			{stock}
+			{sheet}
+			navigate={select}
+			{reorder}
+			{removeLabel}
+			add={() => {
+				const id = change(ed, section).addSpread(pages.at(-1)!);
+				if (id) select(id);
+			}}
+			remove={() => {
+				if (Array.isArray(options.pieces) && options.pieces.some((p) => pages.includes(p?.sheet)))
+					confirming = true;
+				else removePages();
+			}}
+		/>
+		<Modal bind:open={confirming} title={`${removeLabel}?`}>
+			<p>All artwork on {pages.length === 2 ? 'both pages' : 'this page'} will be removed.</p>
+			<div class="mt-4 flex justify-end gap-2">
+				<Button variant="ghost" onclick={() => (confirming = false)}>Cancel</Button><Button
+					onclick={removePages}
+				>
+					Delete
+				</Button>
+			</div>
+		</Modal>
 	{/if}
 </div>
 
@@ -547,103 +422,37 @@
 		max-width: 100%;
 		margin-inline: auto;
 	}
-	/* Keep only the controls above inactive page stickers, not the paper or empty gutters. */
-	.studio > .tools,
-	.strip {
-		z-index: 17;
-		pointer-events: none;
+	.artboard {
+		--page: max(280px, calc(62svh * var(--ratio)));
+		display: flex;
+		width: min(100%, var(--page));
+		margin-inline: auto;
 	}
-	.studio > .tools > :global(*),
-	.strip > :global(*) {
-		pointer-events: auto;
+	.artboard.facing {
+		width: min(50%, var(--page));
+	}
+	.artboard.pair {
+		width: min(100%, calc(2 * var(--page)));
 	}
 	.tools {
+		position: relative;
+		z-index: 17;
+		pointer-events: none;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		flex-wrap: wrap;
 		gap: 2px;
 	}
-	.layer-tools {
-		height: 40px;
-		min-width: 0;
-		flex-wrap: nowrap;
-		justify-content: safe center;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.layer-tools > :global(*) {
-		flex-shrink: 0;
-	}
-	/* Native selects can otherwise extend over the next layer tool. */
-	.layer-tools label {
-		overflow: hidden;
-	}
-	.layer-tools select {
-		min-width: 0;
-		max-width: 100%;
-		padding: 0;
-	}
-	.face {
-		position: relative;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		font:
-			bold 16px Georgia,
-			serif;
-		border-radius: 8px;
-	}
-	.face:focus-within,
-	.face:hover {
-		background: #8882;
+	.tools > :global(*) {
+		pointer-events: auto;
 	}
 	@container (width < 380px) {
-		.create :global(button) {
+		.tools :global(button) {
 			flex-direction: column;
 			gap: 2px;
 			height: 46px;
 			padding: 2px 6px;
 			font-size: 12px;
 		}
-		.layer-tools :global(button),
-		.layer-tools label,
-		.layer-tools input {
-			width: 29px;
-			padding-inline: 2px;
-		}
-		.layer-tools label:only-child {
-			width: auto;
-		}
-	}
-	.strip {
-		display: flex;
-		justify-content: safe center;
-		align-items: center;
-		gap: 10px;
-		padding: 5px;
-		overflow-x: auto;
-		scrollbar-width: thin;
-	}
-	.thumb {
-		width: 54px;
-		flex-shrink: 0;
-		font:
-			500 11px/1.5 system-ui,
-			sans-serif;
-		cursor: pointer;
-	}
-	.thumb > span {
-		display: block;
-		position: relative;
-		overflow: hidden;
-		border-radius: 3px;
-		margin-bottom: 4px;
-		box-shadow: 0 0 0 1px #8885;
-	}
-	.thumb[aria-pressed='true'] > span {
-		outline: 2px solid #6366f1;
-		outline-offset: 2px;
 	}
 </style>

@@ -20,6 +20,10 @@ export interface SettingsProps {
 }
 export interface EditorProps extends SettingsProps {
 	leaves: Map<string, Leaf | null>;
-	onslot: (section: PageNode, cell: Cell, quick?: 'text' | 'image' | 'link') => void;
+	onslot: (
+		section: PageNode,
+		cell: Cell,
+		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
+	) => void;
 	onkey: (event: KeyboardEvent, node: PageNode) => boolean;
 }

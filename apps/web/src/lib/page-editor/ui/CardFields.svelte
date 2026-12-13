@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { Input } from '@atmo-dev/kit';
+	import GrainSource from './GrainSource.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
 	import { SettingsField, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -55,7 +56,9 @@
 	});
 </script>
 
-{#if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
+{#if type?.cardType === 'grain-gallery'}
+	<GrainSource {ed} {node} {onclose} />
+{:else if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
 	<SourceSettings bind:item {onclose} />
 {:else if type?.cardType === 'rssFeed'}
 	<SettingsField label="Title">

@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { Checkbox, Label, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import { Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import { surfaces, textures, type SectionLook } from '#lib/page/section-look.ts';
-	import { typeChoice, typeOptions } from '#lib/page/typography.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { photoFor } from '../section-photo.ts';
@@ -10,14 +9,12 @@
 		ed,
 		section,
 		look,
-		change,
-		samples = false
+		change
 	}: {
 		ed: EditorState;
 		section: PageNode;
 		look: SectionLook;
 		change: (patch: SectionLook) => void;
-		samples?: boolean;
 	} = $props();
 	const photo = $derived(photoFor(ed, section.id));
 	const names = {
@@ -29,11 +26,6 @@
 		dusk: 'Dusk',
 		solid: 'Custom'
 	};
-	const rhythm = [
-		['headingTracking', 'Heading spacing'],
-		['bodyLeading', 'Line height'],
-		['textMeasure', 'Text width']
-	] as const;
 	function paint(value: string) {
 		const surface = surfaces.find((item) => item === value);
 		if (look.surface !== surface) change({ surface });
@@ -41,46 +33,30 @@
 </script>
 
 {#if !photo}
-	{#if samples}
-		<div class="grid gap-1.5">
-			<span class="text-xs font-medium">Background</span>
-			<ToggleGroup
-				aria-label="Background"
-				class="grid w-full grid-cols-4 gap-1 bg-transparent! p-0 shadow-none!"
-				bind:value={() => look.surface ?? 'none', (v) => v && paint(v)}
-			>
-				{#each ['none' as const, ...surfaces] as option (option)}
-					<ToggleGroupItem
-						value={option}
-						class="data-[state=on]:border-accent-500 grid min-w-0 justify-items-center gap-1 rounded-xl! border border-transparent px-1 py-1.5 text-[0.6875rem]"
-					>
-						<span
-							data-card-palette
-							class="sample"
-							data-paper-sample
-							data-surface={option}
-							style:background-color={option === 'solid' ? (look.color ?? '#f6dfbc') : undefined}
-						></span>
-						{option === 'none' ? 'None' : names[option]}
-					</ToggleGroupItem>
-				{/each}
-			</ToggleGroup>
-		</div>
-	{:else}
-		<label class="grid gap-1.5">
-			Background
-			<Select
-				aria-label="Background"
-				value={look.surface ?? ''}
-				onchange={(e) => paint(e.currentTarget.value)}
-			>
-				<option value="">None</option>
-				{#each surfaces as option (option)}
-					<option value={option}>{option === 'solid' ? 'Custom color' : names[option]}</option>
-				{/each}
-			</Select>
-		</label>
-	{/if}
+	<div class="grid gap-1.5">
+		<span class="text-xs font-medium">Background</span>
+		<ToggleGroup
+			aria-label="Background"
+			class="grid w-full grid-cols-4 gap-1 bg-transparent! p-0 shadow-none!"
+			bind:value={() => look.surface ?? 'none', (v) => v && paint(v)}
+		>
+			{#each ['none' as const, ...surfaces] as option (option)}
+				<ToggleGroupItem
+					value={option}
+					class="data-[state=on]:border-accent-500 grid min-w-0 justify-items-center gap-1 rounded-xl! border border-transparent px-1 py-1.5 text-[0.6875rem]"
+				>
+					<span
+						data-card-palette
+						class="sample"
+						data-paper-sample
+						data-surface={option}
+						style:background-color={option === 'solid' ? (look.color ?? '#f6dfbc') : undefined}
+					></span>
+					{option === 'none' ? 'None' : names[option]}
+				</ToggleGroupItem>
+			{/each}
+		</ToggleGroup>
+	</div>
 	{#if look.surface === 'solid'}
 		<label class="flex items-center justify-between">
 			Color
@@ -116,26 +92,6 @@
 		/>Rounded corners
 	</Label>
 {/if}
-<details>
-	<summary class="cursor-pointer py-1 font-medium">Text spacing</summary>
-	<div class="mt-2 grid gap-2">
-		{#each rhythm as [key, title] (key)}
-			<label class="grid grid-cols-2 items-center gap-2 text-xs">
-				{title}
-				<Select
-					aria-label={title}
-					value={look[key] ?? 'site'}
-					onchange={(event) => change({ [key]: typeChoice(key, event.currentTarget.value) })}
-				>
-					<option value="site">Site</option>
-					{#each typeOptions[key] as option (option)}<option value={option}>
-							{option[0].toUpperCase() + option.slice(1)}
-						</option>{/each}
-				</Select>
-			</label>
-		{/each}
-	</div>
-</details>
 
 <style>
 	.sample {

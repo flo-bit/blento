@@ -1,74 +1,110 @@
-import type { PageNode } from '@atmo-dev/kit/page';
 import * as TID from '@atcute/tid';
 import {
 	addPage,
-	everyId,
-	profileNode,
 	slugify,
 	toggleNavigation,
 	uniquePath,
-	type AnyNode,
-	type DraftPage
+	type DraftDoc as Draft,
+	type DraftPage,
+	type StoredPage
 } from '@atmo-dev/kit/page-editor/core';
-import { readHeader, type HeaderLook } from '#lib/page/header.ts';
+import { profileStyle, readHeader, type HeaderLook, type ProfileStyle } from '#lib/page/header.ts';
 import type { EditorState } from './editor.svelte.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data =>
 	value && typeof value === 'object' && !Array.isArray(value) ? (value as Data) : {};
 
-/** A compact or hidden header never discards the profile, its image frame or its tasks. */
-function writeHeader(page: DraftPage, look?: HeaderLook) {
-	const theme = { ...obj(page.value.theme) };
-	const header = { ...obj(theme.header) };
-	if (look) header.layout = look.layout;
-	else delete header.layout;
-	if (look?.fade) header.fade = true;
-	else delete header.fade;
-	if (Object.keys(header).length) theme.header = header;
-	else delete theme.header;
-	if (Object.keys(theme).length) page.value.theme = theme;
-	else delete page.value.theme;
-	if (!look || look.layout === 'none' || look.layout === 'floating') return;
-	const sections = (page.value.sections ??= []) as AnyNode[];
-	const profile = sections.find((node) => obj(node.content).$type === 'page.atmo.content#profile');
-	const position = look.layout === 'rail' ? 'side' : 'top';
-	if (profile) {
-		profile.presentation = {
-			...obj(profile.presentation),
-			$type: 'page.atmo.presentation#profile',
-			position
-		};
-	} else {
-		const node = profileNode(position);
-		const ids = everyId(sections as PageNode[]);
-		for (let n = 2; ids.has(node.id); n++) node.id = `profile-${n}`;
-		sections.unshift(node);
-	}
+export function customHeader(page: StoredPage | DraftPage) {
+	return obj(obj(page.value.theme).header).custom === true;
 }
 
-export function setHeader(ed: EditorState, look?: HeaderLook, all = false) {
+/** Never propagate profile styling, page data or future fields to another page. */
+function navigation(look?: HeaderLook): HeaderLook {
+	return { layout: look?.layout ?? 'classic', separate: true, ...(look?.fade && { fade: true }) };
+}
+
+function writeHeader(
+	page: DraftPage,
+	look: HeaderLook | undefined,
+	custom: boolean,
+	style?: ProfileStyle
+) {
+	const theme = obj(page.value.theme);
+	const header: Data = { ...obj(theme.header), ...navigation(look) };
+	if (!look?.fade) delete header.fade;
+	if (custom) header.custom = true;
+	else delete header.custom;
+	if (style) header.profile = style;
+	else delete header.profile;
+	page.value.theme = { ...theme, header };
+}
+
+function siteHeader(draft: Draft) {
+	return readHeader({ header: obj(draft.site.value.theme).menuHeader });
+}
+
+/** Materialize on each addressed page so old readers and stored pages need no
+ * cross-page lookup. A local exception survives later site-default edits. */
+export function setHeader(ed: EditorState, look?: HeaderLook, all = true) {
 	return ed.edit((draft) => {
+		if (all) {
+			const theme = obj(draft.site.value.theme);
+			const menuHeader: Data = { ...obj(theme.menuHeader), ...navigation(look) };
+			if (!look?.fade) delete menuHeader.fade;
+			draft.site.value.theme = { ...theme, menuHeader };
+		}
 		for (const page of draft.pages) {
-			if (page.rkey === ed.open || (all && ed.pages.some((entry) => entry.rkey === page.rkey)))
-				writeHeader(page, look);
+			if (
+				page.rkey !== ed.open &&
+				(!all || customHeader(page) || !ed.pages.some((entry) => entry.rkey === page.rkey))
+			)
+				continue;
+			writeHeader(page, look, !all, profileStyle(readHeader(page.value.theme)));
 		}
 	});
 }
 
-/** Use the current design for new pages, not its text, images or unrelated page settings. */
+export function restoreHeader(ed: EditorState) {
+	return ed.edit((draft) => {
+		const page = draft.pages.find((entry) => entry.rkey === ed.open)!;
+		writeHeader(page, siteHeader(draft), false, profileStyle(readHeader(page.value.theme)));
+	});
+}
+
+export function setProfileStyle(page: DraftPage, style?: ProfileStyle) {
+	const look = readHeader(page.value.theme);
+	writeHeader(page, look, customHeader(page), style);
+}
+
+/** With a first menu there is no previous menu placement to preserve. */
+export function startMenu(ed: EditorState, draft: Draft) {
+	if (ed.menu.length) return;
+	for (const page of draft.pages) {
+		if (!ed.pages.some((entry) => entry.rkey === page.rkey)) continue;
+		const look = readHeader(page.value.theme);
+		if (!look && obj(obj(page.value.theme).header).layout !== undefined) continue;
+		if (!look?.separate && look?.layout !== 'none')
+			writeHeader(page, look, false, profileStyle(look));
+	}
+}
+
+export function inheritHeader(draft: Draft, page: DraftPage) {
+	const look = siteHeader(draft);
+	if (look) writeHeader(page, look, false);
+}
+
 export function addMenuPage(ed: EditorState, title: string) {
 	const name = title.trim() || 'New page';
-	const look = readHeader(ed.page.value.theme);
 	const key = TID.now();
 	const ok = ed.edit((draft) => {
 		const path = uniquePath(draft, slugify(name) || '/page');
-		// Kit adds Home automatically with the first menu. On an existing multi-page
-		// site an empty menu is deliberate, not an invitation to re-list hidden pages.
+		// On an existing multi-page site an empty menu is deliberate.
 		const first = ed.pages.length === 1;
+		startMenu(ed, draft);
 		const page = addPage(draft, { title: name, path, navigation: first }, key);
 		if (!first) toggleNavigation(draft, page, true);
-		if (look && look.layout !== 'none') writeHeader(page, look);
+		writeHeader(page, siteHeader(draft), false);
 	});
 	if (ok) ed.openPage(key);
 	return ok ? key : undefined;

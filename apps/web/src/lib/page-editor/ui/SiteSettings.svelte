@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon, Input, Label } from '@atmo-dev/kit';
+	import { Button, Icon, Input, Label, Tabs } from '@atmo-dev/kit';
 	import { Camera } from '@sketchyicons/svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -13,16 +13,33 @@
 		ed,
 		name,
 		avatar,
+		favicon,
+		openGraphImage,
+		chooseImage,
+		preparing,
+		pictureError,
 		onphoto,
 		onaddress
 	}: {
 		ed: EditorState;
 		name: string;
 		avatar?: string;
+		favicon?: string;
+		openGraphImage?: string;
+		chooseImage: (key: 'favicon' | 'openGraphImage') => void;
+		preparing: boolean;
+		pictureError: string;
 		onphoto: () => void;
 		onaddress?: () => void;
 	} = $props();
 	const id = $props.id();
+	const tabs = [
+		{ value: 'theme', label: 'Themes' },
+		{ value: 'colors', label: 'Colors' },
+		{ value: 'details', label: 'Fonts & corners' },
+		{ value: 'sharing', label: 'Icons & sharing' }
+	];
+	let activeTab = $state('theme');
 	let sharing = $state(false);
 	const enabled = $derived(
 		(ed.page.value.theme as { shareLayout?: unknown } | undefined)?.shareLayout === true
@@ -45,8 +62,7 @@
 	}
 </script>
 
-<div class="grid gap-5 px-1">
-	<h2 class="text-base font-semibold max-md:hidden">Site settings</h2>
+<div class="grid min-w-0 grid-cols-1 gap-5 px-1">
 	<div class="flex items-end gap-3">
 		<button
 			type="button"
@@ -83,8 +99,87 @@
 	{#if onaddress}<Button variant="secondary" size="sm" onclick={onaddress}>
 			Page address
 		</Button>{/if}
-	<Look {ed} {avatar} {name} />
-	<ThemeDetails {ed} />
+	{#if pictureError}<p role="alert" class="text-sm">{pictureError}</p>{/if}
+	<Tabs
+		items={tabs}
+		label="Appearance"
+		bind:value={activeTab}
+		class="[&_[role=tab]]:grow [&_[role=tab]]:px-1 max-sm:[&_[role=tab]]:text-xs [&_[role=tablist]]:w-full max-sm:[&_[role=tablist]]:grid max-sm:[&_[role=tablist]]:grid-cols-2"
+	>
+		{#snippet children(tab)}
+			{#if tab === activeTab}
+				{#if tab === 'sharing'}
+					<div class="grid gap-6">
+						{#each ['favicon', 'openGraphImage'] as key (key)}
+							{@const icon = key === 'favicon'}
+							{@const custom = icon ? favicon : openGraphImage}
+							{@const title = icon ? 'Favicon' : 'Open Graph image'}
+							<div class="flex flex-wrap items-center gap-3 sm:gap-5">
+								<div
+									class={[
+										'bg-base-100 dark:bg-base-800 grid aspect-[1.91] w-full place-items-center overflow-hidden rounded-xl sm:w-44',
+										icon && 'max-sm:max-h-16'
+									]}
+								>
+									{#if icon}
+										<div
+											class="dark:bg-base-900 flex max-w-[85%] items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs shadow-sm"
+										>
+											{#if favicon || avatar}<img
+													src={favicon || avatar}
+													class="size-5 shrink-0 rounded-sm object-contain"
+													alt="Favicon preview"
+												/>{:else}<span class="font-semibold">{name.slice(0, 1)}</span>{/if}
+											<span class="truncate">{name}</span>
+										</div>
+									{:else if custom}
+										<img
+											class="size-full min-h-0 object-cover"
+											src={custom}
+											alt="Open Graph preview"
+										/>
+									{:else}
+										<span class="text-base-600 dark:text-base-400 text-xs">Site screenshot</span>
+									{/if}
+								</div>
+								<div class="min-w-0 flex-1 text-sm">
+									<h3 class="font-semibold">{title}</h3>
+									<p class="text-base-600 dark:text-base-400 mt-1 text-xs">
+										{icon
+											? 'Browser tab. Use a square image.'
+											: 'Link previews. 1200 × 630 works best.'}
+									</p>
+									<div class="mt-2 flex flex-wrap items-center gap-2">
+										<Button
+											variant="secondary"
+											size="sm"
+											disabled={preparing}
+											aria-label={`Choose ${title}`}
+											onclick={() => chooseImage(icon ? 'favicon' : 'openGraphImage')}
+										>
+											{custom ? 'Replace' : 'Upload'}
+										</Button>
+										{#if custom}<Button
+												size="sm"
+												variant="ghost"
+												disabled={preparing}
+												onclick={() => ed.setSharingImage(icon ? 'favicon' : 'openGraphImage')}
+											>
+												{icon ? 'Use profile picture' : 'Use screenshot'}
+											</Button>{/if}
+									</div>
+								</div>
+							</div>
+						{/each}
+					</div>
+				{:else if tab === 'details'}
+					<ThemeDetails {ed} />
+				{:else}
+					<Look {ed} {avatar} {name} colors={tab === 'colors'} />
+				{/if}
+			{/if}
+		{/snippet}
+	</Tabs>
 	{#if trialEnabled}
 		<details bind:open={sharing} class="text-sm">
 			<summary class="cursor-pointer font-medium">Share this page’s layout</summary>

@@ -4,6 +4,7 @@
 	import { getPageHost } from '#lib/page/context.ts';
 	import type { ViewProps } from '../types.ts';
 	import { photo, preferences } from './media.ts';
+	import { album } from './grain.ts';
 	import Layout from './Layout.svelte';
 	import Lightbox from './Lightbox.svelte';
 	import Picture from './Picture.svelte';
@@ -11,8 +12,13 @@
 	let { kind, items, options }: ViewProps = $props();
 	const host = getPageHost();
 	let prefs = $derived(preferences(options));
+	const albums = $derived(kind === 'gallery' ? items.map((leaf) => album(leaf, host)) : []);
 	let photos = $derived(
-		kind === 'gallery' ? items.map((leaf) => photo(leaf, host)).filter((item) => item.src) : []
+		kind === 'gallery'
+			? items
+					.flatMap((leaf, i) => albums[i]?.photos ?? [photo(leaf, host)])
+					.filter((item) => item.src)
+			: []
 	);
 	let shown = $state<number | null>(null);
 </script>
@@ -34,3 +40,13 @@
 {:else if kind === 'marquee' && items.length}
 	<Marquee {items} {prefs} />
 {/if}
+{#each albums as source, i (i)}
+	{#if source?.message}
+		<p class="py-3 text-center text-sm">
+			{#if source.label && !source.photos.length && prefs.captions}{source.label}:
+			{/if}
+			{source.message}
+			{#if source.href}<a class="underline" href={source.href}>View on Grain</a>{/if}
+		</p>
+	{/if}
+{/each}

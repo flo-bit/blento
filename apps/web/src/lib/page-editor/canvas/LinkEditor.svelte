@@ -113,8 +113,8 @@
 		placeholder={button ? 'Button text' : domain}
 		class={button
 			? row
-				? 'max-w-full text-center wrap-anywhere'
-				: 'max-w-full text-center leading-tight wrap-anywhere'
+				? 'max-w-full text-center [font-size:inherit] [line-height:inherit] wrap-anywhere'
+				: 'max-w-full text-center [font-size:inherit] leading-tight wrap-anywhere'
 			: [
 					'block w-full text-left font-semibold wrap-anywhere',
 					!row && 'link-title line-clamp-2 text-lg font-bold'

@@ -98,14 +98,14 @@
 <button
 	type="button"
 	class={[
-		'gap-control bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute right-3 z-10 inline-flex touch-none items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums shadow-sm',
+		'gap-control bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute right-8 z-10 inline-flex touch-none items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums shadow-sm',
 		!visible &&
 			!touch &&
 			!drag &&
 			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
 	]}
 	aria-label="Gap above {name}"
-	title="Drag or use ↑ and ↓ to space sections. Click for overlap."
+	title="Drag or use ↑ and ↓. Click to choose a gap or overlap."
 	onpointerdown={start}
 	onpointermove={move}
 	onpointerup={end}
@@ -128,6 +128,7 @@
 		top: -31px;
 		height: 1.75rem;
 		cursor: ns-resize;
+		font-size: 0.75rem;
 	}
 	@media (pointer: coarse) {
 		.gap-control {

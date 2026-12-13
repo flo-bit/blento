@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { openEditor } from './document.ts';
+import { cardOf, transfer } from './compose.ts';
+import { elementOf } from './registry.ts';
 import { EditorState } from './editor.svelte.ts';
 import { importTrial, newGuest } from './guest.ts';
 import { readFeed, type Feed } from '../page/feed.ts';
@@ -34,7 +36,17 @@ it('imports and publishes a live row beside an authored link without gifting its
 	ed.redo();
 	expect(saved()).toEqual(feed);
 	expect(ed.content).toHaveLength(1);
-	expect(ed.canChangeLayout(ed.section!, 'grid')).toBe(false);
+	expect(ed.canChangeLayout(ed.section!, 'grid')).toBe(true);
+	ed.setLayout(ed.section!, 'grid');
+	expect(saved()).toEqual(feed);
+	const placed = ed.find(id)!.node.placement;
+	expect(placed).toMatchObject({ default: { width: 8 }, wide: { width: 4 } });
+	ed.setLayout(ed.section!, 'links');
+	expect(ed.find(id)!.node.placement).toBeUndefined();
+	ed.undo();
+	expect(ed.find(id)!.node.placement).toEqual(placed);
+	ed.redo();
+	expect(saved()).toEqual(feed);
 	expect(ed.section!.children![0]).toEqual(original);
 	const recipe = JSON.stringify(readLayout(layoutCode(ed.sections, {})!));
 	expect(recipe).not.toContain('news.xml');
@@ -58,3 +70,38 @@ it('imports and publishes a live row beside an authored link without gifting its
 	expect(readFeed(rows[1])).toEqual(feed);
 	expect(rows[1].generatedChildren?.maxItems).toBe(5);
 });
+
+it('reorders and transfers a feed without recreating the fallback as a legacy card', () => {
+	const doc = newGuest();
+	const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+	ed.start('links', 'pink', ['https://example.org']);
+	ed.addFeedRow();
+	const id = ed.selected!;
+	ed.moveChild(ed.selectedNode!, -1);
+	expect(ed.section!.children![0].id).toBe(id);
+	const card = cardOf(ed, id)!;
+	ed.addSection('grid');
+	transfer(ed, card, { page: ed.open, section: ed.section!.id }, 'copy');
+	const copy = ed.section!.children![0];
+	expect(copy.id).not.toBe(id);
+	expect(copy.placement).toBeDefined();
+	expect(readFeed(copy)).toEqual(readFeed(card.node));
+});
+
+it.each(['publicationList', 'upcomingEvents'])(
+	'opts a legacy %s into composition only on save',
+	(kind) => {
+		const doc = newGuest();
+		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+		ed.start('bento');
+		ed.addElement(elementOf(kind)!);
+		const node = ed.selectedNode!;
+		const feed = ed.cardFeed(node)!;
+		expect(feed.sources[0].kind).toBe(kind === 'publicationList' ? 'blog' : 'events');
+		expect(ed.typeOf(node)?.cardType).toBe(kind);
+		expect(ed.editFeed(node, feed)).toBeUndefined();
+		expect(readFeed(ed.find(node.id)!.node)).toEqual(feed);
+		ed.undo();
+		expect(ed.find(node.id)!.node).toEqual(node);
+	}
+);

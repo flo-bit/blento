@@ -36,6 +36,7 @@
 			data-piece={piece.key}
 			aria-label={attrs['aria-label']}
 			onfocus={attrs.onfocus}
+			onclick={attrs.onclick}
 			oninput={attrs.oninput}
 			onkeydown={attrs.onkeydown}
 			class="type absolute inset-0 h-full w-full resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-current"

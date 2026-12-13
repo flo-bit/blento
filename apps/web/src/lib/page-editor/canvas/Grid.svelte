@@ -425,7 +425,7 @@
 			{#if selected && controlsFor(ed.typeOf(node), true, touch).text}
 				<TextScale {ed} {node} preview={(size) => views[node.id]?.previewSize(size)} />
 			{/if}
-			{#if selected && controlsFor(ed.typeOf(node), true, touch).settings}
+			{#if selected && (ed.cardFeed(node) || controlsFor(ed.typeOf(node), true, touch).settings)}
 				<button
 					type="button"
 					aria-label="Settings"

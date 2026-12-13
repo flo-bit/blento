@@ -22,7 +22,7 @@ export const guestData: WebsiteData = {
 	updatedAt: 0
 };
 export const newGuest = () => blankDocument(guest, TID.now());
-export type Trial = { doc: PageDocument; icon?: Blob; revision?: string };
+export type Trial = { doc: PageDocument; siteFiles?: ArrayBuffer[]; revision?: string };
 
 /** Only offer an explicit import into a pristine account. Never carry deletions or stored records. */
 export function importTrial(source: PageDocument, target: PageDocument) {
@@ -68,7 +68,8 @@ export function importTrial(source: PageDocument, target: PageDocument) {
 }
 
 // IndexedDB structured-clones the image bytes. Object URLs alone die at reload.
-type Saved = Trial & { images: Map<string, Blob> };
+// Older drafts kept only the portrait.
+type Saved = Trial & { images: Map<string, Blob>; icon?: Blob };
 // Existing unversioned drafts must not compare equal to an empty store.
 const revisionOf = (trial?: Trial) => trial && (trial.revision ?? 'legacy');
 function store<T>(
@@ -121,7 +122,11 @@ export async function readTrial(): Promise<Trial | undefined> {
 				{ uri?: string } | undefined;
 			if (content?.uri === previous) content.uri = task.url;
 		}
-	return { doc: saved.doc, icon: saved.icon, revision: saved.revision };
+	return {
+		doc: saved.doc,
+		siteFiles: saved.siteFiles ?? (saved.icon ? [await saved.icon.arrayBuffer()] : []),
+		revision: saved.revision
+	};
 }
 
 /** One per Try session, even when Undo returns to the starter and unmounts the toolbar. */
@@ -141,7 +146,7 @@ export function trialWriter(initial?: Trial, change = changeTrial) {
 	return {
 		check: () => queue(() => change(revision)),
 		discard: () => queue(() => change(revision, null)),
-		write(doc: PageDocument, icon?: Blob) {
+		write(doc: PageDocument, siteFiles?: ArrayBuffer[]) {
 			const current = ++version;
 			return queue(async () => {
 				if (current !== version) return;
@@ -156,7 +161,7 @@ export function trialWriter(initial?: Trial, change = changeTrial) {
 					if (current !== version) return;
 				}
 				const next = crypto.randomUUID();
-				if (!(await change(revision, { doc, images, icon, revision: next }))) return false;
+				if (!(await change(revision, { doc, images, siteFiles, revision: next }))) return false;
 				revision = next;
 				saved = doc;
 				return true;

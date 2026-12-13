@@ -50,6 +50,8 @@ import {
 	type SiteHost
 } from '#lib/page/load.ts';
 import type { IndexReader, RepoRecord } from '@atmo-dev/kit/page';
+import { siteImage } from '../page/site-images.ts';
+import { CDN_URL } from '#lib/atproto/settings.ts';
 import { bridgeCards } from '#lib/page/bridge/cards.ts';
 import { createCardRegistry } from '#lib/page/registry.ts';
 import { leaves, pageSections } from '#lib/page/layout.ts';
@@ -89,6 +91,7 @@ import type {
 	AtmoView,
 	DocumentData,
 	Leaf,
+	FeedEvents,
 	ListEntry,
 	NavItem,
 	ViewNode
@@ -565,13 +568,21 @@ async function documentUrl(ctx: DataContext, value: Data): Promise<string | unde
 	return site ? site + (str(value.path) ?? '') : undefined;
 }
 
-export async function listEntries(node: AnyNode, ctx: DataContext): Promise<ListEntry[]> {
+export async function listEntries(
+	node: AnyNode,
+	ctx: DataContext,
+	defer?: (events: FeedEvents) => void
+): Promise<ListEntry[]> {
 	const binding = obj(obj(node.generatedChildren).binding);
 	const feed = configuredFeed(node as unknown as PageNode);
 	if (feed) {
 		const pages = binding.itemPage ? await ctx.pages() : [];
-		return resolveFeed(feed, ctx.sources, str(binding.itemPage), (entry) =>
-			listEntry(entry, binding, ctx, pages)
+		return resolveFeed(
+			feed,
+			ctx.sources,
+			str(binding.itemPage),
+			(entry) => listEntry(entry, binding, ctx, pages),
+			defer
 		);
 	}
 	const { generated } = await resolveNode(node as never, ctx.sources);
@@ -872,7 +883,10 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 			const node = byId.get(leaf.id);
 			if (!node) return;
 			if (leaf.body.kind === 'list' && node.generatedChildren) {
-				leaf.body.entries = await listEntries(node, dataContext).catch(() => []);
+				const body = leaf.body;
+				body.entries = await listEntries(node, dataContext, (events) => {
+					body.events = events;
+				}).catch(() => []);
 				const view = listView(node);
 				if (view) leaf.body.view = view;
 			} else if (leaf.body.kind === 'document') {
@@ -979,6 +993,8 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const title = documentTitle ?? str(page.title);
 	const siteCanonical = siteCanonicalUrl(site);
 	const header = readHeader(page.theme);
+	const favicon = siteImage(site, 'favicon');
+	const share = siteImage(site, 'openGraphImage');
 	const view = {
 		did,
 		handle,
@@ -987,10 +1003,15 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		title: title ? `${title} · ${name}` : name,
 		description:
 			str(page.description) ?? legacy.publication.description ?? profile.description ?? '',
+		...(share && {
+			openGraphImage: `${CDN_URL}/img/feed_fullsize/plain/${did}/${share.ref.$link}@jpeg`
+		}),
 		icon:
+			(favicon ? getCDNImageBlobUrl({ did, blob: favicon }) : undefined) ??
 			(legacy.publication.icon
 				? getCDNImageBlobUrl({ did, blob: legacy.publication.icon as never })
-				: undefined) ?? profile.avatar,
+				: undefined) ??
+			profile.avatar,
 		canonical:
 			canonical ?? (siteCanonical ? siteCanonical + (path === '/' ? '' : path) : undefined),
 		theme: siteTheme(site.theme, page.theme, options.preset),

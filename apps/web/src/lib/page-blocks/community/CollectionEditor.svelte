@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, Icon, Input } from '@atmo-dev/kit';
-	import { ArrowLeft, ArrowRight, Plus, Trash } from '@sketchyicons/svelte';
+	import SiteHandle from './SiteHandle.svelte';
+	import { Plus, Trash2 } from '@sketchyicons/svelte';
 	import { everyId, tasksOf } from '@atmo-dev/kit/page-editor/core';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { tick, onDestroy } from 'svelte';
@@ -85,25 +86,27 @@
 		ed.replaceBlock({ ...section, children: nodes }, undefined, `${site.id}:${field}`);
 	}
 	function rows() {
-		return children.map((_, i) => designs(options.designs)[i] ?? design(null, i));
+		const styles = [...designs(options.designs)];
+		children.forEach((_, i) => (styles[i] ??= design(null, i)));
+		return styles;
 	}
 	function build(nodes: PageNode[], styles: unknown[]) {
 		const next = { ...section, children: nodes };
 		return buttons ? patchBlock(next, { designs: styles }) : next;
 	}
-	function move(delta: number) {
-		if (!existing) return;
+	function arrange(id: string, target?: string) {
+		const from = children.findIndex((node) => node.id === id);
+		const to = children.findIndex((node) => node.id === target);
+		if (from < 0 || (target && to < 0)) return;
 		const nodes = [...children],
 			styles = rows();
-		if (delta === 0) {
-			nodes.splice(index, 1);
-			styles.splice(index, 1);
-		} else {
-			nodes.splice(index + delta, 0, ...nodes.splice(index, 1));
-			styles.splice(index + delta, 0, ...styles.splice(index, 1));
+		const removed = nodes.splice(from, 1);
+		const style = styles.splice(from, 1);
+		if (target) {
+			nodes.splice(to, 0, ...removed);
+			styles.splice(to, 0, ...style);
 		}
-		if (!ed.replaceBlock(build(nodes, styles))) error = 'Could not update this collection.';
-		else if (!delta) close();
+		ed.replaceBlock(build(nodes, styles));
 	}
 	function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -165,6 +168,23 @@
 			{options}
 			edit={{ open, update, rename: (title) => ed.setBlock(section, { title }, 'ring-name') }}
 		>
+			{#snippet controls(site, count)}
+				<span class="flex shrink-0 items-center">
+					{#if count > 1}<SiteHandle
+							label={noun}
+							move={(target) => arrange(site.id, target)}
+						/>{/if}
+					<button
+						type="button"
+						class="grid size-8 cursor-pointer place-items-center rounded-full opacity-65 hover:bg-current/10 hover:opacity-100"
+						aria-label="Remove {noun}"
+						title="Remove {noun}"
+						onclick={() => arrange(site.id)}
+					>
+						<Icon img={Trash2} size={15} />
+					</button>
+				</span>
+			{/snippet}
 			{#snippet cropControl(site)}
 				{@const node = children.find((n) => n.id === site.id)}
 				{#if node}<InlineCrop {ed} {node} placement="portrait" />{/if}
@@ -269,43 +289,9 @@
 					Links to their Bluesky profile.
 				</p>{/if}
 			{#if error}<p role="alert" class="text-sm">{error}</p>{/if}
-			<div class="flex flex-wrap items-center gap-1">
-				{#if existing}
-					<Button
-						type="button"
-						size="sm"
-						variant="ghost"
-						aria-label="Remove {noun}"
-						onclick={() => move(0)}
-					>
-						<Icon img={Trash} size={16} />
-					</Button>
-					{#if children.length > 1}
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
-							aria-label="Move earlier"
-							disabled={!index}
-							onclick={() => move(-1)}
-						>
-							<Icon img={ArrowLeft} size={16} />
-						</Button>
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
-							aria-label="Move later"
-							disabled={index === children.length - 1}
-							onclick={() => move(1)}
-						>
-							<Icon img={ArrowRight} size={16} />
-						</Button>
-					{/if}{/if}
-				<div class="ml-auto flex gap-1">
-					<Button variant="ghost" size="sm" type="button" onclick={close}>Cancel</Button>
-					<Button type="submit" size="sm">{existing ? 'Save' : `Add ${noun}`}</Button>
-				</div>
+			<div class="ml-auto flex gap-1">
+				<Button variant="ghost" size="sm" type="button" onclick={close}>Cancel</Button>
+				<Button type="submit" size="sm">{existing ? 'Save' : `Add ${noun}`}</Button>
 			</div>
 		</form>
 	{/if}

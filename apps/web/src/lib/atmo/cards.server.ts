@@ -21,6 +21,7 @@ import type { Item } from '#lib/types.ts';
 import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 import * as loads from '#lib/page/cards/loads.ts';
+import { loadGrain } from './grain.server.ts';
 import { sourceReader } from '@atmo-dev/kit/page-sources';
 import type { SourceReader } from '@atmo-dev/kit/page';
 
@@ -43,19 +44,13 @@ const str = (value: unknown): string | undefined =>
  *   active account), plus host profiles. Needs an atmo.rsvp query that lists an actor's RSVPs.
  * - `sembleCollection`: the cards of a collection are found by listing two whole collections
  *   (about 7,000 records on bmann.ca). Needs a Semble query.
- * - `grain-gallery`: lists every gallery item of the repository, then one read per photo.
  * - `friends`: the card reads one list for all Friends cards of the page, and each friend costs a
  *   DID document and up to two record reads (Blento name and icon); a page with several cards
  *   used up the 100-request budget of the render. Back with a per-card budget.
  * Everything else that has a `loadData` either has no data in the format yet or is not drawn by
  * the new renderer (retired and removed types become links).
  */
-export const OLD_LOADERS = [
-	'upcomingRsvps',
-	'sembleCollection',
-	'grain-gallery',
-	'friends'
-] as const;
+export const OLD_LOADERS = ['upcomingRsvps', 'sembleCollection', 'friends'] as const;
 
 const query = (method: string, params: Data, uri = BSKY_API_URL) => ({
 	$type: 'page.atmo.source#query',
@@ -94,6 +89,13 @@ type Result = { key?: string; value: unknown } | undefined;
 type Adapter = (node: AnyNode, item: Item, context: Context) => Promise<Result>;
 
 const ADAPTERS: Record<string, Adapter> = {
+	async 'grain-gallery'(_node, item, { ctx }) {
+		const key = str(item.cardData.galleryUri);
+		if (!key) return;
+		const value = await loadGrain(key, ctx);
+		return value && { key, value };
+	},
+
 	async latestPost(node, _item, { ctx }) {
 		const value = await loads.latestPost(node as never, reader(ctx));
 		return value && { value };

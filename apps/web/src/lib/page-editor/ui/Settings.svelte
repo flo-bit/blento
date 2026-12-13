@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
-	import { ArrowDown, ArrowUp, Trash2 } from '@sketchyicons/svelte';
+	import { Button, Icon, Input } from '@atmo-dev/kit';
+	import { Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
-	import CardTransfer from './CardTransfer.svelte';
+	import { cardOf, duplicateCard } from '../compose.ts';
 	import WebTilePicker from './WebTilePicker.svelte';
+	import GrainSource from './GrainSource.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
 	import SectionOptions from './SectionOptions.svelte';
 	import ImageRatio from './ImageRatio.svelte';
@@ -17,8 +18,7 @@
 	import CardFields from './CardFields.svelte';
 	import { controlsFor } from '../canvas/controls.ts';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
-	import { readFeed, configuredFeed } from '../../page/feed.ts';
-	import FeedSettings from './FeedSettings.svelte';
+	import { readFeed } from '../../page/feed.ts';
 	import CardColor from './CardColor.svelte';
 	import { sections } from '../../page/sections.ts';
 	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
@@ -61,7 +61,7 @@
 		node.style?.surface ??
 			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
 	);
-	let feed = $derived(isSection ? readFeed(node) : configuredFeed(node));
+	let feed = $derived(isSection ? readFeed(node) : ed.cardFeed(node));
 </script>
 
 <div class="grid gap-4">
@@ -77,42 +77,17 @@
 			{#if Fields}<Fields {ed} {kind} section={node} options={blockOptions(node)} {touch} />{/if}
 		{:else if kind === 'grid' || kind === 'links'}{#if structure}<CardLayout {ed} {node} />{/if}
 		{:else if feed}
-			<FeedSettings
-				{feed}
-				publications={ed.publications}
-				onchange={(next) => ed.editFeed(node, next)}
-			/>
+			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>
 		{:else if kind !== 'profile' && kind !== 'text'}<p
 				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
 				Made in another app. It stays as it is.
 			</p>{/if}
-		{#if kind !== 'profile' && kind !== 'other'}<SectionOptions
-				{ed}
-				{node}
-				{fixed}
-				expanded={!structure && (kind === 'grid' || kind === 'links')}
-			/>{/if}
-		{#if !fixed}
+		{#if structure && kind !== 'profile' && kind !== 'other'}
+			<SectionOptions {ed} {node} {fixed} />
+		{/if}
+		{#if structure && !fixed}
 			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
-				{#if ed.content.length > 1}
-					<IconButton
-						size="sm"
-						label="Move up"
-						disabled={ed.content.indexOf(node) <= 0}
-						onclick={() => ed.moveSection(node, -1)}
-					>
-						<Icon img={ArrowUp} size={16} />
-					</IconButton>
-					<IconButton
-						size="sm"
-						label="Move down"
-						disabled={ed.content.indexOf(node) === ed.content.length - 1}
-						onclick={() => ed.moveSection(node, 1)}
-					>
-						<Icon img={ArrowDown} size={16} />
-					</IconButton>
-				{/if}
 				<Button
 					size="sm"
 					variant="ghost"
@@ -124,13 +99,13 @@
 			</div>
 		{/if}
 	{:else if feed}
-		<FeedSettings
-			{feed}
-			publications={ed.publications}
-			onchange={(next) => ed.editFeed(node, next)}
-		/>
+		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>
+		{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{#if grid}<CardColor {ed} {node} {surface} button={false} />{/if}
 	{:else}
-		{#if type?.type === 'webtile'}
+		{#if type?.cardType === 'grain-gallery'}
+			<GrainSource {ed} {node} />
+		{:else if type?.type === 'webtile'}
 			{#key ed.settingsOf(node).uri}<WebTilePicker
 					current={String(ed.settingsOf(node).uri)}
 					choose={(settings) => {
@@ -183,14 +158,16 @@
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
 			{#if canChangeRatio}<ImageRatio {ed} {node} />{/if}
-			<label class="grid gap-1 text-sm font-medium">
-				Alt text
+			<details class="text-sm">
+				<summary class="cursor-pointer font-medium">Image description</summary>
 				<Input
-					placeholder="Describe the image"
+					class="mt-2"
+					aria-label="Alt text"
+					placeholder="Describe for screen readers"
 					value={String(data.alt ?? '')}
 					oninput={(event) => format({ alt: event.currentTarget.value })}
 				/>
-			</label>
+			</details>
 			<label class="grid gap-1 text-sm font-medium">
 				URL
 				<Input
@@ -264,6 +241,11 @@
 		{#if controls.color}
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
-		<CardTransfer {ed} id={node.id} />
+	{/if}
+	{#if touch && !isSection}
+		{@const card = cardOf(ed, node.id)}
+		{#if card}<Button variant="ghost" size="sm" onclick={() => duplicateCard(ed, card)}>
+				Duplicate card
+			</Button>{/if}
 	{/if}
 </div>

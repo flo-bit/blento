@@ -1,32 +1,54 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import { SvelteURL } from 'svelte/reactivity';
-	import { isCanonicalResourceUri, parseCanonicalResourceUri } from '@atcute/lexicons/syntax';
-	import { Button, Icon, IconButton, Input, Label, Select } from '@atmo-dev/kit';
-	import { Plus, Trash2 } from '@sketchyicons/svelte';
-	import type { Feed, FeedSource } from '../../page/feed.ts';
+	import { tick, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { Button, Icon, IconButton, Input, Label, Modal, Select } from '@atmo-dev/kit';
+	import { Trash2 } from '@sketchyicons/svelte';
+	import { feedNames, newFeed, validateFeed, type Feed, type FeedSource } from '../../page/feed.ts';
+	import Sheet from './Sheet.svelte';
 
 	type Publication = { uri: string; name: string };
 	let {
 		feed,
+		creating,
 		publications,
-		onchange
+		onsave,
+		oncancel
 	}: {
 		feed: Feed;
+		creating: boolean;
 		publications?: () => Promise<Publication[]>;
-		onchange: (next: Feed) => void;
+		onsave: (next: Feed) => string | undefined;
+		oncancel: () => void;
 	} = $props();
 	const id = $props.id();
-	const names = { posts: 'Bluesky posts', blog: 'Blog posts', events: 'Events', rss: 'RSS' };
-	const counts = [1, 3, 5, 10, 20];
-	const control = 'min-h-10 py-2 pl-2 pr-8 text-sm';
-	let draft = $state<{ index: number; source: FeedSource }>();
+	const phone = new MediaQuery('(width < 48rem)', false);
+	const Dialog = $derived(phone.current ? Sheet : Modal);
+	let rows = $state(untrack(() => structuredClone(feed.sources)));
+	const sum = $derived(
+		Math.min(
+			50,
+			rows.reduce((n, row) => n + row.count, 0)
+		)
+	);
+	let cap = $state<number | undefined>(
+		untrack(() => (feed.count === sum ? undefined : feed.count))
+	);
+	const used = $derived(rows.reduce((n, row) => n + 1 + (row.pins?.length ?? 0), 0));
+	const count = $derived(cap ?? sum);
+	const title = $derived(
+		creating ? (rows.length === 1 ? feedNames[rows[0].kind] : 'Add feed') : 'Edit feed'
+	);
+	const blog = $derived(rows.some((s) => s.kind === 'blog'));
+	const rss = $derived(blog || rows.some((s) => s.kind === 'rss'));
+	const control = 'min-h-10 py-2 pl-3 pr-8 text-sm';
+	const counts = [1, 2, 3, 5, 10, 15, 20];
+	const kinds = Object.keys(feedNames) as FeedSource['kind'][];
+	const more = $derived(
+		kinds.filter((kind) =>
+			kind === 'blog' ? !blog : kind === 'rss' ? !rss : kind === 'posts' || !taken(kind)
+		)
+	);
 	let error = $state('');
-	let rows = $derived.by(() => {
-		const sources = [...feed.sources];
-		if (draft) sources[draft.index] = draft.source;
-		return sources;
-	});
 	let available = $state<Publication[]>();
 	let loading = $state(false);
 	let failed = $state(false);
@@ -45,251 +67,292 @@
 	$effect(() => {
 		if (!available && !failed && rows.some((row) => row.kind === 'blog')) void load();
 	});
-
-	function duplicate(index: number, source: FeedSource) {
-		return feed.sources.some(
-			(item, i) =>
-				i !== index &&
-				item.kind === source.kind &&
-				item.publication === source.publication &&
-				item.url === source.url
-		);
+	function taken(kind: FeedSource['kind'], publication?: string) {
+		return rows.some((s) => s.kind === kind && s.publication === publication);
 	}
-	function total(sources: FeedSource[]) {
-		return Math.min(
-			50,
-			sources.reduce((sum, source) => sum + source.count, 0)
-		);
-	}
-	const limits = $derived(
-		[...new Set([...counts, 30, 40, total(feed.sources), feed.count])]
-			.filter((n) => n <= total(feed.sources) || n === feed.count)
-			.sort((a, b) => a - b)
-	);
-	function cancel() {
-		draft = undefined;
+	async function add(kind: FeedSource['kind']) {
+		const source = newFeed(kind).sources[0];
+		if (kind === 'blog' && blog)
+			source.publication = available?.find((p) => !taken('blog', p.uri))?.uri ?? '';
+		if (kind === 'posts' && rows.some((s) => s.kind === 'posts' && !s.authorDid))
+			source.authorDid = '';
+		rows.push(source);
 		error = '';
-	}
-	function commit(sources: FeedSource[]) {
-		// Follow the sum unless the author explicitly limited the combined list.
-		const limit = total(sources);
-		const capped = sources.length > 1 && feed.count < total(feed.sources);
-		onchange({ sources, count: capped ? Math.min(feed.count, limit) : limit });
-		cancel();
-	}
-	function change(index: number, source: FeedSource, pending = false) {
-		error = '';
-		if (draft || pending) {
-			draft = { index, source };
-		} else {
-			const sources = [...feed.sources];
-			sources[index] = source;
-			commit(sources);
-		}
-	}
-	function choose(index: number, kind: FeedSource['kind']) {
-		const source: FeedSource = { kind, count: rows[index].count };
-		if (kind === 'blog' && duplicate(index, source)) source.publication = '';
-		change(index, source, kind === 'rss' || source.publication === '');
-	}
-	async function add() {
-		const index = feed.sources.length;
-		const kind =
-			(['events', 'posts', 'blog', 'rss'] as const).find(
-				(kind) => !duplicate(index, { kind, count: 5 })
-			) ?? 'rss';
-		change(index, { kind, count: 5 }, true);
 		await tick();
-		document.getElementById(`${id}-source-${index}`)?.focus();
+		document
+			.getElementById(`${id}-${rows.length - 1}`)
+			?.querySelector<HTMLElement>('input,select')
+			?.focus();
 	}
-	function apply() {
-		if (!draft) return;
-		const { index } = draft;
-		const source = { ...draft.source };
-		if (source.kind === 'rss') {
-			const raw = source.url?.trim() ?? '';
-			const url = URL.canParse(raw) ? new SvelteURL(raw) : null;
-			if (
-				!url ||
-				!/^https?:\/\/[^/]/i.test(raw) ||
-				url.username ||
-				url.password ||
-				url.href.length > 2048
-			) {
-				error = 'Enter a feed URL starting with https:// or http://.';
+	async function pin(source: FeedSource, i: number) {
+		source.pins = [...(source.pins ?? []), ''];
+		await tick();
+		document.getElementById(`${id}-${i}-pin-${source.pins.length}`)?.focus();
+	}
+	function submit(event: SubmitEvent) {
+		event.preventDefault();
+		try {
+			const next = validateFeed({ sources: $state.snapshot(rows), count });
+			if (next.sources.some((s) => (s.pins?.length ?? 0) > Math.min(s.count, count))) {
+				error = 'Raise the limit to include every pinned event.';
 				return;
 			}
-			url.hash = '';
-			source.url = url.href;
+			error = onsave(next) ?? '';
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : 'Check your sources.';
 		}
-		if (source.kind === 'blog' && source.publication !== undefined) {
-			const uri = source.publication.trim();
-			if (
-				!isCanonicalResourceUri(uri) ||
-				parseCanonicalResourceUri(uri).collection !== 'site.standard.publication'
-			) {
-				error = 'Use at://did:…/site.standard.publication/…';
-				return;
-			}
-			source.publication = uri;
-		}
-		if (duplicate(index, source)) {
-			error = 'This source is already in the feed.';
-			return;
-		}
-		const sources = [...feed.sources];
-		sources[index] = source;
-		commit(sources);
 	}
 </script>
 
-<div class="grid min-w-0 gap-3">
-	{#each rows as source, i (i)}
-		{@const editing = draft?.index === i}
-		{@const locked = !!draft && !editing}
-		{@const custom =
-			source.publication !== undefined && !available?.some((p) => p.uri === source.publication)}
-		<div class="grid min-w-0 gap-2">
-			<div class="flex min-w-0 items-end gap-1.5">
-				<div class="grid min-w-0 flex-1 gap-1">
-					{#if !i}<Label for="{id}-source-{i}">Shows</Label>{/if}
+<Dialog
+	bind:open={
+		() => true,
+		(open) => {
+			if (!open) oncancel();
+		}
+	}
+	{title}
+>
+	<form
+		class="grid min-w-0 gap-4 [&_:is(input,select,button,summary)]:scroll-mb-20"
+		onsubmit={submit}
+		oninput={() => (error = '')}
+	>
+		{#each rows as source, i (i)}
+			{@const custom =
+				source.publication !== undefined && !available?.some((p) => p.uri === source.publication)}
+			<div
+				id="{id}-{i}"
+				class="border-base-200 dark:border-base-700 grid min-w-0 gap-2 not-first:border-t not-first:pt-4"
+			>
+				{#if !creating || rows.length > 1}
+					<div class="flex items-center justify-between gap-2">
+						<h3 class="font-medium">{feedNames[source.kind]}</h3>
+						{#if rows.length > 1}
+							<IconButton
+								type="button"
+								label="Remove source {i + 1}"
+								class="size-10 shrink-0"
+								onclick={() => {
+									rows.splice(i, 1);
+									error = '';
+								}}
+							>
+								<Icon img={Trash2} size={16} />
+							</IconButton>
+						{/if}
+					</div>
+				{/if}
+				{#if source.kind === 'blog'}
+					<Label for="{id}-publication-{i}">Publication</Label>
 					<Select
-						id="{id}-source-{i}"
-						aria-label={i ? `Source ${i + 1}` : undefined}
-						disabled={locked}
+						id="{id}-publication-{i}"
+						aria-label="Publication {i + 1}"
 						class={control}
 						wrapperClass="min-w-0"
-						value={source.kind}
-						onchange={(e) => choose(i, e.currentTarget.value as FeedSource['kind'])}
+						value={custom ? 'other' : (source.publication ?? '')}
+						onchange={(e) => {
+							const value = e.currentTarget.value;
+							source.publication = value === 'other' ? '' : value || undefined;
+						}}
 					>
-						{#each Object.entries(names) as [kind, name] (kind)}
+						<option value="" disabled={source.publication !== undefined && taken('blog')}>
+							All my blog posts
+						</option>
+						{#each available ?? [] as pub (pub.uri)}
 							<option
-								value={kind}
-								disabled={(kind === 'posts' || kind === 'events') &&
-									duplicate(i, { kind, count: 5 })}
+								value={pub.uri}
+								disabled={source.publication !== pub.uri && taken('blog', pub.uri)}
 							>
-								{name}
+								{pub.name || pub.uri}
 							</option>
 						{/each}
+						<option value="other">Other publication…</option>
 					</Select>
-				</div>
-				<div class="grid w-16 gap-1">
-					{#if !i}<Label for="{id}-count-{i}">Limit</Label>{/if}
+					{#if custom}
+						<Input
+							aria-label="Publication URI"
+							placeholder="at://did:…/site.standard.publication/…"
+							autocomplete="off"
+							autocapitalize="off"
+							inputmode="url"
+							value={source.publication ?? ''}
+							oninput={(e) => (source.publication = e.currentTarget.value)}
+						/>
+					{/if}
+					{#if loading}<p role="status" class="text-base-500 text-xs">Loading publications…</p>
+					{:else if failed}<Button type="button" size="sm" variant="ghost" onclick={load}>
+							Retry loading publications
+						</Button>{/if}
+				{:else if source.kind === 'rss'}
+					<Label for="{id}-rss-{i}">RSS feed URL</Label>
+					<Input
+						id="{id}-rss-{i}"
+						placeholder="https://example.com/feed.xml"
+						autocomplete="off"
+						autocapitalize="off"
+						inputmode="url"
+						value={source.url ?? ''}
+						oninput={(e) => (source.url = e.currentTarget.value)}
+					/>
+				{:else if source.kind === 'posts'}
+					<Select
+						aria-label="Bluesky account {i + 1}"
+						class={control}
+						wrapperClass="min-w-0"
+						value={source.authorDid === undefined ? 'own' : 'other'}
+						onchange={(e) => (source.authorDid = e.currentTarget.value === 'own' ? undefined : '')}
+					>
+						<option
+							value="own"
+							disabled={rows.some(
+								(s, j) => i !== j && s.kind === 'posts' && s.authorDid === undefined
+							)}
+						>
+							My posts
+						</option>
+						<option value="other">Another account…</option>
+					</Select>
+					{#if source.authorDid !== undefined}
+						<Input
+							aria-label="Account DID {i + 1}"
+							placeholder="did:plc:…"
+							autocomplete="off"
+							autocapitalize="off"
+							value={source.authorDid}
+							oninput={(e) => (source.authorDid = e.currentTarget.value)}
+						/>
+					{/if}
+					<p class="text-base-600 dark:text-base-400 text-sm">Replies are excluded.</p>
+				{:else}
+					<p class="text-sm">Events you host.</p>
+					{#if rows.length === 1}
+						<Select
+							aria-label="Event order"
+							class={control}
+							value={source.soonest ? 'soonest' : 'newest'}
+							onchange={(e) => (source.soonest = e.currentTarget.value === 'soonest')}
+						>
+							<option value="soonest">Soonest first</option><option value="newest">
+								Latest start first
+							</option>
+						</Select>
+					{/if}
+					{#each source.pins ?? [] as uri, j (j)}
+						<div class="flex min-w-0 items-center gap-1">
+							<Input
+								id="{id}-{i}-pin-{j + 1}"
+								class="min-w-0"
+								aria-label="Pinned event URI {j + 1}"
+								inputmode="url"
+								autocomplete="off"
+								autocapitalize="off"
+								placeholder="at://did:…/community.lexicon.calendar.event/…"
+								value={uri}
+								oninput={(e) => (source.pins![j] = e.currentTarget.value)}
+							/>
+							<IconButton
+								type="button"
+								label="Unpin event {j + 1}"
+								class="size-10 shrink-0"
+								onclick={() => source.pins?.splice(j, 1)}
+							>
+								<Icon img={Trash2} size={16} />
+							</IconButton>
+						</div>
+					{/each}
+					{#if source.pins?.length}<p class="text-base-600 dark:text-base-400 text-sm">
+							Pinned events count toward the limit and stay first until removed.
+						</p>{/if}
+					{#if used < 8}<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							onclick={() => pin(source, i)}
+						>
+							Pin an event
+						</Button>{/if}
+				{/if}
+				<div class="flex items-center justify-between gap-2">
+					<Label for="{id}-count-{i}">Limit</Label>
 					<Select
 						id="{id}-count-{i}"
-						aria-label={i ? `Limit for source ${i + 1}` : undefined}
+						aria-label="Limit for source {i + 1}"
 						class={control}
-						disabled={locked}
 						value={String(source.count)}
-						onchange={(e) => change(i, { ...source, count: Number(e.currentTarget.value) })}
+						onchange={(e) => {
+							source.count = Number(e.currentTarget.value);
+							if (rows.length === 1) cap = undefined;
+						}}
 					>
-						{#each counts.includes(source.count) ? counts : [...counts, source.count].sort((a, b) => a - b) as count (count)}<option
-								value={String(count)}
+						{#each counts.includes(source.count) ? counts : [...counts, source.count].sort((a, b) => a - b) as n (n)}<option
+								value={String(n)}
 							>
-								{count}
+								{n}
 							</option>{/each}
 					</Select>
 				</div>
-				{#if feed.sources.length > 1 && !editing}
-					<IconButton
-						label="Remove source {i + 1}"
-						class="size-10 shrink-0"
-						disabled={locked}
-						onclick={() => commit(feed.sources.filter((_, n) => n !== i))}
-					>
-						<Icon img={Trash2} size={16} />
-					</IconButton>
-				{/if}
 			</div>
-			{#if source.kind === 'blog'}
+		{/each}
+		{#if used < 8}
+			{#if rss}<div class="flex flex-wrap gap-2">
+					{#if blog}<Button type="button" variant="secondary" size="sm" onclick={() => add('blog')}>
+							Add publication
+						</Button>{/if}
+					<Button type="button" variant="secondary" size="sm" onclick={() => add('rss')}>
+						Add RSS
+					</Button>
+				</div>{/if}
+			{#if more.length}<details class="min-w-0 text-sm">
+					<summary class="cursor-pointer py-2 font-medium">More sources</summary>
+					<div class="flex flex-wrap gap-2 pt-2">
+						{#each more as kind (kind)}
+							<Button type="button" size="sm" variant="secondary" onclick={() => add(kind)}>
+								{feedNames[kind]}
+							</Button>
+						{/each}
+					</div>
+				</details>{/if}
+		{/if}
+		{#if rows.length > 1 || cap !== undefined}
+			<div class="flex items-center justify-between gap-2">
+				<Label for="{id}-total">Total limit</Label>
 				<Select
-					aria-label="Publication {i + 1}"
+					id="{id}-total"
 					class={control}
-					wrapperClass="min-w-0"
-					disabled={locked}
-					value={custom ? 'other' : (source.publication ?? '')}
+					value={String(count)}
 					onchange={(e) => {
-						const value = e.currentTarget.value;
-						change(
-							i,
-							{ ...source, publication: value === 'other' ? '' : value || undefined },
-							value === 'other'
-						);
+						const n = Number(e.currentTarget.value);
+						cap = n === sum ? undefined : n;
 					}}
 				>
-					<option value="" disabled={duplicate(i, { kind: 'blog', count: 5 })}>
-						All my blog posts
-					</option>
-					{#each available ?? [] as pub (pub.uri)}
-						<option
-							value={pub.uri}
-							disabled={duplicate(i, { kind: 'blog', publication: pub.uri, count: 5 })}
+					{#each Array.from({ length: Math.max(sum, count) }, (_, i) => i + 1) as n (n)}<option
+							value={String(n)}
 						>
-							{pub.name || pub.uri}
-						</option>
-					{/each}
-					<option value="other">Other publication…</option>
+							{n}
+						</option>{/each}
 				</Select>
-				{#if loading}<p role="status" class="text-base-500 text-xs">Loading publications…</p>
-				{:else if failed}<Button size="sm" variant="ghost" onclick={load}>
-						Retry loading publications
-					</Button>{/if}
-			{/if}
-			{#if source.kind === 'rss' || custom}
-				{@const rss = source.kind === 'rss'}
-				<Input
-					aria-label={rss ? 'RSS feed URL' : 'Publication URI'}
-					autocomplete="off"
-					autocapitalize="off"
-					inputmode="url"
-					placeholder={rss
-						? 'https://example.com/feed.xml'
-						: 'at://did:…/site.standard.publication/…'}
-					value={rss ? (source.url ?? '') : source.publication}
-					aria-invalid={editing && !!error}
-					oninput={(e) =>
-						change(i, { ...source, [rss ? 'url' : 'publication']: e.currentTarget.value }, true)}
-					onkeydown={(e) => {
-						if (editing && e.key === 'Enter' && !e.isComposing) {
-							e.preventDefault();
-							apply();
-						}
-					}}
-					disabled={locked}
-				/>
-			{/if}
-			{#if editing}
-				{#if error}<p role="alert" class="text-sm wrap-anywhere text-red-600 dark:text-red-400">
-						{error}
-					</p>{/if}
-				<div class="flex justify-end gap-2">
-					<Button variant="ghost" size="sm" onclick={cancel}>Cancel</Button><Button
-						size="sm"
-						onclick={apply}
-					>
-						{i === feed.sources.length ? 'Add' : 'Apply'}
-					</Button>
-				</div>
-			{/if}
-		</div>
-	{/each}
-	{#if !draft && rows.length < 8}
-		<Button size="sm" variant="secondary" class="gap-1.5" onclick={add}>
-			<Icon img={Plus} size={16} />Add source
-		</Button>
-	{/if}
-	<div class="flex items-center justify-between gap-2">
-		<span class="text-base-600 dark:text-base-400 text-sm">Newest first</span>
-		{#if feed.sources.length > 1}
-			<Select
-				aria-label="Total limit"
-				class={control}
-				disabled={!!draft}
-				value={String(feed.count)}
-				onchange={(e) => onchange({ ...feed, count: Number(e.currentTarget.value) })}
-			>
-				{#each limits as n (n)}<option value={String(n)}>{n} total</option>{/each}
-			</Select>
+			</div>
 		{/if}
-	</div>
-</div>
+		{#if rows.length > 1}<p class="text-base-600 dark:text-base-400 text-sm">
+				Newest first, without duplicates.
+			</p>{/if}
+		{#if !publications}<p class="text-base-600 dark:text-base-400 text-sm">
+				Sign in to preview live content.
+			</p>{/if}
+		<div
+			class="bg-base-50 dark:bg-base-925 border-base-200 dark:border-base-800 sticky -bottom-8 -mx-5 -mb-8 grid gap-2 border-t px-5 pt-3 pb-5 md:-bottom-7 md:-mx-7 md:-mb-7 md:px-7"
+		>
+			{#if error}<p role="alert" class="text-sm wrap-anywhere text-red-600 dark:text-red-400">
+					{error}
+				</p>{/if}
+			<div class="flex justify-end gap-2">
+				<Button type="button" variant="ghost" onclick={oncancel}>Cancel</Button><Button
+					type="submit"
+				>
+					{creating ? 'Add card' : 'Save changes'}
+				</Button>
+			</div>
+		</div>
+	</form>
+</Dialog>

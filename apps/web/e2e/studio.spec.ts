@@ -31,6 +31,10 @@ async function open(page: Page, name: string) {
 test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(150000);
 	const origin = new URL(baseURL!).origin;
+	await page.routeWebSocket('**/*', (socket) => socket.close());
+	await page.route('**/*', (route) =>
+		route.request().method() === 'GET' ? route.fallback() : route.abort()
+	);
 	await page.route(
 		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
 		(route) => route.abort()
@@ -76,14 +80,15 @@ for (const kind of ['Collage', 'Zine']) {
 	});
 }
 
-test('collage: gestures undo once, copied uploads and type survive a draft reload', async ({
+test('collage: gestures undo once, reordered uploads and type survive a draft reload', async ({
 	page
 }) => {
 	await open(page, 'Collage');
 	const b = (name: string) => button(page, name);
-	await b('Shape').click();
-	await b('Add burst').click();
-	const shape = b('burst layer 1');
+	await page.route('**/api/stickers**', (route) => route.fulfill({ json: { items: [] } }));
+	await b('Sticker').click();
+	await b('Daisy').click();
+	const shape = b('photo layer 1');
 	await shape.scrollIntoViewIfNeeded();
 	const rect = (await shape.boundingBox())!;
 	const { x, y } = await center(shape);
@@ -144,9 +149,15 @@ test('collage: gestures undo once, copied uploads and type survive a draft reloa
 	await b('Layer details').click();
 	await page.getByLabel('Alt text', { exact: true }).fill('A cutout');
 	await page.keyboard.press('Escape');
-	await b('Duplicate layer').click();
+	await b('photo layer 3').click({ button: 'right' });
+	await b('Send backward').click();
+	await expect(b('Bring forward')).toBeEnabled();
+	await b('Bring forward').click();
+	await page.keyboard.press('Escape');
 	await b('Delete layer').click();
-	await b('Saved in this browser').waitFor();
+	await expect(b('photo layer 3')).toHaveCount(0);
+	await b('Undo').click();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(b('photo layer 3').locator('img')).toHaveAttribute('alt', 'A cutout');
 	await b('Preview').click();
@@ -202,7 +213,7 @@ test.describe('touch canvas', () => {
 		await b('Templates').tap();
 		await page.getByRole('button', { name: /^Magazine/ }).tap();
 		await b('Start editing').tap();
-		const add = b('Add zine page');
+		const add = b('Add zine pages');
 		await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 		await b('Add').tap();
 		await b('Sticker').last().tap();
@@ -269,7 +280,7 @@ test.describe('touch canvas', () => {
 	});
 });
 
-test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone width', async ({
+test('zine: drag pages, add and delete spreads, turn pages and read fullscreen at phone width', async ({
 	page
 }) => {
 	await open(page, 'Zine');
@@ -295,16 +306,33 @@ test('zine: duplicate and reorder pages, turn pages and read fullscreen at phone
 	await expect(page.getByLabel('Width (%)')).toBeVisible();
 	expect(await positions()).toEqual(selected);
 	await page.keyboard.press('Escape');
-	await b('Duplicate zine page').click();
-	await page.getByLabel('Layer text').click();
-	await expect(page.getByLabel('Layer text')).toBeFocused();
+	await expect(page.locator('.thumb')).toHaveCount(4);
+	await b('Page 2').click();
+	await expect(page.locator('.studio .stage')).toHaveCount(2);
+	await b('Text').click();
 	await page.getByLabel('Layer text').fill('Second');
-	await b('Move page earlier').click();
-	await b('Add zine page').click();
-	await b('Remove zine page').click();
+	await drag(page, b('Page 2'), await center(b('Cover')));
+	await expect(b('Cover')).toHaveAttribute('aria-pressed', 'true');
+	await b('Add zine pages').click();
+	await expect(page.locator('.thumb')).toHaveCount(6);
+	await b('Delete pages 2 and 3').click();
+	await b('Page 2').click();
+	await b('Delete pages 2 and 3').click();
+	await b('Cancel').click();
+	await expect(page.getByLabel('Layer text')).toHaveValue('First');
+	await b('Delete pages 2 and 3').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.locator('.thumb')).toHaveCount(2);
+	await b('Undo').click();
+	await expect(page.locator('.thumb')).toHaveCount(4);
 	await b('Preview').click();
-	await page.setViewportSize({ width: 360, height: 740 });
 	const reader = page.getByRole('region', { name: 'Zine' });
+	await reader.press('ArrowRight');
+	await expect(reader.locator('.leaf:visible')).toHaveCount(2);
+	await reader.press('ArrowRight');
+	await expect(reader.locator('.leaf:visible')).toHaveCount(1);
+	await reader.press('Home');
+	await page.setViewportSize({ width: 360, height: 740 });
 	await expect(reader.getByText('Second')).toBeVisible();
 	await expect(reader.locator('[data-sticker-anchor]')).toBeVisible();
 	await reader.press('ArrowRight');

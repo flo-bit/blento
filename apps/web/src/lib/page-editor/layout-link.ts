@@ -15,6 +15,7 @@ import {
 import { patchBlock, isBlock } from '../page/blocks.ts';
 import { withSectionLook } from '../page/section-look.ts';
 import { readLayout } from '../page/layout-link.ts';
+import { inheritHeader, startMenu } from './header.ts';
 import type { EditorState } from './editor.svelte.ts';
 
 /** A per-page appearance preference, independent of anyone who receives a link. */
@@ -95,16 +96,19 @@ export function useLayout(ed: EditorState, code: string) {
 				...(draft.site.value.theme as Record<string, unknown>),
 				...layout.design
 			};
-		} else
+		} else {
+			startMenu(ed, draft);
 			addPage(
 				draft,
 				{ title: 'New page', path: uniquePath(draft, '/new-page'), kind: 'sections' },
 				key
 			);
+		}
 		const page = draft.pages.find((page) => page.rkey === key)!;
 		page.value.sections = sections;
 		// An existing site keeps its navigation visible and its own header choices.
 		if (fresh && layout.header) page.value.theme = { header: layout.header };
+		if (!fresh) inheritHeader(draft, page);
 	});
 	if (!done) return false;
 	ed.openPage(key);

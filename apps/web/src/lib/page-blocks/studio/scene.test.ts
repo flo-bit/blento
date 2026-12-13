@@ -3,9 +3,9 @@ import { FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { newGuest } from '#lib/page-editor/guest.ts';
 import { openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
-import { blockOptions } from '#lib/page/blocks.ts';
-import { change } from './changes.ts';
-import { readScene, paper, snap, turn } from './scene.ts';
+import { blockOptions, patchBlock } from '#lib/page/blocks.ts';
+import { change, storedPieces } from './changes.ts';
+import { readScene, paper, snap, spread, turn } from './scene.ts';
 
 describe('Studio', () => {
 	it('limits untrusted geometry and ignores duplicate keys and slots', () => {
@@ -38,7 +38,36 @@ describe('Studio', () => {
 		expect(snap(498.2, [500, 499], 4)).toEqual({ position: 499, guide: 499 });
 		expect(turn(364.3)).toBe(4);
 	});
-	it('places and duplicates a pinned sticker without copying artwork or queuing an upload', () => {
+	it('pairs only interiors and never pads a saved one-page or odd book', () => {
+		expect(readScene({}, true).sheets).toEqual(['cover', 'left', 'right', 'back']);
+		expect(readScene({ sheets: ['one'] }, true).sheets).toEqual(['one']);
+		expect(readScene({ pieces: [] }, true).sheets).toEqual(['cover']);
+		const sheets = ['A', 'B', 'C', 'D', 'E'];
+		expect(sheets.map((_, i) => spread(sheets, i))).toEqual([
+			['A'],
+			['B', 'C'],
+			['B', 'C'],
+			['D'],
+			['E']
+		]);
+	});
+	it('preserves locked shapes, extensions and unknown child slots on writes', () => {
+		const section = patchBlock(
+			{ id: 's', kind: 'leaf' },
+			{
+				pieces: [
+					{ key: 'a', sheet: 'cover', kind: 'heart', locked: true, custom: 42 },
+					{ key: 'b', sheet: 'cover', kind: 'unrecognized', slot: 3 }
+				]
+			}
+		);
+		const scene = readScene(blockOptions(section));
+		expect(storedPieces(section, scene.pieces, [1])).toMatchObject([
+			{ key: 'a', locked: true, custom: 42 },
+			{ key: 'b', kind: 'unrecognized', slot: 2 }
+		]);
+	});
+	it('reuses a pinned sticker without copying artwork or queuing an upload', () => {
 		const doc = newGuest();
 		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
 		ed.start('scrapbook');
@@ -53,7 +82,7 @@ describe('Studio', () => {
 		const scene = () => readScene(blockOptions(ed.content[0]));
 		edit().add('cover', 'photo', undefined, undefined, ref);
 		expect(ed.content[0].children?.[0].content).toMatchObject({ uri: ref.uri, title: 'Summer' });
-		edit().duplicate(scene().pieces[0]);
+		edit().add('cover', 'photo', undefined, undefined, ref);
 		expect(scene().pieces.map((p) => p.sticker)).toEqual([ref, ref]);
 		expect(ed.doc.tasks).toEqual([]);
 		ed.undo();
@@ -67,22 +96,29 @@ describe('Studio', () => {
 		const current = () => ed.find(id)!.node;
 		const edit = () => change(ed, current());
 		const scene = () => readScene(blockOptions(current()));
+		const added = edit().addSpread('cover')!;
+		const partner = scene().sheets[2];
+		expect(scene().sheets).toEqual(['cover', added, partner, 'left', 'right', 'back']);
+		edit().add(added, 'type');
+		edit().text(scene().pieces[0], 'Inside');
+		const file = new File(['fixture'], 'cutout.png', { type: 'image/png' });
+		edit().add(partner, 'photo', file);
 		edit().add('cover', 'type');
-		edit().text(scene().pieces[0], 'Cover text');
-		edit().add('cover', 'photo', new File(['fixture'], 'cutout.png', { type: 'image/png' }));
-		const upload = ed.doc.tasks.find((t) => t.kind === 'uploadImage');
+		edit().text(scene().pieces[2], 'Cover text');
+		edit().add('back', 'photo', file);
+		const uploads = ed.doc.tasks.filter((t) => t.kind === 'uploadImage');
 		try {
-			expect(upload).toBeDefined();
+			expect(uploads).toHaveLength(2);
 			edit().alt(scene().pieces[1], 'Flower');
-			const second = edit().insert('cover', true)!;
+			edit().alt(scene().pieces[3], 'Flower');
 			expect(
 				ed.doc.tasks.filter((t) => t.kind === 'uploadImage' && t.alt === 'Flower')
 			).toHaveLength(2);
 			const original = scene();
 			expect(readScene(JSON.parse(JSON.stringify(original)))).toEqual(original);
 			expect(JSON.stringify(blockOptions(current()))).not.toContain('blob:');
-			edit().drop('cover');
-			expect(scene().sheets).toEqual([second]);
+			edit().drop(added, undefined, partner);
+			expect(scene().sheets).toEqual(['cover', 'left', 'right', 'back']);
 			expect(scene().pieces.map((p) => p.slot)).toEqual([0, 1]);
 			expect(current().children?.[0].content).toMatchObject({ text: 'Cover text' });
 			expect(ed.doc.tasks.filter((t) => t.kind === 'uploadImage')).toHaveLength(1);
@@ -96,7 +132,7 @@ describe('Studio', () => {
 				new Set(ed.doc.tasks.filter((t) => t.kind === 'uploadImage').map((t) => t.node)).size
 			).toBe(4);
 		} finally {
-			if (upload) URL.revokeObjectURL(upload.url);
+			for (const upload of uploads) URL.revokeObjectURL(upload.url);
 		}
 	});
 });

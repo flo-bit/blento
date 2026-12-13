@@ -38,7 +38,7 @@ function block(family: string, name: string, icon: IconNode, accept: readonly st
 export const blocks = {
 	hero: block('story', 'Hero', PanelTop),
 	split: block('story', 'Split', Columns2),
-	gallery: block('media', 'Gallery', Images, ['image']),
+	gallery: block('media', 'Gallery', Images, ['image', 'grain-gallery']),
 	carousel: block('media', 'Carousel', GalleryHorizontal, [
 		'link',
 		'button',

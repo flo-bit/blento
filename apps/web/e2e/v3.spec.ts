@@ -150,9 +150,11 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await expect(page.getByRole('option').filter({ hasText: 'Add as YouTube' })).toBeVisible();
 	await shot(page, '64-elements-paste');
 	await page.keyboard.press('Enter');
-	// One per group, the ones that need no dialog.
+	// One per group, including a live blog card.
 	for (const name of ['Heading', 'Clock', 'teal.fm plays', 'My records', 'Blog posts', 'Drawing']) {
 		await addElement(page, name);
+		if (name === 'Blog posts')
+			await page.getByRole('dialog').getByRole('button', { name: 'Add card' }).click();
 		await page.keyboard.press('Escape');
 	}
 	// Inline: the heading, the profile name.

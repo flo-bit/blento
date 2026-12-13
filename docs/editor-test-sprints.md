@@ -72,7 +72,7 @@ Guest · Fresh profile. Try the first half on a short phone if possible.
 
 Guest · Disposable draft only. Two tabs, same browser profile and origin. Close stale tabs when done.
 
-- [ ] Open the same saved draft in tabs A and B. Change the title in A and wait for confirmation. Change a different item in B. B must warn, not silently replace A.
+- [ ] Open the same saved draft in tabs A and B. Change the title in A, then open Publish to check the local save. Close it without signing in. Change a different item in B. B must warn, not silently replace A.
 - [ ] In B decline reloading. You can still see and copy the unsaved work. Accept reload; A’s latest title returns.
 - [ ] In B open Discard local draft but don’t confirm. Change A again and wait. Confirm in B. It must refuse to discard the newer draft.
 - [ ] With B stale, try to continue to sign-in. It must not hand off an old draft. Reopen the latest version and verify the image bytes still display.
@@ -115,7 +115,7 @@ Guest · Start with a single page and no external links.
 - [ ] Open Pages. There’s no pointless menu membership choice yet. Name a new page “Studio notes” before creating it. Verify the path reflects the name.
 - [ ] Give it a custom navigation label “Journal”, then rename the page. Journal stays. Rename a different page with a default label; its label follows the title.
 - [ ] Reorder links, add an external link and remove a page from the menu. Check both pages and phone Preview. Removing a menu entry does not delete the page or make it private.
-- [ ] Try centered, side, floating and hidden headers. Switch between page-only and site-wide settings. Check the profile, site name, picture and navigation survive.
+- [ ] Change the header, then add a page and check it inherited the navigation above the profile. Try a page-only exception. Change or hide a profile independently.
 - [ ] Undo a header change and reload. Long labels wrap or remain usable; links go to the right page without leaking editor controls.
 
 ## 12 · Sections and surfaces
@@ -123,9 +123,9 @@ Guest · Start with a single page and no external links.
 Guest · Start Simple, then switch to Advanced in Sections.
 
 - [ ] In Simple, add a sticker and a background photo. Neither occupies a content slot. Add opens and closes cleanly; adding extra sections requires Advanced.
-- [ ] Search for Quote and Divider. Insert between existing sections, rename, duplicate, reorder, hide and show. Check outline order and Preview; no hidden content is visible there.
-- [ ] Click bare section space. Change width, paper color, gradient, texture, gap and overlap. Undo a drag once. Text clicks still edit text rather than opening appearance settings.
-- [ ] Crop the section background and adjust contrast. Duplicate the section, replace one background and remove the other. Undo and reload. Each image stays with the right section.
+- [ ] Search for Quote and Divider. Insert between existing sections and drag to reorder. Check the outline, keyboard ordering, Undo and Preview.
+- [ ] Click or tap empty section space. No settings should open. Right-click the space or use the palette for backgrounds. Change width, paper color, gradient, texture, gap and overlap. Undo a drag once. Text clicks still edit text rather than opening appearance settings.
+- [ ] Crop the section background and adjust contrast. Give a second section its own image. Reorder them, replace one background and remove the other. Undo and reload. Each image stays with the right section.
 - [ ] Try returning a multi-section page to Simple. No authored content may vanish. Preview doesn’t have a large empty strip between Grid and the next section.
 
 ## 13 · Type, color and sharing a layout
@@ -134,7 +134,7 @@ Guest · Two disposable browser profiles. Use a page with unique text, a photo, 
 
 - [ ] Try a font pair, then change title and body fonts separately. Adjust tracking, leading, text width, corners and button treatment. Check long copy on a phone.
 - [ ] Try light, dark and a vivid accent. Selection, hover, controls and authored links remain readable. Surprise me changes the palette coherently; one Undo reverses it.
-- [ ] Opt into layout sharing and copy the layout link. Open it in the other profile. Nothing is imported without consent.
+- [ ] Under Icons & sharing, set a favicon and Open Graph image. Reload, reset each separately and check the profile picture is unchanged. Opt into layout sharing and copy the layout link. Open it in the other profile. Nothing is imported without consent.
 - [ ] Accept into an existing guest draft. A new page appears; original work remains. Check the structure, positions and typography, but no donor writing, pictures, stickers, URLs, profile or feed choices.
 - [ ] Check the recipient has not inherited sharing or hidden navigation unexpectedly. Reload, then check both drafts independently.
 
@@ -163,7 +163,7 @@ Guest · Photography template. Use a batch of at least nine images or repeated f
 Guest · Advanced with Grid, Gallery, List and Carousel. Add a second page.
 
 - [ ] Drag a pending photo between compatible sections. Cancel once and finish once. The destination doesn’t jump. Undo restores the original slot without a duplicate.
-- [ ] Move one item to the second page and copy another. Edit only the copy. Reload; check both pages, captions and framing. An incompatible target must not eat the item.
+- [ ] Right-click a card or press Shift+F10. Move one item to the second page and copy another. Edit only the copy. Reload; check both pages, captions and framing. An incompatible target must not eat the item.
 - [ ] Paste a safe URL and an image from the clipboard. Pasting inside text editing should behave like normal text editing, not unexpectedly add a card.
 - [ ] Put a heading, formatted text, a link and a photo in Carousel. Edit on the actual cards, then swipe or scroll in Preview. Links and photos are usable.
 - [ ] Add Marquee text and a linked image. Check pause, keyboard access and reduced motion. You can still reach every item without animation.
@@ -183,9 +183,9 @@ Guest · Simple page with one photo and a text card. Use starter art and a trans
 Guest · Scrapbook or Advanced. Use an uploaded image and a short line of type.
 
 - [ ] In Collage add text, a photo and a sticker. Rotate, resize and layer them. Tap rotated text to edit it; drag its handle to move it. Undo each gesture once.
-- [ ] Crop the rotated image. The photo pans within the layer rather than moving the whole layer. Duplicate it and verify both after reload.
-- [ ] In Zine add, duplicate and reorder pages. Pin artwork to the paper. Turn pages and use fullscreen on a phone; editor controls never become part of the paper.
-- [ ] Add a Stickers section. Search starter art, add and remove an upload. Compare this sheet with free page stickers: only the sheet is a section.
+- [ ] Crop the rotated image. The photo pans within the layer rather than moving the whole layer. Check reordering from the context menu and verify the crop after reload.
+- [ ] In Zine check both covers, add a spread and drag thumbnails to reorder pages. Pin artwork to the paper. Turn pages and use fullscreen on a phone; editor controls never become part of the paper.
+- [ ] Check there’s no new Stickers section. Add a sticker inside the Zine and a free page sticker. Only the former should turn with its page.
 - [ ] Check large letters, edges, tiny-text warnings and stacked controls at phone width. Note any artwork that bleeds or disappears unexpectedly.
 
 ## 19 · Social, contact and community
@@ -203,7 +203,7 @@ Guest · Use fictional URLs, a test contact and only existing public fixtures; n
 Service · Use a test account with known posts, a publication, events and a permitted RSS fixture. Guest setup can test controls, not fetched results.
 
 - [ ] Combine a publication, general posts, events and RSS. Set small per-source and combined limits. Check source labels, chronological order, duplicates and total count against the fixtures.
-- [ ] Add a feed row inside a normal List between two ordinary cards. Reorder it, edit its sources and change its appearance separately. Other rows stay intact.
+- [ ] Add live cards to Grid and List. Reorder them, edit their sources and pin an event. Check a linked Grain gallery next to manual photos. Other cards stay intact.
 - [ ] Try a duplicate, a malformed URL and an unavailable source. Cancel changes. Good sources and existing cards must survive; empty or failed data should be understandable.
 - [ ] Reload and compare Preview and the test site after a deliberate publish. Live entries link to their sources and are not directly editable as authored text.
 

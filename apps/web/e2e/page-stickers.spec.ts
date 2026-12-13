@@ -20,9 +20,11 @@ async function open(page: Page) {
 
 test.beforeEach(async ({ page, baseURL }) => {
 	const origin = new URL(baseURL!).origin;
-	await page.route(
-		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
-		(route) => route.abort()
+	await page.routeWebSocket('**/*', (socket) => socket.close());
+	await page.route('**/*', (route) =>
+		route.request().method() === 'GET' && new URL(route.request().url()).origin === origin
+			? route.continue()
+			: route.abort()
 	);
 	await page.route('**/api/stickers?*', (route) => route.fulfill({ json: { items: [] } }));
 	page.on('request', (req) => {
@@ -152,9 +154,9 @@ test('Simple page sticker follows its card in Preview, transforms once per gestu
 	await sticker.press('Shift+ArrowLeft');
 	await page.getByRole('radio', { name: 'Desktop' }).click();
 	await expect(art).toHaveAttribute('style', desktop!);
-	await b(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
-	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
+	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512, { timeout: 60000 });
 	await b(page, 'Preview').click();
 	await expect(sticker).toHaveCount(0);
 	const live = page.getByRole('link', { name: 'Field notes' });
@@ -267,10 +269,10 @@ test('guest Explore keeps an original reference, without reloading it on every e
 	await b(page, 'Rotate sticker').click();
 	await b(page, 'Move sticker').press('ArrowLeft');
 	await expect(art).toHaveAttribute('style', /--angle: 15/);
-	await b(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	expect(reads).toBe(1);
 	await page.reload();
-	await expect(art.locator('img')).toHaveAttribute('src', previewUrl);
+	await expect(art.locator('img')).toHaveAttribute('src', previewUrl, { timeout: 60000 });
 	changed = true;
 	await b(page, 'Preview').click();
 	await expect.poll(() => reads).toBe(3);

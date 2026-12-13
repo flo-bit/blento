@@ -52,6 +52,13 @@ export type ListEntry =
 			image?: string;
 	  };
 
+/** Insert upcoming events into a deterministic list at display time. */
+export type FeedEvents = {
+	limit: number;
+	total: number;
+	candidates: { index: number; entry: Extract<ListEntry, { kind: 'link' }>; endsAt?: string }[];
+};
+
 /** A `site.standard.document` shown on an item page. */
 export interface DocumentData {
 	title: string;
@@ -83,6 +90,7 @@ export interface Leaf {
 		| {
 				kind: 'list';
 				entries: ListEntry[];
+				events?: FeedEvents;
 				/** The binding's view hint, when it changes how entries look. */
 				view?: 'card' | 'compact';
 		  }
@@ -158,6 +166,7 @@ export interface AtmoView {
 	title: string;
 	description: string;
 	icon?: string;
+	openGraphImage?: string;
 	canonical?: string;
 	theme: ThemeView;
 	navigation: NavItem[];
