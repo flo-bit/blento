@@ -1,76 +1,39 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { chromium } from '@playwright/test';
-import { Globe } from '@sketchyicons/svelte/icons/globe';
 
-// The atmo.page homepage's link preview (static/atmo/og-home.png, 1200 × 630), drawn like the
-// page: stone background, Shantell Sans heading with "the fun way." in pink, the globe icon and
-// two of the hero's cards. Same approach as atmo.rsvp's generate-og.ts. No server needed.
+// Standalone link preview using the homepage's local art and Kit's text face.
 const require = createRequire(import.meta.url);
-const file = (path) => readFile(require.resolve(path));
-const dataUrl = async (path, type) =>
-	`data:${type};base64,${(await file(path)).toString('base64')}`;
-const asset = async (name) =>
-	`data:image/webp;base64,${(await readFile(new URL(`../static/home/${name}`, import.meta.url))).toString('base64')}`;
-
-const hand = await dataUrl(
-	'@fontsource-variable/shantell-sans/files/shantell-sans-latin-wght-normal.woff2',
-	'font/woff2'
+const kit = createRequire(require.resolve('@atmo-dev/kit/theme.css'));
+const font = await readFile(
+	kit.resolve('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'),
+	'base64'
 );
-const sans = await dataUrl(
-	'@fontsource-variable/geist/files/geist-latin-wght-normal.woff2',
-	'font/woff2'
-).catch(() => undefined);
-const globe = Globe.map(([, { d }]) => `<path d="${d}" />`).join('');
-const [corgi, rumours] = await Promise.all([asset('corgi.webp'), asset('rumours.webp')]);
-
+const walk = await readFile(new URL('../static/home/walk.webp', import.meta.url), 'base64');
 const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8" />
 <style>
-	@font-face { font-family: Hand; src: url(${hand}) format('woff2'); font-weight: 300 800; }
-	${sans ? `@font-face { font-family: Sans; src: url(${sans}) format('woff2'); font-weight: 100 900; }` : ''}
-	* { box-sizing: border-box; }
-	body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative;
-		background: #f5f5f4; color: #0c0a09; font-family: Sans, system-ui, sans-serif; }
-	.center { position: absolute; inset: 0; display: flex; flex-direction: column;
-		align-items: center; justify-content: center; text-align: center; }
-	.logo { display: flex; align-items: center; gap: 14px; font-family: Hand; font-weight: 700; font-size: 40px; }
-	.logo svg { width: 52px; height: 52px; padding: 7px; border-radius: 13px; background: #f6339a; }
-	.logo span { color: #e60076; }
-	h1 { margin: 34px 0 0; font-family: Hand; font-weight: 700; font-size: 78px; line-height: 1.12; }
-	h1 span { color: #e60076; }
-	.card { position: absolute; width: 230px; height: 230px; border-radius: 28px; overflow: hidden;
-		background: rgb(231 229 228 / 0.5); }
-	.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-	.left { left: -40px; top: 330px; transform: rotate(-9deg); }
-	.right { right: -36px; top: 60px; transform: rotate(8deg); }
-	.caption { position: absolute; inset: auto 0 0 0; padding: 48px 18px 16px; color: white;
-		background: linear-gradient(to top, rgb(12 10 9 / 0.8), transparent); font-size: 20px; font-weight: 600; }
-	.caption small { display: block; font-size: 15px; font-weight: 400; opacity: 0.85; }
+ @font-face { font-family: Geist; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; }
+ body { margin: 0; height: 630px; overflow: hidden; background: #fafafa; color: #09090b; font-family: Geist,sans-serif; text-align:center; }
+ .logo { display:flex; justify-content:center; align-items:center; gap:11px; margin-top:42px; font-size:42px; letter-spacing:-.065em; font-weight:700; }
+ h1 { margin:22px 0 46px; font-size:77px; font-weight:560; letter-spacing:-.065em; }
+ em { color:#334bf5; font:italic 1.1em Georgia,serif; letter-spacing:-.06em; }
+ img { width:1040px; border:32px solid #fff5d8; border-radius:36px; box-shadow:0 12px 50px #19193326; transform:rotate(-3deg) }
 </style>
-<div class="card left"><img src="${corgi}" alt="" /></div>
-<div class="card right"><img src="${rumours}" alt="" />
-	<div class="caption">Go Your Own Way<small>Fleetwood Mac</small></div></div>
-<div class="center">
-	<div class="logo">
-		<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${globe}</svg>
-		<div>atmo<span>.page</span></div>
-	</div>
-	<h1>Your own website,<br /><span>the fun way.</span></h1>
+<div class="logo">
+ <svg width="50" height="50" viewBox="-16 -16 32 32" fill="#334bf5">${[0, 45, 90, 135].map((angle) => `<rect x="-3.1" y="-16" width="6.2" height="32" rx="3.1" transform="rotate(${angle})"/>`).join('')}</svg>atmo.page
 </div>
+<h1>Make a website that feels <em>like you.</em></h1>
+<img src="data:image/webp;base64,${walk}" alt="" />
 </html>`;
 
 const browser = await chromium.launch();
 try {
-	const page = await browser.newPage({
-		viewport: { width: 1200, height: 630 },
-		deviceScaleFactor: 1
-	});
+	const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 	await page.setContent(html);
 	await page.evaluate(() => document.fonts.ready);
 	await page.screenshot({ path: new URL('../static/atmo/og-home.png', import.meta.url).pathname });
-	console.log('Generated static/atmo/og-home.png (1200 × 630).');
 } finally {
 	await browser.close();
 }
