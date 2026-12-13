@@ -54,8 +54,8 @@ importers:
         specifier: ^0.41.0
         version: 0.41.0(@atproto/lex@0.3.15)(typescript@6.0.3)(wrangler@4.171.0(@cloudflare/workers-types@5.20261202.1)(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))))
       '@atmo-dev/kit':
-        specifier: ^0.40.0
-        version: 0.40.0(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)
+        specifier: ^0.46.2
+        version: 0.46.2(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)
       '@blento/legacy-migrate':
         specifier: workspace:*
         version: link:../../packages/legacy-migrate
@@ -341,8 +341,8 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0
       '@atmo-dev/kit':
-        specifier: ^0.40.0
-        version: 0.40.0(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)
+        specifier: ^0.46.2
+        version: 0.46.2(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)
       '@noble/hashes':
         specifier: ^1.8.0
         version: 1.8.0
@@ -378,8 +378,8 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0(@atcute/lexicons@3.0.0)
       '@atmo-dev/kit':
-        specifier: ^0.40.0
-        version: 0.40.0(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)
+        specifier: ^0.46.2
+        version: 0.46.2(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)
     devDependencies:
       '@atcute/lex-cli':
         specifier: ^3.4.0
@@ -557,14 +557,17 @@ packages:
       wrangler:
         optional: true
 
-  '@atmo-dev/kit@0.40.0':
-    resolution: {integrity: sha512-wCM+P8OZn5/KJw4twHXlpeHw+XaFM/htpeyQbBhnrzJkI700qZKknqkXCksQ4IZNxoKVDkh8rrHHe92C4SiV1w==}
+  '@atmo-dev/kit@0.46.2':
+    resolution: {integrity: sha512-5W0bRgYQoMKOlxxDhjlYBz6+RG5oxewbr+8LORYdFfSvheQ4fs6gQjuSQJqICrYptWv7EjHS2L1KXiocUnTmGw==}
     peerDependencies:
+      '@takumi-rs/wasm': 2.18.2
       maplibre-gl: ^6.16.0
       svelte: '>=5.48.0 <6'
       svelte-maplibre-gl: ^2.2.1
       tailwindcss: ^4.0.0
     peerDependenciesMeta:
+      '@takumi-rs/wasm':
+        optional: true
       maplibre-gl:
         optional: true
       svelte-maplibre-gl:
@@ -4116,7 +4119,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@atmo-dev/kit@0.40.0(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)':
+  '@atmo-dev/kit@0.46.2(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))(maplibre-gl@6.18.0)(svelte-maplibre-gl@2.2.1(maplibre-gl@6.18.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(svelte@5.60.2(@typescript-eslint/types@8.74.0))(tailwindcss@4.3.5)(typescript@6.0.3)':
     dependencies:
       '@atcute/atproto': 5.0.0(@atcute/lexicons@3.0.0)
       '@atcute/bluesky': 5.0.1(@atcute/lexicons@3.0.0)

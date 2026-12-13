@@ -18,14 +18,35 @@ function fixture() {
 		set: async (key, value) => store.set(key, await images.pack(value)),
 		get: async (key) => images.unpack(await store.get(key))
 	};
-	const open = () => {
-		const doc = blankDocument(owner, '3lcqwrgw7yy22');
-		return new EditorState(openEditor(host, doc), async () => doc);
-	};
+	const open = (doc = blankDocument(owner, '3lcqwrgw7yy22')) =>
+		new EditorState(openEditor(host, doc), async () => doc);
 	const ed = open();
 	ed.start('bento');
 	return { ed, repo, open };
 }
+
+it.each(['undo', 'cancel'])('keeps a removed card after %s and a draft reload', async (action) => {
+	const { ed, open } = fixture();
+	ed.addFromUrl('https://example.org/studio');
+	const id = ed.selected!;
+	await ed.core.drafts.flush();
+	if (action === 'undo') {
+		ed.remove(id);
+		expect(ed.find(id)).toBeUndefined();
+		ed.undo();
+	} else {
+		const tx = ed.core.transaction();
+		tx.run('removeNode', { page: ed.open, node: id });
+		expect(ed.find(id)).toBeUndefined();
+		await ed.core.drafts.flush();
+		tx.cancel();
+	}
+	expect(ed.find(id)).toBeDefined();
+	await ed.core.drafts.flush();
+	const next = open();
+	expect((await next.restoreDrafts()).stale).toEqual([]);
+	expect(next.find(id)?.node).toEqual(ed.find(id)!.node);
+});
 
 it('keeps grid neighbors and both arrangements intact and rejects incompatible targets', () => {
 	const { ed } = fixture();
@@ -133,6 +154,9 @@ it('moves a pending gallery photo across layouts and pages with colliding IDs, d
 	expect(JSON.stringify(record)).toContain('An orange sun');
 	expect(JSON.stringify(record)).toContain('https://example.org/light');
 	expect(restored.find(moved)!.node.content?.$type).toBe('page.atmo.content#image');
+	// Uploads replace local URLs with blobs. Reopening must not offer that saved draft again.
+	const published = open(restored.doc);
+	expect(await published.restoreDrafts()).toEqual({ applied: [], stale: [] });
 	const back = transfer(restored, cardOf(restored, id)!, { page: home, section: gallery }, 'copy');
 	expect(back).toBeDefined();
 	restored.openPage(home);
