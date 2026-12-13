@@ -21,16 +21,11 @@ function db(): Promise<IDBDatabase | null> {
 	}));
 }
 
-function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>) {
-	return db().then(
-		(database) =>
-			new Promise<T | undefined>((resolve) => {
-				if (!database) return resolve(undefined);
-				const request = act(database.transaction(STORE, mode).objectStore(STORE));
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => resolve(undefined);
-			})
-	);
+// Kit 0.46.2 gives each edit a UUID. Older drafts can lack one; compare their original
+// JSON before unpacking (which replaces temporary URLs and restores the icon).
+type StoredDraft = { revision?: string; localIcon?: Blob };
+function revision(record?: StoredDraft): string | undefined {
+	return record?.revision ?? JSON.stringify(record);
 }
 
 /** Kit drafts contain a replay log as well as the current page. Keep local uploads alongside
@@ -96,11 +91,83 @@ export function draftImages() {
 	};
 }
 
-export function idbDrafts(icons?: SiteIcons): NonNullable<PageHost['drafts']> {
+/** One store per signed-in editor. Its initial restoreDrafts()/list() reads the index,
+ * then each listed draft. Later reads (including flush's undo/save checks) must never
+ * grant permission to replace another tab's edits, even for an initially absent key. */
+export function idbDrafts(
+	icons?: SiteIcons,
+	onConflict?: () => void
+): NonNullable<PageHost['drafts']> {
 	const images = draftImages();
+	const expected = new Map<string, string>();
+	const conflicts = new Set<string>();
+	let initial: Set<string> | undefined;
+	let indexKey: string | undefined;
+
+	function matches(key: string, stored?: StoredDraft) {
+		if (conflicts.has(key)) return false;
+		if (expected.get(key) === revision(stored)) return true;
+		conflicts.add(key);
+		onConflict?.();
+		return false;
+	}
+
+	// Maintain Kit's index in the same transaction. Its separate read/modify/write can
+	// otherwise lose another tab's entry or remove a draft after a rejected delete.
+	async function change(key: string, record?: StoredDraft) {
+		const database = await db();
+		const index = indexKey;
+		if (!database || !index || conflicts.has(key)) return;
+		await new Promise<void>((resolve) => {
+			const tx = database.transaction(STORE, 'readwrite');
+			const store = tx.objectStore(STORE);
+			const current = store.get(key);
+			const keys = store.get(index);
+			let changed = false;
+			keys.onsuccess = () => {
+				if (!matches(key, current.result)) return;
+				const entries = new Set<string>(keys.result);
+				if (record) {
+					store.put(record, key);
+					entries.add(key);
+				} else {
+					store.delete(key);
+					entries.delete(key);
+				}
+				store.put([...entries], index);
+				changed = true;
+			};
+			tx.onabort = () => resolve();
+			tx.oncomplete = () => {
+				if (changed) {
+					const next = revision(record);
+					if (next === undefined) expected.delete(key);
+					else expected.set(key, next);
+				}
+				resolve();
+			};
+		});
+	}
+
 	return {
 		get: async (key) => {
-			const record = await run('readonly', (store) => store.get(key));
+			const database = await db();
+			if (!database) return;
+			const request = database.transaction(STORE).objectStore(STORE).get(key);
+			const result = await new Promise<unknown>((resolve) => {
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => resolve(undefined);
+			});
+			if (!initial && key.endsWith(':index')) {
+				indexKey = key;
+				initial = new Set(Array.isArray(result) ? result : []);
+			}
+			if (key === indexKey) return result;
+			const record = result as StoredDraft | undefined;
+			if (initial?.delete(key)) {
+				const version = revision(record);
+				if (version !== undefined) expected.set(key, version);
+			} else matches(key, record);
 			if (record?.localIcon instanceof Blob && icons) {
 				await icons.add(record.localIcon);
 				delete record.localIcon;
@@ -108,13 +175,12 @@ export function idbDrafts(icons?: SiteIcons): NonNullable<PageHost['drafts']> {
 			return images.unpack(record);
 		},
 		set: async (key, value) => {
+			if (key === indexKey || conflicts.has(key)) return;
 			const record = await images.pack(value);
 			const icon = record?.collection === 'page.atmo.site' && icons?.file(record.value);
 			if (icon) record.localIcon = icon;
-			await run('readwrite', (store) => store.put(record, key));
+			await change(key, record);
 		},
-		delete: async (key) => {
-			await run('readwrite', (store) => store.delete(key));
-		}
+		delete: (key) => change(key)
 	};
 }
