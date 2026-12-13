@@ -17,6 +17,7 @@
 		fallbackName,
 		fallbackDescription,
 		side = false,
+		separate = false,
 		header
 	}: {
 		header?: import('#lib/page/header.ts').HeaderLayout;
@@ -26,6 +27,7 @@
 		fallbackName: string;
 		fallbackDescription: string;
 		side?: boolean;
+		separate?: boolean;
 	} = $props();
 
 	let site = $derived(ed.doc.site.value);
@@ -99,7 +101,7 @@
 	{/if}
 	{#if ed.preview}
 		<h1 class="profile-name w-full text-4xl font-bold wrap-anywhere">{name || fallbackName}</h1>
-		{#if header !== 'bar' && (description || fallbackDescription)}<p
+		{#if (separate || header !== 'bar') && (description || fallbackDescription)}<p
 				class="profile-description text-base-600 dark:text-base-400 whitespace-pre-wrap"
 			>
 				{description || fallbackDescription}
@@ -119,7 +121,7 @@
 				if (!event.isComposing && event.key === 'Enter') event.preventDefault();
 			}}
 			oninput={(event) => updateName(event.currentTarget)}></textarea>
-		{#if header !== 'bar'}<textarea
+		{#if separate || header !== 'bar'}<textarea
 				aria-label="Description"
 				rows="1"
 				class={[

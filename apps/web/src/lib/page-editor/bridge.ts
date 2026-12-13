@@ -9,13 +9,15 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import type { Leaf } from '#lib/page/types.ts';
+import { feedNames, feedTitle, readFeed } from '../page/feed.ts';
 
 /** A node as the published page draws it, with what the server read for it (`published`). */
 export function leafOf(
 	node: PageNode,
 	doc: PageDocument,
 	published: Leaf | undefined,
-	pds: string | undefined
+	pds: string | undefined,
+	guest = false
 ): Leaf | null {
 	const read = readNode(structuredClone(node) as unknown as AnyNode, {
 		did: doc.did,
@@ -37,6 +39,19 @@ export function leafOf(
 				? `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(doc.did)}&cid=${encodeURIComponent(leaf.body.src)}`
 				: ''
 		};
+	}
+	if (guest && leaf.item.cardType === 'grain-gallery') leaf.item.cardData.guestPreview = true;
+	if (guest && node.generatedChildren) {
+		const feed = readFeed(node);
+		const legacy: Record<string, string> = {
+			publicationList: feedNames.blog,
+			upcomingEvents: feedNames.events,
+			blueskyFeed: feedNames.posts,
+			rssFeed: feedNames.rss
+		};
+		const title = feed ? feedTitle(feed) : legacy[read.kind];
+		if (title)
+			leaf.body = { kind: 'fallback', title, description: 'Sign in to preview live content.' };
 	}
 	return leaf;
 }

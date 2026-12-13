@@ -114,8 +114,8 @@
 		if (onlift) event.preventDefault();
 	}}
 >
-	{#if visible.length}
-		<div class="mb-2" role="group" aria-label="Paper and ink">
+	{#snippet paper()}
+		<div class="mt-2" role="group" aria-label="Paper and ink">
 			{#if !filter}
 				<Button
 					size="sm"
@@ -146,7 +146,7 @@
 				{/each}
 			</div>
 		</div>
-	{/if}
+	{/snippet}
 	<StickerPicker
 		{provider}
 		sources={library ? ['explore', 'saved', 'created'] : ['explore']}
@@ -163,6 +163,7 @@
 			else if (ref) onselect(ref);
 		}}
 	/>
+	{#if visible.length}{@render paper()}{/if}
 </div>
 
 <style>

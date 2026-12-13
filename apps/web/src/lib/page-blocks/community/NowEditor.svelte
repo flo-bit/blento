@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Icon, Button } from '@atmo-dev/kit';
-	import { X, Ellipsis, ArrowUp, ArrowDown } from '@sketchyicons/svelte';
+	import OrderHandle from '#lib/page-editor/ui/OrderHandle.svelte';
+	import { Trash2, Ellipsis } from '@sketchyicons/svelte';
 	import type { EditorProps } from '../types.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Leaf from '#lib/page-editor/canvas/Leaf.svelte';
 	import { controlsFor } from '#lib/page-editor/canvas/controls.ts';
 	import Now from './Now.svelte';
-	let { ed, section, leaves, options, onslot, onkey, touch }: EditorProps = $props();
+	let { ed, section, leaves, options, onslot, onkey }: EditorProps = $props();
 	const nodes = $derived(section.children ?? []);
 	const items = $derived(nodes.flatMap((n) => leaves.get(n.id) ?? []));
 	let root: HTMLDivElement;
@@ -17,6 +18,12 @@
 				.find((el) => el.dataset.node === id)
 				?.focus()
 		);
+	}
+	function move(from: number, to: number) {
+		const source = nodes.findIndex((n) => n.id === items[from].id);
+		const target = nodes.findIndex((n) => n.id === items[to].id);
+		if (source < 0 || target < 0) return;
+		ed.moveChild(nodes[source], target - source);
 	}
 	function add(title: string) {
 		const id = `now-${crypto.randomUUID()}`;
@@ -38,34 +45,22 @@
 </script>
 
 {#snippet actions(node: PageNode)}
-	<div class="flex items-center gap-1" class:hide={!touch}>
-		{#if nodes.length > 1}
-			<button
-				type="button"
-				class="p-1.5 disabled:opacity-30"
-				disabled={node === nodes[0]}
-				aria-label="Move up"
-				onclick={() => ed.moveChild(node, -1)}
-			>
-				<Icon img={ArrowUp} size={15} />
-			</button>
-			<button
-				type="button"
-				class="p-1.5 disabled:opacity-30"
-				disabled={node === nodes.at(-1)}
-				aria-label="Move down"
-				onclick={() => ed.moveChild(node, 1)}
-			>
-				<Icon img={ArrowDown} size={15} />
-			</button>
+	<div class="flex shrink-0 items-center self-start">
+		{#if items.length > 1}
+			<OrderHandle
+				label="entry"
+				count={items.length}
+				index={items.findIndex((i) => i.id === node.id)}
+				onmove={move}
+			/>
 		{/if}
 		<button
 			type="button"
-			class="p-1.5"
+			class="grid size-8 place-items-center rounded-full opacity-65 hover:bg-current/10 hover:opacity-100"
 			aria-label="Remove entry"
 			onclick={() => ed.remove(node.id)}
 		>
-			<Icon img={X} size={15} />
+			<Icon img={Trash2} size={15} />
 		</button>
 	</div>
 {/snippet}
@@ -91,7 +86,7 @@
 					</span>
 					<textarea
 						rows="1"
-						class="col-start-1 row-start-1 size-full resize-none overflow-hidden bg-transparent wrap-anywhere"
+						class="col-start-1 row-start-1 size-full min-w-0 resize-none overflow-hidden bg-transparent wrap-anywhere"
 						style="font:inherit"
 						aria-label="Update"
 						placeholder="What’s new?"
@@ -106,7 +101,7 @@
 		{#snippet card(item)}
 			{@const node = nodes.find((n) => n.id === item.id)}
 			{#if node}
-				<div class="entry flex min-w-0 items-center gap-1">
+				<div data-order-row class="entry flex min-w-0 items-center gap-1">
 					<div
 						role="button"
 						tabindex="0"
@@ -174,9 +169,6 @@
 	textarea:focus {
 		outline: 1px solid currentColor;
 		outline-offset: 2px;
-	}
-	.entry:not(:hover, :focus-within) .hide {
-		opacity: 0;
 	}
 	.entry button {
 		cursor: pointer;

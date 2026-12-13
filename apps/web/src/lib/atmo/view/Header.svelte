@@ -5,15 +5,17 @@
 	let {
 		layout,
 		profile,
+		profileOnly = false,
 		links,
-		items,
+		items = [],
 		overlay = false
 	}: {
 		overlay?: boolean;
 		layout: HeaderLayout;
-		profile: Snippet;
-		links: Snippet;
-		items: { label: string }[];
+		profile?: Snippet;
+		profileOnly?: boolean;
+		links?: Snippet;
+		items?: { label: string }[];
 	} = $props();
 	const count = $derived(items.length);
 	const collapse = $derived(
@@ -21,10 +23,14 @@
 	);
 </script>
 
-{#if layout !== 'none' && (layout !== 'floating' || count)}
-	<header class="masthead" class:overlay data-layout={layout}>
-		{#if layout !== 'floating'}{@render profile()}{/if}
-		{#if count}
+{#if profileOnly}
+	<div class="masthead" data-profile-layout={layout}>
+		{@render profile?.()}
+	</div>
+{:else if layout !== 'none' && (count || (profile && layout !== 'floating'))}
+	<header class="masthead" class:overlay class:menu={!profile} data-layout={layout}>
+		{#if layout !== 'floating'}{@render profile?.()}{/if}
+		{#if count && links}
 			{#if layout === 'floating' && collapse}
 				<details>
 					<summary>Menu</summary>
@@ -50,6 +56,41 @@
 	}
 	[data-layout='bar'] {
 		justify-content: space-between;
+	}
+	.menu[data-layout='bar'] {
+		justify-content: flex-end;
+	}
+	.menu:not([data-layout='floating']) {
+		padding-top: 1.5rem;
+	}
+	.masthead[data-layout='classic'] :global(nav) {
+		font-size: 0.875rem;
+	}
+	[data-profile-layout='rail'] {
+		padding-inline: 2rem 1rem;
+	}
+	[data-profile-layout='center'] {
+		justify-content: center;
+		text-align: center;
+	}
+	.masthead[data-profile-layout='bar'] :global([data-profile]) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		width: 100%;
+	}
+	[data-profile-layout='bar'] :global([data-profile] > :not(:first-child)) {
+		grid-column: 2;
+	}
+	[data-profile-layout='bar'] :global(.profile-description) {
+		grid-column: 2;
+	}
+	.masthead[data-profile-layout='bar'] :global(.profile-name) {
+		font-size: 1.375rem;
+	}
+	.masthead[data-profile-layout='bar'] :global(.profile-avatar) {
+		width: 3rem;
+		height: 3rem;
 	}
 	[data-layout='center'] {
 		flex-direction: column;
@@ -164,10 +205,12 @@
 		max-width: 32rem;
 		overflow-wrap: anywhere;
 	}
+	[data-profile-layout='center'] :global([data-profile]),
 	[data-layout='center'] :global([data-profile]) {
 		align-items: center;
 		width: 100%;
 	}
+	[data-profile-layout='center'] :global(.profile-name),
 	[data-layout='center'] :global(.profile-name) {
 		font-size: clamp(2rem, 5cqw, 3rem);
 	}

@@ -47,11 +47,24 @@ export function paper(options: Record<string, unknown>, zine: boolean) {
 		background: options.paper === 'clear' ? 'transparent' : color(options.paper, '#fcf7ed')
 	};
 }
-export function readScene(options: Record<string, unknown>): Scene {
+// Covers stand alone. An odd legacy book can have a single unpaired interior page.
+export function spread(sheets: string[], index: number) {
+	const last = sheets.length - 1;
+	if (index === 0 || index === last) return [sheets[index]];
+	const first = index % 2 ? index : index - 1;
+	return sheets.slice(first, Math.min(first + 2, last));
+}
+
+export function readScene(options: Record<string, unknown>, zine = false): Scene {
 	const sheets = Array.isArray(options.sheets)
 		? [...new Set(options.sheets.slice(0, maxSheets).filter(key))]
 		: [];
-	if (!sheets.length) sheets.push('cover');
+	if (!sheets.length) {
+		sheets.push('cover');
+		// Only uninitialized books get starter pages. Never pad saved single-page scenes.
+		if (zine && options.sheets === undefined && options.pieces === undefined)
+			sheets.push('left', 'right', 'back');
+	}
 	const pieces: Piece[] = [];
 	const seen = new Set<string>();
 	const slots = new Set<number>();

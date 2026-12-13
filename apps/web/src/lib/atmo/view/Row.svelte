@@ -20,6 +20,7 @@
 	import { textSizeClasses as headingSizes } from '#lib/page/cards/section/styles.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
+	import FeedEvents from './FeedEvents.svelte';
 
 	// A leaf outside a grid: in a links column, or as a section of its own.
 	// Keep link/button anchors here: moving them drops this file's scoped CSS class from stored HTML.
@@ -51,7 +52,11 @@
 		{#if data.label}
 			<h2 class="text-base-900 dark:text-base-50 pb-4 text-lg font-semibold">{data.label}</h2>
 		{/if}
-		<List entries={leaf.body.entries} view={leaf.body.view} />
+		{#if leaf.body.events}
+			<FeedEvents entries={leaf.body.entries} events={leaf.body.events} view={leaf.body.view} />
+		{:else}
+			<List entries={leaf.body.entries} view={leaf.body.view} />
+		{/if}
 	</div>
 {:else if leaf.body.kind === 'document'}
 	<div id={leaf.id}><Document document={leaf.body.document} /></div>

@@ -17,6 +17,7 @@ for (const width of [1200, 320]) {
 					? route.continue()
 					: route.abort()
 			);
+			await page.routeWebSocket('**/*', (socket) => socket.close());
 			await page.goto('/edit/try');
 			const button = (name: string) => page.getByRole('button', { name, exact: true });
 			await button('Templates').click({ timeout: 40000 });
@@ -64,9 +65,7 @@ for (const width of [1200, 320]) {
 			await paper.getByRole('button', { name: 'Done' }).click();
 			await expect(paper.locator('img')).toHaveCSS('--crop-scale', '1.65');
 			await expect(page.locator('[data-section]')).toHaveCount(3);
-			await expect(
-				page.locator('header button').filter({ hasText: 'Saved in this browser' })
-			).toBeAttached();
+			await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();
 			await page.reload();
 			await expect(page.locator('[data-atmo-site=editor]')).toBeVisible({ timeout: 60000 });
 			await expect(paper.locator('img')).toHaveCSS('--crop-scale', '1.65');

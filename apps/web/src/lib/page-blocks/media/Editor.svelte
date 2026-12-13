@@ -7,8 +7,6 @@
 		Type,
 		Link,
 		GripVertical,
-		ChevronLeft,
-		ChevronRight,
 		Ellipsis,
 		Trash2,
 		Image
@@ -24,6 +22,7 @@
 	import { controlsFor } from '#lib/page-editor/canvas/controls.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { photo, preferences } from './media.ts';
+	import { album } from './grain.ts';
 	import { accepts, upload, validImage } from './upload.ts';
 	import Layout from './Layout.svelte';
 	import Adjust from '../adjust.svelte';
@@ -54,10 +53,16 @@
 	let nodes = $derived(section.children ?? []);
 	let selected = $derived(nodes.findIndex((node) => node.id === ed.selected));
 	let active = $derived(nodes[selected]);
-	let photos = $derived(
+	const albums = $derived(
 		nodes.map((node) => {
 			const leaf = leaves.get(node.id);
-			return leaf && kind === 'gallery' ? photo(leaf, host) : null;
+			return leaf && kind === 'gallery' ? album(leaf, host) : undefined;
+		})
+	);
+	let photos = $derived(
+		nodes.map((node, i) => {
+			const leaf = leaves.get(node.id);
+			return leaf && kind === 'gallery' ? (albums[i]?.cover ?? photo(leaf, host)) : null;
 		})
 	);
 	let views = $state<Record<string, Leaf>>({});
@@ -107,9 +112,32 @@
 	});
 	function move(node: PageNode, by: number) {
 		if (!by) return;
+		const tiles = () => Array.from(wrapper.querySelectorAll<HTMLElement>('[data-media-id]'));
+		const before = matchMedia('(prefers-reduced-motion: reduce)').matches
+			? null
+			: new Map(tiles().map((el) => [el.dataset.mediaId, el.getBoundingClientRect()]));
 		ed.moveChild(node, by);
 		ed.select(node.id);
-		void tick().then(() => reveal(node.id, true));
+		void tick().then(() => {
+			if (!wrapper?.isConnected) return;
+			reveal(node.id, true);
+			if (!before) return;
+			for (const el of tiles()) {
+				const from = before.get(el.dataset.mediaId);
+				if (!from) continue;
+				const to = el.getBoundingClientRect();
+				if (to.left !== from.left || to.top !== from.top)
+					el.animate(
+						[
+							{
+								translate: `${(from.left - to.left) / ed.zoom}px ${(from.top - to.top) / ed.zoom}px`
+							},
+							{ translate: '0px 0px' }
+						],
+						{ duration: 180, easing: 'ease-out' }
+					);
+			}
+		});
 	}
 	function keys(event: KeyboardEvent, node: PageNode) {
 		if (
@@ -145,6 +173,14 @@
 	}
 </script>
 
+<svelte:window
+	onkeydown={(event) => {
+		if (dragging && event.key === 'Escape') {
+			event.preventDefault();
+			finish(true);
+		}
+	}}
+/>
 <div
 	class="editor"
 	bind:this={wrapper}
@@ -318,7 +354,16 @@
 							editing
 							caption={selectedHere || (prefs.captions && item.caption) ? caption : undefined}
 						/>
-						{#if item.src}<InlineCrop {ed} {node} placement="tile" />{/if}
+						{@const source = albums[i]}
+						{#if source}
+							<span
+								class="absolute inset-x-2 top-2 truncate rounded-lg bg-black/70 px-2 py-1 text-center text-xs text-white"
+							>
+								{source.title} · {source.photos.length
+									? `${source.photos.length} photos`
+									: source.message}
+							</span>
+						{:else if item.src}<InlineCrop {ed} {node} placement="tile" />{/if}
 					{:else if kind === 'marquee' && leaf}
 						<div
 							class:line={controls.text || controls.link}
@@ -443,26 +488,6 @@
 						#{selected + 1}
 					</span>
 				{/if}
-				{#if nodes.length > 1}
-					<button
-						type="button"
-						disabled={selected === 0}
-						aria-label="Move earlier"
-						title="Move earlier"
-						onclick={() => move(active, -1)}
-					>
-						<Icon img={ChevronLeft} size={18} />
-					</button>
-					<button
-						type="button"
-						disabled={selected === nodes.length - 1}
-						aria-label="Move later"
-						title="Move later"
-						onclick={() => move(active, 1)}
-					>
-						<Icon img={ChevronRight} size={18} />
-					</button>
-				{/if}
 				{#if kind === 'marquee' && controlsFor(ed.typeOf(active), false).link}
 					{#key active.id}<TickerUrl {ed} node={active} />{/key}
 				{/if}
@@ -487,6 +512,18 @@
 			</div>
 		{/if}
 		<div class="add" class:empty={!nodes.length}>
+			{#if kind === 'gallery'}
+				<button
+					type="button"
+					data-free
+					onclick={(e) => {
+						e.stopPropagation();
+						onslot(section, cell, 'grain-gallery');
+					}}
+				>
+					<Icon img={Link} size={nodes.length ? 18 : 24} /><span>Link Grain gallery</span>
+				</button>
+			{/if}
 			{#if kind === 'marquee'}
 				<button
 					type="button"
@@ -813,15 +850,15 @@
 		min-height: 156px;
 		gap: 12px;
 	}
-	@container (width < 480px) {
-		.chosen:not(.photos) .add button span {
+	@container (width < 520px) {
+		.chosen .add button span {
 			position: absolute;
 			width: 1px;
 			height: 1px;
 			overflow: hidden;
 			clip-path: inset(50%);
 		}
-		.chosen:not(.photos) .add button {
+		.chosen .add button {
 			gap: 0;
 		}
 		.chosen .add {
@@ -829,12 +866,6 @@
 		}
 	}
 	@container (width < 350px) {
-		.photos .add button :global(svg) {
-			display: none;
-		}
-		.photos .add button {
-			font-size: 12px;
-		}
 		.photos .actions > button {
 			min-width: 32px;
 		}

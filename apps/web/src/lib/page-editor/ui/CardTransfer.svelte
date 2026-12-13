@@ -12,45 +12,37 @@
 
 {#if card}
 	{#if target}
-		<details
-			class="border-base-200 dark:border-base-700 min-w-0 border-t pt-2 text-sm"
-			ontoggle={(e) => {
-				if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'nearest' });
-			}}
-		>
-			<summary class="cursor-pointer py-1 font-medium">Move or copy</summary>
-			<div class="mt-2 grid min-w-0 gap-2">
-				<Select
-					aria-label="Destination section"
-					class="w-full min-w-0 truncate"
-					value={key(target)}
-					onchange={(e) => (chosen = e.currentTarget.value)}
+		<div class="grid min-w-0 gap-2">
+			<Select
+				aria-label="Destination section"
+				class="w-full min-w-0 truncate"
+				value={key(target)}
+				onchange={(e) => (chosen = e.currentTarget.value)}
+			>
+				{#each options as entry (key(entry))}<option value={key(entry)}>
+						{entry.label}
+					</option>{/each}
+			</Select>
+			<div class="grid grid-cols-2 gap-2">
+				<Button
+					size="sm"
+					variant="secondary"
+					onclick={() => card && transfer(ed, card, target, 'move')}
 				>
-					{#each options as entry (key(entry))}<option value={key(entry)}>
-							{entry.label}
-						</option>{/each}
-				</Select>
-				<div class="grid grid-cols-2 gap-2">
-					<Button
-						size="sm"
-						variant="secondary"
-						onclick={() => card && transfer(ed, card, target, 'move')}
-					>
-						Move
-					</Button>
-					<Button
-						size="sm"
-						variant="secondary"
-						onclick={() => card && transfer(ed, card, target, 'copy')}
-					>
-						Copy
-					</Button>
-				</div>
-				<Button size="sm" variant="ghost" onclick={() => card && duplicateCard(ed, card)}>
-					Duplicate here
+					Move
+				</Button>
+				<Button
+					size="sm"
+					variant="secondary"
+					onclick={() => card && transfer(ed, card, target, 'copy')}
+				>
+					Copy
 				</Button>
 			</div>
-		</details>
+			<Button size="sm" variant="ghost" onclick={() => card && duplicateCard(ed, card)}>
+				Duplicate here
+			</Button>
+		</div>
 	{:else}
 		<Button size="sm" variant="ghost" onclick={() => card && duplicateCard(ed, card)}>
 			Duplicate card

@@ -8,7 +8,7 @@ for (const width of [1280, 320])
 			hasTouch: phone,
 			colorScheme: phone ? 'dark' : 'light'
 		});
-		test('paints the canvas, edits local rhythm and previews safe, reversible gaps', async ({
+		test('paints the canvas, preserves legacy rhythm and previews safe, reversible gaps', async ({
 			page,
 			baseURL
 		}, info) => {
@@ -42,10 +42,26 @@ for (const width of [1280, 320])
 				await page.keyboard.press('Escape');
 				await expect(sheet).toHaveCount(0);
 			};
-			await page.goto('/edit/try');
-			await b('Templates').click({ timeout: 30000 });
-			await page.getByRole('button', { name: /^Product/ }).click();
-			await b('Start editing').click();
+			await page.routeWebSocket('**/*', (socket) => socket.close());
+			const code = Buffer.from(
+				JSON.stringify({
+					version: 1,
+					parts: [
+						{ kind: 'hero', frame: { width: 'full', space: 'flush' }, options: { height: 'tall' } },
+						{
+							kind: 'split',
+							frame: {
+								space: 'airy',
+								bodyLeading: 'airy',
+								headingTracking: 'open',
+								textMeasure: 'narrow'
+							}
+						}
+					]
+				})
+			).toString('base64url');
+			await page.goto(`/edit/try#layout=${code}`);
+			await b('Use this layout').click({ timeout: 30000 });
 			await hero.getByRole('textbox', { name: 'Hero title' }).fill('Orbital Almanac');
 			await hero
 				.getByRole('textbox', { name: 'Description' })
@@ -65,15 +81,18 @@ for (const width of [1280, 320])
 			await b('Style Split background').click();
 			await radio('Glow').click();
 			await radio('Grid').click();
-			await sheet.getByText('Text spacing', { exact: true }).click();
-			await select('Line height').selectOption('airy');
-			await select('Heading spacing').selectOption('open');
-			await select('Text width').selectOption('narrow');
+			await expect(sheet.getByText('Text spacing')).toHaveCount(0);
+			await expect(select('Gap above')).toHaveCount(0);
 			await shot('paper');
 			await esc();
 			await expect(frame).toHaveAttribute('data-texture', 'grid');
 			const section = frame.locator('section[data-section]');
-			await section.click({ position: { x: 40, y: 16 } });
+			const position = { x: 40, y: 16 };
+			if (phone) await section.tap({ position });
+			else await section.click({ position });
+			await expect(sheet).toHaveCount(0);
+			if (phone) await b('Style Split background').tap();
+			else await section.click({ position, button: 'right' });
 			await expect(radio('Glow')).toBeChecked();
 			await esc();
 			await gap.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -104,15 +123,15 @@ for (const width of [1280, 320])
 			await shot('gap');
 			if (phone) await gap.tap();
 			else await gap.click();
+			await expect(radio('Glow')).toHaveCount(0);
+			await expect(sheet.getByText('Text spacing')).toHaveCount(0);
 			await select('Gap above').selectOption('-16');
 			await esc();
 			await expect(frame).toHaveAttribute('data-gap-before', '-16');
-			const insert = (await b('Insert after Hero').boundingBox())!;
+			const insert = (await b('New section after Hero').boundingBox())!;
 			const handle = (await frame.locator('[data-section-handle]').boundingBox())!;
 			expect(insert.y + insert.height).toBeLessThanOrEqual(handle.y + 1);
-			await expect(
-				page.locator('header button').filter({ hasText: 'Saved in this browser' })
-			).toBeAttached();
+			await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();
 			await page.reload();
 			await expect(b('Undo')).toBeDisabled({ timeout: 45000 });
 			await b('Preview').click();

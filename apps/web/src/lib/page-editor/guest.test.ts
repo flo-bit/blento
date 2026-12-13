@@ -5,6 +5,7 @@ import { EditorState } from './editor.svelte.ts';
 import { kindOf, openEditor } from './document.ts';
 import { importTrial, newGuest, trialWriter } from './guest.ts';
 import { profileLinks } from './starter.ts';
+import { legacySheet } from './sticker-sheet.fixture.ts';
 import { draftImages } from './drafts.ts';
 import { SiteIcons, iconCid } from './site-icons.ts';
 import { isSocialGroup, readSocial } from '../page/social.ts';
@@ -384,7 +385,15 @@ describe('Getting started', () => {
 		);
 		const local = new SiteIcons();
 		const image = await local.add(file);
+		const favicon = await local.add(new Blob([file, 'tab']));
+		const share = await local.add(new Blob([file, 'share']));
 		expect(guest.setSitePicture(image)).toBe(true);
+		guest.setSharingImage('favicon', favicon);
+		guest.setSharingImage('openGraphImage', share);
+		guest.setSharingImage('favicon');
+		expect(iconCid(guest.doc.site.value, 'favicon')).toBeUndefined();
+		expect(iconCid(guest.doc.site.value, 'openGraphImage')).toBe(share.ref.$link);
+		guest.undo();
 		const frame = { ratio: 'original' as const, x: 250, y: 500, zoom: 175 };
 		guest.setImageFrame(guest.profile!, frame);
 		guest.setSitePicture();
@@ -394,7 +403,7 @@ describe('Getting started', () => {
 		const blank = blankDocument(owner, '3lcqwrgw7yy22');
 		const repo = new FakeRepo(owner);
 		const icons = new SiteIcons();
-		await icons.add(structuredClone(local.file(guest.doc.site.value)!));
+		icons.restore(structuredClone(local.bytes(guest.doc.site.value)));
 		const host = repo.host();
 		icons.attach(host.repo);
 		const target = new EditorState(openEditor(host, blank), async () => blank);
@@ -410,7 +419,12 @@ describe('Getting started', () => {
 		await target.core.refreshWritable();
 		expect((await target.core.save()).error).toBeFalsy();
 		expect(repo.blobs.has(image.ref.$link)).toBe(true);
-		expect(iconCid(repo.records.get('page.atmo.site/self')?.value)).toBe(image.ref.$link);
+		expect(repo.blobs.has(favicon.ref.$link)).toBe(true);
+		expect(repo.blobs.has(share.ref.$link)).toBe(true);
+		const stored = repo.records.get('page.atmo.site/self')?.value;
+		expect(iconCid(stored)).toBe(image.ref.$link);
+		expect(iconCid(stored, 'favicon')).toBe(favicon.ref.$link);
+		expect(iconCid(stored, 'openGraphImage')).toBe(share.ref.$link);
 		expect(repo.records.get(`page.atmo.page/${target.page.rkey}`)?.value).toMatchObject({
 			sections: expect.arrayContaining([
 				expect.objectContaining({ style: expect.objectContaining({ imageFrame: frame }) })
@@ -469,6 +483,10 @@ describe('Getting started', () => {
 		const blank = blankDocument(owner, '3lcqwrgw7yy22');
 		const ed = new EditorState(openEditor(repo.host(), blank), async () => blank);
 		ed.start('personal');
+		expect(ed.content.map(kindOf)).toEqual(['now', 'neighbors']);
+		ed.edit((draft) => {
+			(draft.pages[0].value.sections as unknown[]).splice(2, 0, legacySheet);
+		});
 		const ref = {
 			uri: 'at://did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/blue.moji.collection.item/sun' as const,
 			cid: `bafyrei${'b'.repeat(52)}`,
@@ -653,7 +671,7 @@ describe('Getting started', () => {
 		const ed = editor();
 		ed.start('photographer');
 		expect(ed.several).toBe(false);
-		expect(ed.fitting.map((e) => e.type.cardType)).toEqual(['image']);
+		expect(ed.fitting.map((e) => e.type.cardType)).toEqual(['image', 'grain-gallery']);
 		ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
 		const [task] = ed.pageTasks;
 		for (const kind of ['grid', 'links', 'carousel', 'gallery'] as const) {

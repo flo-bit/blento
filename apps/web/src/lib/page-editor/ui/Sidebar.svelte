@@ -11,15 +11,14 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import { ChevronDown, GripVertical, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
-	import type { PageNode } from '@atmo-dev/kit/page';
-	import { navPage, moveNavigation, type StoredPage } from '@atmo-dev/kit/page-editor/core';
-	import { readHeader } from '#lib/page/header.ts';
+	import { ChevronDown, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
+	import { navPage, setDraftNavigation } from '@atmo-dev/kit/page-editor/core';
+	import ProfileLayout from './ProfileLayout.svelte';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
-	import { kindOf, type ProfilePosition } from '../document.ts';
+	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
-	import { dragReorder } from '../canvas/reorder.ts';
+	import OrderHandle from './OrderHandle.svelte';
 	import Settings from './Settings.svelte';
 	import CardLayout from './CardLayout.svelte';
 
@@ -58,8 +57,6 @@
 	const rowHeader = 'flex items-center rounded-xl p-1 transition-colors';
 	const rowHover = 'hover:bg-base-100 dark:hover:bg-base-800';
 	const chevron = 'shrink-0 motion-safe:transition-transform motion-safe:duration-150';
-	const grip =
-		'grid size-8 shrink-0 cursor-grab touch-none place-items-center text-base-500 hover:text-base-900 dark:hover:text-base-200';
 	const rowButton =
 		'flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300';
 	const field = 'grid gap-1.5';
@@ -69,18 +66,25 @@
 		event.preventDefault();
 		move(by);
 	};
-	const moveSectionTo = (section: PageNode, to: number) => {
-		const from = ed.content.indexOf(section);
-		if (from >= 0 && to !== from) ed.moveSection(section, to - from);
-	};
-	const movePage = (page: StoredPage, by: number) => {
-		// Pages are kept in the menu's order; the menu is what visitors see.
+	const ordered = $derived.by(() => {
 		const menu = ed.menu;
-		const at = menu.findIndex((item) => navPage(ed.doc, item)?.rkey === page.rkey);
-		const to = at + by;
-		if (at < 0 || to < 0 || to >= menu.length) return;
-		ed.edit((draft) => moveNavigation(draft, at, to));
-	};
+		return ed.pages
+			.map((page) => ({
+				page,
+				slot: menu.findIndex((item) => navPage(ed.doc, item)?.rkey === page.rkey)
+			}))
+			.sort((a, b) => (a.slot < 0 ? Infinity : a.slot) - (b.slot < 0 ? Infinity : b.slot));
+	});
+	const listed = $derived(ordered.filter((entry) => entry.slot >= 0));
+	function movePage(from: number, to: number) {
+		// Only move listed pages. Keep external links in their own menu slots.
+		if (!listed[from] || !listed[to]) return;
+		const menu = ed.menu;
+		const pages = listed.map(({ slot }) => menu[slot]);
+		pages.splice(to, 0, ...pages.splice(from, 1));
+		listed.forEach(({ slot }, i) => (menu[slot] = pages[i]));
+		ed.edit((draft) => setDraftNavigation(draft, menu));
+	}
 </script>
 
 <Tabs
@@ -109,7 +113,7 @@
 							<Settings {ed} node={section} structure fixed />
 						</div>
 					{:else}
-						<div data-row class={[row, open && rowOpen]}>
+						<div data-row data-order-row class={[row, open && rowOpen]}>
 							<div
 								class={[
 									rowHeader,
@@ -119,14 +123,12 @@
 								]}
 							>
 								{#if ed.content.length > 1}
-									<span
-										aria-hidden="true"
-										class={grip}
-										onpointerdown={(event) =>
-											dragReorder(event, index, (_from, to) => moveSectionTo(section, to))}
-									>
-										<Icon img={GripVertical} size={15} />
-									</span>
+									<OrderHandle
+										label={ed.sectionName(section)}
+										{index}
+										count={ed.content.length}
+										onmove={(from, to) => ed.moveSection(section, to - from)}
+									/>
 								{/if}
 								<button
 									type="button"
@@ -183,10 +185,10 @@
 			</div>
 		{:else}
 			<div class="grid grid-cols-1 gap-0.5">
-				{#each ed.pages as item (item.rkey)}
+				{#each ordered as { page: item, slot }, index (item.rkey)}
 					{@const open = openPage === item.rkey}
 					{@const home = item === ed.home}
-					<div data-row class={[row, open && rowOpen]}>
+					<div data-row data-order-row={slot >= 0 ? '' : undefined} class={[row, open && rowOpen]}>
 						<div
 							class={[
 								rowHeader,
@@ -195,6 +197,14 @@
 									: rowHover
 							]}
 						>
+							{#if slot >= 0 && listed.length > 1}
+								<OrderHandle
+									label={ed.pageTitle(item)}
+									{index}
+									count={listed.length}
+									onmove={movePage}
+								/>
+							{/if}
 							<button
 								type="button"
 								aria-current={item.rkey === ed.open ? 'page' : undefined}
@@ -203,7 +213,7 @@
 									ed.openPage(item.rkey);
 									onopen();
 								}}
-								onkeydown={(event) => reorder(event, (by) => movePage(item, by))}
+								onkeydown={(event) => reorder(event, (by) => movePage(index, index + by))}
 							>
 								<Icon img={home ? House : FileText} size={16} class="shrink-0 opacity-80" />
 								<span
@@ -259,24 +269,10 @@
 										}}
 									/>
 								</div>
-								{#if !readHeader(item.value.theme)}
-									<div class={field}>
-										<span class="text-[.8125rem] font-medium">Profile</span>
-										<ToggleGroup
-											class="w-fit"
-											aria-label="Profile"
-											bind:value={
-												() => ed.profileOf(item),
-												(position) =>
-													void (position && ed.setProfile(item, position as ProfilePosition))
-											}
-										>
-											<ToggleGroupItem value="top">Top</ToggleGroupItem>
-											<ToggleGroupItem value="side">Side</ToggleGroupItem>
-											<ToggleGroupItem value="none">Off</ToggleGroupItem>
-										</ToggleGroup>
-									</div>
-								{/if}
+								<div class={field}>
+									<span class="text-[.8125rem] font-medium">Profile</span>
+									<ProfileLayout {ed} page={item} />
+								</div>
 								<!-- A single page only needs this if the menu also has an external link. -->
 								{#if ed.pages.length > 1 || ed.menu.length > (inMenu ? 1 : 0)}
 									<Label>

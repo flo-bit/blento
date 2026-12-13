@@ -9,10 +9,9 @@
 	let { ed, ondone }: { ed: EditorState; ondone: () => void } = $props();
 	const categories = {
 		Layout: ['grid', 'links', 'hero', 'split', 'text', 'divider'],
-		Media: ['gallery', 'carousel', 'collage', 'zine', 'stickers', 'marquee'],
+		Media: ['gallery', 'carousel', 'collage', 'zine', 'marquee'],
 		Writing: ['quote', 'accordion', 'timeline'],
-		Social: ['neighbors', 'buttons', 'guestbook', 'webring', 'now'],
-		Live: ['feed']
+		Social: ['neighbors', 'buttons', 'guestbook', 'webring', 'now']
 	};
 	const uid = $props.id();
 	const cues: Record<string, string> = {
@@ -20,8 +19,7 @@
 		buttons: '88×31 badges',
 		guestbook: 'Public replies',
 		webring: 'Previous / next site',
-		now: 'Personal updates',
-		feed: 'Posts, blogs, events'
+		now: 'Personal updates'
 	};
 	const keywords: Record<string, string> = {
 		grid: 'cards bento',
@@ -32,7 +30,6 @@
 		carousel: 'slider horizontal scroll cards',
 		collage: 'poster canvas drawing scrapbook',
 		zine: 'magazine album book pages',
-		stickers: 'sticker sheet decorations',
 		marquee: 'ticker scrolling logos',
 		quote: 'testimonial',
 		accordion: 'questions faq details answers',
@@ -43,23 +40,19 @@
 		guestbook: 'messages comments visitors',
 		webring: 'ring friends sites',
 		now: 'status listening',
-		feed: 'blog bluesky feed rss publications articles writing calendar',
 		text: 'paragraph markdown'
 	};
-	const types = [
-		...sectionKinds
-			.filter((id) => !isBlock(id) || blockEditor(id))
-			.flatMap((id) => {
-				const choice = sections[id].create[0];
-				if (!choice || !('preset' in choice)) return [];
-				return {
-					id,
-					name: id === 'grid' ? 'Grid' : id === 'links' ? 'List' : sections[id].name,
-					run: () => ed.addSection(choice.preset, id)
-				};
-			}),
-		{ id: 'feed', name: 'Live list', run: () => ed.addList('posts') }
-	];
+	const types = sectionKinds
+		.filter((id) => id !== 'stickers' && (!isBlock(id) || blockEditor(id)))
+		.flatMap((id) => {
+			const choice = sections[id].create[0];
+			if (!choice || !('preset' in choice)) return [];
+			return {
+				id,
+				name: id === 'grid' ? 'Grid' : id === 'links' ? 'List' : sections[id].name,
+				run: () => ed.addSection(choice.preset, id)
+			};
+		});
 	let query = $state('');
 	let category = $state('All');
 	let list: HTMLDivElement;
@@ -82,7 +75,6 @@
 			const text = `${name} ${cues[id] ?? ''} ${keywords[id] ?? ''}`.toLowerCase();
 			return words.every((word) => text.includes(word));
 		});
-		// Enter should pick the live feed for “blog” before matching “Blogroll”.
 		const exact = ({ id, name }: (typeof types)[number]) =>
 			`${name.toLowerCase()} ${keywords[id] ?? ''}`.split(' ').includes(term);
 		return matches.sort((a, b) => Number(exact(b)) - Number(exact(a)));
@@ -93,7 +85,6 @@
 		ondone();
 		if (!id) return;
 		await tick();
-		if (entry.id === 'feed') ed.select(id, true);
 		document
 			.querySelector(`[data-section="${CSS.escape(id)}"]`)
 			?.scrollIntoView({ block: 'nearest' });

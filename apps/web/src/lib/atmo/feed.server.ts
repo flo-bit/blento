@@ -1,6 +1,11 @@
-import { resolveGenerated, type BoundItem, type ResolveContext } from '@blento/sources';
+import {
+	resolveGenerated,
+	resolveSource,
+	type BoundItem,
+	type ResolveContext
+} from '@blento/sources';
 import { feedList, type Feed } from '#lib/page/feed.ts';
-import type { ListEntry } from '#lib/page/types.ts';
+import type { FeedEvents, ListEntry } from '#lib/page/types.ts';
 
 function time(entry: ListEntry) {
 	const date =
@@ -26,8 +31,24 @@ export async function resolveFeed(
 	feed: Feed,
 	ctx: ResolveContext,
 	itemPage: string | undefined,
-	render: (item: BoundItem) => Promise<ListEntry | undefined>
+	render: (item: BoundItem) => Promise<ListEntry | undefined>,
+	defer?: (events: FeedEvents) => void
 ): Promise<ListEntry[]> {
+	// Pins occupy slots in both limits. They stay visible after the event,
+	// unlike the automatic upcoming list, until the author unpins them.
+	const events = feed.sources.find((s) => s.kind === 'events');
+	const pins = Promise.all(
+		(events?.pins ?? []).map(async (uri) => {
+			try {
+				const result = await resolveSource({ $type: 'page.atmo.content#recordRef', uri }, ctx);
+				if (result.status === 'unavailable' || result.data.uri !== uri) return;
+				const entry = await render({ kind: 'record', record: result.data });
+				if (entry && events) return { entry, uri, source: events };
+			} catch {
+				// A missing pin must not suppress the rest of the feed.
+			}
+		})
+	);
 	const batches = await Promise.all(
 		feed.sources.map(async (source, i) => {
 			try {
@@ -48,8 +69,13 @@ export async function resolveFeed(
 					items.map(async (item) => {
 						const entry = await render(item);
 						if (!entry) return;
+						const end =
+							item.kind === 'record' && source.kind === 'events'
+								? (item.record.value as { endsAt?: unknown }).endsAt
+								: undefined;
 						return {
 							entry,
+							endsAt: typeof end === 'string' ? end : undefined,
 							time: time(entry),
 							uri: item.kind === 'record' ? item.record.uri : undefined,
 							source
@@ -65,16 +91,28 @@ export async function resolveFeed(
 	const used = new Map<Feed['sources'][number], number>();
 	const seen = new Set<string>();
 	const entries: ListEntry[] = [];
-	for (const { entry, uri, source } of batches.flat().sort((a, b) => b.time - a.time)) {
+	const soonest = feed.sources.length === 1 && events?.soonest;
+	const ordered = batches.flat().sort((a, b) => (soonest ? a.time - b.time : b.time - a.time));
+	// Stored pages deliberately read a clock-independent window. Keep insertion
+	// positions, not another copy of all the posts, for the browser's time cut.
+	const candidates: FeedEvents['candidates'] = [];
+	for (const row of [...(await pins).filter((pin) => pin !== undefined), ...ordered]) {
+		const { entry, uri, source } = row;
 		const n = used.get(source) ?? 0;
 		if (n >= source.count) continue;
 		const id = key(entry);
 		if (seen.has(id) || (uri && seen.has(uri))) continue;
+		if (defer && ctx.keepPast && source === events && 'endsAt' in row && entry.kind === 'link') {
+			candidates.push({ index: entries.length, entry, endsAt: row.endsAt });
+			continue;
+		}
 		seen.add(id);
 		if (uri) seen.add(uri);
 		used.set(source, n + 1);
 		entries.push(entry);
 		if (entries.length === feed.count) break;
 	}
+	if (events && candidates.length)
+		defer?.({ candidates, limit: events.count - (used.get(events) ?? 0), total: feed.count });
 	return entries;
 }

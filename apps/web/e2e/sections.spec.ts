@@ -1,13 +1,51 @@
 import { test, expect, type Page } from '@playwright/test';
 
+import { legacySheet } from '../src/lib/page-editor/sticker-sheet.fixture.ts';
+
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const saved = (page: Page) => page.locator('[data-guest-draft="saved"]').waitFor();
+
+async function restoreLegacyPersonal(page: Page) {
+	await button(page, 'Templates').click();
+	await page.getByRole('button', { name: /^Personal/ }).click();
+	await button(page, 'Start editing').click();
+	await saved(page);
+	await expect(page.locator('[data-section=stickers]')).toHaveCount(0);
+	await page.evaluate(
+		(sheet) =>
+			new Promise<void>((resolve, reject) => {
+				const open = indexedDB.open('atmo-page-trial');
+				open.onerror = () => reject(open.error);
+				open.onsuccess = () => {
+					const db = open.result;
+					const tx = db.transaction('local', 'readwrite');
+					const store = tx.objectStore('local');
+					const read = store.get('draft');
+					read.onsuccess = () => {
+						read.result.doc.pages[0].value.sections.splice(2, 0, sheet);
+						store.put(read.result, 'draft');
+					};
+					tx.oncomplete = () => {
+						db.close();
+						resolve();
+					};
+					tx.onabort = () => reject(tx.error);
+				};
+			}),
+		legacySheet
+	);
+	await page.reload();
+	await button(page, 'Add sticker').click();
+}
 
 test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(150000);
 	const origin = new URL(baseURL!).origin;
-	await page.route(
-		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
-		(route) => route.abort()
+	await page.routeWebSocket('**/*', (socket) => socket.close());
+	await page.route('**/*', (route) =>
+		route.request().method() === 'GET' && new URL(route.request().url()).origin === origin
+			? route.continue()
+			: route.abort()
 	);
 	page.on('request', (req) => {
 		if (req.method() === 'POST' && !req.url().endsWith('/api/csp-report'))
@@ -54,13 +92,11 @@ test('the starter offers redo and standalone writing follows the same history as
 	await expect(page.locator('[data-preview]')).not.toContainText('coast');
 });
 
-test('insert between sections, rename, style, duplicate, hide, reorder and undo', async ({
-	page
-}) => {
+test('insert between sections, style, resize, delete, reorder and undo', async ({ page }) => {
 	const b = (name: string) => button(page, name);
 	await page.getByRole('button', { name: /^Sections/ }).click();
 	await b('Start editing').click();
-	await b('Insert after Text').click();
+	await b('New section after Text').click();
 	await b('Quote').click();
 	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
 	await quote.fill('Make a small thing.');
@@ -71,21 +107,22 @@ test('insert between sections, rename, style, duplicate, hide, reorder and undo'
 	expect(await ids()).toEqual(['intro', 'quote', 'grid']);
 	await b('Quote, section settings').click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Section name').fill('Postscript');
-	await dialog.getByText('Section style', { exact: true }).click();
-	await dialog.getByLabel('Background', { exact: true }).selectOption('gradient');
-	await dialog.getByLabel('Width', { exact: true }).selectOption('wide');
-	await dialog.getByRole('button', { name: 'Duplicate section' }).click();
-	await expect(quote).toHaveCount(2);
-	await page.locator('[data-section="quote-2"] [data-settings]').click();
-	await dialog.getByLabel('Hide on site').check();
-	await expect(dialog.getByText(/still public/)).toBeVisible();
+	await expect(dialog.getByText('Serif')).toBeVisible();
+	await expect(
+		dialog.getByText(/Section style|Section name|Duplicate section|Hide on site|Delete section/)
+	).toHaveCount(0);
 	await page.keyboard.press('Escape');
-	await page
-		.locator('[data-section="quote"] [aria-label="Move Postscript section"]')
-		.press('ArrowUp');
+	await b('Style Quote background').click();
+	await dialog.getByRole('radio', { name: 'Gradient' }).click();
+	await page.keyboard.press('Escape');
+	await b('Resize Quote section from right').press('ArrowRight');
+	await b('Delete Quote section').click();
+	await expect(quote).toHaveCount(0);
+	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(quote).toBeVisible();
+	await b('Move Quote section').press('ArrowUp');
 	expect((await ids())[0]).toBe('quote');
-	await b('Undo').click();
+	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
 	expect((await ids())[0]).toBe('intro');
 	await b('Preview').click();
 	await expect(page.locator('blockquote')).toHaveCount(1);
@@ -99,17 +136,14 @@ test('a guest can search and place local stickers without a catalog', async ({ p
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.route('**/api/stickers?*', (route) => route.fulfill({ status: 503 }));
 	const b = (name: string) => button(page, name);
-	await b('Templates').click();
-	await page.getByRole('button', { name: /^Personal/ }).click();
-	await b('Start editing').click();
-	await b('Add sticker').click();
+	await restoreLegacyPersonal(page);
 	const picker = page.locator('[data-slot="sticker-picker"]');
 	await expect(picker.locator('img')).toHaveCount(20);
 	await picker.getByLabel('Search stickers').fill('butterfly');
 	await expect(picker.locator('img')).toHaveCount(1);
 	await b('Butterfly').click();
 	await expect(picker).toHaveCount(0);
-	await page.getByText('Saved in this browser', { exact: true }).waitFor({ state: 'attached' });
+	await saved(page);
 	await page.reload();
 	await expect(page.locator('[data-section="stickers"] img')).toHaveJSProperty('naturalWidth', 512);
 });
@@ -118,10 +152,7 @@ test('a guest can upload stickers and keep the sheet across reload and Preview',
 	page
 }) => {
 	const b = (name: string) => button(page, name);
-	await b('Templates').click();
-	await page.getByRole('button', { name: /^Personal/ }).click();
-	await b('Start editing').click();
-	await b('Add sticker').click();
+	await restoreLegacyPersonal(page);
 	const chooser = page.waitForEvent('filechooser');
 	await b('Upload sticker').click();
 	const file = {
@@ -135,7 +166,7 @@ test('a guest can upload stickers and keep the sheet across reload and Preview',
 	await (await chooser).setFiles([file, file]);
 	await expect(page.locator('[data-section="stickers"] img')).toHaveCount(2);
 	await b('Move sticker right').click();
-	await b('Saved in this browser').waitFor();
+	await saved(page);
 	await page.reload();
 	await expect(b('Sticker 2')).toBeVisible();
 	await b('Preview').click();
@@ -178,7 +209,7 @@ test('a layout link is optional, opens with consent and never replaces an existi
 	const hash = new URL(url!).hash;
 	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toContain('Secret sender');
 	await page.keyboard.press('Escape');
-	await b('Saved in this browser').waitFor();
+	await saved(page);
 	await page.reload();
 	await b('Site settings').click();
 	await page.getByText('Share this page’s layout').click();
@@ -209,9 +240,7 @@ test('a layout can start a guest draft at 320px without importing the sender', a
 	await expect(page.locator('[data-section]')).toHaveCount(2);
 	await expect(page.getByText('Not mine')).toHaveCount(0);
 	await expect(page).toHaveURL(/\/edit\/try$/);
-	await expect(
-		page.locator('header button').filter({ hasText: 'Saved in this browser' })
-	).toBeAttached();
+	await saved(page);
 	await page.reload();
 	await expect(page.locator('[data-section]')).toHaveCount(2);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -244,9 +273,7 @@ test('heading and body fonts work independently through Undo, a draft and phone 
 	await b('Undo').click();
 	await expect(body).toHaveCSS('font-family', /Geist/);
 	await b('Redo').click();
-	await expect(
-		page.locator('header button').filter({ hasText: 'Saved in this browser' })
-	).toBeAttached();
+	await saved(page);
 	await page.reload();
 	await b('Preview').click();
 	await expect(page.getByRole('heading', { name: 'North' })).toHaveCSS(

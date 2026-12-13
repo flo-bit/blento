@@ -26,7 +26,7 @@
 		{#if item.item.cardType === 'text'}
 			{@const [title, value] = split(item.item.cardData?.text)}
 			{#if edit || value.trim() || title.trim()}
-				<div class="line">
+				<div class="line" data-order-row={edit ? '' : undefined}>
 					{#if edit}{@render edit(item, title, value)}{:else}
 						{#if title}<strong>{title}</strong>{/if}<span class:full={!title}>{value}</span>
 					{/if}

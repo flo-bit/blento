@@ -38,7 +38,7 @@
 		status = 'pending';
 		let active = true;
 		void guest.writer
-			.write(doc, icons.file(doc.site.value))
+			.write(doc, icons.bytes(doc.site.value))
 			.then((saved) => {
 				if (!active) return;
 				if (saved === false) conflict = true;
@@ -90,22 +90,13 @@
 		if (!leaving && (conflict || status !== 'saved')) event.preventDefault();
 	}}
 />
-<button
-	type="button"
-	class="text-base-600 dark:text-base-400 cursor-pointer text-xs underline-offset-4 hover:underline max-sm:hidden"
+<Button
+	size="sm"
+	data-guest-draft={conflict ? 'conflict' : buffered && status !== 'failed' ? 'editing' : status}
 	onclick={() => (open = true)}
 >
-	{conflict
-		? 'Not saved'
-		: buffered && status !== 'failed'
-			? 'Editing…'
-			: status === 'saved'
-				? 'Saved in this browser'
-				: status === 'pending'
-					? 'Saving locally…'
-					: 'Not saved'}
-</button>
-<Button size="sm" onclick={() => (open = true)}>Publish</Button>
+	Publish
+</Button>
 {#if (conflict || status === 'failed') && !open}<div
 		role="alert"
 		class="bg-base-900 fixed inset-x-0 top-13 p-2 text-center text-sm text-white"

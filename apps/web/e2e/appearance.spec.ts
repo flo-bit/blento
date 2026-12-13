@@ -50,6 +50,16 @@ for (const width of [1280, 320]) {
 		await page.getByRole('textbox', { name: 'URL', exact: true }).fill('example.org/issue');
 		await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 		await b('Site settings').click();
+		const settings = page.getByRole('dialog', { name: 'Site settings' });
+		await expect(settings.getByRole('tab', { name: 'Themes' })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await settings.getByRole('tab', { name: 'Colors' }).click();
+		await expect(settings.locator('[data-look-preview]')).toHaveCount(1);
+		expect(await settings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+		await shot('colors');
+		await settings.getByRole('tab', { name: 'Themes' }).click();
 		await radio(phone ? 'Dark' : 'Light').click();
 		const before = await appearance();
 		await b('Surprise me').click();
@@ -89,9 +99,7 @@ for (const width of [1280, 320]) {
 		await expect(hero.locator('.story-primary')).toHaveCSS('box-shadow', /3px 3px/);
 		await page.keyboard.press('Escape');
 		const saved = await appearance();
-		await expect(
-			page.locator('header button').filter({ hasText: 'Saved in this browser' })
-		).toBeAttached();
+		await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();
 		await page.reload();
 		await b('Site settings').click();
 		await page.getByText('Fonts & corners', { exact: true }).click();

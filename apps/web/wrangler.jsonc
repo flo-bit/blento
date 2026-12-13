@@ -116,6 +116,7 @@
 		 */
 		"atmo-page": {
 			"name": "atmo-page",
+			"services": [{ "binding": "STICKER_CATALOG", "service": "atmo-stickers" }],
 			"version_metadata": { "binding": "WORKER_VERSION" },
 			"routes": [
 				{ "pattern": "atmo.page", "custom_domain": true },

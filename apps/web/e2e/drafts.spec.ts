@@ -48,6 +48,32 @@ test('a stale flush cannot adopt, overwrite or unlist another tab’s new upload
 	expect(result).toEqual({ index: [keys.page], conflicts: 1, revision: 'a', bytes: 'first image' });
 });
 
+test('signed site drafts restore all local pictures outside the Kit record', async ({ page }) => {
+	const result = await page.evaluate(async (k) => {
+		const { idbDrafts }: StorageModule = await import(k.module);
+		const bytes = [1, 2, 3].map((n) => new Uint8Array([n]).buffer);
+		const restored: number[] = [];
+		const tab = () =>
+			idbDrafts({
+				bytes: () => bytes,
+				restore: (buffers = []) => {
+					for (const buffer of buffers) restored.push(new Uint8Array(buffer)[0]);
+				}
+			});
+		const editor = tab();
+		await editor.get(k.index);
+		await editor.set(k.site, { collection: 'page.atmo.site', revision: 'v1', value: {} });
+		const reopened = tab();
+		await reopened.get(k.index);
+		const draft = await reopened.get(k.site);
+		return { draft, restored };
+	}, keys);
+	expect(result).toEqual({
+		draft: { collection: 'page.atmo.site', revision: 'v1', value: {} },
+		restored: [1, 2, 3]
+	});
+});
+
 test('concurrent first edits have one winner and independent drafts stay indexed', async ({
 	page
 }) => {

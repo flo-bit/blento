@@ -166,7 +166,7 @@ export function transfer(ed: EditorState, card: Card, to: Destination, mode: 'mo
 	if (moving && same) return;
 	const tx = ed.core.transaction();
 	try {
-		const node = placed(card, section, ed.arrangement, to.point);
+		const node = placed(card, section, ed.gridArrangement(section), to.point);
 		if (empty && 'error' in tx.run('insertNode', { page: page.rkey, node: section }))
 			throw new Error('Could not create a grid.');
 		if (moving && 'error' in tx.run('removeNode', { page: card.page, node: card.node.id }))

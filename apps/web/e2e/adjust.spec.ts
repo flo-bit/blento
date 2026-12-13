@@ -103,7 +103,7 @@ test('portfolio boundaries preview, cancel, undo and persist as a single edit', 
 	await page.mouse.up();
 	await expect(frame).toHaveAttribute('aria-valuenow', '78');
 	expect((await first.boundingBox())!.height).toBeCloseTo(side * 0.78, 0);
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(width).toHaveAttribute('aria-valuenow', '41', { timeout: 60000 });
 	await expect(grid).toHaveCSS('gap', '24px');

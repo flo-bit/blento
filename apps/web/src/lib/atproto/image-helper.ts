@@ -3,7 +3,8 @@ import { getCDNImageBlobUrl, uploadBlob } from './methods';
 export function compressImage(
 	file: File | Blob,
 	maxSize: number = 900 * 1024,
-	maxDimension: number = 2048
+	maxDimension: number = 2048,
+	format?: 'image/png'
 ): Promise<{
 	blob: Blob;
 	aspectRatio: {
@@ -29,8 +30,6 @@ export function compressImage(
 			let width = img.width;
 			let height = img.height;
 
-			const isSmallEnough = file.size <= maxSize;
-
 			if (width > maxDimension || height > maxDimension) {
 				if (width > height) {
 					height = Math.round((maxDimension / width) * height);
@@ -51,7 +50,7 @@ export function compressImage(
 
 			// Use WebP if supported, fall back to JPEG (Safari doesn't support WebP encoding)
 			const supportsWebP = canvas.toDataURL('image/webp').startsWith('data:image/webp');
-			const mimeType = supportsWebP ? 'image/webp' : 'image/jpeg';
+			const mimeType = format ?? (supportsWebP ? 'image/webp' : 'image/jpeg');
 			let quality = 0.9;
 
 			function attemptCompression() {
@@ -60,7 +59,7 @@ export function compressImage(
 						if (!blob) {
 							return reject(new Error('Compression failed.'));
 						}
-						if (isSmallEnough || blob.size <= maxSize || quality < 0.3) {
+						if (mimeType === 'image/png' || blob.size <= maxSize || quality < 0.3) {
 							resolve({
 								blob,
 								aspectRatio: {

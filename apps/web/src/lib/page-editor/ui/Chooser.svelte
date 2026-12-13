@@ -1,8 +1,15 @@
 <script lang="ts">
 	// Add a card, a section (Advanced only), or a page.
 	import { Button, Icon, Input } from '@atmo-dev/kit';
-	import { kindOf } from '../document.ts';
-	import { CornerDownLeft, Rss, type IconNode } from '@sketchyicons/svelte';
+	import { feedNames, newFeed, type FeedSource } from '../../page/feed.ts';
+	import {
+		CalendarDays,
+		CornerDownLeft,
+		MessageCircle,
+		Newspaper,
+		Rss,
+		type IconNode
+	} from '@sketchyicons/svelte';
 	import SectionBrowser from './SectionBrowser.svelte';
 	import { addMenuPage } from '../header.ts';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
@@ -27,23 +34,56 @@
 	let active = $state(0);
 	let title = $state('');
 	let list = $state<HTMLElement>();
-	let fitting = $derived(ed.fitting);
-	const inList = $derived(ed.section && kindOf(ed.section) === 'links');
-	const live = {
-		key: 'live-list',
-		name: 'Live list',
-		icon: Rss,
-		hint: 'Blog, RSS, events, Bluesky',
-		run: () => {
-			ed.addFeedRow();
-			ondone();
-		}
-	};
+	const offerFeeds = $derived(ed.canAddFeed);
+	let fitting = $derived(
+		ed.fitting.filter(
+			(entry) =>
+				!offerFeeds ||
+				!['publicationList', 'blueskyFeed', 'upcomingEvents', 'rssFeed'].includes(
+					entry.type.cardType
+				)
+		)
+	);
+	function liveCard(kind: FeedSource['kind'], icon: IconNode, keywords: string) {
+		return {
+			key: `feed-${kind}`,
+			name: feedNames[kind],
+			icon,
+			keywords,
+			hint: 'Live',
+			run: () => {
+				ed.openFeed(newFeed(kind));
+				ondone();
+			}
+		};
+	}
+	const live = $derived(
+		offerFeeds
+			? [
+					liveCard('blog', Newspaper, 'publication articles writing'),
+					liveCard('posts', MessageCircle, 'timeline social'),
+					liveCard('events', CalendarDays, 'calendar rsvp meetup'),
+					liveCard('rss', Rss, 'atom news')
+				]
+			: []
+	);
 	let groups = $derived(
-		GROUPS.map((name) => ({
-			name,
-			entries: fitting.filter((entry) => entry.group === name)
-		})).filter((group) => group.entries.length)
+		[GROUPS[0], 'Live', ...GROUPS.slice(1)]
+			.map((name) => ({
+				name,
+				entries:
+					name === 'Live'
+						? live
+						: fitting
+								.filter((entry) => entry.group === name)
+								.map((entry) => ({
+									key: entry.type.type,
+									name: entry.name,
+									icon: entry.icon,
+									run: () => onpick(entry)
+								}))
+			}))
+			.filter((group) => group.entries.length)
 	);
 
 	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
@@ -75,13 +115,16 @@
 				hint: entry.group,
 				run: () => onpick(entry)
 			}));
-		if (
-			inList &&
-			words.every((word) =>
-				'live list feed sources rss blog publication events posts bluesky'.includes(word)
+		found.unshift(
+			...live.filter((entry) =>
+				words.every((word) =>
+					`live list feed sources ${entry.name.toLowerCase()} ${entry.keywords}`.includes(word)
+				)
 			)
-		)
-			found.unshift(live);
+		);
+		// Keep exact single-card searches (Event, Bluesky post) ahead of a live list.
+		const exact = found.findIndex((entry) => entry.name.toLowerCase() === text.toLowerCase());
+		if (exact > 0) found.unshift(...found.splice(exact, 1));
 		return found;
 	});
 	$effect(() => {
@@ -234,7 +277,7 @@
 				{:else}
 					<li class="text-base-600 dark:text-base-400 px-2.5 py-3 text-[.8125rem]">
 						{#if ed.section?.preset === 'gallery'}
-							Galleries only take images. {ed.several
+							Add photos or link a Grain gallery. {ed.several
 								? 'Use Add → Sections for other content.'
 								: 'For text and other sections, choose Advanced in Structure.'}
 						{:else}No matching cards in this section. Try a different name or paste a link.{/if}
@@ -266,15 +309,7 @@
 				{#each groups.filter((group) => !category || group.name === category) as group (group.name)}
 					<section data-group={group.name} aria-label={group.name}>
 						<h3 class={heading}>{group.name}</h3>
-						{@render tiles(false, [
-							...group.entries.map((entry) => ({
-								key: entry.type.type,
-								name: entry.name,
-								icon: entry.icon,
-								run: () => onpick(entry)
-							})),
-							...(inList && group.name === 'Basics' ? [live] : [])
-						])}
+						{@render tiles(false, group.entries)}
 					</section>
 				{/each}
 			</div>

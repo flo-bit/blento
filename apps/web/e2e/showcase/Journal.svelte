@@ -81,6 +81,6 @@
 			views,
 			write: false,
 			base: '',
-			guest: { failed: false, icon: trial.icon, writer: trialWriter(trial) }
+			guest: { failed: false, siteFiles: trial.siteFiles, writer: trialWriter(trial) }
 		}}
 	/>{/if}

@@ -8,7 +8,9 @@ import {
 	renameNavigation
 } from '@atmo-dev/kit/page-editor/core';
 import { readHeader } from '#lib/page/header.ts';
-import { addMenuPage, setHeader } from './header.ts';
+import { addMenuPage, customHeader, restoreHeader, setHeader } from './header.ts';
+import { layoutCode, readLayout } from '../page/layout-link.ts';
+import { useLayout } from './layout-link.ts';
 import { setType } from './appearance.ts';
 
 vi.mock('$app/state', () => ({
@@ -69,7 +71,91 @@ it('renames only generated page labels and saves custom labels and external link
 	expect(repo.records.get('page.atmo.site/self')!.value.navigation).toEqual(menu);
 });
 
-it('saves page-local presentation and renders a single menu on the server', async () => {
+it('adding a first menu keeps a legacy name-only bar intact', () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('links');
+	ed.setSiteText('description', 'Not displayed in the bar');
+	const home = ed.open;
+	ed.edit((draft) => {
+		draft.pages[0].value.theme = { header: { layout: 'bar' } };
+	});
+	addMenuPage(ed, 'About');
+	ed.openPage(home);
+	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'bar' });
+	expect(ed.menu).toHaveLength(2);
+});
+
+it('puts a first menu above an old centered profile and does not reveal hidden profiles', () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('links');
+	const home = ed.open;
+	ed.edit((draft) => {
+		draft.pages[0].value.theme = { header: { layout: 'center', future: 1 } };
+	});
+	addMenuPage(ed, 'About');
+	ed.openPage(home);
+	expect(ed.page.value.theme).toMatchObject({
+		header: { layout: 'center', separate: true, profile: 'center', future: 1 }
+	});
+	ed.edit((draft) => {
+		draft.pages[0].value.theme = { header: { layout: 'floating' } };
+	});
+	const node = ed.profile;
+	setHeader(ed, { layout: 'bar' });
+	expect(ed.profile).toEqual(node);
+	expect(ed.profileOf(ed.page)).toBe('none');
+	ed.setProfile(ed.page, 'top');
+	expect(ed.profileOf(ed.page)).toBe('top');
+	expect(readHeader(ed.page.value.theme)?.layout).toBe('bar');
+});
+
+it('shares navigation but not profiles, including page exceptions, new pages and layout gifts', () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('bento');
+	const home = ed.open;
+	ed.setProfile(ed.page, 'top', 'center');
+	const profile = ed.profile;
+	setHeader(ed, { layout: 'bar' });
+	expect(ed.profile).toEqual(profile);
+	expect(readHeader(ed.page.value.theme)?.profile).toBe('center');
+	const second = ed.addPage('Two');
+	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'bar', separate: true });
+	expect(ed.profile).toBeUndefined();
+	setHeader(ed, { layout: 'floating' }, false);
+	expect(customHeader(ed.page)).toBe(true);
+	addMenuPage(ed, 'Three');
+	expect(readHeader(ed.page.value.theme)?.layout).toBe('bar');
+	setHeader(ed, { layout: 'rail', fade: true });
+	ed.openPage(second!);
+	expect(readHeader(ed.page.value.theme)?.layout).toBe('floating');
+	restoreHeader(ed);
+	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'rail', separate: true, fade: true });
+	ed.openPage(home);
+	expect(readHeader(ed.page.value.theme)).toMatchObject({ layout: 'rail', profile: 'center' });
+	ed.setProfile(ed.page, 'none');
+	setHeader(ed, { layout: 'none' });
+	expect(ed.profileOf(ed.page)).toBe('none');
+	expect(ed.profile).toEqual(profile);
+	ed.setProfile(ed.page, 'side');
+	expect(readHeader(ed.page.value.theme)?.layout).toBe('none');
+	ed.addSection('links');
+	const gift = layoutCode(ed.sections, {
+		header: { layout: 'bar', separate: true, custom: true, profile: 'compact', bio: 'Private' }
+	})!;
+	expect(readLayout(gift)?.header).toEqual({ layout: 'bar', separate: true, profile: 'compact' });
+	const theme = ed.doc.site.value.theme;
+	expect(useLayout(ed, gift)).toBe(true);
+	expect(ed.doc.site.value.theme).toEqual(theme);
+	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'none', separate: true });
+});
+
+it('saves independent presentation and renders a single menu on the server', async () => {
 	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 	vi.stubGlobal('fetch', async (request: RequestInfo | URL) => {
 		const url = new URL(request instanceof Request ? request.url : String(request));
@@ -109,12 +195,13 @@ it('saves page-local presentation and renders a single menu on the server', asyn
 		setType(draft, 'buttonStyle', 'print');
 		addExternal(draft, 'Shop', 'shop.example.org');
 	});
+	ed.setProfile(ed.page, 'top');
 	setHeader(ed, { layout: 'rail', fade: true });
 	const original = ed.profile;
 	setHeader(ed, { layout: 'none' });
 	expect(ed.profile).toEqual(original);
 	ed.undo();
-	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'rail', fade: true });
+	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'rail', fade: true, separate: true });
 	await ed.core.refreshWritable();
 	expect((await ed.core.save()).error).toBeFalsy();
 	const pages = ed.pages.map((entry) => ({
@@ -126,14 +213,55 @@ it('saves page-local presentation and renders a single menu on the server', asyn
 		shareLayout: true
 	});
 	const site = repo.records.get('page.atmo.site/self')!.value;
+	expect(site.theme).toMatchObject({ menuHeader: { layout: 'rail', fade: true, separate: true } });
+	expect(pages.every((entry) => readHeader(entry.value.theme)?.layout === 'rail')).toBe(true);
 	const props = await loadView({
 		did,
 		path: '/',
 		base: '',
 		loaded: { site, pages, known: [], todo: [], migrated: true, complete: true }
 	});
-	expect(props.view.header).toEqual({ layout: 'rail', fade: true });
-	const { body } = await render(Site, { props });
+	expect(props.view.header).toEqual({ layout: 'rail', fade: true, separate: true });
+	const { body, head } = await render(Site, { props });
+	expect(head).toContain('/og-new.png');
+	const image = (letter: string) => ({
+		image: {
+			$type: 'blob',
+			ref: { $link: `bafkrei${letter.repeat(52)}` },
+			mimeType: 'image/png',
+			size: 100
+		}
+	});
+	const portrait = image('a');
+	const favicon = image('b');
+	const openGraphImage = image('c');
+	const custom = await loadView({
+		did,
+		path: '/',
+		base: '',
+		loaded: {
+			site: {
+				...site,
+				icon: portrait,
+				openGraphImage,
+				theme: { ...(site.theme as object), favicon }
+			},
+			pages,
+			known: [],
+			todo: [],
+			migrated: true,
+			complete: true
+		}
+	});
+	const metadata = await render(Site, { props: custom });
+	expect(metadata.head).toContain(`rel="icon" href="${custom.view.icon}"`);
+	expect(custom.view.icon).toContain(favicon.image.ref.$link);
+	expect(custom.view.openGraphImage).toContain(`${openGraphImage.image.ref.$link}@jpeg`);
+	expect(metadata.head).toContain(`property="og:image" content="${custom.view.openGraphImage}"`);
+	expect(metadata.head).toContain(`name="twitter:image" content="${custom.view.openGraphImage}"`);
+	expect(metadata.head).not.toContain('/og-new.png');
+	expect(custom.data.publication?.icon).toEqual(portrait.image);
+	expect(custom.view.layoutCode).toEqual(props.view.layoutCode);
 	expect(body.match(/<nav\b/g)).toHaveLength(1);
 	expect(body).toContain('data-layout="rail"');
 	expect(body).toContain('data-heading-tracking="tight"');
@@ -146,4 +274,29 @@ it('saves page-local presentation and renders a single menu on the server', asyn
 		'href="https://shop.example.org/" target="_blank" rel="noopener noreferrer"'
 	);
 	expect(body).not.toContain('Header and menu');
+	expect(body).toContain('Independent essays');
+	expect(body.indexOf('<nav')).toBeLessThan(body.indexOf('data-profile'));
+	const hidden = await render(Site, {
+		props: {
+			...props,
+			view: { ...props.view, header: { layout: 'center', separate: true, profile: 'hidden' } }
+		}
+	});
+	expect(hidden.body).toContain('<nav');
+	expect(hidden.body).not.toContain('data-profile');
+	for (const layout of ['none', 'floating', 'bar', 'center', 'rail'] as const) {
+		const html = async (separate?: true) =>
+			(
+				await render(Site, {
+					props: { ...props, view: { ...props.view, header: { layout, separate } } }
+				})
+			).body;
+		const modern = await html(true);
+		expect(modern).toContain('Independent essays');
+		expect(modern.includes('<nav')).toBe(layout !== 'none');
+		const legacy = await html();
+		expect(legacy.includes('Independent essays')).toBe(layout === 'center' || layout === 'rail');
+		if (layout === 'center')
+			expect(legacy.indexOf('data-profile')).toBeLessThan(legacy.indexOf('<nav'));
+	}
 });

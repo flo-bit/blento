@@ -40,8 +40,9 @@
 {/snippet}
 
 {#if node.type === 'grid' && node.placed}
+	{@const phoneGrid = isMobile || node.width === 'narrow'}
 	{@const height = node.children.reduce(
-		(max, { item }) => Math.max(max, isMobile ? item.mobileY + item.mobileH : item.y + item.h),
+		(max, { item }) => Math.max(max, phoneGrid ? item.mobileY + item.mobileH : item.y + item.h),
 		0
 	)}
 	{#if node.label}

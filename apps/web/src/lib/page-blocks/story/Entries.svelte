@@ -37,7 +37,7 @@
 				{#each entries as row, i (i)}
 					{@const fields = row.filter((item) => !buttonLeaf(item))}
 					{@const buttons = row.filter(buttonLeaf)}
-					<li data-number={look.dots === 'number'}>
+					<li data-number={look.dots === 'number'} data-order-row={field ? '' : undefined}>
 						<span class="dot" aria-hidden="true">{look.dots === 'number' ? i + 1 : ''}</span>
 						{#if field || text(fields[0])}<div class="date">
 								{@render line(i, 0, text(fields[0]), 'Date', 'When?')}
@@ -62,9 +62,10 @@
 				{#if field}
 					{@const id = row[0]?.id ?? ''}
 					{@const open = !closed.includes(id)}
-					<div class="question">
+					<div class="question" data-order-row>
 						<div class="prompt">
 							<div class="label">{@render line(i, 0, question, 'Question', 'Ask a question…')}</div>
+							{@render tools?.(i)}
 							<button
 								class="toggle"
 								type="button"
@@ -76,7 +77,6 @@
 							</button>
 						</div>
 						{#if open}<p>{@render line(i, 1, answer, 'Answer', 'Write an answer…')}</p>{/if}
-						{#if tools}{@render tools(i)}{/if}
 					</div>
 				{:else if question.trim() && answer.trim()}
 					<details open={i === 0 && look.expanded}>

@@ -56,6 +56,7 @@ import {
 } from '@sketchyicons/svelte';
 
 import { webTile } from './webtile.ts';
+import { configuredFeed } from '../page/feed.ts';
 import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 
@@ -241,6 +242,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'grain-gallery',
+		sections: ['grid', 'links'],
 		name: 'Photo gallery',
 		icon: Images,
 		group: 'Media',
@@ -481,8 +483,30 @@ export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
 	return type?.create ? [{ type, ...rest }] : [];
 });
 
+/** Placement, transfer and clipboard metadata for a generated list. The four
+ * creation choices and the source editor use withFeed, never a legacy writer. */
+export const liveFeed: CoreCardType = {
+	type: 'liveFeed',
+	cardType: 'liveFeed',
+	level: 'cell',
+	meta: { name: 'Live feed', icon: '' },
+	size: { default: { width: 8, height: 5 }, wide: { default: { width: 4, height: 5 } } },
+	match: (node) => !!configuredFeed(node),
+	read: (node) => ({ feed: configuredFeed(node) }),
+	write: () => ({ error: 'Use Edit feed to change sources.' })
+};
+const liveElement: Element = {
+	type: liveFeed,
+	name: 'Live feed',
+	icon: Rss,
+	group: 'Content',
+	keywords: '',
+	sections: ['grid', 'links']
+};
 export const elementOf = (cardType: string | undefined) =>
-	elements.find((entry) => entry.type.cardType === cardType);
+	cardType === liveFeed.cardType
+		? liveElement
+		: elements.find((entry) => entry.type.cardType === cardType);
 
 /**
  * The registry the core uses for `editCard`, levels and pasted URLs: every core type. Views are

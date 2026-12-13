@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ context, baseURL }) => {
+	await context.routeWebSocket('**/*', (socket) => socket.close());
 	const origin = new URL(baseURL!).origin;
 	await context.route('**/*', (route) => {
 		const request = route.request();
@@ -51,7 +52,7 @@ test('Structure names a page before adding it and keeps its custom menu label in
 	await expect(current).toHaveText('Open');
 	await expect(input('Title')).toHaveValue('Visiting hours');
 	await expect(input('Address')).toHaveValue('/studio-visits');
-	await button('Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(nav).toContainText('Open');
 	await page.setViewportSize({ width: 360, height: 740 });
@@ -89,7 +90,8 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await expect(nav.locator('[aria-current=page]')).toHaveText('Editions');
 	await expect(page.locator('header[data-layout=bar]')).toBeVisible();
 	await button('Header and menu').click();
-	await button('Move Editions up').click();
+	await button('Move Editions').press('ArrowUp');
+	await expect(input('Menu label 2')).toHaveValue('Editions');
 	await sheet.getByRole('button', { name: 'Add link', exact: true }).click();
 	await input('Link label').fill('Store');
 	await input('Web address').fill('javascript:alert(1)');
@@ -100,12 +102,14 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await button('Edit Store link').click();
 	await input('Web address').fill('shop.example.org/editions');
 	await button('Save link').click();
-	await button('Move Store up').click();
+	await button('Move Store').press('ArrowUp');
+	await expect(input('Menu label 3')).toHaveValue('Store');
 	await button('Remove Editions from menu').click();
 	await expect(button('Show Editions in menu')).toBeVisible();
 	await shot('options');
-	await button('Apply header to all pages').click();
+	await page.keyboard.press('Escape');
 	await nav.getByText('Journal').click();
+	await expect(page.locator('header[data-layout=bar]')).toBeVisible();
 	await expect(input('Site name')).toHaveValue('Lucent Press');
 	await button('Structure').click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
@@ -139,7 +143,7 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await expect(nav).toHaveCount(0);
 	await button('Undo').click();
 	await expect(nav).toContainText('Journal');
-	await button('Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(nav).toContainText('Store', { timeout: 60000 });
 	await expect(nav).not.toContainText('Editions');

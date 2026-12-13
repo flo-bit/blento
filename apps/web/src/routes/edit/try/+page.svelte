@@ -31,7 +31,7 @@
 			views: {},
 			write: false,
 			base: '',
-			guest: { failed, icon: trial.icon, writer: trial.writer }
+			guest: { failed, siteFiles: trial.siteFiles, writer: trial.writer }
 		}}
 	/>
 {:else}

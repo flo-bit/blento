@@ -9,6 +9,7 @@
 	import type { Leaf } from '#lib/page/types.ts';
 	import Document from './Document.svelte';
 	import List from './List.svelte';
+	import FeedEvents from './FeedEvents.svelte';
 	import WebTile from './WebTile.svelte';
 
 	// The inside of a card: an existing card component, or one of the few new bodies.
@@ -56,7 +57,11 @@
 	{/if}
 {:else if body.kind === 'list'}
 	<div class={['h-full overflow-y-auto p-6', leaf.item.cardData.label && 'pt-12']}>
-		<List entries={body.entries} view={body.view} />
+		{#if body.events}
+			<FeedEvents entries={body.entries} events={body.events} view={body.view} />
+		{:else}
+			<List entries={body.entries} view={body.view} />
+		{/if}
 	</div>
 {:else if body.kind === 'document'}
 	<div class="h-full overflow-y-auto p-6">

@@ -10,6 +10,7 @@ test('paper accents snap to a gallery print and stay on that photo at 320px', as
 	baseURL
 }, info) => {
 	const origin = new URL(baseURL!).origin;
+	await page.routeWebSocket('**/*', (socket) => socket.close());
 	await page.route('**/*', (route) =>
 		route.request().method() === 'GET' && new URL(route.request().url()).origin === origin
 			? route.continue()
@@ -108,7 +109,7 @@ test('paper accents snap to a gallery print and stay on that photo at 320px', as
 	await page.mouse.up();
 	await expect(art).toHaveCount(2);
 	await b('Pin to photo').click();
-	await b('Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(art.last().locator('img')).toHaveJSProperty('naturalWidth', 512, { timeout: 60000 });
 	await b('Preview').click();

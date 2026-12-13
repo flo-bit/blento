@@ -66,6 +66,7 @@ test('canvas paste, duplicate and private copy across pages with pending uploads
 	await expect(cards).toHaveCount(1);
 	await cards.first().click();
 	await cards.first().press('Enter');
+	await page.getByText('Image description', { exact: true }).click();
 	await page.getByLabel('Alt text', { exact: true }).fill('The rising moon');
 	expect(await paste(page, 'https://example.org/field')).toBe(false);
 	await page.keyboard.press('Escape');
@@ -89,7 +90,7 @@ test('canvas paste, duplicate and private copy across pages with pending uploads
 	expect(await paste(page, 'https://example.org/studio')).toBe(true);
 	await expect(page.locator('[data-node][aria-label=Link]')).toHaveCount(1);
 	await expect(page.locator('[data-section]')).toHaveCount(1);
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(cards).toHaveCount(1, { timeout: 60000 });
 	await page.locator('nav[aria-label=Pages]').getByText('Studio', { exact: true }).click();
@@ -135,8 +136,7 @@ test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', a
 	await expect(carousel.locator('[data-media-id]')).toHaveCount(1);
 	await page.setViewportSize({ width: 320, height: 780 });
 	await photo.click();
-	await photo.locator('[data-settings-button]').click();
-	await page.getByText('Move or copy', { exact: true }).click();
+	await photo.locator('[data-settings-button]').click({ button: 'right' });
 	const select = page.getByLabel('Destination section');
 	await expect(select).toBeVisible();
 	await button(page, 'Copy').scrollIntoViewIfNeeded();
@@ -145,8 +145,7 @@ test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', a
 	await expect(gallery.locator('[data-media-id]')).toHaveCount(1);
 	await expect(photo).toHaveCount(1);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await gallery.locator('[data-node]').press('Enter');
-	await page.getByText('Move or copy', { exact: true }).click();
+	await gallery.locator('[data-node]').press('Shift+F10');
 	await select.selectOption({ label: '3. List' });
 	await button(page, 'Move').click();
 	await expect(list.locator('[data-node] img')).toHaveCount(1);

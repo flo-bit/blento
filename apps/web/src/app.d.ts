@@ -29,6 +29,7 @@ declare global {
 				USER_DATA_CACHE: KVNamespace;
 				OG_IMAGES?: R2Bucket;
 				WORKER_VERSION?: { id: string };
+				STICKER_CATALOG?: Pick<typeof globalThis, 'fetch'>;
 				CUSTOM_DOMAINS: KVNamespace;
 				OAUTH_SESSIONS: KVNamespace;
 				OAUTH_STATES: KVNamespace;

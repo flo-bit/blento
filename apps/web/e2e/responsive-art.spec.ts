@@ -66,7 +66,7 @@ test('hero: opt into a phone position by tap or drag, reset, undo and preview wi
 	await button(hero, 'Reposition image').press('ArrowLeft');
 	await expect(img).not.toHaveCSS('object-position', '66% 50%');
 	await button(hero, 'Done').click();
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await button(page, 'Preview').click({ timeout: 45000 });
 	await expect(img).toHaveCSS('object-position', '50% 50%');
@@ -122,14 +122,9 @@ test('explicit section corners also clip each gallery picture', async ({ page })
 	await open(page, 'court');
 	const image = page.locator('.picture').first();
 	await expect(image).toHaveCSS('border-radius', '0px');
-	await button(page, 'Gallery, section settings').click();
-	const style = page
-		.getByRole('dialog')
-		.locator('details')
-		.filter({ hasText: 'Section style' })
-		.first();
-	await style.locator('summary').first().click();
-	await style.getByLabel('Background', { exact: true }).selectOption('plain');
+	await button(page, 'Style Gallery background').click();
+	const style = page.getByRole('dialog');
+	await style.getByRole('radio', { name: 'Plain', exact: true }).click();
 	const corners = style.getByText('Rounded corners', { exact: true });
 	await corners.click();
 	await expect(image).toHaveCSS('border-radius', '12px');
@@ -146,7 +141,7 @@ test('320px: small collage lettering is flagged without moving tools', async ({ 
 	await open(page, 'port');
 	const tools = page.locator('[data-layer-tools]');
 	const height = await tools.evaluate((el) => el.clientHeight);
-	await page.getByRole('combobox', { name: 'Select layer' }).selectOption({ index: 1 });
+	await page.getByLabel('Layer text 7').focus();
 	await expect(tools.getByRole('status')).toContainText('Small on phone');
 	expect(await tools.evaluate((el) => el.clientHeight)).toBe(height);
 });

@@ -38,6 +38,7 @@
 		const editing = !!controls;
 		const ids = stickers.flatMap((s) => forDevice(s, phone ? 'default' : 'wide').anchor?.id ?? []);
 		let frame = 0;
+		const editor = root.dataset.atmoSite === 'editor';
 		function measure() {
 			if (!root) return;
 			const bounds = root.getBoundingClientRect();
@@ -48,6 +49,23 @@
 				page: { left: 0, top: 0, width: root.offsetWidth, height: root.offsetHeight },
 				targets
 			};
+			// A FLIP reorder changes visual bounds without a resize or another
+			// mutation. Follow finite editor transitions through the final frame.
+			if (
+				editor &&
+				(editing || ids.length) &&
+				root.getAnimations({ subtree: true }).some((a) => {
+					const effect = a.effect;
+					return (
+						a.playState === 'running' &&
+						effect instanceof KeyframeEffect &&
+						effect.target &&
+						!effect.target.closest('[data-sticker-layer]') &&
+						Number.isFinite(effect.getComputedTiming().endTime)
+					);
+				})
+			)
+				schedule();
 		}
 		function schedule() {
 			cancelAnimationFrame(frame);
@@ -80,6 +98,7 @@
 				attributes: true,
 				attributeFilter: ['style', 'open', 'data-layout', 'data-media-id']
 			});
+		if (editor) root.addEventListener('transitionrun', schedule);
 		root.addEventListener('transitionend', schedule);
 		observe();
 		measure();
@@ -87,6 +106,7 @@
 			cancelAnimationFrame(frame);
 			resize.disconnect();
 			mutations.disconnect();
+			root.removeEventListener('transitionrun', schedule);
 			root.removeEventListener('transitionend', schedule);
 		};
 	});

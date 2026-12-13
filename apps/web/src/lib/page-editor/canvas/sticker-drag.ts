@@ -1,4 +1,23 @@
-import { measureSubjects, type Point, type Rect, type StickerTarget } from '../../page/stickers.ts';
+import {
+	measureSubjects,
+	place,
+	type Point,
+	type Pose,
+	type Rect,
+	type StickerTarget
+} from '../../page/stickers.ts';
+
+// Move freely off the paper. Retain the pin while the sticker still overlaps
+// its subject, but never let the record's bounded relative offset trap it.
+export function moveSticker(pose: Pose, point: Point, page: Rect, anchor?: StickerTarget) {
+	if (anchor) {
+		const dx = Math.max(anchor.left - point.x, point.x - anchor.left - anchor.width, 0);
+		const dy = Math.max(anchor.top - point.y, point.y - anchor.top - anchor.height, 0);
+		if (Math.hypot(dx, dy) <= pose.size / 2 && dx <= anchor.width * 2 && dy <= anchor.height * 2)
+			return place(pose, point, page, anchor);
+	}
+	return place(pose, point, page);
+}
 
 export type Guide = { at: number; start: number; length: number };
 export type Alignment = { point: Point; x?: Guide; y?: Guide };
@@ -51,22 +70,70 @@ export function alignSticker(
 	return result;
 }
 
-// Animate the print, never the hit area or its persisted transform.
-export function settleSticker(id: string) {
+// Keep the upper left down and roll the opposite edge onto the page. Only
+// animate the print, never its hit area, saved rotation or Preview counterpart.
+const lifted = {
+	transform: 'rotate3d(1,-1,0,24deg) rotate(-3deg)',
+	filter: 'drop-shadow(5px 9px 5px rgb(0 0 0 / 24%)) brightness(1.06)'
+};
+const flat = {
+	transform: 'rotate3d(1,-1,0,0deg) rotate(0deg)',
+	filter: 'drop-shadow(0 0 0 transparent) brightness(1)'
+};
+function artwork(id: string) {
 	if (
 		typeof window === 'undefined' ||
-		!window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+		window.matchMedia('(prefers-reduced-motion: reduce)').matches
 	)
 		return;
-	const image = document.querySelector(`[data-editing] [data-artwork="${CSS.escape(id)}"] img`);
-	image?.animate(
-		[
-			{ transform: 'scale(1.055)' },
-			{ transform: 'scale(.978)', offset: 0.62 },
-			{ transform: 'scale(1)' }
-		],
-		{ duration: 185, easing: 'ease-out' }
+	return document.querySelector(`[data-editing] [data-artwork="${CSS.escape(id)}"]`);
+}
+function animatePaper(image: HTMLImageElement, lift: boolean) {
+	for (const a of image.getAnimations()) if (a.id === 'sticker-paper') a.cancel();
+	const depth = Math.max(480, image.clientWidth * 4);
+	const frames = lift
+		? [flat, lifted]
+		: [
+				lifted,
+				{ ...flat, offset: 0.62 },
+				{
+					transform: 'rotate3d(1,-1,0,5deg) rotate(.6deg)',
+					offset: 0.79
+				},
+				flat
+			];
+	return image.animate(
+		frames.map((frame) => ({
+			...frame,
+			transform: `perspective(${depth}px) ${frame.transform}`,
+			transformOrigin: '18% 18%'
+		})),
+		{
+			id: 'sticker-paper',
+			duration: lift ? 135 : 330,
+			fill: lift ? 'forwards' : 'none',
+			easing: 'ease-out'
+		}
 	);
+}
+export function peelSticker(id: string) {
+	const image = artwork(id)?.querySelector('img');
+	if (image) return animatePaper(image, true);
+}
+export function settleSticker(id: string) {
+	const paper = artwork(id);
+	if (!paper) return;
+	const image = paper.querySelector('img');
+	if (image?.complete) animatePaper(image, false);
+	else
+		paper.addEventListener(
+			'load',
+			(event) => {
+				if (event.target instanceof HTMLImageElement && paper === artwork(id))
+					animatePaper(event.target, false);
+			},
+			{ capture: true, once: true }
+		);
 }
 
 // Shared by the picker ghost (before a sticker layer exists) and canvas moves.
@@ -115,11 +182,11 @@ export function dragSticker(
 	ghost.style.width = ghost.style.height = `${size}px`;
 	ghost.dataset.stickerDrag = '';
 	document.body.append(ghost);
+	if (!matchMedia('(prefers-reduced-motion: reduce)').matches) animatePaper(ghost, true);
 	const abort = new AbortController();
 	const options = { capture: true, signal: abort.signal };
 	let last = start;
 	let frame = 0;
-	const targets = measureSubjects(root, root.getBoundingClientRect());
 	const guides = stickerGuides(root);
 	function point(e: PointerEvent) {
 		const rect = root.getBoundingClientRect();
@@ -137,7 +204,7 @@ export function dragSticker(
 		const page = { width: root.offsetWidth, height: root.offsetHeight, left: 0, top: 0 };
 		const scale = rect.width / page.width;
 		const at = { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale };
-		const aligned = alignSticker(at, size, 0, page, targets, e.altKey ? -1 : 5);
+		const aligned = alignSticker(at, size, 0, page, measureSubjects(root, rect), e.altKey ? -1 : 5);
 		guides.show(aligned);
 		ghost.style.left = `${rect.left + aligned.point.x * scale}px`;
 		ghost.style.top = `${rect.top + aligned.point.y * scale}px`;

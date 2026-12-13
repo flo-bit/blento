@@ -94,9 +94,7 @@ for (const phone of [false, true])
 		}
 		const tile = page.locator('[data-webtile]');
 		await expect(tile).toContainText('Runs in Preview');
-		await expect(
-			page.locator('header button').filter({ hasText: 'Saved in this browser' })
-		).toBeAttached();
+		await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();
 		await page.reload();
 		await expect(tile).toBeVisible({ timeout: 60000 });
 		expect(

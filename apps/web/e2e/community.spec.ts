@@ -13,10 +13,11 @@ async function section(page: Page, name: string) {
 test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(120000);
 	const origin = new URL(baseURL ?? 'http://127.0.0.1:5199').origin;
+	await page.routeWebSocket('**/*', (socket) => socket.close());
 	await page.route('**/*', (route) => {
 		const r = route.request(),
 			url = new URL(r.url());
-		if ((/^https?:/.test(url.protocol) && url.origin !== origin) || r.method() === 'POST')
+		if ((/^https?:/.test(url.protocol) && url.origin !== origin) || r.method() !== 'GET')
 			return route.abort();
 		return route.continue();
 	});
@@ -68,8 +69,9 @@ test('neighbors and ring use portable links and keep their order after reload', 
 	await name.pressSequentially('Ash Lee');
 	await expect(name).toHaveValue('Ash Lee');
 	await neighbor.getByLabel('Note', { exact: true }).last().fill('Art by Ash Lee');
+	await button(page, 'Move neighbor').last().press('ArrowLeft');
+	await expect(button(page, 'Move neighbor').first()).toBeFocused();
 	await button(page, 'Edit Ash Lee').click();
-	await button(page, 'Move earlier').click();
 	await button(page, 'Save').click();
 	await button(page, 'Neighbors, section settings').click();
 	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('scraps');
@@ -82,6 +84,14 @@ test('neighbors and ring use portable links and keep their order after reload', 
 		await button(page, 'Add site').click();
 	}
 	const ring = page.locator('[data-community=webring]');
+	const grips = button(page, 'Move site');
+	await grips.first().dragTo(grips.last());
+	await expect(ring.getByLabel('Ring site name').first()).toHaveValue('previous.example');
+	await button(page, 'Remove site').first().click();
+	await expect(ring.getByLabel('Ring site name')).toHaveCount(1);
+	await button(page, 'Undo').click();
+	await button(page, 'Undo').click();
+	await expect(ring.getByLabel('Ring site name').first()).toHaveValue('next.example');
 	await page.setViewportSize({ width: 320, height: 850 });
 	const site = ring.getByLabel('Ring site name', { exact: true }).first();
 	await site.click();
@@ -93,7 +103,7 @@ test('neighbors and ring use portable links and keep their order after reload', 
 		expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 	}
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(button(page, 'Edit Ash Lee').locator('img')).toBeVisible({ timeout: 45000 });
 	await page
@@ -166,7 +176,7 @@ test('a hand-painted website button exports at native resolution and persists', 
 	await label.press('Enter');
 	await expect(page.getByRole('img', { name: 'You & Me' })).toBeVisible();
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await button(page, 'Edit You & Me').click();
 	await expect(button(page, 'Pixel 1, 1')).toHaveAttribute('aria-pressed', 'true');
@@ -203,7 +213,7 @@ test('Now and guestbook store a personal update and an existing post without wri
 	await expect(page.locator('[data-community=guestbook]')).toContainText(
 		'reader.example/post/3kabc'
 	);
-	await button(page, 'Saved in this browser').waitFor();
+	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(page.getByLabel('Update', { exact: true })).toHaveValue('The Dispossessed', {
 		timeout: 45000

@@ -1,6 +1,10 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Icon } from '@atmo-dev/kit';
-	import { Ellipsis, EyeOff, GripVertical, Palette, Plus } from '@sketchyicons/svelte';
+	import { EyeOff, GripVertical, Palette, Plus, SlidersHorizontal, X } from '@sketchyicons/svelte';
+	import { blockSettings } from '#lib/page-blocks/editor.ts';
+	import { kindOf } from '../document.ts';
+	import SectionWidth from './SectionWidth.svelte';
 	import { sectionLook, withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
 	import { patchBlock } from '#lib/page/blocks.ts';
 	import SectionSurface from '../ui/SectionSurface.svelte';
@@ -29,7 +33,13 @@
 	const name = $derived(ed.sectionName(section));
 	const look = $derived(sectionLook(section));
 	const hasGap = $derived(ed.content[0]?.id !== section.id);
+	const kind = $derived(kindOf(section));
+	const settings = $derived(
+		(kind === 'list' && addContent) ||
+			(!!blockSettings(kind) && kind !== 'buttons' && kind !== 'webring')
+	);
 	let paper = $state(false);
+	let gapOnly = $state(false);
 	let anchor = $state<HTMLElement>();
 	function change(patch: SectionLook) {
 		// A Hero's own fill normally covers the entire frame. Painting it directly replaces
@@ -41,52 +51,39 @@
 			ed.replaceBlock(withSectionLook(patchBlock(section, { tone: 'clear' }), patch));
 		} else ed.setSectionLook(section, patch);
 	}
-	function showPaper(target: HTMLElement) {
+	function showPaper(target: HTMLElement, gap = false) {
+		gapOnly = gap;
 		ed.select(null);
 		ed.currentId = section.id;
 		anchor = target;
 		paper = true;
 	}
-	// Only bare paper is clickable. Never intercept a field, link, crop or layout gesture.
-	function paperClick(point: HTMLElement) {
+	// Leave normal clicks to section selection and card context menus to the card.
+	function paperMenu(point: HTMLElement) {
 		const root = point.closest('section')!;
-		// Releasing pointer capture on Escape can send a click to the common
-		// ancestor of the drag handle and the release point, e.g. Split paper.
-		let pressed: EventTarget | null = null;
-		function down(event: PointerEvent) {
-			pressed = event.target;
-		}
-		function click(event: MouseEvent) {
-			const start = pressed;
-			pressed = null;
+		function menu(event: MouseEvent) {
 			if (
 				event.defaultPrevented ||
-				event.button !== 0 ||
-				start !== event.target ||
-				!(event.target instanceof HTMLElement)
+				!(event.target instanceof HTMLElement) ||
+				window.getSelection()?.toString()
 			)
 				return;
 			if (
 				event.target !== root &&
 				!event.target.matches(
-					'.story-feature:is(.clear, .hero:not(.photo)), .story-feature:is(.clear, .hero:not(.photo)) > .copy, .stories'
+					'[data-list-rows], .story-feature:is(.clear, .hero:not(.photo)), .story-feature:is(.clear, .hero:not(.photo)) > .copy, .stories'
 				)
 			)
 				return;
+			event.preventDefault();
 			event.stopPropagation();
 			const box = root.getBoundingClientRect();
 			point.style.left = `${((event.clientX - box.left) * 100) / box.width}%`;
 			point.style.top = `${((event.clientY - box.top) * 100) / box.height}%`;
 			showPaper(point);
 		}
-		root.addEventListener('pointerdown', down, true);
-		root.addEventListener('click', click);
-		return {
-			destroy() {
-				root.removeEventListener('pointerdown', down, true);
-				root.removeEventListener('click', click);
-			}
-		};
+		root.addEventListener('contextmenu', menu);
+		return { destroy: () => root.removeEventListener('contextmenu', menu) };
 	}
 	let drag = $state<{
 		pointer: number;
@@ -132,6 +129,17 @@
 		if (event.clientY < 90) window.scrollBy(0, -16);
 		else if (event.clientY > window.innerHeight - 48) window.scrollBy(0, 16);
 	}
+	$effect(() => {
+		if (!drag) return;
+		function escape(event: KeyboardEvent) {
+			if (event.key !== 'Escape') return;
+			event.preventDefault();
+			event.stopPropagation();
+			drag = undefined;
+		}
+		window.addEventListener('keydown', escape, true);
+		return () => window.removeEventListener('keydown', escape, true);
+	});
 	function end(event: PointerEvent) {
 		if (!drag || drag.pointer !== event.pointerId) return;
 		if (drag.to !== drag.from && ed.content.indexOf(section) === drag.from)
@@ -140,7 +148,7 @@
 	}
 </script>
 
-<span class="pointer-events-none absolute size-px" use:paperClick></span>
+<span class="pointer-events-none absolute size-px" use:paperMenu></span>
 {#if hasGap}
 	<SectionGap
 		{name}
@@ -148,14 +156,14 @@
 		{touch}
 		visible={current || paper}
 		commit={(gapBefore) => change({ gapBefore })}
-		open={showPaper}
+		open={(button) => showPaper(button, true)}
 	/>
 {/if}
 {#if anchor}
 	<Sheet
 		bind:open={paper}
 		{anchor}
-		title="{name} appearance"
+		title={gapOnly ? `Gap above ${name}` : `${name} background`}
 		side="right"
 		align="start"
 		onCloseAutoFocus={(event) => {
@@ -168,16 +176,44 @@
 		}}
 	>
 		<div class="grid gap-3 text-[.8125rem]">
-			{#if hasGap}<SectionSurfaceGap {look} {change} />{/if}
-			<SectionSurface {ed} {section} {look} {change} samples />
+			{#if gapOnly}
+				<SectionSurfaceGap {look} {change} />
+			{:else}
+				<SectionSurface {ed} {section} {look} {change} />
+			{/if}
 		</div>
 	</Sheet>
 {/if}
+<SectionWidth
+	{name}
+	width={look.width}
+	narrow={section.style?.width === 'narrow'}
+	visible={current || touch}
+	commit={(width) => change({ width })}
+/>
+<button
+	type="button"
+	aria-label="Delete {name} section"
+	title="Delete section"
+	class={[
+		'remove bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 absolute z-10 grid size-7 cursor-pointer place-items-center rounded-full border shadow-sm hover:text-red-500',
+		!current &&
+			!hidden &&
+			!touch &&
+			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
+	]}
+	onclick={(event) => {
+		event.stopPropagation();
+		ed.remove(section.id);
+	}}
+>
+	<Icon img={X} size={16} />
+</button>
 <div
 	data-section-handle
 	class:with-gap={hasGap}
 	class={[
-		'handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute -top-[31px] left-3 z-10 flex h-7 max-w-[calc(100%-1.5rem)] items-center rounded-full border shadow-sm motion-safe:transition-opacity',
+		'handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute -top-[31px] left-0 z-10 flex h-7 max-w-[calc(100%-2rem)] items-center rounded-full border shadow-sm motion-safe:transition-opacity',
 		!current &&
 			!touch &&
 			!hidden &&
@@ -200,7 +236,9 @@
 				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 					e.preventDefault();
 					e.stopPropagation();
+					const button = e.currentTarget;
 					ed.moveSection(section, e.key === 'ArrowUp' ? -1 : 1);
+					void tick().then(() => button.focus({ preventScroll: true }));
 				}
 			}}
 			onclick={(e) => e.stopPropagation()}
@@ -208,27 +246,46 @@
 			<Icon img={GripVertical} size={15} />
 		</button>
 	{/if}
-	<button
-		type="button"
-		class="min-w-0! gap-1.5 px-2.5 text-xs font-medium"
-		data-settings={section.id}
-		aria-label="{name}, section settings"
-		onclick={(e) => {
-			e.stopPropagation();
-			ed.select(section.id, true);
-		}}
-	>
-		{#if hidden}<Icon img={EyeOff} size={14} />{/if}<span class="truncate">{name}</span><Icon
-			img={Ellipsis}
-			size={15}
-			class="shrink-0"
-		/>
-	</button>
+	{#if hidden}
+		<button
+			type="button"
+			title="Show on site"
+			aria-label="Show {name} on site"
+			onclick={(event) => {
+				event.stopPropagation();
+				change({ hidden: undefined });
+			}}
+		>
+			<Icon img={EyeOff} size={15} />
+		</button>
+	{/if}
+	{#if settings}
+		<button
+			type="button"
+			title="{name} settings"
+			class="min-w-0! gap-1.5 px-2 text-xs font-medium"
+			data-settings={section.id}
+			aria-label="{name}, section settings"
+			onclick={(event) => {
+				event.stopPropagation();
+				if (kind === 'list') addContent?.();
+				else ed.select(section.id, true);
+			}}
+		>
+			<span class="truncate">{name}</span><Icon
+				img={SlidersHorizontal}
+				size={14}
+				class="shrink-0"
+			/>
+		</button>
+	{:else}
+		<span class="truncate px-2 text-xs font-medium">{name}</span>
+	{/if}
 	<button
 		type="button"
 		data-paper
 		aria-label="Style {name} background"
-		title="Background and text spacing"
+		title="Background"
 		onclick={(event) => {
 			event.stopPropagation();
 			showPaper(event.currentTarget);
@@ -236,7 +293,7 @@
 	>
 		<Icon img={Palette} size={15} />
 	</button>
-	{#if addContent}
+	{#if addContent && kind !== 'list'}
 		<button
 			type="button"
 			title="Add to {name}"
@@ -256,14 +313,13 @@
 <button
 	type="button"
 	class={[
-		'bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute top-full left-1/2 z-10 mt-1 grid size-7 -translate-x-1/2 cursor-pointer place-items-center rounded-full border shadow-sm',
-		touch && 'size-9',
+		'bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute top-full left-1/2 z-10 mt-1 flex -translate-x-1/2 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium whitespace-nowrap shadow-sm',
+		touch ? 'h-9' : 'h-7',
 		!current &&
 			!touch &&
 			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
 	]}
-	aria-label="Insert after {name}"
-	title="Insert section below"
+	aria-label="New section after {name}"
 	onclick={(e) => {
 		e.stopPropagation();
 		ed.select(null);
@@ -271,7 +327,7 @@
 		insert();
 	}}
 >
-	<Icon img={Plus} size={15} />
+	<Icon img={Plus} size={15} /> New section
 </button>
 {#if drag?.y !== undefined && drag.to !== drag.from}
 	<div
@@ -292,6 +348,10 @@
 	.handle.with-gap {
 		max-width: calc(100% - 6.5rem);
 	}
+	.remove {
+		top: -31px;
+		right: -10px;
+	}
 	.handle button {
 		display: flex;
 		align-items: center;
@@ -305,12 +365,17 @@
 		background: color-mix(in srgb, currentColor 9%, transparent);
 	}
 	@media (pointer: coarse) {
+		.remove {
+			width: 2.125rem;
+			height: 2.125rem;
+			top: -2.45rem;
+		}
 		.handle {
 			height: 2.125rem;
 			top: -2.45rem;
 		}
 		.handle button {
-			min-width: 2.125rem;
+			min-width: 2rem;
 		}
 	}
 </style>

@@ -6,8 +6,9 @@
  */
 import * as TID from '@atcute/tid';
 import type { SiteIcons } from './site-icons.ts';
-import { readHeader } from '../page/header.ts';
-import { configuredFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
+import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
+import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
+import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -29,7 +30,6 @@ import {
 	setPositionOfNewItem,
 	slugify,
 	uniquePath,
-	addPage as addDraftPage,
 	deletePage as deleteDraftPage,
 	setDraftHome,
 	toggleNavigation,
@@ -82,14 +82,15 @@ import {
 import { isSticker } from '../page/stickers.ts';
 import { newTile, webTile } from './webtile.ts';
 import { tileAddress } from '../page/webtile.ts';
+import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
-import { withSectionLook, type SectionLook } from '../page/section-look.ts';
+import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, type SocialGroup } from '../page/social.ts';
 import { socialNode } from './social.ts';
-import { elementOf, elements, fits, registry, type Element } from './registry.ts';
+import { elementOf, elements, fits, liveFeed, registry, type Element } from './registry.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -113,6 +114,12 @@ export class EditorState {
 	slot = $state<({ section: string } & Cell) | null>(null);
 	/** The arrangement edited. */
 	arrangement = $state<Arrangement>('wide');
+	/** A narrow Grid uses phone cells without changing the device for the rest of the page. */
+	gridArrangement(section?: PageNode): Arrangement {
+		return section && (sectionLook(section).width ?? section.style?.width) === 'narrow'
+			? 'default'
+			: this.arrangement;
+	}
 	/** How much smaller the page is drawn (the desktop arrangement on a phone). */
 	zoom = $state(1);
 	/** The selected element's settings are open. */
@@ -127,6 +134,7 @@ export class EditorState {
 	note = $state<{ text: string; action?: { label: string; run: () => void } } | null>(null);
 	#noteTimer: ReturnType<typeof setTimeout> | undefined;
 	#load: () => Promise<PageDocument>;
+	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string }[]>;
 
 	constructor(core: CorePageEditor, load: () => Promise<PageDocument>) {
@@ -228,8 +236,8 @@ export class EditorState {
 	}
 	typeOf(node: PageNode): CoreCardType | undefined {
 		// A composed row may have the same native fallback as a single-source
-		// card. Never offer its card-specific controls or convert it into a Grid.
-		if (configuredFeed(node)) return;
+		// card. Never offer its card-specific controls.
+		if (configuredFeed(node)) return liveFeed;
 		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
 		if (webTile.match(node)) return webTile;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
@@ -241,7 +249,8 @@ export class EditorState {
 	/** What a node is called in titles. */
 	nameOf(node: PageNode): string {
 		if (!this.find(node.id)?.parent) return sectionName(node);
-		if (configuredFeed(node)) return 'Live list';
+		const feed = configuredFeed(node);
+		if (feed) return feedTitle(feed);
 		return this.elementOf(node)?.name ?? this.typeOf(node)?.meta.name ?? 'Element';
 	}
 	sectionName = sectionName;
@@ -259,7 +268,7 @@ export class EditorState {
 		return this.menu.some((item) => item.uri === uri);
 	}
 	profileOf(page: StoredPage): ProfilePosition {
-		return profilePosition(page);
+		return profileStyle(readHeader(page.value.theme)) === 'hidden' ? 'none' : profilePosition(page);
 	}
 	/** Elements that fit where the next one goes: some only fit a card grid. */
 	get fitting(): Element[] {
@@ -363,8 +372,9 @@ export class EditorState {
 	addNode(
 		type: CoreCardType,
 		settings: CardSettings,
-		input?: { file: File; url: string } | { group: SocialGroup }
+		input?: { file: File; url: string } | { group: SocialGroup } | { feed: Feed }
 	): { id: string } | { error: string } {
+		const feed = input && 'feed' in input ? input.feed : undefined;
 		const file = input && 'file' in input ? input : undefined;
 		const group = input && 'group' in input ? input.group : undefined;
 		if (type.cardType === 'link' && !toUri(settings.href) && !appLinkUri(settings.href))
@@ -401,8 +411,21 @@ export class EditorState {
 			: undefined;
 		const pasted = file && pasteFile(this.doc, file.file, file.url, { page: this.open, id });
 		if (file && pasted?.name !== 'insertNode') return { error: 'Could not add that image.' };
-		const made =
-			type === webTile
+		const made = feed
+			? {
+					node: withFeed(
+						{
+							id,
+							kind: 'container',
+							preset: 'list',
+							layout: { $type: 'page.atmo.layout#flow' },
+							...(placement ? { placement } : {})
+						},
+						feed
+					),
+					tasks: []
+				}
+			: type === webTile
 				? newTile(settings, id, placement)
 				: group
 					? {
@@ -438,11 +461,12 @@ export class EditorState {
 				}
 			}
 		];
-		if (grid && slot && slot.section === section.id) {
+		// The empty-grid starter is only a shortcut. Give a feed its readable
+		// default size there, but honor a specific gap in an existing layout.
+		if (grid && slot && slot.section === section.id && (!feed || section.children?.length)) {
+			const arrangement = this.gridArrangement(section);
 			const own =
-				this.arrangement === 'wide'
-					? { w: item.w, h: item.h }
-					: { w: item.mobileW, h: item.mobileH };
+				arrangement === 'wide' ? { w: item.w, h: item.h } : { w: item.mobileW, h: item.mobileH };
 			const width = Math.min(slot.width > 1 ? slot.width : own.w, 8);
 			const height = slot.height > 1 ? slot.height : own.h;
 			all.push({
@@ -450,7 +474,7 @@ export class EditorState {
 				args: {
 					page: this.open,
 					node: id,
-					arrangement: this.arrangement,
+					arrangement,
 					cell: { x: Math.min(slot.x, 8 - width), y: slot.y, width, height }
 				}
 			});
@@ -464,6 +488,9 @@ export class EditorState {
 	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
 	detect(text: string): { element: Element; settings: CardSettings } | null {
 		const fitting = this.fitting;
+		const grain = grainAddress(text);
+		const gallery = fitting.find((entry) => entry.type.cardType === 'grain-gallery');
+		if (gallery && grain) return { element: gallery, settings: grain };
 		if (text.trim().startsWith('at://')) {
 			const element = fitting.find((entry) => entry.type === webTile);
 			const pointer = tileAddress(text);
@@ -479,7 +506,8 @@ export class EditorState {
 		if (!/^https?:$/.test(url.protocol)) return null;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
-		if (found && element) return { element, settings: found.settings as CardSettings };
+		if (found && element && element.type.cardType !== 'grain-gallery')
+			return { element, settings: found.settings as CardSettings };
 		const link = fitting.find((entry) => entry.type.cardType === 'link');
 		return link ? { element: link, settings: { href: url.href } } : null;
 	}
@@ -720,11 +748,12 @@ export class EditorState {
 		this.say(`${name} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
 	setCell(id: string, cell: Cell, tx?: ReturnType<CorePageEditor['transaction']>) {
-		const args = { page: this.open, node: id, arrangement: this.arrangement, cell };
+		const arrangement = this.gridArrangement(this.find(id)?.parent);
+		const args = { page: this.open, node: id, arrangement, cell };
 		return tx ? tx.run('setCell', args) : this.core.run('setCell', args);
 	}
 	resize(node: PageNode, width: number, height: number) {
-		const cell = cellOf(node, this.arrangement);
+		const cell = cellOf(node, this.gridArrangement(this.find(node.id)?.parent));
 		this.setCell(node.id, { ...cell, width, height, x: Math.min(cell.x, 8 - width) });
 	}
 	/** A move or resize without dragging (the arrow keys); quick steps join one undo step. */
@@ -889,39 +918,52 @@ export class EditorState {
 		});
 		if (ok) this.currentId = id;
 	}
-	addFeedRow() {
-		const section = this.section;
-		if (!section || kindOf(section) !== 'links') return;
-		const id = this.core.freeId(this.open);
-		const node = withFeed(
-			{ id, kind: 'container', preset: 'list', layout: { $type: 'page.atmo.layout#flow' } },
-			{ sources: [{ kind: 'posts', count: 5 }], count: 5 }
-		);
-		const result = this.core.run('insertNode', { page: this.open, parent: section.id, node });
-		if ('error' in result) return this.say(result.error.message);
-		this.slot = null;
-		this.select(id, true);
+	get canAddFeed() {
+		return this.canInsertCard && ['grid', 'links'].includes(kindOf(this.#target().section));
+	}
+	// Keep legacy cards untouched until the author explicitly saves a live feed.
+	cardFeed(node: PageNode) {
+		const configured = configuredFeed(node);
+		if (configured || !node.generatedChildren || obj(node.style).feed !== undefined)
+			return configured;
+		const type = this.typeOf(node)?.cardType;
+		if (type === 'publicationList' || type === 'upcomingEvents') {
+			const input = node.inputs?.find((i) => i.name === node.generatedChildren?.input);
+			if (!input || obj(input.source).repo || node.generatedChildren.maxItems) return;
+			return newFeed(type === 'publicationList' ? 'blog' : 'events');
+		}
+	}
+	feedDraft = $state.raw<{ feed: Feed; node?: PageNode }>();
+	openFeed(feed: Feed, node?: PageNode) {
+		this.settingsOpen = false;
+		this.feedDraft = { feed, node };
+	}
+	addFeedRow(feed: Feed = { sources: [{ kind: 'posts', count: 5 }], count: 5 }) {
+		return this.addNode(liveFeed, {}, { feed });
 	}
 	editFeed(node: PageNode, feed: Feed) {
 		const current = this.find(node.id)?.node;
-		if (!current || !readFeed(current)) return;
+		if (!current || !(readFeed(current) || this.cardFeed(current)))
+			return 'This feed is no longer available.';
 		try {
 			const result = this.core.run('replaceNode', {
 				page: this.open,
 				node: withFeed(current, feed),
 				tasks: tasksOf(this.doc, this.page, everyId([current]))
 			});
-			if ('error' in result) this.say(result.error.message);
+			if ('error' in result) return result.error.message;
 		} catch (error) {
-			this.say(error instanceof Error ? error.message : 'Could not change the feed.');
+			return error instanceof Error ? error.message : 'Could not change the feed.';
 		}
 	}
+	beforeSectionMove?: () => void;
 	moveSection(section: PageNode, by: number) {
 		const sections = this.sections;
 		const content = this.content;
 		const at = content.indexOf(section);
 		const target = content[at + by];
 		if (!target || at < 0 || !by) return;
+		this.beforeSectionMove?.();
 		this.currentId = section.id;
 		this.core.run('moveSection', {
 			page: this.open,
@@ -1110,14 +1152,7 @@ export class EditorState {
 	// --- Pages -------------------------------------------------------------------------------
 
 	addPage(title: string) {
-		const name = title.trim() || 'New page';
-		const rkey = TID.now();
-		const ok = this.edit((draft) => {
-			const path = uniquePath(draft, slugify(name) || '/page');
-			addDraftPage(draft, { title: name, path }, rkey);
-		});
-		if (ok) this.openPage(rkey);
-		return ok ? rkey : undefined;
+		return addMenuPage(this, title);
 	}
 	defaultMenuLabel(page: StoredPage) {
 		return Array.from(titleOf(this.doc, page).trim()).slice(0, 64).join('');
@@ -1158,6 +1193,7 @@ export class EditorState {
 	setInMenu(page: StoredPage, on: boolean) {
 		this.edit((draft) => {
 			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
+			if (on) startMenu(this, draft);
 			toggleNavigation(draft, target, on);
 		});
 	}
@@ -1167,7 +1203,7 @@ export class EditorState {
 		this.edit((draft) => void deleteDraftPage(draft, page.rkey));
 		this.say(`${this.pageTitle(page)} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
-	setProfile(page: StoredPage, position: ProfilePosition) {
+	setProfile(page: StoredPage, position: ProfilePosition, style?: ProfileStyle) {
 		this.#followLayout.set(page.rkey, false);
 		this.edit((draft) => {
 			const target = draft.pages.find((entry) => entry.rkey === page.rkey)!;
@@ -1177,9 +1213,10 @@ export class EditorState {
 			const at = sections.findIndex(
 				(node) => obj(node.content).$type === 'page.atmo.content#profile'
 			);
-			if (position === 'none') {
-				if (at >= 0) sections.splice(at, 1);
-			} else if (at >= 0) {
+			// Hiding keeps the node, its image framing and any unknown fields intact.
+			setProfileStyle(target, position === 'none' ? 'hidden' : style);
+			if (position === 'none') return;
+			if (at >= 0) {
 				sections[at] = {
 					...sections[at],
 					presentation: {
@@ -1196,6 +1233,23 @@ export class EditorState {
 				sections.unshift(node);
 			}
 			target.value.sections = sections;
+		});
+	}
+	setSharingImage(
+		key: 'favicon' | 'openGraphImage',
+		image?: Awaited<ReturnType<SiteIcons['add']>>
+	) {
+		return this.edit((draft) => {
+			const site = draft.site.value;
+			if (key === 'openGraphImage') {
+				if (image) site.openGraphImage = { image };
+				else delete site.openGraphImage;
+			} else {
+				const theme = { ...obj(site.theme) };
+				if (image) theme.favicon = { image };
+				else delete theme.favicon;
+				site.theme = theme;
+			}
 		});
 	}
 	setSitePicture(image?: Awaited<ReturnType<SiteIcons['add']>>) {

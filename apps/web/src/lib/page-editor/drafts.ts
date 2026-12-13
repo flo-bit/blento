@@ -23,7 +23,7 @@ function db(): Promise<IDBDatabase | null> {
 
 // Kit 0.46.2 gives each edit a UUID. Older drafts can lack one; compare their original
 // JSON before unpacking (which replaces temporary URLs and restores the icon).
-type StoredDraft = { revision?: string; localIcon?: Blob };
+type StoredDraft = { revision?: string; localIcon?: Blob; siteBytes?: ArrayBuffer[] };
 function revision(record?: StoredDraft): string | undefined {
 	return record?.revision ?? JSON.stringify(record);
 }
@@ -95,7 +95,7 @@ export function draftImages() {
  * then each listed draft. Later reads (including flush's undo/save checks) must never
  * grant permission to replace another tab's edits, even for an initially absent key. */
 export function idbDrafts(
-	icons?: SiteIcons,
+	icons?: Pick<SiteIcons, 'bytes' | 'restore'>,
 	onConflict?: () => void,
 	blankSite = false
 ): NonNullable<PageHost['drafts']> {
@@ -180,17 +180,22 @@ export function idbDrafts(
 				const version = revision(record);
 				if (version !== undefined) expected.set(key, version);
 			} else matches(key, record);
-			if (record?.localIcon instanceof Blob && icons) {
-				await icons.add(record.localIcon);
+			if (record && icons) {
+				icons.restore(
+					record.siteBytes ?? (record.localIcon ? [await record.localIcon.arrayBuffer()] : [])
+				);
 				delete record.localIcon;
+				delete record.siteBytes;
 			}
 			return images.unpack(record);
 		},
 		set: async (key, value) => {
 			if (key === indexKey || conflicts.has(key)) return;
 			const record = await images.pack(value);
-			const icon = record?.collection === 'page.atmo.site' && icons?.file(record.value);
-			if (icon) record.localIcon = icon;
+			if (record?.collection === 'page.atmo.site' && icons) {
+				const files = icons.bytes(record.value);
+				if (files.length) record.siteBytes = files;
+			}
 			await change(key, record);
 		},
 		delete: (key) => change(key)

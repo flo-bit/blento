@@ -14,6 +14,7 @@
 	import MadeWithBlento from '#lib/website/view/MadeWithBlento.svelte';
 	import Profile from '#lib/website/view/Profile.svelte';
 	import type { AtmoView } from '#lib/page/types.ts';
+	import { headerSlots } from '#lib/page/header.ts';
 	import { avatarHref } from '../profile-link.ts';
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
@@ -36,14 +37,17 @@
 
 	const profileNode = $derived(view.sections.find((n) => n.type === 'profile'));
 	const layout = $derived(view.header?.layout);
-	const side = $derived(layout ? layout === 'rail' : profileNode?.position === 'side');
+	const slots = $derived(
+		headerSlots(view.header, profileNode?.position ?? 'none', view.navigation.length)
+	);
+	const side = $derived(slots.side);
 	const intro = $derived(view.sections.find((n) => n.type !== 'profile'));
 	const narrowIntro = $derived(
 		intro?.type === 'flow' && !intro.sectionKind && !intro.horizontal && intro.width === 'narrow'
 	);
 	// Keep the top profile in the same column as a narrow page's content.
 	const narrow = $derived(
-		(!layout || layout === 'center') &&
+		(!layout || layout === 'center' || slots.topProfile) &&
 			view.sections.some((n) => n.type === 'profile' && n.position === 'top') &&
 			view.sections.some((n) => n.type === 'flow') &&
 			view.sections.every((n) => n.type === 'profile' || n.width === 'narrow')
@@ -52,7 +56,8 @@
 	const avatar = $derived(avatarHref(view.base, data.publication?.url));
 	// `?v=`: the page's last edit, when it has one.
 	const image = $derived(
-		`${PUBLIC_DOMAIN}/${view.did}/og-new.png${data.updatedAt ? `?v=${data.updatedAt}` : ''}`
+		view.openGraphImage ??
+			`${PUBLIC_DOMAIN}/${view.did}/og-new.png${data.updatedAt ? `?v=${data.updatedAt}` : ''}`
 	);
 
 	// The theme's variables. The server writes them into the page as a <style> that the CSP allows
@@ -103,26 +108,43 @@
 			data-sveltekit-reload
 			data-header-fade={view.header?.fade}
 		>
+			{#snippet identity()}
+				<Profile
+					{data}
+					header={layout}
+					href={safeHref(avatar)}
+					imageFrame={profileNode?.imageFrame}
+				/>
+			{/snippet}
+			{#snippet independentProfile()}
+				{@const style = slots.profileLayout}
+				<Header layout={style} profileOnly>
+					{#snippet profile()}
+						<Profile
+							{data}
+							header={style === 'bar' ? 'classic' : style}
+							href={safeHref(avatar)}
+							imageFrame={profileNode?.imageFrame}
+						/>
+					{/snippet}
+				</Header>
+			{/snippet}
 			{#snippet masthead()}
 				{#if layout}
 					<Header
 						{layout}
 						items={view.navigation}
-						overlay={intro?.type === 'flow' && intro.sectionKind === 'hero'}
+						profile={view.header?.separate ? undefined : identity}
+						overlay={!side &&
+							!slots.topProfile &&
+							intro?.type === 'flow' &&
+							intro.sectionKind === 'hero'}
 					>
-						{#snippet profile()}
-							<Profile
-								{data}
-								header={layout}
-								href={safeHref(avatar)}
-								imageFrame={profileNode?.imageFrame}
-							/>
-						{/snippet}
 						{#snippet links()}<Navigation {view} />{/snippet}
 					</Header>
 				{/if}
 			{/snippet}
-			{#if layout && !side}
+			{#if layout && !slots.rail}
 				{@render masthead()}
 			{:else if !layout && view.navigation.length && !side}
 				<Navigation {view} />
@@ -141,14 +163,25 @@
 							: '@5xl/wrapper:max-w-4xl'
 				]}
 			>
-				{#if layout === 'rail'}
-					<div class="min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-0 @5xl/wrapper:self-start">
-						{@render masthead()}
+				{#if layout && side}
+					<div
+						class={[
+							'min-w-0 @5xl/wrapper:sticky @5xl/wrapper:top-0 @5xl/wrapper:self-start',
+							slots.sideProfile && '@5xl/wrapper:max-h-dvh @5xl/wrapper:overflow-y-auto'
+						]}
+					>
+						{#if slots.rail}{@render masthead()}{/if}
+						{#if slots.sideProfile}{@render independentProfile()}{/if}
 					</div>
 				{:else}<div></div>{/if}
 				<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
 					{#if !layout && view.navigation.length && side}
 						<Navigation {view} />
+					{/if}
+					{#if layout && slots.topProfile}
+						<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
+							{@render independentProfile()}
+						</div>
 					{/if}
 					{#if view.empty}
 						<div class="@container/grid relative px-2 py-8 lg:px-8">

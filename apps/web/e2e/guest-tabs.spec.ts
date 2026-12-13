@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 const siteName = (page: Page) => page.getByRole('textbox', { name: 'Site name' });
-const saved = (page: Page) => page.getByRole('button', { name: 'Saved in this browser' });
+const saved = (page: Page) => page.locator('[data-guest-draft="saved"]');
 const publish = (page: Page) => page.getByRole('button', { name: 'Publish', exact: true });
 const conflict = (page: Page) => page.getByRole('dialog', { name: 'Draft changed in another tab' });
 

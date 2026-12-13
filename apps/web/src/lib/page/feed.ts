@@ -1,4 +1,4 @@
-import { isCanonicalResourceUri, parseCanonicalResourceUri } from '@atcute/lexicons/syntax';
+import { isCanonicalResourceUri, isDid, parseCanonicalResourceUri } from '@atcute/lexicons/syntax';
 import {
 	authorFeed,
 	itemsBinding,
@@ -16,9 +16,27 @@ export type FeedSource = {
 	kind: 'blog' | 'events' | 'posts' | 'rss';
 	count: number;
 	publication?: string;
+	authorDid?: string;
 	url?: string;
+	pins?: string[];
+	soonest?: boolean;
 };
 export type Feed = { sources: FeedSource[]; count: number };
+
+export const feedNames = {
+	blog: 'Blog posts',
+	posts: 'Bluesky posts',
+	events: 'Upcoming events',
+	rss: 'RSS feed'
+};
+export const feedTitle = (feed: Feed) =>
+	[...new Set(feed.sources.map((s) => feedNames[s.kind]))].join(' · ');
+export function newFeed(kind: FeedSource['kind']): Feed {
+	return {
+		sources: [{ kind, count: 5, ...(kind === 'events' ? { soonest: true } : {}) }],
+		count: 5
+	};
+}
 
 const DOCUMENT = 'site.standard.document';
 const EVENT = 'community.lexicon.calendar.event';
@@ -33,20 +51,48 @@ function count(value: unknown, max: number): number {
 }
 
 function sourceOf(value: unknown): FeedSource {
-	const { kind, publication, url, count: limit } = obj(value);
+	const { kind, publication, authorDid, url, count: limit, pins, soonest, ...extra } = obj(value);
 	const n = count(limit, 20);
-	if ((kind !== 'blog' && publication !== undefined) || (kind !== 'rss' && url !== undefined))
+	if (
+		(kind !== 'blog' && publication !== undefined) ||
+		(kind !== 'rss' && url !== undefined) ||
+		(kind !== 'posts' && authorDid !== undefined)
+	)
 		throw new Error('Unexpected feed source fields.');
-	if (kind === 'events' || kind === 'posts') return { kind, count: n };
+	if (kind === 'events') {
+		const source: FeedSource = { ...extra, kind, count: n };
+		if (soonest !== undefined) {
+			if (typeof soonest !== 'boolean') throw new Error('Choose an event order.');
+			source.soonest = soonest;
+		}
+		if (pins !== undefined) {
+			if (!Array.isArray(pins) || pins.length > 7) throw new Error('Choose up to 7 pinned events.');
+			source.pins = Array.from(pins, (value) => {
+				const uri = typeof value === 'string' ? value.trim() : '';
+				if (!isCanonicalResourceUri(uri) || parseCanonicalResourceUri(uri).collection !== EVENT)
+					throw new Error('Use at://did:…/community.lexicon.calendar.event/…');
+				return uri;
+			});
+		}
+		return source;
+	}
+	if (pins !== undefined || soonest !== undefined)
+		throw new Error('Only events can be pinned or sorted by start time.');
+	if (kind === 'posts') {
+		if (authorDid === undefined) return { ...extra, kind, count: n };
+		const did = typeof authorDid === 'string' ? authorDid.trim() : '';
+		if (!isDid(did)) throw new Error('Enter the account DID, starting with did:.');
+		return { ...extra, kind, count: n, authorDid: did };
+	}
 	if (kind === 'blog') {
-		if (publication === undefined) return { kind, count: n };
+		if (publication === undefined) return { ...extra, kind, count: n };
 		const uri = typeof publication === 'string' ? publication.trim() : '';
 		if (
 			!isCanonicalResourceUri(uri) ||
 			parseCanonicalResourceUri(uri).collection !== 'site.standard.publication'
 		)
 			throw new Error('Enter a publication URI with a DID.');
-		return { kind, count: n, publication: uri };
+		return { ...extra, kind, count: n, publication: uri };
 	}
 	if (kind === 'rss') {
 		const href =
@@ -56,20 +102,25 @@ function sourceOf(value: unknown): FeedSource {
 		if (href && href.length <= 2048) {
 			const parsed = new URL(href);
 			parsed.hash = '';
-			if (!parsed.username && !parsed.password) return { kind, count: n, url: parsed.href };
+			if (!parsed.username && !parsed.password)
+				return { ...extra, kind, count: n, url: parsed.href };
 		}
 		throw new Error('Enter an HTTP or HTTPS feed URL.');
 	}
 	throw new Error('Unknown feed source.');
 }
 
-function validate(value: unknown): Feed {
+export function validateFeed(value: unknown): Feed {
 	const feed = obj(value);
 	if (!Array.isArray(feed.sources) || !feed.sources.length || feed.sources.length > 8)
 		throw new Error('Choose between 1 and 8 sources.');
 	const sources = Array.from(feed.sources, sourceOf);
-	const keys = sources.map((s) => s.publication ?? s.url ?? s.kind);
-	if (new Set(keys).size !== sources.length) throw new Error('Choose each source only once.');
+	const keys = sources.flatMap((s) => [
+		s.publication ?? s.authorDid ?? s.url ?? s.kind,
+		...(s.pins ?? [])
+	]);
+	if (keys.length > 8) throw new Error('Choose up to 8 sources, including pinned events.');
+	if (new Set(keys).size !== keys.length) throw new Error('Choose each source only once.');
 	return { sources, count: count(feed.count, 50) };
 }
 
@@ -78,7 +129,7 @@ export function configuredFeed(node: PageNode): Feed | undefined {
 	const feed = obj(node.style).feed;
 	if (!node.generatedChildren || !feed) return;
 	try {
-		return validate(feed);
+		return validateFeed(feed);
 	} catch {
 		return;
 	}
@@ -135,7 +186,11 @@ export function feedList(source: FeedSource, view?: string, itemPage?: string) {
 	const { kind, count, publication, url } = source;
 	switch (kind) {
 		case 'posts':
-			return listNode(authorFeed(OWNER, count), itemsBinding('feed', view ?? 'post'), count);
+			return listNode(
+				authorFeed(source.authorDid ?? OWNER, count),
+				itemsBinding('feed', view ?? 'post'),
+				count
+			);
 		case 'rss':
 			return listNode(
 				query(RSS, { url, limit: count }, TOOLS_ATMO),
@@ -166,7 +221,7 @@ function extensions(value: unknown, fields: string[]) {
 
 /** Keep one ordinary list as the fallback for readers without composition support. */
 export function withFeed(node: PageNode, feed: Feed): PageNode {
-	const normalized = validate(feed);
+	const normalized = validateFeed(feed);
 	const primary = normalized.sources[0];
 	const generated = node.generatedChildren;
 	const binding = obj(generated?.binding);

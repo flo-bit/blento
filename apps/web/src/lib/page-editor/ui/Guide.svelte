@@ -38,7 +38,7 @@
 			icon: Layers,
 			done: ed.several || ed.pages.length > 1,
 			hint: ed.several
-				? 'Choose Add → Sections to stack layouts. Use the dots to style, move or duplicate a section.'
+				? 'Choose Add → Sections to stack layouts. Drag a section’s grip to move it.'
 				: 'Simple keeps one layout per page. Switch to Advanced in Sections to combine layouts.'
 		},
 		{

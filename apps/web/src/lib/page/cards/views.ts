@@ -10,6 +10,7 @@ import type { CardViewProps } from '@atmo-dev/kit/page';
 import type { CardSection } from '../sections.ts';
 import type { CardData } from '../context.ts';
 import { normalizeFeedUrl } from './rss/util.ts';
+import GrainView from './grain/GrainView.svelte';
 import BigSocialView from './bigsocial/BigSocialView.svelte';
 import ButtonView from './button/ButtonView.svelte';
 import ImageView from './image/ImageView.svelte';
@@ -55,6 +56,7 @@ export type ViewProps<Data = CardData> = CardViewProps<Data> & { section?: CardS
 export type StagedView = Component<ViewProps>;
 
 export const VIEWS: Readonly<Record<string, StagedView>> = {
+	'grain-gallery': GrainView,
 	link: LinkView,
 	image: ImageView,
 	text: TextView,
@@ -105,6 +107,7 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 export const LOADED_KEYS: Readonly<
 	Record<string, (settings: Record<string, any>, did: string, id: string) => string | undefined>
 > = {
+	'grain-gallery': (settings) => String(settings.galleryUri),
 	latestPost: () => undefined,
 	publicationList: () => undefined,
 	githubProfile: (settings) => String(settings.user),
@@ -128,6 +131,7 @@ export const LOADED_KEYS: Readonly<
 
 /** Lazy views for the registry's `CardType.view`, by legacy card type. */
 export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: StagedView }>>> = {
+	'grain-gallery': () => import('./grain/GrainView.svelte'),
 	link: () => import('./link/LinkView.svelte'),
 	image: () => import('./image/ImageView.svelte'),
 	text: () => import('./text/TextView.svelte'),
