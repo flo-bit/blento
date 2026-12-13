@@ -81,6 +81,23 @@ describe('section-aware insertion', () => {
 		return new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
 	}
 
+	it('narrow grids edit phone cells without switching other sections or rewriting the wide layout', () => {
+		const ed = editor();
+		const other = ed.addSection('grid')!;
+		const original = cellOf(ed.find('a')!.node, 'wide');
+		ed.setSectionLook(ed.find('grid')!.node, { width: 'narrow' });
+		expect(ed.gridArrangement(ed.find('grid')!.node)).toBe('default');
+		expect(ed.gridArrangement(ed.find(other)!.node)).toBe('wide');
+		ed.resize(ed.find('a')!.node, 8, 4);
+		expect(cellOf(ed.find('a')!.node, 'default').width).toBe(8);
+		expect(cellOf(ed.find('a')!.node, 'wide')).toEqual(original);
+		ed.undo();
+		expect(cellOf(ed.find('a')!.node, 'default').width).toBe(4);
+		ed.setSectionLook(ed.find('grid')!.node, { width: 'normal' });
+		expect(ed.gridArrangement(ed.find('grid')!.node)).toBe('wide');
+		expect(cellOf(ed.find('a')!.node, 'wide')).toEqual(original);
+	});
+
 	it('uses the picked section for both the chooser and insertion, falling back to plain links', () => {
 		const ed = editor();
 		const links = ed.addSection('links');

@@ -71,6 +71,22 @@ it('renames only generated page labels and saves custom labels and external link
 	expect(repo.records.get('page.atmo.site/self')!.value.navigation).toEqual(menu);
 });
 
+it('adding a first menu keeps a legacy name-only bar intact', () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('links');
+	ed.setSiteText('description', 'Not displayed in the bar');
+	const home = ed.open;
+	ed.edit((draft) => {
+		draft.pages[0].value.theme = { header: { layout: 'bar' } };
+	});
+	addMenuPage(ed, 'About');
+	ed.openPage(home);
+	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'bar' });
+	expect(ed.menu).toHaveLength(2);
+});
+
 it('puts a first menu above an old centered profile and does not reveal hidden profiles', () => {
 	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 	const doc = blankDocument(did, '3lcqwrgw7yy22');

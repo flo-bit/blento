@@ -51,7 +51,7 @@ test('List header adjusts the width, adds a live row and inserts another section
 	await expect(b(page, 'List, section settings')).toHaveCount(0);
 	await b(page, 'Resize List section from right').click();
 	await dialog.getByLabel('Width', { exact: true }).selectOption('narrow');
-	await b(page, 'Insert after List').click();
+	await b(page, 'New section after List').click();
 	await dialog.getByRole('button', { name: 'Grid', exact: true }).click();
 	await expect(page.locator('[data-section]')).toHaveCount(2);
 	await b(page, 'Add to List').click();

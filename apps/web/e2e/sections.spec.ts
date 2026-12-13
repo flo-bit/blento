@@ -96,7 +96,7 @@ test('insert between sections, style, resize, delete, reorder and undo', async (
 	const b = (name: string) => button(page, name);
 	await page.getByRole('button', { name: /^Sections/ }).click();
 	await b('Start editing').click();
-	await b('Insert after Text').click();
+	await b('New section after Text').click();
 	await b('Quote').click();
 	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
 	await quote.fill('Make a small thing.');

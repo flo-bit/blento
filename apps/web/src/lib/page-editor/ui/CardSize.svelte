@@ -8,15 +8,16 @@
 
 	let { ed, node }: { ed: EditorState; node: PageNode } = $props();
 	let type = $derived(ed.typeOf(node));
+	const arrangement = $derived(ed.gridArrangement(ed.find(node.id)?.parent));
 	let sizes = $derived(
 		type?.size?.resizable === false
 			? []
-			: presetsFor(type && CardDefinitionsByType[type.cardType], ed.arrangement === 'default')
+			: presetsFor(type && CardDefinitionsByType[type.cardType], arrangement === 'default')
 	);
 </script>
 
 {#if sizes.length > 1}
-	{@const cell = cellOf(node, ed.arrangement)}
+	{@const cell = cellOf(node, arrangement)}
 	<div role="toolbar" aria-label="Card size" class="flex justify-center gap-1">
 		{#each sizes as size (size.label)}
 			<IconButton

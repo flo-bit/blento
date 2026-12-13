@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { GET } from './+server.ts';
 import { ITEM } from '#lib/page-blocks/stickers/records.ts';
 
-vi.mock('$app/env', () => ({ dev: true }));
+const mode = vi.hoisted(() => ({ dev: true }));
+vi.mock('$app/env', () => mode);
 const url = new URL('http://127.0.0.1/api/stickers?q=stars&start=30&pack=ignored');
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const blob = {
@@ -23,8 +24,35 @@ const item = {
 };
 
 afterEach(() => {
+	mode.dev = true;
 	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
+});
+
+it('uses only anonymous Explore through the atmo.page service binding and rejects redirects', async () => {
+	mode.dev = false;
+	const fetch = vi
+		.fn()
+		.mockResolvedValueOnce(Response.json({ items: [item], next: 60 }))
+		.mockResolvedValueOnce(Response.redirect('https://untrusted.invalid'));
+	const platform = { env: { STICKER_CATALOG: { fetch } } } as unknown as App.Platform;
+	const request = { url: new URL('/api/stickers' + url.search, 'https://atmo.page'), platform };
+	expect(await (await GET(request)).json()).toMatchObject({
+		items: [
+			{
+				uri: item.uri,
+				previewUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${blob.ref.$link}@webp`
+			}
+		],
+		cursor: '60'
+	});
+	expect(fetch).toHaveBeenCalledWith('https://stickers.atmo.pink/api/explore?q=stars&start=30', {
+		redirect: 'manual',
+		signal: expect.any(AbortSignal)
+	});
+	expect((await GET(request)).status).toBe(503);
+	expect(await (await GET({ url, platform })).json()).toEqual({ items: [] });
+	expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('never contacts production when the local catalog is disabled', async () => {
@@ -57,7 +85,7 @@ it('reads only anonymous Explore pages, checks identities and blobs and rebuilds
 	const result = await GET({ url });
 	expect(fetch).toHaveBeenCalledWith(
 		new URL('http://127.0.0.1:5328/api/explore?q=stars&start=30'),
-		{ credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal) }
+		{ credentials: 'omit', redirect: 'manual', signal: expect.any(AbortSignal) }
 	);
 	expect(await result.json()).toEqual({
 		cursor: '60',

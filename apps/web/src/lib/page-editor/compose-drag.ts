@@ -49,7 +49,7 @@ export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) 
 			if (unit > 0) {
 				destination.point = { x: (x - box.left) / unit, y: (y - box.top) / unit };
 				try {
-					const cell = freeCell(card, target, ed.arrangement, destination.point);
+					const cell = freeCell(card, target, ed.gridArrangement(target), destination.point);
 					section.style.setProperty('--drop-x', `${cell.x * 12.5}%`);
 					section.style.setProperty('--drop-y', `${(cell.y * grid.clientWidth) / 8}px`);
 					section.style.setProperty('--drop-w', `${cell.width * 12.5}%`);

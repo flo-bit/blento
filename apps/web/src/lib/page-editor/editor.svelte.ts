@@ -86,7 +86,7 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
-import { withSectionLook, type SectionLook } from '../page/section-look.ts';
+import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, type SocialGroup } from '../page/social.ts';
 import { socialNode } from './social.ts';
@@ -114,6 +114,12 @@ export class EditorState {
 	slot = $state<({ section: string } & Cell) | null>(null);
 	/** The arrangement edited. */
 	arrangement = $state<Arrangement>('wide');
+	/** A narrow Grid uses phone cells without changing the device for the rest of the page. */
+	gridArrangement(section?: PageNode): Arrangement {
+		return section && (sectionLook(section).width ?? section.style?.width) === 'narrow'
+			? 'default'
+			: this.arrangement;
+	}
 	/** How much smaller the page is drawn (the desktop arrangement on a phone). */
 	zoom = $state(1);
 	/** The selected element's settings are open. */
@@ -458,10 +464,9 @@ export class EditorState {
 		// The empty-grid starter is only a shortcut. Give a feed its readable
 		// default size there, but honor a specific gap in an existing layout.
 		if (grid && slot && slot.section === section.id && (!feed || section.children?.length)) {
+			const arrangement = this.gridArrangement(section);
 			const own =
-				this.arrangement === 'wide'
-					? { w: item.w, h: item.h }
-					: { w: item.mobileW, h: item.mobileH };
+				arrangement === 'wide' ? { w: item.w, h: item.h } : { w: item.mobileW, h: item.mobileH };
 			const width = Math.min(slot.width > 1 ? slot.width : own.w, 8);
 			const height = slot.height > 1 ? slot.height : own.h;
 			all.push({
@@ -469,7 +474,7 @@ export class EditorState {
 				args: {
 					page: this.open,
 					node: id,
-					arrangement: this.arrangement,
+					arrangement,
 					cell: { x: Math.min(slot.x, 8 - width), y: slot.y, width, height }
 				}
 			});
@@ -743,11 +748,12 @@ export class EditorState {
 		this.say(`${name} deleted`, { label: 'Undo', run: () => this.undo() });
 	}
 	setCell(id: string, cell: Cell, tx?: ReturnType<CorePageEditor['transaction']>) {
-		const args = { page: this.open, node: id, arrangement: this.arrangement, cell };
+		const arrangement = this.gridArrangement(this.find(id)?.parent);
+		const args = { page: this.open, node: id, arrangement, cell };
 		return tx ? tx.run('setCell', args) : this.core.run('setCell', args);
 	}
 	resize(node: PageNode, width: number, height: number) {
-		const cell = cellOf(node, this.arrangement);
+		const cell = cellOf(node, this.gridArrangement(this.find(node.id)?.parent));
 		this.setCell(node.id, { ...cell, width, height, x: Math.min(cell.x, 8 - width) });
 	}
 	/** A move or resize without dragging (the arrow keys); quick steps join one undo step. */

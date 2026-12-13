@@ -84,7 +84,9 @@ export function startMenu(ed: EditorState, draft: Draft) {
 		if (!ed.pages.some((entry) => entry.rkey === page.rkey)) continue;
 		const look = readHeader(page.value.theme);
 		if (!look && obj(obj(page.value.theme).header).layout !== undefined) continue;
-		if (!look?.separate && look?.layout !== 'none')
+		// A legacy bar intentionally omits the bio and pronouns. Separating it
+		// just to add navigation would make that content visible on the old page.
+		if (!look?.separate && look?.layout !== 'none' && look?.layout !== 'bar')
 			writeHeader(page, look, false, profileStyle(look));
 	}
 }

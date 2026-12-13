@@ -37,13 +37,14 @@
 	const COLS = 8;
 	let width = $state(0);
 	let grid = $state<HTMLDivElement>();
-	let wide = $derived(ed.arrangement === 'wide');
+	const arrangement = $derived(ed.gridArrangement(section));
+	let wide = $derived(arrangement === 'wide');
 	// The published grid's margins (`#lib` margin / mobileMargin, as `GridBaseCard` draws it).
 	let gap = $derived(wide ? 32 : 24);
 	let unit = $derived(width / COLS);
 	let cards = $derived(section.children ?? []);
 	let context = $derived({ kind: kindOf(section) });
-	let cells = $derived(cards.map((node) => cellOf(node, ed.arrangement)));
+	let cells = $derived(cards.map((node) => cellOf(node, arrangement)));
 	let dragging = $state<string | null>(null);
 	let views = $state<Record<string, Leaf>>({});
 
@@ -100,7 +101,7 @@
 		const type = ed.typeOf(node);
 		return type ? CardDefinitionsByType[type.cardType] : undefined;
 	};
-	const phone = () => ed.arrangement === 'default';
+	const phone = () => !wide;
 	/** Window auto-scroll near the top and bottom edge while dragging, as the current editors do. */
 	const EDGE = 100;
 	const SPEED = 10;
@@ -132,7 +133,7 @@
 		const transfer = mode === 'move' ? trackTransfer(ed, node.id, box) : undefined;
 		const originalRows = rows;
 		const start = { x: event.clientX, y: event.clientY };
-		const from = cellOf(node, ed.arrangement);
+		const from = cellOf(node, arrangement);
 		const resizable = ed.typeOf(node)?.size?.resizable !== false;
 		const limits = limitsOf(node);
 		const bounds = boundsOf(limits, phone());
@@ -142,7 +143,7 @@
 			wide: cellOf(card, 'wide'),
 			default: cellOf(card, 'default')
 		}));
-		const placed = before.map((card) => ({ id: card.id, cell: card[ed.arrangement] }));
+		const placed = before.map((card) => ({ id: card.id, cell: card[arrangement] }));
 		const memory: Hysteresis = { target: null, placement: null };
 		const scale = () => unit * ed.zoom;
 		const offset = (x: number, y: number) => {
@@ -285,7 +286,7 @@
 		if (!move || event.metaKey || event.ctrlKey || event.altKey) return;
 		event.preventDefault();
 		if (event.shiftKey && ed.typeOf(node)?.size?.resizable === false) return;
-		const cell = cellOf(node, ed.arrangement);
+		const cell = cellOf(node, arrangement);
 		const bounds = boundsOf(limitsOf(node), phone());
 		ed.place(node, nudged(cell, move[0], move[1], event.shiftKey, bounds, phone()));
 	}
@@ -383,7 +384,7 @@
 					: 'transition-all duration-150 motion-reduce:transition-none',
 				!touch && 'hover:outline-accent-500/60 cursor-grab hover:outline-2'
 			]}
-			style={box(cellOf(node, ed.arrangement))}
+			style={box(cellOf(node, arrangement))}
 			onpointerdown={(event) => gesture(event, node, 'move')}
 			onclick={(event) => {
 				event.stopPropagation();

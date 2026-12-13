@@ -313,14 +313,13 @@
 <button
 	type="button"
 	class={[
-		'bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute top-full left-1/2 z-10 mt-1 grid size-7 -translate-x-1/2 cursor-pointer place-items-center rounded-full border shadow-sm',
-		touch && 'size-9',
+		'bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute top-full left-1/2 z-10 mt-1 flex -translate-x-1/2 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium whitespace-nowrap shadow-sm',
+		touch ? 'h-9' : 'h-7',
 		!current &&
 			!touch &&
 			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
 	]}
-	aria-label="Insert after {name}"
-	title="Insert section below"
+	aria-label="New section after {name}"
 	onclick={(e) => {
 		e.stopPropagation();
 		ed.select(null);
@@ -328,7 +327,7 @@
 		insert();
 	}}
 >
-	<Icon img={Plus} size={15} />
+	<Icon img={Plus} size={15} /> New section
 </button>
 {#if drag?.y !== undefined && drag.to !== drag.from}
 	<div

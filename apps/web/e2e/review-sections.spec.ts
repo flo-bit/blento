@@ -15,6 +15,44 @@ test.beforeEach(async ({ page, baseURL }) => {
 	await expect(page.locator('[data-section]')).toHaveCount(2);
 });
 
+test('a narrow Grid shows and edits phone cells on desktop and reserves their height in Preview', async ({
+	page
+}) => {
+	const grid = page.locator('[data-section=grid]');
+	const grip = button(page, 'Resize Grid section from right');
+	await button(page, 'Add a card').click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Link', exact: true }).click();
+	await dialog.getByLabel('URL').fill('example.org');
+	await dialog.getByLabel('Title').fill('Garden');
+	await button(page, 'Add link').click();
+	const card = grid.locator('[data-node]');
+	const fraction = () =>
+		card.evaluate((el) => (el.offsetWidth + 2 * el.offsetLeft) / el.parentElement!.clientWidth);
+	await expect.poll(fraction).toBeCloseTo(0.25, 2);
+	await grip.press('Home');
+	await expect.poll(fraction).toBeCloseTo(0.5, 2);
+	await expect(page.getByRole('radio', { name: 'Desktop' })).toBeChecked();
+	await card.press('Shift+ArrowDown');
+	await expect.poll(() => card.evaluate((el) => el.offsetHeight > el.offsetWidth)).toBe(true);
+	await button(page, 'Preview').click();
+	const preview = page.locator('.grid-card').first();
+	await expect(preview).toBeVisible();
+	await expect
+		.poll(() =>
+			preview.evaluate((el) => {
+				const spacer = el.parentElement!.lastElementChild!;
+				return Math.abs(
+					spacer.getBoundingClientRect().height - el.getBoundingClientRect().height - 24
+				);
+			})
+		)
+		.toBeLessThan(2);
+	await button(page, 'Edit').click();
+	await grip.press('ArrowRight');
+	await expect.poll(fraction).toBeCloseTo(0.25, 2);
+});
+
 test('side grips preview continuously around a fixed center, cancel and commit once', async ({
 	page
 }) => {
@@ -61,7 +99,9 @@ test('only section types in the picker; selection stays put and reordering respe
 }) => {
 	await expect(button(page, 'Grid, section settings')).toHaveCount(0);
 	await expect(button(page, 'Text, section settings')).toHaveCount(0);
-	await button(page, 'Insert after Text').click();
+	const insert = button(page, 'New section after Text');
+	await expect(insert).toHaveText('New section');
+	await insert.click();
 	const list = page.locator('[data-section-browser]');
 	await expect(list).toBeVisible();
 	await expect(list.getByRole('button', { name: /Stickers|Live list/ })).toHaveCount(0);

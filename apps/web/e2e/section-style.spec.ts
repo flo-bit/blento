@@ -128,7 +128,7 @@ for (const width of [1280, 320])
 			await select('Gap above').selectOption('-16');
 			await esc();
 			await expect(frame).toHaveAttribute('data-gap-before', '-16');
-			const insert = (await b('Insert after Hero').boundingBox())!;
+			const insert = (await b('New section after Hero').boundingBox())!;
 			const handle = (await frame.locator('[data-section-handle]').boundingBox())!;
 			expect(insert.y + insert.height).toBeLessThanOrEqual(handle.y + 1);
 			await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();

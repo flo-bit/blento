@@ -30,8 +30,6 @@ export function compressImage(
 			let width = img.width;
 			let height = img.height;
 
-			const isSmallEnough = file.size <= maxSize;
-
 			if (width > maxDimension || height > maxDimension) {
 				if (width > height) {
 					height = Math.round((maxDimension / width) * height);
@@ -61,12 +59,7 @@ export function compressImage(
 						if (!blob) {
 							return reject(new Error('Compression failed.'));
 						}
-						if (
-							mimeType === 'image/png' ||
-							isSmallEnough ||
-							blob.size <= maxSize ||
-							quality < 0.3
-						) {
+						if (mimeType === 'image/png' || blob.size <= maxSize || quality < 0.3) {
 							resolve({
 								blob,
 								aspectRatio: {

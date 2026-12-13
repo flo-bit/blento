@@ -8,11 +8,14 @@ const local = 'http://127.0.0.1:5328';
 const production = 'https://stickers.atmo.pink';
 const headers = { 'cache-control': 'no-store' };
 
-export async function GET({ url }: { url: URL }) {
+export async function GET({ url, platform }: { url: URL; platform?: Pick<App.Platform, 'env'> }) {
+	const catalog = import.meta.env.VITE_LOCAL_STICKERS;
 	const origin = dev
-		? import.meta.env.VITE_LOCAL_STICKERS === 'true'
+		? catalog === 'true'
 			? local
-			: null
+			: catalog === 'hosted'
+				? production
+				: null
 		: url.hostname === 'atmo.page'
 			? production
 			: null;
@@ -24,11 +27,13 @@ export async function GET({ url }: { url: URL }) {
 	target.searchParams.set('q', (url.searchParams.get('q') ?? '').trim().slice(0, 160));
 	target.searchParams.set('start', String(start));
 	try {
-		const response = await fetch(target, {
-			credentials: 'omit',
-			redirect: 'error',
-			signal: AbortSignal.timeout(2500)
-		});
+		// A fresh anonymous GET, never the incoming request or its cookies. Workers
+		// support manual redirects; reject any redirect instead of following it.
+		const service = !dev && platform?.env.STICKER_CATALOG;
+		const options = { redirect: 'manual', signal: AbortSignal.timeout(3500) } as const;
+		const response = service
+			? await service.fetch(target.href, options)
+			: await fetch(target, { ...options, credentials: 'omit' });
 		if (!response.ok) throw new Error();
 		const page = await response.json();
 		if (page.unavailable || !Array.isArray(page.items)) throw new Error();
