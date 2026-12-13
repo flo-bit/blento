@@ -20,9 +20,9 @@
 		{
 			"id": "link-photo-frame",
 			"pr": "flo-bit/editor-polish",
-			"why": "Clip a link preview at its rounded frame rather than the image so panning and zoom retain the same corners.",
+			"why": "Clip a link preview at its rounded frame rather than the image. Moving the 8px bottom margin to the frame also reduces the wrapper height by 8px, not the photo.",
 			"selector": ".link-preview-wrap",
-			"properties": ["border-radius", "overflow-x"],
+			"properties": ["border-radius", "overflow-x", "size"],
 			"sites": "*"
 		},
 		{

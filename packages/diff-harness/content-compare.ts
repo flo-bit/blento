@@ -205,10 +205,29 @@ export function compareContent(
 			// Past 4,000 characters only the hash of the whole text tells (archives before it have none).
 			const longChanged = !!old.textHash && !!now.textHash && old.textHash !== now.textHash;
 			if (clean(old.text) !== clean(now.text) || longChanged) {
+				// An image link's screen-reader fallback now uses the author's alt text.
+				// Require the original visible caption and every other word to be unchanged.
+				const alt = record?.data.alt;
+				const altFallback =
+					type === 'image' &&
+					typeof alt === 'string' &&
+					!!alt.trim() &&
+					!record?.data.hrefText &&
+					!!record?.data.href &&
+					/^Learn more( |$)/.test(old.text) &&
+					(old.textLength ?? 0) <= 4000 &&
+					(now.textLength ?? 0) <= 4000 &&
+					clean(now.text) === clean(alt + old.text.slice('Learn more'.length));
 				push(
-					decided ? 'expected' : live && !newError(old.text, now.text) ? 'live' : 'regression',
+					decided || altFallback
+						? 'expected'
+						: live && !newError(old.text, now.text)
+							? 'live'
+							: 'regression',
 					`text "${old.text.slice(0, 70)}" → "${now.text.slice(0, 70)}"`,
-					extra
+					altFallback
+						? { ...extra, reason: 'image link uses its stored alt text instead of Learn more' }
+						: extra
 				);
 			}
 			// Images the new render asked for but the network did not deliver (third-party hosts):
