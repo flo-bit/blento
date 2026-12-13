@@ -82,6 +82,18 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+// Only the digits tick. The old NumberFlow clock exposed separators and a zone
+// abbreviation; a List clock now exposes its city and the actual time.
+function clockTick(before: string, after: string, data: Record<string, unknown>) {
+	const time = /\b\d{1,2}:\d{2}(?::\d{2})?\b/;
+	if (time.test(before) && time.test(after))
+		return before.replace(time, '#') === after.replace(time, '#');
+	if (data.label || typeof data.timezone !== 'string' || !/^: : GMT[+-]\d{1,2}$/.test(before))
+		return false;
+	const city = data.timezone.split('/').at(-1)?.replaceAll('_', ' ');
+	return after.replace(time, '#') === `${city} #`;
+}
+
 /** Live cards that show a single latest item. */
 const SINGLE_ITEM = new Set(
 	'latestPost latestLivestream livestreamEmbed listenbrainzNowPlaying statusphere bufoStatus blueskyPost'.split(
@@ -205,10 +217,29 @@ export function compareContent(
 			// Past 4,000 characters only the hash of the whole text tells (archives before it have none).
 			const longChanged = !!old.textHash && !!now.textHash && old.textHash !== now.textHash;
 			if (clean(old.text) !== clean(now.text) || longChanged) {
+				// An image link's screen-reader fallback now uses the author's alt text.
+				// Require the original visible caption and every other word to be unchanged.
+				const alt = record?.data.alt;
+				const altFallback =
+					type === 'image' &&
+					typeof alt === 'string' &&
+					!!alt.trim() &&
+					!record?.data.hrefText &&
+					!!record?.data.href &&
+					/^Learn more( |$)/.test(old.text) &&
+					(old.textLength ?? 0) <= 4000 &&
+					(now.textLength ?? 0) <= 4000 &&
+					clean(now.text) === clean(alt + old.text.slice('Learn more'.length));
+				const liveText =
+					live &&
+					!newError(old.text, now.text) &&
+					(type !== 'clock' || clockTick(clean(old.text), clean(now.text), record!.data));
 				push(
-					decided ? 'expected' : live && !newError(old.text, now.text) ? 'live' : 'regression',
+					decided || altFallback ? 'expected' : liveText ? 'live' : 'regression',
 					`text "${old.text.slice(0, 70)}" → "${now.text.slice(0, 70)}"`,
-					extra
+					altFallback
+						? { ...extra, reason: 'image link uses its stored alt text instead of Learn more' }
+						: extra
 				);
 			}
 			// Images the new render asked for but the network did not deliver (third-party hosts):

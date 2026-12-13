@@ -226,6 +226,23 @@ export function siteRecords(base: RawRecords, other: RawRecords | undefined): Re
 			section: value.sectionId as string | undefined
 		});
 	}
+	// Native clocks also tick. Only inspect the home page: leaf IDs are page-local.
+	const home = base.atmo?.find(({ value }) => value.$type === 'page.atmo.site')?.value.home;
+	const page = base.atmo?.find(
+		({ rkey, value }) =>
+			value.$type === 'page.atmo.page' &&
+			typeof home === 'string' &&
+			home.endsWith(`/page.atmo.page/${rkey}`)
+	)?.value;
+	if (Array.isArray(page?.sections)) {
+		for (const section of page.sections) {
+			if (!Array.isArray(section?.children)) continue;
+			for (const leaf of section.children) {
+				if (leaf?.content?.$type === 'page.atmo.card#clock' && typeof leaf.id === 'string')
+					byId.set(leaf.id, { type: 'clock', data: { ...leaf.content, label: leaf.label } });
+			}
+		}
+	}
 	const heroSections = new Set(
 		sections
 			.filter((section) => section.value.sectionType === 'hero')

@@ -133,6 +133,71 @@ describe('content verdict', () => {
 		expect(found.some((finding) => finding.what.startsWith('grouping'))).toBe(true);
 		expect(found.every((finding) => finding.kind === 'regression')).toBe(true);
 	});
+	it('recognizes the exact image link alt fallback, not a lost caption or a changed label', () => {
+		const records = siteRecords(
+			{
+				cards: [
+					{
+						rkey: 'x',
+						cid: 'c',
+						value: {
+							id: 'x',
+							cardType: 'image',
+							cardData: { alt: 'Ticket desk', href: 'https://example.org' }
+						}
+					}
+				],
+				sections: []
+			},
+			undefined
+		);
+		const label = (text: string) => content([item('x', { text })]);
+		const result = (next: string) =>
+			compareContent(label('Learn more Concert'), label(next), { ...release, records })[0].kind;
+		expect(result('Ticket desk Concert')).toBe('expected');
+		expect(result('Ticket desk')).toBe('regression');
+		expect(result('Tickets Concert')).toBe('regression');
+	});
+	it('recognizes native clocks on the home page without borrowing clock IDs from other pages', () => {
+		const clock = (id: string) => ({
+			id,
+			content: { $type: 'page.atmo.card#clock', timezone: 'Europe/Berlin' }
+		});
+		const page = (rkey: string) => ({
+			rkey,
+			cid: rkey,
+			value: { $type: 'page.atmo.page', sections: [{ children: [clock(rkey)] }] }
+		});
+		const records = siteRecords(
+			{
+				cards: [],
+				sections: [],
+				atmo: [
+					{
+						rkey: 'self',
+						cid: 's',
+						value: { $type: 'page.atmo.site', home: 'at://did:plc:a/page.atmo.page/home' }
+					},
+					page('other'),
+					page('home')
+				]
+			},
+			undefined
+		);
+		const a = content([item('home', { text: 'Berlin 10:00:00' }), item('other')]);
+		const stripped = content([item('home', { text: '10:01:00' }), item('other')]);
+		expect(compareContent(a, stripped, { ...release, records })[0].kind).toBe('regression');
+		const old = content([item('home', { text: ': : GMT+1' }), item('other')]);
+		expect(compareContent(old, a, { ...release, records })[0].kind).toBe('live');
+		const b = content([
+			item('home', { text: 'Berlin 10:01:00' }),
+			item('other', { text: 'changed' })
+		]);
+		expect(compareContent(a, b, { ...release, records }).map((f) => f.kind)).toEqual([
+			'live',
+			'regression'
+		]);
+	});
 	it('applies decided differences only against blento.app', () => {
 		const records = siteRecords(
 			{
@@ -216,6 +281,22 @@ describe('visual verdict and accepted changes', () => {
 		},
 		undefined
 	);
+	it('only the 8px vertical margin moves outside the link frame', () => {
+		const size = (next: string) =>
+			compareVisual(
+				before,
+				visual({ a: { ...before.cards.a, elements: [line('24px').replace('100x100', next)] } }),
+				{
+					view: 'v',
+					records,
+					legacy: false,
+					rules: [{ ...rule, id: 'link-photo-frame', properties: ['size'] }]
+				}
+			)[0].kind;
+		expect(size('100x92')).toBe('accepted');
+		expect(size('99x92')).toBe('regression');
+		expect(size('100x91')).toBe('regression');
+	});
 	it('a style change is a regression without a rule', () => {
 		const found = compareVisual(before, after, { view: 'v', records, legacy: false, rules: [] });
 		expect(found.map((finding) => finding.kind)).toEqual(['regression']);

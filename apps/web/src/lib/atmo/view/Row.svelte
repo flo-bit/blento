@@ -132,7 +132,6 @@
 				: undefined}
 	<!-- Without a fixed ratio, let the actual image size the row, including while its upload is pending. -->
 	<div
-		id={timer ? leaf.id : undefined}
 		class={timer
 			? undefined
 			: photo && !ratio
