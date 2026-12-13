@@ -103,6 +103,16 @@ describe('content verdict', () => {
 			'missing in new ("card b")'
 		]);
 	});
+	it('recognizes the new footer credit without overlooking missing or redirected links', () => {
+		const withCredit = (...links: string[]) => content([], { footer: [{ text: '', links }] });
+		const old = withCredit('https://blento.app/');
+		expect(compareContent(old, withCredit('https://atmo.page/'), release)).toEqual([]);
+		for (const other of [withCredit(), withCredit('https://atmo.page/other')]) {
+			expect(compareContent(old, other, release).map((finding) => finding.what)).toContain(
+				'footer links missing in new: site:/'
+			);
+		}
+	});
 	it('counts each navigation target once: a duplicate link is no loss, a lost target is', () => {
 		const home = 'https://atmo.page/p/alice.test';
 		const about = 'https://atmo.page/p/alice.test/about';

@@ -324,6 +324,17 @@ export function compareContent(
 		});
 	}
 
+	// The product credit is absolute even on a local candidate. Only the exact footer
+	// homepage is equivalent to the former blento.app credit, never an authored link.
+	const footerUrls = (snapshot: ContentSnapshot, origin: string) => [
+		...new Set(
+			(snapshot.footer ?? [])
+				.flatMap((footer) => footer.links)
+				.map((href) =>
+					href === 'https://atmo.page/' ? 'site:/' : normalizeUrl(href, origin, options.identity)
+				)
+		)
+	];
 	// Profile, navigation, footer.
 	if (clean(before.profile.text) !== clean(after.profile.text))
 		push(
@@ -336,11 +347,7 @@ export function compareContent(
 		// Each page once: the menu's Home item and a header link to the same page are one way there
 		// (atmo.page dropped the header's avatar and name, which linked home, in #433).
 		['navigation links', [...new Set(oldUrls(before.chrome))], [...new Set(newUrls(after.chrome))]],
-		[
-			'footer links',
-			[...new Set(oldUrls((before.footer ?? []).flatMap((footer) => footer.links)))],
-			[...new Set(newUrls((after.footer ?? []).flatMap((footer) => footer.links)))]
-		]
+		['footer links', footerUrls(before, options.oldOrigin), footerUrls(after, options.newOrigin)]
 	] as const) {
 		const lost = missingFrom(left, right);
 		const added = missingFrom(right, left);
