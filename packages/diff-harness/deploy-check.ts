@@ -1,5 +1,5 @@
 /**
- * The check before every atmo.page deploy: builds the checked-out commit, serves it with
+ * On-demand atmo.page comparison: builds the checked-out commit, serves it with
  * `wrangler dev --env atmo-page --local` on a local index, and runs the release parity check
  * (content and visual) against https://atmo.page on all sample sites.
  *

@@ -14,7 +14,7 @@ const origin = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	testDir: './e2e',
 	testMatch:
-		/\/(guest|guest-tabs|drafts|card-keys|sections|community|media|story|studio|page-stickers|typography|compact|feeds|crop|interactions|adjust|appearance|header|clearance|section-style|section-paper|sticker-book|responsive-art|compose|webtile)\.spec\.ts$/,
+		/\/(home|guest|guest-tabs|drafts|card-keys|sections|community|media|story|studio|page-stickers|typography|compact|feeds|crop|interactions|adjust|appearance|header|clearance|section-style|section-paper|sticker-book|responsive-art|compose|webtile)\.spec\.ts$/,
 	workers: 1,
 	forbidOnly: !!process.env.CI,
 	timeout: 150_000,

@@ -71,7 +71,7 @@ Three checks guard published sites. Each answers a different question:
 
 | Check                                                      | Question                                                        | Compares                                                   | When                                                        |
 | ---------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
-| **Release** (`live-parity.ts`, default)                    | Does the candidate render the 166 sample sites like production? | a local build or preview URL against `https://atmo.page`   | before every deploy                                         |
+| **Release** (`live-parity.ts`, default)                    | Does the candidate render the 166 sample sites like production? | a local build or preview URL against `https://atmo.page`   | only on explicit request                                    |
 | **Archive** (`live-parity.ts --archive`)                   | Is everything Blento showed still there?                        | atmo.page against the blento.app archive, content only     | after content-affecting changes; any time after the cutover |
 | **blento.app** (`live-parity.ts --old https://blento.app`) | Same, against the live old app                                  | atmo.page against `https://blento.app`, content and visual | while blento.app is up (until the cutover 301)              |
 | **Fixture baselines** (`apps/web/baselines`)               | Did any pixel of the fixture pages change?                      | the build against committed screenshots, no live data      | every PR, in CI                                             |
@@ -98,6 +98,8 @@ difference from blento.app, only in the archive and blento.app modes), **live** 
 changes between loads: feeds, plays, clocks…).
 
 ### Deploy check (release mode)
+
+Run either long comparison only on explicit request, not as part of a routine deployment.
 
 ```sh
 pnpm deploy-check            # fast: 1440 px light, all sites, ~25 min

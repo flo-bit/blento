@@ -108,9 +108,13 @@ here; `blento_pageviews` when unset).
    `wrangler deploy --env atmo-page --dry-run`: every binding shows a real id.
 6. Since PR 4 the index holds `page.atmo.*` too: see "`page.atmo.*` in the index".
 
-## Before every deploy: the parity check
+## Optional: published-site comparison
 
-From the repository root, at the commit to deploy:
+Run this long comparison only when Florian explicitly asks for it. It is not a deployment gate.
+For a normal release, test the affected flows and smoke-test production. For a homepage-only
+change, check the homepage, sign-in entry and guest editor on desktop and phone.
+
+When requested, run from the repository root at the commit to compare:
 
 ```sh
 pnpm deploy-check            # fast (1440 px light, all 166 sample sites), ~25 min
@@ -134,7 +138,6 @@ accept a deliberate change, and the other checks: `packages/diff-harness/README.
 ```sh
 cd apps/web
 git status --short                                   # clean, at the approved commit
-pnpm -C ../.. deploy-check                           # passes (see above)
 wrangler d1 execute atmo-page --remote --env atmo-page \
   --command "SELECT datetime(time_us/1000000,'unixepoch') FROM cursor"   # < ~20 h old
 wrangler d1 migrations apply atmo-page-oauth --remote --env atmo-page        # nothing pending

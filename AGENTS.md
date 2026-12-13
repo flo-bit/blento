@@ -37,7 +37,10 @@ round-trip or write test when changing either path and keep existing coverage gr
   and Vitest snapshots, inspect and commit the diff, and bump `RENDER_VERSION` in
   `apps/web/src/lib/atmo/store/render.ts` when stored HTML changes. Pure renderer refactors should
   keep output byte-identical.
-- Optional, not PR gates: `pnpm deploy-check`, screenshot baselines (manual workflow), and the
+- Run long published-site comparisons (`pnpm deploy-check`, `--full` and equivalent live parity
+  runs) only when Florian explicitly requests a comparison. A request to push or deploy is not
+  a request for one. Otherwise check the affected flows and smoke-test the release.
+- Optional, not PR gates: screenshot baselines (manual workflow) and the
   full site replay. `pnpm test:replay` reads a local card-usage snapshot (`BLENTO_SNAPSHOT`);
   `pnpm test:record` uses the live network to replace dependency recordings, not for routine tests.
 - Rebase on `origin/main`, keep the PR description to 1–4 lines and merge your own passing PR into
