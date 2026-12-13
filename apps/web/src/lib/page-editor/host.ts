@@ -77,6 +77,7 @@ function pdsReader(client: unknown, did: string) {
 
 export interface BlentoHostOptions {
 	icons?: SiteIcons;
+	onDraftConflict?: () => void;
 	/** The signed-in account (the server's session). */
 	viewer: { did: string; handle?: string } | null;
 	/** `PUBLIC_ATMO_WRITE` for this account, as the server decided it. */
@@ -206,7 +207,7 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 		features: { customDomain: false },
 		...(options.legacy ? { legacy: { migrate: options.legacy } } : {}),
 		forbiddenRecords: (uri) => isPlaceholderTile(uri),
-		drafts: idbDrafts(options.icons),
+		drafts: idbDrafts(options.icons, options.onDraftConflict),
 		afterSave: (result) => {
 			// Only the owner can request bounded regeneration of the preview image.
 			if (result.written.length && session) {

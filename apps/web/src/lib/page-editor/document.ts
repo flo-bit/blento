@@ -220,9 +220,41 @@ export function openEditor(
 	doc: PageDocument,
 	options?: PageEditorOptions
 ): CorePageEditor {
-	const editor = createPageEditor(host, convert(doc), options);
+	// On a first save Kit may adopt a page CID it just read, assuming an interrupted
+	// migration. Another tab can have published that page since the site check. Only
+	// retry pages this editor already holds; replacing others needs explicit Overwrite.
+	let firstSave: PageDocument | undefined;
+	const guard = (collection: string, rkey: string, swap?: string | null) => {
+		if (!firstSave || collection !== 'page.atmo.page' || !swap) return;
+		const known = [...firstSave.pages, ...firstSave.deleted].find((item) => item.rkey === rkey);
+		if (known?.cid !== swap) throw new Error('InvalidSwap');
+	};
+	const repo = { ...host.repo };
+	if (host.repo.putRecord)
+		repo.putRecord = async (input) => {
+			guard(input.collection, input.rkey, input.swapRecord);
+			return host.repo.putRecord!(input);
+		};
+	if (host.repo.deleteRecord)
+		repo.deleteRecord = async (input) => {
+			guard(input.collection, input.rkey, input.swapRecord);
+			return host.repo.deleteRecord!(input);
+		};
+	const editor = createPageEditor({ ...host, repo }, convert(doc), options);
 	markStored(doc);
-	return editor;
+	return {
+		...editor,
+		async save() {
+			const { doc: current, saving } = editor.get();
+			if (saving || current.site.cid) return editor.save();
+			firstSave = current;
+			try {
+				return await editor.save();
+			} finally {
+				firstSave = undefined;
+			}
+		}
+	};
 }
 
 /** The document with stored section labels converted (unchanged when there are none). */

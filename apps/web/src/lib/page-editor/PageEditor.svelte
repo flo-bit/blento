@@ -129,9 +129,11 @@
 	// svelte-ignore state_referenced_locally
 	const initial = v3.doc;
 	const icons = new SiteIcons();
+	let draftConflict = $state(false);
 	// svelte-ignore state_referenced_locally
 	const host = blentoHost({
 		icons,
+		onDraftConflict: () => (draftConflict = true),
 		viewer: data.authDid ? { did: data.authDid } : null,
 		write: v3.write,
 		pds: v3.pds,
@@ -1017,6 +1019,16 @@
 			/>
 		</Sheet>
 
+		{#if draftConflict}
+			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
+				Another tab changed this draft. Some edits are only in this tab. Copy them before reloading.
+			</p>
+		{/if}
+		{#if ed.partialPublish}
+			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
+				Publishing stopped. Some changes are already public. Check your site before retrying.
+			</p>
+		{/if}
 		{#if ed.stale.length}
 			<div
 				role="status"
@@ -1441,13 +1453,26 @@
 		<Modal
 			bind:open={() => ed.publish === 'conflict', (value) => !value && (ed.publish = 'idle')}
 			title="This site changed somewhere else"
-			description="It was published from another device or app while you were editing. Nothing was saved."
+			description={ed.partialPublish
+				? 'Some changes are already public. Another version prevented the rest from publishing.'
+				: 'Another version was found while publishing. Reload to review it before replacing it.'}
 		>
 			<div class="grid gap-2 sm:grid-cols-2">
-				<Button variant="secondary" data-autofocus onclick={() => ed.reload()}>Reload</Button>
+				<Button
+					variant="secondary"
+					data-autofocus
+					onclick={() => {
+						if (draftConflict) ed.publish = 'idle';
+						else void ed.reload();
+					}}
+				>
+					{draftConflict ? 'Keep editing' : 'Reload'}
+				</Button>
 				<Button class="red" onclick={() => ed.overwrite()}>Overwrite</Button>
 				<p class="text-base-600 dark:text-base-400 text-xs">
-					Shows the other version. Your edits are kept to reapply.
+					{draftConflict
+						? 'Copy your edits before reloading. Another tab changed this draft.'
+						: 'Loads the published version and checks for local drafts.'}
 				</p>
 				<p class="text-base-600 dark:text-base-400 text-xs max-sm:-order-1 max-sm:hidden">
 					Publishes yours and replaces the other version.

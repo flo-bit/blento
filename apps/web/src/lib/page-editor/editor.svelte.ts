@@ -120,6 +120,7 @@ export class EditorState {
 	/** This device asked for several sections (a page that has several shows them anyway). */
 	severalPreferred = $state(false);
 	publish = $state<PublishState>('idle');
+	partialPublish = $state(false);
 	/** Drafts whose base changed: offered to reapply. */
 	stale = $state.raw<RecordDraft[]>([]);
 	/** A short message at the bottom, with an optional action. */
@@ -1276,6 +1277,10 @@ export class EditorState {
 	// --- Publishing --------------------------------------------------------------------------
 
 	#after(result: SaveResult) {
+		// A retry can fail before its first write. Keep the warning until the whole
+		// publish succeeds or the owner reloads the actual records.
+		if (!result.error) this.partialPublish = false;
+		else if (result.written.length || result.deleted.length) this.partialPublish = true;
 		if (result.error?.kind === 'conflict') {
 			this.publish = 'conflict';
 			return;
@@ -1327,6 +1332,7 @@ export class EditorState {
 		this.publish = 'saving';
 		try {
 			const { stale } = await this.core.reload(this.#load);
+			this.partialPublish = false;
 			this.stale = stale;
 		} catch {
 			this.say('Could not load the site. Try again.');
@@ -1344,7 +1350,8 @@ export class EditorState {
 		if (dropped.length) this.say(`Reapplied. ${dropped.length} edits no longer had a place.`);
 	}
 	async discardStale() {
-		for (const draft of this.stale) await this.core.drafts.discard(draft.collection, draft.rkey);
+		for (const draft of this.stale)
+			await this.core.drafts.discard(draft.collection, draft.rkey, draft);
 		this.stale = [];
 	}
 }
