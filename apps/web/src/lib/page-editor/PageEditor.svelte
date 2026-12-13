@@ -134,6 +134,7 @@
 	const host = blentoHost({
 		icons,
 		onDraftConflict: () => (draftConflict = true),
+		blankSite: initial.origin === 'blank',
 		viewer: data.authDid ? { did: data.authDid } : null,
 		write: v3.write,
 		pds: v3.pds,

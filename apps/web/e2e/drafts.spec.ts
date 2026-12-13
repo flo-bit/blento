@@ -73,6 +73,31 @@ test('concurrent first edits have one winner and independent drafts stay indexed
 	expect(result.draft).toEqual({ revision: expect.stringMatching(/^[ab]$/) });
 });
 
+test('two blank tabs with different home IDs cannot create an ambiguous first draft', async ({
+	page
+}) => {
+	const result = await page.evaluate(async (k) => {
+		const { idbDrafts }: StorageModule = await import(k.module);
+		let conflicts = 0;
+		const tab = () => idbDrafts(undefined, () => conflicts++, true);
+		const a = tab(),
+			b = tab();
+		await Promise.all([a.get(k.index), b.get(k.index)]);
+		const other = `${k.page}2`;
+		await Promise.all([a.set(k.page, { revision: 'a' }), b.set(other, { revision: 'b' })]);
+		const fresh = tab();
+		const index = (await fresh.get(k.index)) as string[];
+		const home = index[0];
+		const saved = await fresh.get(home);
+		await fresh.set(k.site, { revision: 'site' });
+		return { index, saved, conflicts, next: await fresh.get(k.index) };
+	}, keys);
+	expect(result.index).toHaveLength(1);
+	expect(result.saved).toEqual({ revision: result.index[0] === keys.page ? 'a' : 'b' });
+	expect(result.conflicts).toBe(1);
+	expect(result.next).toEqual([...result.index, keys.site]);
+});
+
 test('restored revisions advance on own commits only, including deletes', async ({ page }) => {
 	const result = await page.evaluate(async (k) => {
 		const { idbDrafts }: StorageModule = await import(k.module);

@@ -96,7 +96,8 @@ export function draftImages() {
  * grant permission to replace another tab's edits, even for an initially absent key. */
 export function idbDrafts(
 	icons?: SiteIcons,
-	onConflict?: () => void
+	onConflict?: () => void,
+	blankSite = false
 ): NonNullable<PageHost['drafts']> {
 	const images = draftImages();
 	const expected = new Map<string, string>();
@@ -104,12 +105,17 @@ export function idbDrafts(
 	let initial: Set<string> | undefined;
 	let indexKey: string | undefined;
 
+	function conflict(key: string) {
+		if (!conflicts.has(key)) {
+			conflicts.add(key);
+			onConflict?.();
+		}
+		return false;
+	}
+
 	function matches(key: string, stored?: StoredDraft) {
 		if (conflicts.has(key)) return false;
-		if (expected.get(key) === revision(stored)) return true;
-		conflicts.add(key);
-		onConflict?.();
-		return false;
+		return expected.get(key) === revision(stored) || conflict(key);
 	}
 
 	// Maintain Kit's index in the same transaction. Its separate read/modify/write can
@@ -127,6 +133,12 @@ export function idbDrafts(
 			keys.onsuccess = () => {
 				if (!matches(key, current.result)) return;
 				const entries = new Set<string>(keys.result);
+				// Fresh accounts get a different home TID on every load. Don't mix two
+				// independently started sites just because the page keys differ.
+				if (blankSite && record && [...entries].some((entry) => !expected.has(entry))) {
+					conflict(key);
+					return;
+				}
 				if (record) {
 					store.put(record, key);
 					entries.add(key);
