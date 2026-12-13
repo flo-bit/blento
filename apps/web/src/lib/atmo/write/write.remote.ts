@@ -4,19 +4,16 @@
  */
 import { error } from '@sveltejs/kit';
 import { command, getRequestEvent } from '$app/server';
-import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/env/public';
+import { requireEditorWrite } from './account.server.ts';
 import * as v from 'valibot';
-import { canWriteAtmo } from '../flags.ts';
 import { COPY_LIMIT, prepareCopy } from './blob.ts';
 import type { BlobRef } from '@atmo-dev/kit/page';
 import type { CopyRefusal } from '@atmo-dev/kit/page-editor/core';
 
-const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
-
-function session() {
+function session(expectedDid: string) {
 	const { locals } = getRequestEvent();
 	if (!locals.client || !locals.did) error(401, 'Not authenticated');
-	if (!canWriteAtmo(flags, locals.did)) error(403, 'Saving page.atmo records is not turned on');
+	requireEditorWrite(locals.did, expectedDid);
 	return { client: locals.client, did: locals.did };
 }
 
@@ -51,11 +48,12 @@ async function readLimited(stream: ReadableStream<Uint8Array>, limit: number) {
  */
 export const copyOwnBlob = command(
 	v.object({
+		expectedDid: v.string(),
 		cid: v.pipe(v.string(), v.regex(/^[a-z2-7]{20,128}$/)),
 		as: v.picklist(['image', 'video'])
 	}),
-	async ({ cid, as }): Promise<BlobRef | { refused: CopyRefusal }> => {
-		const { client, did } = session();
+	async ({ expectedDid, cid, as }): Promise<BlobRef | { refused: CopyRefusal }> => {
+		const { client, did } = session(expectedDid);
 		const blob = await client.get('com.atproto.sync.getBlob', {
 			params: { did, cid },
 			as: 'stream'

@@ -4,13 +4,11 @@ import { command, getRequestEvent } from '$app/server';
 import * as v from 'valibot';
 import { atmoCollections, writableCollections } from './settings';
 import { contrail, ensureInit } from '#lib/contrail/index.ts';
-import { PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS, PUBLIC_EDITOR } from '$app/env/public';
-import { canWriteAtmo } from '#lib/atmo/flags.ts';
+import { requireEditorWrite } from '#lib/atmo/write/account.server.ts';
 import { atmoWriteRefusal } from '#lib/atmo/write/guard.ts';
 import { forgetSiteAbsence } from '#lib/atmo/site-absence.server.ts';
 import { enqueueSave } from '#lib/atmo/store/triggers.ts';
 
-const flags = { PUBLIC_EDITOR, PUBLIC_ATMO_WRITE, PUBLIC_ATMO_WRITE_DIDS };
 const isAtmo = (collection: string) => (atmoCollections as readonly string[]).includes(collection);
 
 // Validate collection format and check against allowed list
@@ -28,6 +26,7 @@ const rkeySchema = v.optional(v.pipe(v.string(), v.regex(/^[a-zA-Z0-9._:~-]{1,51
 
 export const putRecord = command(
 	v.object({
+		expectedDid: v.optional(v.string()),
 		collection: collectionSchema,
 		rkey: rkeySchema,
 		record: v.record(v.string(), v.unknown()),
@@ -43,9 +42,12 @@ export const putRecord = command(
 				? input.record
 				: { ...input.record, $type: input.collection };
 
+		if (isAtmo(input.collection) || input.expectedDid !== undefined) {
+			requireEditorWrite(locals.did, input.expectedDid);
+		}
 		if (isAtmo(input.collection)) {
 			const refusal = atmoWriteRefusal({
-				allowed: canWriteAtmo(flags, locals.did),
+				allowed: true,
 				did: locals.did,
 				collection: input.collection,
 				rkey: input.rkey || 'self',
@@ -97,6 +99,7 @@ export const putRecord = command(
 
 export const deleteRecord = command(
 	v.object({
+		expectedDid: v.optional(v.string()),
 		collection: collectionSchema,
 		rkey: rkeySchema,
 		// Compare and swap: the CID the record must have now (a deleted page.atmo page).
@@ -108,8 +111,8 @@ export const deleteRecord = command(
 		if (!locals.client || !locals.did) error(401, 'Not authenticated');
 		// Deleting page.atmo.site/self sends a site back to its legacy records (docs/phase-2.md,
 		// "Rollback"); like every page.atmo write it needs the write path to be on.
-		if (isAtmo(input.collection) && !canWriteAtmo(flags, locals.did)) {
-			error(403, 'Saving page.atmo records is not turned on');
+		if (isAtmo(input.collection) || input.expectedDid !== undefined) {
+			requireEditorWrite(locals.did, input.expectedDid);
 		}
 
 		const rkey = input.rkey || 'self';
@@ -142,32 +145,36 @@ export const deleteRecord = command(
 	}
 );
 
-export const uploadBlob = command(
-	v.object({
-		bytes: v.array(v.number()),
-		mimeType: v.string()
-	}),
-	async (input) => {
-		const { locals } = getRequestEvent();
-		if (!locals.client || !locals.did) error(401, 'Not authenticated');
+const blobFields = { bytes: v.array(v.number()), mimeType: v.string() };
 
-		const blob = new Blob([new Uint8Array(input.bytes)], { type: input.mimeType });
-
-		const response = await locals.client.post('com.atproto.repo.uploadBlob', {
-			params: { repo: locals.did },
-			input: blob
-		});
-
-		if (!response.ok) error(500, 'Upload failed');
-
-		return response.data.blob as {
-			$type: 'blob';
-			ref: { $link: string };
-			mimeType: string;
-			size: number;
-		};
-	}
+// Keep legacy uploads separate: the editor command must never accept an unnamed repository.
+export const uploadBlob = command(v.object(blobFields), async (input) => upload(input));
+export const uploadEditorBlob = command(
+	v.object({ ...blobFields, expectedDid: v.string() }),
+	async (input) => upload(input, input.expectedDid)
 );
+
+async function upload(input: { bytes: number[]; mimeType: string }, expectedDid?: string) {
+	const { locals } = getRequestEvent();
+	if (!locals.client || !locals.did) error(401, 'Not authenticated');
+
+	if (expectedDid !== undefined) requireEditorWrite(locals.did, expectedDid);
+	const blob = new Blob([new Uint8Array(input.bytes)], { type: input.mimeType });
+
+	const response = await locals.client.post('com.atproto.repo.uploadBlob', {
+		params: { repo: locals.did },
+		input: blob
+	});
+
+	if (!response.ok) error(500, 'Upload failed');
+
+	return response.data.blob as {
+		$type: 'blob';
+		ref: { $link: string };
+		mimeType: string;
+		size: number;
+	};
+}
 
 export const createRecord = command(
 	v.object({
