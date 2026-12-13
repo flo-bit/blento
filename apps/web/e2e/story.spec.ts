@@ -175,6 +175,28 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 	expect(await split.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
 
+test('split: a narrow desktop stack swaps the visible order and keeps wide sides', async ({
+	page
+}) => {
+	await add(page, 'Split');
+	const grip = button(page, 'Resize Split section from right');
+	const split = page.locator('[data-story=split]');
+	const media = split.locator('[data-split-side=media]');
+	const copy = split.locator('[data-split-side=copy]');
+	await grip.press('Home');
+	await expect(media.getByRole('button', { name: 'Change top card' })).toBeVisible();
+	await button(page, 'Swap stack order').click();
+	await expect(copy.getByRole('button', { name: 'Change top card' })).toBeVisible();
+	await expect
+		.poll(async () => (await copy.boundingBox())!.y < (await media.boundingBox())!.y)
+		.toBe(true);
+	await grip.press('ArrowRight');
+	await expect(media.getByRole('button', { name: 'Change left card' })).toBeVisible();
+	await expect
+		.poll(async () => (await media.boundingBox())!.x < (await copy.boundingBox())!.x)
+		.toBe(true);
+});
+
 test('split: two uploaded cards keep independent crops and one Undo restores a replaced photo', async ({
 	page
 }, info) => {

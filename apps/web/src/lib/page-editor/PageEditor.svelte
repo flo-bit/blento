@@ -436,7 +436,9 @@
 	let added = false;
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<Record<string, { editText?(id: string): void; addContent?(): void }>>({});
+	let grids = $state<
+		Record<string, { editText?(id: string): void; addContent?(): void; stacked?(): boolean }>
+	>({});
 	function contentAction(section: PageNode) {
 		const kind = kindOf(section);
 		if (['grid', 'links', 'carousel', 'marquee', 'now'].includes(kind))
@@ -1356,6 +1358,7 @@
 													{section}
 													{current}
 													{touch}
+													stacked={kind === 'split' && grids[section.id]?.stacked?.()}
 													hidden={!!look.hidden}
 													addContent={contentAction(section)}
 													insert={() => add('sections')}

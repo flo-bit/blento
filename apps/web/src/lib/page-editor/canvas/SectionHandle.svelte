@@ -28,6 +28,7 @@
 		current,
 		touch,
 		hidden,
+		stacked,
 		addContent,
 		insert
 	}: {
@@ -36,6 +37,7 @@
 		current: boolean;
 		touch: boolean;
 		hidden: boolean;
+		stacked?: boolean;
 		addContent?: () => void;
 		insert: () => void;
 	} = $props();
@@ -303,8 +305,11 @@
 		<Icon img={Palette} size={15} />
 	</button>
 	{#if kind === 'split'}
-		{@const phone = ed.arrangement === 'default'}
-		{@const label = phone ? 'Swap phone order' : 'Swap sides'}
+		{@const label = stacked
+			? ed.arrangement === 'default'
+				? 'Swap phone order'
+				: 'Swap stack order'
+			: 'Swap sides'}
 		<button
 			type="button"
 			title={label}
@@ -314,13 +319,13 @@
 				const options = blockOptions(section);
 				ed.setBlock(
 					section,
-					phone
+					stacked
 						? { order: options.order === 'text' ? 'photo' : 'text' }
 						: { side: options.side === 'right' ? 'left' : 'right' }
 				);
 			}}
 		>
-			<Icon img={phone ? ArrowUpDown : ArrowLeftRight} size={16} />
+			<Icon img={stacked ? ArrowUpDown : ArrowLeftRight} size={16} />
 		</button>
 	{:else if addContent && kind !== 'list'}
 		<button

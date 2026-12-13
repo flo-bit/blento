@@ -26,8 +26,23 @@
 	export function editText(id: string, event?: KeyboardEvent) {
 		return cards[id]?.edit(event);
 	}
+	// The container can stack even on desktop. Read the actual grid so the
+	// toolbar and side labels follow the same breakpoint as the public layout.
+	let vertical = $state<boolean>();
+	export function stacked() {
+		return vertical ?? phone;
+	}
+	function watchColumns(element: HTMLElement) {
+		const split = element.querySelector('.story-feature.split');
+		if (!split) return;
+		const observer = new ResizeObserver(() => {
+			vertical = getComputedStyle(split).gridTemplateColumns.split(' ').length === 1;
+		});
+		observer.observe(split);
+		return { destroy: () => observer.disconnect() };
+	}
 	function sideName(side: SplitSide) {
-		if (phone) return (side === 'media') === (look.order === 'photo') ? 'top' : 'bottom';
+		if (stacked()) return (side === 'media') === (look.order === 'photo') ? 'top' : 'bottom';
 		return (side === 'media') === (look.side === 'left') ? 'left' : 'right';
 	}
 	const items = $derived((section.children ?? []).flatMap((node) => leaves.get(node.id) ?? []));
@@ -437,7 +452,7 @@
 		{/snippet}
 	</View>
 {/snippet}
-<div bind:this={root}>
+<div bind:this={root} use:watchColumns>
 	{#if !feature && dismissed && !count}
 		{@render addEntry()}
 	{:else}
