@@ -90,7 +90,7 @@ import { sectionLook, withSectionLook, type SectionLook } from '../page/section-
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, type SocialGroup } from '../page/social.ts';
 import { socialNode } from './social.ts';
-import { replaceSide, splitSide, type SplitSlot } from '../page/split.ts';
+import { replaceSide, splitPanel, splitSide, type SplitSlot } from '../page/split.ts';
 import { elementOf, elements, fits, liveFeed, registry, type Element } from './registry.ts';
 
 type Data = Record<string, unknown>;
@@ -820,9 +820,16 @@ export class EditorState {
 		const tx = this.core.transaction(
 			keyed ? { key: `look:${this.open}:${section.id}:${keyed}` } : {}
 		);
+		// Only repainting retires a Split's old inset fill, in the same Undo step.
+		const panel = splitPanel(current.node);
+		let node = current.node;
+		if (panel && ('surface' in patch || 'texture' in patch || 'color' in patch)) {
+			node = patchBlock(node, { tone: undefined });
+			patch = { surface: sectionLook(node).surface ?? panel, ...patch };
+		}
 		const result = tx.run('replaceNode', {
 			page: this.open,
-			node: withSectionLook(current.node, patch),
+			node: withSectionLook(node, patch),
 			tasks: tasksOf(this.doc, this.page, everyId([current.node]))
 		});
 		tx.commit();

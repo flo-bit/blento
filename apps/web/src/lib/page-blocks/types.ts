@@ -11,7 +11,12 @@ export interface ViewProps {
 	items: Leaf[];
 	isMobile: boolean;
 }
+export interface SplitControls {
+	stacked: (id: string) => boolean;
+	change: (section: PageNode, side: import('#lib/page/split.ts').SplitSide) => void;
+}
 export interface SettingsProps {
+	split?: SplitControls;
 	kind: BlockKind;
 	ed: EditorState;
 	section: PageNode;
@@ -22,7 +27,7 @@ export interface EditorProps extends SettingsProps {
 	leaves: Map<string, Leaf | null>;
 	onslot: (
 		section: PageNode,
-		cell: Cell | import('#lib/page/split.ts').SplitSide,
+		cell: Cell,
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) => void;
 	onkey: (event: KeyboardEvent, node: PageNode) => boolean;

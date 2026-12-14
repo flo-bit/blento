@@ -22,7 +22,6 @@
 		photoControl,
 		divider,
 		card,
-		chooseSide,
 		tools
 	}: ViewProps & {
 		field?: Snippet<[number, number, string, string, string]>;
@@ -30,7 +29,6 @@
 		photoControl?: Snippet<[boolean]>;
 		divider?: Snippet;
 		card?: Snippet<[SplitSide]>;
-		chooseSide?: Snippet<[SplitSide]>;
 		tools?: Snippet<[number]>;
 	} = $props();
 	const host = getPageHost();
@@ -76,7 +74,6 @@
 		{:else}
 			<ListSurface {leaf}><Row {leaf} section={{ kind: 'links' }} /></ListSurface>
 		{/if}
-		{@render chooseSide?.(side)}
 	</div>
 {/snippet}
 
@@ -151,7 +148,6 @@
 			{:else if src || photoControl}
 				<div class="media" data-split-side="media" data-shape={look.shape}>
 					{@render picture()}
-					{@render chooseSide?.('media')}
 				</div>
 			{/if}
 			{#if !hero && divider}<div class="divider">{@render divider()}</div>{/if}
@@ -163,7 +159,6 @@
 					data-split-side={hero ? undefined : 'copy'}
 					data-align={alignment[position % 3]}
 				>
-					{#if !hero}{@render chooseSide?.('copy')}{/if}
 					{#if field || text(fields[0]).trim()}
 						<h2>
 							{#if field}{@render field(
@@ -283,11 +278,6 @@
 	.split.clear {
 		border-radius: 0;
 		overflow: visible;
-	}
-	/* Leave room for the two change controls above the content, including
-	   selected cards with handles. Never change spacing on hover or selection. */
-	.split:has(:global(.change-side)) :is(.split-slot, .copy) {
-		margin-top: 3rem;
 	}
 	.split-slot {
 		position: relative;

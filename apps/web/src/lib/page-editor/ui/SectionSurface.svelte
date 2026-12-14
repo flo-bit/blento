@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import { Button, Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import { surfaces, textures, type SectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { photoFor } from '../section-photo.ts';
 	import PaperImage from './PaperImage.svelte';
+	import { splitPanel } from '#lib/page/split.ts';
 	let {
 		ed,
 		section,
@@ -17,6 +18,7 @@
 		change: (patch: SectionLook) => void;
 	} = $props();
 	const photo = $derived(photoFor(ed, section.id));
+	const panel = $derived(splitPanel(section));
 	const names = {
 		plain: 'Plain',
 		accent: 'Accent',
@@ -28,17 +30,23 @@
 	};
 	function paint(value: string) {
 		const surface = surfaces.find((item) => item === value);
-		if (look.surface !== surface) change({ surface });
+		if (panel || look.surface !== surface) change({ surface });
 	}
 </script>
 
+{#if panel && (photo || look.surface)}
+	<!-- Two existing layers: let the author uncover the original background. -->
+	<Button size="sm" variant="secondary" onclick={() => change({ surface: look.surface })}>
+		Remove inset color
+	</Button>
+{/if}
 {#if !photo}
 	<div class="grid gap-1.5">
 		<span class="text-xs font-medium">Background</span>
 		<ToggleGroup
 			aria-label="Background"
 			class="grid w-full grid-cols-4 gap-1 bg-transparent! p-0 shadow-none!"
-			bind:value={() => look.surface ?? 'none', (v) => v && paint(v)}
+			bind:value={() => panel ?? look.surface ?? 'none', (v) => v && paint(v)}
 		>
 			{#each ['none' as const, ...surfaces] as option (option)}
 				<ToggleGroupItem
@@ -57,7 +65,7 @@
 			{/each}
 		</ToggleGroup>
 	</div>
-	{#if look.surface === 'solid'}
+	{#if !panel && look.surface === 'solid'}
 		<label class="flex items-center justify-between">
 			Color
 			<input

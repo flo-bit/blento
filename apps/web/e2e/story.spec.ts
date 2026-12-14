@@ -36,6 +36,10 @@ async function add(page: Page, name: string) {
 	await search.fill(name);
 	await page.getByRole('dialog').locator('[data-tile]').getByText(name, { exact: true }).click();
 }
+async function changeCard(page: Page, side: string) {
+	await button(page, 'Split, section settings').click();
+	await button(page, `Change ${side} card`).click();
+}
 async function photo(page: Page) {
 	const data = await page.evaluate(() => {
 		const c = document.createElement('canvas');
@@ -110,8 +114,9 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 }, info) => {
 	await add(page, 'Split');
 	const split = page.locator('[data-story=split]');
+	await expect(split.getByRole('button', { name: /Change .* card/ })).toHaveCount(0);
 	const choose = async (side: string, name: string) => {
-		await button(page, `Change ${side} card`).click();
+		await changeCard(page, side);
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
 	};
 	await field(page, 'Split title').fill('Studio hours');
@@ -151,6 +156,11 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 	await expect(split.locator('[data-node]')).toHaveCount(2);
 	await split.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: info.outputPath('phone.png') });
+	await button(page, 'Split, section settings').click();
+	await expect(page.getByText('Panel color', { exact: true })).toHaveCount(0);
+	await expect(button(page, 'Change top card')).toContainText('Button');
+	await expect(button(page, 'Change bottom card')).toContainText('Clock');
+	await page.screenshot({ path: info.outputPath('settings.png') });
 	for (const name of ['Change top card', 'Change bottom card']) {
 		const trigger = button(page, name);
 		await trigger.click({ trial: true });
@@ -163,6 +173,7 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 			})
 		).toBe(true);
 	}
+	await page.keyboard.press('Escape');
 	await button(page, 'Preview').click();
 	await expect(split.getByRole('link', { name: 'Book a visit' })).toHaveAttribute(
 		'href',
@@ -184,14 +195,19 @@ test('split: a narrow desktop stack swaps the visible order and keeps wide sides
 	const media = split.locator('[data-split-side=media]');
 	const copy = split.locator('[data-split-side=copy]');
 	await grip.press('Home');
-	await expect(media.getByRole('button', { name: 'Change top card' })).toBeVisible();
+	const checkSide = async (side: string, content: string) => {
+		await button(page, 'Split, section settings').click();
+		await expect(button(page, `Change ${side} card`)).toContainText(content);
+		await page.keyboard.press('Escape');
+	};
+	await checkSide('top', 'Photo panel');
 	await button(page, 'Swap stack order').click();
-	await expect(copy.getByRole('button', { name: 'Change top card' })).toBeVisible();
+	await checkSide('top', 'Title & buttons');
 	await expect
 		.poll(async () => (await copy.boundingBox())!.y < (await media.boundingBox())!.y)
 		.toBe(true);
 	await grip.press('ArrowRight');
-	await expect(media.getByRole('button', { name: 'Change left card' })).toBeVisible();
+	await checkSide('left', 'Photo panel');
 	await expect
 		.poll(async () => (await media.boundingBox())!.x < (await copy.boundingBox())!.x)
 		.toBe(true);
@@ -203,7 +219,7 @@ test('split: two uploaded cards keep independent crops and one Undo restores a r
 	await add(page, 'Split');
 	const split = page.locator('[data-story=split]');
 	const upload = async (side: string) => {
-		await button(page, `Change ${side} card`).click();
+		await changeCard(page, side);
 		const ready = page.waitForEvent('filechooser');
 		await page.getByRole('dialog').getByRole('button', { name: 'Image', exact: true }).click();
 		const data = await page.evaluate(() => {
@@ -231,7 +247,7 @@ test('split: two uploaded cards keep independent crops and one Undo restores a r
 	await right.getByRole('button', { name: 'Crop image' }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
 	await button(page, 'Done').click();
-	await button(page, 'Change left card').click();
+	await changeCard(page, 'left');
 	await button(page, 'Clock').click();
 	await expect(split.locator('img')).toHaveCount(1);
 	await button(page, 'Undo').click();
@@ -253,16 +269,16 @@ test('split: edit two texts inline, then replace one with a live card', async ({
 	await add(page, 'Split');
 	const split = page.locator('[data-story=split]');
 	for (const side of ['left', 'right']) {
-		await button(page, `Change ${side} card`).click();
+		await changeCard(page, side);
 		await page.getByRole('dialog').getByRole('button', { name: 'Text', exact: true }).click();
 		const text = split.locator('[contenteditable=true]');
 		await expect(text).toBeFocused();
 		await text.fill(`On the ${side}`);
-		await button(page, `Change ${side} card`).click();
+		await changeCard(page, side);
 		await page.keyboard.press('Escape');
 		await expect(split.getByText(`On the ${side}`)).toBeVisible();
 	}
-	await button(page, 'Change right card').click();
+	await changeCard(page, 'right');
 	await button(page, 'Blog posts').click();
 	await button(page, 'Add card').click();
 	await expect(split.getByRole('button', { name: /Edit feed/ })).toBeVisible();
@@ -374,6 +390,7 @@ test.describe('small screen', () => {
 		page
 	}, info) => {
 		await add(page, 'Split');
+		await button(page, 'Split, section settings').tap();
 		await button(page, 'Change bottom card').tap();
 		await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).tap();
 		const split = page.locator('[data-story=split]');
@@ -381,6 +398,7 @@ test.describe('small screen', () => {
 		await button(page, 'Swap phone order').tap();
 		await split.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: info.outputPath('touch.png') });
+		await button(page, 'Split, section settings').tap();
 		await button(page, 'Change top card').tap();
 		await button(page, 'Title & buttons').tap();
 		await expect(field(page, 'Split title')).toBeVisible();
