@@ -1,4 +1,5 @@
-import { query, getRequestEvent } from '$app/server';
+import { command, query, getRequestEvent } from '$app/server';
+import * as v from 'valibot';
 import { ANALYTICS_DATASET, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } from '$app/env/private';
 import type { Did } from '@atcute/lexicons';
 
@@ -81,10 +82,19 @@ function toBreakdown(rows: SqlRow[] | null, labelKey: string): AnalyticsBreakdow
  * (see `src/lib/helpers/analytics.ts`), indexed by DID. We always scope the
  * query to `locals.did`, so a user can only ever see their own numbers.
  */
-export const getMyAnalytics = query(async (): Promise<AnalyticsSummary> => {
+export const getMyAnalytics = query(() => analytics());
+
+// Read fresh on open, not from a query cached across sessions. Only ask for totals.
+export const editorViews = command(v.string(), async (expectedDid) => {
+	const { available, day, week, month } = await analytics(expectedDid);
+	return { available, day, week, month };
+});
+
+async function analytics(expectedDid?: string): Promise<AnalyticsSummary> {
 	const { locals } = getRequestEvent();
 	const did = locals.did;
-	if (!did || !DID_PATTERN.test(did)) return EMPTY;
+	if (!did || !DID_PATTERN.test(did) || (expectedDid !== undefined && did !== expectedDid))
+		return EMPTY;
 
 	const accountId = CLOUDFLARE_ACCOUNT_ID;
 	const apiToken = CLOUDFLARE_API_TOKEN;
@@ -109,11 +119,13 @@ export const getMyAnalytics = query(async (): Promise<AnalyticsSummary> => {
 		LIMIT 10`;
 
 	try {
+		const breakdown = (column: string, extra?: string) =>
+			expectedDid === undefined ? runQuery(accountId, apiToken, breakdownSql(column, extra)) : null;
 		const [totals, pages, referrers, countries] = await Promise.all([
 			runQuery(accountId, apiToken, totalsSql),
-			runQuery(accountId, apiToken, breakdownSql('blob3')),
-			runQuery(accountId, apiToken, breakdownSql('blob5', " AND blob5 != ''")),
-			runQuery(accountId, apiToken, breakdownSql('blob4', " AND blob4 != ''"))
+			breakdown('blob3'),
+			breakdown('blob5', " AND blob5 != ''"),
+			breakdown('blob4', " AND blob4 != ''")
 		]);
 
 		// A hard failure (bad credentials / missing dataset) returns null for the
@@ -134,4 +146,4 @@ export const getMyAnalytics = query(async (): Promise<AnalyticsSummary> => {
 		console.error('getMyAnalytics failed', err);
 		return EMPTY;
 	}
-});
+}

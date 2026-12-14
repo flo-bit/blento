@@ -33,7 +33,9 @@ This includes compact screens, typography, section actions, navigation, live lis
 cropping, media, story, studio, community and page stickers. Tests use browser-local drafts and
 block external HTTP requests. Sticker tests cover drag from the picker, upload, offline cutouts,
 a simulated original record and a changed CID. See `docs/creative-sections.md` for local Explore
-setup and the remaining signed-in checks. This is not a replacement for the OAuth suite below.
+setup and the remaining signed-in checks. `review-account.spec.ts` uses a fictional owner payload
+and intercepted responses for account menus, analytics, sign-out, deletion and Domains. It cannot
+write to a PDS or change a registration. This is not a replacement for the OAuth suite below.
 
 ## Optional design review
 

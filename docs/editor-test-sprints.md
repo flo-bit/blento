@@ -235,7 +235,9 @@ Signed in · Disposable A in two separate browser profiles with independent stor
 - [ ] In profile 2 choose Reload. Check the other version, then Reapply. Both compatible edits survive. Reload again before publishing: your reapplied changes remain a draft.
 - [ ] Repeat with the target deleted elsewhere. Reapply must report skipped edits rather than silently attach them to a different card.
 - [ ] If explicitly testing Overwrite, use disposable content only. Confirm the chosen page wins and an unrelated page edited elsewhere is untouched.
-- [ ] Leave an unsaved draft for A, sign out, switch to B, then back to A. B never sees A’s signed-in draft. A recovers it. A guest draft is never auto-imported into an existing site.
+- [ ] Open the avatar next to Structure. Verify the signed-in handle, website link and private page-view totals or an unavailable notice. Open Account settings and cancel deletion. No records change.
+- [ ] In Site settings → Domains, check the registered addresses. Only on a disposable test domain, change the free address and Undo the draft edit. The registration stays changed. Verify a custom address, publish and return to connect it. The previous address must survive a failed connection.
+- [ ] Leave an unsaved draft for A, cancel Sign out once, sign out, switch to B, then back to A. B never sees A’s signed-in draft. A recovers it. A guest draft is never auto-imported into an existing site.
 
 ## 24 · Final visitor walkthrough
 

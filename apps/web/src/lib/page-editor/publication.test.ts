@@ -3,6 +3,7 @@ import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-ed
 import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { loadStored } from './reload.ts';
+import { editCanonical } from './ui/domain-client.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const key = '3lcqwrgw7yy22';
@@ -14,6 +15,33 @@ function fixture() {
 		new EditorState(openEditor(host, doc), () => loadStored(host, doc));
 	return { repo, host, initial, open };
 }
+
+it('keeps domain changes in the signed-in draft until publication, including removal', async () => {
+	const { repo, open, host, initial } = fixture();
+	const ed = open();
+	ed.start('bento');
+	const free = 'https://garden.atmo.page';
+	const custom = 'https://www.garden.example';
+	expect(editCanonical(ed, free)).toBe(true);
+	await ed.save();
+	const stored = () => repo.get('page.atmo.site', 'self');
+	expect(stored()).toMatchObject({ canonicalUrl: free });
+	expect(editCanonical(ed, custom)).toBe(true);
+	ed.undo();
+	expect(ed.doc.site.value.canonicalUrl).toBe(free);
+	ed.redo();
+	await ed.core.drafts.flush();
+	const next = open(await loadStored(host, initial));
+	await next.restoreDrafts();
+	expect(next.doc.site.value.canonicalUrl).toBe(custom);
+	expect(stored()).toMatchObject({ canonicalUrl: free });
+	await next.save();
+	expect(stored()).toMatchObject({ canonicalUrl: custom });
+	expect(editCanonical(next, null)).toBe(true);
+	expect(stored()).toMatchObject({ canonicalUrl: custom });
+	await next.save();
+	expect(stored()).not.toHaveProperty('canonicalUrl');
+});
 
 it('does not adopt the winning publisher’s page CID after an overlapping first migration', async () => {
 	const { repo, host, initial, open } = fixture();

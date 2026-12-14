@@ -32,6 +32,7 @@ export default defineConfig({
 			PUBLIC_DOMAIN: origin,
 			PUBLIC_HOMEPAGE: '1',
 			PUBLIC_EDITOR: 'v3',
+			PUBLIC_SUBDOMAINS: 'true',
 			PUBLIC_ATMO_WRITE: '0',
 			CLIENT_ASSERTION_KEY: ''
 		}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { Button, Checkbox, Icon, Label } from '@atmo-dev/kit';
 	import {
 		ArrowRight,
@@ -22,6 +22,7 @@
 
 	let {
 		onpick,
+		account,
 		onredo,
 		name,
 		avatar,
@@ -32,6 +33,7 @@
 		guest
 	}: {
 		onpick: (kind: Starter, color: string, links: string[]) => void;
+		account?: Snippet;
 		onredo?: () => void;
 		name?: string;
 		avatar?: string;
@@ -78,6 +80,7 @@
 	class="bg-base-50 dark:bg-base-950 fixed inset-0 z-50 flex overflow-y-auto p-5 sm:p-9"
 >
 	<div class="m-auto w-full max-w-[54rem] max-md:flex max-md:max-h-full max-md:flex-col">
+		{#if account}<div class="mb-2 flex shrink-0 justify-end">{@render account()}</div>{/if}
 		{#if trial && !fresh}
 			<div class="mx-auto grid max-w-sm gap-4 text-center">
 				<h1 class="font-hand text-3xl font-bold">Pick up where you left off?</h1>

@@ -1,0 +1,27 @@
+<script lang="ts">
+	// Local browser fixture only. No account session, app route or server write access.
+	import PageEditor from '#lib/page-editor/PageEditor.svelte';
+	import { guestData } from '#lib/page-editor/guest.ts';
+	import { blankDocument, blankSection } from '@atmo-dev/kit/page-editor/core';
+	const did = 'did:example:owner';
+	const handle = 'owner.example';
+	const data = {
+		...guestData,
+		did,
+		handle,
+		authDid: did,
+		profile: { did, handle },
+		canonicalUrl: 'https://garden.atmo.page/'
+	};
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	if (!location.search.includes('blank')) {
+		doc.origin = 'stored';
+		doc.site.cid = 'bafysite';
+		doc.site.value.name = 'Garden';
+		doc.site.value.canonicalUrl = 'https://garden.atmo.page';
+		doc.pages[0].cid = 'bafypage';
+		doc.pages[0].value.sections = [blankSection('grid', 'grid')];
+	}
+</script>
+
+<PageEditor {data} v3={{ doc, views: {}, write: true, base: '' }} />

@@ -7,9 +7,10 @@ import {
 	claimSubdomain,
 	releaseSubdomain,
 	subdomainOf,
-	subdomainOwner
+	subdomainTaken
 } from '#lib/subdomains/store.ts';
 import { forgetSubdomain } from '#lib/subdomains/resolve.ts';
+import { domainGuard } from '#lib/subdomains/guard.server.ts';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
 const fail = (error: string, status: number) => json({ error }, { status, headers: noStore });
@@ -18,6 +19,9 @@ const fail = (error: string, status: number) => json({ error }, { status, header
 function guard(request: Request, did: string | null, write: boolean) {
 	if (!subdomainsEnabled()) return { response: fail('Not available', 404) };
 	if (!did) return { response: fail('Not authenticated', 401) };
+	const v3 = new URL(request.url).searchParams.get('v') === '3';
+	const denied = v3 && domainGuard(request, did);
+	if (denied) return { response: fail(denied.error, denied.status) };
 	// The session cookie is host-only and SameSite=Lax; a page on <name>.atmo.page is same-site,
 	// so also require a same-origin request for changes.
 	if (write && request.headers.get('origin') !== new URL(request.url).origin) {
@@ -26,31 +30,30 @@ function guard(request: Request, did: string | null, write: boolean) {
 	if (isDidBlocked(did)) return { response: fail('Not available for this account', 403) };
 	const db = getPlatform()?.env?.SUBDOMAINS_DB;
 	if (!db) return { response: fail('Subdomains are not configured', 503) };
-	return { db, did };
+	return { db, did, v3 };
 }
 
 /** Own name, or `?name=` availability. */
 export async function GET({ request, url, locals }) {
 	const { response, db, did } = guard(request, locals.did, false);
 	if (response) return response;
-	const current = await subdomainOf(db, did);
 	const name = url.searchParams.get('name');
 	if (name === null) {
+		const current = await subdomainOf(db, did);
 		return json({ name: current, url: current && subdomainUrl(current) }, { headers: noStore });
 	}
 	const problem = nameProblem(name);
 	if (problem)
 		return json({ available: false, error: PROBLEM_TEXT[problem] }, { headers: noStore });
-	const owner = await subdomainOwner(db, name);
-	return json(
-		{ available: !owner || owner === did, error: owner && owner !== did ? 'Taken.' : undefined },
-		{ headers: noStore }
-	);
+	const taken = await subdomainTaken(db, name, did);
+	return json({ available: !taken, error: taken ? 'Taken.' : undefined }, { headers: noStore });
 }
 
 export async function POST({ request, locals }) {
-	const { response, db, did } = guard(request, locals.did, true);
+	const { response, db, did, v3 } = guard(request, locals.did, true);
 	if (response) return response;
+	const previous = request.headers.get('x-previous-name');
+	if (v3 && !previous) return fail('Missing previous address.', 400);
 	let name: unknown;
 	let firstFor: unknown;
 	try {
@@ -68,7 +71,11 @@ export async function POST({ request, locals }) {
 		db,
 		did,
 		name,
-		firstFor === did ? 'claim' : 'claim-or-rename'
+		firstFor === did || (v3 && previous === '-')
+			? 'claim'
+			: v3 && previous
+				? { previous }
+				: 'claim-or-rename'
 	);
 	if (!result.ok) {
 		return fail(result.reason === 'taken' ? 'Taken.' : 'This name is not available.', 409);
@@ -81,9 +88,12 @@ export async function POST({ request, locals }) {
 }
 
 export async function DELETE({ request, locals }) {
-	const { response, db, did } = guard(request, locals.did, true);
+	const { response, db, did, v3 } = guard(request, locals.did, true);
 	if (response) return response;
-	const previous = await releaseSubdomain(db, did);
+	const expected = request.headers.get('x-previous-name');
+	if (v3 && !expected) return fail('Missing previous address.', 400);
+	const previous = await releaseSubdomain(db, did, v3 && expected ? expected : undefined);
+	if (v3 && !previous) return fail('Address changed. Reopen Domains.', 409);
 	forgetSubdomain(did, previous);
 	return json({ previous }, { headers: noStore });
 }

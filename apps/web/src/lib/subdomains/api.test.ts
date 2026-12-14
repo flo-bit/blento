@@ -5,6 +5,8 @@ import { sqliteD1 } from '../../test/d1';
 
 const env = vi.hoisted(() => ({
 	PUBLIC_SUBDOMAINS: 'true',
+	PUBLIC_ATMO_WRITE: '1',
+	PUBLIC_ATMO_WRITE_DIDS: undefined,
 	PUBLIC_SUBDOMAIN_ROOT: 'atmo.page'
 }));
 vi.mock('$app/env/public', () => env);
@@ -61,6 +63,8 @@ describe('/api/subdomain', () => {
 		expect((await call(POST, ev('did:plc:b', 'POST', { name: 'flo-bit' }))).status).toBe(409);
 		const renamed = await call(POST, ev('did:plc:a', 'POST', { name: 'florian' }));
 		expect(renamed.body).toMatchObject({ name: 'florian', previous: 'flo-bit' });
+		expect((await call(GET, ev('did:plc:b', 'GET', 'flo-bit'))).body.available).toBe(false);
+		expect((await call(GET, ev('did:plc:a', 'GET', 'flo-bit'))).body.available).toBe(true);
 		expect((await call(DELETE, ev('did:plc:a', 'DELETE'))).body).toEqual({ previous: 'florian' });
 		expect((await call(GET, ev('did:plc:a'))).body).toEqual({});
 	});
@@ -75,6 +79,38 @@ describe('/api/subdomain', () => {
 		expect((await claim('greenmoon')).status).toBe(409);
 		expect((await call(GET, ev(firstFor))).body.name).toBe('bluemoon');
 		expect((await call(GET, ev('did:plc:b'))).body).toEqual({});
+	});
+
+	it('requires the expected v3 account on reads, availability, changes and release', async () => {
+		const did = 'did:plc:a';
+		function v3(method: string, expected?: string, previous = '-', name = 'bluemoon') {
+			const url = new URL(`${ORIGIN}/api/subdomain?v=3`);
+			if (method === 'GET' && name) url.searchParams.set('name', name);
+			const headers = new Headers({ origin: ORIGIN, 'x-previous-name': previous });
+			if (expected) headers.set('x-expected-did', expected);
+			const request = new Request(url, {
+				method,
+				headers,
+				body: method === 'POST' ? JSON.stringify({ name }) : undefined
+			});
+			return call(method === 'GET' ? GET : method === 'POST' ? POST : DELETE, {
+				request,
+				url,
+				locals: { did }
+			} as unknown as Ev);
+		}
+		for (const expected of [undefined, 'did:plc:b']) {
+			for (const method of ['GET', 'POST', 'DELETE'])
+				expect((await v3(method, expected)).status).toBe(409);
+			expect((await v3('GET', expected, '-', '')).status).toBe(409);
+		}
+		expect((await v3('POST', did)).status).toBe(200);
+		expect((await v3('POST', did, '-', 'newmoon')).status).toBe(409);
+		expect((await v3('POST', did, 'bluemoon', 'newmoon')).status).toBe(200);
+		expect((await v3('POST', did, 'bluemoon', 'thirdmoon')).status).toBe(409);
+		expect((await v3('DELETE', did, 'bluemoon')).status).toBe(409);
+		expect((await v3('GET', did, '-', '')).body.name).toBe('newmoon');
+		expect((await v3('DELETE', did, 'newmoon')).body.previous).toBe('newmoon');
 	});
 
 	it('validates names', async () => {

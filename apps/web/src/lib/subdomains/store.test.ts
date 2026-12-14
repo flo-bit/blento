@@ -69,6 +69,18 @@ describe('subdomain claims', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('only one concurrent rename can replace a confirmed previous name', async () => {
+		await claimSubdomain(db, alice, 'original');
+		const results = await Promise.all(
+			['first', 'second'].map((name) => claimSubdomain(db, alice, name, { previous: 'original' }))
+		);
+		expect(results.filter((r) => r.ok)).toHaveLength(1);
+		const current = await subdomainOf(db, alice);
+		expect(['first', 'second']).toContain(current);
+		expect(await releaseSubdomain(db, alice, 'original')).toBeUndefined();
+		expect(await subdomainOf(db, alice)).toBe(current);
+	});
+
 	it('a failed rename keeps the old name', async () => {
 		await claimSubdomain(db, bob, 'taken');
 		await claimSubdomain(db, alice, 'mine');
