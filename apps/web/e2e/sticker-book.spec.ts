@@ -5,7 +5,7 @@ async function center(el: Locator) {
 	return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }
 
-test('paper accents snap to a gallery print and stay on that photo at 320px', async ({
+test('starter stickers snap to a gallery print and stay on that photo at 320px', async ({
 	page,
 	baseURL
 }, info) => {
@@ -70,25 +70,25 @@ test('paper accents snap to a gallery print and stay on that photo at 320px', as
 	const tiles = page.locator('[data-media-id]');
 	await expect(tiles).toHaveCount(2);
 	await open();
-	await b('Paper & ink').click();
-	await expect(page.getByRole('group', { name: 'Paper and ink' }).locator('img')).toHaveCount(8);
+	await expect(b('Daisy')).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Paper and ink' })).toHaveCount(0);
 	await shot('book');
-	await b('Honey tape').click();
+	await b('Daisy').click();
 	const art = page.locator('[data-artwork]');
 	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
 	const photo = tiles.first();
 	const r = (await photo.boundingBox())!;
-	const tape = b('Move sticker');
-	const originPoint = await center(tape);
+	const sticker = b('Move sticker');
+	const originPoint = await center(sticker);
 	await page.keyboard.down('Alt');
-	await drag(tape, r.x + r.width / 2 + 3, r.y + 3);
+	await drag(sticker, r.x + r.width / 2 + 3, r.y + 3);
 	await expect(page.locator('[data-sticker-guide]:visible')).toHaveCount(0);
 	await page.keyboard.up('Alt');
 	await page.keyboard.press('Escape');
 	await page.mouse.up();
 	await expect(page.locator('[data-sticker-guide]')).toHaveCount(0);
-	expect(await center(tape)).toEqual(originPoint);
-	await drag(tape, r.x + r.width / 2 + 3, r.y + 3);
+	expect(await center(sticker)).toEqual(originPoint);
+	await drag(sticker, r.x + r.width / 2 + 3, r.y + 3);
 	await expect(page.locator('[data-sticker-guide]:visible')).toHaveCount(2);
 	await expect(page.locator('[data-sticker-target]')).toHaveAttribute(
 		'data-sticker-target',
@@ -98,14 +98,16 @@ test('paper accents snap to a gallery print and stay on that photo at 320px', as
 	await page.mouse.up();
 	await expect(page.locator('[data-sticker-guide]')).toHaveCount(0);
 	await b('Undo').click();
-	expect(await center(tape)).toEqual(originPoint);
+	expect(await center(sticker)).toEqual(originPoint);
 	await b('Redo').click();
-	await tape.click();
+	await sticker.click();
 	await b('Pin to photo').click();
 	await open();
-	await page.getByLabel('Search stickers').fill('handwriting');
+	await page.getByLabel('Search stickers').fill('wings');
+	await expect(b('Daisy')).toHaveCount(0);
+	await expect(b('Butterfly')).toBeVisible();
 	const second = (await tiles.last().boundingBox())!;
-	await drag(b('Love this!'), second.x + second.width * 0.85, second.y + second.height * 0.24);
+	await drag(b('Butterfly'), second.x + second.width * 0.85, second.y + second.height * 0.24);
 	await page.mouse.up();
 	await expect(art).toHaveCount(2);
 	await b('Pin to photo').click();
@@ -128,9 +130,10 @@ test('paper accents snap to a gallery print and stay on that photo at 320px', as
 	await b('Edit').click();
 	await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
 	await open();
-	await b('Paper & ink').click();
+	await expect(b('Sparkling heart')).toBeVisible();
+	await expect(b('Paper & ink')).toHaveCount(0);
 	await shot('book-phone');
-	await b('Notebook heart').click();
+	await b('Sparkling heart').click();
 	await expect(art).toHaveCount(3);
 	expect(await art.last().evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
 });

@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { Button, Input, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import { Button, Icon, Input, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import { Replace } from '@sketchyicons/svelte';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import type { SettingsProps } from '../types.ts';
 	import { patchBlock } from '#lib/page/blocks.ts';
 	import { splitSide } from '#lib/page/split.ts';
 	import { appearance, photoNode, positions, string } from './story.ts';
-	let { ed, section, kind, options }: SettingsProps = $props();
+	let { ed, section, kind, options, split }: SettingsProps = $props();
 	const hero = $derived(kind === 'hero');
 	const look = $derived(appearance(options, hero));
 	const photo = $derived(section.children?.find(photoNode));
@@ -76,6 +77,29 @@
 			</Select>
 		</label>
 	{:else}
+		{#if split}
+			{@const stacked = split.stacked(section.id)}
+			{@const mediaFirst = stacked ? look.order === 'photo' : look.side === 'left'}
+			<div class="grid gap-1.5">
+				{#each stacked ? ['Top', 'Bottom'] : ['Left', 'Right'] as position, index (position)}
+					{@const side = (index === 0) === mediaFirst ? 'media' : 'copy'}
+					{@const card = section.children?.find((child) => splitSide(child.style) === side)}
+					<Button
+						variant="secondary"
+						size="sm"
+						class="min-w-0 justify-start gap-2"
+						aria-label={`Change ${position.toLowerCase()} card`}
+						onclick={() => split.change(section, side)}
+					>
+						{position} card
+						<span class="ml-auto truncate font-normal opacity-75">
+							{card ? ed.nameOf(card) : side === 'media' ? 'Photo panel' : 'Title & buttons'}
+						</span>
+						<Icon img={Replace} size={15} class="shrink-0" />
+					</Button>
+				{/each}
+			</div>
+		{/if}
 		{#if !mediaCard}{@render choices('side', 'Photo side', { left: 'Left', right: 'Right' })}{/if}
 		{@render choices(
 			'proportion',
@@ -130,13 +154,13 @@
 				{/each}
 			</div>
 		</div>{/if}
-	{#if !hero || !photo}
+	{#if hero && !photo}
 		{@render choices('tone', 'Panel color', {
 			clear: 'None',
 			accent: 'Accent',
 			gradient: 'Gradient'
 		})}
-	{:else}
+	{:else if hero}
 		{@render choices('ink', 'Text color', { light: 'Light', dark: 'Dark' })}
 		<label class="grid gap-2 text-sm font-medium">
 			<span class="flex justify-between">Overlay<span>{look.overlay}%</span></span>

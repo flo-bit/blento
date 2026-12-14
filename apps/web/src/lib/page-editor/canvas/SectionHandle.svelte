@@ -54,7 +54,7 @@
 	let anchor = $state<HTMLElement>();
 	function change(patch: SectionLook) {
 		// A Hero's own fill normally covers the entire frame. Painting it directly replaces
-		// that fill in the same history entry. Leave photos and inset Split panels untouched.
+		// that fill in the same history entry. Leave Hero photos untouched.
 		if (
 			('surface' in patch || patch.texture) &&
 			anchor?.closest('section')?.querySelector('.story-feature.hero:is(.gradient,.accent)')
@@ -82,7 +82,7 @@
 			if (
 				event.target !== root &&
 				!event.target.matches(
-					'[data-list-rows], .story-feature:is(.clear, .hero:not(.photo)), .story-feature:is(.clear, .hero:not(.photo)) > .copy, .stories'
+					'[data-list-rows], .story-feature:not(.photo), .story-feature:not(.photo) > .copy, .stories'
 				)
 			)
 				return;

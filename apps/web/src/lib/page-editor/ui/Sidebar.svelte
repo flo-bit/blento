@@ -24,6 +24,7 @@
 
 	let {
 		ed,
+		split,
 		view = $bindable('pages'),
 		onguide,
 		onadd,
@@ -31,6 +32,7 @@
 		onopen
 	}: {
 		ed: EditorState;
+		split: import('#lib/page-blocks/types.ts').SplitControls;
 		view?: string;
 		onguide: () => void;
 		/** Asks for the chooser, at its sections. */
@@ -110,7 +112,7 @@
 									? 'Card layout'
 									: ed.sectionName(section)}
 							</h3>
-							<Settings {ed} node={section} structure fixed />
+							<Settings {ed} {split} node={section} structure fixed />
 						</div>
 					{:else}
 						<div data-row data-order-row class={[row, open && rowOpen]}>
@@ -164,7 +166,7 @@
 							</div>
 							{#if open}
 								<div class="px-3 pt-2 pb-3">
-									<Settings {ed} node={section} structure />
+									<Settings {ed} {split} node={section} structure />
 								</div>
 							{/if}
 						</div>

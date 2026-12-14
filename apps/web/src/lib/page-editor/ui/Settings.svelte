@@ -28,12 +28,14 @@
 	let {
 		ed,
 		node,
+		split,
 		fixed = false,
 		structure = false,
 		touch = false
 	}: {
 		ed: EditorState;
 		node: PageNode;
+		split: import('#lib/page-blocks/types.ts').SplitControls;
 		structure?: boolean;
 		fixed?: boolean;
 		touch?: boolean;
@@ -75,7 +77,14 @@
 					<div class="mt-2 grid gap-2"><CardLayout {ed} {node} /></div>
 				</details>
 			{/if}
-			{#if Fields}<Fields {ed} {kind} section={node} options={blockOptions(node)} {touch} />{/if}
+			{#if Fields}<Fields
+					{ed}
+					{kind}
+					section={node}
+					options={blockOptions(node)}
+					{touch}
+					{split}
+				/>{/if}
 		{:else if kind === 'grid' || kind === 'links'}{#if structure}<CardLayout {ed} {node} />{/if}
 		{:else if feed}
 			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>

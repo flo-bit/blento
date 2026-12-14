@@ -50,7 +50,9 @@ for (const width of [1280, 320])
 						{ kind: 'hero', frame: { width: 'full', space: 'flush' }, options: { height: 'tall' } },
 						{
 							kind: 'split',
+							options: { tone: 'accent' },
 							frame: {
+								...(phone ? { surface: 'dusk' } : {}),
 								space: 'airy',
 								bodyLeading: 'airy',
 								headingTracking: 'open',
@@ -78,8 +80,30 @@ for (const width of [1280, 320])
 			await esc();
 			await expect(hero.locator('.hero')).toHaveCSS('color', 'rgb(255, 255, 255)');
 			await expect(hero.locator('.hero')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+			await expect(split.locator('.split')).toHaveClass(/accent/);
 			await b('Style Split background').click();
+			await expect(radio('Accent')).toBeChecked();
+			await expect(sheet.locator('[data-paper-sample]')).toHaveCount(8);
+			await expect(b('Add background photo')).toBeVisible();
 			await radio('Glow').click();
+			await expect(split.locator('.split')).toHaveClass(/clear/);
+			await expect(frame).toHaveAttribute('data-surface', 'glow');
+			await esc();
+			await b('Undo').click();
+			await expect(split.locator('.split')).toHaveClass(/accent/);
+			if (phone) {
+				await expect(frame).toHaveAttribute('data-surface', 'dusk');
+				await b('Style Split background').tap();
+				await b('Remove inset color').tap();
+				await expect(radio('Dusk')).toBeChecked();
+				await expect(split.locator('.split')).toHaveClass(/clear/);
+				await radio('Glow').tap();
+				await esc();
+			} else {
+				await expect(frame).not.toHaveAttribute('data-surface');
+				await b('Redo').click();
+			}
+			await b('Style Split background').click();
 			await radio('Grid').click();
 			await expect(sheet.getByText('Text spacing')).toHaveCount(0);
 			await expect(select('Gap above')).toHaveCount(0);

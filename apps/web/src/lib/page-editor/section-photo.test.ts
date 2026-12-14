@@ -8,8 +8,39 @@ import { EditorState } from './editor.svelte.ts';
 import { layoutCode } from '../page/layout-link.ts';
 import { photoLook, photoViews, isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, uploadPaper, adjustPaper } from './section-photo.ts';
+import { splitPanel } from '../page/split.ts';
+import { sectionLook } from '../page/section-look.ts';
 import { bridgeCards } from '../page/bridge/cards.ts';
 import { detectPlatform, platformsData } from '../page/platforms.ts';
+
+it('keeps old Split panels until painting and undoes photo and panel together', () => {
+	const doc = newGuest();
+	const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+	ed.start('links');
+	ed.setSeveral(true);
+	const id = ed.addSection('links', 'split');
+	const section = () => ed.find(id)!.node;
+	ed.setBlock(section(), { tone: 'gradient' });
+	ed.setSectionLook(section(), { width: 'narrow' });
+	expect(splitPanel(section())).toBe('gradient');
+	ed.setSectionLook(section(), { texture: 'grid' });
+	expect(sectionLook(section())).toMatchObject({ surface: 'gradient', texture: 'grid' });
+	expect(splitPanel(section())).toBeUndefined();
+	ed.undo();
+	ed.setSectionLook(section(), { surface: undefined });
+	expect(splitPanel(section())).toBeUndefined();
+	expect(sectionLook(section()).surface).toBeUndefined();
+	ed.undo();
+	const file = new File(['image'], 'paper.png', { type: 'image/png' });
+	expect(uploadPaper(ed, section(), file)).toBeTruthy();
+	expect(splitPanel(section())).toBeUndefined();
+	expect(ed.pageTasks).toHaveLength(1);
+	ed.undo();
+	expect(splitPanel(section())).toBe('gradient');
+	expect(sectionLook(section()).width).toBe('narrow');
+	expect(photoFor(ed, id)).toBeUndefined();
+	expect(ed.pageTasks).toHaveLength(0);
+});
 
 it('keeps the background with its section across replacement, duplication, moves, deletion and first publication', async () => {
 	const blobs = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {

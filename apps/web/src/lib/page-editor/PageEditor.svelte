@@ -705,6 +705,13 @@
 		}
 		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
 	}
+	const split: import('../page-blocks/types.ts').SplitControls = {
+		stacked: (id) => grids[id]?.stacked?.() ?? ed.arrangement === 'default',
+		change(section, side) {
+			if (small.current) sidebar = false;
+			onslot(section, side);
+		}
+	};
 	function onslot(
 		section: PageNode,
 		cell: Cell | import('../page/split.ts').SplitSide,
@@ -938,6 +945,7 @@
 {#snippet structure()}
 	<Sidebar
 		{ed}
+		{split}
 		bind:view={tab}
 		onguide={() => {
 			if (small.current) sidebar = false;
@@ -1358,7 +1366,7 @@
 													{section}
 													{current}
 													{touch}
-													stacked={kind === 'split' && grids[section.id]?.stacked?.()}
+													stacked={kind === 'split' && split.stacked(section.id)}
 													hidden={!!look.hidden}
 													addContent={contentAction(section)}
 													insert={() => add('sections')}
@@ -1504,7 +1512,7 @@
 			>
 				{#key selected.id}
 					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
-					{:else}<Settings {ed} node={selected} {touch} />{/if}
+					{:else}<Settings {ed} node={selected} {touch} {split} />{/if}
 				{/key}
 			</Sheet>
 		{/if}

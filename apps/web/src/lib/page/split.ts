@@ -1,5 +1,11 @@
 import type { PageNode } from '@atmo-dev/kit/page';
-import { patchBlock } from './blocks.ts';
+import { blockOptions, patchBlock } from './blocks.ts';
+
+// Older Splits could paint a second, inset background over the section.
+export function splitPanel(section: PageNode) {
+	const tone = section.preset === 'split' && blockOptions(section).tone;
+	return tone === 'accent' || tone === 'gradient' ? tone : undefined;
+}
 
 // The original Split has an unmarked photo and a group of text + button leaves.
 // A replacement is one ordinary card. Its role follows the card when ids change.
