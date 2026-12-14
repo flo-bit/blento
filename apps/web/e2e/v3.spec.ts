@@ -29,7 +29,8 @@ async function open(page: Page, person: Person) {
 	await page.locator('button[type=submit]').last().click();
 	await page.getByRole('button', { name: /^authorize$/i }).click();
 	await page.waitForURL((url) => url.pathname.endsWith('/edit'));
-	await expect(page.locator('[data-page-editor="v3"][data-ready]')).toBeVisible({
+	// FirstPage is fixed and its ready wrapper has no height until a layout is chosen.
+	await expect(page.locator('[data-page-editor="v3"][data-ready]')).toBeAttached({
 		timeout: 120_000
 	});
 }

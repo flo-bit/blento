@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Icon, Input, Label, Tabs } from '@atmo-dev/kit';
-	import { Camera } from '@sketchyicons/svelte';
+	import { Camera, Globe } from '@sketchyicons/svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Look from './Look.svelte';
@@ -97,7 +97,7 @@
 			Remove site picture
 		</button>{/if}
 	{#if onaddress}<Button variant="secondary" size="sm" onclick={onaddress}>
-			Page address
+			<Icon img={Globe} size={16} />Domains
 		</Button>{/if}
 	{#if pictureError}<p role="alert" class="text-sm">{pictureError}</p>{/if}
 	<Tabs

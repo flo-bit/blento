@@ -10,6 +10,9 @@
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
+	import Account from './ui/Account.svelte';
+	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import { canonicalHost } from '#lib/subdomains/domains.ts';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import {
@@ -163,9 +166,12 @@
 	onMount(() => () => icons.dispose());
 	let trial = $state.raw<Trial>();
 	let publishOpen = $state(false);
-	let addresses = $derived(
-		!guest && v3.write && data.authDid === initial.did && subdomainsEnabled()
+	const owner = $derived(
+		!guest && data.authDid === initial.did && host.viewer?.did === initial.did
 	);
+	const addresses = $derived(owner && v3.write && subdomainsEnabled());
+	let accountOpen = $state(false);
+	let leaving = $state(false);
 	let addressOpen = $state(false);
 	let offerAddress = $state(false);
 	let helpOpen = $state(false);
@@ -193,11 +199,15 @@
 			});
 		};
 
-	let publicAddress = $derived(
-		typeof ed.doc.site.value.canonicalUrl === 'string' &&
-			ed.doc.site.value.canonicalUrl.startsWith('https://')
-			? ed.doc.site.value.canonicalUrl
-			: data.canonicalUrl
+	// Draft canonical URLs can be unconnected, or resurrected by Undo after a release.
+	// Use the server's verified address until a registration actually changes.
+	const actor = $derived(
+		data.handle && data.handle !== 'handle.invalid' ? data.handle : initial.did
+	);
+	const fallbackAddress = $derived(`${PUBLIC_DOMAIN || 'https://atmo.page'}/${actor}`);
+	let registered = $state<string | null>();
+	const publicAddress = $derived(
+		(registered === undefined ? data.canonicalUrl : registered) || fallbackAddress
 	);
 
 	// --- How the published site draws the pages ------------------------------------------------
@@ -769,7 +779,7 @@
 		contextCard = id;
 	}
 	function keydown(event: KeyboardEvent) {
-		if (!restored || event.isComposing || ed.feedDraft) return;
+		if (!restored || event.isComposing || ed.feedDraft || accountOpen || addressOpen) return;
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.toLowerCase();
 		if (ed.blank) {
@@ -822,6 +832,7 @@
 			choosing ||
 			siteOpen ||
 			publishOpen ||
+			accountOpen ||
 			helpOpen ||
 			addressOpen
 	);
@@ -931,7 +942,7 @@
 	oncompositionstart={() => clipboard.setComposing(true)}
 	oncompositionend={() => clipboard.setComposing(false)}
 	onbeforeunload={(event) => {
-		if (preparing || buffered || (ed.dirty && v3.write)) event.preventDefault();
+		if (!leaving && (preparing || buffered || (ed.dirty && v3.write))) event.preventDefault();
 	}}
 />
 
@@ -941,6 +952,22 @@
 	image=""
 	palette={false}
 />
+
+{#snippet account()}
+	{#if owner}
+		<Account
+			{ed}
+			handle={data.handle}
+			avatar={data.profile?.avatar || avatar}
+			href={publicAddress}
+			write={v3.write}
+			preparing={preparing || buffered}
+			{draftConflict}
+			bind:active={accountOpen}
+			bind:leaving
+		/>
+	{/if}
+{/snippet}
 
 {#snippet structure()}
 	<Sidebar
@@ -1037,6 +1064,9 @@
 				handle={data.handle}
 				bind:open={addressOpen}
 				offer={offerAddress}
+				onregistration={(url, free) => {
+					if (!free || !canonicalHost(publicAddress)) registered = url;
+				}}
 			/>{/if}
 		<header
 			class="border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
@@ -1053,6 +1083,7 @@
 				>
 					<Icon img={PanelLeft} size={19} />
 				</IconButton>
+				{@render account()}
 				<span class="bg-base-300 dark:bg-base-700 mx-1.5 h-5 w-px max-sm:hidden"></span>
 				<IconButton label="Undo" disabled={!ed.snap.canUndo} onclick={() => ed.undo()}>
 					<Icon img={Undo2} size={18} />
@@ -1107,7 +1138,7 @@
 				<Button
 					bind:ref={publishButton}
 					size="sm"
-					class="sm:min-w-22"
+					class="max-[370px]:px-2 sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
 					disabled={preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
 					onclick={() => ed.save()}
@@ -1653,6 +1684,7 @@
 		</Modal>
 	{:else if restored}
 		<FirstPage
+			account={owner ? account : undefined}
 			{trial}
 			onimport={useTrial}
 			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}

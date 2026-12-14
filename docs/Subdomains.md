@@ -21,15 +21,19 @@ feature is off unless `PUBLIC_SUBDOMAINS` is `"true"`: on for the `atmo-page` Wo
   canonical site. The OAuth library sets host-only cookies (no `Domain`), so the session on
   `atmo.page` never reaches `<name>.atmo.page`. A test fails if that changes.
 - **Claims.** D1 table `subdomains` has `name` as primary key and a unique `did`. Claiming is one
-  D1 batch (a transaction): the old name goes on hold, the old row is deleted, the new row is
-  inserted. Concurrent claims of one name: exactly one wins, the rest get "Taken". A failed rename
+  D1 batch (a transaction): a first claim inserts a row, a rename puts the previous name on
+  hold and updates only the matching row. Concurrent claims of one name have one winner. A failed rename
   keeps the old name. A trigger refuses held names and banned accounts in the database itself.
 - **Release.** Changing or removing a name holds the old one for the previous owner for 30 days
   (they can take it back), so a link does not move to a stranger right away.
-- **Your repo.** After a claim the editor writes `https://<name>.atmo.page` into the page
-  record's `url` (`app.blento.page/blento.self`), unless that url is a custom domain. Removing the
-  name writes the canonical url back. The D1 row is what serves the page; the record makes the
-  claim visible in the person's own data.
+- **Your repo.** Site settings → Domains changes registration immediately. The v3 editor updates
+  `page.atmo.site/self`’s `canonicalUrl` in the draft only, preserving a custom domain. Publish
+  writes that change. Undo changes the draft, never the registration. The legacy editor still
+  writes the home page record’s `url` directly. The D1 row is what serves the free address.
+- **Custom domains in v3.** Verify the DNS target, publish the canonical address, then return to
+  Domains and choose Connect. Activation rechecks DNS, the published record and current bindings.
+  Changing or disconnecting a domain does not modify DNS. Remove obsolete DNS records at the
+  provider. Both domain APIs check the expected signed-in owner and previous registration.
 - **Canonical URL.** `<link rel=canonical>`, `og:url`, the share link after saving, and the
   profile link use one address: a bound custom domain, then the subdomain, then
   `<PUBLIC_DOMAIN>/<handle>`. `/<handle>` on the canonical site keeps working. Blento has no

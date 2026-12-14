@@ -16,6 +16,17 @@ export async function subdomainOwner(db: D1Database, name: string): Promise<stri
 	return row?.did ?? undefined;
 }
 
+export async function subdomainTaken(db: D1Database, name: string, did: string) {
+	return !!(await db
+		.prepare(
+			`SELECT 1 FROM subdomains WHERE name = ?1 AND did <> ?2
+UNION ALL SELECT 1 FROM subdomain_holds WHERE name = ?1 AND (did IS NULL OR did <> ?2)
+AND (until IS NULL OR until > unixepoch())`
+		)
+		.bind(name, did)
+		.first());
+}
+
 export async function subdomainOf(db: D1Database, did: string): Promise<string | undefined> {
 	const row = await db
 		.prepare('SELECT name FROM subdomains WHERE did = ?')
@@ -26,9 +37,9 @@ export async function subdomainOf(db: D1Database, did: string): Promise<string |
 
 // Statements shared by claim and release: the account's other name goes on hold, then is freed.
 const HOLD_OLD = `INSERT INTO subdomain_holds (name, did, reason, until)
-SELECT name, did, 'released', unixepoch() + ?3 FROM subdomains WHERE did = ?2 AND name <> ?1
+SELECT name, did, 'released', unixepoch() + ?3 FROM subdomains WHERE did = ?2 AND name = ?1
 ON CONFLICT(name) DO UPDATE SET did = excluded.did, reason = excluded.reason, until = excluded.until`;
-const DROP_OLD = 'DELETE FROM subdomains WHERE did = ?2 AND name <> ?1';
+const DROP_OLD = 'DELETE FROM subdomains WHERE did = ?2 AND name = ?1';
 
 /**
  * Claims `name` for `did`, releasing the account's previous name. One transaction (D1 batch):
@@ -40,25 +51,37 @@ export async function claimSubdomain(
 	db: D1Database,
 	did: string,
 	name: string,
-	mode: 'claim' | 'claim-or-rename' = 'claim-or-rename'
+	mode: 'claim' | 'claim-or-rename' | { previous: string } = 'claim-or-rename'
 ): Promise<ClaimResult> {
 	const previous = await subdomainOf(db, did);
+	if (typeof mode === 'object' && previous !== mode.previous)
+		return { ok: false, reason: 'unavailable' };
 	if (previous === name) return { ok: true, name };
 	try {
 		await db.batch([
 			// Onboarding never releases another name, even if it was claimed in another tab.
 			// UNIQUE(did) rejects the insert if the account already has a different name.
-			...(mode === 'claim-or-rename'
-				? [db.prepare(HOLD_OLD).bind(name, did, HOLD_SECONDS), db.prepare(DROP_OLD).bind(name, did)]
+			...(previous && mode !== 'claim'
+				? [db.prepare(HOLD_OLD).bind(previous, did, HOLD_SECONDS)]
 				: []),
+			previous && mode !== 'claim'
+				? db
+						.prepare(
+							'UPDATE subdomains SET name = ?, created_at = unixepoch() WHERE did = ? AND name = ?'
+						)
+						.bind(name, did, previous)
+				: db
+						.prepare(
+							`INSERT INTO subdomains (name, did, created_at)
+SELECT ?1, ?2, unixepoch() WHERE NOT EXISTS (SELECT 1 FROM subdomains WHERE name = ?1 AND did = ?2)`
+						)
+						.bind(name, did),
+			// Taking back one's own held name ends the hold.
 			db
 				.prepare(
-					`INSERT INTO subdomains (name, did, created_at)
-SELECT ?1, ?2, unixepoch() WHERE NOT EXISTS (SELECT 1 FROM subdomains WHERE name = ?1 AND did = ?2)`
+					'DELETE FROM subdomain_holds WHERE name = ?1 AND did = ?2 AND EXISTS (SELECT 1 FROM subdomains WHERE name = ?1 AND did = ?2)'
 				)
-				.bind(name, did),
-			// Taking back one's own held name ends the hold.
-			db.prepare('DELETE FROM subdomain_holds WHERE name = ?1 AND did = ?2').bind(name, did)
+				.bind(name, did)
 		]);
 	} catch (err) {
 		const message = String((err as Error)?.message ?? err);
@@ -73,14 +96,18 @@ SELECT ?1, ?2, unixepoch() WHERE NOT EXISTS (SELECT 1 FROM subdomains WHERE name
 }
 
 /** Frees the account's name (held for the account for HOLD_SECONDS). Returns the old name. */
-export async function releaseSubdomain(db: D1Database, did: string): Promise<string | undefined> {
+export async function releaseSubdomain(
+	db: D1Database,
+	did: string,
+	expected?: string
+): Promise<string | undefined> {
 	const previous = await subdomainOf(db, did);
-	if (!previous) return;
-	await db.batch([
-		db.prepare(HOLD_OLD).bind('', did, HOLD_SECONDS),
-		db.prepare(DROP_OLD).bind('', did)
+	if (!previous || (expected !== undefined && expected !== previous)) return;
+	const [, removed] = await db.batch([
+		db.prepare(HOLD_OLD).bind(previous, did, HOLD_SECONDS),
+		db.prepare(DROP_OLD).bind(previous, did)
 	]);
-	return previous;
+	return removed.meta?.changes === 0 ? undefined : previous;
 }
 
 /** Moderation: removes the name, keeps it from being claimed again, optionally bans the owner. */
