@@ -34,14 +34,19 @@ async function manage({ request, locals }: RequestEvent) {
 	try {
 		// The reverse key is a hint, not proof. Older registrations may only have a forward key.
 		const owned = async (host?: string) => (host && (await kv.get(host)) === did ? host : null);
-		const reverse = async () => owned(customHost(await kv.get(domainKey(did))));
+		const binding = await kv.getWithMetadata<{ previous?: string }>(domainKey(did));
+		const active = await owned(customHost(binding.value));
+		// Metadata alone never grants access. When the old mapping disappears, the hint
+		// is inert and need not be cleared with a second write to the same KV key.
+		const prior = customHost(binding.metadata?.previous);
+		const remaining = active && prior && prior !== active ? await owned(prior) : null;
 		if (request.method === 'DELETE' && domain) {
-			const active = await reverse();
 			const cleanup = body.action === 'cleanup';
 			if (
 				cleanup
-					? !active || active === domain || active !== body.previous
-					: body.action !== 'disconnect' ||
+					? !active || remaining !== domain || active !== body.previous
+					: !!remaining ||
+						body.action !== 'disconnect' ||
 						domain !== body.previous ||
 						(active && active !== domain)
 			)
@@ -63,12 +68,16 @@ async function manage({ request, locals }: RequestEvent) {
 				? canonicalHost(site.value.canonicalUrl)
 				: undefined;
 		async function current() {
-			const active = (await reverse()) ?? (await owned(published));
 			if (active) return active;
-			const legacy = await read.get('app.blento.page', 'blento.self');
-			return owned(canonicalHost(legacy?.value.url));
+			const legacy =
+				(await read.get('app.blento.page', 'blento.self')) ??
+				(await read.get('site.standard.publication', 'blento.self'));
+			return (await owned(canonicalHost(legacy?.value.url))) ?? (await owned(published));
 		}
-		if (!domain) return reply({ active: await current(), published });
+		if (!domain)
+			return reply({ active: await current(), published, remaining: remaining ?? undefined });
+		if (remaining)
+			return fail('Disconnect the previous domain first. Reopen Domains to retry.', 409);
 		if (body.action === 'activate' && published !== domain)
 			return fail('Publish this domain first, then return to Domains to connect it.', 409);
 		const previous = await current();
@@ -79,7 +88,7 @@ async function manage({ request, locals }: RequestEvent) {
 		// Keep the previous forward mapping until both new keys have been written. A retry
 		// after a reverse-key failure can finish the registration without rewriting the host.
 		if (!owner) await kv.put(domain, did);
-		await domainActivated(kv, did, domain, env.RENDER_QUEUE);
+		await domainActivated(kv, did, domain, env.RENDER_QUEUE, previous);
 		if (previous && previous !== domain) {
 			try {
 				// Never delete the newly written reverse key based on an eventually consistent read.

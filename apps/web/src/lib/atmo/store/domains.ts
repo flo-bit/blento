@@ -15,9 +15,14 @@ export async function domainActivated(
 	kv: KVNamespace,
 	did: string,
 	domain: string,
-	queue: Queue | undefined
+	queue: Queue | undefined,
+	previous?: string | null
 ) {
-	await kv.put(domainKey(did), domain);
+	// Keep the old host with the new reverse key until its forward mapping is gone.
+	// No separate status write that can be lost when a switch is interrupted.
+	if (previous && previous !== domain)
+		await kv.put(domainKey(did), domain, { metadata: { previous } });
+	else await kv.put(domainKey(did), domain);
 	await queue
 		?.send({ did, reason: 'domain', customDomains: [domain] })
 		.catch((error) => console.error('enqueue after domain activation failed', error));

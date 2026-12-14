@@ -46,6 +46,7 @@
 				if (generation !== id || ed.did !== did) return;
 				active = result.active;
 				published = result.published;
+				remaining = result.remaining;
 				step = 'summary';
 			})
 			.catch(() => {

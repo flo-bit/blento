@@ -26,9 +26,15 @@ const old = 'old.example';
 const domain = 'new.example';
 const keys = new Map<string, string>();
 const send = vi.fn(async () => {});
+let previousHost: string | undefined;
 const kv = {
+	getWithMetadata: vi.fn(async (key: string) => ({
+		value: keys.get(key) ?? null,
+		metadata: { previous: previousHost }
+	})),
 	get: vi.fn(async (key: string) => keys.get(key) ?? null),
-	put: vi.fn(async (key: string, value: string) => {
+	put: vi.fn(async (key: string, value: string, options?: { metadata: { previous: string } }) => {
+		if (key === reverse) previousHost = options?.metadata.previous;
 		keys.set(key, value);
 	}),
 	delete: vi.fn(async (key: string) => {
@@ -62,6 +68,7 @@ async function request(action: string, expected = did, data: object = {}, from =
 beforeEach(() => {
 	vi.clearAllMocks();
 	keys.clear();
+	previousHost = undefined;
 	keys.set(reverse, old);
 	keys.set(old, did);
 	read.mockImplementation(async (collection: string) =>
@@ -153,12 +160,39 @@ describe('v3 custom domains', () => {
 		expect((await request('activate')).status).toBe(200);
 		expect(keys.has(old)).toBe(false);
 	});
-	it('reports failed cleanup after a successful switch', async () => {
+	it('finds a forward-only legacy publication and checks its owner before switching', async () => {
+		keys.delete(reverse);
+		read.mockImplementation(async (collection: string) => {
+			if (collection === 'site.standard.publication') return { value: { url: `https://${old}` } };
+			if (collection === 'page.atmo.site')
+				return {
+					uri: `at://${did}/page.atmo.site/self`,
+					value: { canonicalUrl: `https://${domain}` }
+				};
+			return null;
+		});
+		expect((await request('status')).body.active).toBe(old);
+		keys.set(old, other);
+		expect((await request('status')).body.active).toBeNull();
+		keys.set(old, did);
+		expect((await request('activate')).status).toBe(200);
+		expect(keys.has(old)).toBe(false);
+	});
+	it('recovers failed cleanup after reopening and never trusts a stale cleanup hint', async () => {
 		kv.delete.mockRejectedValueOnce(new Error());
 		expect((await request('activate')).body.remaining).toBe(old);
+		expect((await request('status')).body).toMatchObject({ active: domain, remaining: old });
+		expect((await request('disconnect', did, { previous: domain })).status).toBe(409);
+		expect((await request('activate', did, { previous: domain })).status).toBe(409);
+		keys.set(old, other);
+		expect((await request('status')).body.remaining).toBeUndefined();
+		expect((await request('cleanup', did, { previous: domain, domain: old })).status).toBe(409);
+		expect(keys.get(old)).toBe(other);
+		keys.set(old, did);
 		expect((await request('disconnect', did, { domain: old })).status).toBe(409);
 		expect((await request('cleanup', did, { domain: old, previous: domain })).status).toBe(200);
 		expect(keys.get(reverse)).toBe(domain);
+		expect((await request('status')).body.remaining).toBeUndefined();
 	});
 });
 

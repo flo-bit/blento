@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Avatar, Button, Menu, MenuItem, MenuSeparator, Modal } from '@atmo-dev/kit';
 	import { ChartColumn, ExternalLink, LogOut, UserRound } from '@sketchyicons/svelte';
-	import { logout } from '#lib/atproto/index.ts';
 	import { editorViews } from '#lib/website/analytics/analytics.remote.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import DeleteWebsite from './DeleteWebsite.svelte';
@@ -73,14 +72,19 @@
 		const before = ed.doc;
 		try {
 			await ed.core.drafts.flush();
-			const session = await fetch('/api/session', { cache: 'no-store', redirect: 'error' });
-			if (!session.ok || (await session.json()).did !== ed.did) {
+			if (pending || ed.doc !== before || (changed && !confirmed)) return;
+			const session = await fetch('/api/session', {
+				method: 'DELETE',
+				headers: { 'x-expected-did': ed.did },
+				redirect: 'error'
+			});
+			if (session.status === 409) {
 				error = 'Your sign-in changed. Check the account in another tab.';
 				return;
 			}
-			if (pending || ed.doc !== before || (changed && !confirmed)) return;
+			if (!session.ok || (await session.json()).ok !== true) throw new Error('Sign-out failed');
 			leaving = true;
-			await logout();
+			window.location.replace('/');
 		} catch {
 			leaving = false;
 			error = 'Could not sign out. Please try again.';

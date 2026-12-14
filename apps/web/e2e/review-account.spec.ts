@@ -34,6 +34,7 @@ async function open(
 		free: mode === 'blank' ? '' : 'garden',
 		active: null as string | null,
 		published: '',
+		remaining: '',
 		rejectDelete: false,
 		logoutFailed: true
 	};
@@ -50,8 +51,11 @@ async function open(
 				contentType: 'text/javascript',
 				body: `export {default} from '/e2e/fixtures/OwnerEditor.svelte'`
 			});
-		if (path === '/api/session') return route.fulfill({ json: { did: log.session } });
-		if (path === '/oauth/logout') {
+		if (path === '/api/session' && method === 'GET')
+			return route.fulfill({ json: { did: log.session } });
+		if (path === '/api/session' && method === 'DELETE') {
+			if (request.headers()['x-expected-did'] !== log.session)
+				return route.fulfill({ status: 409, json: { ok: false } });
 			log.calls.push('logout');
 			return route.fulfill({
 				status: log.logoutFailed ? 503 : 200,
@@ -94,11 +98,14 @@ async function open(
 				return route.fulfill({ json: { name: log.free || undefined } });
 			}
 			if (method === 'GET')
-				return route.fulfill({ json: { active: log.active, published: log.published } });
+				return route.fulfill({
+					json: { active: log.active, published: log.published, remaining: log.remaining }
+				});
 			const { action, domain, previous } = request.postDataJSON();
 			if (previous !== log.active) log.unexpected.push('stale binding');
 			log.calls.push(action);
 			if (action === 'activate') log.active = domain;
+			if (action === 'cleanup') log.remaining = '';
 			if (action === 'disconnect') log.active = null;
 			return route.fulfill({ json: { success: true } });
 		}
@@ -241,11 +248,16 @@ test('Domains: free rename, release and a separate custom verification and conne
 	await expect(page.getByRole('dialog')).toContainText('Connect www.studio.example now?');
 	await button(page, 'Connect').click();
 	await expect(page.getByRole('dialog')).toContainText('is connected');
+	await page.keyboard.press('Escape');
+	log.remaining = 'old.studio.example';
+	await domains(page);
+	await expect(page.getByRole('dialog')).toContainText(log.remaining);
+	await button(page, 'Retry disconnect').click();
 	await button(page, 'Disconnect').click();
 	await expect(page.getByRole('dialog')).toContainText('Disconnect www.studio.example?');
 	await button(page, 'Disconnect').click();
 	await expect(page.getByRole('dialog')).toContainText('Disconnected.');
-	expect(log.calls).toEqual(['verify', 'activate', 'disconnect']);
+	expect(log.calls).toEqual(['verify', 'activate', 'cleanup', 'disconnect']);
 	expect(log.unexpected).toEqual([]);
 });
 
