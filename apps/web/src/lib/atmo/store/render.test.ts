@@ -7,6 +7,10 @@ import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
 import { gunzipSync } from 'node:zlib';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { RecordedDep } from '@blento/sources';
+import { render } from 'svelte/server';
+import ButtonView from '../../page/cards/button/ButtonView.svelte';
+import { PAGE_HOST } from '../../page/context.ts';
+import { readNode } from '../../page/bridge/item.ts';
 
 const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const BOB = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -245,10 +249,6 @@ describe('renderSite', () => {
 	});
 
 	it('stores changed inherited button HTML but skips pages with an unchanged override', async () => {
-		const { render } = await import('svelte/server');
-		const { default: ButtonView } = await import('../../page/cards/button/ButtonView.svelte');
-		const { PAGE_HOST } = await import('../../page/context.ts');
-		const { readNode } = await import('../../page/bridge/item.ts');
 		const node = {
 			id: 'contact',
 			kind: 'leaf',
