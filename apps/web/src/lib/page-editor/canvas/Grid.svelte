@@ -294,6 +294,13 @@
 	}
 	const handle =
 		'absolute z-10 grid size-(--handle) place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 touch-none dark:border-base-700 dark:bg-base-900 dark:text-base-50';
+	// A finger needs more than the 32px that is drawn. Reach outwards only, so the
+	// card's own controls under a corner keep their taps.
+	const reach = $derived(
+		touch
+			? "before:absolute before:-top-2 before:bottom-0 before:place-self-stretch before:content-[''] "
+			: ''
+	);
 	const slot =
 		'absolute grid cursor-pointer place-items-center rounded-card border border-dashed border-base-300 text-base-500 hover:bg-accent-500/5 transition-colors outline-offset-2 outline-accent-600 hover:border-accent-600 hover:text-accent-700 focus-visible:outline-2 dark:border-base-600 dark:text-base-400 dark:outline-accent-400 dark:hover:border-accent-400 dark:hover:text-accent-300';
 
@@ -380,7 +387,8 @@
 			aria-label={ed.nameOf(node)}
 			class={[
 				'group/card rounded-card outline-accent-600 dark:outline-accent-400 absolute outline-offset-2 select-none focus-visible:outline-2',
-				selected && 'outline-2',
+				// Above the section's width grips, which would otherwise take a tap on its controls.
+				selected && 'z-[11] outline-2',
 				dragging === node.id
 					? 'z-20 scale-[1.03] cursor-grabbing shadow-2xl'
 					: 'transition-all duration-150 motion-reduce:transition-none',
@@ -415,7 +423,11 @@
 					type="button"
 					data-remove
 					aria-label="Delete {ed.nameOf(node)}"
-					class={[handle, '-top-3 -left-3 cursor-pointer hover:text-red-500']}
+					class={[
+						handle,
+						'-top-3 -left-3 cursor-pointer hover:text-red-500',
+						reach && [reach, 'before:right-0 before:-left-2']
+					]}
 					onpointerdown={(event) => event.stopPropagation()}
 					onclick={(event) => {
 						event.stopPropagation();
@@ -434,7 +446,11 @@
 					aria-label="Settings"
 					data-settings-button
 					aria-expanded={ed.settingsOpen}
-					class={[handle, '-top-3 -right-3 cursor-pointer']}
+					class={[
+						handle,
+						'-top-3 -right-3 cursor-pointer',
+						reach && [reach, 'before:-right-2 before:left-0']
+					]}
 					onpointerdown={(event) => event.stopPropagation()}
 					onclick={(event) => {
 						event.stopPropagation();
@@ -449,7 +465,7 @@
 					<span
 						data-handle="move"
 						aria-hidden="true"
-						class={[handle, '-top-3 left-1/2 -translate-x-1/2']}
+						class={[handle, reach, '-top-3 left-1/2 -translate-x-1/2 before:-inset-x-2']}
 						onpointerdown={(event) => gesture(event, node, 'move')}
 					>
 						<Icon img={Move} size={15 / ed.zoom} />

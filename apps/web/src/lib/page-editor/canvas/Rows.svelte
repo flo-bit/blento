@@ -70,7 +70,8 @@
 			class={[
 				'group/row relative',
 				social && narrow && 'max-lg:-mx-4',
-				dragging === node.id && 'z-20'
+				// Above the section's width grips, which would otherwise take a tap on its controls.
+				(selected || dragging === node.id) && 'z-20'
 			]}
 			animate:reorder={{ duration, easing: cubicOut }}
 			in:fly={{ y: 8, duration, easing: cubicOut }}
@@ -83,6 +84,9 @@
 				class={[
 					'text-base-500 absolute top-1/2 grid h-9 -translate-y-1/2 cursor-grab touch-none place-items-center',
 					social ? '-left-4 w-4' : '-left-6 w-5',
+					// The grip is drawn small; a finger gets the whole margin beside the row.
+					touch &&
+						"before:absolute before:-inset-y-1 before:right-0 before:-left-2 before:place-self-stretch before:content-['']",
 					!selected && !touch && 'opacity-0 group-hover/row:opacity-100'
 				]}
 				onpointerdown={(event) => {
