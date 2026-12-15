@@ -29,10 +29,11 @@ export function leafOf(
 	published: Leaf | undefined,
 	pds: string | undefined,
 	guest = false,
-	pageTheme?: unknown
+	pageTheme?: unknown,
+	siteTheme: unknown = doc.site.value.theme
 ): Leaf | null {
 	const read = readNode(structuredClone(node) as unknown as AnyNode, {
-		lookThemes: { page: pageTheme, site: doc.site.value.theme },
+		lookThemes: { page: pageTheme, site: siteTheme },
 		did: doc.did,
 		todo: doc.tasks as never,
 		platformHex: (platform) => platformsData[platform]?.hex,

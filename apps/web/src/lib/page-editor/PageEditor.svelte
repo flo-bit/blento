@@ -7,6 +7,8 @@
 	 */
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import NewLink from './ui/NewLink.svelte';
+	import DesignPicker from './design/Picker.svelte';
+	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
@@ -266,7 +268,7 @@
 				}
 				out.set(
 					node.id,
-					leafOf(node, doc, published.get(node.id), v3.pds, !!guest, ed.page.value.theme)
+					leafOf(node, doc, published.get(node.id), v3.pds, !!guest, ed.page.value.theme, lookTheme)
 				);
 			}
 		};
@@ -373,7 +375,53 @@
 
 	// --- Theme ---------------------------------------------------------------------------------
 
-	let theme = $derived(editorTheme(ed.doc.site.value.theme, ed.page.value.theme));
+	let original = $state.raw<Choice>();
+	let audition = $state.raw<Choice>();
+	let designButton = $state<HTMLButtonElement | null>(null);
+	const storedTheme = $derived(ed.doc.site.value.theme);
+	// Reuse the same leaf views while dragging a color. Only a different design
+	// can change the three inherited Looks, never the source or the document.
+	const activeDesign = $derived(audition?.design);
+	const lookTheme = $derived(
+		original && activeDesign && activeDesign !== original.design
+			? applyChoice(storedTheme, original, { ...original, design: activeDesign })
+			: storedTheme
+	);
+	const previewTheme = $derived(
+		original && audition && audition !== original
+			? applyChoice(storedTheme, original, audition)
+			: storedTheme
+	);
+	let theme = $derived(editorTheme(previewTheme, ed.page.value.theme, storedTheme));
+	let priorSidebar = false;
+	function showDesign() {
+		ed.select(null);
+		choosing = false;
+		adding = null;
+		priorSidebar = sidebar;
+		sidebar = false;
+		phonePreview = 'phone';
+		original = audition = readChoice(
+			storedTheme,
+			document.documentElement.classList.contains('dark')
+		);
+		ed.preview = true;
+	}
+	async function finishDesign(apply: boolean) {
+		const before = original,
+			next = audition;
+		if (apply && before && next && next !== before) {
+			ed.edit((draft) => {
+				draft.site.value.theme = applyChoice(draft.site.value.theme, before, next);
+			});
+			styled = true;
+		}
+		original = audition = undefined;
+		ed.preview = false;
+		sidebar = priorSidebar;
+		await tick();
+		designButton?.focus({ preventScroll: true });
+	}
 	$effect(() => adoptCss(theme.css));
 
 	// --- Screen --------------------------------------------------------------------------------
@@ -809,6 +857,13 @@
 	}
 	function keydown(event: KeyboardEvent) {
 		if (!restored || event.isComposing || ed.feedDraft || accountOpen || addressOpen) return;
+		if (original) {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				void finishDesign(false);
+			}
+			return;
+		}
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.toLowerCase();
 		if (ed.blank) {
@@ -863,6 +918,7 @@
 			!!adding ||
 			!!creating ||
 			!!newLink ||
+			!!original ||
 			choosing ||
 			siteOpen ||
 			publishOpen ||
@@ -1021,6 +1077,8 @@
 <div
 	class="[--atmo-nav-top:3.5rem] [--atmo-sidebar-width:296px]"
 	data-page-editor="v3"
+	inert={!!original}
+	data-designing={original ? '' : undefined}
 	data-ready={restored || undefined}
 >
 	{#if !ed.blank && restored}
@@ -1102,7 +1160,8 @@
 				}}
 			/>{/if}
 		<header
-			class="border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
+			class:hidden={!!original}
+			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
 		>
 			{#if !ed.preview}
 				<IconButton
@@ -1152,6 +1211,15 @@
 					<Icon img={PenLine} size={16} />Edit
 				</Button>
 			{:else}
+				<Button
+					size="sm"
+					variant="secondary"
+					class="max-sm:px-2"
+					bind:ref={designButton}
+					onclick={showDesign}
+				>
+					Design
+				</Button>
 				<IconButton
 					label="Site settings"
 					aria-haspopup="dialog"
@@ -1276,6 +1344,7 @@
 					data-editing={!ed.preview || undefined}
 					style:width={scaled ? `${DESKTOP}px` : undefined}
 					style:transform={scaled ? `scale(${ed.zoom})` : undefined}
+					style:padding-bottom={original ? '22rem' : undefined}
 					class={[
 						'group/wrapper @container/wrapper relative mx-auto pb-36',
 						stickers.length && 'isolate',
@@ -1734,8 +1803,37 @@
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 	{#if guest && restored && !guest.failed}<LayoutGift {ed} />{/if}
 </div>
+{#if original && audition}
+	<DesignPicker
+		current={original}
+		bind:choice={() => audition!, (value) => (audition = value)}
+		finish={finishDesign}
+	/>
+{/if}
 
 <style>
+	[data-designing] {
+		overflow-anchor: none;
+	}
+	.editor-header.hidden {
+		display: none;
+	}
+	@media (max-width: 440px) {
+		.editor-header {
+			gap: 0;
+			padding-inline: 3px;
+		}
+		.editor-header :global(button[aria-label]) {
+			width: clamp(28px, 9vw, 38px);
+			padding-inline: 0;
+		}
+	}
+	@media (max-width: 359px) {
+		.editor-header :global(button) {
+			padding-inline: 5px;
+			font-size: 13px;
+		}
+	}
 	main :global(section[data-transfer])::before {
 		content: '';
 		position: absolute;

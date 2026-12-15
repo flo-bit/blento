@@ -13,6 +13,7 @@
 @import '@atmo-dev/kit/theme.css';
 /* The page.atmo renderer's mapping onto the theme variables; after Tailwind's utilities. */
 @import './lib/atmo/view/theme.css';
+@import './lib/atmo/view/design.css';
 
 /* Kit's theme supplies the palette mechanism: an accent and a base colour class on <html>
    (`pink`, `stone`, …) fill the `accent-*` and `base-*` ramps. Blento keeps its own typeface and
