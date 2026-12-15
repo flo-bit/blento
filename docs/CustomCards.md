@@ -31,7 +31,7 @@ touches every extension point a new card needs. Read these files in order:
 For a card whose settings Kit's core pack already models (most link, embed and record cards), skip
 `page-editor/<card>.ts` and the `editor.svelte.ts` wiring; add the `SPECS` entry and the view.
 `vcard` (`page/cards/vcard/`) is a smaller example of that path, `guestbook` of a list with paging
-and a reader, `plyr` of a consent-gated player.
+and a reader, `plyr` of a player that reads metadata on show and plays only on a press.
 
 ### Settings and looks
 
@@ -94,8 +94,8 @@ Go through this before opening the PR. Each line is something a card has shipped
 
 - [ ] Server render and browser use the same `load` through `SourceReader`; no global `fetch`,
       `Date.now()` or `Math.random()` while rendering (ESLint enforces this in `page/`).
-- [ ] Third-party frames and players wait for a click (`EmbedGate.svelte`, `PlyrView.svelte`);
-      nothing loads from a third party before consent.
+- [ ] Third-party frames wait for a click (`EmbedGate.svelte`). A native player may read public
+      metadata when shown but loads no media and plays nothing before a press (`PlyrView.svelte`).
 - [ ] Loading, empty, unavailable and invalid-record states each render something deliberate. The
       owner may get a hint (`host.isOwner`, `host.canEdit`); visitors get neutral copy.
 - [ ] Every value from a record or API is checked before use (`safeHref`, `safeSrc`, `cssUrl`).
