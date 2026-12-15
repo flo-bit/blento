@@ -9,7 +9,6 @@
 	<MapPicker
 		creating
 		initial={item.cardData}
-		watercolor={item.cardData.look === 'watercolor'}
 		cancel={oncancel}
 		save={(pin) => {
 			item.cardData = { ...item.cardData, ...pin };

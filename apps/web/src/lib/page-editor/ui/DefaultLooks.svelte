@@ -43,8 +43,9 @@
 		matching.filter(({ node }) => explicitLook(node.style) !== undefined).length
 	);
 	const site = $derived(cardLooks(ed.doc.site.value.theme)[cardType]);
+	const map = $derived(cardType === 'mapLocation');
 	const value = $derived(
-		scope === 'page' ? cardLooks(ed.page.value.theme)[cardType] : (site ?? AUTO)
+		scope === 'page' ? cardLooks(ed.page.value.theme)[cardType] : map ? site : (site ?? AUTO)
 	);
 	const all = $derived(looksOf(cardType));
 	const siteName = $derived((all.find((choice) => choice.id === site) ?? all[0]).name);
@@ -83,10 +84,21 @@
 		{cardType}
 		{choices}
 		{value}
-		inherit={scope === 'page' ? `Use site default (${siteName})` : undefined}
+		inherit={scope === 'page'
+			? map && site === undefined
+				? 'Use site default'
+				: `Use site default (${siteName})`
+			: map
+				? 'Use original map style'
+				: undefined}
 		onchange={(id) =>
-			ed.setDefaultLook(scope, cardType, scope === 'site' && id === AUTO ? undefined : id)}
+			ed.setDefaultLook(scope, cardType, scope === 'site' && !map && id === AUTO ? undefined : id)}
 	/>
+	{#if map}
+		<p class="text-base-600 dark:text-base-400 text-xs">
+			New maps start in Watercolor. Older maps and Auto use Standard.
+		</p>
+	{/if}
 	{#if cardType === 'link' && choices.length > eligibleLooks(cardType).length}
 		<p class="text-base-600 dark:text-base-400 text-xs">
 			Tangled looks only apply to matching links.

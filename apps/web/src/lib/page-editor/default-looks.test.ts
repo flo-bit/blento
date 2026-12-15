@@ -153,7 +153,7 @@ it.each([
 	checkPublishedDefaults
 );
 
-async function checkPublishedDefaults(siteLook: string, pageLook: string) {
+function mockIdentity() {
 	vi.stubGlobal('fetch', async (request: RequestInfo | URL) => {
 		const url = new URL(request instanceof Request ? request.url : String(request));
 		if (url.pathname.endsWith('getProfile'))
@@ -172,6 +172,48 @@ async function checkPublishedDefaults(siteLook: string, pageLook: string) {
 			});
 		return Response.json({ error: 'RecordNotFound' }, { status: 404 });
 	});
+}
+
+it('publishes the new map fallback and explicit Standard without changing the map URL', async () => {
+	mockIdentity();
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const repo = new FakeRepo(did);
+	const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
+	ed.start('bento');
+	for (const look of [undefined, 'standard']) {
+		const added = ed.addElement(elementOf('mapLocation')!, {
+			lat: '52.517',
+			lon: '13.39',
+			zoom: 11,
+			linkToGoogleMaps: true,
+			look
+		});
+		if ('error' in added) throw Error(added.error);
+	}
+	expect((await ed.core.save()).error).toBeFalsy();
+	const site = repo.get('page.atmo.site', 'self')!;
+	const pages = ed.doc.pages.map((p) => ({
+		uri: pageUri(ed.doc, p.rkey),
+		value: repo.get('page.atmo.page', p.rkey)!
+	}));
+	const props = await loadView({
+		did,
+		path: '/',
+		base: '',
+		loaded: { site, pages, known: [], todo: [], migrated: true, complete: true }
+	});
+	const maps = props.view.sections
+		.flatMap((section) => ('children' in section ? section.children : []))
+		.flatMap((node) =>
+			node.type === 'leaf' && node.item.cardType === 'mapLocation' ? [node.item.cardData.look] : []
+		);
+	expect(maps).toEqual(['watercolor', 'standard']);
+	const { body } = await render(Site, { props });
+	expect(body.match(/https:\/\/maps.google.com\/maps\?q=52.517%2C13.39/g)).toHaveLength(2);
+});
+
+async function checkPublishedDefaults(siteLook: string, pageLook: string) {
+	mockIdentity();
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
 	const repo = new FakeRepo(did);
 	const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);

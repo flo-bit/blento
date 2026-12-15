@@ -9,7 +9,7 @@
 	import NewLink from './ui/NewLink.svelte';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
-	import { inheritedLook } from '../page/look.ts';
+	import { inheritedLook, newMapStyle } from '../page/look.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
 	import Account from './ui/Account.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
@@ -673,10 +673,15 @@
 			};
 			definition.createNew?.(item);
 			if (item.cardType === 'mapLocation') {
-				item.cardData.look = inheritedLook(item.cardType, {
-					page: ed.page.value.theme,
-					site: ed.doc.site.value.theme
-				});
+				item.cardData.defaultLook = inheritedLook(
+					item.cardType,
+					{
+						page: ed.page.value.theme,
+						site: ed.doc.site.value.theme
+					},
+					undefined,
+					newMapStyle
+				);
 			}
 			adding = null;
 			creating = { element, item, modal: definition.creationModalComponent };
