@@ -4,7 +4,7 @@ import { atmoWriteRefusal } from '../atmo/write/guard.ts';
 import { blankDocument, FakeRepo, pageUri } from '@atmo-dev/kit/page-editor/core';
 import { cardLooks, inheritedLook, explicitLook } from '../page/look.ts';
 import { readNode } from '../page/bridge/item.ts';
-import { leafOf } from './bridge.ts';
+import { leafOf, repositoryPreviews } from './bridge.ts';
 import { cardOf, transfer } from './compose.ts';
 import { elementOf } from './registry.ts';
 import { EditorState } from './editor.svelte.ts';
@@ -74,6 +74,33 @@ it('resolves each level at read time and preserves unknown hints, undo and expli
 	expect(preview(ed, id)).toBe('outline');
 	ed.setDefaultLook('site', 'button');
 	expect(preview(ed, id)).toBe('auto');
+});
+
+it('refreshes a loaded GitHub preview only when its resolved data source changes', () => {
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('bento');
+	const added = ed.addElement(elementOf('githubContributors')!, { owner: 'demo', repo: 'app' });
+	if ('error' in added) throw new Error(added.error);
+	const node = () => ed.find(added.id)!.node;
+	const loaded = leafOf(node(), ed.doc, undefined, undefined)!;
+	const key = () =>
+		repositoryPreviews([leafOf(node(), ed.doc, loaded, undefined, false, ed.page.value.theme)]);
+	expect(key()).toEqual([]);
+	ed.setLook(node(), 'repository');
+	expect(key()).toEqual([added.id]);
+	ed.setLook(node(), 'people');
+	expect(key()).toEqual([]);
+	ed.setDefaultLook('site', 'githubContributors', 'repository');
+	expect(key()).toEqual([]);
+	ed.setLook(node());
+	expect(key()).toEqual([added.id]);
+	ed.setDefaultLook('page', 'githubContributors', 'people');
+	expect(key()).toEqual([]);
+	ed.setDefaultLook('page', 'githubContributors');
+	expect(key()).toEqual([added.id]);
+	ed.setLook(node(), 'auto');
+	expect(key()).toEqual([]);
 });
 
 it('restricts inherited link variants to eligible sources and leaves fallback links alone', () => {

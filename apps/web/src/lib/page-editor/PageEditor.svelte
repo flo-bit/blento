@@ -60,7 +60,7 @@
 	import type { CreationModalComponentProps } from '#lib/cards/types.ts';
 	import type { Item } from '#lib/types.ts';
 	import type { Component } from 'svelte';
-	import { leafOf } from './bridge.ts';
+	import { leafOf, repositoryPreviews } from './bridge.ts';
 	import { loadStored } from './reload.ts';
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
@@ -217,12 +217,15 @@
 	let views = $state.raw<Record<string, PageView>>(v3.views);
 	let view = $derived(views[ed.open] ?? views[ed.home?.rkey ?? ''] ?? Object.values(views)[0]);
 	let site: WebsiteData = $derived(view?.data ?? data);
-	// ContextProvider captures additionalData once. Follow only the active page's Grain
-	// preview as it refreshes; never fall back to another page's same-id source.
+	// ContextProvider captures additionalData once. Follow the active page's refreshed
+	// previews without falling back to another page's same-id source.
 	const previewSite: WebsiteData = $derived({
 		...site,
 		additionalData: {
 			...site.additionalData,
+			get githubContributors() {
+				return views[ed.open]?.data.additionalData?.githubContributors;
+			},
 			get 'grain-gallery'() {
 				return views[ed.open]?.data.additionalData?.['grain-gallery'];
 			}
@@ -330,6 +333,7 @@
 	let shape = $derived(
 		JSON.stringify([
 			ed.open,
+			repositoryPreviews(leaves.values()),
 			ed.sections.filter((node) => !isSticker(node) && !isSectionPhoto(node)).map(sourceShape)
 		])
 	);

@@ -11,6 +11,17 @@ import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import type { Leaf } from '#lib/page/types.ts';
 import { feedNames, feedTitle, readFeed } from '../page/feed.ts';
 
+/** Only the repository Look changes which GitHub source the server reads. Use the
+ * resolved leaves so page/site defaults and explicit Auto follow the renderer. */
+export function repositoryPreviews(leaves: Iterable<Leaf | null>): string[] {
+	const ids: string[] = [];
+	for (const leaf of leaves) {
+		if (leaf?.item.cardType === 'githubContributors' && leaf.item.cardData.look === 'repository')
+			ids.push(leaf.id);
+	}
+	return ids;
+}
+
 /** A node as the published page draws it, with what the server read for it (`published`). */
 export function leafOf(
 	node: PageNode,
