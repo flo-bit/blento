@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { Icon, IconButton } from '@atmo-dev/kit';
 	import {
 		BringToFront,
@@ -24,9 +25,11 @@
 	import { setSticker } from '../stickers.ts';
 	import {
 		alignSticker,
+		dropSticker,
 		moveSticker,
 		peelSticker,
 		stickerGuides,
+		stickerUnder as under,
 		settleSticker
 	} from './sticker-drag.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -36,6 +39,8 @@
 	let draft = $state.raw<{ id: string; pose: Pose }>();
 	let cancel: (() => void) | undefined;
 	let dragged = false;
+	// Unpinned by hand here: moving it around the same card must not pin it again.
+	const released = new SvelteSet<string>();
 	let marker = $state<HTMLSpanElement>();
 	let visible = $state({ top: 0, bottom: Infinity });
 	function measure() {
@@ -104,14 +109,6 @@
 	}
 	onDestroy(() => cancel?.());
 	const turn = (angle: number) => ((Math.round(angle) + 540) % 360) - 180;
-	function under(center: Point, targets: Target[]) {
-		const inside = (r: Rect) =>
-			center.x >= r.left - 1 &&
-			center.x <= r.left + r.width + 1 &&
-			center.y >= r.top - 1 &&
-			center.y <= r.top + r.height + 1;
-		return targets.find((t) => t.card && inside(t)) ?? targets.find(inside);
-	}
 	function gesture(
 		event: PointerEvent,
 		mode: 'move' | 'rotate' | 'resize',
@@ -135,6 +132,7 @@
 		el.setPointerCapture(event.pointerId);
 		dragged = false;
 		const start = local(event);
+		const stay = released.has(id) ? under(center, layout().targets)?.id : undefined;
 		let guides: ReturnType<typeof stickerGuides> | undefined;
 		let peel: Animation | undefined;
 		const controller = new AbortController();
@@ -167,12 +165,15 @@
 					last.altKey ? -1 : 5
 				);
 				(guides ??= stickerGuides(root)).show(aligned);
-				pose = moveSticker(
-					p,
-					aligned.point,
-					page,
-					targets.find((t) => t.id === p.anchor?.id)
-				);
+				// Alt places by hand: no snapping and no sticking to the card below.
+				pose = last.altKey
+					? moveSticker(
+							p,
+							aligned.point,
+							page,
+							targets.find((t) => t.id === p.anchor?.id)
+						)
+					: dropSticker(p, aligned.point, page, targets, stay);
 			} else if (mode === 'rotate') {
 				const delta =
 					Math.atan2(pt.y - center.y, pt.x - center.x) -
@@ -306,7 +307,7 @@
 			data-node={id}
 			data-page-sticker={id}
 			aria-label="Move sticker"
-			title="Drag or use arrow keys to move. Hold Alt to skip snapping."
+			title="Drag or use arrow keys to move. Hold Alt to place freely."
 			aria-pressed={active}
 			class={[
 				'outline-accent-500 absolute -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-lg outline-offset-2 hover:outline-1 focus-visible:outline-2 active:cursor-grabbing',
@@ -393,6 +394,8 @@
 							]}
 							style={location(tools.pin)}
 							onclick={() => {
+								if (p.anchor) released.add(id);
+								else released.delete(id);
 								setSticker(ed, id, place(p, center, page, p.anchor ? undefined : target));
 								ed.say(
 									p.anchor ? 'Unpinned. Stays on the page.' : `Pinned. Moves with this ${subject}.`
@@ -423,5 +426,11 @@
 <style>
 	[data-page-sticker] {
 		rotate: calc(var(--angle) * 1deg);
+	}
+	/* A finger still finds the smallest sticker. Handles sit above this area. */
+	[data-page-sticker]::after {
+		content: '';
+		position: absolute;
+		inset: min(0px, (100% - 44px) / 2);
 	}
 </style>

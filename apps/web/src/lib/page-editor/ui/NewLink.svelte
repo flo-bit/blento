@@ -2,6 +2,7 @@
 	import { Button, Input, Label, Modal } from '@atmo-dev/kit';
 	import { toUri } from '@atmo-dev/kit/page';
 	import { buttonAddress } from '../button-address.ts';
+	import { contactAddress } from '../add-search.ts';
 	import { pasteAddresses, socialBatch } from '../social.ts';
 	import { maxPastedLinks } from '../paste-links.ts';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -33,7 +34,9 @@
 	let address = $state('');
 	let title = $state('');
 	let uri = $derived(button ? buttonAddress(address) : toUri(address.trim()));
-	let href = $derived(feed && !uri?.match(/^https?:\/\//) ? undefined : uri);
+	// toUri would turn a bare mailbox into https://user@example.com: only a Button can hold one.
+	const contact = $derived(!button && !social && !feed ? contactAddress(address) : null);
+	let href = $derived(contact || (feed && !uri?.match(/^https?:\/\//)) ? undefined : uri);
 	const batch = $derived(social ? socialBatch(address) : undefined);
 	const platform = $derived(
 		bigIcon && batch && 'links' in batch && batch.links.length === 1
@@ -87,7 +90,7 @@
 					placeholder={feed ? 'example.com/feed.xml' : social ? 'github.com/you' : 'example.com'}
 					onpaste={social ? pasteAddresses : undefined}
 					bind:value={address}
-					aria-invalid={invalid && (batch ? 'error' in batch || unsupported : !href)}
+					aria-invalid={!!contact || (invalid && (batch ? 'error' in batch || unsupported : !href))}
 				/>
 				{#if social && batch && 'error' in batch && invalid}<p
 						role="alert"
@@ -112,6 +115,9 @@
 					</p>
 				{:else if social && !bigIcon && !invalid}<p class="text-base-500 text-sm">
 						Paste up to {maxPastedLinks} links at once.
+					</p>
+				{:else if contact}<p role="alert" class="text-sm text-red-600 dark:text-red-400">
+						Add a Button for an email address or phone number.
 					</p>
 				{:else if invalid && !href}<p role="alert" class="text-sm text-red-600 dark:text-red-400">
 						Enter a valid address, like example.com.

@@ -21,7 +21,7 @@
 	const options = $derived([
 		{ value: 'base', label: 'Plain' },
 		{ value: 'accent', label: 'Accent' },
-		{ value: 'transparent', label: button ? 'Default' : 'None' },
+		{ value: 'transparent', label: button ? 'Theme' : 'None' },
 		{ value: 'custom', label: 'Custom' }
 	]);
 	const own = $derived(nodeColor(node.style?.color));
@@ -34,12 +34,19 @@
 	);
 	// Browsing colors must not change the document or create an Undo step.
 	let expanded = $derived(mode === 'custom');
+	// On a phone the swatches open below the fold of the sheet. Only follow a choice made here,
+	// so a card that already has its own colour still opens at the top.
+	let picked = false;
+	function reveal(el: HTMLElement) {
+		if (picked) el.scrollIntoView({ block: 'nearest' });
+	}
 	function choose(value: string) {
 		if (!value) {
 			expanded = mode === 'custom' && !expanded;
 			return;
 		}
 		expanded = value === 'custom';
+		picked = expanded;
 		if (!expanded && value !== mode) ed.setCardColor(node, value);
 	}
 </script>
@@ -85,10 +92,11 @@
 	{#if expanded}
 		<div
 			{id}
+			{@attach reveal}
 			data-card-palette
 			role="radiogroup"
 			aria-label="Card colour"
-			class="grid grid-cols-6 motion-safe:transition-opacity motion-safe:duration-150 motion-safe:starting:opacity-0"
+			class="grid scroll-mb-4 grid-cols-6 motion-safe:transition-opacity motion-safe:duration-150 motion-safe:starting:opacity-0"
 		>
 			{#each accentNames as color (color)}
 				<label

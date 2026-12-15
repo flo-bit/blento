@@ -7,11 +7,17 @@ test('new map picker follows the site style, page override and reset', async ({
 	baseURL
 }) => {
 	const origin = new URL(baseURL!).origin;
-	await page.route('**/*', (route) =>
-		route.request().method() === 'GET' && new URL(route.request().url()).origin === origin
-			? route.continue()
-			: route.abort()
-	);
+	await page.route('**/*', (route) => {
+		const url = new URL(route.request().url());
+		if (url.origin !== origin) return route.abort();
+		if (url.pathname === '/api/geocoding')
+			return route.fulfill({
+				json: {
+					place: { lat: '52.517', lon: '13.39', zoom: 11, label: 'Berlin, Germany', name: 'Berlin' }
+				}
+			});
+		return route.request().method() === 'GET' ? route.continue() : route.abort();
+	});
 	const b = (name: string) => page.getByRole('button', { name, exact: true });
 	const dialog = page.getByRole('dialog');
 	const radio = (name: string) => dialog.getByRole('radio', { name, exact: true });
@@ -24,9 +30,12 @@ test('new map picker follows the site style, page override and reset', async ({
 		await page.keyboard.press('Escape');
 		await b('Add a card').tap();
 		await b('Map').tap();
+		await expect(dialog.getByRole('group', { name: 'Map style' })).toHaveCount(0);
+		await dialog.getByRole('textbox', { name: 'City or public place' }).fill('Berlin');
+		await b('Find').tap();
+		await expect(dialog.getByText('Berlin, Germany')).toBeVisible();
 		await expect(radio(name)).toBeChecked();
-		await expect(b(`Default (${name})`)).toBeDisabled();
-		await b('Cancel').tap();
+		await expect(dialog.getByText(/default/i)).toHaveCount(0);
 	}
 	await page.goto('/edit/try');
 	await b('Start editing').tap();
@@ -34,12 +43,30 @@ test('new map picker follows the site style, page override and reset', async ({
 	await radio('Whole site').tap();
 	await radio('Standard').tap();
 	await checkDefault('Standard');
+	await b('Cancel').tap();
 	await settings();
 	await radio('Watercolor').tap();
 	await checkDefault('Watercolor');
+	await b('Cancel').tap();
 	await settings();
-	await b('Use site default (Standard)').tap();
+	await b('Use site default').tap();
 	await checkDefault('Standard');
+	await radio('Watercolor').tap();
+	await radio('Standard').tap();
+	await b('Add map').tap();
+	await b('Change location').tap();
+	await b('Zoom in').tap();
+	await b('Save location').tap();
+	await settings();
+	// The edited pin still follows the default: nothing on the page has its own look.
+	await expect(dialog.getByText(/own look/)).toHaveCount(0);
+	await expect(b('Use site default')).toHaveCount(0);
+	await radio('Watercolor').tap();
+	await page.keyboard.press('Escape');
+	await b('Change location').tap();
+	await expect(radio('Watercolor')).toBeChecked();
+	await expect(page.getByLabel('Pin position')).toContainText('Zoom 12');
+	await b('Cancel').tap();
 });
 
 test('map searches only on submit, stages the pin and saves one undoable change', async ({
@@ -114,17 +141,19 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	await expect(pin).toHaveText(staged);
 	await style('Watercolor').press('Space');
 	await expect(preview).toHaveAttribute('data-pin-preview', 'watercolor');
-	await b('Use default (Watercolor)').tap();
-	await expect(b('Default (Watercolor)')).toBeDisabled();
+	await expect(style('Watercolor')).toBeChecked();
+	await expect(page.getByRole('group', { name: 'Map preview' })).toHaveAccessibleDescription(
+		/arrow keys/
+	);
 	await expect(pin).toHaveText(staged);
 	expect(requests).toEqual(['Empty', 'Slow', 'Offline', 'Berlin']);
-	await page.getByRole('checkbox', { name: 'Open Google Maps on click' }).tap();
+	await page.getByRole('checkbox', { name: 'Link to Google Maps' }).tap();
 	await b('Add map').tap();
 	const link = page.locator('a[href^="https://maps.google.com/"]');
 	await expect(link).toHaveCount(1);
 	const saved = await link.getAttribute('href');
 	await b('Change location').tap();
-	await expect(b('Default (Watercolor)')).toBeDisabled();
+	await expect(style('Watercolor')).toBeChecked();
 	await style('Standard').tap();
 	await expect(pin).toContainText('Zoom 12');
 	await field.fill('Paris');
@@ -150,11 +179,11 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	await b('Change location').tap();
 	await expect(pin).toContainText('Zoom 11');
 	await expect(style('Standard')).toBeChecked();
-	await b('Use default (Watercolor)').tap();
+	await style('Watercolor').tap();
 	await expect(style('Watercolor')).toBeChecked();
 	await b('Save location').tap();
 	await b('Change location').tap();
-	await expect(b('Default (Watercolor)')).toBeDisabled();
+	await expect(style('Watercolor')).toBeChecked();
 	await b('Cancel').tap();
 	await b('Preview').tap();
 	await expect(link).toHaveAttribute('href', /48.86%2C2.35/);

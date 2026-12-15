@@ -26,6 +26,7 @@
 	import { blockSettings } from '#lib/page-blocks/editor.ts';
 	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import { soloCard } from '#lib/page-blocks/card/solo.ts';
 	let {
 		ed,
 		node,
@@ -46,11 +47,17 @@
 	let isSection = $derived(!where?.parent);
 	let kind = $derived(kindOf(node));
 	let type = $derived(isSection ? undefined : ed.typeOf(node));
-	let grid = $derived(!!where?.parent && sections[kindOf(where.parent)].view === 'grid');
+	// The one card of a Card section keeps its Looks. A sized one is drawn as in a grid.
+	let solo = $derived(isSection ? undefined : soloCard(ed, node));
+	let grid = $derived(
+		solo ? solo.boxed : !!where?.parent && sections[kindOf(where.parent)].view === 'grid'
+	);
 	let controls = $derived(controlsFor(type, grid));
 	const canChangeRatio = $derived.by(() => {
 		const parent = where?.parent;
 		if (!parent) return false;
+		// A sized card is cropped to the section's height instead.
+		if (solo) return !solo.boxed;
 		const section = kindOf(parent);
 		if (section !== 'gallery')
 			return section === 'links' || section === 'marquee' || section === 'split';
@@ -111,7 +118,7 @@
 		{/if}
 	{:else if feed}
 		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>
-		{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{#if grid && touch && !solo}<CardSize {ed} {node} />{/if}
 		{#if grid}<CardColor {ed} {node} {surface} button={false} />{/if}
 	{:else}
 		{#if type?.cardType === 'grain-gallery'}
@@ -258,11 +265,11 @@
 					? 'Shown as published. Move or resize it here.'
 					: 'Made in another app. It stays as it is.'}
 			</p>{/if}
-		{#if type && (grid || controls.kind === 'button' || type.cardType === 'bigsocial')}<CardLook
+		{#if type && (grid || solo || controls.kind === 'button' || type.cardType === 'bigsocial')}<CardLook
 				{ed}
 				{node}
 			/>{/if}
-		{#if grid && touch}<CardSize {ed} {node} />{/if}
+		{#if grid && touch && !solo}<CardSize {ed} {node} />{/if}
 		{#if controls.color}
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}

@@ -17,48 +17,48 @@
 {/each}
 
 <style>
+	/* The card view pages through the replies; the layout only changes what a reply is set on. */
 	.book {
 		container: card / inline-size;
-		max-height: 34rem;
-		overflow: auto;
 		overflow-wrap: anywhere;
-		scrollbar-width: thin;
 	}
-	.book:is(.postal, .notes) :global(.replies) {
-		columns: auto;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-		gap: 1.4rem 1rem;
-		padding: 1rem 0.25rem;
+	.book:is(.postal, .notes) {
+		--guestbook-row: 7.5rem;
+		--guestbook-rule: transparent;
+		--guestbook-gap: 0.75rem 0.5rem 0.25rem;
+		--guestbook-pad: 1rem 0.875rem 0.625rem;
+		--guestbook-radius: 3px;
+		--guestbook-shadow: 0 2px 6px #0001;
+		--guestbook-paper: color-mix(in srgb, #ffcb4b 20%, transparent);
+		--guestbook-paper-hover: color-mix(in srgb, #ffcb4b 30%, transparent);
 	}
-	.book:is(.postal, .notes) :global(.reply) {
+	.book:is(.postal, .notes) :global(.reply > button) {
 		position: relative;
-		min-width: 0;
-		margin: 0;
-		padding: 1.35rem 1rem 1rem;
-		border: none;
-		border-radius: 3px;
-		box-shadow: 0 2px 6px #0001;
-		background: color-mix(in srgb, #ffcb4b 20%, transparent);
 	}
 	.book.notes :global(.reply:nth-child(even)) {
-		background: color-mix(in srgb, #ff85bf 17%, transparent);
+		--guestbook-paper: color-mix(in srgb, #ff85bf 17%, transparent);
+		--guestbook-paper-hover: color-mix(in srgb, #ff85bf 26%, transparent);
 	}
 	.book.notes :global(.reply:nth-child(3n)) {
-		background: color-mix(in srgb, #a695ff 19%, transparent);
+		--guestbook-paper: color-mix(in srgb, #a695ff 19%, transparent);
+		--guestbook-paper-hover: color-mix(in srgb, #a695ff 28%, transparent);
 	}
-	.book.notes :global(.reply)::before {
+	.book.notes :global(.reply > button)::before {
 		position: absolute;
 		content: '';
 		top: -0.48rem;
-		left: 36%;
-		width: 28%;
+		left: 39%;
+		width: 22%;
 		height: 1rem;
 		background: #d3b79599;
 		transform: rotate(-3deg);
 	}
-	.book.postal :global(.reply) {
-		background: transparent;
+	.book.postal {
+		--guestbook-paper: transparent;
+		--guestbook-paper-hover: color-mix(in srgb, currentColor 5%, transparent);
+		--guestbook-shadow: none;
+	}
+	.book.postal :global(.reply > button) {
 		border: 4px solid;
 		border-image: repeating-linear-gradient(
 				45deg,
@@ -68,8 +68,5 @@
 				transparent 27px 36px
 			)
 			5;
-	}
-	.book:is(.postal, .notes) :global(.reply article) {
-		max-height: none;
 	}
 </style>

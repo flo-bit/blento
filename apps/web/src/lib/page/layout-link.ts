@@ -112,6 +112,8 @@ function options(input: unknown) {
 			position: v.position === undefined ? undefined : int(v.position, 0, 8, 4),
 			phonePosition: int(v.phonePosition, 0, 8),
 			height: choice(v.height, 'regular', 'compact', 'tall', 'viewport'),
+			heightPx: int(v.heightPx, 120, 1600),
+			frame: choice(v.frame, 'clear', 'bleed'),
 			side: choice(v.side, 'left', 'right'),
 			order: choice(v.order, 'text', 'photo'),
 			proportion: choice(v.proportion, 'half', 'small', 'large'),

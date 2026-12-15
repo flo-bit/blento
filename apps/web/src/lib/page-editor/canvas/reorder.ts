@@ -1,4 +1,10 @@
-import { edgeScroll, swallowClick, type trackTransfer } from '../compose-drag.ts';
+import {
+	edgeScroll,
+	holdsHistory,
+	swallowClick,
+	swallowRelease,
+	type trackTransfer
+} from '../compose-drag.ts';
 
 /**
  * Reorder rows by dragging a handle (from the round-3 prototype): calls `move(from, to)` as the
@@ -51,11 +57,12 @@ export function dragReorder(
 	const stop = (e: Event) => {
 		if (e instanceof PointerEvent && e.pointerId !== event.pointerId) return;
 		if (e instanceof KeyboardEvent) {
-			if (e.key !== 'Escape') return;
+			if (holdsHistory(e) || e.key !== 'Escape') return;
 			e.preventDefault();
 		}
 		cancelAnimationFrame(frame);
 		const cancel = e.type !== 'pointerup';
+		if (e instanceof KeyboardEvent) swallowRelease();
 		if (transfer?.outside) swallowClick();
 		onend?.(cancel || !!transfer?.outside);
 		transfer?.end(cancel);

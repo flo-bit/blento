@@ -127,6 +127,8 @@ export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
 			.filter((node): node is ViewNode => node !== null)
 			// A grid without cards or a heading draws nothing, as the legacy renderer did.
 			.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label)
+			// A Card section without its card has nothing to show, not even padding.
+			.filter((node) => node.type !== 'flow' || node.sectionKind !== 'card' || node.children.length)
 	);
 }
 

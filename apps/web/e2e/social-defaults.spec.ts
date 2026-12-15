@@ -57,7 +57,7 @@ for (const layout of ['Bento', 'Links']) {
 		await icons.locator('[data-settings-button]').click();
 		await radio('Soft square').click();
 		await check('signature', 'soft-square');
-		await b('Default (Bare)').click();
+		await b('Reset').click();
 		await check('signature', 'bare');
 		await close();
 		await defaults();
@@ -70,11 +70,11 @@ for (const layout of ['Bento', 'Links']) {
 		await shot('defaults');
 		await type.selectOption('social-icons');
 		await dialog
-			.getByRole('group', { name: 'social-icons look' })
+			.getByRole('group', { name: 'Look', exact: true })
 			.getByRole('radio', { name: 'Auto', exact: true })
 			.click();
 		await check('profile', 'solid-circle');
-		await b('Use site default (Bare)').click();
+		await b('Use site default').click();
 		await check('profile', 'bare');
 		await close();
 		await icons.click({ position: { x: 6, y: 12 } });

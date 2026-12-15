@@ -156,6 +156,24 @@ export function mediaTransfer(event: PointerEvent, ed: EditorState, section: Pag
 	window.addEventListener('keydown', finish, true);
 	window.addEventListener('blur', finish);
 }
+/** Undo and redo wait for a held card: history must not change under an open transaction. */
+export function holdsHistory(event: KeyboardEvent) {
+	if (!(event.metaKey || event.ctrlKey) || !['z', 'y'].includes(event.key.toLowerCase()))
+		return false;
+	event.preventDefault();
+	event.stopPropagation();
+	return true;
+}
+/** After Escape the pointer is still down: its release is not a click on what is under it. */
+export function swallowRelease() {
+	const done = (event: Event) => {
+		window.removeEventListener('pointerup', done, true);
+		window.removeEventListener('pointercancel', done, true);
+		if (event.type === 'pointerup') swallowClick();
+	};
+	window.addEventListener('pointerup', done, true);
+	window.addEventListener('pointercancel', done, true);
+}
 export function swallowClick() {
 	const swallow = (e: MouseEvent) => {
 		e.preventDefault();

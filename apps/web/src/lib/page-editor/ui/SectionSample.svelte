@@ -97,6 +97,8 @@
 		<path d="M56 18h29m-29 6h19" stroke="white" stroke-width="4" />
 		<path d="M74 29l4 10 11 1-9 7 3 11-9-6-10 6 3-11-9-7 11-1z" fill="white" />
 		<path d="M34 33l-6 6 6 6m76-12 6 6-6 6" stroke="currentColor" stroke-width="2.5" fill="none" />
+	{:else if kind === 'card'}
+		{@render photo(14, 12, 116, 56)}
 	{:else if kind === 'split'}
 		{@render photo(16, 14, 49, 52)}{@render tile(81, 19, 40, 7, true)}{@render lines(
 			81,

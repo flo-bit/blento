@@ -101,7 +101,7 @@ test('starter stickers snap to a gallery print and stay on that photo at 320px',
 	expect(await center(sticker)).toEqual(originPoint);
 	await b('Redo').click();
 	await sticker.click();
-	await b('Pin to photo').click();
+	await expect(b('Unpin sticker')).toBeVisible();
 	await open();
 	await page.getByLabel('Search stickers').fill('wings');
 	await expect(b('Daisy')).toHaveCount(0);
@@ -110,7 +110,7 @@ test('starter stickers snap to a gallery print and stay on that photo at 320px',
 	await drag(b('Butterfly'), second.x + second.width * 0.85, second.y + second.height * 0.24);
 	await page.mouse.up();
 	await expect(art).toHaveCount(2);
-	await b('Pin to photo').click();
+	await expect(b('Unpin sticker')).toBeVisible();
 	await page.locator('[data-guest-draft="saved"]').waitFor();
 	await page.reload();
 	await expect(art.last().locator('img')).toHaveJSProperty('naturalWidth', 512, { timeout: 60000 });

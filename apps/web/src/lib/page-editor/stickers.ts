@@ -4,7 +4,7 @@ import { validImage } from '../page-blocks/media/upload.ts';
 import { pin, type Pin } from '../page-blocks/stickers/records.ts';
 import { STICKER, clamp, isSticker, readSticker, type Pose } from '../page/stickers.ts';
 import type { EditorState } from './editor.svelte.ts';
-import { settleSticker } from './canvas/sticker-drag.ts';
+import { settleSticker, stickerDrop } from './canvas/sticker-drag.ts';
 import { tick } from 'svelte';
 
 export function addSticker(ed: EditorState, source: File | Pin, y: number, x?: number) {
@@ -19,6 +19,9 @@ export function addSticker(ed: EditorState, source: File | Pin, y: number, x?: n
 		size: ed.arrangement === 'wide' ? 128 : 92,
 		angle: 0
 	};
+	// Only a deliberate drop has a subject. A click lands mid-screen, on anything.
+	const anchor = x === undefined ? undefined : stickerDrop(pose.x, pose.y);
+	if (anchor) pose.anchor = anchor;
 	const fields = {
 		preset: STICKER,
 		style: { sticker: { [ed.arrangement]: pose, ...(ref && { ref }) } }

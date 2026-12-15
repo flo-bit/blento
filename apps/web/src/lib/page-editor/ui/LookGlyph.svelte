@@ -120,8 +120,56 @@
 				<rect {x} {y} width="4" height="4" rx="1" class={(i + j) % 3 ? soft : hard} />
 			{/each}
 		{/each}
+	{:else if glyph === 'pull'}
+		<path
+			d="M3 9.5C3 5.5 5 3.5 8 3v2.2C6.6 5.6 6 6.4 6 7.5h2v4H3ZM10 9.5c0-4 2-6 5-6.5v2.2c-1.4.4-2 1.2-2 2.3h2v4h-5Z"
+			class={hard}
+		/>
+		<rect x="18" y="5" width="11" height="2.25" rx="1.125" class={soft} />
+		<rect x="3" y="14.5" width="20" height="2.25" rx="1.125" class={soft} />
+	{:else if glyph === 'commits'}
+		<rect x="5" y="1" width="1.5" height="18" class={soft} />
+		{#each [4, 10, 16] as y, i (y)}
+			<circle cx="5.75" cy={y} r="2.25" class={hard} />
+			<rect x="11" y={y - 1.25} width={[18, 12, 15][i]} height="2.5" rx="1.25" class={soft} />
+		{/each}
+	{:else if glyph === 'paragraph'}
+		{#each [22, 26, 24, 14] as width, i (i)}
+			<rect x="3" y={2.5 + i * 4.25} {width} height="2.25" rx="1.125" class={hard} />
+		{/each}
+	{:else if glyph === 'note'}
+		<path d="M6 1h20a2 2 0 0 1 2 2v9l-7 7H6a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Z" class={soft} />
+		<path d="M28 12h-5a2 2 0 0 0-2 2v5Z" class={hard} />
+		<rect x="8" y="5" width="14" height="2" rx="1" class={hard} />
+		<rect x="8" y="9.5" width="9" height="2" rx="1" class={hard} />
+	{:else if glyph === 'code'}
+		<path
+			d="M11 4.5 5 10l6 5.5M21 4.5l6 5.5-6 5.5M18 3l-4 14"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.75"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	{:else if glyph === 'highlight'}
+		<rect x="2" y="7" width="28" height="9" rx="1.5" class={soft} />
+		<rect x="5" y="8" width="22" height="3.5" rx="1.75" class={hard} />
+	{:else if glyph === 'icon'}
+		<rect x="7" y="1" width="18" height="18" rx="4" class={soft} />
+		<circle cx="16" cy="10" r="4.5" class={hard} />
+	{:else if glyph === 'streets'}
+		<rect x="1" y="1" width="30" height="18" rx="2" class={soft} />
+		<path
+			d="M1 13h30M11 1v18M11 7l20-4"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+			opacity=".55"
+		/>
+		<circle cx="21" cy="9" r="2.75" class={hard} />
 	{:else if glyph === 'map'}
 		<rect x="1" y="1" width="30" height="18" rx="2" class={soft} />
+		<path d="M1 12c7 4 11-5 17-2s8-3 13-4v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2Z" class={soft} />
 		<circle cx="16" cy="9" r="3" class={hard} />
 		<path d="M16 16l-2.6-5h5.2z" class={hard} />
 	{/if}

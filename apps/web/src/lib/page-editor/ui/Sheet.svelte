@@ -3,6 +3,7 @@
 	// The page stays visible and live behind both.
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { Modal, Popover, cn } from '@atmo-dev/kit';
 
 	let {
@@ -66,6 +67,32 @@
 			viewport.removeEventListener('scroll', fit);
 		};
 	});
+	// A phone sheet covers the lower page. Keep the card it edits in view above it, adding
+	// only the scroll room that takes. The page settles back when the sheet closes.
+	$effect(() => {
+		const el = sheet;
+		if (!open || !phone.current || full || !el || !anchor) return;
+		const subject =
+			anchor.closest<HTMLElement>('[data-node]') ?? (anchor.closest('[data-section]') && anchor);
+		if (!subject) return;
+		const root = document.documentElement;
+		const frame = requestAnimationFrame(() => {
+			const top = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 20;
+			const bottom = el.getBoundingClientRect().top - 20;
+			const box = subject.getBoundingClientRect();
+			let by = 0;
+			if (box.top < top || box.height > bottom - top) by = box.top - top;
+			else if (box.bottom > bottom) by = box.bottom - bottom;
+			if (!by) return;
+			const room = root.scrollHeight - innerHeight - scrollY;
+			if (by > room) root.style.paddingBottom = `${Math.ceil(by - room)}px`;
+			window.scrollBy({ top: by, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			root.style.paddingBottom = '';
+		};
+	});
 	// Keep the menu aligned with the dots, but don't flip the palette onto a
 	// right-edge card when there's ample space beyond its other edge.
 	let leftOffset = $state<number>();
@@ -102,8 +129,10 @@
 		onOpenAutoFocus={(event) => event.preventDefault()}
 		{onCloseAutoFocus}
 		class={cn(
-			'top-auto bottom-0 left-0 max-h-[72dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 [&>header]:mb-3 [&>header_h2]:text-base',
-			full && 'top-0 flex h-dvh max-h-none flex-col rounded-none border-0 pb-0'
+			'top-auto bottom-0 left-0 max-h-[68dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 has-[[data-pin-preview]]:max-h-[94dvh] sm:p-5 sm:pb-8 [&>header_h2]:text-base',
+			// Close stays in reach while the sheet scrolls.
+			'[&_:is(input,textarea,select)]:scroll-mt-16 [&>header]:sticky [&>header]:-top-5 [&>header]:z-10 [&>header]:-mx-5 [&>header]:-mt-5 [&>header]:mb-0 [&>header]:bg-inherit [&>header]:px-5 [&>header]:pt-5 [&>header]:pb-3',
+			full && 'top-0 flex h-dvh max-h-none flex-col rounded-none border-0 pb-0 sm:pb-0'
 		)}
 	>
 		{@render children()}
