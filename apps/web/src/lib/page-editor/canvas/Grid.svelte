@@ -14,7 +14,7 @@
 	import Leaf from './Leaf.svelte';
 	import TextScale from './TextScale.svelte';
 	import { controlsFor } from './controls.ts';
-	import { trackTransfer, swallowClick } from '../compose-drag.ts';
+	import { trackTransfer, swallowClick, swallowRelease, holdsHistory } from '../compose-drag.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
 	import { boundsOf, dropOf, nudged, resized, type Hysteresis } from './rules.ts';
 
@@ -263,8 +263,10 @@
 			if (!(e instanceof PointerEvent) || e.pointerId === event.pointerId) end(true);
 		};
 		const escape = (e: KeyboardEvent) => {
+			if (dragging && holdsHistory(e)) return;
 			if (e.key === 'Escape') {
 				e.preventDefault();
+				if (dragging) swallowRelease();
 				end(true);
 			}
 		};
