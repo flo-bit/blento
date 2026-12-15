@@ -142,6 +142,7 @@
 								type="button"
 								aria-pressed={selected === kind.id}
 								onclick={() => (selected = kind.id)}
+								ondblclick={() => onpick(kind.id, color, include ? links : [])}
 								class="hover:bg-base-100 dark:hover:bg-base-900 aria-pressed:bg-accent-50 aria-pressed:border-accent-400 dark:aria-pressed:bg-accent-950/40 focus-visible:outline-accent-500 flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent px-3 py-2 text-left transition-colors max-md:min-h-11 max-md:gap-1.5 max-md:rounded-xl max-md:px-2 md:py-3 max-md:[&>svg]:size-4"
 							>
 								<Icon img={icon} size={22} class="text-accent-600 dark:text-accent-400 shrink-0" />
