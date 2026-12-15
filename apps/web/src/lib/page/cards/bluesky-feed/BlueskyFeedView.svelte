@@ -1,15 +1,19 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
+	import { toFitPosts } from '../fit/adapt.ts';
+	import PostFeed from '../fit/PostFeed.svelte';
+	import PostReader from '../fit/PostReader.svelte';
+	import type { FitPost } from '../fit/types.ts';
+	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 
-	type Feed = { feed?: any[]; cursor?: string };
-	// `data.loaded`: the first posts `load` read. More pages load in the browser through the
-	// host's `morePosts` as the list scrolls.
+	type Feed = { feed?: unknown[]; cursor?: string };
+	// `data.loaded`: the first posts `load` read. The card pages sideways through whole posts
+	// and ends in a link to the rest, instead of loading more as it scrolls.
 	let { data }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
-	const BlueskyPost = host.post;
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
@@ -17,54 +21,29 @@
 		() => !!data?.loaded
 	);
 	const first = $derived((data?.loaded ?? live.value) as Feed | undefined);
-
-	let more: any[] = $state([]);
-	let next: string | undefined | null = $state(null);
-	const feed = $derived(first?.feed ? [...first.feed, ...more] : undefined);
-	const cursor = $derived(next === null ? first?.cursor : next);
-	let loading = $state(false);
-
-	async function loadMore() {
-		if (loading || !cursor || !host.morePosts) return;
-		loading = true;
-		try {
-			const result = await host.morePosts(
-				String(settings.did || settings.handle || host.did),
-				cursor
-			);
-			more = [...more, ...(result?.feed ?? [])];
-			next = result?.cursor;
-		} finally {
-			loading = false;
-		}
-	}
-
-	function handleScroll(e: Event) {
-		const el = e.currentTarget as HTMLElement;
-		if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
-			loadMore();
-		}
-	}
+	const posts = $derived(toFitPosts(first?.feed));
+	const actor = $derived(String(settings.did || settings.handle || host.did));
+	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 </script>
 
-<div class="flex h-full flex-col overflow-x-hidden overflow-y-auto p-3" onscroll={handleScroll}>
-	{#if feed && feed.length > 0}
-		<div class={[settings.label ? 'pt-8' : '']}>
-			{#each feed as feedItem, i (`${feedItem.post?.uri ?? 'post'}-${i}`)}
-				<BlueskyPost showAvatar compact feedViewPost={feedItem.post} />
-				{#if i < feed.length - 1}
-					<div
-						class="border-base-200 dark:border-base-800 accent:border-base-50/5 my-3 border-t"
-					></div>
-				{/if}
-			{/each}
-		</div>
-		{#if loading}
-			<div class="text-base-400 py-2 text-center text-xs">Loading...</div>
-		{/if}
-	{:else}
-		<div class="text-base-500 flex h-full items-center justify-center text-sm">
+<div class={['h-full', settings.label && 'pt-8']}>
+	{#if posts.length}
+		<PostFeed
+			{posts}
+			owner={actor}
+			more={`https://bsky.app/profile/${encodeURIComponent(actor)}`}
+			read={(post, trigger) => (reading = { post, trigger })}
+		/>
+	{:else if first}
+		<div class="flex h-full items-center justify-center p-4 text-center text-sm opacity-75">
 			No posts to show
 		</div>
+	{:else}
+		<LiveStatus pending={live.pending} loading="Loading posts…" unavailable="Posts unavailable" />
 	{/if}
 </div>
+{#if reading}
+	{#key reading.post.uri}
+		<PostReader post={reading.post} trigger={reading.trigger} close={() => (reading = undefined)} />
+	{/key}
+{/if}

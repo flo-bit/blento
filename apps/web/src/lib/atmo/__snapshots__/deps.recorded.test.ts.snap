@@ -203,6 +203,7 @@ exports[`flo-bit.dev > records the expected dependencies 1`] = `
   "deps": [
     "clock 2026-12-10T19:00:00.000Z",
     "external https://api.atmo.tools tools.atmo.api.getGithubProfile",
+    "external https://api.atmo.tools tools.atmo.api.getNpmPackage !",
     "records self #collections",
     "records self #identity",
     "records self actor.rpg.sprite self",
@@ -326,7 +327,7 @@ exports[`flo-bit.dev > records the expected dependencies 1`] = `
     "records did:plc:yk4dd2qkboz2yv6tpubpc6co app.bsky.actor.profile self",
     "records did:plc:yk4dd2qkboz2yv6tpubpc6co community.lexicon.calendar.event 3n2s4gnodg2qq",
   ],
-  "nextDueIn": "3.00 h",
+  "nextDueIn": "0.25 h",
 }
 `;
 

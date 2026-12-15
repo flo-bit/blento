@@ -36,7 +36,7 @@
 	// svelte-ignore state_referenced_locally
 	setHandleContext(data.handle as Handle);
 	// svelte-ignore state_referenced_locally
-	setPageHost(blentoPageHost(data.did, data.additionalData, canEdit));
+	setPageHost(blentoPageHost(data.did, data.additionalData, canEdit, data.handle));
 </script>
 
 {@render children()}

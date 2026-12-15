@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { iconOrder } from './icon-order.ts';
 	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
-	import { Image, Undo2, Plus, X } from '@sketchyicons/svelte';
-	import { toUri, type PageNode } from '@atmo-dev/kit/page';
+	import { ArrowLeft, ArrowRight, Image, Undo2, Plus, X } from '@sketchyicons/svelte';
+	import type { PageNode } from '@atmo-dev/kit/page';
+	import { tick } from 'svelte';
+	import SocialMark from '../../page/cards/bigsocial/SocialMark.svelte';
+	import { linkName, brand } from '../../page/cards/bigsocial/marks.ts';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
 	import SocialIcons from '../../page/cards/bigsocial/SocialIcons.svelte';
 	import { readSocial, type SocialGroup } from '../../page/social.ts';
 	import type { EditorState } from '../editor.svelte.ts';
-	import { platformFor } from '../social.ts';
+	import { socialBatch, pasteAddresses } from '../social.ts';
 	import Sheet from './Sheet.svelte';
 
 	let {
@@ -23,6 +26,9 @@
 	let link = $derived(group.links[index]);
 	let address = $state('');
 	let file = $state<HTMLInputElement>();
+	let field = $state<HTMLInputElement | null>(null);
+	let strip = $state<HTMLElement>();
+	const batch = $derived(socialBatch(address));
 	let loading = $state(false);
 	let error = $state('');
 	let selected = $derived(ed.selected === node.id);
@@ -30,12 +36,25 @@
 	let width = $state(0);
 	// Reserve no space for editing controls. On a tight line, tuck the plus
 	// onto the last icon instead of shifting the link under the pointer.
-	// Icons are at most 52px (44px in a List), with 8px gaps.
-	let free = $derived(width - group.links.length * (row ? 52 : 60) + 8);
+	// Every target is 44px with a 6px gap. Allow for the grid's edge inset.
+	let free = $derived(width - group.links.length * 50 + 6 - (row ? 0 : 24));
 	let space = $derived(
 		group.align === 'center' ? free / 2 : group.align === 'start' ? free - (row ? 0 : 40) : 0
 	);
-	let spare = $derived(space >= 38);
+	let spare = $derived(space >= 50);
+
+	function choose(i: number, focus = false) {
+		if (loading) return;
+		index = i;
+		address = group.links[i]?.href ?? '';
+		error = '';
+		void tick().then(() => {
+			strip
+				?.querySelector('[aria-pressed=true]')
+				?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			if (focus) field?.focus();
+		});
+	}
 
 	function close() {
 		anchor = null;
@@ -46,9 +65,8 @@
 		if (anchor === button && open) return close();
 		close();
 		ed.select(node.id);
-		index = i;
-		address = group.links[i]?.href ?? '';
 		anchor = button;
+		choose(i);
 	}
 	function remove(i: number) {
 		close();
@@ -60,26 +78,34 @@
 		ed.say('Link removed', { label: 'Undo', run: () => ed.undo() });
 	}
 	function apply() {
-		const href = toUri(address);
-		if (!href) {
-			error = 'Enter a valid address.';
+		if ('error' in batch || (!adding && batch.links.length !== 1)) {
+			error = 'error' in batch ? batch.error : 'Use one address, or press + to add several.';
 			return false;
 		}
-		if (link?.href === href) return true;
+		if (link?.href === batch.links[0].href) return true;
 		const next = readSocial(node);
-		next.links[adding ? next.links.length : index] = { ...link, href, platform: platformFor(href) };
+		if (adding) next.links.push(...batch.links);
+		else next.links[index] = { ...link, ...batch.links[0] };
 		error = ed.saveSocial(next, node) ?? '';
 		return !error;
 	}
-	function move(from: number, to: number) {
+	function move(from: number, to: number, inSheet = false) {
 		if (loading) return;
-		close();
+		if (!inSheet) close();
 		const next = readSocial(node);
 		const [current] = next.links.splice(from, 1);
 		next.links.splice(to, 0, current);
 		const message = ed.saveSocial(next, node);
 		if (message) ed.say(message);
-		else ed.select(node.id);
+		else if (inSheet) {
+			index = to;
+			address = current.href;
+			void tick().then(() =>
+				strip
+					?.querySelector('[aria-pressed=true]')
+					?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+			);
+		} else ed.select(node.id);
 	}
 	async function upload(image?: File) {
 		if (!image || loading) return;
@@ -117,7 +143,7 @@
 			<button
 				type="button"
 				class={[
-					'action remove border-base-300 bg-base-50 text-base-800 dark:border-base-700 dark:bg-base-900 dark:text-base-100 absolute -left-1.5 size-5 shadow-sm hover:text-red-500',
+					'action remove border-base-300 bg-base-50 text-base-800 dark:border-base-700 dark:bg-base-900 dark:text-base-100 absolute -left-2 size-6 shadow-sm hover:text-red-500',
 					row ? '-bottom-1.5' : '-top-1.5'
 				]}
 				aria-label="Remove icon {i + 1}: {title}"
@@ -138,11 +164,9 @@
 						'action absolute',
 						spare
 							? 'text-base-500 hover:bg-base-500/10 hover:text-accent-600 dark:text-base-400 dark:hover:text-accent-300 top-1/2 left-full -translate-y-1/2 border-dashed border-current'
-							: 'border-base-300 bg-base-50 text-base-800 dark:text-base-100 dark:bg-base-900 dark:border-base-700 hover:text-accent-500 -right-1.5 size-6 shadow-sm',
+							: 'border-base-300 bg-base-50 text-base-800 dark:text-base-100 dark:bg-base-900 dark:border-base-700 hover:text-accent-500 -right-2 size-7 shadow-sm',
 						spare
-							? space >= 52
-								? 'ml-2 size-10'
-								: 'ml-1 size-7'
+							? 'ml-1.5 size-11'
 							: !row && group.verticalAlign === 'bottom'
 								? '-top-1.5'
 								: '-bottom-1.5'
@@ -171,8 +195,39 @@
 			}
 		}
 	>
+		<div class="mb-2 flex min-w-0 items-center gap-1">
+			<div
+				bind:this={strip}
+				use:iconOrder={(from, to) => move(from, to, true)}
+				class="flex min-w-0 flex-1 gap-1 overflow-x-auto p-1"
+			>
+				{#each group.links as dest, i (i)}
+					<button
+						type="button"
+						class="hover:bg-base-500/10 aria-pressed:bg-base-500/15 aria-pressed:outline-accent-500 size-11 shrink-0 cursor-pointer rounded-xl p-2.5 aria-pressed:outline-2"
+						aria-pressed={i === index}
+						title={linkName(dest)}
+						aria-label="Select {i + 1}: {linkName(dest)}"
+						disabled={loading}
+						data-icon-index={i}
+						onclick={() => choose(i)}
+					>
+						<SocialMark platform={dest.platform} image={dest.image} />
+					</button>
+				{/each}
+			</div>
+			<IconButton
+				type="button"
+				class="size-11"
+				label="New destination"
+				disabled={loading}
+				onclick={() => choose(-1, true)}
+			>
+				<Icon img={Plus} size={18} />
+			</IconButton>
+		</div>
 		<form
-			class="grid gap-2"
+			class="grid min-w-0 gap-2"
 			onsubmit={(event) => {
 				event.preventDefault();
 				if (apply()) close();
@@ -181,21 +236,40 @@
 			<div class="flex items-center gap-1">
 				<Input
 					data-autofocus
+					bind:ref={field}
+					onpaste={pasteAddresses}
 					inputmode="url"
 					class="min-w-0 flex-1 text-sm"
 					autocomplete="off"
 					autocapitalize="off"
 					aria-label="URL"
-					placeholder="Paste a link"
+					placeholder={adding ? 'Paste one or more links' : 'Paste a link'}
 					bind:value={address}
 					oninput={() => (error = '')}
 					onchange={() => {
 						if (!adding) apply();
 					}}
 				/>
-				{#if adding}<Button type="submit" size="sm">Add link</Button>{/if}
+				{#if adding}<Button type="submit" size="sm">
+						{'links' in batch && batch.links.length > 1
+							? `Add ${batch.links.length} links`
+							: 'Add link'}
+					</Button>{/if}
 			</div>
-			{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
+			{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>
+			{:else if adding && 'links' in batch}<p class="text-base-500 text-sm" aria-live="polite">
+					{batch.links.map((dest) => brand(dest.platform)?.title ?? 'Link').join(' · ')}
+				</p>{/if}
+			{#if adding}<Button
+					type="button"
+					variant="secondary"
+					disabled={!address.trim()}
+					onclick={() => {
+						if (apply()) choose(-1, true);
+					}}
+				>
+					Add and continue
+				</Button>{/if}
 			{#if link}
 				<input
 					hidden
@@ -205,7 +279,7 @@
 					bind:this={file}
 					onchange={(event) => void upload(event.currentTarget.files?.[0])}
 				/>
-				<div class="flex items-center gap-1">
+				<div class="flex flex-wrap items-center gap-1">
 					<Button
 						type="button"
 						size="sm"
@@ -220,6 +294,28 @@
 					>
 						<Icon img={Image} size={16} />{link.image ? 'Replace image' : 'Upload image'}
 					</Button>
+					{#if group.links.length > 1}
+						<div class="ml-auto flex">
+							<IconButton
+								type="button"
+								class="size-11"
+								label="Move icon left"
+								disabled={loading || index === 0}
+								onclick={() => move(index, index - 1, true)}
+							>
+								<Icon img={ArrowLeft} size={16} />
+							</IconButton>
+							<IconButton
+								type="button"
+								class="size-11"
+								label="Move icon right"
+								disabled={loading || index === group.links.length - 1}
+								onclick={() => move(index, index + 1, true)}
+							>
+								<Icon img={ArrowRight} size={16} />
+							</IconButton>
+						</div>
+					{/if}
 					{#if link.image}
 						<IconButton
 							type="button"
@@ -231,6 +327,11 @@
 							<Icon img={Undo2} size={16} />
 						</IconButton>
 					{/if}
+				</div>
+				<div class="flex justify-between gap-2">
+					<Button variant="ghost" type="button" disabled={loading} onclick={() => remove(index)}>
+						Remove link
+					</Button><Button type="submit" disabled={loading}>Done</Button>
 				</div>
 			{/if}
 		</form>

@@ -69,10 +69,11 @@
 	>
 		<a
 			href={profileUrl}
+			aria-label={getName(data)}
 			class={header ? 'w-fit shrink-0' : 'w-fit'}
 			use:qrOverlay={{
 				context: {
-					title: getName(data) + "'s blento"
+					title: getName(data)
 				}
 			}}
 		>
@@ -101,7 +102,7 @@
 					: 'scrollbar -mx-4 grow overflow-x-hidden overflow-y-scroll px-4'}
 			>
 				<div
-					class="profile-description text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline whitespace-pre-wrap"
+					class="profile-description text-base-600 dark:text-base-400 prose dark:prose-invert prose-a:text-accent-500 prose-a:no-underline wrap-anywhere whitespace-pre-wrap"
 				>
 					{@html sanitize(
 						marked.parse(getDescription(data), {

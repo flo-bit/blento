@@ -293,13 +293,21 @@ export const platformsData: Record<string, SimpleIcon> = {
 	}
 };
 
-export function detectPlatform(url: string): string | null {
-	for (const [platform, pattern] of Object.entries(platformPatterns)) {
-		if (pattern.test(url) && platformsData[platform]) {
-			return platform;
-		}
+// Patterns describe hosts, not entire URLs. Match subdomains but never a path,
+// userinfo, redirect parameter or another domain ending in the same letters.
+const hosts = Object.entries(platformPatterns)
+	.filter(([key]) => key !== 'mail' && Object.hasOwn(platformsData, key))
+	.map(([key, re]) => [key, new RegExp(`(?:^|\\.)${re.source}$`, re.flags)] as const);
+export function detectPlatform(address: string): string | null {
+	try {
+		const url = new URL(/^[a-z][a-z+.-]*:/i.test(address) ? address : `https://${address}`);
+		if (url.protocol === 'mailto:') return 'mail';
+		if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+		const host = url.hostname.replace(/\.$/, '');
+		return hosts.find(([, pattern]) => pattern.test(host))?.[0] ?? null;
+	} catch {
+		return null;
 	}
-	return null;
 }
 
 /** A platform's icon: trusted SVG from this module (code, not stored data), for `{@html}`. */

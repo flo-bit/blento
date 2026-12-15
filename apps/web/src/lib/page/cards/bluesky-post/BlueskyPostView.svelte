@@ -1,29 +1,45 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
+	import { toFitPost } from '../fit/adapt.ts';
+	import PostCard from '../fit/PostCard.svelte';
+	import PostReader from '../fit/PostReader.svelte';
+	import type { FitPost } from '../fit/types.ts';
+	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 
 	// `data.loaded`: the post view `load` read; in the browser only when the render had none.
 	let { data }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
-	const BlueskyPost = host.post;
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
 		(sources) => loads.blueskyPost(nodeFor('blueskyPost', settings, host.did), sources),
 		() => !!data?.loaded || !settings.uri
 	);
-	const post = $derived(data?.loaded ?? live.value);
+	const post = $derived(toFitPost(data?.loaded ?? live.value));
+	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 </script>
 
-<div class="flex h-full flex-col justify-center-safe overflow-y-scroll p-4">
+<div class={['h-full', settings.label && 'pt-8']}>
 	{#if post}
-		<div class={[settings.label ? 'pt-8' : '']}>
-			<BlueskyPost showLogo feedViewPost={post}></BlueskyPost>
-		</div>
-		<div class="h-4 w-full"></div>
+		<PostCard
+			{post}
+			look={settings.look}
+			showAuthor={post.author.did !== host.did}
+			read={(post, trigger) => (reading = { post, trigger })}
+		/>
 	{:else}
-		<p class="text-base-600 dark:text-base-400 text-center">A bluesky post will appear here</p>
+		<LiveStatus
+			pending={live.pending && !!settings.uri}
+			loading="Loading post…"
+			unavailable="Post unavailable"
+		/>
 	{/if}
 </div>
+{#if reading}
+	{#key reading.post.uri}
+		<PostReader post={reading.post} trigger={reading.trigger} close={() => (reading = undefined)} />
+	{/key}
+{/if}

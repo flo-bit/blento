@@ -38,6 +38,7 @@ import {
 	MousePointerClick,
 	Music,
 	Newspaper,
+	PawPrint,
 	Pencil,
 	Play,
 	Podcast,
@@ -55,7 +56,10 @@ import {
 	type IconNode
 } from '@sketchyicons/svelte';
 
+import { isSocialGroup, SOCIAL_PRESET } from '../page/social.ts';
+import { bigSocialSettings } from './social.ts';
 import { webTile } from './webtile.ts';
+import { atmochiPet } from './atmochi.ts';
 import { configuredFeed } from '../page/feed.ts';
 import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
@@ -304,10 +308,11 @@ const SPECS: Spec[] = [
 	{
 		cardType: 'bigsocial',
 		sections: ['grid', 'links'],
-		name: 'Social icons',
+		name: 'Big social icon',
 		icon: Share2,
 		group: 'Basics',
-		keywords: 'social media instagram youtube tiktok mastodon github icon germ row profiles bluesky'
+		keywords:
+			'single large social media instagram youtube tiktok mastodon github icon germ profiles bluesky'
 	},
 	{
 		cardType: 'latestPost',
@@ -395,10 +400,10 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'atprotocollections',
-		name: 'My records',
+		name: 'My Atmosphere',
 		icon: Database,
 		group: 'Social',
-		keywords: 'collections data apps account'
+		keywords: 'my records collections data apps account'
 	},
 	{
 		cardType: 'bufoStatus',
@@ -413,6 +418,13 @@ const SPECS: Spec[] = [
 		icon: Swords,
 		group: 'Social',
 		keywords: 'game sprite avatar'
+	},
+	{
+		cardType: 'atmochiPet',
+		name: 'Atmochi pet',
+		icon: PawPrint,
+		group: 'Social',
+		keywords: 'atmochi tamagotchi creature sprite game'
 	},
 	{
 		cardType: 'npmxLikes',
@@ -470,17 +482,40 @@ const SPECS: Spec[] = [
 ];
 
 /** The type a new card of a legacy card type is (the creatable one of its kinds). */
-const cardTypes = [...coreCardTypes, webTile];
+const cardTypes = [...coreCardTypes, webTile, atmochiPet];
 const byType = new Map(
 	cardTypes
 		.filter((type) => type.create && type.type === type.cardType)
 		.map((type) => [type.cardType, type])
 );
 
+/** Same section policy and card controls as a social tile, but a separate editor kind.
+ * Only the single icon participates in Kit URL matching. */
+export const socialIcons: CoreCardType = {
+	type: SOCIAL_PRESET,
+	cardType: 'bigsocial',
+	level: 'content',
+	meta: { name: 'Social icons', icon: '' },
+	size: { default: { width: 8, height: 4 }, wide: { default: { width: 4, height: 2 } } },
+	match: isSocialGroup,
+	read: () => ({}),
+	write: () => ({ error: 'Edit the individual icons.' })
+};
+
 /** The elements the chooser offers, in its order. */
 export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
 	const type = byType.get(cardType);
-	return type?.create ? [{ type, ...rest }] : [];
+	if (!type?.create) return [];
+	const entries = [{ type, ...rest }];
+	if (cardType === 'bigsocial')
+		entries.push({
+			...rest,
+			type: socialIcons,
+			name: socialIcons.meta.name,
+			keywords:
+				'small list row links social icons instagram youtube tiktok mastodon github germ profiles bluesky'
+		});
+	return entries;
 });
 
 /** Placement, transfer and clipboard metadata for a generated list. The four
@@ -530,7 +565,8 @@ function buildRegistry(types: readonly AnyPureCardType[]): CardRegistry {
 		let best: { type: AnyCardType; settings: unknown; priority: number } | null = null;
 		for (const type of full) {
 			if (!offered.has(type.type)) continue;
-			const settings = type.create?.fromUrl?.(url);
+			const settings =
+				type.type === 'bigsocial' ? bigSocialSettings(url.href) : type.create?.fromUrl?.(url);
 			if (!settings) continue;
 			const priority = type.create?.priority ?? 0;
 			if (!best || priority > best.priority) best = { type, settings, priority };

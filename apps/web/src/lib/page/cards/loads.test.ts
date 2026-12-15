@@ -45,6 +45,10 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 	if (method === 'app.bsky.feed.getAuthorFeed') {
 		return jsonResponse({ feed: [{ post: post(1) }, { post: post(2) }], cursor: 'c1' });
 	}
+	if (method === 'tools.atmo.api.getGithubRepository')
+		return jsonResponse({ owner: 'Alice', name: 'repo', stars: 0, forks: 9 });
+	if (method === 'tools.atmo.api.getNpmPackage')
+		return jsonResponse({ name: p.get('name'), version: '1.0.0' });
 	if (method === 'tools.atmo.api.getGithubProfile') {
 		return jsonResponse({
 			login: p.get('user'),
@@ -173,6 +177,12 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 		cid: CID,
 		value: { $type: collection, ...value }
 	});
+	if (method === 'com.atproto.repo.listRecords' && p.get('collection') === 'dev.npmx.feed.like')
+		return jsonResponse({
+			records: ['@scope/pkg', '@scope/pkg', 'a', 'b', 'c', 'd', 'e', 'f'].map((name, i) =>
+				record('dev.npmx.feed.like', `key${i}`, { subjectRef: `https://npmx.dev/package/${name}` })
+			)
+		});
 	if (
 		method === 'com.atproto.repo.listRecords' &&
 		p.get('collection') === 'fm.teal.alpha.feed.play'
@@ -267,6 +277,22 @@ describe('load through sources only', () => {
 		`);
 	});
 
+	it('bounds registry reads, preserves scoped likes, absent counts and unenriched records', async () => {
+		const { data } = await load('npmxLikes', {}, loads.npmxLikes);
+		expect(data).toHaveLength(8);
+		expect(data?.[6]).toMatchObject({ package: { version: '1.0.0', weeklyDownloads: undefined } });
+		expect(data?.[7]).not.toHaveProperty('package');
+		expect(loads.npmPackage('https://npmx.dev/package/@scope/pkg?tab=code')).toBe('@scope/pkg');
+		expect(loads.npmPackage('https://npmx.dev/package/name/other')).toBeUndefined();
+	});
+	it('matches canonical repository names and keeps real zero counts', async () => {
+		const { data } = await load(
+			'githubContributors',
+			{ owner: 'alice', repo: 'repo' },
+			(_, sources) => loads.repository('alice', 'repo', sources)
+		);
+		expect(data).toMatchObject({ stars: 0, forks: 9 });
+	});
 	it('githubProfile', async () => {
 		const { data, deps } = await load('githubProfile', { user: 'octo' }, loads.githubProfile);
 		expect(data?.login).toBe('octo');

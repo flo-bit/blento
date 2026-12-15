@@ -20,6 +20,9 @@ round-trip or write test when changing either path and keep existing coverage gr
 
 ## Sections and cards
 
+- When expanding a visual card, let the media fill the dialog instead of framing the card twice.
+  See [Expanding visual cards](docs/CustomCards.md#expanding-visual-cards) for examples and exceptions.
+
 - Add a card container in `lib/page/sections.ts`: use a unique preset key, choose a Kit base in
   `create` (`grid` or `links`), the published `view` (`grid` or `flow`), and a `canvas` component
   in `lib/page-editor/canvas` with Grid's props and `editText`. Set `cards` to `all` or `opt-in`.

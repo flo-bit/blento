@@ -10,6 +10,8 @@ import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
+import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
+import { cardLooks, looksOf, withLook } from '../page/look.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -81,6 +83,7 @@ import {
 } from './recipes.ts';
 import { isSticker } from '../page/stickers.ts';
 import { newTile, webTile } from './webtile.ts';
+import { atmochiPet, newPet } from './atmochi.ts';
 import { tileAddress } from '../page/webtile.ts';
 import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
@@ -88,10 +91,18 @@ import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
-import { isSocialGroup, type SocialGroup } from '../page/social.ts';
-import { socialNode } from './social.ts';
+import { isSocialGroup, lookKey, type SocialGroup } from '../page/social.ts';
+import { bigSocialSettings, socialBatch, socialNode } from './social.ts';
 import { replaceSide, splitPanel, splitSide, type SplitSlot } from '../page/split.ts';
-import { elementOf, elements, fits, liveFeed, registry, type Element } from './registry.ts';
+import {
+	elementOf,
+	elements,
+	fits,
+	liveFeed,
+	registry,
+	socialIcons,
+	type Element
+} from './registry.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -101,8 +112,6 @@ export type PublishState = 'idle' | 'saving' | 'conflict';
 export type AddKind = 'elements' | 'sections' | 'page' | 'sticker';
 
 const SEVERAL_KEY = 'page-editor:several-sections';
-// A row of icons needs more room than Kit's single social tile.
-const SOCIAL_WIDTH = { w: 4, mobileW: 8 };
 
 export class EditorState {
 	core: CorePageEditor;
@@ -242,8 +251,11 @@ export class EditorState {
 		// A composed row may have the same native fallback as a single-source
 		// card. Never offer its card-specific controls.
 		if (configuredFeed(node)) return liveFeed;
-		if (isSocialGroup(node)) return elementOf('bigsocial')!.type;
+		if (isSocialGroup(node)) return socialIcons;
 		if (webTile.match(node)) return webTile;
+		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
+		if (plyr) return elementOf(plyr.cardType)?.type;
+		if (atmochiPet.match(node)) return atmochiPet;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
@@ -373,7 +385,21 @@ export class EditorState {
 	 * Adds an element: a new node of its type with `settings` (else its blank settings), placed in
 	 * the picked slot or the first free place. Returns the new node's id, or an error to show.
 	 */
-	addElement(element: Element, settings?: CardSettings): { id: string } | { error: string } {
+	addElement(
+		element: Element,
+		settings?: CardSettings,
+		tx?: ReturnType<CorePageEditor['transaction']>
+	): { id: string } | { error: string } {
+		if (element.type === socialIcons) {
+			const batch = socialBatch(String(settings?.href ?? ''));
+			if ('error' in batch) return batch;
+			return this.addNode(
+				socialIcons,
+				{},
+				{ group: { links: batch.links, align: 'center', verticalAlign: 'center' } },
+				tx
+			);
+		}
 		const type =
 			coreCardForNew(element.type.cardType, settings ?? {}) ??
 			coreCardType(element.type.type) ??
@@ -381,13 +407,14 @@ export class EditorState {
 		const values = settings ?? structuredClone(type.create?.blank?.() ?? {});
 		// A new text or heading starts empty and is typed into at once (round 3).
 		if (!settings && (type.type === 'text' || type.type === 'section')) values.text = '';
-		return this.addNode(type, values);
+		return this.addNode(type, values, undefined, tx);
 	}
 
 	addNode(
 		type: CoreCardType,
 		settings: CardSettings,
-		input?: { file: File; url: string } | { group: SocialGroup } | { feed: Feed }
+		input?: { file: File; url: string } | { group: SocialGroup } | { feed: Feed },
+		tx?: ReturnType<CorePageEditor['transaction']>
 	): { id: string } | { error: string } {
 		const feed = input && 'feed' in input ? input.feed : undefined;
 		const file = input && 'file' in input ? input : undefined;
@@ -421,7 +448,6 @@ export class EditorState {
 			mobileW: size?.default?.width ?? 4,
 			mobileH: size?.default?.height ?? 4
 		};
-		if (group) Object.assign(item, SOCIAL_WIDTH);
 		if (grid) setPositionOfNewItem(item, cellsOf(section));
 		const placement = grid
 			? ({
@@ -462,13 +488,15 @@ export class EditorState {
 								node: { ...pasted.args.node, ...(placement ? { placement } : {}) },
 								tasks: pasted.args.tasks ?? []
 							}
-						: newCardNode(type, settings, {
-								id,
-								page: this.page.key ?? this.open,
-								did: this.did,
-								...(type.defaultColor ? { color: type.defaultColor } : {}),
-								...(placement ? { placement } : {})
-							});
+						: type === atmochiPet
+							? newPet(this.did, this.page.key ?? this.open, id, placement)
+							: newCardNode(type, settings, {
+									id,
+									page: this.page.key ?? this.open,
+									did: this.did,
+									...(type.defaultColor ? { color: type.defaultColor } : {}),
+									...(placement ? { placement } : {})
+								});
 		if ('error' in made) return made;
 		if (split) {
 			const next = replaceSide(section, split.split, made.node);
@@ -510,7 +538,12 @@ export class EditorState {
 				}
 			});
 		}
-		if (!this.#run(all)) return { error: 'Could not add it here.' };
+		if (tx) {
+			for (const call of all) {
+				if ('error' in tx.run(call.name, call.args as never))
+					return { error: 'Could not add it here.' };
+			}
+		} else if (!this.#run(all)) return { error: 'Could not add it here.' };
 		this.currentId = section.id;
 		this.select(id);
 		return { id };
@@ -535,6 +568,11 @@ export class EditorState {
 			return null;
 		}
 		if (!/^https?:$/.test(url.protocol)) return null;
+		const plyr = canonicalPlyr(url.href);
+		if (plyr) {
+			const element = fitting.find((entry) => entry.type.cardType === plyr.cardType);
+			if (element) return { element, settings: { href: plyr.href } };
+		}
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
 		if (found && element && element.type.cardType !== 'grain-gallery')
@@ -547,6 +585,34 @@ export class EditorState {
 		const found = this.detect(text);
 		if (!found) return null;
 		return this.addElement(found.element, found.settings);
+	}
+
+	/** Each insertion sees the preceding cards' placements, but Undo removes the whole paste. */
+	addFromUrls(links: string[]) {
+		if (links.length === 1) return this.addFromUrl(links[0]);
+		if (this.splitSlot) return { error: 'Paste one link at a time into a Split.' };
+		const { currentId, slot } = this;
+		const tx = this.core.transaction();
+		let last: { id: string } | null = null;
+		let committed = false;
+		try {
+			for (const link of links) {
+				const found = this.detect(link);
+				if (!found) return null;
+				const result = this.addElement(found.element, found.settings, tx);
+				if ('error' in result) return result;
+				last = result;
+			}
+			tx.commit();
+			committed = true;
+			return last;
+		} finally {
+			if (!committed) {
+				tx.cancel();
+				this.currentId = currentId;
+				this.slot = slot;
+			}
+		}
 	}
 
 	/** A picked image file: an image card that uploads the file when the site is published. */
@@ -622,6 +688,35 @@ export class EditorState {
 		if ('error' in result) this.say(result.error.message);
 	}
 
+	/** A card's visual variant. One undoable edit that leaves content and placement alone. */
+	setLook(node: PageNode, look?: string) {
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: withLook(node, lookKey(node, this.typeOf(node)?.cardType), look),
+			tasks: tasksOf(this.doc, this.page, everyId([node]))
+		});
+		if ('error' in result) this.say(result.error.message);
+	}
+
+	/** Change one theme hint, never the cards that inherit it. */
+	setDefaultLook(scope: 'page' | 'site', cardType: string, value?: string) {
+		const choices = looksOf(cardType);
+		if (!choices.length || (value !== undefined && !choices.some((choice) => choice.id === value)))
+			return;
+		this.edit((draft) => {
+			const target =
+				scope === 'site' ? draft.site : draft.pages.find((page) => page.rkey === this.open)!;
+			const theme = { ...obj(target.value.theme) };
+			const defaults = { ...cardLooks(theme) };
+			if (value === undefined) delete defaults[cardType];
+			else defaults[cardType] = value;
+			if (Object.keys(defaults).length) theme.cardLooks = defaults;
+			else delete theme.cardLooks;
+			if (Object.keys(theme).length) target.value.theme = theme;
+			else delete target.value.theme;
+		});
+	}
+
 	/** The group is one card for placement and history, but every link is a real child node. */
 	saveSocial(
 		group: SocialGroup,
@@ -630,19 +725,12 @@ export class EditorState {
 	): string | undefined {
 		try {
 			if (!existing) {
-				const result = this.addNode(elementOf('bigsocial')!.type, {}, { group });
+				const result = this.addNode(socialIcons, {}, { group });
 				return 'error' in result ? result.error : undefined;
 			}
+			if (!isSocialGroup(existing)) return 'Select a social icons list.';
 			const node = socialNode(existing, group, everyId(this.sections));
 			let tasks = tasksOf(this.doc, this.page, everyId([node]));
-			// An existing single icon becomes a child of the new group.
-			if (!isSocialGroup(existing)) {
-				const moved = node.children![group.links.findIndex((link) => link.id === existing.id)];
-				if (moved)
-					tasks = tasks.map((task) =>
-						task.kind === 'reuploadIcon' ? task : { ...task, node: moved.id }
-					);
-			}
 			let url: string | undefined;
 			if (change) {
 				const child = node.children![change.index];
@@ -681,6 +769,52 @@ export class EditorState {
 		)
 			return 'Enter a valid link.';
 		const tx = this.core.transaction({ key: `card:${node.id}` });
+		// The generic card writer rebuilds the link. Patch only the edited fields so
+		// imported icon files, colours, descriptions and foreign metadata survive.
+		if (
+			this.typeOf(node)?.type === 'bigsocial' &&
+			node.content?.$type === 'page.atmo.content#link' &&
+			node.presentation?.$type === 'page.atmo.presentation#icon'
+		) {
+			const content = { ...node.content },
+				presentation = { ...node.presentation };
+			if ('href' in settings && settings.href !== content.uri) {
+				const href = toUri(settings.href);
+				const profile = href && bigSocialSettings(href);
+				if (!profile) return 'Enter a supported profile URL.';
+				content.uri = profile.href as `${string}:${string}`;
+				presentation.platform = profile.platform;
+			}
+			if ('title' in settings) {
+				if (settings.title) content.title = String(settings.title);
+				else delete content.title;
+			}
+			const result = tx.run('replaceNode', {
+				page: this.open,
+				node: { ...node, content, presentation },
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			tx.commit();
+			return 'error' in result ? result.error.message : undefined;
+		}
+		// Kit's button editor owns title and URI only. Keep the optional link description
+		// in the same history transaction, without replacing the rest of the link.
+		if (
+			this.typeOf(node)?.type === 'button' &&
+			node.content?.$type === 'page.atmo.content#link' &&
+			'description' in settings &&
+			node.content.description !== settings.description
+		) {
+			const content = { ...node.content };
+			if (settings.description) content.description = String(settings.description);
+			else delete content.description;
+			const result = tx.run('replaceNode', {
+				page: this.open,
+				node: { ...node, content },
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			if ('error' in result) return result.error.message;
+		}
 		// A local image keeps its temporary self-link until publish. Its alt text lives
 		// on the upload task, not on a blob that has not been written yet.
 		if (
@@ -723,7 +857,11 @@ export class EditorState {
 		const type = this.typeOf(node);
 		if (!type) return {};
 		const context = { did: this.did, tasks: this.pageTasks };
+		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
+		if (plyr) return { href: plyr.href };
 		const data = type.read(node, context as never);
+		if (type.type === 'button' && node.content?.$type === 'page.atmo.content#link')
+			return { ...data, description: node.content.description };
 		// The image presentation hides the link icon and description. Keep them
 		// through edits so switching back to a normal link restores both.
 		if (
@@ -1146,7 +1284,6 @@ export class EditorState {
 				mobileW: type?.size?.default?.width ?? 8,
 				mobileH: type?.size?.default?.height ?? 2
 			};
-			if (isSocialGroup(child)) Object.assign(item, SOCIAL_WIDTH);
 			setPositionOfNewItem(item, items);
 			items.push(item);
 			return {

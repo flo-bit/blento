@@ -78,9 +78,9 @@ test('edit the sample in place, move individual cards and undo without changing 
 	await expect(bio).toHaveValue('Film nerd, dog dad, Lisbon.');
 	await button('Latest post').click();
 	await expect(site).toContainText('Theo Park');
-	await expect(page.getByRole('region', { name: 'How live cards update' })).not.toContainText(
-		'Theo Park'
-	);
+	await expect(
+		page.getByRole('region', { name: 'Live cards from Atmosphere apps' })
+	).not.toContainText('Theo Park');
 	const tram = button('Move tram photo');
 	const map = button('Move map');
 	const dog = button('Move dog photo');
@@ -106,20 +106,33 @@ test('edit the sample in place, move individual cards and undo without changing 
 	await expect(undo).toBeDisabled();
 });
 
-test('choose a live card, see its source and result, and start a guest draft', async ({ page }) => {
+test('choose a live card, see the app wall and its sources, and start a guest draft', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 320, height: 680 });
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	const site = page.getByRole('region', { name: 'Example website editor' });
-	const story = page.getByRole('region', { name: 'How live cards update' });
+	const story = page.getByRole('region', { name: 'Live cards from Atmosphere apps' });
 	for (const [name, href] of Object.entries({
 		Bluesky: 'https://bsky.app',
 		'atmo.social': 'https://atmo.social',
 		'atmo.watch': 'https://atmo.watch',
 		Popfeed: 'https://popfeed.social',
-		'atmo.rsvp': 'https://atmo.rsvp'
+		'atmo.rsvp': 'https://atmo.rsvp',
+		'teal.fm': 'https://teal.fm',
+		Rocksky: 'https://rocksky.app',
+		Leaflet: 'https://leaflet.pub',
+		pckt: 'https://pckt.blog',
+		Grain: 'https://grain.social',
+		Streamplace: 'https://stream.place',
+		'plyr.fm': 'https://plyr.fm',
+		npmx: 'https://npmx.dev'
 	})) {
-		await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+		await expect(story.getByRole('link', { name, exact: true }).first()).toHaveAttribute(
+			'href',
+			href
+		);
 	}
 	await button('View full page: Mina Mori').click();
 	await expect
@@ -132,13 +145,24 @@ test('choose a live card, see its source and result, and start a guest draft', a
 		.toContain('/mina-390.webp');
 	await button('Close dialog').click();
 	await expect(story.getByRole('img', { name: 'Night Bus' })).toBeVisible();
-	const stories = story.getByRole('heading', { level: 3 });
-	await expect(stories).toHaveCount(3);
-	const tops = await stories.evaluateAll((items) =>
-		items.map((item) => item.getBoundingClientRect().top)
-	);
-	expect(tops[0]).toBeLessThan(tops[1]);
-	expect(tops[1]).toBeLessThan(tops[2]);
+	// On a phone the wall is a short rail that scrolls sideways, not a long column.
+	const wall = story.getByRole('figure');
+	await expect(wall).toHaveCount(12);
+	for (const [name, sources] of Object.entries({
+		'Film ratings': ['atmo.watch', 'Popfeed'],
+		'Latest post': ['Bluesky', 'atmo.social'],
+		'Recent plays': ['teal.fm', 'Rocksky'],
+		'Blog posts': ['Leaflet', 'pckt'],
+		'Account collections': ['Bluesky', 'Grain', 'teal.fm']
+	})) {
+		await expect(story.getByRole('figure', { name }).getByRole('link')).toHaveText(sources);
+	}
+	const rail = await wall.evaluateAll((items) => {
+		const parent = items[0].parentElement!;
+		return { height: parent.clientHeight, scrolls: parent.scrollWidth > parent.clientWidth * 2 };
+	});
+	expect(rail.scrolls).toBe(true);
+	expect(rail.height).toBeLessThan(680);
 	await expect(site.getByRole('img', { name: 'Night Bus' })).toHaveCount(0);
 	const live = button('Move live card');
 	await live.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -152,7 +176,7 @@ test('choose a live card, see its source and result, and start a guest draft', a
 	await button('Latest post').press('Enter');
 	await expect(site).toContainText('last tram home');
 	await expect(story.getByText('I found a cinema that lets you bring your dog.')).toBeVisible();
-	await expect(story.getByText('Rooftop film club')).toBeVisible();
+	await expect(story.getByText('Rooftop film club', { exact: true })).toBeVisible();
 	await button('Events').click();
 	await expect(site).toContainText('Summer screenings');
 	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);

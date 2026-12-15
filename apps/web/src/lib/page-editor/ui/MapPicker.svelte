@@ -1,0 +1,194 @@
+<script lang="ts">
+	import { Button, Input, Label, IconButton, Icon } from '@atmo-dev/kit';
+	import { Minus, Plus } from '@sketchyicons/svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
+	import {
+		invalidPlace,
+		placeQuery,
+		pinFrom,
+		type Pin,
+		type Place
+	} from '#lib/page/cards/atlas/location.ts';
+	let {
+		initial,
+		watercolor = false,
+		save,
+		cancel,
+		creating = false
+	}: {
+		initial: Record<string, unknown>;
+		watercolor?: boolean;
+		save: (value: Pin & { linkToGoogleMaps: boolean }) => void;
+		cancel: () => void;
+		creating?: boolean;
+	} = $props();
+	const id = $props.id();
+	let source = $state.raw(untrack(() => pinFrom(initial)));
+	let pin = $state.raw(untrack(() => source));
+	let linked = $state(untrack(() => initial.linkToGoogleMaps === true));
+	let query = $state('');
+	let applied = $state('');
+	let label = $state(untrack(() => source?.name ?? ''));
+	let error = $state('');
+	let pending = $state(false);
+	let canvas = $state<{ zoomBy: (step: number) => void }>();
+	const controller = new AbortController();
+	onDestroy(() => controller.abort());
+	function show(place: Place) {
+		source = place;
+		pin = place;
+		label = place.label;
+	}
+	async function find(event: SubmitEvent) {
+		event.preventDefault();
+		if (pending) return;
+		error = '';
+		const q = placeQuery(query);
+		if (!q) {
+			error = invalidPlace;
+			return;
+		}
+		pending = true;
+		try {
+			const response = await fetch('/api/geocoding', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ q }),
+				signal: controller.signal
+			});
+			if (response.status === 400) error = invalidPlace;
+			else if (response.status === 429) error = 'Too many searches. Please wait and try again.';
+			else if (!response.ok) throw new Error();
+			else {
+				const { place } = await response.json();
+				if (place === null) error = 'No place found. Try adding a region or country.';
+				else if (pinFrom(place) && typeof place.label === 'string') {
+					show(place);
+					applied = query;
+					if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+				} else throw new Error();
+			}
+		} catch {
+			error = 'Place search is unavailable. Try again later.';
+		} finally {
+			pending = false;
+		}
+	}
+	function move(lat: number, lon: number, zoom: number) {
+		if (!pin) return;
+		const decimal = (n: number, previous: string) =>
+			Math.abs(n - Number(previous)) < 1e-8 ? previous : n.toFixed(7);
+		pin = { ...pin, lat: decimal(lat, pin.lat), lon: decimal(lon, pin.lon), zoom };
+	}
+</script>
+
+<div class="grid min-w-0 gap-3">
+	<form class="grid gap-1.5" onsubmit={find}>
+		<Label for={id}>City or public place</Label>
+		<div class="flex gap-2">
+			<Input
+				{id}
+				bind:value={query}
+				autocomplete="off"
+				maxlength={120}
+				class="min-w-0 flex-1"
+				disabled={pending}
+				placeholder="Search for a place"
+				oninput={() => (error = '')}
+			/>
+			<Button type="submit" variant="secondary" disabled={pending}>
+				{pending ? 'Searching…' : 'Find'}
+			</Button>
+		</div>
+		{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
+	</form>
+	{#if source && pin}
+		{#if label}<p class="text-sm font-medium wrap-anywhere" role="status">{label}</p>{/if}
+		<div
+			class="bg-base-200 relative isolate h-[clamp(9rem,25dvh,16rem)] overflow-hidden rounded-xl"
+			data-pin-preview
+		>
+			<svelte:boundary>
+				{#key source}
+					{#await import('#lib/page/cards/atlas/AtlasCanvas.svelte') then atlas}
+						<atlas.default
+							bind:this={canvas}
+							lat={Number(source.lat)}
+							lon={Number(source.lon)}
+							zoom={source.zoom}
+							{watercolor}
+							interactive
+							onpick={move}
+						/>
+						<span
+							aria-hidden="true"
+							class="bg-accent-500 pointer-events-none absolute top-1/2 left-1/2 size-4 -translate-1/2 rounded-full shadow-md ring-2 ring-white"
+						></span>
+					{/await}
+				{/key}
+				{#snippet failed()}<p role="alert" class="p-3 text-sm text-black">
+						Map preview unavailable.
+					</p>{/snippet}
+			</svelte:boundary>
+		</div>
+		<div class="flex items-center justify-center gap-2">
+			<IconButton
+				label="Zoom out"
+				disabled={!canvas || pin.zoom === 0}
+				onclick={() => canvas?.zoomBy(-1)}
+			>
+				<Icon img={Minus} size={18} />
+			</IconButton>
+			<output aria-label="Pin position" class="sr-only">
+				{Number(pin.lat).toFixed(5)}, {Number(pin.lon).toFixed(5)}<br />Zoom {pin.zoom}
+			</output>
+			<IconButton
+				label="Zoom in"
+				disabled={!canvas || pin.zoom === 22}
+				onclick={() => canvas?.zoomBy(1)}
+			>
+				<Icon img={Plus} size={18} />
+			</IconButton>
+		</div>
+		<p class="text-base-600 dark:text-base-400 text-xs">
+			Drag, tap or use arrow keys to move the pin.
+		</p>
+		<SettingsToggle label="Open Google Maps on click" bind:checked={linked} />
+	{/if}
+	<div class="flex justify-end gap-2">
+		<Button variant="ghost" onclick={cancel}>Cancel</Button>
+		{#if pin}<Button
+				disabled={pending || !!error || query !== applied || !canvas}
+				onclick={() =>
+					pin &&
+					save({
+						lat: pin.lat,
+						lon: pin.lon,
+						zoom: pin.zoom,
+						name: pin.name,
+						linkToGoogleMaps: linked
+					})}
+			>
+				{creating ? 'Add map' : 'Save location'}
+			</Button>{/if}
+	</div>
+	<p class="text-base-600 dark:text-base-400 text-xs">
+		Searches go to <a
+			class="underline"
+			href="https://nominatim.openstreetmap.org/"
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			Nominatim
+		</a>. Don’t enter private addresses. ©
+		<a
+			class="underline"
+			href="https://www.openstreetmap.org/copyright"
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			OpenStreetMap contributors
+		</a>
+	</p>
+</div>

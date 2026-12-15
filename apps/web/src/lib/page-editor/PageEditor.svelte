@@ -9,6 +9,7 @@
 	import NewLink from './ui/NewLink.svelte';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
+	import { inheritedLook } from '../page/look.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
 	import Account from './ui/Account.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
@@ -59,7 +60,7 @@
 	import type { CreationModalComponentProps } from '#lib/cards/types.ts';
 	import type { Item } from '#lib/types.ts';
 	import type { Component } from 'svelte';
-	import { leafOf } from './bridge.ts';
+	import { leafOf, repositoryPreviews } from './bridge.ts';
 	import { loadStored } from './reload.ts';
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
@@ -216,12 +217,15 @@
 	let views = $state.raw<Record<string, PageView>>(v3.views);
 	let view = $derived(views[ed.open] ?? views[ed.home?.rkey ?? ''] ?? Object.values(views)[0]);
 	let site: WebsiteData = $derived(view?.data ?? data);
-	// ContextProvider captures additionalData once. Follow only the active page's Grain
-	// preview as it refreshes; never fall back to another page's same-id source.
+	// ContextProvider captures additionalData once. Follow the active page's refreshed
+	// previews without falling back to another page's same-id source.
 	const previewSite: WebsiteData = $derived({
 		...site,
 		additionalData: {
 			...site.additionalData,
+			get githubContributors() {
+				return views[ed.open]?.data.additionalData?.githubContributors;
+			},
 			get 'grain-gallery'() {
 				return views[ed.open]?.data.additionalData?.['grain-gallery'];
 			}
@@ -259,7 +263,10 @@
 					walk(node.children as PageNode[]);
 					continue;
 				}
-				out.set(node.id, leafOf(node, doc, published.get(node.id), v3.pds, !!guest));
+				out.set(
+					node.id,
+					leafOf(node, doc, published.get(node.id), v3.pds, !!guest, ed.page.value.theme)
+				);
 			}
 		};
 		walk(ed.sections);
@@ -326,6 +333,7 @@
 	let shape = $derived(
 		JSON.stringify([
 			ed.open,
+			repositoryPreviews(leaves.values()),
 			ed.sections.filter((node) => !isSticker(node) && !isSectionPhoto(node)).map(sourceShape)
 		])
 	);
@@ -664,6 +672,12 @@
 				cardData: structuredClone(element.type.create?.blank?.() ?? {})
 			};
 			definition.createNew?.(item);
+			if (item.cardType === 'mapLocation') {
+				item.cardData.look = inheritedLook(item.cardType, {
+					page: ed.page.value.theme,
+					site: ed.doc.site.value.theme
+				});
+			}
 			adding = null;
 			creating = { element, item, modal: definition.creationModalComponent };
 			return;
@@ -796,7 +810,12 @@
 			return;
 		}
 		if (ed.preview) {
-			if (event.key === 'Escape') togglePreview();
+			// Escape belongs to the reader first, not to the preview behind it.
+			if (
+				event.key === 'Escape' &&
+				!(event.target instanceof Element && event.target.closest('[role=dialog], dialog[open]'))
+			)
+				togglePreview();
 			return;
 		}
 		if ((key === 'f10' && event.shiftKey) || key === 'contextmenu') return cardMenu(event);
@@ -1040,21 +1059,20 @@
 			</Dialog>
 		{:else if newLink}<NewLink
 				social={newLink.type.cardType === 'bigsocial'}
+				onswitch={newLink.type.cardType === 'bigsocial'
+					? () => {
+							const target = newLink?.type.type === 'bigsocial' ? 'social-icons' : 'bigsocial';
+							const entry = ed.fitting.find((e) => e.type.type === target);
+							if (entry) newLink = entry;
+						}
+					: undefined}
+				bigIcon={newLink.type.type === 'bigsocial'}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
 				button={newLink.type.cardType === 'button'}
 				oncancel={cancelPick}
 				onadd={(settings) => {
-					if (newLink?.type.cardType === 'bigsocial') {
-						const error = ed.saveSocial({
-							links: [{ href: settings.href, platform: '' }],
-							align: 'center',
-							verticalAlign: 'center'
-						});
-						ed.slot = null;
-						if (error) ed.say(error);
-						else void tick().then(focusAdded);
-					} else if (newLink) finish(newLink, settings);
+					if (newLink) finish(newLink, settings);
 					newLink = undefined;
 					added = false;
 				}}

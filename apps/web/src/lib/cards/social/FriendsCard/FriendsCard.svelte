@@ -5,6 +5,8 @@
 	import { getBlentoOrBskyProfile } from '#lib/atproto/methods.ts';
 	import type { FriendsProfile } from '.';
 	import type { Did } from '@atcute/lexicons';
+	import { safeHref, safeSrc } from '#lib/page/safe.ts';
+	import Pager from '#lib/page/cards/fit/Pager.svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 
@@ -76,42 +78,60 @@
 			</span>
 		{/if}
 	{:else}
-		<div class="friends-card">
-			<div class="friends-grid flex flex-wrap items-center justify-center">
-				{#each profiles as profile (profile.did)}
-					<div class="friends-avatar group relative">
-						<a
-							href={getLink(profile)}
-							class="accent:ring-accent-500 relative block rounded-full ring-2 ring-white transition-transform hover:scale-110 dark:ring-neutral-900"
-						>
-							<Avatar src={profile.avatar} alt={profile.handle} class="friends-avatar-image" />
-						</a>
-						{#if canEdit()}
-							<button
-								aria-label="Remove friend"
-								class="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
-								onclick={(e) => {
-									e.preventDefault();
-									e.stopPropagation();
-									removeFriend(profile.did);
-								}}
-							>
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									fill="none"
-									viewBox="0 0 24 24"
-									stroke-width="2.5"
-									stroke="currentColor"
-									class="size-4"
-								>
-									<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-								</svg>
-							</button>
-						{/if}
-					</div>
-				{/each}
+		{#if item.cardData.look === 'people'}
+			<div class="size-full" style="--pager-row: min(3.75rem,100%)">
+				<Pager label="Friends">
+					{#each profiles as profile (profile.did)}<div role="listitem">
+							<a href={safeHref(getLink(profile))} class="flex h-full items-center gap-2 px-2">
+								<Avatar
+									src={safeSrc(profile.avatar)}
+									alt=""
+									class="size-9 shrink-0 rounded-full"
+								/><span class="truncate text-sm">
+									{profile.displayName || profile.handle}
+								</span>
+							</a>
+						</div>{/each}
+				</Pager>
 			</div>
-		</div>
+		{:else}
+			<div class="friends-card">
+				<div class="friends-grid flex flex-wrap items-center justify-center">
+					{#each profiles as profile (profile.did)}
+						<div class="friends-avatar group relative">
+							<a
+								href={getLink(profile)}
+								class="accent:ring-accent-500 relative block rounded-full ring-2 ring-white transition-transform hover:scale-110 dark:ring-neutral-900"
+							>
+								<Avatar src={profile.avatar} alt={profile.handle} class="friends-avatar-image" />
+							</a>
+							{#if canEdit()}
+								<button
+									aria-label="Remove friend"
+									class="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
+									onclick={(e) => {
+										e.preventDefault();
+										e.stopPropagation();
+										removeFriend(profile.did);
+									}}
+								>
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										fill="none"
+										viewBox="0 0 24 24"
+										stroke-width="2.5"
+										stroke="currentColor"
+										class="size-4"
+									>
+										<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+									</svg>
+								</button>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	{/if}
 </div>
 

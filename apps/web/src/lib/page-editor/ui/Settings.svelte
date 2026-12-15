@@ -20,6 +20,7 @@
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { readFeed } from '../../page/feed.ts';
 	import CardColor from './CardColor.svelte';
+	import CardLook from './CardLook.svelte';
 	import { sections } from '../../page/sections.ts';
 	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
 	import { blockSettings } from '#lib/page-blocks/editor.ts';
@@ -241,12 +242,26 @@
 						format({ showBackgroundImage: value, title: data.title || data.domain || data.href })}
 				/>
 			{/if}
+		{:else if controls.kind === 'button' && toUri(ed.settingsOf(node).href)}
+			<label class="grid gap-1 text-sm font-medium">
+				Secondary text
+				<Input
+					maxlength={3000}
+					placeholder="Optional"
+					value={String(ed.settingsOf(node).description ?? '')}
+					oninput={(event) => format({ description: event.currentTarget.value || undefined })}
+				/>
+			</label>
 		{:else if controls.extra}{#key ed.historyRevision}<CardFields {ed} {node} />{/key}
 		{:else if type?.level !== 'content'}<p class="text-base-600 dark:text-base-400 text-[.8125rem]">
 				{type
 					? 'Shown as published. Move or resize it here.'
 					: 'Made in another app. It stays as it is.'}
 			</p>{/if}
+		{#if type && (grid || controls.kind === 'button' || type.cardType === 'bigsocial')}<CardLook
+				{ed}
+				{node}
+			/>{/if}
 		{#if grid && touch}<CardSize {ed} {node} />{/if}
 		{#if controls.color}
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />

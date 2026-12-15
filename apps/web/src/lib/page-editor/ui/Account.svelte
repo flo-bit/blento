@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Avatar, Button, Menu, MenuItem, MenuSeparator, Modal } from '@atmo-dev/kit';
-	import { ChartColumn, ExternalLink, LogOut, UserRound } from '@sketchyicons/svelte';
+	import { ChartColumn, ExternalLink, LogOut, Share2, UserRound } from '@sketchyicons/svelte';
+	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
 	import { editorViews } from '#lib/website/analytics/analytics.remote.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import DeleteWebsite from './DeleteWebsite.svelte';
@@ -30,7 +31,12 @@
 	let triggerButton = $state<HTMLButtonElement>();
 	let stats = $state.raw<ReturnType<typeof editorViews>>();
 	let dialog = $state<
-		'Account settings' | 'Analytics' | 'Sign out' | 'Delete website' | 'Website deleted'
+		| 'Share website'
+		| 'Account settings'
+		| 'Analytics'
+		| 'Sign out'
+		| 'Delete website'
+		| 'Website deleted'
 	>();
 	let busy = $state(false);
 	let error = $state('');
@@ -116,7 +122,10 @@
 	{/snippet}
 	<p class="px-3 py-2 text-sm font-medium [overflow-wrap:anywhere]">{identity}</p>
 	<MenuSeparator />
-	{#if published}<MenuItem icon={ExternalLink} {href} target="_blank">View website</MenuItem>{/if}
+	{#if published}
+		<MenuItem icon={ExternalLink} {href} target="_blank">View website</MenuItem>
+		<MenuItem icon={Share2} onselect={() => (dialog = 'Share website')}>Share website</MenuItem>
+	{/if}
 	<MenuItem
 		icon={ChartColumn}
 		onselect={() => {
@@ -135,7 +144,7 @@
 
 <Modal
 	title={dialog ?? 'Account'}
-	class="max-w-md p-5 sm:p-6"
+	class="max-w-md p-5 sm:p-6 {dialog === 'Share website' ? shareDialog : ''}"
 	dismissible={!busy}
 	onCloseAutoFocus={(event) => {
 		event.preventDefault();
@@ -149,7 +158,9 @@
 	}
 >
 	<div class="grid min-w-0 gap-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
-		{#if dialog === 'Analytics' && stats}
+		{#if dialog === 'Share website' && published}
+			{#key href}<ShareLink {href} />{/key}
+		{:else if dialog === 'Analytics' && stats}
 			{#await stats}
 				<p role="status">Loading page views…</p>
 			{:then views}

@@ -25,7 +25,7 @@ export function cardOf(ed: EditorState, id = ed.selected) {
 	const at = id && ed.find(id);
 	if (!at || !at.parent || at.path.length !== 2 || !cardSection(at.parent)) return;
 	const type = ed.typeOf(at.node);
-	const element = elementOf(type?.cardType);
+	const element = ed.elementOf(at.node) ?? elementOf(type?.cardType);
 	if (!element || !type) return;
 	return {
 		did: ed.did,
@@ -80,11 +80,7 @@ export function freeCell(
 	const size = arrangement === 'wide' ? card.type.size?.wide?.default : card.type.size?.default;
 	const bounded = (n: number, max: number) =>
 		Number.isInteger(n) ? Math.min(max, Math.max(1, n)) : 4;
-	const width = bounded(
-		old?.width ??
-			(card.type.cardType === 'bigsocial' ? (arrangement === 'wide' ? 4 : 8) : (size?.width ?? 4)),
-		8
-	);
+	const width = bounded(old?.width ?? size?.width ?? 4, 8);
 	const height = bounded(old?.height ?? size?.height ?? 4, 1000);
 	const occupied = (section.children ?? []).map((node) => cellOf(node, arrangement));
 	const free = (x: number, y: number) =>

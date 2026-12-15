@@ -813,6 +813,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 
 	// Every card type through the legacy `Item` bridge (step 4a); the registry picks the type.
 	const bridge = bridgeCards({
+		lookThemes: { page: page.theme, site: site.theme },
 		did,
 		todo,
 		platformHex: (platform) => platformsData[platform]?.hex,
@@ -876,7 +877,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 					const node = byId.get(leaf.id);
 					return node ? [{ item: leaf.item, node }] : [];
 				}),
-				{ ctx: sources, did }
+				{ ctx: sources, did, platform }
 			)
 		),
 		...all.map(async (leaf) => {

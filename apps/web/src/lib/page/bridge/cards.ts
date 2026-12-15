@@ -52,6 +52,7 @@ const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? {})) as Dat
 export function bridgeCards(env: BridgeEnv): Bridge {
 	const ctx: ItemContext = {
 		did: env.did,
+		lookThemes: env.lookThemes,
 		todo: env.todo,
 		platformHex: env.platformHex,
 		detectPlatform: env.detectPlatform

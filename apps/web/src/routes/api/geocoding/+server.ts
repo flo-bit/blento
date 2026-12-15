@@ -1,33 +1,19 @@
+import { dev } from '$app/env';
 import { PUBLIC_DOMAIN } from '$app/env/public';
-import { json } from '@sveltejs/kit';
+import { getPlatform } from '#lib/server/platform.ts';
+import { geocoder } from './search.server.ts';
+import type { RequestHandler } from './$types';
 
-export async function GET({ url, locals }) {
-	if (!locals.did) {
-		return json({ error: 'Not authenticated' }, { status: 401 });
-	}
-
-	const q = url.searchParams.get('q');
-	if (!q) {
-		return json({ error: 'No search provided' }, { status: 400 });
-	}
-
-	const nomUrl =
-		'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=' +
-		encodeURIComponent(q);
-
-	try {
-		const data = await fetch(nomUrl, {
-			headers: {
-				'User-Agent': 'blento.app/0.1 (contact: flobit.dev@gmail.com)',
-				Referer: PUBLIC_DOMAIN || 'https://blento.app'
-			}
-		});
-		console.error(data.status, data.statusText);
-		const location = await data.json();
-
-		return json(location[0]);
-	} catch (error) {
-		console.error('Error fetching location:', nomUrl, error);
-		return json({ error: 'Failed to fetch location' }, { status: 500 });
-	}
-}
+const search = geocoder();
+// Same-origin JSON POST keeps place names out of request URLs and access logs.
+export const POST: RequestHandler = ({ request, url, getClientAddress }) => {
+	const local = dev && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+	if (!local && url.origin !== URL.parse(PUBLIC_DOMAIN ?? '')?.origin)
+		return new Response(null, { status: 403 });
+	return search(
+		request,
+		getClientAddress(),
+		local ? undefined : getPlatform().env.RENDER_DB,
+		local
+	);
+};

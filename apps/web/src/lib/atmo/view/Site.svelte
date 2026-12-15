@@ -79,14 +79,9 @@
 	title={view.title}
 	{image}
 	description={view.description}
+	url={view.canonical}
 	palette={false}
 />
-
-<svelte:head>
-	{#if view.canonical}
-		<link rel="canonical" href={view.canonical} />
-	{/if}
-</svelte:head>
 
 {#key view.did}
 	<ContextProvider {data}>

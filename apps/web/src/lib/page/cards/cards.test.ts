@@ -243,7 +243,7 @@ describe('card types off Item', () => {
 		expect(result.body).not.toContain('evil.example');
 	});
 
-	it("a Teal play without releaseMbid keeps main's cover URL", async () => {
+	it('a Teal play without a release id shows the track without requesting a missing cover', async () => {
 		const { result } = await withoutGlobalFetch(() =>
 			render(VIEWS.recentTealFMPlays, {
 				props: {
@@ -258,9 +258,43 @@ describe('card types off Item', () => {
 				context: new Map([[PAGE_HOST, host]])
 			})
 		);
-		// main rendered the attribute template `release/{releaseMbid}/…`, where undefined is ''.
-		expect(result.body).toContain('src="https://coverartarchive.org/release//front-250"');
+		expect(result.body).toContain('Song');
+		expect(result.body).not.toContain('coverartarchive.org');
+		expect(result.body).not.toContain('animate-pulse');
 		expect(result.body).not.toContain('undefined');
+	});
+
+	it('does not expose setup links or leave a blank strip for reviews without usable posters', () => {
+		const draw = (editing: boolean) =>
+			render(VIEWS.recentPopfeedReviews, {
+				props: {
+					node: { id: 'n', kind: 'leaf' },
+					data: {
+						settings: {},
+						loaded: [{ uri: 'at://x/review/1', value: { rating: 7, posterUrl: 'javascript:bad' } }]
+					},
+					live: undefined,
+					editing
+				},
+				context: new Map([[PAGE_HOST, host]])
+			}).body;
+		expect(draw(false)).toContain('No reviews to show');
+		expect(draw(false)).not.toMatch(/popfeed.social|javascript:|<img/);
+		expect(draw(true)).toContain('Review on Popfeed');
+	});
+
+	it('an event without preloaded data does not claim it was deleted before the browser read', () => {
+		const { body } = render(VIEWS.event, {
+			props: {
+				node: { id: 'n', kind: 'leaf' },
+				data: { settings: {} },
+				live: undefined,
+				editing: false
+			},
+			context: new Map([[PAGE_HOST, host]])
+		});
+		expect(body).toContain('role="status"');
+		expect(body).not.toMatch(/not found|unavailable/i);
 	});
 
 	it('every view is registered for the lazy registry too', async () => {

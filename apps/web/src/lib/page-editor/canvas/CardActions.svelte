@@ -14,6 +14,11 @@
 	let { ed, node, row }: { ed: EditorState; node: PageNode; row: boolean } = $props();
 	let controls = $derived(controlsFor(ed.typeOf(node), !row));
 	let selected = $derived(ed.selected === node.id);
+	let identity = $derived(
+		!row &&
+			controls.kind === 'bigsocial' &&
+			['signature', 'profile'].includes(String((node.style as { look?: string })?.look))
+	);
 	let anchor = $state<HTMLButtonElement>();
 	let open = $state(false);
 	let file = $state<HTMLInputElement>();
@@ -89,7 +94,7 @@
 		title={action}
 		class={controls.target
 			? ['absolute inset-0 cursor-pointer rounded-[inherit]', timer && '-z-1']
-			: ['card-action absolute bottom-3 left-3', !selected && 'on-hover']}
+			: ['card-action absolute bottom-3', identity ? 'right-3' : 'left-3', !selected && 'on-hover']}
 		onclick={activate}
 	>
 		{#if !controls.target}<Icon img={controls.image ? Image : PenLine} size={16} />{/if}
@@ -132,7 +137,11 @@
 		value={title ? String(ed.settingsOf(node).label ?? '') : (node.label ?? '')}
 		class="card-label absolute top-3 left-3 z-10 max-w-[calc(100%-1.5rem)] truncate rounded-xl px-2! py-1! text-left text-base font-semibold backdrop-blur-md"
 		emptyClass={'card-action absolute z-10 ' +
-			(timer ? 'left-1/2 -top-3 -translate-x-1/2' : 'left-3 top-3') +
+			(timer
+				? 'left-1/2 -top-3 -translate-x-1/2'
+				: identity
+					? 'right-3 top-1/2 -translate-y-1/2'
+					: 'left-3 top-3') +
 			(selected ? '' : ' on-hover')}
 		onstart={() => ed.select(node.id)}
 		onchange={(label) => {

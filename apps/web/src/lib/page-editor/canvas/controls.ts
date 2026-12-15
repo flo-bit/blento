@@ -1,6 +1,7 @@
 import type { CoreCardType } from '@atmo-dev/kit/page-editor/core';
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
+import { SOCIAL_PRESET } from '../../page/social.ts';
 import { elementOf } from '../registry.ts';
 
 // A click on the content itself opens only that field. Other sources get a
@@ -21,7 +22,7 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch
 	const editable = type?.level === 'content';
 	const component = editable && definition?.settingsComponent;
 	const text = editable && (kind === 'section' || kind === 'text');
-	const social = editable && kind === 'bigsocial' && type?.type !== 'germ';
+	const social = type?.type === SOCIAL_PRESET;
 	const link = editable && (kind === 'link' || kind === 'button');
 	const image = editable && kind === 'image';
 	const fluid = editable && kind === 'fluid-text';

@@ -7,7 +7,7 @@
 	import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
 	import Head from '#lib/website/view/Head.svelte';
 	import Gallery from './Gallery.svelte';
-	import LivingSite from './LivingSite.svelte';
+	import AppWall from './AppWall.svelte';
 	import Bento from './Bento.svelte';
 	import Garden from './Garden.svelte';
 	import Start from './Start.svelte';
@@ -89,7 +89,7 @@
 		</section>
 		<Gallery />
 		<Bento />
-		<LivingSite />
+		<AppWall />
 		<section class="end">
 			<h2>See you <em>on the web.</em></h2>
 			<Start />

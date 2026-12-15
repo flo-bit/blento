@@ -42,6 +42,7 @@ import NpmxView from './npmx/NpmxView.svelte';
 import PopfeedView from './popfeed/PopfeedView.svelte';
 import BufoView from './bufo/BufoView.svelte';
 import RpgView from './rpg/RpgView.svelte';
+import AtmochiView from './atmochi/AtmochiView.svelte';
 import EventView from './event/EventView.svelte';
 import UpcomingEventsView from './upcoming-events/UpcomingEventsView.svelte';
 import GuestbookView from './guestbook/GuestbookView.svelte';
@@ -89,6 +90,7 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	recentPopfeedReviews: PopfeedView,
 	bufoStatus: BufoView,
 	rpgActor: RpgView,
+	atmochiPet: AtmochiView,
 	event: EventView,
 	upcomingEvents: UpcomingEventsView,
 	guestbook: GuestbookView,
@@ -120,11 +122,13 @@ export const LOADED_KEYS: Readonly<
 	recentPopfeedReviews: () => undefined,
 	bufoStatus: () => undefined,
 	rpgActor: () => undefined,
+	atmochiPet: () => undefined,
 	event: (_settings, _did, id) => id,
 	upcomingEvents: () => undefined,
 	guestbook: (settings) => String(settings.uri),
 	latestLivestream: () => undefined,
-	githubContributors: (settings) => `${settings.owner}/${settings.repo}`,
+	githubContributors: (settings) =>
+		`${settings.look === 'repository' ? 'repo:' : ''}${settings.owner}/${settings.repo}`,
 	listenbrainzRecentListens: (settings) => `listenbrainzRecentListens:${settings.username}`,
 	rssFeed: (settings) => normalizeFeedUrl(String(settings.href ?? ''))
 };
@@ -164,6 +168,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	recentPopfeedReviews: () => import('./popfeed/PopfeedView.svelte'),
 	bufoStatus: () => import('./bufo/BufoView.svelte'),
 	rpgActor: () => import('./rpg/RpgView.svelte'),
+	atmochiPet: () => import('./atmochi/AtmochiView.svelte'),
 	event: () => import('./event/EventView.svelte'),
 	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte'),
 	guestbook: () => import('./guestbook/GuestbookView.svelte'),

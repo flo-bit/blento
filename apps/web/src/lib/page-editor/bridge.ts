@@ -6,10 +6,21 @@
  */
 import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
-import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
+import { detectPlatform, platformsData } from '#lib/page/platforms.ts';
 import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import type { Leaf } from '#lib/page/types.ts';
 import { feedNames, feedTitle, readFeed } from '../page/feed.ts';
+
+/** Only the repository Look changes which GitHub source the server reads. Use the
+ * resolved leaves so page/site defaults and explicit Auto follow the renderer. */
+export function repositoryPreviews(leaves: Iterable<Leaf | null>): string[] {
+	const ids: string[] = [];
+	for (const leaf of leaves) {
+		if (leaf?.item.cardType === 'githubContributors' && leaf.item.cardData.look === 'repository')
+			ids.push(leaf.id);
+	}
+	return ids;
+}
 
 /** A node as the published page draws it, with what the server read for it (`published`). */
 export function leafOf(
@@ -17,9 +28,11 @@ export function leafOf(
 	doc: PageDocument,
 	published: Leaf | undefined,
 	pds: string | undefined,
-	guest = false
+	guest = false,
+	pageTheme?: unknown
 ): Leaf | null {
 	const read = readNode(structuredClone(node) as unknown as AnyNode, {
+		lookThemes: { page: pageTheme, site: doc.site.value.theme },
 		did: doc.did,
 		todo: doc.tasks as never,
 		platformHex: (platform) => platformsData[platform]?.hex,

@@ -5,6 +5,7 @@ import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-ed
 import { EditorState } from './editor.svelte.ts';
 import { cellOf, contentOf, openEditor } from './document.ts';
 import { cardOf, duplicateCard, transfer, destinations } from './compose.ts';
+import { pastedLinks } from './paste-links.ts';
 import { draftImages } from './drafts.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -24,6 +25,79 @@ function fixture() {
 	ed.start('bento');
 	return { ed, repo, open };
 }
+
+it('pastes only complete lists of public addresses, not prose or credentials', () => {
+	const url = 'https://example.org/studio';
+	const record = `at://${owner}/example.test.record/123`;
+	expect(pastedLinks(` ${url}\r\n\t${record}  `)).toEqual([url, record]);
+	for (const other of [
+		'notes',
+		'javascript:void(0)',
+		'https://name:secret@example.org',
+		'https://bad\\url'
+	]) {
+		expect(pastedLinks(`${url}\n${other}`)).toBeNull();
+	}
+});
+
+it('adds mixed cards in order, as one undoable and restorable edit', async () => {
+	const { ed, open } = fixture();
+	const before = ed.page.value;
+	const urls = [
+		'https://example.org/one',
+		'https://www.youtube.com/watch?v=abcdefghijk',
+		'https://example.org/two'
+	];
+	expect(ed.addFromUrls(urls)).toHaveProperty('id');
+	const cards = ed.section!.children!.slice(-3);
+	expect(cards.map((card) => ed.typeOf(card)?.cardType)).toEqual(['link', 'youtubeVideo', 'link']);
+	for (const arrangement of ['default', 'wide'] as const) {
+		const cells = cards.map((card) => cellOf(card, arrangement));
+		expect(new Set(cells.map(({ x, y }) => `${x},${y}`)).size).toBe(3);
+	}
+	const after = ed.page.value;
+	ed.undo();
+	expect(ed.page.value).toEqual(before);
+	ed.redo();
+	expect(ed.page.value).toEqual(after);
+	await ed.core.drafts.flush();
+	const next = open();
+	await next.restoreDrafts();
+	expect(next.page.value).toEqual(after);
+});
+
+it.each(['track/trk_', 'album/alb_', 'playlist/pls_'])(
+	'keeps the canonical plyr.fm %s id and Look when copying and reloading',
+	async (prefix) => {
+		const { ed, open } = fixture();
+		const path = `${prefix}aaaaaaaaaaaaaaaaaaaaaaaa.3lcqwrgw7yy22`;
+		expect(ed.addFromUrl(`https://plyr.fm/${path}`)).toHaveProperty('id');
+		const original = ed.find(ed.selected!)!.node;
+		expect(ed.typeOf(original)?.cardType).toBe(
+			prefix.startsWith('track') ? 'plyr-fm' : 'plyr-fm-collection'
+		);
+		ed.setLook(original, 'vinyl');
+		const copy = duplicateCard(ed, cardOf(ed)!)!;
+		await ed.core.drafts.flush();
+		const next = open();
+		await next.restoreDrafts();
+		const node = next.find(copy)!.node;
+		expect(node.style).toMatchObject({ look: 'vinyl' });
+		expect(next.settingsOf(node).href).toBe(`https://plyr.fm/embed/${path}`);
+	}
+);
+
+it('rolls back a batch if a later link cannot be added', () => {
+	const { ed } = fixture();
+	ed.addFromUrl('https://example.org/original');
+	const before = ed.page.value;
+	const selected = ed.selected;
+	expect(ed.addFromUrls(['https://example.org/one', 'at://unsupported'])).toBeNull();
+	expect(ed.page.value).toEqual(before);
+	expect(ed.selected).toBe(selected);
+	ed.undo();
+	expect(ed.find(selected!)).toBeUndefined();
+});
 
 it.each(['undo', 'cancel'])('keeps a removed card after %s and a draft reload', async (action) => {
 	const { ed, open } = fixture();

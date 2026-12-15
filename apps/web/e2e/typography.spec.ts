@@ -14,6 +14,31 @@ test.beforeEach(async ({ page, baseURL }) => {
 	await page.goto('/edit/try');
 });
 
+test('long Grid text scrolls only during editing and opens a reader in Preview', async ({
+	page
+}) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button('Start editing').click();
+	await button('Add a card').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Text', exact: true }).click();
+	const field = page.locator('.text-card [contenteditable=true]');
+	await expect(field).toBeFocused();
+	const text = 'We mix the inks by hand. '.repeat(60) + 'Last line.';
+	await page.keyboard.insertText(text);
+	await expect(page.locator('.text-card')).toHaveCSS('overflow-y', 'auto');
+	await page.keyboard.press('Escape');
+	const trigger = button('Read full text');
+	await expect(trigger).toHaveCount(0);
+	await button('Preview').click();
+	await expect(page.locator('.text-card')).toHaveCSS('overflow-y', 'clip');
+	await trigger.press('Enter');
+	const reader = page.getByRole('dialog', { name: 'Full text' });
+	await expect(reader).toContainText(text);
+	await page.keyboard.press('Escape');
+	await expect(reader).toHaveCount(0);
+	await expect(trigger).toBeFocused();
+});
+
 async function addHeading(page: Page, heading: string) {
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('button', { name: 'Card', exact: true }).click();

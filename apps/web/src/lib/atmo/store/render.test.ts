@@ -7,6 +7,10 @@ import { createSqliteDatabase } from '@atmo-dev/contrail/sqlite';
 import { gunzipSync } from 'node:zlib';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { RecordedDep } from '@blento/sources';
+import { render } from 'svelte/server';
+import ButtonView from '../../page/cards/button/ButtonView.svelte';
+import { PAGE_HOST } from '../../page/context.ts';
+import { readNode } from '../../page/bridge/item.ts';
 
 const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const BOB = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -242,6 +246,41 @@ describe('renderSite', () => {
 		expect(result.pages.filter((page) => page.written).map((page) => page.path)).toEqual([
 			'/about'
 		]);
+	});
+
+	it('stores changed inherited button HTML but skips pages with an unchanged override', async () => {
+		const node = {
+			id: 'contact',
+			kind: 'leaf',
+			content: {
+				$type: 'page.atmo.content#link',
+				title: 'Contact',
+				uri: 'mailto:studio@example.org'
+			},
+			presentation: { $type: 'page.atmo.presentation#button' }
+		};
+		function draw(button: string, page?: unknown) {
+			const settings = readNode(node, {
+				did: DID,
+				todo: [],
+				detectPlatform: () => null,
+				platformHex: () => undefined,
+				lookThemes: { site: { cardLooks: { button } }, page }
+			})!.leaf.item.cardData;
+			return render(ButtonView, {
+				props: { data: { settings } },
+				context: new Map([[PAGE_HOST, {}]])
+			}).body;
+		}
+		for (const button of ['outline', 'minimal']) {
+			site()['/'].html = draw(button);
+			site()['/about'].html = draw(button, { cardLooks: { button: 'auto' } });
+			const result = await run();
+			expect(html(pageKey(DID, 'c', '/'))).toContain(`data-action="${button}"`);
+			expect(html(pageKey(DID, 'c', '/about'))).toContain('data-action="auto"');
+			if (button === 'minimal')
+				expect(result.pages.filter((p) => p.written).map((p) => p.path)).toEqual(['/']);
+		}
 	});
 
 	it('deletes the copy of a path the site no longer has', async () => {

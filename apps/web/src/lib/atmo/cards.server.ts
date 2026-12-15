@@ -22,6 +22,7 @@ import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 import * as loads from '#lib/page/cards/loads.ts';
 import { loadGrain } from './grain.server.ts';
+import { loadMedia } from './media.server.ts';
 import { sourceReader } from '@atmo-dev/kit/page-sources';
 import type { SourceReader } from '@atmo-dev/kit/page';
 
@@ -82,6 +83,8 @@ const GITHUB_COLORS = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
 interface Context {
 	ctx: ResolveContext;
 	did: string;
+	/** For the private media service. Absent: review cards show what their records hold. */
+	platform?: App.Platform;
 }
 
 /** What one adapter adds: `key` under the card type's entry, or the whole entry when no key. */
@@ -118,6 +121,11 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async githubContributors(node, item, { ctx }) {
+		if (item.cardData.look === 'repository') {
+			const { owner, repo } = item.cardData;
+			const repository = await loads.repository(owner, repo, reader(ctx));
+			return { key: `repo:${owner}/${repo}`, value: { repository } };
+		}
 		const value = await loads.githubContributors(node as never, reader(ctx));
 		return value && { key: `${item.cardData.owner}/${item.cardData.repo}`, value };
 	},
@@ -164,6 +172,10 @@ const ADAPTERS: Record<string, Adapter> = {
 		return { value: await loads.rpgActor(node as never, reader(ctx)) };
 	},
 
+	async atmochiPet(node, _item, { ctx }) {
+		return { value: await loads.atmochiPet(node as never, reader(ctx)) };
+	},
+
 	async latestLivestream(node, _item, { ctx, did }) {
 		// Whether it is live now is minute-level data: the card asks stream.place in the browser
 		// (planning/page-cache.md §7.4).
@@ -184,7 +196,7 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async npmxLikes(node, _item, { ctx }) {
-		const value = await loads.recordList(node as never, reader(ctx));
+		const value = await loads.npmxLikes(node as never, reader(ctx));
 		return value && { value };
 	},
 
@@ -270,5 +282,8 @@ export async function loadCardData(
 		if (result.key === undefined) data[item.cardType] = result.value;
 		else ((data[item.cardType] ??= {}) as Data)[result.key] = result.value;
 	});
+	// Catalog facts for the page's reviewed films and shows: one bounded batch per render.
+	const media = await loadMedia(data.recentPopfeedReviews, context.platform);
+	if (Object.keys(media).length) data.tmdbMedia = media;
 	return data;
 }

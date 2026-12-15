@@ -105,7 +105,7 @@ describe('section-aware insertion', () => {
 		const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 		expect(ed.detect(url)?.element.type.cardType).toBe('youtubeVideo');
 		ed.slot = { section: links, x: 0, y: 0, width: 1, height: 1 };
-		expect(ed.fitting.map((entry) => entry.type.cardType)).toEqual([
+		expect(ed.fitting.map((entry) => entry.type.type)).toEqual([
 			'link',
 			'text',
 			'image',
@@ -116,6 +116,7 @@ describe('section-aware insertion', () => {
 			'vcard',
 			'grain-gallery',
 			'bigsocial',
+			'social-icons',
 			'webtile'
 		]);
 		expect(ed.addFromUrl(url)).toHaveProperty('id');

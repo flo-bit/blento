@@ -16,11 +16,17 @@
 	let kind = $derived(leaf?.item.cardType ?? '');
 	let color = $derived(leaf?.item.color);
 	let link = $derived(kind === 'link' || kind === 'vcard');
+	// Explicit single-icon Looks already fill their row. Keep the legacy inset
+	// for Auto circles and the padding that surrounds a group of separate links.
+	let socialRow = $derived(
+		kind === 'bigsocial' && leaf?.body.kind === 'card' && leaf.item.cardData.look
+	);
 	let surface = $derived(color === 'transparent' || color === 'base' ? color : 'accent');
 	// Links already have a plain card. A button without a card uses the theme's
 	// own button (just like a transparent button card in Grid).
 	let paint = $derived(
 		color &&
+			!(socialRow && color === 'base') &&
 			(link
 				? color !== 'base'
 				: color !== 'transparent' && ['button', 'text', 'section', 'bigsocial'].includes(kind))
@@ -38,7 +44,7 @@
 			surface === 'accent' && color !== 'accent' && color,
 			kind === 'text' && (editing ? 'px-3 py-1' : 'min-h-16 px-5 py-4'),
 			kind === 'section' && (editing ? 'px-1 py-2' : 'px-5 py-4'),
-			kind === 'bigsocial' && (editing ? 'py-2' : 'px-5 py-2')
+			kind === 'bigsocial' && !socialRow && (editing ? 'py-2' : 'px-5 py-2')
 		]}
 	>
 		{@render children()}

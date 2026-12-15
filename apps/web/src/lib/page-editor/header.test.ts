@@ -224,6 +224,7 @@ it('saves independent presentation and renders a single menu on the server', asy
 	expect(props.view.header).toEqual({ layout: 'rail', fade: true, separate: true });
 	const { body, head } = await render(Site, { props });
 	expect(head).toContain('/og-new.png');
+	expect(head).not.toContain('property="og:url"');
 	const image = (letter: string) => ({
 		image: {
 			$type: 'blob',
@@ -242,6 +243,7 @@ it('saves independent presentation and renders a single menu on the server', asy
 		loaded: {
 			site: {
 				...site,
+				canonicalUrl: 'https://lucent.example.org/',
 				icon: portrait,
 				openGraphImage,
 				theme: { ...(site.theme as object), favicon }
@@ -254,6 +256,9 @@ it('saves independent presentation and renders a single menu on the server', asy
 		}
 	});
 	const metadata = await render(Site, { props: custom });
+	expect(metadata.head.match(/rel="canonical"/g)).toHaveLength(1);
+	expect(metadata.head).toContain('rel="canonical" href="https://lucent.example.org"');
+	expect(metadata.head).toContain('property="og:url" content="https://lucent.example.org"');
 	expect(metadata.head).toContain(`rel="icon" href="${custom.view.icon}"`);
 	expect(custom.view.icon).toContain(favicon.image.ref.$link);
 	expect(custom.view.openGraphImage).toContain(`${openGraphImage.image.ref.$link}@jpeg`);

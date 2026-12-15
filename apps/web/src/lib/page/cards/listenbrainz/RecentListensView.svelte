@@ -1,56 +1,68 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
-	import RelativeTime from '../../components/RelativeTime.svelte';
+	import { onMount } from 'svelte';
 	import { getPageHost, type CardData } from '../../context.ts';
-	import { nodeFor } from '../live.svelte.ts';
+	import LiveStatus from '../LiveStatus.svelte';
+	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
-	import CoverArt from './CoverArt.svelte';
+	import MusicCard from '../music/MusicCard.svelte';
+	import { listenTracks } from '../music/tracks.ts';
 	import type { Listen } from './types.ts';
 
 	// `data.loaded`: the listens `load` read; in the browser only when the render had none.
 	let { data }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
-	// The page's listens, else asked for here (in the browser: a live read). The `await` keeps the
-	// markup of the card this replaced (an async derived), so stored pages keep their bytes.
-	const read = async (): Promise<Listen[]> => {
-		const sources = typeof document === 'undefined' ? undefined : host.liveSources?.();
-		if (!sources) return [];
-		const node = nodeFor('listenbrainzRecentListens', settings, host.did);
-		return ((await loads.listenbrainzRecentListens(node, sources).catch(() => [])) ??
-			[]) as Listen[];
-	};
-	const listens = $derived(
-		settings.username ? ((data?.loaded as Listen[] | undefined) ?? (await read())) : []
+	const live = useLive(
+		host,
+		(sources) =>
+			loads.listenbrainzRecentListens(
+				nodeFor('listenbrainzRecentListens', settings, host.did),
+				sources
+			),
+		() => !!data?.loaded || !settings.username
+	);
+	const feed = $derived((data?.loaded ?? live.value) as Listen[] | undefined);
+	const history = $derived(listenTracks(feed));
+
+	// Artwork and Vinyl lead with one track, so they ask ListenBrainz what is playing: its own
+	// status, once, in the browser. Without an answer the newest listen stays "Last played".
+	let now = $state<Listen | null>(null);
+	onMount(() => {
+		const look = settings.look;
+		const sources = host.liveSources?.();
+		if (!settings.username || !sources || (look !== 'artwork' && look !== 'vinyl')) return;
+		loads.listenbrainzNowPlaying(sources, String(settings.username)).then(
+			(listen) => (now = listen as Listen | null),
+			() => {}
+		);
+	});
+	const playing = $derived(now ? listenTracks([now])[0] : undefined);
+	const tracks = $derived(
+		playing
+			? [
+					{ ...playing, key: 'now', playedAt: undefined },
+					...history.filter(
+						(track, index) =>
+							index > 0 || track.name !== playing.name || track.artist !== playing.artist
+					)
+				]
+			: history
 	);
 </script>
 
-<div class="z-10 flex h-full w-full flex-col gap-3 overflow-y-scroll p-4">
-	{#each listens as listen, i (`${listen.listened_at}-${i}`)}
-		<div class="flex w-full items-center gap-3">
-			<CoverArt mbid={listen.track_metadata?.additional_info?.release_mbid} alt="cover art" />
-
-			<div class="min-w-0 flex-1">
-				<div class="inline-flex w-full max-w-full justify-between gap-2">
-					<p class="min-w-0 flex-1 shrink truncate font-semibold">
-						{listen.track_metadata.track_name}
-					</p>
-
-					<p class="shrink-0 text-xs">
-						<RelativeTime date={new Date(listen.listened_at * 1000)} locale="en-US" /> ago
-					</p>
-				</div>
-
-				<p class="my-1 min-w-0 truncate text-xs whitespace-nowrap">
-					{listen.track_metadata.artist_name}
-				</p>
-			</div>
-		</div>
-	{:else}
-		<p
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
-		>
+<div class={['h-full', settings.label && 'pt-8']}>
+	{#if tracks.length}
+		<MusicCard {tracks} look={settings.look} live={!!playing} label="Recent listens" />
+	{:else if feed || !settings.username}
+		<p class="flex h-full items-center justify-center p-4 text-center text-sm opacity-75">
 			No recent listens found.
 		</p>
-	{/each}
+	{:else}
+		<LiveStatus
+			pending={live.pending}
+			loading="Loading listens…"
+			unavailable="Listens unavailable"
+		/>
+	{/if}
 </div>

@@ -25,7 +25,7 @@
 	let eventDiff = $derived.by(() => {
 		if (!cardData.targetDate) return null;
 		const target = new Date(cardData.targetDate);
-		return Math.max(0, target.getTime() - now.getTime());
+		return Number.isFinite(target.getTime()) ? Math.max(0, target.getTime() - now.getTime()) : null;
 	});
 
 	let eventDays = $derived(eventDiff !== null ? Math.floor(eventDiff / (1000 * 60 * 60 * 24)) : 0);
@@ -79,7 +79,34 @@
 
 {#if browser}
 	<div class="@container flex h-full w-full flex-col items-center justify-center p-4">
-		{#if isEventPast && elapsedDiff !== null}
+		{#if eventDiff !== null && ['calendar', 'type'].includes(data?.settings?.look ?? '')}
+			{@const diff = elapsedDiff ?? eventDiff}
+			{@const unit =
+				diff >= 86400000 ? 'day' : diff >= 3600000 ? 'hour' : diff >= 60000 ? 'minute' : 'second'}
+			{@const value = Math.floor(
+				diff / { day: 86400000, hour: 3600000, minute: 60000, second: 1000 }[unit]
+			)}
+			<div
+				class="flex size-full flex-col items-center justify-center gap-1 text-center"
+				style="container-type:size"
+			>
+				{#if data?.settings?.look === 'calendar' && cardData.targetDate}<span
+						class="bg-accent-500 rounded-md px-2 py-1 text-xs font-semibold text-white"
+					>
+						{new Date(cardData.targetDate).toLocaleDateString('en-US', {
+							month: 'short',
+							day: 'numeric',
+							year: 'numeric'
+						})}
+					</span>{/if}
+				<strong class="text-[min(30cqw,42cqh)] leading-none tabular-nums">{value}</strong><span
+					class="text-sm"
+				>
+					{unit}{value === 1 ? '' : 's'}
+					{isEventPast ? 'ago' : 'left'}
+				</span>
+			</div>
+		{:else if isEventPast && elapsedDiff !== null}
 			<!-- Elapsed time since past event -->
 			<NumberFlowGroup>
 				<div

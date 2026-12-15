@@ -8,6 +8,7 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
+	import Reading from '#lib/page/cards/articles/Reading.svelte';
 	import type { SembleCollectionData } from './index';
 
 	let { item }: { item: Item } = $props();
@@ -58,7 +59,17 @@
 </script>
 
 <div class={['flex h-full flex-col overflow-y-auto px-5 py-4', item.cardData.label ? 'pt-12' : '']}>
-	{#if collectionData}
+	{#if collectionData?.cards.length && item.cardData.look === 'feature'}
+		<Reading
+			name={collectionData.name || 'Semble'}
+			entries={collectionData.cards.map((card) => ({
+				uri: card.uri,
+				title: card.title || card.siteName || (card.url ? getDisplayUrl(card.url) : 'Note'),
+				text: card.text || card.description,
+				href: (card.url && safeHttpUrl(card.url)) || undefined
+			}))}
+		/>
+	{:else if collectionData}
 		<div class="mb-3 flex flex-col gap-1">
 			<h3 class="text-base-900 dark:text-base-100 accent:text-black text-sm font-semibold">
 				{collectionData.name}

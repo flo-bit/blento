@@ -4,9 +4,11 @@
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import Body from '#lib/atmo/view/Body.svelte';
+	import TextView from '#lib/page/cards/text/TextView.svelte';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import SocialEditor from '../ui/SocialEditor.svelte';
 	import LinkEditor from './LinkEditor.svelte';
+	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
 	import FeedRow from './FeedRow.svelte';
@@ -60,6 +62,10 @@
 	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
 	let editing = $state(false);
 	let headingInput = $state<HTMLInputElement>();
+	let codeInput = $state<HTMLTextAreaElement>();
+	$effect(() => {
+		if (editing && codeInput) codeInput.focus({ preventScroll: true });
+	});
 
 	let caret: number | undefined;
 	let hit = $state<{ left: number; top: number }>();
@@ -113,15 +119,27 @@
 		onclick={(event) => event.stopPropagation()}
 		onpointerdown={(event) => event.stopPropagation()}
 	>
-		<MarkdownField
-			value={String(data.text ?? '')}
-			label="Text"
-			placeholder="Write something"
-			focus
-			{hit}
-			onchange={text}
-			onexit={leave}
-		/>
+		{#if !row && data.look === 'code'}
+			<textarea
+				bind:this={codeInput}
+				aria-label="Code"
+				spellcheck="false"
+				class="field-sizing-content w-full resize-none bg-transparent outline-none"
+				value={String(data.text ?? '')}
+				oninput={(event) => text(event.currentTarget.value)}
+				onblur={leave}
+				onkeydown={(event) => event.key === 'Escape' && leave()}></textarea>
+		{:else}
+			<MarkdownField
+				value={String(data.text ?? '')}
+				label="Text"
+				placeholder="Write something"
+				focus
+				{hit}
+				onchange={text}
+				onexit={leave}
+			/>
+		{/if}
 	</div>
 {/snippet}
 
@@ -150,16 +168,7 @@
 			</Prose>
 		</div>
 	{:else}
-		<div
-			class={cn(
-				'prose dark:prose-invert prose-neutral prose-sm prose-a:no-underline prose-a:text-accent-600 dark:prose-a:text-accent-400 accent:prose-p:text-base-900 prose-p:first:mt-0 prose-p:last:mb-0 inline-flex h-full w-full max-w-none cursor-text overflow-y-auto rounded-xl px-6 py-5 text-lg',
-				textAlignClasses[data.textAlign as string],
-				verticalAlignClasses[data.verticalAlign as string],
-				textSizeClasses[(data.textSize ?? 0) as number]
-			)}
-		>
-			{@render field()}
-		</div>
+		<TextView {node} data={{ settings: data }} live={undefined} editing {field} />
 	{/if}
 {:else if kind === 'text'}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -176,7 +185,7 @@
 					<Row {leaf} {section} />
 				</div>{:else}<span class="opacity-55">Write something…</span>{/if}
 		{:else if String(data.text ?? '').trim() && leaf}
-			<Body {leaf} {section} />
+			<TextView {node} data={{ settings: data }} live={undefined} editing />
 		{:else}
 			<p class="px-6 py-5 text-lg opacity-45">Write something</p>
 		{/if}
@@ -228,8 +237,8 @@
 			</span>
 		{/if}
 	</div>
-{:else if controls.link}
-	<LinkEditor {ed} {node} {row} button={controls.kind === 'button'} />
+{:else if controls.link && (!data.look || row || (controls.kind === 'button' && buttonLook(data.look)) || (ed.selected === node.id && !ed.settingsOpen))}
+	<LinkEditor {ed} {node} {row} look={data.look} button={controls.kind === 'button'} />
 {:else if leaf?.body.kind === 'social' || controls.social}
 	<SocialEditor
 		{ed}
