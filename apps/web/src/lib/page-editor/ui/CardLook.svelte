@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Input } from '@atmo-dev/kit';
+	import { Input } from '@atmo-dev/kit';
 	import { lookKey } from '#lib/page/social.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { cardLooks, eligibleLooks, explicitLook, inheritedLook } from '#lib/page/look.ts';
@@ -21,23 +21,20 @@
 
 {#if choices.length}
 	<div class="grid min-w-0 gap-1.5">
-		{#if cardType !== 'button'}<span class="text-sm font-medium">Look</span>{/if}
 		<LookPicker
 			{cardType}
 			{choices}
 			{value}
-			inherit={`Default (${choices.find((choice) => choice.id === inherited)?.name})`}
+			{inherited}
+			reset="Reset"
+			promote={selected && selected.id !== cardLooks(page)[cardType]
+				? {
+						label: 'Set as page default',
+						run: () => ed.setDefaultLook('page', cardType, selected.id)
+					}
+				: undefined}
 			onchange={(id) => ed.setLook(node, id)}
 		/>
-		{#if selected && selected.id !== cardLooks(page)[cardType]}
-			<Button
-				size="sm"
-				variant="ghost"
-				onclick={() => ed.setDefaultLook('page', cardType, selected?.id)}
-			>
-				Set as page default
-			</Button>
-		{/if}
 		{#if cardType === 'bigsocial' && (resolved === 'profile' || resolved === 'signature') && node.content?.$type === 'page.atmo.content#link'}
 			<label class="grid gap-1 text-sm font-medium">
 				Display name or handle

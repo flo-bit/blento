@@ -38,7 +38,7 @@ test('new map picker follows the site style, page override and reset', async ({
 	await radio('Watercolor').tap();
 	await checkDefault('Watercolor');
 	await settings();
-	await b('Use site default (Standard)').tap();
+	await b('Use site default').tap();
 	await checkDefault('Standard');
 });
 

@@ -48,7 +48,6 @@
 		scope === 'page' ? cardLooks(ed.page.value.theme)[cardType] : map ? site : (site ?? AUTO)
 	);
 	const all = $derived(looksOf(cardType));
-	const siteName = $derived((all.find((choice) => choice.id === site) ?? all[0]).name);
 	const choices = $derived.by(() => {
 		if (cardType !== 'link') return all;
 		const sources = [undefined, ...matching.map(({ node }) => ed.settingsOf(node).href)];
@@ -84,13 +83,14 @@
 		{cardType}
 		{choices}
 		{value}
-		inherit={scope === 'page'
-			? map && site === undefined
-				? 'Use site default'
-				: `Use site default (${siteName})`
-			: map
-				? 'Use original map style'
-				: undefined}
+		inherited={scope === 'page'
+			? typeof site === 'string'
+				? site
+				: map
+					? undefined
+					: AUTO
+			: undefined}
+		reset={scope === 'page' ? 'Use site default' : map ? 'Use original map style' : undefined}
 		onchange={(id) =>
 			ed.setDefaultLook(scope, cardType, scope === 'site' && !map && id === AUTO ? undefined : id)}
 	/>
@@ -104,9 +104,9 @@
 			Tangled looks only apply to matching links.
 		</p>
 	{/if}
-	{#if scope === 'page' && matching.length}
+	{#if scope === 'page' && overrides}
 		<p class="text-base-600 dark:text-base-400 text-xs">
-			{matching.length - overrides} using defaults · {overrides} custom
+			{overrides} of {matching.length} on this page {overrides === 1 ? 'has its' : 'have their'} own look.
 		</p>
 	{/if}
 </div>

@@ -60,7 +60,7 @@ for (const layout of ['Bento', 'Links']) {
 		await radio('This page').click();
 		await choose('Auto');
 		await looks('auto');
-		await b('Use site default (Pill)').click();
+		await b('Use site default').click();
 		await looks('pill');
 		await choose('Ticket');
 		await looks('ticket');
@@ -86,12 +86,17 @@ for (const layout of ['Bento', 'Links']) {
 		await shot('card');
 		await choose('Stamp');
 		await looks('stamp', 'ticket');
-		await b('Default (Ticket)').click();
+		await b('Reset').click();
 		await looks('ticket', 'ticket');
+		// The inherited look stays visible as the selection, and the keyboard stays in the picker.
+		await expect(b('Reset')).toBeHidden();
+		await expect(picker).toBeFocused();
+		await expect(picker).toHaveAccessibleName('Look: Ticket');
+		await expect(radio('Ticket')).toBeChecked();
 		await choose('Auto');
 		await close();
 		await defaults();
-		await b('Use site default (Pill)').click();
+		await b('Use site default').click();
 		await looks('auto', 'pill');
 		await close();
 		await add('Third');
