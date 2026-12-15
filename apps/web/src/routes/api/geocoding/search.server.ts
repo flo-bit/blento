@@ -96,7 +96,8 @@ export function geocoder() {
 						Accept: 'application/json'
 					},
 					signal: AbortSignal.timeout(7000),
-					redirect: 'error'
+					// Workers at our compatibility date reject 'error'. Reject 3xx via !response.ok below.
+					redirect: 'manual'
 				});
 				if (response.status === 429 || response.status === 503 || response.status === 403) {
 					const retry = response.headers.get('retry-after');
