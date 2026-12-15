@@ -27,7 +27,7 @@
 		let disposed = false;
 		void import('@atmo-dev/kit/plyr')
 			.then((module) => {
-				if (disposed || !module.PlyrCard) return;
+				if (disposed) return;
 				kit = module;
 				session = sessions.get(host) ?? {
 					player: new module.PlyrPlayer({ publicPlayback: true }),
