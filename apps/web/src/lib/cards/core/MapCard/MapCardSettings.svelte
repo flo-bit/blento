@@ -7,7 +7,6 @@
 
 <MapPicker
 	initial={item.cardData}
-	watercolor={item.cardData.look === 'watercolor'}
 	cancel={onclose}
 	save={async (pin) => {
 		item.cardData = { ...item.cardData, ...pin };

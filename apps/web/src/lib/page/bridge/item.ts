@@ -657,12 +657,12 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	const key = social ? SOCIAL_PRESET : mapped.cardType;
 	// Fallback and record links are not ordinary Link cards.
 	const look =
-		ctx.lookThemes &&
+		(ctx.lookThemes || key === 'mapLocation') &&
 		key &&
 		mapped.kind !== 'fallback' &&
 		mapped.kind !== 'recordLink' &&
 		explicitLook(style) === undefined
-			? inheritedLook(key, ctx.lookThemes, data.href)
+			? inheritedLook(key, ctx.lookThemes ?? {}, data.href, style)
 			: readLook(key, style);
 	if (look !== AUTO) {
 		data.look = look;

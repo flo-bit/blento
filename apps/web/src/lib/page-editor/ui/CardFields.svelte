@@ -34,12 +34,16 @@
 			cardData: {
 				...structuredClone(ed.settingsOf(node)),
 				...(type?.cardType === 'mapLocation' && {
-					look:
-						explicitLook(node.style) ??
-						inheritedLook(type.cardType, {
+					look: explicitLook(node.style),
+					defaultLook: inheritedLook(
+						type.cardType,
+						{
 							page: ed.page.value.theme,
 							site: ed.doc.site.value.theme
-						})
+						},
+						undefined,
+						node.style
+					)
 				})
 			},
 			color: node.style?.surface ?? type?.defaultColor ?? 'base'

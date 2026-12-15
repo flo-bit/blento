@@ -14,7 +14,7 @@
 	const selected = $derived(choices.find((choice) => choice.id === value));
 	const page = $derived(ed.page.value.theme);
 	const inherited = $derived(
-		inheritedLook(cardType, { page, site: ed.doc.site.value.theme }, href)
+		inheritedLook(cardType, { page, site: ed.doc.site.value.theme }, href, node.style)
 	);
 	const resolved = $derived(value === undefined ? inherited : value);
 </script>

@@ -50,7 +50,7 @@
 		if (!map || !watercolor) return;
 		// MapLibre starts compact credits expanded. On a small tile they cover the pin.
 		const container = map.getContainer();
-		if (!onpick && (container.clientWidth < 320 || container.clientHeight < 180)) {
+		if (container.clientWidth < 320 || container.clientHeight < 180) {
 			container.querySelector<HTMLElement>('details.maplibregl-compact[open] > summary')?.click();
 		}
 		try {

@@ -138,7 +138,7 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 	clock: [look('analog', 'Analog', 'dial'), look('stacked', 'Stacked', 'type')],
 	countdown: [look('calendar', 'Calendar', 'ticket'), look('type', 'Type', 'type')],
 	githubContributors: [look('repository', 'Repository', 'feature'), look('people', 'List', 'rows')],
-	mapLocation: [look('watercolor', 'Watercolor', 'map')],
+	mapLocation: [look('watercolor', 'Watercolor', 'map'), look('standard', 'Standard', 'map')],
 	friends: [look('people', 'List', 'rows')],
 	margin: [look('quote', 'Quotes', 'quote')],
 	sembleCollection: [look('feature', 'Feature', 'feature')],
@@ -178,12 +178,25 @@ export function eligibleLooks(cardType: string | undefined, href?: unknown) {
 	);
 }
 
-export function inheritedLook(cardType: string, themes: LookThemes, href?: unknown): string {
+// A fallback, not an override: older maps and explicit Auto keep their original tiles.
+export const newMapStyle = { mapDefault: 'watercolor' } as const;
+
+export function inheritedLook(
+	cardType: string,
+	themes: LookThemes,
+	href?: unknown,
+	style?: unknown
+): string {
 	const choices = eligibleLooks(cardType, href);
 	for (const theme of [themes.page, themes.site]) {
 		const value = cardLooks(theme)[cardType];
 		if (typeof value === 'string' && choices.some((choice) => choice.id === value)) return value;
 	}
+	if (
+		cardType === 'mapLocation' &&
+		(style as typeof newMapStyle | undefined)?.mapDefault === 'watercolor'
+	)
+		return 'watercolor';
 	return AUTO;
 }
 

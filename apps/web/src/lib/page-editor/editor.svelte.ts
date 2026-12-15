@@ -11,7 +11,7 @@ import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
-import { cardLooks, looksOf, withLook } from '../page/look.ts';
+import { cardLooks, looksOf, newMapStyle, withLook } from '../page/look.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -498,6 +498,14 @@ export class EditorState {
 									...(placement ? { placement } : {})
 								});
 		if ('error' in made) return made;
+		if (type.cardType === 'mapLocation') {
+			const style = { ...made.node.style, ...newMapStyle };
+			made.node = withLook(
+				{ ...made.node, style },
+				type.cardType,
+				typeof settings.look === 'string' ? settings.look : undefined
+			);
+		}
 		if (split) {
 			const next = replaceSide(section, split.split, made.node);
 			if (!next) return { error: 'This side contains other content. Add a new Split instead.' };
@@ -768,7 +776,24 @@ export class EditorState {
 			!appLinkUri(settings.href)
 		)
 			return 'Enter a valid link.';
-		const tx = this.core.transaction({ key: `card:${node.id}` });
+		const map = this.typeOf(node)?.cardType === 'mapLocation';
+		const tx = this.core.transaction(map ? {} : { key: `card:${node.id}` });
+		// The picker commits the pin and its optional override in one undo step.
+		if (
+			map &&
+			'look' in settings &&
+			(settings.look === undefined || typeof settings.look === 'string')
+		) {
+			const result = tx.run('replaceNode', {
+				page: this.open,
+				node: withLook(node, 'mapLocation', settings.look),
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			if ('error' in result) {
+				tx.cancel();
+				return result.error.message;
+			}
+		}
 		// The generic card writer rebuilds the link. Patch only the edited fields so
 		// imported icon files, colours, descriptions and foreign metadata survive.
 		if (
@@ -849,6 +874,10 @@ export class EditorState {
 			});
 		}
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
+		if (map && 'error' in outcome) {
+			tx.cancel();
+			return outcome.error.message;
+		}
 		tx.commit();
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}

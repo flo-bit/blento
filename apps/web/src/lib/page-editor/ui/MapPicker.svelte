@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { Button, Input, Label, IconButton, Icon } from '@atmo-dev/kit';
+	import {
+		Button,
+		Input,
+		Label,
+		IconButton,
+		Icon,
+		ToggleGroup,
+		ToggleGroupItem
+	} from '@atmo-dev/kit';
 	import { Minus, Plus } from '@sketchyicons/svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
@@ -12,20 +20,28 @@
 	} from '#lib/page/cards/atlas/location.ts';
 	let {
 		initial,
-		watercolor = false,
 		save,
 		cancel,
 		creating = false
 	}: {
 		initial: Record<string, unknown>;
-		watercolor?: boolean;
-		save: (value: Pin & { linkToGoogleMaps: boolean }) => void;
+		save: (value: Pin & { linkToGoogleMaps: boolean; look?: string }) => void;
 		cancel: () => void;
 		creating?: boolean;
 	} = $props();
 	const id = $props.id();
 	let source = $state.raw(untrack(() => pinFrom(initial)));
 	let pin = $state.raw(untrack(() => source));
+	const fallback = $derived(initial.defaultLook ?? (creating ? 'watercolor' : 'standard'));
+	let look = $state(untrack(() => (typeof initial.look === 'string' ? initial.look : undefined)));
+	const watercolor = $derived((look ?? fallback) === 'watercolor');
+	const active = $derived(watercolor ? 'watercolor' : 'standard');
+	function choose(value?: string) {
+		if (value !== undefined && value !== 'standard' && value !== 'watercolor') return;
+		// Recreate the canvas (including its custom layers) at the current, not searched, pin.
+		if (pin && watercolor !== ((value ?? fallback) === 'watercolor')) source = { ...pin };
+		look = value;
+	}
 	let linked = $state(untrack(() => initial.linkToGoogleMaps === true));
 	let query = $state('');
 	let applied = $state('');
@@ -103,11 +119,55 @@
 		</div>
 		{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
 	</form>
+	<div class="grid gap-1.5">
+		<ToggleGroup
+			aria-label="Map style"
+			class="grid w-full grid-cols-2"
+			bind:value={() => active, (value) => choose(value || active)}
+		>
+			{#each ['watercolor', 'standard'] as style (style)}
+				{@const painted = style === 'watercolor'}
+				<ToggleGroupItem
+					value={style}
+					class="flex h-12 min-w-0 items-center justify-center gap-1.5 px-1 text-xs"
+				>
+					<svg aria-hidden="true" viewBox="0 0 32 28" class="w-8 shrink-0 rounded-md">
+						<rect width="32" height="28" fill={painted ? '#f5e3b8' : '#f1ede5'} />
+						<path d="M0 2L14 0L9 12L0 15Z" fill={painted ? '#bcb779' : '#b6d69d'} />
+						<path
+							d="M-2 17Q9 11 15 18T35 17"
+							fill="none"
+							stroke={painted ? '#6aa7c2' : '#99cffa'}
+							stroke-width={painted ? 6 : 4}
+						/>
+						<path
+							d="M2 28L22 0M0 5L32 14M25 29L17 7"
+							fill="none"
+							stroke={painted ? '#bc7945' : '#fff'}
+							stroke-width="2"
+						/>
+						{#if !painted}<path d="M0 5L32 14" stroke="#e8ae4f" stroke-width="1.5" />{/if}
+					</svg>
+					{painted ? 'Watercolor' : 'Standard'}
+				</ToggleGroupItem>
+			{/each}
+		</ToggleGroup>
+		<Button
+			size="sm"
+			variant="ghost"
+			disabled={look === undefined}
+			onclick={() => choose(undefined)}
+		>
+			{look === undefined ? 'Default' : 'Use default'} ({fallback === 'watercolor'
+				? 'Watercolor'
+				: 'Standard'})
+		</Button>
+	</div>
 	{#if source && pin}
 		{#if label}<p class="text-sm font-medium wrap-anywhere" role="status">{label}</p>{/if}
 		<div
 			class="bg-base-200 relative isolate h-[clamp(9rem,25dvh,16rem)] overflow-hidden rounded-xl"
-			data-pin-preview
+			data-pin-preview={active}
 		>
 			<svelte:boundary>
 				{#key source}
@@ -167,6 +227,7 @@
 						lon: pin.lon,
 						zoom: pin.zoom,
 						name: pin.name,
+						look,
 						linkToGoogleMaps: linked
 					})}
 			>
