@@ -6,6 +6,8 @@
 import type { BlobRef, PageNode, SourceReader, SourceResult } from '@atmo-dev/kit/page';
 import { isMethod, isRecord } from '@atmo-dev/kit/page-sources';
 
+import { isDid, petUri, readPet } from './atmochi/pet.ts';
+
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
 const str = (value: unknown): string | undefined =>
@@ -200,6 +202,55 @@ export async function recordList(node: PageNode, sources: SourceReader) {
 	return records(generated.items).map(raw);
 }
 
+/** The package a `dev.npmx.feed.like` names: all of the name after `/package/`, scope included. */
+export function npmPackage(subjectRef: unknown): string | undefined {
+	const name = (str(subjectRef) ?? '').split('/package/')[1]?.split(/[?#]/)[0];
+	if (!name || name.length > 214) return undefined;
+	// A name, or `@scope/name`; never a version or a path.
+	return /^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(name) && !/(?:^|\/)[._]/.test(name)
+		? name
+		: undefined;
+}
+
+/** How many liked packages a card looks up; the rest show their name and date. */
+export const NPM_LOOKUPS = 6;
+
+/**
+ * The owner's liked packages, with what the registry says about the first few (`package`: the
+ * latest version, a description, last week's downloads). Each lookup is optional: a package
+ * without an answer keeps its name and date, and an absent count is unknown, not zero.
+ */
+export async function npmxLikes(node: PageNode, sources: SourceReader) {
+	const likes = await recordList(node, sources);
+	if (!likes) return undefined;
+	const names = [
+		...new Set(likes.map((like) => npmPackage(obj(like.value).subjectRef)).filter(Boolean))
+	].slice(0, NPM_LOOKUPS) as string[];
+	const found = new Map<string, Data>();
+	await Promise.all(
+		names.map(async (name) => {
+			const result = await sources
+				.fetchJson<Data>(TOOLS_ATMO, 'tools.atmo.api.getNpmPackage', { name })
+				.catch(() => undefined);
+			if (!result || result.status === 'unavailable' || obj(result.data).name !== name) return;
+			const data = obj(result.data);
+			const downloads = data.weeklyDownloads;
+			found.set(name, {
+				version: str(data.version)?.slice(0, 64),
+				description: str(data.description)?.slice(0, 300),
+				weeklyDownloads:
+					typeof downloads === 'number' && Number.isInteger(downloads) && downloads >= 0
+						? downloads
+						: undefined
+			});
+		})
+	);
+	return likes.map((like) => {
+		const details = found.get(npmPackage(obj(like.value).subjectRef) ?? '');
+		return details ? { ...like, package: details } : like;
+	});
+}
+
 /** The last ten Bufo statuses with an emoji, newest first; which is active is the browser's call. */
 export async function bufoStatus(_node: PageNode, sources: SourceReader) {
 	const result = await sources.resolveSource({
@@ -229,6 +280,20 @@ export async function rpgActor(node: PageNode, sources: SourceReader) {
 		sprite,
 		url: `${endpoint}/xrpc/com.atproto.sync.getBlob?did=${sources.context.ownerDid}&cid=${blob}`
 	};
+}
+
+/**
+ * The owner's Atmochi pet as the card shows it: name, hatching date, form and the sprite sheet
+ * they shared, with its blob on the PDS that answered. Null without a pet. The rest of the record
+ * (scores, inventory, gifts) never leaves this function.
+ */
+export async function atmochiPet(node: PageNode, sources: SourceReader) {
+	const did = sources.context.ownerDid;
+	if (!isDid(did) || obj(node.content).uri !== petUri(did)) return null;
+	const { record } = await sources.resolveNode(node);
+	if (!record || record.status === 'unavailable') return null;
+	const data = record.data as RecordEntry;
+	return readPet(data.value, did, (record as { endpoint?: string }).endpoint);
 }
 
 /** The record an event card names (its value), or undefined. */
@@ -296,9 +361,35 @@ export async function isLive(sources: SourceReader, now: number): Promise<boolea
 		{ userDID: sources.context.ownerDid }
 	);
 	if (result.status === 'unavailable') return undefined;
-	const start = Date.parse(result.data?.segments?.[0]?.record?.startTime ?? '');
-	if (Number.isNaN(start)) return false;
+	const segments = result.data?.segments;
+	if (!Array.isArray(segments)) return undefined;
+	if (!segments.length) return false;
+	const start = Date.parse(segments[0]?.record?.startTime ?? '');
+	if (Number.isNaN(start) || start > now) return undefined;
 	return now - start <= 5 * 60 * 1000;
+}
+
+export async function repository(owner: string, repo: string, sources: SourceReader) {
+	if (!/^[a-z0-9][a-z0-9-]{0,38}$/i.test(owner) || !/^(?!\.{1,2}$)[a-z0-9._-]{1,100}$/i.test(repo))
+		return;
+	const result = await sources
+		.fetchJson<Data>(TOOLS_ATMO, 'tools.atmo.api.getGithubRepository', { owner, repo })
+		.catch(() => undefined);
+	if (!result || result.status === 'unavailable') return;
+	const data = obj(result.data);
+	if (
+		str(data.owner)?.toLowerCase() !== owner.toLowerCase() ||
+		str(data.name)?.toLowerCase() !== repo.toLowerCase()
+	)
+		return;
+	const count = (n: unknown) =>
+		typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+	return {
+		description: str(data.description)?.slice(0, 500),
+		language: str(data.language)?.slice(0, 100),
+		stars: count(data.stars),
+		forks: count(data.forks)
+	};
 }
 
 /** A repository's contributors, each login once, in order. */
@@ -360,7 +451,9 @@ export async function rssFeed(node: PageNode, sources: SourceReader) {
 			title: String(entry.title),
 			href: String(entry.link),
 			date: str(entry.date) ?? '',
-			description: str(entry.summary)
+			description: str(entry.summary),
+			// The feed's own picture for the entry, when it names one.
+			image: str(entry.image)
 		};
 	});
 }

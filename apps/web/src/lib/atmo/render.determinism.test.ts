@@ -286,7 +286,7 @@ describe('deterministic render', () => {
 		}
 		// Relative times ("3h ago") are filled in by the browser: the server writes only the
 		// instant. Absolute dates ("Nov 3, 2026") stay.
-		expect(html).toContain('<time datetime="2026-12-07T11:00:00.000Z"></time><!----> ago');
+		expect(html).toContain('<time datetime="2026-12-07T11:00:00.000Z"></time>');
 		expect(html).not.toMatch(/<time[^>]*>\d+[a-z]+\s*<\/time>/);
 	});
 });

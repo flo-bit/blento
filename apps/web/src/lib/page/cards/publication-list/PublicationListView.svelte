@@ -3,8 +3,8 @@
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
-	import Button from '../../components/Button.svelte';
-	import BlogEntry from './BlogEntry.svelte';
+	import LiveStatus from '../LiveStatus.svelte';
+	import Articles from '../articles/Articles.svelte';
 
 	type Entry = { href: string; title: string; description?: string; date: string };
 	// `data.loaded`: the documents `load` read; in the browser only when the render had none.
@@ -20,37 +20,34 @@
 	const canEdit = () => editing || !!host.canEdit?.();
 </script>
 
-<div class="flex h-full flex-col gap-10 overflow-y-scroll p-8">
+<div class={['flex h-full flex-col', !feed?.length && 'p-4', settings.label && 'pt-8']}>
 	{#if feed && feed.length > 0}
-		{#each feed as document (document.href)}
-			<BlogEntry {...document} />
-		{/each}
+		<Articles entries={feed} look={settings.look} />
 	{:else if feed}
-		<div class="z-50 flex h-full flex-col items-center justify-center gap-4 text-center text-sm">
-			<span class="text-lg font-semibold">No blog posts found.</span>
-
+		<div class="m-auto grid gap-2 text-center text-sm">
+			No blog posts
 			{#if canEdit()}
 				<span>
-					Create some for example on <Button
+					Write on <a
+						class="underline"
 						href="https://leaflet.pub"
 						target="_blank"
 						rel="noopener noreferrer"
-						class=""
 					>
 						Leaflet
-					</Button>
+					</a>
 					or
-					<Button href="https://pckt.blog" target="_blank" rel="noopener noreferrer" class="">
+					<a class="underline" href="https://pckt.blog" target="_blank" rel="noopener noreferrer">
 						Pckt
-					</Button>
+					</a>
 				</span>
 			{/if}
 		</div>
 	{:else}
-		<div
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
-		>
-			Loading blog posts...
-		</div>
+		<LiveStatus
+			pending={live.pending}
+			loading="Loading posts…"
+			unavailable="Blog posts unavailable"
+		/>
 	{/if}
 </div>

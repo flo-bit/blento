@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
-	import { safeHref, safeSrc } from '../../safe.ts';
+	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
-	import RelativeTime from '../../components/RelativeTime.svelte';
-	import AlbumArt from './AlbumArt.svelte';
+	import MusicCard from '../music/MusicCard.svelte';
+	import { newestFirst, playingNow, tealTracks } from '../music/tracks.ts';
 
 	// `data.loaded`: what `load` read; in the browser only when the render had none.
-	let { data, editing }: CardViewProps<CardData> = $props();
+	let { data }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
 	const settings = $derived(data?.settings ?? {});
@@ -17,94 +17,45 @@
 		(sources) => loads.recordList(nodeFor('recentTealFMPlays', settings, did), sources),
 		() => !!data?.loaded
 	);
-	interface Artist {
-		artistName: string;
-	}
+	const feed = $derived((data?.loaded ?? live.value) as unknown[] | undefined);
+	const tracks = $derived(newestFirst(tealTracks(feed)));
 
-	interface PlayValue {
-		releaseMbId?: string;
-		releaseMbid?: string;
-		trackName: string;
-		playedTime?: string;
-		artists?: Artist[];
-		originUrl?: string;
-	}
-
-	interface Play {
-		uri: string;
-		value: PlayValue;
-	}
-
-	const feed = $derived((data?.loaded ?? live.value) as Play[] | undefined);
-
-	function isNumeric(str: string) {
-		if (typeof str != 'string') return false;
-		return !isNaN(Number(str)) && !isNaN(parseFloat(str));
-	}
+	// teal.fm records when a play started, not whether it still plays. For five minutes after the
+	// newest play began the card says "Playing now"; then it reads "Last played" again. Decided in
+	// the browser (the page's HTML is the same whenever it is rendered) and rechecked when the
+	// tab comes back.
+	let playing = $state(false);
+	$effect(() => {
+		const newest = tracks[0];
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		function check() {
+			clearTimeout(timer);
+			// eslint-disable-next-line no-restricted-properties -- an effect: the browser only
+			const state = playingNow(newest, Date.now());
+			playing = state.live;
+			if (state.expiresIn !== undefined) timer = setTimeout(check, state.expiresIn + 50);
+		}
+		check();
+		document.addEventListener('visibilitychange', check);
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', check);
+		};
+	});
 </script>
 
-{#snippet musicItem(play: Play)}
-	<div class="flex w-full items-center gap-3">
-		<div class="size-10 shrink-0">
-			<AlbumArt releaseMbid={play.value.releaseMbid ?? play.value.releaseMbId} alt="" />
-		</div>
-		<div class="min-w-0 flex-1">
-			<div class="inline-flex w-full max-w-full justify-between gap-2">
-				<div
-					class="text-accent-500 accent:text-accent-950 min-w-0 flex-1 shrink truncate font-semibold"
-				>
-					{play.value.trackName}
-				</div>
-
-				{#if play.value.playedTime}
-					<div class="shrink-0 text-xs">
-						<RelativeTime
-							date={new Date(
-								isNumeric(play.value.playedTime)
-									? parseInt(play.value.playedTime) * 1000
-									: play.value.playedTime
-							)}
-							locale="en-US"
-						/> ago
-					</div>
-				{:else}
-					<div></div>
-				{/if}
-			</div>
-			<div class="my-1 min-w-0 gap-2 truncate text-xs whitespace-nowrap">
-				{(play?.value?.artists ?? []).map((a) => a.artistName).join(', ')}
-			</div>
-		</div>
-	</div>
-{/snippet}
-
-<div class="z-10 flex h-full w-full flex-col gap-4 overflow-y-scroll p-4">
-	{#if feed && feed.length > 0}
-		{#each feed as play (play.uri)}
-			{#if play.value.originUrl}
-				<a
-					href={safeHref(play.value.originUrl)}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="w-full"
-				>
-					{@render musicItem(play)}
-				</a>
-			{:else}
-				{@render musicItem(play)}
-			{/if}
-		{/each}
+<div class={['h-full', settings.label && 'pt-8']}>
+	{#if tracks.length}
+		<MusicCard {tracks} look={settings.look} live={playing} />
 	{:else if feed}
-		<div
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
-		>
-			No recent plays found.
+		<div class="flex h-full items-center justify-center text-center text-sm opacity-75">
+			No recent plays
 		</div>
 	{:else}
-		<div
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
-		>
-			Loading plays...
-		</div>
+		<LiveStatus
+			pending={live.pending}
+			loading="Loading plays…"
+			unavailable="Recent plays unavailable"
+		/>
 	{/if}
 </div>

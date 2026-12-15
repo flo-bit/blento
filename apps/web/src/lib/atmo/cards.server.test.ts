@@ -97,6 +97,24 @@ async function load(record: LegacyRecord, routes: Record<string, unknown>) {
 	return { data: data[value.cardType] as never, calls };
 }
 
+it('loads only the public display fields of a native Atmochi pet reference', async () => {
+	const uri = `at://${DID}/dev.arigonzalez.atmochi.pet/self`;
+	const { fetch, calls } = network({
+		'com.atproto.repo.getRecord': {
+			uri,
+			cid: CID,
+			value: { name: 'Pebble', inventory: ['chair'], diet: { hunger: 2 } }
+		}
+	});
+	const ctx = { ...sourceContext({ did: DID }), fetch };
+	const node = { id: 'pet', kind: 'leaf', content: { $type: 'page.atmo.content#recordRef', uri } };
+	const item = { id: 'pet', cardType: 'atmochiPet', cardData: {} } as Item;
+	expect(await loadCardData([{ item, node }], { ctx, did: DID })).toEqual({
+		atmochiPet: { name: 'Pebble' }
+	});
+	expect(calls.some((url) => url.includes('collection=dev.arigonzalez.atmochi.pet'))).toBe(true);
+});
+
 describe('sourceContext', () => {
 	it('allows the AppView, tools.atmo, atmo.rsvp and stream.place, with a 60 s floor', () => {
 		expect(allowedOrigins()).toEqual([

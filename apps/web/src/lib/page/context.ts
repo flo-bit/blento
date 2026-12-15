@@ -16,6 +16,8 @@ export type QrAction = (
 export interface PageViewHost {
 	/** The site owner: blobs in its records are its blobs. */
 	did: string;
+	/** The owner's handle, for links to apps that address accounts by handle. */
+	handle?: string;
 	/** URL of a blob of `did` (the kit's `ImageHooks.blobUrl`). `jpeg`: a JPEG rendition. */
 	blobUrl(did: string, blob: BlobRef, opts?: { format?: 'jpeg' }): string | undefined;
 	/** Resolve a pinned public sticker only while the creator's current record still matches. */
@@ -39,6 +41,12 @@ export interface PageViewHost {
 	 * origins. Absent (or `features.live: false`): views show what the page loaded.
 	 */
 	liveSources?(): SourceReader;
+	/** Explicit visitor action only. */
+	tangled?(
+		url: string,
+		mode: 'repos' | 'activity',
+		signal: AbortSignal
+	): Promise<import('./cards/tangled/adapter.ts').TangledData | null>;
 	/** The next page of an account's posts after `cursor` (a feed card scrolled to its end). */
 	morePosts?(
 		actor: string,

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { inheritedLook, explicitLook } from '#lib/page/look.ts';
 	import { Input } from '@atmo-dev/kit';
 	import GrainSource from './GrainSource.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
@@ -30,7 +31,17 @@
 			mobileW: 4,
 			mobileH: 4,
 			cardType: type?.cardType ?? '',
-			cardData: structuredClone(ed.settingsOf(node)),
+			cardData: {
+				...structuredClone(ed.settingsOf(node)),
+				...(type?.cardType === 'mapLocation' && {
+					look:
+						explicitLook(node.style) ??
+						inheritedLook(type.cardType, {
+							page: ed.page.value.theme,
+							site: ed.doc.site.value.theme
+						})
+				})
+			},
 			color: node.style?.surface ?? type?.defaultColor ?? 'base'
 		}))
 	);

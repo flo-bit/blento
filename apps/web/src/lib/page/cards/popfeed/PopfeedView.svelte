@@ -1,13 +1,18 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
-	import { safeHref, safeSrc } from '../../safe.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
-	import Button from '../../components/Button.svelte';
-	import Rating from './Rating.svelte';
+	import LiveStatus from '../LiveStatus.svelte';
+	import Feature from './Feature.svelte';
+	import type { MediaMap } from './media.ts';
+	import { toReviews, type Review } from './review.ts';
+	import ReviewReader from './ReviewReader.svelte';
+	import Shelf from './Shelf.svelte';
 
-	// `data.loaded`: what `load` read; in the browser only when the render had none.
+	// `data.loaded`: the owner's review records; in the browser only when the render had none.
+	// Auto is the poster shelf, as the card always was, now in pages of whole posters. The other
+	// looks show the newest review. A tap opens the review in place.
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
@@ -17,52 +22,52 @@
 		(sources) => loads.recordList(nodeFor('recentPopfeedReviews', settings, did), sources),
 		() => !!data?.loaded
 	);
-	const feed = $derived((data?.loaded ?? live.value) as any[] | undefined);
-	const canEdit = () => editing || !!host.canEdit?.();
+	const feed = $derived((data?.loaded ?? live.value) as unknown[] | undefined);
+	const reviews = $derived(toReviews(feed, (owner, blob) => host.blobUrl(owner, blob)));
+	// Catalog facts the server resolved for this page, by key. Absent: the records alone.
+	const media = $derived((host.loaded?.('tmdbMedia') ?? {}) as MediaMap);
+	const mediaOf = (review: Review) => (review.key ? media[review.key] : undefined);
+	const look = $derived(String(settings.look ?? 'auto'));
+	let reading = $state.raw<{ review: Review; trigger: HTMLElement }>();
+	const read = (review: Review, trigger: HTMLElement) => (reading = { review, trigger });
 </script>
 
-<div class="z-10 flex h-full gap-4 overflow-x-scroll p-4">
-	{#if feed && feed.length > 0}
-		{#each feed as review (review.uri)}
-			{#if review.value.rating !== undefined && review.value.posterUrl}
-				<a
-					rel="noopener noreferrer"
-					target="_blank"
-					class="flex h-full shrink-0"
-					href={safeHref(`https://popfeed.social/review/${review.uri}`)}
-				>
-					<div
-						class="relative flex aspect-2/3 h-full flex-col items-center justify-end overflow-hidden rounded-xl p-1"
-					>
-						<img
-							src={safeSrc(review.value.posterUrl)}
-							alt=""
-							class="bg-base-200 absolute inset-0 -z-10 h-full w-full object-cover"
-						/>
-
-						<div
-							class="from-base-900/80 absolute right-0 bottom-0 left-0 h-1/3 bg-linear-to-t via-transparent"
-						></div>
-
-						<Rating class="z-10 text-lg" rating={review.value.rating} />
-					</div>
-				</a>
-			{/if}
-		{/each}
+<div class={['h-full', settings.label && 'pt-8']}>
+	{#if reviews.length}
+		{#if look === 'featured' || look === 'compact' || look === 'cinematic'}
+			<Feature review={reviews[0]} {look} media={mediaOf(reviews[0])} {read} />
+		{:else}
+			<Shelf {reviews} {read} />
+		{/if}
 	{:else if feed}
-		<div class="flex h-full w-full flex-col items-center justify-center gap-4 text-center text-sm">
-			No reviews yet.
-			{#if canEdit()}
-				<Button href="https://popfeed.social/" target="_blank" rel="noopener noreferrer">
-					Review something on Popfeed
-				</Button>
+		<div class="flex h-full w-full flex-col items-center justify-center gap-2 text-center text-sm">
+			No reviews to show
+			{#if editing || host.canEdit?.()}
+				<a
+					class="underline"
+					href="https://popfeed.social/"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Review on Popfeed
+				</a>
 			{/if}
 		</div>
 	{:else}
-		<div
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full w-full items-center justify-center text-center text-sm"
-		>
-			Loading reviews...
-		</div>
+		<LiveStatus
+			pending={live.pending}
+			loading="Loading reviews…"
+			unavailable="Reviews unavailable"
+		/>
 	{/if}
 </div>
+{#if reading}
+	{#key reading.review.uri}
+		<ReviewReader
+			review={reading.review}
+			media={mediaOf(reading.review)}
+			trigger={reading.trigger}
+			close={() => (reading = undefined)}
+		/>
+	{/key}
+{/if}

@@ -28,17 +28,3 @@ export const MapCardDefinition = {
 </svg>
 `
 } as CardDefinition & { type: 'mapLocation' };
-
-export function getZoomLevel(type: string | undefined): number {
-	if (
-		['house', 'building', 'address', 'street', 'road', 'residential', 'highway'].includes(
-			type || ''
-		)
-	) {
-		return 13;
-	}
-	if (['neighbourhood', 'suburb', 'quarter', 'district', 'postcode'].includes(type || '')) {
-		return 12;
-	}
-	return 1;
-}

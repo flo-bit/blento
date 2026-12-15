@@ -12,11 +12,13 @@
 		Rss,
 		type IconNode
 	} from '@sketchyicons/svelte';
+	import { maxPastedLinks, pastedLinks } from '../paste-links.ts';
 	import SectionBrowser from './SectionBrowser.svelte';
 	import { splitSide } from '../../page/split.ts';
 	import { addMenuPage } from '../header.ts';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
-	import { GROUPS, matches, type Element } from '../registry.ts';
+	import { bigSocialSettings, pasteAddresses, socialBatch } from '../social.ts';
+	import { GROUPS, matches, socialIcons, type Element } from '../registry.ts';
 	import { platformSvg } from '../../page/platforms.ts';
 
 	let {
@@ -33,6 +35,7 @@
 		ondone: () => void;
 	} = $props();
 
+	const resultsId = $props.id();
 	let query = $state('');
 	let active = $state(0);
 	let title = $state('');
@@ -111,12 +114,69 @@
 
 	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
 	let text = $derived(query.trim());
-	let link = $derived(/^(?:https?|at):\/\/\S+$/i.test(text) ? ed.detect(text) : null);
+	const links = $derived.by(() => {
+		const pasted = pastedLinks(text);
+		if (pasted || !text.includes('.')) return pasted;
+		// A bare recognised profile should offer the same cards as the full URL.
+		// Do not consume a free-text search or extract links from prose.
+		const batch = socialBatch(text);
+		return 'links' in batch &&
+			batch.links.some((link) => link.platform !== 'link') &&
+			batch.links.every((link) => /^https?:/i.test(link.href))
+			? batch.links.map((link) => link.href)
+			: null;
+	});
+	const link = $derived(links?.length === 1 ? ed.detect(links[0]) : null);
+	const batchError = $derived(
+		links && links.length > maxPastedLinks
+			? `Paste up to ${maxPastedLinks} links at once.`
+			: links && links.length > 1 && ed.splitSlot
+				? 'Paste one link at a time into a Split.'
+				: ''
+	);
 	let results = $derived.by((): Result[] => {
-		if (!text) return [];
-		if (link) {
-			const found = link;
+		if (!text || batchError) return [];
+		const group = fitting.find((entry) => entry.type === socialIcons);
+		const social: Result[] =
+			group && links && !('error' in socialBatch(text))
+				? [
+						{
+							key: 'icons',
+							name:
+								links.length === 1
+									? 'Add as Social icons'
+									: `Add ${links.length} links as Social icons`,
+							icon: group.icon,
+							hint: 'One group',
+							run: () => onpick(group, { href: text })
+						}
+					]
+				: [];
+		if (links && links.length > 1) {
+			const batch = links;
+			const cards = batch.map((url) => ed.detect(url));
+			const first = cards[0];
+			if (!first || cards.some((card) => !card)) return social;
 			return [
+				{
+					key: 'batch',
+					name: `Add ${batch.length} cards`,
+					icon: first.element.icon,
+					hint: cards.map((card) => card?.element.name).join(', '),
+					run: () => {
+						const result = ed.addFromUrls(batch);
+						if (!result || 'error' in result)
+							return ed.say(result?.error ?? 'Could not add these links.');
+						ondone();
+					}
+				},
+				...social
+			];
+		}
+		if (link && links) {
+			const found = link;
+			const href = links[0];
+			const options: Result[] = [
 				{
 					key: 'link',
 					name: `Add as ${found.element.name}`,
@@ -125,6 +185,28 @@
 					run: () => onpick(found.element, found.settings)
 				}
 			];
+			// Keep the plain link one arrow away from the detected card.
+			const plain = fitting.find((entry) => entry.type.cardType === 'link');
+			if (plain && plain !== found.element && /^https?:/i.test(href)) {
+				options.push({
+					key: 'plain',
+					name: 'Add as Link',
+					icon: plain.icon,
+					hint: '',
+					run: () => onpick(plain, { href })
+				});
+			}
+			const tile = fitting.find((entry) => entry.type.type === 'bigsocial');
+			const settings = bigSocialSettings(href);
+			if (tile && settings && found.element !== tile)
+				options.push({
+					key: 'tile',
+					name: 'Add as Big social icon',
+					icon: tile.icon,
+					hint: 'One destination',
+					run: () => onpick(tile, settings)
+				});
+			return [...options, ...social];
 		}
 		const words = text.toLowerCase().split(/\s+/);
 		const rank = (name: string) => (name.toLowerCase().startsWith(words[0]) ? 0 : 1);
@@ -183,7 +265,7 @@
 
 	const hover = 'hover:bg-base-100 dark:hover:bg-base-950';
 	const tile = `group/tile flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-xl px-1 pt-2 pb-2.5 text-center text-xs leading-tight text-base-700 outline-accent-700 hover:text-base-950 focus-visible:outline-2 dark:text-base-300 dark:outline-accent-300 dark:hover:text-base-50 ${hover}`;
-	const line = `flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-ui px-2.5 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300 ${hover}`;
+	const line = `flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-ui px-2.5 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300 ${hover}`;
 	const heading = 'px-1 pt-3 pb-1 text-xs font-medium text-base-600 dark:text-base-400';
 </script>
 
@@ -231,6 +313,11 @@
 									{part.slice(0, -1)}<small class="font-normal opacity-60">{part.slice(-1)}</small>
 								</span>{/each}
 						</span>
+					{:else if !wide && entry.key === 'bigsocial'}<span
+							class="bg-accent-500 grid size-14 place-items-center rounded-xl p-3 [&_svg]:size-full [&_svg]:fill-white"
+						>
+							{@html platformSvg('bluesky')}
+						</span>
 					{:else if !wide && entry.name === 'Social icons'}<span class="flex -space-x-0.5">
 							{#each ['bluesky', 'github', 'instagram'] as platform, i (platform)}<span
 									class={[
@@ -256,12 +343,19 @@
 		<Input
 			type="search"
 			aria-label="Search, or paste a link"
-			placeholder="Search, or paste a link"
+			aria-controls={text ? resultsId : undefined}
+			aria-activedescendant={results[active] ? `${resultsId}-${active}` : undefined}
+			placeholder="Search or paste links"
+			class="max-md:text-base"
+			enterkeyhint="go"
 			autocomplete="off"
 			autocapitalize="off"
 			data-autofocus
 			bind:value={query}
+			onpaste={pasteAddresses}
+			oninput={() => (active = 0)}
 			onkeydown={(event) => {
+				if (event.isComposing) return;
 				if (event.key === 'Enter' && results[active]) {
 					event.preventDefault();
 					results[active].run();
@@ -281,6 +375,7 @@
 		/>
 		{#if text}
 			<ul
+				id={resultsId}
 				bind:this={resultsList}
 				role="listbox"
 				aria-label="Results"
@@ -288,7 +383,7 @@
 			>
 				{#each results as result, index (result.key)}
 					{@const on = index === active}
-					<li role="option" aria-selected={on}>
+					<li id={`${resultsId}-${index}`} role="option" aria-selected={on}>
 						<button
 							type="button"
 							class={[line, on && 'bg-base-100 dark:bg-base-950']}
@@ -296,13 +391,21 @@
 						>
 							<Icon img={result.icon} size={17} class="shrink-0 opacity-70" />
 							<span class="truncate">{result.name}</span>
-							<span class="text-base-500 ml-auto shrink-0 text-xs">{result.hint}</span>
+							<span
+								class={[
+									'text-base-600 dark:text-base-400 ml-auto text-xs',
+									result.key === 'batch' ? 'min-w-0 flex-1 truncate text-right' : 'shrink-0'
+								]}
+							>
+								{result.hint}
+							</span>
 							{#if on}<Icon img={CornerDownLeft} size={14} class="shrink-0 opacity-50" />{/if}
 						</button>
 					</li>
 				{:else}
 					<li class="text-base-600 dark:text-base-400 px-2.5 py-3 text-[.8125rem]">
-						{#if ed.section?.preset === 'gallery'}
+						{#if batchError}{batchError}
+						{:else if ed.section?.preset === 'gallery'}
 							Add photos or link a Grain gallery. {ed.several
 								? 'Use Add → Sections for other content.'
 								: 'For text and other sections, choose Advanced in Structure.'}

@@ -3,20 +3,22 @@
 	import { siGithub } from 'simple-icons';
 	import Button from '../../components/Button.svelte';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
-	import { platformSvg } from '../../platforms.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
-	import { safeHref } from '../../safe.ts';
-	import GithubContributionsGraph from './GithubContributionsGraph.svelte';
+	import { safeHref, cellStyle } from '../../safe.ts';
 	import type { GitHubContributionsData } from './types.ts';
 
-	// `data.loaded`: the profile `load` read; `live` in the browser when the render had none. The
-	// graph is drawn in the browser only, as before.
+	// `data.loaded`: the profile `load` read; `live` in the browser when the render had none.
+	//
+	// Nothing moves when the data arrives. The header and the count line have their size from the
+	// card's shape alone (container queries), the graph keeps its area whether it is loading,
+	// empty or drawn, and the squares size themselves in CSS: the newest whole weeks that fit,
+	// in one band or two. No measuring.
 	let { data, editing: isEditing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const qrOverlay = host.qr ?? noAction;
 	const settings = $derived(data?.settings ?? {});
-	const browser = typeof document !== 'undefined';
+	const look = $derived(String(settings.look ?? 'auto'));
 
 	const githubUrl = $derived(`https://github.com/${settings.user}`);
 	const live = useLive(
@@ -24,44 +26,67 @@
 		(sources) => loads.githubProfile(nodeFor('githubProfile', settings, host.did), sources),
 		() => !!data?.loaded || !settings.user
 	);
-	const contributionsData = $derived(
-		(data?.loaded ?? live.value) as GitHubContributionsData | undefined
+	const profile = $derived((data?.loaded ?? live.value) as GitHubContributionsData | undefined);
+	const calendar = $derived(profile?.contributionsCollection?.contributionCalendar);
+	// GitHub's shading as a level, 0 to 4 (the loader sends the colour of each).
+	const LEVELS = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
+	// Newest first: the graph fills from the right and older weeks wrap out of sight.
+	const weeks = $derived(
+		(calendar?.weeks ?? [])
+			.filter((week) => week.contributionDays?.length)
+			.map((week) => ({
+				key: week.contributionDays[0].date,
+				days: week.contributionDays.map((day) => ({
+					date: day.date,
+					count: day.contributionCount,
+					level: Math.max(0, LEVELS.indexOf(day.color)),
+					row: new Date(`${day.date}T00:00:00Z`).getUTCDay() + 1
+				}))
+			}))
+			.reverse()
 	);
+	const total = $derived(calendar?.totalContributions);
+	const number = new Intl.NumberFormat('en-US');
 </script>
 
-<div class="github-profile-card h-full overflow-hidden p-4">
-	<div class="flex h-full flex-col justify-between">
-		<!-- Header -->
-		<div class="flex justify-between">
-			<div class="flex items-center gap-3">
-				<div class="fill-base-950 size-6 shrink-0 dark:fill-white [&_svg]:size-full">
-					{@html platformSvg('github')}
-				</div>
-				<a
-					href={safeHref(githubUrl)}
-					target="_blank"
-					rel="noopener noreferrer"
-					class=" flex truncate text-2xl font-bold transition-colors"
-				>
-					{settings.user}
-				</a>
-			</div>
-
-			<div class="github-follow z-50">
-				<Button href={safeHref(githubUrl)} target="_blank" rel="noopener noreferrer">Follow</Button>
-			</div>
-		</div>
-
-		{#if contributionsData && browser}
-			<div class="flex opacity-100 transition-opacity duration-300 starting:opacity-0">
-				<div class="github-graph github-graph-compact">
-					<GithubContributionsGraph data={contributionsData} isBig={false} />
-				</div>
-				<div class="github-graph github-graph-expanded">
-					<GithubContributionsGraph data={contributionsData} isBig={true} />
-				</div>
-			</div>
+<div class={['profile', look === 'stats' && 'stats', look === 'github' && 'original']}>
+	<div class="head">
+		<svg viewBox="0 0 24 24" class="mark fill-current" role="img" aria-label="GitHub">
+			<path d={siGithub.path} />
+		</svg>
+		<strong class="name" title={String(settings.user ?? '')}>{settings.user}</strong>
+		<span class="follow z-50">
+			<Button href={safeHref(githubUrl)} target="_blank" rel="noopener noreferrer">Follow</Button>
+		</span>
+	</div>
+	<!-- Always one line high, with or without the number. -->
+	<p class="count">
+		{#if total !== undefined}
+			<b>{number.format(total)}</b> contributions in the last year
+		{:else}
+			&nbsp;
 		{/if}
+	</p>
+	<div
+		class="heat"
+		role="img"
+		aria-label={total === undefined
+			? 'Contribution graph'
+			: `${number.format(total)} contributions in the last year`}
+	>
+		<div class="weeks">
+			{#each weeks as week (week.key)}
+				<div class="week">
+					{#each week.days as day (day.date)}
+						<i
+							class="l{day.level}"
+							style={cellStyle({ 'grid-row': day.row })}
+							title="{day.date}: {day.count} contribution{day.count === 1 ? '' : 's'}"
+						></i>
+					{/each}
+				</div>
+			{/each}
+		</div>
 	</div>
 </div>
 
@@ -84,30 +109,160 @@
 {/if}
 
 <style>
-	.github-follow,
-	.github-graph-expanded {
-		display: none;
-	}
-
-	.github-graph-compact {
+	.profile {
+		--l0: color-mix(in srgb, currentColor 8%, transparent);
+		--l1: color-mix(in srgb, var(--accent-500) 30%, transparent);
+		--l2: color-mix(in srgb, var(--accent-500) 55%, transparent);
+		--l3: color-mix(in srgb, var(--accent-500) 80%, transparent);
+		--l4: var(--accent-500);
+		container: github / size;
 		display: flex;
-		width: 100%;
+		flex-direction: column;
+		height: 100%;
+		padding: 1rem;
+		overflow: hidden;
 	}
-
-	@container card (width >= 18rem) {
-		.github-follow {
+	:global(.accent) .profile {
+		--l1: color-mix(in srgb, var(--accent-800) 30%, transparent);
+		--l2: color-mix(in srgb, var(--accent-800) 55%, transparent);
+		--l3: color-mix(in srgb, var(--accent-800) 80%, transparent);
+		--l4: var(--accent-800);
+	}
+	.original {
+		--l1: #9be9a8;
+		--l2: #40c463;
+		--l3: #30a14e;
+		--l4: #216e39;
+	}
+	.head {
+		display: flex;
+		flex: none;
+		gap: 0.625rem;
+		align-items: center;
+		height: 2rem;
+		min-width: 0;
+	}
+	.mark {
+		flex: none;
+		width: 1.375rem;
+		height: 1.375rem;
+	}
+	.name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		font-size: 1.375rem;
+		line-height: 2rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.follow {
+		display: none;
+		flex: none;
+	}
+	.count {
+		flex: none;
+		height: 1.25rem;
+		overflow: hidden;
+		font-size: 0.75rem;
+		line-height: 1.25rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		opacity: 0.75;
+	}
+	.count b {
+		font-weight: 600;
+	}
+	/* The graph's area: whatever is left, held open while there is nothing to draw. */
+	.heat {
+		--gap: 2px;
+		--bands: 1;
+		--cell: clamp(4px, (100cqh - 6 * var(--gap)) / 7, 14px);
+		container-type: size;
+		display: flex;
+		flex: 1;
+		align-items: end;
+		min-height: 0;
+		margin-top: 0.5rem;
+	}
+	.weeks {
+		display: flex;
+		flex-flow: row-reverse wrap;
+		gap: 0.625rem var(--gap);
+		align-content: start;
+		width: 100%;
+		/* Exactly the bands that fit: a week that does not fit wraps below and is cut off whole. */
+		height: calc(var(--bands) * (7 * var(--cell) + 6 * var(--gap)) + (var(--bands) - 1) * 0.625rem);
+		overflow: hidden;
+	}
+	.week {
+		display: grid;
+		flex: none;
+		grid-template-rows: repeat(7, var(--cell));
+		gap: var(--gap);
+		width: var(--cell);
+	}
+	i {
+		border-radius: calc(var(--cell) * 0.2);
+		background: var(--l0);
+	}
+	.l1 {
+		background: var(--l1);
+	}
+	.l2 {
+		background: var(--l2);
+	}
+	.l3 {
+		background: var(--l3);
+	}
+	.l4 {
+		background: var(--l4);
+	}
+	@container (height >= 13.5rem) {
+		.weeks {
+			--bands: 2;
+			--cell: clamp(4px, (100cqh - 12 * var(--gap) - 0.625rem) / 14, 14px);
+		}
+	}
+	@container github (width >= 18rem) {
+		.follow {
 			display: inline-flex;
 		}
 	}
-
-	@container card (height >= 12rem) {
-		.github-graph-compact {
+	@container github (width < 13rem) {
+		.profile {
+			padding: 0.75rem;
+		}
+		.name {
+			font-size: 1.0625rem;
+		}
+	}
+	/* Too short for a graph: the name and the number. */
+	@container github (height < 7rem) {
+		.heat {
 			display: none;
 		}
-
-		.github-graph-expanded {
-			display: flex;
-			width: 100%;
+		.profile {
+			justify-content: center;
 		}
+	}
+	/* Numbers: no graph at any size, the count set large. */
+	.stats {
+		justify-content: center;
+	}
+	.stats .heat {
+		display: none;
+	}
+	.stats .count {
+		height: auto;
+		margin-top: 0.5rem;
+		white-space: normal;
+		opacity: 1;
+	}
+	.stats .count b {
+		display: block;
+		font-size: clamp(1.5rem, 14cqmin, 3.5rem);
+		line-height: 1.1;
+		letter-spacing: -0.04em;
 	}
 </style>

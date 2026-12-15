@@ -1,3 +1,7 @@
+<script lang="ts">
+	import tmdb from '#lib/page/cards/popfeed/tmdb.svg';
+</script>
+
 <svelte:head>
 	<title>Imprint &middot; blento</title>
 	<meta name="description" content="Imprint / Impressum for blento." />
@@ -101,4 +105,13 @@
 	<a href="https://github.com/flo-bit/blento" target="_blank" rel="noopener">
 		github.com/flo-bit/blento
 	</a>.
+</p>
+
+<h2 id="credits">Credits</h2>
+<a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
+	<img src={tmdb} alt="TMDB" width="95" height="41" />
+</a>
+<p>
+	This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by
+	TMDB.
 </p>

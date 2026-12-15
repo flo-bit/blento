@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { getHexCSSVar } from '../colors.ts';
+	import { safeSrc } from '../safe.ts';
 	import { onMount } from 'svelte';
 
 	let {
 		url,
 		icon,
 		iconColor,
+		onpng,
 		class: className = ''
 	}: {
 		url: string;
 		icon?: string;
 		iconColor?: string;
+		onpng?: (url: string) => void;
 		class?: string;
 	} = $props();
 
@@ -31,7 +34,24 @@
 		return `data:image/svg+xml,${encoded}`;
 	}
 
-	onMount(async () => {
+	let png = $state('');
+	let failed = $state(false);
+	onMount(() => {
+		let disposed = false;
+		void draw()
+			.then((blob) => {
+				if (disposed || !blob) return;
+				png = URL.createObjectURL(blob);
+				onpng?.(png);
+			})
+			.catch(() => (failed = true));
+		return () => {
+			disposed = true;
+			if (png) URL.revokeObjectURL(png);
+		};
+	});
+
+	async function draw() {
 		if (!container) return;
 
 		// Use iconColor or accent color, ensure # prefix
@@ -41,9 +61,8 @@
 		const module = await import('qr-code-styling');
 		const QRCodeStyling = module.default;
 
-		// Get container size for responsive QR
-		const rect = container.getBoundingClientRect();
-		const size = Math.min(rect.width, rect.height) || 280;
+		// Render downloads at print resolution, independent of the dialog size.
+		const size = onpng ? 1024 : Math.min(container.clientWidth, container.clientHeight) || 280;
 
 		const options: ConstructorParameters<typeof QRCodeStyling>[0] = {
 			width: size,
@@ -64,7 +83,7 @@
 				type: 'dot',
 				color: dotColor
 			},
-			margin: 10
+			margin: onpng ? 112 : 10
 		};
 
 		// Add icon as center image if provided (as SVG string)
@@ -77,8 +96,19 @@
 		}
 
 		const qrCode = new QRCodeStyling(options);
+		if (onpng) {
+			const blob = await qrCode.getRawData('png');
+			if (!(blob instanceof Blob)) throw new Error('Missing QR image');
+			return blob;
+		}
 		qrCode.append(container);
-	});
+	}
 </script>
 
-<div bind:this={container} class="flex items-center justify-center {className}"></div>
+<div bind:this={container} class="flex items-center justify-center {className}">
+	{#if png}
+		<img src={safeSrc(png)} alt="QR code" class="size-full rounded-2xl" />
+	{:else if failed}
+		<p role="status">Couldn’t create a QR code.</p>
+	{/if}
+</div>

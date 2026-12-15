@@ -36,6 +36,8 @@ export function qrOverlay(
 		isLongPress = false;
 		longPressTimer = setTimeout(() => {
 			isLongPress = true;
+			// Touch does not focus the link before the dialog saves its return target.
+			if (touchActive && openModal) node.focus({ preventScroll: true });
 			openModal?.(getHref(), params.context ?? {});
 		}, LONG_PRESS_DURATION);
 	}

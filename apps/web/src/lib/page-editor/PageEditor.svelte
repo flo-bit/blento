@@ -9,6 +9,7 @@
 	import NewLink from './ui/NewLink.svelte';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
+	import { inheritedLook } from '../page/look.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
 	import Account from './ui/Account.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
@@ -259,7 +260,10 @@
 					walk(node.children as PageNode[]);
 					continue;
 				}
-				out.set(node.id, leafOf(node, doc, published.get(node.id), v3.pds, !!guest));
+				out.set(
+					node.id,
+					leafOf(node, doc, published.get(node.id), v3.pds, !!guest, ed.page.value.theme)
+				);
 			}
 		};
 		walk(ed.sections);
@@ -664,6 +668,12 @@
 				cardData: structuredClone(element.type.create?.blank?.() ?? {})
 			};
 			definition.createNew?.(item);
+			if (item.cardType === 'mapLocation') {
+				item.cardData.look = inheritedLook(item.cardType, {
+					page: ed.page.value.theme,
+					site: ed.doc.site.value.theme
+				});
+			}
 			adding = null;
 			creating = { element, item, modal: definition.creationModalComponent };
 			return;
@@ -796,7 +806,12 @@
 			return;
 		}
 		if (ed.preview) {
-			if (event.key === 'Escape') togglePreview();
+			// Escape belongs to the reader first, not to the preview behind it.
+			if (
+				event.key === 'Escape' &&
+				!(event.target instanceof Element && event.target.closest('[role=dialog], dialog[open]'))
+			)
+				togglePreview();
 			return;
 		}
 		if ((key === 'f10' && event.shiftKey) || key === 'contextmenu') return cardMenu(event);
@@ -1040,21 +1055,20 @@
 			</Dialog>
 		{:else if newLink}<NewLink
 				social={newLink.type.cardType === 'bigsocial'}
+				onswitch={newLink.type.cardType === 'bigsocial'
+					? () => {
+							const target = newLink?.type.type === 'bigsocial' ? 'social-icons' : 'bigsocial';
+							const entry = ed.fitting.find((e) => e.type.type === target);
+							if (entry) newLink = entry;
+						}
+					: undefined}
+				bigIcon={newLink.type.type === 'bigsocial'}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
 				button={newLink.type.cardType === 'button'}
 				oncancel={cancelPick}
 				onadd={(settings) => {
-					if (newLink?.type.cardType === 'bigsocial') {
-						const error = ed.saveSocial({
-							links: [{ href: settings.href, platform: '' }],
-							align: 'center',
-							verticalAlign: 'center'
-						});
-						ed.slot = null;
-						if (error) ed.say(error);
-						else void tick().then(focusAdded);
-					} else if (newLink) finish(newLink, settings);
+					if (newLink) finish(newLink, settings);
 					newLink = undefined;
 					added = false;
 				}}

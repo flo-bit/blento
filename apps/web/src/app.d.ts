@@ -30,6 +30,8 @@ declare global {
 				OG_IMAGES?: R2Bucket;
 				WORKER_VERSION?: { id: string };
 				STICKER_CATALOG?: Pick<typeof globalThis, 'fetch'>;
+				/** tools-atmo's media service (TMDB facts for review cards). Absent locally and in tests. */
+				TOOLS_MEDIA?: Pick<typeof globalThis, 'fetch'>;
 				CUSTOM_DOMAINS: KVNamespace;
 				OAUTH_SESSIONS: KVNamespace;
 				OAUTH_STATES: KVNamespace;

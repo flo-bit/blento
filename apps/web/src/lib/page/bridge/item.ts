@@ -13,13 +13,17 @@ import { configuredFeed } from '../feed.ts';
 import { splitSide } from '../split.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
-import { isSocialGroup, readSocial } from '../social.ts';
+import { canonicalPlyr } from '../cards/plyr/canonical.ts';
+import { AUTO, explicitLook, inheritedLook, readLook, type LookThemes } from '../look.ts';
+import { iconHex, isSocialGroup, readSocial, SOCIAL_PRESET } from '../social.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
+import { PET_COLLECTION, petUri } from '../cards/atmochi/pet.ts';
 
 type Data = Record<string, unknown>;
 export type AnyNode = Data & { id: string; children?: AnyNode[] };
 
 export interface ItemContext {
+	lookThemes?: LookThemes;
 	did: string;
 	/** What the write step still has to do for this page; applied in memory here. */
 	todo: Todo[];
@@ -56,15 +60,6 @@ function textData(node: AnyNode, sizes: string[]): Data {
 }
 
 const blobOf = (image: unknown): unknown => obj(image).image;
-
-/** A stored `theme#color` as the six hex digits the social icon card reads. */
-function hex(color: unknown): string | undefined {
-	const { r, g, b } = obj(color);
-	const channels = [r, g, b];
-	if (!channels.every((c) => Number.isInteger(c) && (c as number) >= 0 && (c as number) <= 255))
-		return undefined;
-	return channels.map((c) => (c as number).toString(16).padStart(2, '0')).join('');
-}
 
 /**
  * A blob that the write step will upload again with an image type (`reuploadBlob`): until then
@@ -173,6 +168,8 @@ function embed(content: Data): Mapped {
 		case 'soundcloud':
 			return card('soundcloud-embed', { href: uri });
 		case 'plyrfm': {
+			const canonical = canonicalPlyr(uri);
+			if (canonical) return card(canonical.cardType, { href: canonical.href });
 			const track = /^\/track\/(\d+)/.exec(url.pathname);
 			if (track) return card('plyr-fm', { href: `https://plyr.fm/embed/track/${track[1]}` });
 			const playlist = /^\/playlist\/([a-f0-9-]+)/i.exec(url.pathname);
@@ -228,15 +225,20 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 		}
 		return card('vcard', { vcard, displayName: title });
 	}
-	if (presentation === `${PRESENTATION}button`) return card('button', { text: title, href: uri });
+	if (presentation === `${PRESENTATION}button`)
+		return card('button', { text: title, href: uri, description: str(content.description) });
 	if (presentation === `${PRESENTATION}icon`) {
 		const stored = str(obj(node.presentation).platform);
 		const platform =
 			stored && ctx.platformHex(stored) ? stored : (ctx.detectPlatform(uri) ?? undefined);
-		const tile = hex(obj(node.presentation).color);
-		if (!platform && tile) {
+		const tile = iconHex(obj(node.presentation).color);
+		const icon =
+			blobOf(content.icon) ??
+			pendingBlob(ctx, node.id, 'content.icon')?.blob ??
+			pending('content.icon')?.url;
+		if (!platform && (tile || icon)) {
 			// A platform this app has no icon for: the coloured tile with its label, as before.
-			return card('bigsocial', { platform: stored, href: uri, color: tile });
+			return card('bigsocial', { platform: stored, href: uri, color: tile, title, icon });
 		}
 		if (platform) {
 			// The Germ card's caption became the link's title; that card had no surface of its own.
@@ -246,7 +248,9 @@ function link(node: AnyNode, ctx: ItemContext): Mapped {
 				{
 					platform,
 					href: uri,
-					color: ctx.platformHex(platform),
+					color: tile ?? ctx.platformHex(platform),
+					title,
+					icon,
 					label: germ ? title : undefined
 				},
 				germ ? 'transparent' : undefined,
@@ -341,7 +345,7 @@ const LATEST_CARDS: Record<string, (node: AnyNode) => Card> = {
 		card('latestLivestream', { href: str(obj(node.fallback).uri) })
 };
 
-function recordRef(node: AnyNode): Mapped {
+function recordRef(node: AnyNode, ctx: ItemContext): Mapped {
 	const content = obj(node.content);
 	const context = obj(content.context);
 	if (typeOf(context) === 'page.atmo.source#latestRecord') {
@@ -355,6 +359,8 @@ function recordRef(node: AnyNode): Mapped {
 	if (collection === 'site.standard.document')
 		return { body: { kind: 'document', document: null }, kind: 'document' };
 	if (typeOf(context)) return fallbackOf(node);
+	if (collection === PET_COLLECTION)
+		return content.uri === petUri(ctx.did) ? card('atmochiPet') : fallbackOf(node);
 	return (
 		(collection ? RECORD_CARDS[collection]?.(String(content.uri), node) : null) ?? fallbackOf(node)
 	);
@@ -540,7 +546,7 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 				linkToGoogleMaps: value.openInMaps === true || undefined
 			});
 		case `${CONTENT}recordRef`:
-			return recordRef(node);
+			return recordRef(node, ctx);
 		case `${CONTENT}view`:
 			return view(node);
 		case `${CONTENT}tile`: {
@@ -645,6 +651,23 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	const data: Data = 'cardData' in mapped ? mapped.cardData : {};
 	if (style.imageFrame && (mapped.cardType === 'image' || mapped.cardType === 'link')) {
 		data.imageFrame = readFrame(style);
+	}
+	// Only a look this build draws reaches the view; anything else is Auto.
+	const social = 'body' in mapped && mapped.body.kind === 'social' ? mapped.body.group : undefined;
+	const key = social ? SOCIAL_PRESET : mapped.cardType;
+	// Fallback and record links are not ordinary Link cards.
+	const look =
+		ctx.lookThemes &&
+		key &&
+		mapped.kind !== 'fallback' &&
+		mapped.kind !== 'recordLink' &&
+		explicitLook(style) === undefined
+			? inheritedLook(key, ctx.lookThemes, data.href)
+			: readLook(key, style);
+	if (look !== AUTO) {
+		data.look = look;
+		if (social) social.look = look;
+		else if (mapped.cardType === 'bigsocial' && look === 'clear') color = 'transparent';
 	}
 	const item: Item = {
 		id: node.id,

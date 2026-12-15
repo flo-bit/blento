@@ -98,6 +98,63 @@ test('canvas paste, duplicate and private copy across pages with pending uploads
 	await expect(cards.locator('img')).toHaveAttribute('src', /^blob:/);
 });
 
+test('canvas and chooser paste lists as one edit and keep plain links available', async ({
+	page
+}) => {
+	const cards = page.locator('[data-node][aria-label=Link]');
+	const links = 'https://example.org/studio\nhttps://example.org/news';
+	expect(await paste(page, `See ${links}`)).toBe(false);
+	expect(await paste(page, links)).toBe(true);
+	await expect(cards).toHaveCount(2);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(cards).toHaveCount(0);
+	await button(page, 'Add a card').click();
+	const search = page.getByLabel('Search, or paste a link');
+	await search.focus();
+	expect(await paste(page, links)).toBe(true);
+	await expect(search).toHaveValue(links.replace('\n', ' '));
+	await expect(cards).toHaveCount(0);
+	await search.press('Enter');
+	await expect(cards).toHaveCount(2);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(cards).toHaveCount(0);
+	await button(page, 'Add a card').click();
+	await search.fill('https://www.youtube.com/watch?v=abcdefghijk');
+	await expect(page.getByText('Add as YouTube', { exact: true })).toBeVisible();
+	await search.press('ArrowDown');
+	await search.press('Enter');
+	await expect(cards).toHaveCount(1);
+});
+
+test('a card Look follows history, the phone layout, draft and preview', async ({ page }) => {
+	await button(page, 'Add a card').click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Link', exact: true }).click();
+	await dialog.getByLabel('URL').fill('example.org/roof');
+	await dialog.getByLabel('Title').fill('Roof garden');
+	await dialog.getByRole('button', { name: 'Add link' }).click();
+	const card = page.locator('[data-node][aria-label=Link]');
+	async function settings() {
+		await card.hover();
+		await card.locator('[data-settings-button]').click();
+	}
+	await settings();
+	await dialog.getByText('Minimal', { exact: true }).click();
+	await expect(card.locator('strong')).toHaveText('Roof garden');
+	await page.keyboard.press('Escape');
+	await button(page, 'Undo').click();
+	await expect(card.locator('strong')).toHaveCount(0);
+	await button(page, 'Redo').click();
+	await page.getByRole('radio', { name: 'Phone' }).click();
+	await settings();
+	await expect(card.locator('strong')).toHaveText('Roof garden');
+	await page.keyboard.press('Escape');
+	await page.locator('[data-guest-draft="saved"]').waitFor();
+	await page.reload();
+	await button(page, 'Preview').click();
+	await expect(page.locator('strong').filter({ hasText: 'Roof garden' })).toBeVisible();
+});
+
 test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', async ({ page }) => {
 	await paste(page);
 	await button(page, 'Structure').click();

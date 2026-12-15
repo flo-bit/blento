@@ -3,10 +3,13 @@
 	import { Link, Image } from '@sketchyicons/svelte';
 	import { appLinkUri, toUri, type PageNode } from '@atmo-dev/kit/page';
 	import LinkImage from '../ui/LinkImage.svelte';
+	import { buttonAddress } from '../button-address.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { cellStyle, imageSrc } from '#lib/page/safe.ts';
 	import { frameStyle, readFrame } from '#lib/page/image-frame.ts';
-	import { buttonClass } from '#lib/page/components/Button.svelte';
+	import ButtonLabel from '#lib/page/cards/button/ButtonLabel.svelte';
+	import SiteButton from '#lib/page/cards/button/SiteButton.svelte';
+	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Sheet from '../ui/Sheet.svelte';
 	import EditLine from './EditLine.svelte';
@@ -16,8 +19,10 @@
 		ed,
 		node,
 		row,
-		button
-	}: { ed: EditorState; node: PageNode; row: boolean; button: boolean } = $props();
+		button,
+		look
+	}: { ed: EditorState; node: PageNode; row: boolean; button: boolean; look?: unknown } = $props();
+	const action = $derived(button ? buttonLook(look) : undefined);
 	const host = getPageHost();
 	let data = $derived(ed.settingsOf(node));
 	let title = $derived(String(data[button ? 'text' : 'title'] ?? ''));
@@ -44,7 +49,7 @@
 		if (message) ed.say(message);
 	}
 	function apply() {
-		const next = toUri(address) ?? (!button && appLinkUri(address));
+		const next = button ? buttonAddress(address) : (toUri(address) ?? appLinkUri(address));
 		error = !next ? 'Enter a valid address.' : next === href ? '' : (patch({ href: next }) ?? '');
 		return !error;
 	}
@@ -111,16 +116,18 @@
 		wrap
 		label={button ? 'Button text' : 'Title'}
 		placeholder={button ? 'Button text' : domain}
-		class={button
-			? row
-				? 'max-w-full text-center [font-size:inherit] [line-height:inherit] wrap-anywhere'
-				: 'max-w-full text-center [font-size:inherit] leading-tight wrap-anywhere'
-			: [
-					'block w-full text-left font-semibold wrap-anywhere',
-					!row && 'link-title line-clamp-2 text-lg font-bold'
-				]
-					.filter(Boolean)
-					.join(' ')}
+		class={action
+			? 'max-w-full [text-align:inherit] [letter-spacing:inherit] wrap-anywhere [text-transform:inherit] [font:inherit]'
+			: button
+				? row
+					? 'max-w-full text-center [font-size:inherit] [line-height:inherit] wrap-anywhere'
+					: 'max-w-full text-center [font-size:inherit] leading-tight wrap-anywhere'
+				: [
+						'block w-full text-left font-semibold wrap-anywhere',
+						!row && 'link-title line-clamp-2 text-lg font-bold'
+					]
+						.filter(Boolean)
+						.join(' ')}
 		onstart={select}
 		onchange={(value) =>
 			change({ [button ? 'text' : 'title']: value || (data.showBackgroundImage ? domain : '') })}
@@ -128,24 +135,19 @@
 {/snippet}
 
 {#if button}
-	<div
-		class={row
-			? [buttonClass({ size: 'lg' }), 'row-button rounded-card relative w-full py-3']
-			: 'flex size-full items-center justify-center'}
-	>
-		{#if row}{@render line()}{:else}
-			<span
-				class={[
-					'button-label inline-flex max-w-full items-center justify-center font-semibold',
-					node.style?.surface === 'transparent'
-						? 'button-pill bg-accent-400 dark:bg-accent-500 rounded-2xl px-5 py-2.5 text-xl'
-						: 'px-4 text-2xl'
-				]}
+	<div class={row ? 'relative w-full' : 'size-full'}>
+		{#if action}
+			<SiteButton look={action} settings={data} {row}>{@render line()}</SiteButton>
+		{:else}
+			<ButtonLabel
+				settings={{ ...data, look }}
+				{row}
+				transparent={node.style?.surface === 'transparent'}
 			>
 				{@render line()}
-			</span>
+			</ButtonLabel>
 		{/if}
-		{@render destination(true)}
+		{#if !action || !ed.settingsOpen}{@render destination(true)}{/if}
 	</div>
 {:else if row}
 	<div class="row-card rounded-card relative flex items-center gap-3 px-5 py-4">
@@ -216,13 +218,14 @@
 		>
 			<Input
 				aria-label="URL"
-				inputmode="url"
+				inputmode={button ? 'text' : 'url'}
 				autocomplete="off"
 				autocapitalize="off"
 				bind:value={address}
 				oninput={() => (error = '')}
 				onchange={apply}
 			/>
+			{#if button}<p class="mt-2 text-xs">URL, email or phone (+ country code)</p>{/if}
 			{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
 					{error}
 				</p>{/if}

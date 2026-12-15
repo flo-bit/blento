@@ -51,8 +51,9 @@ import { safePath } from './links.ts';
  * 16: independent headers, facing Zine pages, live cards, Grain and site sharing images.
  * 17: independent card content on each side of a Split.
  * 18: remove the inline card chooser's hydration markers from Story sections.
+ * 19: adaptive cards, per-card Looks, consent-gated embeds and Atmochi pets.
  */
-export const RENDER_VERSION = 18;
+export const RENDER_VERSION = 19;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

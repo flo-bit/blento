@@ -20,11 +20,13 @@ import { BlueskyPost } from '#lib/components/bluesky-post/index.ts';
 export function blentoPageHost(
 	did: string,
 	additionalData: Record<string, unknown> = {},
-	canEdit?: () => boolean
+	canEdit?: () => boolean,
+	handle?: string
 ): PageViewHost {
 	let live: ReturnType<typeof sourceReader> | undefined;
 	return {
 		did,
+		handle,
 		canEdit,
 		loaded(cardType, key) {
 			const entry = additionalData[cardType];
@@ -32,6 +34,16 @@ export function blentoPageHost(
 		},
 		blobUrl: (owner, blob, opts) =>
 			getCDNImageBlobUrl({ did: owner, blob, type: opts?.format === 'jpeg' ? 'jpeg' : 'webp' }),
+		async tangled(url, mode, signal) {
+			const { readCard } = await import('#lib/page/cards/tangled/adapter.ts');
+			return readCard(url, mode, {
+				fetch,
+				signal,
+				timeout: 6000,
+				allowedOrigins: ['https://public.api.bsky.app', 'https://api.tangled.org'],
+				now: () => new Date()
+			});
+		},
 		async stickerUrl(ref) {
 			const { resolvePin } = await import('#lib/page-blocks/stickers/records.ts');
 			return resolvePin(

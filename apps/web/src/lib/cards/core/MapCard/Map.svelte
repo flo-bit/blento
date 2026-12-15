@@ -2,6 +2,7 @@
 	import type { Item } from '#lib/types.ts';
 	import { MapLibre, Projection, Marker } from 'svelte-maplibre-gl';
 	import { setWorkerUrl, type Map as MapLibreMap } from 'maplibre-gl';
+	import 'maplibre-gl/dist/maplibre-gl.css';
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 
 	// Bundling moves MapLibre's module; emit the worker through Vite's worker pipeline.
@@ -40,6 +41,7 @@
 	<div class="h-full w-full">
 		<MapLibre
 			bind:map
+			autoloadGlobalCss={false}
 			class="h-full w-full"
 			style="https://tiles.openfreemap.org/styles/liberty"
 			zoom={item.cardData.zoom}

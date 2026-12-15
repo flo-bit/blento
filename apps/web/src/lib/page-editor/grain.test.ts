@@ -30,6 +30,12 @@ it.each(['grid', 'links', 'gallery'])(
 		const current = () => ed.find(id)!.node;
 		expect(ed.typeOf(current())?.cardType).toBe('grain-gallery');
 		ed.setLabel(current(), 'My caption');
+		ed.setLook(current(), 'stack');
+		expect(current().style).toMatchObject({ look: 'stack' });
+		ed.undo();
+		expect(current().style ?? {}).not.toHaveProperty('look');
+		ed.redo();
+		expect(current().style).toMatchObject({ look: 'stack' });
 		expect(
 			ed.editCard(current(), {
 				...ed.settingsOf(current()),
@@ -51,5 +57,6 @@ it.each(['grid', 'links', 'gallery'])(
 		expect(validateRecord(saved)).toEqual([]);
 		expect(JSON.stringify(saved)).toContain(`at://${did}/social.grain.gallery/other`);
 		expect(JSON.stringify(saved)).toContain('My caption');
+		expect(JSON.stringify(saved)).toContain('"look":"stack"');
 	}
 );

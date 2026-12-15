@@ -181,6 +181,13 @@
 		text-underline-offset: 0.35em;
 		text-decoration-thickness: 0.1em;
 	}
+	@media (pointer: coarse) {
+		summary,
+		.masthead :global(nav :is(a, button)) {
+			min-height: 44px;
+			align-content: center;
+		}
+	}
 	[data-layout='floating'] :global(nav) {
 		justify-content: center;
 	}
@@ -202,7 +209,7 @@
 		letter-spacing: -0.03em;
 	}
 	.masthead :global(.profile-description) {
-		max-width: 32rem;
+		max-width: min(100%, 32rem);
 		overflow-wrap: anywhere;
 	}
 	[data-profile-layout='center'] :global([data-profile]),

@@ -559,6 +559,47 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await expect(avatar).toHaveCount(0);
 });
 
+test('big social icon stays a single tile beside a one-link social list', async ({ page }) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const dialog = page.getByRole('dialog');
+	await button('Start editing').click();
+	await button('Add a card').click();
+	await button('Big social icon').click();
+	await dialog.getByLabel('URL').fill('github.com/example');
+	await dialog.getByRole('button', { name: 'Add link' }).click();
+	const tile = page.locator('[data-node][aria-label="Big social icon"]');
+	await expect(tile.locator('svg title').filter({ hasText: 'GitHub' })).toHaveCount(1);
+	await expect(tile.locator('[data-social-icons]')).toHaveCount(0);
+	await tile.hover();
+	await tile.getByRole('button', { name: 'Change source' }).click();
+	const profile = dialog.getByRole('textbox');
+	await profile.fill('https://www.instagram.com/example');
+	await profile.press('Enter');
+	await expect(tile.locator('svg title').filter({ hasText: 'Instagram' })).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await tile.focus();
+	const before = (await tile.boundingBox())!.width;
+	await tile.press('Shift+ArrowRight');
+	await expect.poll(async () => (await tile.boundingBox())!.width).toBeGreaterThan(before);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(async () => (await tile.boundingBox())!.width).toBe(before);
+	await button('Add').click();
+	await button('Card').click();
+	await button('Social icons').click();
+	await dialog.getByLabel('URL').fill('github.com/example');
+	await dialog.getByRole('button', { name: 'Add link' }).click();
+	const icons = page.locator('[data-social-icons]');
+	await expect(icons.locator('[data-icon-index]')).toHaveCount(1);
+	await expect(page.locator('[data-guest-draft="saved"]')).toBeVisible();
+	await page.reload();
+	await expect(tile).toBeVisible();
+	await button('Preview').click();
+	await expect(
+		page.locator('[data-preview] a[href="https://www.instagram.com/example"]')
+	).toHaveCount(1);
+	await expect(icons.locator('a')).toHaveCount(1);
+});
+
 test('social cards keep ordered links, custom icons and position, with settings beside the dots', async ({
 	page
 }) => {

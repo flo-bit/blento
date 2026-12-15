@@ -4,6 +4,7 @@
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Look from './Look.svelte';
+	import DefaultLooks from './DefaultLooks.svelte';
 	import ThemeDetails from './ThemeDetails.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import { layoutCode } from '../../page/layout-link.ts';
@@ -100,6 +101,10 @@
 			<Icon img={Globe} size={16} />Domains
 		</Button>{/if}
 	{#if pictureError}<p role="alert" class="text-sm">{pictureError}</p>{/if}
+	<details class="min-w-0 text-sm">
+		<summary class="cursor-pointer font-medium">Default looks</summary>
+		<DefaultLooks {ed} />
+	</details>
 	<Tabs
 		items={tabs}
 		label="Appearance"

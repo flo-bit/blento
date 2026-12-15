@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveObjectURL } from 'node:buffer';
 import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-editor/core';
 import { EditorState } from './editor.svelte.ts';
-import { kindOf, openEditor } from './document.ts';
+import { leafOf } from './bridge.ts';
+import { cellOf, kindOf, openEditor } from './document.ts';
 import { importTrial, newGuest, trialWriter } from './guest.ts';
 import { profileLinks } from './starter.ts';
 import { legacySheet } from './sticker-sheet.fixture.ts';
@@ -431,32 +432,70 @@ describe('Getting started', () => {
 			])
 		});
 	});
-	it('upgrades a single social icon on edit and keeps the group intact through layout changes and publication', async () => {
+	it('reads migrated icon leaves and keeps Germ captions separate from grouped links', () => {
+		const ed = editor();
+		ed.start('bento');
+		const migrated = {
+			id: 'legacy',
+			kind: 'leaf',
+			content: { $type: 'page.atmo.content#link', uri: 'https://github.com/example' },
+			presentation: { $type: 'page.atmo.presentation#icon', platform: 'github' }
+		} as const;
+		expect(ed.elementOf(migrated)?.name).toBe('Big social icon');
+		expect(leafOf(migrated, ed.doc, undefined, undefined)?.item.cardType).toBe('bigsocial');
+		expect(ed.addFromUrl('https://ger.mx/example')).toHaveProperty('id');
+		expect(ed.typeOf(ed.selectedNode!)?.type).toBe('germ');
+		expect(ed.settingsOf(ed.selectedNode!).label).toBe('Message me on Germ');
+	});
+	it('keeps singles and one-icon groups distinct through edits, layouts and publication', async () => {
 		const repo = new FakeRepo(owner);
 		const blank = blankDocument(owner, '3lcqwrgw7yy22');
 		const ed = new EditorState(openEditor(repo.host(), blank), async () => blank);
 		ed.start('bento');
-		const element = ed.fitting.find((e) => e.type.cardType === 'bigsocial')!;
+		const element = ed.fitting.find((e) => e.name === 'Big social icon')!;
+		const list = ed.fitting.find((e) => e.name === 'Social icons')!;
+		expect(ed.detect('https://www.instagram.com/example')?.element).toBe(element);
 		ed.addElement(element, { href: 'https://github.com/example', platform: 'github' });
 		const single = ed.selectedNode!;
-		expect(isSocialGroup(single)).toBe(false);
-		const group = readSocial(single);
+		expect(ed.elementOf(single)).toBe(element);
+		expect(cellOf(single, 'wide')).toMatchObject({ width: 2, height: 2 });
+		expect(cellOf(single, 'default')).toMatchObject({ width: 4, height: 4 });
+		expect(
+			ed.editCard(single, { href: 'https://www.instagram.com/example', platform: 'instagram' })
+		).toBeUndefined();
+		const edited = ed.find(single.id)!.node;
+		expect(edited.presentation).toMatchObject({
+			$type: 'page.atmo.presentation#icon',
+			platform: 'instagram'
+		});
+		expect(edited.children).toBeUndefined();
+		expect(ed.saveSocial(readSocial(edited), edited)).toBeTruthy();
+		ed.undo();
+		expect(ed.find(single.id)!.node).toEqual(single);
+		ed.redo();
+		ed.addElement(list, { href: 'https://github.com/example' });
+		const icons = ed.selectedNode!;
+		expect(ed.elementOf(icons)).toBe(list);
+		expect(cellOf(icons, 'wide')).toMatchObject({ width: 4, height: 2 });
+		expect(cellOf(icons, 'default')).toMatchObject({ width: 8, height: 4 });
+		expect(leafOf(icons, ed.doc, undefined, undefined)?.body.kind).toBe('social');
+		const group = readSocial(icons);
 		expect(group.links[0].platform).toBe('github');
 		group.links.push({ href: 'example.com/music', platform: 'spotify' });
 		group.verticalAlign = 'bottom';
 		group.align = 'end';
-		expect(ed.saveSocial(group, single)).toBeUndefined();
-		const card = ed.find(single.id)!.node;
-		expect(card.placement).toEqual(single.placement);
+		expect(ed.saveSocial(group, icons)).toBeUndefined();
+		const card = ed.find(icons.id)!.node;
+		expect(card.placement).toEqual(icons.placement);
 		expect(isSocialGroup(card)).toBe(true);
 		ed.undo();
-		expect(ed.find(single.id)!.node).toEqual(single);
+		expect(ed.find(icons.id)!.node).toEqual(icons);
 		ed.redo();
 		ed.setCardColor(card, 'violet');
 		const changed = readSocial(card);
 		changed.links.reverse();
-		expect(ed.saveSocial(changed, ed.find(single.id)!.node)).toBeUndefined();
-		expect(readSocial(ed.find(single.id)!.node)).toEqual(changed);
+		expect(ed.saveSocial(changed, ed.find(icons.id)!.node)).toBeUndefined();
+		expect(readSocial(ed.find(icons.id)!.node)).toEqual(changed);
 		ed.setLayout(ed.content[0], 'links');
 		expect(kindOf(ed.content[0])).toBe('links');
 		await ed.core.refreshWritable();
@@ -474,9 +513,15 @@ describe('Getting started', () => {
 		const published = leaves(
 			pageSections(stored, { cards: createCardRegistry(types), leaf, fallback: leaf })
 		);
-		expect(published).toHaveLength(1);
-		expect(published[0].body).toEqual({ kind: 'social', group: changed });
-		expect(published[0].item.color).toBe('violet');
+		expect(published).toHaveLength(2);
+		const tile = published.find((item) => item.id === single.id)!;
+		expect(tile.body.kind).toBe('card');
+		expect(tile.item.cardType).toBe('bigsocial');
+		expect(tile.item.cardData).toMatchObject({ platform: 'instagram' });
+		expect(leafOf(edited, ed.doc, undefined, undefined)?.item.cardData).toEqual(tile.item.cardData);
+		const row = published.find((item) => item.id === icons.id)!;
+		expect(row.body).toEqual({ kind: 'social', group: changed });
+		expect(row.item.color).toBe('violet');
 	});
 	it('publishes pinned artwork as an AT link, including the bridge back to page views', async () => {
 		const repo = new FakeRepo(owner);

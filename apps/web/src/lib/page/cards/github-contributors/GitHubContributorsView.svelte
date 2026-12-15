@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
+	import { safeSrc, safeHref } from '../../safe.ts';
+	import Pager from '../fit/Pager.svelte';
 	import ImageGrid from '../../components/ImageGrid.svelte';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
@@ -23,11 +25,24 @@
 	let layout: 'grid' | 'cinema' = $derived(settings.layout ?? 'grid');
 	let shape: 'square' | 'circle' = $derived(settings.shape ?? 'square');
 
+	const repository = useLive(
+		host,
+		(sources) => loads.repository(owner, repo, sources),
+		() => settings.look !== 'repository' || !!data?.loaded
+	);
+	const details = $derived(
+		(data?.loaded as { repository?: typeof repository.value } | undefined)?.repository ??
+			repository.value
+	);
 	const live = useLive(
 		host,
 		(sources) =>
 			loads.githubContributors(nodeFor('githubContributors', settings, host.did), sources),
-		() => !!(data?.loaded as unknown[] | undefined)?.length || !owner || !repo
+		() =>
+			settings.look === 'repository' ||
+			!!(data?.loaded as unknown[] | undefined)?.length ||
+			!owner ||
+			!repo
 	);
 	let allContributors: GitHubContributor[] = $derived(
 		((data?.loaded as GitHubContributor[] | undefined)?.length
@@ -56,6 +71,45 @@
 			</span>
 		</div>
 	{/if}
+{:else if settings.look === 'repository'}
+	<a
+		class="flex h-full flex-col justify-center gap-2 p-4"
+		target="_blank"
+		rel="noopener noreferrer"
+		href={safeHref(`https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`)}
+	>
+		<span class="truncate text-xs opacity-70">GitHub · {owner}</span>
+		<strong class="truncate text-xl">{repo}</strong>
+		{#if details?.description}<span class="line-clamp-3 text-sm">{details.description}</span>{/if}
+		{#if details}<div class="flex flex-wrap gap-2 text-xs opacity-80">
+				{details.language ?? ''}
+				{#if details.stars != null}<span>
+						{details.stars} stars
+					</span>{/if}{#if details.forks != null}<span>{details.forks} forks</span>{/if}
+			</div>{/if}
+	</a>
+{:else if settings.look === 'people' && namedContributors.length}
+	<Pager label="Contributors">
+		{#each namedContributors as person (person.username)}<div role="listitem">
+				<a
+					class="flex h-full items-center gap-2 px-3"
+					href={safeHref(`https://github.com/${encodeURIComponent(person.username)}`)}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{#if person.avatarUrl}<img
+							class="size-8 rounded-full"
+							src={safeSrc(person.avatarUrl)}
+							alt=""
+							loading="lazy"
+						/>{/if}<span class="truncate">{person.username}</span><span
+						class="ml-auto text-sm opacity-70"
+					>
+						{person.contributions}<span class="sr-only"> contributions</span>
+					</span>
+				</a>
+			</div>{/each}
+	</Pager>
 {:else}
 	<ImageGrid items={gridItems} {layout} {shape} tooltip />
 {/if}

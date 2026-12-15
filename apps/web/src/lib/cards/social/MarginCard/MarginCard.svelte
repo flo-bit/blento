@@ -8,6 +8,7 @@
 		getHandleContext
 	} from '#lib/website/data/context.ts';
 	import { CardDefinitionsByType } from '../..';
+	import Reading from '#lib/page/cards/articles/Reading.svelte';
 	import type { MarginEntry } from './index';
 	import Button from '#lib/page/components/Button.svelte';
 
@@ -63,7 +64,23 @@
 </script>
 
 <div class={['flex h-full flex-col overflow-y-auto px-5 py-4', item.cardData.label ? 'pt-12' : '']}>
-	{#if filtered && filtered.length > 0}
+	{#if filtered?.length && item.cardData.look === 'quote'}
+		<Reading
+			name="Margin"
+			entries={filtered.map((entry) => {
+				const selector = entry.value.target?.selector;
+				const quote = (Array.isArray(selector) ? selector : [selector]).find(
+					(s) => typeof s?.exact === 'string'
+				)?.exact;
+				return {
+					uri: entry.uri,
+					href: getMarginUrl(entry),
+					title: entry.value.title || quote || entry.type,
+					text: entry.value.body?.value || entry.value.source || entry.value.target?.source
+				};
+			})}
+		/>
+	{:else if filtered && filtered.length > 0}
 		<div class="flex flex-col gap-3">
 			{#each filtered as entry (entry.uri)}
 				{@const source =

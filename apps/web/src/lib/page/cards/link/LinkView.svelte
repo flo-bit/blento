@@ -12,7 +12,53 @@
 	let faviconHasError = $state(false);
 </script>
 
-{#if settings.showBackgroundImage && settings.image}
+{#if ['tangled', 'tickets', 'commits'].includes(settings.look) && /^https:\/\/tangled\.(org|sh)\//i.test(settings.href)}
+	{#await import('../tangled/TangledLink.svelte')}
+		<a href={safeHref(settings.href)} class="block p-3 wrap-anywhere">
+			{settings.title || settings.href}
+		</a>
+	{:then module}
+		<module.default url={settings.href} look={settings.look} editing={isEditing} />
+	{/await}
+{:else if ['editorial', 'minimal', 'icon'].includes(settings.look)}
+	<div
+		class="flex h-full flex-col items-center justify-center gap-2 overflow-hidden p-3 text-center"
+		style="container-type:size"
+	>
+		{#if settings.look === 'editorial' && settings.image}
+			<img
+				class="min-h-0 w-full flex-1 rounded-xl object-cover"
+				style={cellStyle(frameStyle(settings.imageFrame) ?? {})}
+				src={imageSrc(settings.image, host)}
+				alt=""
+			/>
+		{:else if settings.look === 'icon' && settings.favicon && !faviconHasError}
+			<img
+				class="size-[min(55cqw,55cqh)] object-contain"
+				src={imageSrc(settings.favicon, host)}
+				onerror={() => (faviconHasError = true)}
+				alt=""
+			/>
+		{/if}
+		<strong class="line-clamp-2 text-[clamp(1rem,7cqw,2rem)] leading-tight wrap-anywhere">
+			{settings.title || settings.domain || settings.href}
+		</strong>
+		{#if settings.domain && settings.title && settings.look !== 'icon'}<span
+				class="max-w-full truncate text-xs opacity-70"
+			>
+				{settings.domain}
+			</span>{/if}
+		{#if !isEditing && settings.href}<a
+				class="absolute inset-0"
+				href={safeHref(settings.href)}
+				target="_blank"
+				rel="noopener noreferrer"
+				use:qrOverlay={{ context: { title: settings.title } }}
+			>
+				<span class="sr-only">{settings.title || settings.href}</span>
+			</a>{/if}
+	</div>
+{:else if settings.showBackgroundImage && settings.image}
 	{@const crop = frameStyle(settings.imageFrame)}
 	<div class="link-card relative flex h-full flex-col justify-end p-4">
 		<img

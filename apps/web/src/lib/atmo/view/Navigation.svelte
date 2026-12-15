@@ -6,7 +6,7 @@
 </script>
 
 <nav
-	aria-label={view.header ? 'Pages' : undefined}
+	aria-label="Pages"
 	class={view.header
 		? undefined
 		: 'mx-auto flex max-w-lg flex-wrap items-center gap-x-6 gap-y-2 px-8 pt-6 @5xl/wrapper:max-w-4xl @5xl/wrapper:px-12'}
@@ -25,7 +25,7 @@
 				class={view.header
 					? undefined
 					: [
-							'transition-colors',
+							'wrap-anywhere transition-colors pointer-coarse:min-h-11 pointer-coarse:content-center',
 							item.current
 								? 'text-accent-600 dark:text-accent-400'
 								: 'text-base-600 hover:text-base-900 dark:text-base-400 dark:hover:text-base-50'

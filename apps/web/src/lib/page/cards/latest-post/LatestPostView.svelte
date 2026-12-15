@@ -1,6 +1,11 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
+	import { toFitPosts } from '../fit/adapt.ts';
+	import PostCard from '../fit/PostCard.svelte';
+	import PostReader from '../fit/PostReader.svelte';
+	import type { FitPost } from '../fit/types.ts';
+	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 
@@ -8,23 +13,35 @@
 	// had none (`live`), as before.
 	let { data }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
-	const BlueskyPost = host.post;
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
 		(sources) => loads.latestPost(nodeFor('latestPost', settings, host.did), sources),
 		() => !!data?.loaded
 	);
-	const feed = $derived(((data?.loaded ?? live.value) as { feed?: any[] } | undefined)?.feed);
+	const feed = $derived(((data?.loaded ?? live.value) as { feed?: unknown[] } | undefined)?.feed);
+	const post = $derived(toFitPosts(feed)[0]);
+	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 </script>
 
-<div class="flex h-full flex-col justify-center-safe overflow-y-scroll p-4">
-	{#if feed?.[0]?.post}
-		<div class={[settings.label ? 'pt-8' : '']}>
-			<BlueskyPost showLogo feedViewPost={feed?.[0].post}></BlueskyPost>
+<div class={['h-full', settings.label && 'pt-8']}>
+	{#if post}
+		<PostCard
+			{post}
+			look={settings.look}
+			showAuthor={post.author.did !== host.did}
+			read={(post, trigger) => (reading = { post, trigger })}
+		/>
+	{:else if feed}
+		<div class="flex h-full items-center justify-center p-4 text-center text-sm opacity-75">
+			No posts yet
 		</div>
-		<div class="h-4 w-full"></div>
 	{:else}
-		Your latest bluesky post will appear here.
+		<LiveStatus pending={live.pending} loading="Loading post…" unavailable="Post unavailable" />
 	{/if}
 </div>
+{#if reading}
+	{#key reading.post.uri}
+		<PostReader post={reading.post} trigger={reading.trigger} close={() => (reading = undefined)} />
+	{/key}
+{/if}

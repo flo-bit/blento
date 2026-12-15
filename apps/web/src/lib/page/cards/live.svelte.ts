@@ -10,22 +10,26 @@ export function useLive<T>(
 	host: PageViewHost,
 	read: (sources: SourceReader) => Promise<T | undefined>,
 	skip: () => boolean
-): { readonly value: T | undefined; readonly ready: Promise<void> } {
+): { readonly value: T | undefined; readonly ready: Promise<void>; readonly pending: boolean } {
 	let value: T | undefined = $state();
+	let pending = $state(true);
 	let done: () => void = () => {};
 	const ready = new Promise<void>((resolve) => (done = resolve));
-	onMount(() => {
-		const sources = skip() ? undefined : host.liveSources?.();
-		if (!sources) return done();
-		read(sources).then(
-			(result) => {
-				value = result;
-				done();
-			},
-			() => done()
-		);
+	onMount(async () => {
+		try {
+			const sources = skip() ? undefined : host.liveSources?.();
+			if (sources) value = await read(sources);
+		} catch {
+			// No result, including when a source cannot be constructed.
+		} finally {
+			pending = false;
+			done();
+		}
 	});
 	return {
+		get pending() {
+			return pending;
+		},
 		get value() {
 			return value;
 		},

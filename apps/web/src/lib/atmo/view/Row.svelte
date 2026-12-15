@@ -6,10 +6,9 @@
 	import BigSocialRow from '#lib/page/cards/bigsocial/BigSocialRow.svelte';
 	import SocialIcons from '#lib/page/cards/bigsocial/SocialIcons.svelte';
 	import { safeLinkHref } from '@atmo-dev/kit/urls';
-	import { buttonClass } from '#lib/page/components/Button.svelte';
+	import ButtonView from '#lib/page/cards/button/ButtonView.svelte';
 	import { marked } from 'marked';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
-	import { platformsData } from '#lib/page/platforms.ts';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import { sanitize } from '#lib/page/sanitize.ts';
 	import type { Leaf } from '#lib/page/types.ts';
@@ -23,7 +22,7 @@
 	import FeedEvents from './FeedEvents.svelte';
 
 	// A leaf outside a grid: in a links column, or as a section of its own.
-	// Keep link/button anchors here: moving them drops this file's scoped CSS class from stored HTML.
+	// Keep link anchors here: moving them drops this file's scoped CSS class from stored HTML.
 	let {
 		leaf,
 		section,
@@ -39,7 +38,6 @@
 
 	const data = $derived(leaf.item.cardData);
 	const type = $derived(leaf.body.kind === 'card' ? leaf.item.cardType : leaf.body.kind);
-	const platform = $derived(platformsData[data.platform as string]);
 	const vcard = $derived(
 		type === 'vcard' ? `data:text/vcard;charset=utf-8,${encodeURIComponent(data.vcard)}` : undefined
 	);
@@ -84,18 +82,10 @@
 		{data.text}
 	</h2>
 {:else if type === 'button'}
-	<a
-		id={leaf.id}
-		href={safeLinkHref(data.href || '#')}
-		target="_blank"
-		rel="noopener noreferrer"
-		class={[buttonClass({ size: 'lg' }), 'row-button rounded-card w-full py-3']}
-	>
-		{data.text || 'Link'}
-	</a>
-{:else if type === 'bigsocial' && platform}
-	<BigSocialRow item={leaf.item} {section} />
-{:else if type === 'link' || type === 'vcard' || type === 'bigsocial'}
+	<ButtonView rowId={leaf.id} data={{ settings: data, color: leaf.item.color }} />
+{:else if type === 'bigsocial'}
+	<BigSocialRow item={leaf.item} {section} {editing} />
+{:else if type === 'link' || type === 'vcard'}
 	<a
 		id={leaf.id}
 		href={vcard ?? safeLinkHref(data.href)}

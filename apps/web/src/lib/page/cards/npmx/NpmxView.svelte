@@ -1,96 +1,165 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
-	import { safeHref, safeSrc } from '../../safe.ts';
+	import { safeHref } from '../../safe.ts';
+	import Pager from '../fit/Pager.svelte';
+	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 	import RelativeTime from '../../components/RelativeTime.svelte';
 
-	// `data.loaded`: what `load` read; in the browser only when the render had none.
-	let { data, editing }: CardViewProps<CardData> = $props();
+	// `data.loaded`: the owner's liked packages; in the browser only when the render had none.
+	// The card pages through whole rows. A row always has the package's name and when it was
+	// liked; the registry's version, description and downloads show where the page has them.
+	let { data }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
-		(sources) => loads.recordList(nodeFor('npmxLikes', settings, did), sources),
+		(sources) => loads.npmxLikes(nodeFor('npmxLikes', settings, did), sources),
 		() => !!data?.loaded
 	);
 	interface NpmxLike {
 		uri: string;
-		value: {
-			subjectRef: string;
-			createdAt: string;
-		};
+		value: { subjectRef?: string; createdAt?: string };
+		package?: { version?: string; description?: string; weeklyDownloads?: number };
 	}
 
 	const feed = $derived((data?.loaded ?? live.value) as NpmxLike[] | undefined);
-
-	function getPackageName(like: NpmxLike): string {
-		return like.value.subjectRef.split('/package/')[1] ?? like.value.subjectRef;
-	}
+	const likes = $derived(
+		(feed ?? []).flatMap((like) => {
+			const name = loads.npmPackage(like.value?.subjectRef);
+			if (!name) return [];
+			const at = Date.parse(like.value.createdAt ?? '');
+			return [
+				{ uri: like.uri, name, at: Number.isNaN(at) ? undefined : at, details: like.package }
+			];
+		})
+	);
+	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+	const muted = 'text-base-500 dark:text-base-400 accent:text-accent-950/70';
 </script>
 
-{#snippet likeItem(like: NpmxLike)}
-	<div class="flex w-full items-center gap-3">
-		<div
-			class="text-accent-500 accent:text-accent-950 flex size-8 shrink-0 items-center justify-center"
-		>
-			<svg
-				xmlns="http://www.w3.org/2000/svg"
-				fill="none"
-				viewBox="0 0 24 24"
-				stroke-width="1.5"
-				stroke="currentColor"
-				class="size-5"
-			>
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9"
-				/>
-			</svg>
-		</div>
-		<div class="min-w-0 flex-1">
-			<div class="inline-flex w-full max-w-full items-baseline justify-between gap-2">
-				<div
-					class="text-accent-500 accent:text-accent-950 min-w-0 flex-1 shrink truncate text-sm font-semibold"
-				>
-					{getPackageName(like)}
+<div class={['likes h-full', settings.look === 'shelf' && 'shelf', settings.label && 'pt-8']}>
+	{#if likes.length}
+		<Pager label="Liked packages">
+			{#each likes as like (like.uri)}
+				<div class="item" role="listitem">
+					<a
+						class="row focus-visible:outline-accent-500 focus-visible:outline-2 focus-visible:-outline-offset-2"
+						href={safeHref(`https://npmx.dev/package/${like.name}`)}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						<span class="name text-accent-500 accent:text-accent-950">{like.name}</span>
+						{#if like.at}
+							<span class={['when', muted]}><RelativeTime date={like.at} locale="en-US" /></span>
+						{/if}
+						{#if like.details?.description}
+							<span class="about">{like.details.description}</span>
+						{/if}
+						{#if like.details?.version || like.details?.weeklyDownloads !== undefined}
+							<span class={['facts', muted]}>
+								{#if like.details.version}<span>v{like.details.version}</span>{/if}
+								{#if like.details.weeklyDownloads !== undefined}
+									<span>{compact.format(like.details.weeklyDownloads)} a week</span>
+								{/if}
+							</span>
+						{/if}
+					</a>
 				</div>
-				{#if like.value.createdAt}
-					<div class="text-base-500 dark:text-base-400 accent:text-white/60 shrink-0 text-xs">
-						<RelativeTime date={new Date(like.value.createdAt)} locale="en-US" /> ago
-					</div>
-				{/if}
-			</div>
-		</div>
-	</div>
-{/snippet}
-
-<div class="z-10 flex h-full w-full flex-col gap-3 overflow-y-scroll p-4">
-	{#if feed && feed.length > 0}
-		{#each feed as like (like.uri)}
-			<a
-				href={safeHref(`https://npmx.dev/package/${getPackageName(like)}`)}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="w-full"
-			>
-				{@render likeItem(like)}
-			</a>
-		{/each}
+			{/each}
+		</Pager>
 	{:else if feed}
-		<div
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
-		>
+		<div class={['flex h-full items-center justify-center p-4 text-center text-sm', muted]}>
 			No liked packages found.
 		</div>
 	{:else}
-		<div
-			class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
-		>
-			Loading likes...
-		</div>
+		<LiveStatus pending={live.pending} loading="Loading likes…" unavailable="Likes unavailable" />
 	{/if}
 </div>
+
+<style>
+	.likes {
+		--pager-row: 2.75rem;
+		--pager-pad: 0.5rem;
+	}
+	.shelf {
+		--pager-row: 5.75rem;
+	}
+	.item {
+		container: like / size;
+		display: flex;
+		min-width: 0;
+		min-height: 0;
+	}
+	.row {
+		display: grid;
+		flex: 1;
+		grid-template: 'name when' auto 'about about' auto 'facts facts' auto / minmax(0, 1fr) auto;
+		gap: 0.125rem 0.75rem;
+		align-content: center;
+		min-width: 0;
+		padding-inline: 1rem;
+		color: inherit;
+		text-decoration: none;
+	}
+	.name {
+		grid-area: name;
+		overflow: hidden;
+		font-size: 0.875rem;
+		font-weight: 600;
+		line-height: 1.375rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.when {
+		grid-area: when;
+		align-self: center;
+		font-size: 0.75rem;
+	}
+	.about,
+	.facts {
+		display: none;
+		font-size: 0.75rem;
+		line-height: 1.125rem;
+	}
+	.about {
+		grid-area: about;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 1;
+		line-clamp: 1;
+	}
+	.facts {
+		grid-area: facts;
+		gap: 0.625rem;
+		font-variant-numeric: tabular-nums;
+	}
+	/* A row tall enough shows what the registry said. */
+	@container like (height >= 4.25rem) {
+		.facts {
+			display: flex;
+		}
+	}
+	@container like (height >= 5.5rem) {
+		.about {
+			display: -webkit-box;
+		}
+	}
+	@container like (height >= 6.75rem) {
+		.about {
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+	}
+	@container like (width < 12rem) {
+		.row {
+			padding-inline: 0.75rem;
+		}
+		.when {
+			display: none;
+		}
+	}
+</style>

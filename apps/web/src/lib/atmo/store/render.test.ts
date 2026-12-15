@@ -244,6 +244,45 @@ describe('renderSite', () => {
 		]);
 	});
 
+	it('stores changed inherited button HTML but skips pages with an unchanged override', async () => {
+		const { render } = await import('svelte/server');
+		const { default: ButtonView } = await import('../../page/cards/button/ButtonView.svelte');
+		const { PAGE_HOST } = await import('../../page/context.ts');
+		const { readNode } = await import('../../page/bridge/item.ts');
+		const node = {
+			id: 'contact',
+			kind: 'leaf',
+			content: {
+				$type: 'page.atmo.content#link',
+				title: 'Contact',
+				uri: 'mailto:studio@example.org'
+			},
+			presentation: { $type: 'page.atmo.presentation#button' }
+		};
+		function draw(button: string, page?: unknown) {
+			const settings = readNode(node, {
+				did: DID,
+				todo: [],
+				detectPlatform: () => null,
+				platformHex: () => undefined,
+				lookThemes: { site: { cardLooks: { button } }, page }
+			})!.leaf.item.cardData;
+			return render(ButtonView, {
+				props: { data: { settings } },
+				context: new Map([[PAGE_HOST, {}]])
+			}).body;
+		}
+		for (const button of ['outline', 'minimal']) {
+			site()['/'].html = draw(button);
+			site()['/about'].html = draw(button, { cardLooks: { button: 'auto' } });
+			const result = await run();
+			expect(html(pageKey(DID, 'c', '/'))).toContain(`data-action="${button}"`);
+			expect(html(pageKey(DID, 'c', '/about'))).toContain('data-action="auto"');
+			if (button === 'minimal')
+				expect(result.pages.filter((p) => p.written).map((p) => p.path)).toEqual(['/']);
+		}
+	});
+
 	it('deletes the copy of a path the site no longer has', async () => {
 		await run();
 		site()['/'].links = [];

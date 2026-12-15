@@ -50,6 +50,7 @@ import {
 	type Todo
 } from '@blento/legacy-migrate';
 import type { AnyNode } from './item.ts';
+import { ATMOCHI, petUri } from '../cards/atmochi/pet.ts';
 
 type Data = Record<string, unknown>;
 
@@ -388,6 +389,7 @@ const kinds: CardKind[] = [
 			const title = str(data.text) ?? 'Link';
 			const uri = toUri(data.href);
 			const parts = uri ? link(uri, title) : { content: { $type: `${CONTENT}text`, text: title } };
+			if (uri && parts.content) parts.content.description = truncate(str(data.description), 3000);
 			parts.presentation = { $type: `${PRESENTATION}button` };
 			return parts;
 		}
@@ -561,6 +563,16 @@ const kinds: CardKind[] = [
 		level: 'content',
 		parts: (_data, ctx) => ({
 			content: { $type: `${CONTENT}recordRef`, uri: `at://${ctx.did}/actor.rpg.sprite/self` }
+		})
+	},
+	{
+		// The owner's Atmochi pet (`pet/self`); apps that do not draw it link to Atmochi.
+		kind: 'atmochiPet',
+		cardType: 'atmochiPet',
+		level: 'content',
+		parts: (_data, ctx) => ({
+			content: { $type: `${CONTENT}recordRef`, uri: petUri(ctx.did) },
+			fallback: fallback('Atmochi pet', ATMOCHI)
 		})
 	},
 	{

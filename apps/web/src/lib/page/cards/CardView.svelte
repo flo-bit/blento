@@ -51,12 +51,14 @@
 {#if View}
 	<svelte:boundary>
 		<View {...viewProps} />
-		{#snippet failed(error)}
-			<div class="text-base-600 dark:text-base-400 m-4 text-xs">
-				Failed to render <code>{item.cardType}</code>: {(error as Error)?.message ?? String(error)}
+		{#snippet failed()}
+			<div class="grid h-full place-items-center p-4 text-center text-sm opacity-75">
+				Card unavailable
 			</div>
 		{/snippet}
 	</svelte:boundary>
 {:else}
-	<div class="m-4">Unsupported card type: {item.cardType}</div>
+	<div class="grid h-full place-items-center p-4 text-center text-sm wrap-anywhere opacity-75">
+		{#if host.canEdit?.()}Unsupported card type: {item.cardType}{:else}Card unavailable{/if}
+	</div>
 {/if}

@@ -1,3 +1,4 @@
+import { maxPastedLinks, pastedLinks } from './paste-links.ts';
 import { validImage } from '../page-blocks/media/upload.ts';
 import type { EditorState } from './editor.svelte.ts';
 import { cardOf, cardSection, duplicateCard, revealCard, transfer, type Card } from './compose.ts';
@@ -64,18 +65,12 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 			return;
 		}
 		const file = data.files[0];
-		const text = data.getData('text/plain').trim();
+		const links = file ? null : pastedLinks(data.getData('text/plain'));
 		if (file) {
 			if (!file.type.startsWith('image/')) return;
 			if (data.files.length !== 1 || !validImage(file) || file.type === 'image/svg+xml')
 				return ed.say('Paste one PNG, JPEG, GIF or WebP up to 10 MB.');
-		} else if (text.startsWith('at://')) {
-			if (!ed.detect(text)) return;
-		} else {
-			if (!/^https?:\/\/[^\s\\]+$/i.test(text) || !URL.canParse(text)) return;
-			const url = new URL(text);
-			if (url.username || url.password) return;
-		}
+		} else if (!links || links.some((link) => link.startsWith('at://') && !ed.detect(link))) return;
 		event.preventDefault();
 		if (ed.section && !cardSection(ed.section))
 			return ed.say('Select a card section to paste here.');
@@ -84,11 +79,16 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 			const before = ed.selected;
 			ed.addImageFile(file);
 			if (ed.selected && ed.selected !== before) revealCard(ed, ed.selected);
-		} else {
-			const result = ed.addFromUrl(text);
+		} else if (links) {
+			if (links.length > maxPastedLinks)
+				return ed.say(`Paste up to ${maxPastedLinks} links at once.`);
+			const result = ed.addFromUrls(links);
 			if (!result) ed.say('Choose a section that accepts links.');
 			else if ('error' in result) ed.say(result.error);
-			else revealCard(ed, result.id);
+			else {
+				revealCard(ed, result.id);
+				if (links.length > 1) ed.say(`Added ${links.length} cards.`);
+			}
 		}
 	}
 	function duplicate(event: KeyboardEvent) {
