@@ -123,7 +123,9 @@
 			? `Paste up to ${maxPastedLinks} links at once.`
 			: links && links.length > 1 && ed.splitSlot
 				? 'Paste one link at a time into a Split.'
-				: ''
+				: links && links.length > 1 && ed.cardSlot
+					? 'A Card section holds one card. Paste one link.'
+					: ''
 	);
 	/** Cards, live lists and the Split's own side by name. */
 	function named(): Result[] {

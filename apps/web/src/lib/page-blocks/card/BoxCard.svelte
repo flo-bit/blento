@@ -28,6 +28,12 @@
 	let view = $state<Leaf>();
 	const handle =
 		'absolute z-10 grid size-8 place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50';
+	// As on grid cards and rows: a finger reaches further outwards than the 32px drawn.
+	const reach = $derived(
+		touch
+			? "before:absolute before:-top-2 before:bottom-0 before:place-self-stretch before:content-[''] "
+			: ''
+	);
 	export function edit(event?: KeyboardEvent) {
 		return view?.edit(event);
 	}
@@ -66,7 +72,11 @@
 			type="button"
 			data-remove
 			aria-label="Delete {ed.nameOf(node)}"
-			class={[handle, '-top-3 -left-3 cursor-pointer hover:text-red-500']}
+			class={[
+				handle,
+				'-top-3 -left-3 cursor-pointer hover:text-red-500',
+				reach && [reach, 'before:right-0 before:-left-2']
+			]}
 			onclick={(event) => {
 				event.stopPropagation();
 				ed.remove(node.id);
@@ -83,7 +93,11 @@
 				aria-label="Settings"
 				data-settings-button
 				aria-expanded={ed.settingsOpen}
-				class={[handle, '-top-3 -right-3 cursor-pointer']}
+				class={[
+					handle,
+					'-top-3 -right-3 cursor-pointer',
+					reach && [reach, 'before:-right-2 before:left-0']
+				]}
 				onclick={(event) => {
 					event.stopPropagation();
 					ed.settingsOpen = !ed.settingsOpen;

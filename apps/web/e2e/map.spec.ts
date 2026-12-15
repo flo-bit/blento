@@ -58,7 +58,9 @@ test('new map picker follows the site style, page override and reset', async ({
 	await b('Zoom in').tap();
 	await b('Save location').tap();
 	await settings();
-	await expect(dialog.getByText('1 using defaults · 0 custom')).toBeVisible();
+	// The edited pin still follows the default: nothing on the page has its own look.
+	await expect(dialog.getByText(/own look/)).toHaveCount(0);
+	await expect(b('Use site default')).toHaveCount(0);
 	await radio('Watercolor').tap();
 	await page.keyboard.press('Escape');
 	await b('Change location').tap();
