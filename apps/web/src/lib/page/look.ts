@@ -34,7 +34,15 @@ export type Glyph =
 	| 'dial'
 	| 'quote'
 	| 'chart'
-	| 'map';
+	| 'map'
+	| 'streets'
+	| 'paragraph'
+	| 'note'
+	| 'code'
+	| 'highlight'
+	| 'icon'
+	| 'pull'
+	| 'commits';
 
 export interface LookChoice {
 	id: string;
@@ -91,10 +99,10 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 	vcard: [look('portrait', 'Portrait', 'poster'), look('split', 'Business', 'split')],
 	text: [
 		look('display', 'Display', 'type'),
-		look('quote', 'Quote', 'quote'),
-		look('note', 'Note', 'ticket'),
-		look('code', 'Code', 'rows'),
-		look('highlight', 'Highlight', 'strip')
+		look('quote', 'Quote', 'pull'),
+		look('note', 'Note', 'note'),
+		look('code', 'Code', 'code'),
+		look('highlight', 'Highlight', 'highlight')
 	],
 	button: [
 		...Object.entries(buttonLooks).map(([id, name]) => look(id, name, 'type')),
@@ -128,17 +136,17 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 	link: [
 		look('editorial', 'Editorial', 'feature'),
 		look('minimal', 'Minimal', 'type'),
-		look('icon', 'Icon', 'auto'),
+		look('icon', 'Icon', 'icon'),
 		look('tangled', 'Tangled', 'rows'),
 		look('tickets', 'Issues & PRs', 'chart'),
-		look('commits', 'Commits', 'chart')
+		look('commits', 'Commits', 'commits')
 	],
 	githubProfile: [look('github', 'GitHub colors', 'chart'), look('stats', 'Numbers', 'type')],
 	npmxLikes: [look('shelf', 'Details', 'feature')],
 	clock: [look('analog', 'Analog', 'dial'), look('stacked', 'Stacked', 'type')],
 	countdown: [look('calendar', 'Calendar', 'ticket'), look('type', 'Type', 'type')],
 	githubContributors: [look('repository', 'Repository', 'feature'), look('people', 'List', 'rows')],
-	mapLocation: [look('watercolor', 'Watercolor', 'map'), look('standard', 'Standard', 'map')],
+	mapLocation: [look('watercolor', 'Watercolor', 'map'), look('standard', 'Standard', 'streets')],
 	friends: [look('people', 'List', 'rows')],
 	margin: [look('quote', 'Quotes', 'quote')],
 	sembleCollection: [look('feature', 'Feature', 'feature')],
@@ -148,7 +156,7 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 /** Every choice of a card type, Auto first. Empty when the type has one look only. */
 export function looksOf(cardType: string | undefined): readonly LookChoice[] {
 	const own = cardType && Object.hasOwn(CHOICES, cardType) ? CHOICES[cardType] : undefined;
-	return own ? [cardType === 'text' ? look(AUTO, 'Paragraph', 'rows') : auto, ...own] : [];
+	return own ? [cardType === 'text' ? look(AUTO, 'Paragraph', 'paragraph') : auto, ...own] : [];
 }
 
 export interface LookThemes {
