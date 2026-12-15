@@ -19,6 +19,55 @@ export function moveSticker(pose: Pose, point: Point, page: Rect, anchor?: Stick
 	return place(pose, point, page);
 }
 
+const inside = (r: Rect, point: Point) =>
+	point.x >= r.left - 1 &&
+	point.x <= r.left + r.width + 1 &&
+	point.y >= r.top - 1 &&
+	point.y <= r.top + r.height + 1;
+// The smaller paper wins where a card or photo also belongs to a section.
+export function stickerUnder(point: Point, targets: StickerTarget[]) {
+	return targets.find((t) => t.card && inside(t, point)) ?? targets.find((t) => inside(t, point));
+}
+
+// Page coordinates drift from a card as soon as anything above it reflows: in
+// Preview, on another screen or after an edit. So a sticker dropped on a card
+// or photo sticks to it. Sections stay opt-in, since every new row changes their
+// height. `stay` is the card it was unpinned from by hand: leave that choice alone.
+export function dropSticker(
+	pose: Pose,
+	point: Point,
+	page: Rect,
+	targets: StickerTarget[],
+	stay?: string
+) {
+	const moved = moveSticker(
+		pose,
+		point,
+		page,
+		targets.find((t) => t.id === pose.anchor?.id)
+	);
+	if (moved.anchor) return moved;
+	const card = targets.find((t) => t.card && inside(t, point));
+	return card && card.id !== stay ? place(moved, point, page, card) : moved;
+}
+
+// A sticker dragged out of the picker lands in page units (x in thousandths).
+export function stickerDrop(x: number, y: number) {
+	if (typeof document === 'undefined') return;
+	const root = document.querySelector<HTMLElement>('[data-atmo-site="editor"]');
+	if (!root?.offsetWidth) return;
+	const point = { x: (x * root.offsetWidth) / 1000, y };
+	const card = measureSubjects(root, root.getBoundingClientRect()).find(
+		(t) => t.card && inside(t, point)
+	);
+	if (!card?.width || !card.height) return;
+	return {
+		id: card.id,
+		x: Math.round(((point.x - card.left) * 1000) / card.width),
+		y: Math.round(((point.y - card.top) * 1000) / card.height)
+	};
+}
+
 export type Guide = { at: number; start: number; length: number };
 export type Alignment = { point: Point; x?: Guide; y?: Guide };
 

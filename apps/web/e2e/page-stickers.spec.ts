@@ -126,7 +126,13 @@ test('Simple page sticker follows its card in Preview, transforms once per gestu
 	await expect(art.locator('img')).toHaveJSProperty('naturalWidth', 512);
 	const pt = await center(link);
 	await drag(page, sticker, pt.x, pt.y);
+	// Dropped on a card, it stays with that card. Unpin is explicit and survives a nudge.
+	await expect(b(page, 'Unpin sticker')).toBeVisible();
+	await b(page, 'Unpin sticker').click();
 	await expect(b(page, 'Pin to card')).toHaveAttribute('title', 'Move with this card');
+	await drag(page, sticker, pt.x + 6, pt.y);
+	await expect(b(page, 'Pin to card')).toBeVisible();
+	await drag(page, sticker, pt.x, pt.y);
 	await b(page, 'Pin to card').click();
 	await expect(b(page, 'Unpin sticker')).toBeVisible();
 	const initial = await art.getAttribute('style');
