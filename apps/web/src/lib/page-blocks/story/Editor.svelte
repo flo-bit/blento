@@ -54,7 +54,7 @@
 	const look = $derived(appearance(options, kind === 'hero'));
 	const phone = $derived(ed.arrangement === 'default');
 	let draftPosition = $state<number>();
-	function changePhone(frame?: ImageFrame, shared?: ImageFrame) {
+	function changePhone(frame?: ImageFrame, shared?: ImageFrame, key?: string) {
 		const prior = look.phoneFrame ? (options.phoneFrame as object) : {};
 		const patch = {
 			phoneFrame: frame ? { ...prior, x: frame.x, y: frame.y, zoom: frame.zoom } : undefined
@@ -67,7 +67,7 @@
 					node.id === photo?.id ? withFrame(node, shared) : node
 				)
 			});
-		} else ed.setBlock(section, patch);
+		} else ed.setBlock(section, patch, key && `crop:${key}`);
 	}
 	const photoWidth = $derived(
 		draftWidth ??

@@ -4,6 +4,7 @@
 	import { Button, Icon, IconButton, Modal } from '@atmo-dev/kit';
 	import { Check, Crop, Undo2 } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
+	import { everyId, tasksOf } from '@atmo-dev/kit/page-editor/core';
 	import {
 		centered,
 		frameStyle,
@@ -11,6 +12,7 @@
 		maxZoom,
 		panFrame,
 		readFrame,
+		withFrame,
 		type ImageFrame
 	} from '#lib/page/image-frame.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -38,7 +40,10 @@
 		node: PageNode;
 		placement?: keyof typeof positions;
 		// Only Story offers a phone override. All other crops stay on the leaf.
-		phone?: { frame?: ImageFrame; change: (frame?: ImageFrame, shared?: ImageFrame) => void };
+		phone?: {
+			frame?: ImageFrame;
+			change: (frame?: ImageFrame, shared?: ImageFrame, key?: string) => void;
+		};
 		// Studio owns its selection and puts the trigger in its layer toolbar.
 		layer?: { angle: number; image: () => HTMLImageElement | null; finish: () => void };
 	} = $props();
@@ -152,7 +157,19 @@
 	});
 
 	const differs = (a: ImageFrame, b: ImageFrame) => a.zoom !== b.zoom || a.x !== b.x || a.y !== b.y;
-	function apply(next = frame, done = false) {
+	// A run of key presses is one Undo step, like typing. Pointer gestures stay separate.
+	function commit(next: ImageFrame, key?: string) {
+		if (!key) return ed.setImageFrame(node, next);
+		const tx = ed.core.transaction({ key: `crop:${ed.open}:${node.id}:${key}` });
+		const result = tx.run('replaceNode', {
+			page: ed.open,
+			node: withFrame(node, next),
+			tasks: tasksOf(ed.doc, ed.page, everyId([node]))
+		});
+		tx.commit();
+		if ('error' in result) ed.say(result.error.message);
+	}
+	function apply(next = frame, done = false, key?: string) {
 		// Larger canvas: keep the entire session local until Done, including Reset.
 		if (expanded && !done) {
 			draft = next;
@@ -166,8 +183,8 @@
 				phone.change(separate ? next : undefined, changeShared);
 			}
 		} else if (differs(next, saved)) {
-			if (phone?.frame) phone.change(next);
-			else ed.setImageFrame(node, next);
+			if (phone?.frame) phone.change(next, undefined, key);
+			else commit(next, key);
 		}
 		if (done) finish();
 	}
@@ -206,9 +223,11 @@
 		};
 	}
 	let start: ReturnType<typeof gesture>;
+	let before: ImageFrame | undefined;
 	function down(event: PointerEvent) {
 		event.stopPropagation();
 		if (!viewport || event.button !== 0 || pointers.size >= 2) return;
+		if (!pointers.size) before = draft;
 		viewport.setPointerCapture(event.pointerId);
 		pointers.set(event.pointerId, event);
 		start = gesture();
@@ -267,6 +286,14 @@
 			apply();
 		}
 	}
+	// The system took the touch away. Never keep half a pan nobody finished.
+	function interrupt(event: PointerEvent) {
+		if (!pointers.has(event.pointerId)) return;
+		pointers.clear();
+		dragging = false;
+		draft = before;
+	}
+	let typed = false;
 	function key(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
@@ -291,23 +318,23 @@
 		const step = event.shiftKey ? 20 : 5;
 		switch (event.key) {
 			case 'ArrowLeft':
-				apply(move(frame, -step, 0));
+				apply(move(frame, -step, 0), false, 'pan');
 				break;
 			case 'ArrowRight':
-				apply(move(frame, step, 0));
+				apply(move(frame, step, 0), false, 'pan');
 				break;
 			case 'ArrowUp':
-				apply(move(frame, 0, -step));
+				apply(move(frame, 0, -step), false, 'pan');
 				break;
 			case 'ArrowDown':
-				apply(move(frame, 0, step));
+				apply(move(frame, 0, step), false, 'pan');
 				break;
 			case '+':
 			case '=':
-				apply({ ...frame, zoom: zoom(frame.zoom + 10) });
+				apply({ ...frame, zoom: zoom(frame.zoom + 10) }, false, 'zoom');
 				break;
 			case '-':
-				apply({ ...frame, zoom: zoom(frame.zoom - 10) });
+				apply({ ...frame, zoom: zoom(frame.zoom - 10) }, false, 'zoom');
 				break;
 			default:
 				return;
@@ -328,6 +355,7 @@
 		class="reposition pointer-events-auto absolute inset-0 z-20 size-full cursor-grab touch-none rounded-[inherit] outline-offset-[-2px] select-none focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing"
 		onpointerdown={down}
 		onpointermove={drag}
+		onpointercancel={interrupt}
 		onlostpointercapture={end}
 		onkeydown={key}
 		onclick={(event) => event.stopPropagation()}
@@ -400,8 +428,10 @@
 				aria-valuetext="{frame.zoom}%"
 				class="h-8 min-w-0 flex-1 cursor-pointer accent-white"
 				style:--progress={`${((frame.zoom - 100) / (maxZoom - 100)) * 100}%`}
+				onkeydown={() => (typed = true)}
+				onpointerdown={() => (typed = false)}
 				oninput={(event) => (draft = { ...frame, zoom: zoom(event.currentTarget.valueAsNumber) })}
-				onchange={() => apply()}
+				onchange={() => apply(frame, false, typed ? 'zoom' : undefined)}
 			/>
 		</label>
 		<IconButton

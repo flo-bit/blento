@@ -145,6 +145,21 @@ test('keyboard adjustments, reset and Escape stay on the selected image', async 
 	await slider.press('Escape');
 	await expect(crop).toBeFocused();
 	await expect(slider).toHaveCount(0);
+	// A run of nudges is one step back, not one per key press.
+	const undo = page.getByRole('button', { name: 'Undo', exact: true });
+	const image = card.locator('img');
+	await crop.click();
+	const view = card.getByRole('button', { name: 'Reposition image' });
+	for (let i = 0; i < 4; i++) await view.press('ArrowRight');
+	const panned = await image.evaluate((el) => getComputedStyle(el).objectPosition);
+	for (let i = 0; i < 3; i++) await view.press('+');
+	await expect(slider).toHaveValue('130');
+	await view.press('Escape');
+	await undo.click();
+	await expect(image).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+	await expect(image).toHaveCSS('object-position', panned);
+	await undo.click();
+	await expect(image).toHaveCSS('object-position', '50% 50%');
 });
 
 test.describe('compact photo crop', () => {
