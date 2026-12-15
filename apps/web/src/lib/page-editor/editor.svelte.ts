@@ -94,6 +94,7 @@ import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, lookKey, type SocialGroup } from '../page/social.ts';
 import { bigSocialSettings, socialBatch, socialNode } from './social.ts';
 import { replaceSide, splitPanel, splitSide, type SplitSlot } from '../page/split.ts';
+import { replaceCard, type CardSlot } from '../page/card.ts';
 import {
 	elementOf,
 	elements,
@@ -121,10 +122,16 @@ export class EditorState {
 	/** The section new elements go to, when it still exists. */
 	currentId = $state<string | null>(null);
 	/** An explicit card destination. Keep the original Split for stale dialog checks. */
-	slot = $state.raw<({ section: string } & Cell) | SplitSlot | null>(null);
+	slot = $state.raw<({ section: string } & Cell) | SplitSlot | CardSlot | null>(null);
 	get splitSlot() {
 		return this.slot && 'split' in this.slot ? this.slot : undefined;
 	}
+	/** The one card of a Card section: a section to create with it, or the card to replace. */
+	get cardSlot() {
+		return this.slot && 'card' in this.slot ? this.slot : undefined;
+	}
+	/** Opens the card picker for a Card section. The canvas owns the dialog. */
+	pickCard?: (section?: PageNode) => void;
 	/** The arrangement edited. */
 	arrangement = $state<Arrangement>('wide');
 	/** A narrow Grid uses phone cells without changing the device for the rest of the page. */
@@ -211,7 +218,13 @@ export class EditorState {
 		return this.severalPreferred || this.content.length > 1;
 	}
 	get canInsertCard() {
-		return !!this.splitSlot || this.several || !this.content.length || holdsCards(this.section);
+		return (
+			!!this.splitSlot ||
+			!!this.cardSlot ||
+			this.several ||
+			!this.content.length ||
+			holdsCards(this.section)
+		);
 	}
 	preview = $state(false);
 	setSeveral(on: boolean) {
@@ -288,7 +301,7 @@ export class EditorState {
 	}
 	/** Elements that fit where the next one goes: some only fit a card grid. */
 	get fitting(): Element[] {
-		const kind = this.splitSlot ? 'grid' : kindOf(this.#target().section);
+		const kind = this.splitSlot || this.cardSlot ? 'grid' : kindOf(this.#target().section);
 		return elements.filter((entry) => fits(kind, entry));
 	}
 
@@ -364,6 +377,14 @@ export class EditorState {
 
 	/** Where an element goes: the picked slot's section, the current one, or a new cards section. */
 	#target(): { section: PageNode; calls: CommandCall[] } {
+		const solo = this.cardSlot;
+		if (solo) {
+			// A new Card section is inserted together with its card, never before it.
+			const section =
+				(solo.card === 'replace' && this.content.find((node) => node.id === solo.section)) ||
+				({ ...blankSection('links', ''), preset: 'card' } as PageNode);
+			return { section, calls: [] };
+		}
 		const picked = this.content.find((node) => node.id === this.slot?.section);
 		if (picked && (this.splitSlot || holdsCards(picked))) return { section: picked, calls: [] };
 		const current = this.section;
@@ -431,8 +452,11 @@ export class EditorState {
 			(split.page !== this.open || section !== split.original || kindOf(section) !== 'split')
 		)
 			return { error: 'This Split changed. Choose a side again.' };
-		if (!split) this.slot = null;
-		if (!fits(split ? 'grid' : kindOf(section), elementOf(type.cardType)))
+		const solo = this.cardSlot;
+		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
+			return { error: 'This section changed. Choose a card again.' };
+		if (!split && !solo) this.slot = null;
+		if (!fits(split || solo ? 'grid' : kindOf(section), elementOf(type.cardType)))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
 		const grid = sections[kindOf(section)].view === 'grid';
@@ -514,6 +538,42 @@ export class EditorState {
 				return { error: 'Could not change this side.' };
 			this.slot = null;
 			this.select(id);
+			return { id };
+		}
+		if (solo) {
+			let ok: boolean;
+			if (solo.card === 'new') {
+				const current = this.section;
+				const node: PageNode = {
+					...blankSection('links', this.#freeSectionId('card')),
+					preset: 'card',
+					children: [made.node]
+				};
+				delete node.style;
+				ok = this.#run([
+					{
+						name: 'insertNode',
+						args: {
+							page: this.open,
+							node,
+							index: current ? this.sections.indexOf(current) + 1 : this.sections.length,
+							...(made.tasks.length ? { tasks: made.tasks } : {})
+						}
+					}
+				]);
+			} else {
+				const next = replaceCard(section, made.node);
+				if (!next)
+					return { error: 'This section holds other content. Add a new Card section instead.' };
+				const kept = tasksOf(this.doc, this.page, everyId([next]));
+				ok = this.replaceBlock(next, [...kept, ...made.tasks]);
+			}
+			if (!ok) return { error: 'Could not add this card.' };
+			this.slot = null;
+			this.currentId = this.find(id)?.parent?.id ?? this.currentId;
+			this.select(id);
+			if (solo.card === 'replace')
+				this.say('Card replaced', { label: 'Undo', run: () => this.undo() });
 			return { id };
 		}
 		const all: CommandCall[] = [
@@ -599,6 +659,7 @@ export class EditorState {
 	addFromUrls(links: string[]) {
 		if (links.length === 1) return this.addFromUrl(links[0]);
 		if (this.splitSlot) return { error: 'Paste one link at a time into a Split.' };
+		if (this.cardSlot) return { error: 'A Card section holds one card. Paste one link.' };
 		const { currentId, slot } = this;
 		const tx = this.core.transaction();
 		let last: { id: string } | null = null;
@@ -633,7 +694,8 @@ export class EditorState {
 		const split = replace
 			? where?.parent?.preset === 'split' && splitSide(replace.style)
 			: this.splitSlot;
-		if (!image || (!split && !fits(kindOf(where?.parent ?? section), image))) {
+		const solo = replace ? where?.parent?.preset === 'card' : !!this.cardSlot;
+		if (!image || (!split && !solo && !fits(kindOf(where?.parent ?? section), image))) {
 			this.say('Could not add an image here.');
 			return;
 		}
@@ -939,7 +1001,12 @@ export class EditorState {
 		tx.commit();
 	}
 	remove(id: string) {
-		const name = this.find(id) ? this.nameOf(this.find(id)!.node) : 'Element';
+		const at = this.find(id);
+		const name = at ? this.nameOf(at.node) : 'Element';
+		// The only card of a Card section takes the section along: no empty leftover.
+		if (at?.parent && at.path.length === 2 && kindOf(at.parent) === 'card') {
+			if (at.parent.children?.length === 1) id = at.parent.id;
+		}
 		const photo = photoFor(this, id);
 		const tx = this.core.transaction();
 		if (
@@ -1134,6 +1201,7 @@ export class EditorState {
 	get canAddFeed() {
 		return (
 			!!this.splitSlot ||
+			!!this.cardSlot ||
 			(this.canInsertCard && ['grid', 'links'].includes(kindOf(this.#target().section)))
 		);
 	}

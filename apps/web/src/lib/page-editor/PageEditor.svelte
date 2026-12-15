@@ -102,6 +102,7 @@
 	import { sectionLook, publicLook } from '../page/section-look.ts';
 	import { sections } from '../page/sections.ts';
 	import { blockOptions, isBlock } from '../page/blocks.ts';
+	import { cardSlot } from '../page/card.ts';
 	import { blockEditor } from '../page-blocks/editor.ts';
 	import { setLibrary } from '../page-blocks/stickers/picker.ts';
 	import { library, type Pin } from '../page-blocks/stickers/records.ts';
@@ -539,6 +540,7 @@
 		'grid',
 		'links',
 		'split',
+		'card',
 		'hero',
 		'gallery',
 		'carousel',
@@ -759,6 +761,15 @@
 		}
 		adding = 'elements';
 	}
+	// A Card section is created with its card, so cancelling the picker leaves nothing behind.
+	ed.pickCard = (section) => {
+		ed.select(null);
+		if (section) ed.currentId = section.id;
+		ed.slot = cardSlot(ed.open, section);
+		if (small.current) sidebar = false;
+		choosing = false;
+		adding = 'elements';
+	};
 	function onkey(event: KeyboardEvent, node: PageNode) {
 		if (event.key === 'Enter' || event.key === ' ') {
 			const grid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid';
@@ -1594,7 +1605,7 @@
 
 		<Sheet
 			bind:open={() => !!adding && !!plus, (value) => !value && ((adding = null), (ed.slot = null))}
-			title={ed.splitSlot
+			title={ed.splitSlot || ed.cardSlot
 				? 'Choose a card'
 				: adding === 'elements' && ed.several && ed.section
 					? `Add to ${ed.sectionName(ed.section)}`

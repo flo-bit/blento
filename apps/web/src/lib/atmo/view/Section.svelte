@@ -85,7 +85,14 @@
 		</div>
 	</div>
 {:else if node.type === 'flow' && isBlock(section.kind) && View}
-	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
+	<div
+		id={node.id}
+		class={[
+			// A full-bleed card is the section: no inset of its own.
+			!(section.kind === 'card' && node.options?.frame === 'bleed') && 'px-4 pt-6 pb-8 lg:px-10',
+			node.width === 'narrow' && narrow
+		]}
+	>
 		<View
 			kind={section.kind}
 			id={node.id}

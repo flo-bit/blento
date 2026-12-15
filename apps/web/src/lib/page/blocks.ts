@@ -15,6 +15,7 @@ import {
 	Minus,
 	PanelTop,
 	Quote,
+	RectangleHorizontal,
 	Sticker,
 	Users,
 	type IconNode
@@ -38,6 +39,8 @@ function block(family: string, name: string, icon: IconNode, accept: readonly st
 export const blocks = {
 	hero: block('story', 'Hero', PanelTop),
 	split: block('story', 'Split', Columns2),
+	// One ordinary card as the whole section. Its picker and editor own the single child.
+	card: block('card', 'Card', RectangleHorizontal),
 	gallery: block('media', 'Gallery', Images, ['image', 'grain-gallery']),
 	carousel: block('media', 'Carousel', GalleryHorizontal, [
 		'link',

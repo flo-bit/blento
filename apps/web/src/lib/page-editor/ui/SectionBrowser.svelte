@@ -8,7 +8,7 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	let { ed, ondone }: { ed: EditorState; ondone: () => void } = $props();
 	const categories = {
-		Layout: ['grid', 'links', 'hero', 'split', 'text', 'divider'],
+		Layout: ['grid', 'links', 'card', 'hero', 'split', 'text', 'divider'],
 		Media: ['gallery', 'carousel', 'collage', 'zine', 'marquee'],
 		Writing: ['quote', 'accordion', 'timeline'],
 		Social: ['neighbors', 'buttons', 'guestbook', 'webring', 'now']
@@ -26,6 +26,7 @@
 		links: 'links cards column',
 		hero: 'banner headline introduction cover landing call to action',
 		split: 'columns two cards side by side feature about photo',
+		card: 'single one whole wide image map video embed feature',
 		gallery: 'images photos portfolio slideshow masonry',
 		carousel: 'slider horizontal scroll cards',
 		collage: 'poster canvas drawing scrapbook',
@@ -87,6 +88,8 @@
 		return matches.sort((a, b) => Number(exact(b)) - Number(exact(a)));
 	});
 	async function choose(entry: (typeof types)[number]) {
+		// Created together with its card, so cancelling the picker adds nothing.
+		if (entry.id === 'card') return ed.pickCard?.();
 		entry.run();
 		const id = ed.currentId;
 		ondone();
