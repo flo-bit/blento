@@ -32,15 +32,17 @@
 	const id = $props.id();
 	let source = $state.raw(untrack(() => pinFrom(initial)));
 	let pin = $state.raw(untrack(() => source));
-	const fallback = $derived(initial.defaultLook ?? (creating ? 'watercolor' : 'standard'));
-	let look = $state(untrack(() => (typeof initial.look === 'string' ? initial.look : undefined)));
-	const watercolor = $derived((look ?? fallback) === 'watercolor');
-	const active = $derived(watercolor ? 'watercolor' : 'standard');
-	function choose(value?: string) {
-		if (value !== undefined && value !== 'standard' && value !== 'watercolor') return;
-		// Recreate the canvas (including its custom layers) at the current, not searched, pin.
-		if (pin && watercolor !== ((value ?? fallback) === 'watercolor')) source = { ...pin };
-		look = value;
+	const original = untrack(() => (typeof initial.look === 'string' ? initial.look : undefined));
+	const start = untrack(
+		() => original ?? initial.defaultLook ?? (creating ? 'watercolor' : 'standard')
+	);
+	const initialStyle = start === 'watercolor' ? 'watercolor' : 'standard';
+	let active = $state(initialStyle);
+	function choose(value: string) {
+		if (value === active || (value !== 'standard' && value !== 'watercolor')) return;
+		// Recreate the canvas at the current pin, not the original search result.
+		if (pin) source = { ...pin };
+		active = value;
 	}
 	let linked = $state(untrack(() => initial.linkToGoogleMaps === true));
 	let query = $state('');
@@ -99,9 +101,9 @@
 	}
 </script>
 
-<div class="grid min-w-0 gap-3">
+<div class="grid min-w-0 gap-2.5">
 	<form class="grid gap-1.5" onsubmit={find}>
-		<Label for={id}>City or public place</Label>
+		<Label class="sr-only" for={id}>City or public place</Label>
 		<div class="flex gap-2">
 			<Input
 				{id}
@@ -110,28 +112,29 @@
 				maxlength={120}
 				class="min-w-0 flex-1"
 				disabled={pending}
-				placeholder="Search for a place"
+				placeholder="City or place"
 				oninput={() => (error = '')}
 			/>
-			<Button type="submit" variant="secondary" disabled={pending}>
-				{pending ? 'Searching…' : 'Find'}
+			<Button type="submit" variant="secondary" class="w-16" loading={pending} aria-label="Find">
+				{#if !pending}Find{/if}
 			</Button>
 		</div>
 		{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
 	</form>
-	<div class="grid gap-1.5">
+	{#if source && pin}
+		{#if label}<p class="text-sm font-medium wrap-anywhere" role="status">{label}</p>{/if}
 		<ToggleGroup
 			aria-label="Map style"
 			class="grid w-full grid-cols-2"
-			bind:value={() => active, (value) => choose(value || active)}
+			bind:value={() => active, choose}
 		>
 			{#each ['watercolor', 'standard'] as style (style)}
 				{@const painted = style === 'watercolor'}
 				<ToggleGroupItem
 					value={style}
-					class="flex h-12 min-w-0 items-center justify-center gap-1.5 px-1 text-xs"
+					class="flex h-9 min-w-0 items-center justify-center gap-1.5 px-1 text-xs"
 				>
-					<svg aria-hidden="true" viewBox="0 0 32 28" class="w-8 shrink-0 rounded-md">
+					<svg aria-hidden="true" viewBox="0 0 32 28" class="w-6 shrink-0 rounded">
 						<rect width="32" height="28" fill={painted ? '#f5e3b8' : '#f1ede5'} />
 						<path d="M0 2L14 0L9 12L0 15Z" fill={painted ? '#bcb779' : '#b6d69d'} />
 						<path
@@ -152,21 +155,14 @@
 				</ToggleGroupItem>
 			{/each}
 		</ToggleGroup>
-		<Button
-			size="sm"
-			variant="ghost"
-			disabled={look === undefined}
-			onclick={() => choose(undefined)}
-		>
-			{look === undefined ? 'Default' : 'Use default'} ({fallback === 'watercolor'
-				? 'Watercolor'
-				: 'Standard'})
-		</Button>
-	</div>
-	{#if source && pin}
-		{#if label}<p class="text-sm font-medium wrap-anywhere" role="status">{label}</p>{/if}
 		<div
-			class="bg-base-200 relative isolate h-[clamp(9rem,25dvh,16rem)] overflow-hidden rounded-xl"
+			role="group"
+			aria-label="Map preview"
+			aria-describedby="{id}-help"
+			class={[
+				'bg-base-200 relative isolate h-[clamp(9rem,min(36dvh,100dvh-26.5rem),20rem)] overflow-hidden rounded-xl',
+				!creating && 'md:max-h-56'
+			]}
 			data-pin-preview={active}
 		>
 			<svelte:boundary>
@@ -177,7 +173,7 @@
 							lat={Number(source.lat)}
 							lon={Number(source.lon)}
 							zoom={source.zoom}
-							{watercolor}
+							watercolor={active === 'watercolor'}
 							interactive
 							onpick={move}
 						/>
@@ -191,30 +187,30 @@
 						Map preview unavailable.
 					</p>{/snippet}
 			</svelte:boundary>
-		</div>
-		<div class="flex items-center justify-center gap-2">
-			<IconButton
-				label="Zoom out"
-				disabled={!canvas || pin.zoom === 0}
-				onclick={() => canvas?.zoomBy(-1)}
+			<div
+				class="bg-base-50 dark:bg-base-900 absolute top-2 right-2 z-10 grid rounded-xl shadow-md"
 			>
-				<Icon img={Minus} size={18} />
-			</IconButton>
+				<IconButton
+					label="Zoom in"
+					disabled={!canvas || pin.zoom === 22}
+					onclick={() => canvas?.zoomBy(1)}
+				>
+					<Icon img={Plus} size={18} />
+				</IconButton>
+				<IconButton
+					label="Zoom out"
+					disabled={!canvas || pin.zoom === 0}
+					onclick={() => canvas?.zoomBy(-1)}
+				>
+					<Icon img={Minus} size={18} />
+				</IconButton>
+			</div>
 			<output aria-label="Pin position" class="sr-only">
 				{Number(pin.lat).toFixed(5)}, {Number(pin.lon).toFixed(5)}<br />Zoom {pin.zoom}
 			</output>
-			<IconButton
-				label="Zoom in"
-				disabled={!canvas || pin.zoom === 22}
-				onclick={() => canvas?.zoomBy(1)}
-			>
-				<Icon img={Plus} size={18} />
-			</IconButton>
 		</div>
-		<p class="text-base-600 dark:text-base-400 text-xs">
-			Drag, tap or use arrow keys to move the pin.
-		</p>
-		<SettingsToggle label="Open Google Maps on click" bind:checked={linked} />
+		<p id="{id}-help" class="sr-only">Drag, tap or use arrow keys to move the pin.</p>
+		<SettingsToggle label="Link to Google Maps" bind:checked={linked} />
 	{/if}
 	<div class="flex justify-end gap-2">
 		<Button variant="ghost" onclick={cancel}>Cancel</Button>
@@ -227,7 +223,8 @@
 						lon: pin.lon,
 						zoom: pin.zoom,
 						name: pin.name,
-						look,
+						// Returning to the starting style preserves inheritance or the original override.
+						look: active === initialStyle ? original : active,
 						linkToGoogleMaps: linked
 					})}
 			>

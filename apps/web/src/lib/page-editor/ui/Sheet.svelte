@@ -102,7 +102,7 @@
 		onOpenAutoFocus={(event) => event.preventDefault()}
 		{onCloseAutoFocus}
 		class={cn(
-			'top-auto bottom-0 left-0 max-h-[72dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 [&>header]:mb-3 [&>header_h2]:text-base',
+			'top-auto bottom-0 left-0 max-h-[72dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 has-[[data-pin-preview]]:max-h-[94dvh] [&>header]:mb-3 [&>header_h2]:text-base',
 			full && 'top-0 flex h-dvh max-h-none flex-col rounded-none border-0 pb-0'
 		)}
 	>
