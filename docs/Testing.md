@@ -157,8 +157,8 @@ extremes (no radius with a 3px border, full radius, accent cards), in grid, Card
 paper sections at 1360 and 390px. It fails when a card's inner clip does not follow its outer
 radius less its border, when anything painted at a card corner is rounder than that clip, or when
 a full-bleed card keeps a border or shadow. `CORNERS_FULL=1` runs every theme and section pair,
-`CORNERS_SHOTS=<dir>` writes screenshots and `CORNERS_REPORT=1` logs findings. Renderers whose fix
-is pending are reported but not failed; `CORNERS_STRICT=1` fails them too.
+`CORNERS_SHOTS=<dir>` writes screenshots and `CORNERS_REPORT=1` logs findings. plyr.fm's metadata
+read is stubbed, so its native player is checked in every theme.
 
 Full-bleed content with a radius of its own (a player surface, a nested panel) should use
 `border-radius: var(--card-inner-radius)`, which `view/theme.css` sets on `.card-inner`.

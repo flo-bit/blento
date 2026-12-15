@@ -25,9 +25,6 @@ const themes: Record<string, string> = {
 	'round-accent': 'preset=playful-1&color=accent&border=2'
 };
 const sections = ['grid', 'card', 'bleed', 'paper'];
-// Renderers whose corner fix lands in another change. Their findings are reported, not failed;
-// set CORNERS_STRICT=1 to include them (and remove an entry once its fix is in).
-const pending = new Set(process.env.CORNERS_STRICT ? [] : ['plyr-fm']);
 const widths = [1360, 390];
 
 async function open(page: Page, query: string) {
@@ -41,12 +38,9 @@ async function open(page: Page, query: string) {
 		]);
 		await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, 4000))]);
 	});
-	// Load every Plyr native player: the full-bleed surface is what can leak at the corners.
-	const load = page.getByRole('button', { name: 'Load plyr.fm', exact: true });
+	// Plyr reads its track on its own (stubbed below): wait for every native player.
 	const players = FIXTURES.filter((card) => card.type === 'plyr-fm').length;
-	await expect(load).toHaveCount(players);
-	for (let n = players; n > 0; n--) await load.first().click();
-	await expect(page.locator('[data-atmo-site] .shell')).toHaveCount(players);
+	await expect(page.locator("[data-atmo-site] [data-plyr='native'] .shell")).toHaveCount(players);
 	await page.waitForTimeout(400);
 }
 
@@ -107,7 +101,7 @@ for (const [name, query] of Object.entries(themes))
 				];
 				if (process.env.CORNERS_REPORT)
 					console.log(`REPORT ${name}/${section} ${JSON.stringify(summary)}`);
-				expect(summary.filter((line) => !pending.has(line.split(':')[0]))).toEqual([]);
+				expect(summary).toEqual([]);
 			});
 
 // The editor draws the same cards through its own canvas (`[data-atmo-site='editor']`).
@@ -125,6 +119,11 @@ for (const name of editorThemes)
 		await page.routeWebSocket(/.*/, () => {});
 		await page.route(/^https?:/, (route) => {
 			const url = new URL(route.request().url());
+			if (url.origin === 'https://api.plyr.fm' && url.pathname.endsWith('.getTrack'))
+				return route.fulfill({
+					json: plyrTrack(origin),
+					headers: { 'access-control-allow-origin': '*' }
+				});
 			if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
 			if (url.pathname === '/src/routes/edit/try/+page.svelte')
 				return route.fulfill({
@@ -140,6 +139,9 @@ for (const name of editorThemes)
 			const canvas = page.locator("[data-atmo-site='editor']");
 			await expect(canvas).toBeVisible({ timeout: 45_000 });
 			await expect(canvas.locator('.card > .card-inner').first()).toBeVisible();
+			await expect(canvas.locator("[data-plyr='native'] .shell")).toHaveCount(
+				FIXTURES.filter((card) => card.type === 'plyr-fm').length
+			);
 			await page.waitForTimeout(600);
 			for (const { card, problem } of await page.evaluate(audit))
 				found.push(`${width}px ${card} ${problem.replace(/ corner \d.*$/, '')}`);

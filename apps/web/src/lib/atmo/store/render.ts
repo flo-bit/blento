@@ -53,8 +53,9 @@ import { safePath } from './links.ts';
  * 18: remove the inline card chooser's hydration markers from Story sections.
  * 19: adaptive cards, per-card Looks, consent-gated embeds and Atmochi pets.
  * 20: the guestbook pages through its replies and opens them in the reader.
+ * 21: map credits as one small expandable notice per card.
  */
-export const RENDER_VERSION = 20;
+export const RENDER_VERSION = 21;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

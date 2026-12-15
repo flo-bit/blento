@@ -29,7 +29,7 @@
 	const loaded: Record<string, unknown> = {};
 	grid.children = FIXTURES.flatMap((card, i) => {
 		// Cards that only load in the browser are left to the published matrix.
-		if (card.type === 'plyr-fm' || card.type === 'mapLocation') return [];
+		if (card.type === 'mapLocation') return [];
 		if (
 			card.loaded !== undefined &&
 			![
