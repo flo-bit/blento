@@ -71,6 +71,7 @@ it('identifies the app, caches normalized successes and misses, and limits burst
 	});
 	expect(upstream.mock.calls[0][0]).toContain('nominatim.openstreetmap.org/search?q=Berlin');
 	expect(upstream.mock.calls[0][1].headers['User-Agent']).toContain('atmo.page');
+	expect(upstream.mock.calls[0][1].redirect).toBe('manual');
 	expect((await find('berlin')).status).toBe(200);
 	expect((await find('Missing')).status).toBe(429);
 	vi.advanceTimersByTime(1100);
@@ -80,7 +81,7 @@ it('identifies the app, caches normalized successes and misses, and limits burst
 	expect(upstream).toHaveBeenCalledTimes(2);
 });
 
-it.each([429, 403, 503, 500, 200])(
+it.each([302, 429, 403, 503, 500, 200])(
 	'does not turn a provider failure (%i) into an empty result',
 	async (status) => {
 		const upstream = vi
