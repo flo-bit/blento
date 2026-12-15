@@ -36,6 +36,7 @@
 
 <style>
 	:global(.card[data-card-surface]):has(.button-stage) {
+		--card-edge: 0px;
 		background: transparent;
 		border: 0;
 		box-shadow: none;
