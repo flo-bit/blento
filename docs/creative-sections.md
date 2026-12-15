@@ -58,7 +58,7 @@ Until Kit ships the export, the app uses a vendored MIT copy. To exercise upstre
 ATMO_KIT_PATH=/path/to/built/kit pnpm --filter @blento/web exec vitest run src/lib/page-blocks/stickers/records.test.ts
 ```
 
-A selection stores an ordinary AT link plus the original record and rendition CIDs. The browser checks the current public record before displaying artwork. Changed, removed or unsupported originals do not silently become another sticker. There is no implicit copy, OAuth inside the picker or app-owned bulk index. Remove the vendored copy, optional alias and type shim when the minimum Kit version exports the picker.
+A selection stores an ordinary AT link plus the original record and rendition CIDs. The rendition is stored as `{ cid, mime }`, never `{ cid, mimeType }`: a PDS refuses that shape as a legacy blob. Saving rewrites older pins and keeps every other field. The browser checks the current public record before displaying artwork. Changed, removed or unsupported originals do not silently become another sticker. There is no implicit copy, OAuth inside the picker or app-owned bulk index. Remove the vendored copy, optional alias and type shim when the minimum Kit version exports the picker.
 
 ## Before launch
 

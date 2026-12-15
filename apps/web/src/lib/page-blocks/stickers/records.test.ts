@@ -39,7 +39,7 @@ describe('Public sticker references', () => {
 		expect(await resolvePin(ref, async () => null, preview)).toBeUndefined();
 		expect(
 			await resolvePin(
-				{ ...ref, rendition: { cid: blob('e').ref.$link, mimeType: 'image/png' } },
+				{ ...ref, rendition: { cid: blob('e').ref.$link, mime: 'image/png' } },
 				async () => record,
 				preview
 			)

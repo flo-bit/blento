@@ -18,7 +18,7 @@ const ref = {
 	cid: 'bafyrei' + 'a'.repeat(52),
 	name: 'Sun',
 	alt: 'Golden sun',
-	rendition: { cid: 'bafkrei' + 'b'.repeat(52), mimeType: 'image/png' as const }
+	rendition: { cid: 'bafkrei' + 'b'.repeat(52), mime: 'image/png' as const }
 };
 const page = { left: 0, top: 0, width: 1200, height: 2000 };
 const point = { x: 390, y: 640 };
