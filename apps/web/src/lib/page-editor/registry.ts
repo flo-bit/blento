@@ -120,7 +120,7 @@ const SPECS: Spec[] = [
 		name: 'Button',
 		icon: MousePointerClick,
 		group: 'Basics',
-		keywords: 'cta call to action link'
+		keywords: 'cta call to action link email mail phone contact'
 	},
 	{
 		cardType: 'section',
@@ -312,7 +312,7 @@ const SPECS: Spec[] = [
 		icon: Share2,
 		group: 'Basics',
 		keywords:
-			'single large social media instagram youtube tiktok mastodon github icon germ profiles bluesky'
+			'single large socials media instagram youtube tiktok mastodon github icon germ profiles bluesky twitter linkedin twitch threads facebook discord'
 	},
 	{
 		cardType: 'latestPost',
@@ -513,7 +513,7 @@ export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
 			type: socialIcons,
 			name: socialIcons.meta.name,
 			keywords:
-				'small list row links social icons instagram youtube tiktok mastodon github germ profiles bluesky'
+				'small list row links socials icons instagram youtube tiktok mastodon github germ profiles bluesky twitter linkedin twitch threads facebook discord'
 		});
 	return entries;
 });

@@ -12,7 +12,8 @@
 		Rss,
 		type IconNode
 	} from '@sketchyicons/svelte';
-	import { maxPastedLinks, pastedLinks } from '../paste-links.ts';
+	import { maxPastedLinks } from '../paste-links.ts';
+	import { contactAddress, countNames, typedLinks } from '../add-search.ts';
 	import SectionBrowser from './SectionBrowser.svelte';
 	import { splitSide } from '../../page/split.ts';
 	import { addMenuPage } from '../header.ts';
@@ -114,19 +115,9 @@
 
 	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
 	let text = $derived(query.trim());
-	const links = $derived.by(() => {
-		const pasted = pastedLinks(text);
-		if (pasted || !text.includes('.')) return pasted;
-		// A bare recognised profile should offer the same cards as the full URL.
-		// Do not consume a free-text search or extract links from prose.
-		const batch = socialBatch(text);
-		return 'links' in batch &&
-			batch.links.some((link) => link.platform !== 'link') &&
-			batch.links.every((link) => /^https?:/i.test(link.href))
-			? batch.links.map((link) => link.href)
-			: null;
-	});
-	const link = $derived(links?.length === 1 ? ed.detect(links[0]) : null);
+	const typed = $derived(typedLinks(text));
+	const links = $derived(typed?.links ?? null);
+	const contact = $derived(contactAddress(text));
 	const batchError = $derived(
 		links && links.length > maxPastedLinks
 			? `Paste up to ${maxPastedLinks} links at once.`
@@ -134,80 +125,8 @@
 				? 'Paste one link at a time into a Split.'
 				: ''
 	);
-	let results = $derived.by((): Result[] => {
-		if (!text || batchError) return [];
-		const group = fitting.find((entry) => entry.type === socialIcons);
-		const social: Result[] =
-			group && links && !('error' in socialBatch(text))
-				? [
-						{
-							key: 'icons',
-							name:
-								links.length === 1
-									? 'Add as Social icons'
-									: `Add ${links.length} links as Social icons`,
-							icon: group.icon,
-							hint: 'One group',
-							run: () => onpick(group, { href: text })
-						}
-					]
-				: [];
-		if (links && links.length > 1) {
-			const batch = links;
-			const cards = batch.map((url) => ed.detect(url));
-			const first = cards[0];
-			if (!first || cards.some((card) => !card)) return social;
-			return [
-				{
-					key: 'batch',
-					name: `Add ${batch.length} cards`,
-					icon: first.element.icon,
-					hint: cards.map((card) => card?.element.name).join(', '),
-					run: () => {
-						const result = ed.addFromUrls(batch);
-						if (!result || 'error' in result)
-							return ed.say(result?.error ?? 'Could not add these links.');
-						ondone();
-					}
-				},
-				...social
-			];
-		}
-		if (link && links) {
-			const found = link;
-			const href = links[0];
-			const options: Result[] = [
-				{
-					key: 'link',
-					name: `Add as ${found.element.name}`,
-					icon: found.element.icon,
-					hint: '',
-					run: () => onpick(found.element, found.settings)
-				}
-			];
-			// Keep the plain link one arrow away from the detected card.
-			const plain = fitting.find((entry) => entry.type.cardType === 'link');
-			if (plain && plain !== found.element && /^https?:/i.test(href)) {
-				options.push({
-					key: 'plain',
-					name: 'Add as Link',
-					icon: plain.icon,
-					hint: '',
-					run: () => onpick(plain, { href })
-				});
-			}
-			const tile = fitting.find((entry) => entry.type.type === 'bigsocial');
-			const settings = bigSocialSettings(href);
-			if (tile && settings && found.element !== tile)
-				options.push({
-					key: 'tile',
-					name: 'Add as Big social icon',
-					icon: tile.icon,
-					hint: 'One destination',
-					run: () => onpick(tile, settings)
-				});
-			return [...options, ...social];
-		}
+	/** Cards, live lists and the Split's own side by name. */
+	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
 		const rank = (name: string) => (name.toLowerCase().startsWith(words[0]) ? 0 : 1);
 		const found: Result[] = fitting
@@ -234,7 +153,141 @@
 		const exact = found.findIndex((entry) => entry.name.toLowerCase() === text.toLowerCase());
 		if (exact > 0) found.unshift(...found.splice(exact, 1));
 		return found;
+	}
+	/** What the addresses in the field can become. */
+	function linked(batch: string[]): Result[] {
+		const group = fitting.find((entry) => entry.type === socialIcons);
+		const joined = batch.join(' ');
+		const icons = group && socialBatch(joined);
+		// One ordinary website is a link, not a group of social icons.
+		const social: Result[] =
+			group &&
+			icons &&
+			'links' in icons &&
+			(batch.length > 1 || icons.links.some((link) => link.platform !== 'link'))
+				? [
+						{
+							key: 'icons',
+							name:
+								batch.length === 1
+									? 'Add as Social icons'
+									: `Add ${batch.length} links as Social icons`,
+							icon: group.icon,
+							hint: 'One group',
+							run: () => onpick(group, { href: joined })
+						}
+					]
+				: [];
+		const cards = batch.map((url) => ed.detect(url));
+		const first = cards[0];
+		if (!first || cards.some((card) => !card)) return batch.length > 1 ? social : [];
+		if (batch.length > 1)
+			return [
+				{
+					key: 'batch',
+					name: `Add ${batch.length} cards`,
+					icon: first.element.icon,
+					hint: countNames(cards.map((card) => card!.element.name)),
+					run: () => {
+						const result = ed.addFromUrls(batch);
+						if (!result || 'error' in result)
+							return ed.say(result?.error ?? 'Could not add these links.');
+						ed.say(`Added ${batch.length} cards.`, {
+							label: 'Undo',
+							run: () => {
+								ed.undo();
+								// The cards that held the focus are gone.
+								document.querySelector<HTMLElement>('[data-plus]')?.focus();
+							}
+						});
+						ondone();
+					}
+				},
+				...social
+			];
+		const href = batch[0];
+		const options: Result[] = [
+			{
+				key: 'link',
+				name: `Add as ${first.element.name}`,
+				icon: first.element.icon,
+				hint: '',
+				run: () => onpick(first.element, first.settings)
+			}
+		];
+		// Keep the plain link one arrow away from the detected card.
+		const plain = fitting.find((entry) => entry.type.cardType === 'link');
+		if (plain && plain !== first.element && /^https?:/i.test(href)) {
+			options.push({
+				key: 'plain',
+				name: 'Add as Link',
+				icon: plain.icon,
+				hint: '',
+				run: () => onpick(plain, { href })
+			});
+		}
+		const tile = fitting.find((entry) => entry.type.type === 'bigsocial');
+		const settings = bigSocialSettings(href);
+		if (tile && settings && first.element !== tile)
+			options.push({
+				key: 'tile',
+				name: 'Add as Big social icon',
+				icon: tile.icon,
+				hint: 'One destination',
+				run: () => onpick(tile, settings)
+			});
+		return [...options, ...social];
+	}
+	let results = $derived.by((): Result[] => {
+		if (!text || batchError) return [];
+		if (contact) {
+			const button = fitting.find((entry) => entry.type.cardType === 'button');
+			if (button)
+				return [
+					{
+						key: 'contact',
+						name: 'Add as Button',
+						icon: button.icon,
+						hint: contact.kind,
+						run: () => onpick(button, { href: contact.href, text })
+					}
+				];
+		}
+		if (!links) return named();
+		// plyr.fm is a card name as well as an address: names first, the link right below.
+		return typed?.bare ? [...named(), ...linked(links)] : linked(links);
 	});
+	/** Why nothing is offered, and the way on. */
+	const empty = $derived(
+		batchError
+			? batchError
+			: ed.section?.preset === 'gallery'
+				? `Add photos or link a Grain gallery. ${
+						ed.several
+							? 'Use Add → Sections for other content.'
+							: 'For text and other sections, choose Advanced in Structure.'
+					}`
+				: links
+					? 'This address can’t be added here.'
+					: `No cards match “${text.length > 40 ? `${text.slice(0, 40)}…` : text}”.`
+	);
+	let field = $state<HTMLElement>();
+	// The popover grows upwards from the Add button: keep the height the cards had while
+	// results are shown, so the field being typed into stays where it is.
+	let browse = $state(0);
+	let held = $state(0);
+	$effect(() => {
+		if (browse) held = browse;
+	});
+	function clear() {
+		field?.querySelector('input')?.focus();
+		// The button disappears with its message: let the click finish first, or the
+		// popover takes a click on a removed element for one outside it and closes.
+		setTimeout(() => {
+			query = '';
+			active = 0;
+		});
+	}
 	$effect(() => {
 		if (active >= results.length) active = 0;
 	});
@@ -250,6 +303,9 @@
 
 	/** Arrow keys move through the tiles as a grid; up from the first row goes back to search. */
 	function tileKeys(event: KeyboardEvent) {
+		// Typing while on a tile continues in the search field.
+		if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey)
+			return field?.querySelector('input')?.focus();
 		const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[event.key];
 		if (!step || !list) return;
 		const tiles = [...list.querySelectorAll<HTMLElement>('[data-tile]')];
@@ -339,7 +395,7 @@
 {/snippet}
 
 {#if kind === 'elements'}
-	<div class="flex min-h-0 flex-1 flex-col gap-2">
+	<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
 		<Input
 			type="search"
 			aria-label="Search, or paste a link"
@@ -379,7 +435,8 @@
 				bind:this={resultsList}
 				role="listbox"
 				aria-label="Results"
-				class="-mx-1 grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain px-1 sm:max-h-80"
+				class="-mx-1 grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain px-1 sm:max-h-[max(20rem,var(--held))] sm:min-h-(--held) sm:flex-none"
+				style:--held={held ? `${held}px` : undefined}
 			>
 				{#each results as result, index (result.key)}
 					{@const on = index === active}
@@ -403,44 +460,46 @@
 						</button>
 					</li>
 				{:else}
-					<li class="text-base-600 dark:text-base-400 px-2.5 py-3 text-[.8125rem]">
-						{#if batchError}{batchError}
-						{:else if ed.section?.preset === 'gallery'}
-							Add photos or link a Grain gallery. {ed.several
-								? 'Use Add → Sections for other content.'
-								: 'For text and other sections, choose Advanced in Structure.'}
-						{:else}No matching cards in this section. Try a different name or paste a link.{/if}
+					<li
+						class="text-base-600 dark:text-base-400 grid justify-items-start gap-1 px-2.5 py-3 text-[.8125rem]"
+					>
+						<span role="status">{empty}</span>
+						{#if !batchError}<Button variant="ghost" size="sm" class="-ml-3" onclick={clear}>
+								Show all cards
+							</Button>{/if}
 					</li>
 				{/each}
 			</ul>
 		{:else}
-			<div
-				class="-mx-1 flex shrink-0 flex-wrap gap-0.5 px-1 max-[420px]:grid max-[420px]:grid-cols-4"
-			>
-				{#each [{ name: 'All' }, ...groups] as group (group.name)}
-					<Button
-						variant="ghost"
-						size="sm"
-						aria-pressed={group.name === (category || 'All')}
-						class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 aria-pressed:text-base-950 h-8 shrink-0 rounded-full px-2.5 text-xs max-[420px]:px-1 max-md:px-2 dark:aria-pressed:text-white"
-						onclick={() => jump(group.name === 'All' ? '' : group.name)}
-					>
-						{group.name}
-					</Button>
-				{/each}
-			</div>
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				bind:this={list}
-				class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 sm:max-h-[min(26rem,60dvh)]"
-				onkeydown={tileKeys}
-			>
-				{#each groups.filter((group) => !category || group.name === category) as group (group.name)}
-					<section data-group={group.name} aria-label={group.name}>
-						<h3 class={heading}>{group.name}</h3>
-						{@render tiles(false, group.entries)}
-					</section>
-				{/each}
+			<div bind:clientHeight={browse} class="flex min-h-0 flex-1 flex-col gap-2">
+				<div
+					class="-mx-1 flex shrink-0 flex-wrap gap-0.5 px-1 max-[420px]:grid max-[420px]:grid-cols-4"
+				>
+					{#each [{ name: 'All' }, ...groups] as group (group.name)}
+						<Button
+							variant="ghost"
+							size="sm"
+							aria-pressed={group.name === (category || 'All')}
+							class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 aria-pressed:text-base-950 h-8 shrink-0 rounded-full px-2.5 text-xs max-[420px]:px-1 max-md:px-2 dark:aria-pressed:text-white"
+							onclick={() => jump(group.name === 'All' ? '' : group.name)}
+						>
+							{group.name}
+						</Button>
+					{/each}
+				</div>
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					bind:this={list}
+					class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 sm:max-h-[min(26rem,60dvh)]"
+					onkeydown={tileKeys}
+				>
+					{#each groups.filter((group) => !category || group.name === category) as group (group.name)}
+						<section data-group={group.name} aria-label={group.name}>
+							<h3 class={heading}>{group.name}</h3>
+							{@render tiles(false, group.entries)}
+						</section>
+					{/each}
+				</div>
 			</div>
 		{/if}
 	</div>
