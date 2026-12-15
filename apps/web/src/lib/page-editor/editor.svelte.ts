@@ -1602,7 +1602,13 @@ export class EditorState {
 	// --- Look --------------------------------------------------------------------------------
 
 	setPreset(id: Parameters<typeof setPreset>[1]) {
-		this.edit((draft) => setPreset(draft, id));
+		this.edit((draft) => {
+			setPreset(draft, id);
+			// The older preset controls own the surface again. Keep colors and custom Looks.
+			const theme = draft.site.value.theme as Record<string, unknown>;
+			delete theme.designName;
+			delete theme.designFinish;
+		});
 	}
 	setColor(role: 'accent' | 'base', name: string) {
 		this.edit((draft) => setColor(draft, role, name));

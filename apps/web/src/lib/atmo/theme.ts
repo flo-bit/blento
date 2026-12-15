@@ -14,6 +14,7 @@ import {
 	type ThemeInput
 } from '@atmo-dev/kit/page-theme';
 import type { ThemeView } from '#lib/page/types.ts';
+import { designStyle } from './design.ts';
 import { typeAttributes } from '#lib/page/typography.ts';
 
 // Keep the site's full-strength accent in dark mode, including on cards with their own
@@ -42,9 +43,14 @@ function resolveTheme(site: ThemeInput, page?: ThemeInput) {
 export function siteTheme(site: unknown, page?: unknown, preview?: string | null): ThemeView {
 	const look = isPresetId(preview) ? { preset: preview, ...presets[preview].values } : undefined;
 	const theme = resolveTheme(site as ThemeInput, { ...(page as ThemeInput), ...look });
-	const css = themeToCss(theme, { dark: 'class' });
+	const design = designStyle(site, page, theme, ':root');
+	const css = themeToCss(theme, { dark: 'class' }) + design.css;
 	const { class: scheme, ...attributes } = themeAttributes(theme);
-	return { css, scheme, attributes: { ...attributes, ...typeAttributes(site, page) } };
+	return {
+		css,
+		scheme,
+		attributes: { ...attributes, ...typeAttributes(site, page), ...design.attributes }
+	};
 }
 
 /** The editor's page wrapper: the site's theme applies inside it, the edit chrome stays outside. */
@@ -55,9 +61,15 @@ export const EDITOR_SCOPE = "[data-atmo-site='editor']";
  * bars and panels around the page keep a neutral base whatever the site's. Only the accent ramp
  * is also set on `:root`: the chrome's buttons and focus rings use the site's accent, as before.
  */
-export function editorTheme(site: unknown, page?: unknown): ThemeView {
+export function editorTheme(site: unknown, page?: unknown, chromeSite: unknown = site): ThemeView {
 	const theme = resolveTheme(site as ThemeInput, page as ThemeInput);
-	const accent = Object.entries(rampVars(theme.accent.ramp, 'accent'))
+	const accent = Object.entries(
+		rampVars(
+			(chromeSite === site ? theme : resolveTheme(chromeSite as ThemeInput, page as ThemeInput))
+				.accent.ramp,
+			'accent'
+		)
+	)
 		.map(([name, value]) => `\t${name}: ${value};`)
 		.join('\n');
 	// Variables that are defined through the ramps on `:root` (Tailwind's `--color-base-*`, Kit's
@@ -70,11 +82,16 @@ export function editorTheme(site: unknown, page?: unknown): ThemeView {
 	// Card swatches live in a portal outside the canvas. Give just the samples
 	// the same color roles, including the page's explicit light or dark scheme.
 	const selector = `:is(${EDITOR_SCOPE}, [data-card-palette])`;
+	const design = designStyle(site, page, theme, selector);
 	const css =
 		themeToCss(theme, { selector, dark: 'class' }) +
 		`${EDITOR_SCOPE} {\n${derived}\n}\n:root {\n${accent}\n}\n`;
 	const { class: scheme, ...attributes } = themeAttributes(theme);
-	return { css, scheme, attributes: { ...attributes, ...typeAttributes(site, page) } };
+	return {
+		css: css + design.css,
+		scheme,
+		attributes: { ...attributes, ...typeAttributes(site, page), ...design.attributes }
+	};
 }
 
 /**
