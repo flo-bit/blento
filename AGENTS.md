@@ -3,6 +3,10 @@
 `main` is atmo.page. Leave `blento-stable` and blento.app alone. No deploys, production writes,
 real accounts or public posts/comments outside your own PR.
 
+**Before adding or changing a card, read [docs/CustomCards.md](docs/CustomCards.md) and complete its
+checklist.** It walks through a reference card from registration to tests, and every new card type
+needs a fixture in `apps/web/e2e/fixtures/corners/cards.ts` (`pnpm test` fails without one).
+
 ## Where to work
 
 - `apps/web` is the SvelteKit app (Svelte 5, TypeScript, Tailwind, Cloudflare Workers). Routes are in
@@ -20,6 +24,7 @@ round-trip or write test when changing either path and keep existing coverage gr
 
 ## Sections and cards
 
+- Cards: [docs/CustomCards.md](docs/CustomCards.md) (required reading, see above).
 - When expanding a visual card, let the media fill the dialog instead of framing the card twice.
   See [Expanding visual cards](docs/CustomCards.md#expanding-visual-cards) for examples and exceptions.
 

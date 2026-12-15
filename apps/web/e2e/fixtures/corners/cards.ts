@@ -328,7 +328,77 @@ export const FIXTURES: Fixture[] = [
 	},
 	{ type: 'statusphere', cardData: { emoji: '🌈' } },
 	{ type: 'dino-game', cardData: {} },
-	{ type: 'tetris', cardData: {} }
+	{ type: 'tetris', cardData: {} },
+	{
+		type: 'guestbook',
+		cardData: {
+			uri: `at://${DID}/app.bsky.feed.post/3kguest`,
+			href: 'https://bsky.app/profile/ada.example/post/3kguest'
+		},
+		loaded: [1, 2, 3].map((i) => ({ $type: 'app.bsky.feed.defs#threadViewPost', post: post(i) }))
+	},
+	{
+		type: 'listenbrainzRecentListens',
+		cardData: { username: 'ada' },
+		loaded: [1, 2, 3].map((i) => ({
+			listened_at: Math.floor(now / 1000) - i * 1800,
+			track_metadata: { artist_name: 'Band', track_name: `Listen ${i}` }
+		}))
+	},
+	// Live only: offline it shows its settled empty state.
+	{ type: 'listenbrainzNowPlaying', cardData: { username: 'ada' } },
+	{
+		type: 'rpgActor',
+		cardData: {},
+		loaded: {
+			url: art('corgi'),
+			sprite: {
+				rows: 4,
+				columns: 3,
+				frames: 3,
+				width: 48,
+				height: 64,
+				frameWidth: 16,
+				frameHeight: 16
+			}
+		}
+	},
+	{
+		type: 'upcomingRsvps',
+		cardData: {},
+		loaded: {
+			rsvps: [1, 2].map((i) => ({
+				event: { name: `Gathering ${i}`, startsAt: `2027-0${i + 2}-10T18:00:00.000Z` },
+				rkey: `r${i}`,
+				hostDid: DID,
+				hostProfile: { did: DID, handle: 'ada.example', displayName: 'Ada', hasBlento: true },
+				status: i === 1 ? 'going' : 'interested',
+				eventUri: `at://${DID}/community.lexicon.calendar.event/r${i}`
+			}))
+		}
+	},
+	{
+		type: 'sembleCollection',
+		cardData: { handle: 'ada.example', collectionRkey: '3kcoll' },
+		loaded: {
+			'ada.example/3kcoll': {
+				name: 'Reading list',
+				cards: [
+					{ uri: 'a', type: 'URL', url: 'https://example.com/a', title: 'On corners' },
+					{ uri: 'b', type: 'NOTE', text: 'A note with a few words in it.' }
+				]
+			}
+		}
+	},
+	{
+		type: 'draw',
+		cardData: {
+			viewBox: '0 0 100 100',
+			strokesJson: JSON.stringify([
+				{ points: [10, 30, 50, 70, 90].map((x, i) => [x, i % 2 ? 30 : 70, 0.5]), size: 4 }
+			])
+		}
+	}
 ];
 /** Leaves with their own bodies (`Leaf.body`), not a card component. */
 export const BODIES = [
@@ -358,5 +428,15 @@ export const BODIES = [
 		}
 	},
 	{ kind: 'image', src: art('toy-story'), alt: 'Image body', invertInDark: false, zoom: true },
-	{ kind: 'fallback', title: 'Fallback', description: 'Unknown content' }
+	{ kind: 'fallback', title: 'Fallback', description: 'Unknown content' },
+	// Offline the tile cannot load: this draws its failed state.
+	{
+		kind: 'webtile',
+		pointer: {
+			uri: `at://${DID}/ing.dasl.masl/3ktile`,
+			did: DID,
+			rkey: '3ktile'
+		},
+		title: 'A small app'
+	}
 ] as const;

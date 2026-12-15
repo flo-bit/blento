@@ -159,6 +159,9 @@ radius less its border, when anything painted at a card corner is rounder than t
 a full-bleed card keeps a border or shadow. `CORNERS_FULL=1` runs every theme and section pair,
 `CORNERS_SHOTS=<dir>` writes screenshots and `CORNERS_REPORT=1` logs findings. plyr.fm's metadata
 read is stubbed, so its native player is checked in every theme.
+`src/lib/page-editor/corner-coverage.test.ts` (in `pnpm test`) fails when a card in the Add menu or
+a card view has no fixture in `e2e/fixtures/corners/cards.ts`. New cards: see
+[CustomCards](CustomCards.md).
 
 Full-bleed content with a radius of its own (a player surface, a nested panel) should use
 `border-radius: var(--card-inner-radius)`, which `view/theme.css` sets on `.card-inner`.

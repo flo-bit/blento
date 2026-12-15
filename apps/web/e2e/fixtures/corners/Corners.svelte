@@ -6,6 +6,7 @@
 	import Site from '#lib/atmo/view/Site.svelte';
 	import type { AtmoView, Leaf, ViewNode } from '#lib/page/types.ts';
 	import type { WebsiteData } from '#lib/types.ts';
+	import { LOADED_KEYS } from '#lib/page/cards/views.ts';
 	import { BODIES, DID, FIXTURES } from './cards.ts';
 
 	const params = new URLSearchParams(location.search);
@@ -29,17 +30,8 @@
 		if (only && card.type !== only) return [];
 		const id = `c${i}`;
 		if (card.loaded !== undefined) {
-			// `LOADED_KEYS`: the per-type key a view reads its data under.
-			const key: Record<string, string | undefined> = {
-				githubProfile: String(card.cardData.user),
-				blueskyPost: String(card.cardData.uri),
-				blueskyFeed: DID,
-				event: id,
-				'grain-gallery': String(card.cardData.galleryUri),
-				githubContributors: `${card.cardData.owner}/${card.cardData.repo}`,
-				rssFeed: String(card.cardData.href)
-			};
-			const k = key[card.type];
+			// Where the page keeps a type's loaded data (`LOADED_KEYS`): a key, or the whole entry.
+			const k = LOADED_KEYS[card.type]?.(card.cardData, DID, id);
 			if (k === undefined) loaded[card.type] = card.loaded;
 			else ((loaded[card.type] ??= {}) as Record<string, unknown>)[k] = card.loaded;
 		}
