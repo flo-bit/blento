@@ -107,7 +107,7 @@ test('only section types in the picker; selection stays put and reordering respe
 	await expect(list.getByRole('button', { name: /Stickers|Live list/ })).toHaveCount(0);
 	for (const word of ['sticker', 'live list']) {
 		await page.getByLabel('Search sections').fill(word);
-		await expect(list.getByRole('button')).toHaveCount(0);
+		await expect(list.locator('[data-tile]')).toHaveCount(0);
 	}
 	await page.keyboard.press('Escape');
 	const first = page.locator('[data-section]').first();

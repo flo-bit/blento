@@ -56,6 +56,13 @@
 	let query = $state('');
 	let category = $state('All');
 	let list: HTMLDivElement;
+	let field = $state<HTMLElement>();
+	// The popover grows upwards: a shorter list of matches must not move the search field.
+	let height = $state(0);
+	let held = $state(0);
+	$effect(() => {
+		if (!query.trim() && category === 'All' && height) held = height;
+	});
 	let groups = $derived(
 		Object.entries(categories)
 			.map(([name, ids]) => ({
@@ -101,11 +108,14 @@
 		};
 		if (i < 0 || !Object.hasOwn(steps, event.key)) return;
 		event.preventDefault();
-		buttons[i + steps[event.key]]?.focus();
+		const next = i + steps[event.key];
+		// Up from the first row goes back to search, as in the card chooser.
+		if (next < 0 && event.key === 'ArrowUp') return field?.querySelector('input')?.focus();
+		buttons[next]?.focus();
 	}
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-2">
+<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
 	<Input
 		type="search"
 		aria-label="Search sections"
@@ -144,17 +154,20 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		bind:this={list}
+		bind:clientHeight={height}
 		data-section-browser
-		class="-mx-1 grid min-h-0 flex-1 grid-cols-2 content-start gap-1 overflow-y-auto overscroll-contain px-1 pb-4 md:max-h-[min(26rem,55dvh)] md:grid-cols-3"
+		style:--held={held ? `${held}px` : undefined}
+		class="-mx-1 grid min-h-0 flex-1 grid-cols-2 content-start gap-1 overflow-y-auto overscroll-contain px-1 pb-4 md:max-h-[min(26rem,55dvh)] md:min-h-(--held) md:grid-cols-3"
 		onkeydown={keys}
 	>
-		{#each filtered as entry (entry.id)}
+		{#each filtered as entry, index (entry.id)}
 			<button
 				type="button"
 				data-tile
+				data-enter={query.trim() && index === 0 ? '' : undefined}
 				aria-label={entry.name}
 				aria-describedby={cues[entry.id] ? `${uid}-${entry.id}` : undefined}
-				class="group/sample hover:bg-base-100 dark:hover:bg-base-700/70 focus-visible:outline-accent-500 grid cursor-pointer content-start gap-1.5 rounded-2xl p-1.5 pb-2 text-left text-xs font-medium outline-offset-[-2px] transition-colors focus-visible:outline-2"
+				class="group/sample hover:bg-base-100 dark:hover:bg-base-700/70 data-enter:bg-base-100 dark:data-enter:bg-base-700/70 focus-visible:outline-accent-500 grid cursor-pointer content-start gap-1.5 rounded-2xl p-1.5 pb-2 text-left text-xs font-medium outline-offset-[-2px] transition-colors focus-visible:outline-2"
 				onclick={() => choose(entry)}
 			>
 				<span class="bg-base-100 dark:bg-base-950/60 block overflow-hidden rounded-xl">
@@ -170,6 +183,24 @@
 						</span>{/if}
 				</span>
 			</button>
-		{:else}<p class="col-span-full px-2 py-5 text-sm opacity-65">No matching sections.</p>{/each}
+		{:else}
+			<div
+				class="text-base-600 dark:text-base-400 col-span-full grid justify-items-start gap-1 px-2 py-3 text-[.8125rem]"
+			>
+				<span role="status">No sections match “{query.trim().slice(0, 40)}”.</span>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="-ml-3"
+					onclick={() => {
+						field?.querySelector('input')?.focus();
+						// Let the click finish before its button disappears (see Chooser).
+						setTimeout(() => (query = ''));
+					}}
+				>
+					Show all sections
+				</Button>
+			</div>
+		{/each}
 	</div>
 </div>
