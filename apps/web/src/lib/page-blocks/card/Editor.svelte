@@ -75,23 +75,24 @@
 				<Icon img={Replace} size={15} />
 			</button>
 		{/if}
-		<div class="height">
-			<Adjust
-				vertical
-				label="Height"
-				unit="px"
-				min={MIN_HEIGHT}
-				max={MAX_HEIGHT}
-				stops={[240, 320, 480, 640]}
-				value={draft ?? look.custom ?? Math.max(MIN_HEIGHT, Math.round(height))}
-				measure={() => {
-					const start = look.custom ?? height;
-					return (delta) => start + delta / ed.zoom;
-				}}
-				preview={(value) => (draft = value)}
-				commit={(heightPx) => ed.setBlock(section, { height: undefined, heightPx }, 'height')}
-			/>
-		</div>
+		<!-- Touch has no hover: keep the page quiet until the card is picked. -->
+		{#if !touch || ed.selected === only.id}<div class="height">
+				<Adjust
+					vertical
+					label="Height"
+					unit="px"
+					min={MIN_HEIGHT}
+					max={MAX_HEIGHT}
+					stops={[240, 320, 480, 640]}
+					value={draft ?? look.custom ?? Math.max(MIN_HEIGHT, Math.round(height))}
+					measure={() => {
+						const start = look.custom ?? height;
+						return (delta) => start + delta / ed.zoom;
+					}}
+					preview={(value) => (draft = value)}
+					commit={(heightPx) => ed.setBlock(section, { height: undefined, heightPx }, 'height')}
+				/>
+			</div>{/if}
 	{/if}
 </div>
 
@@ -99,9 +100,14 @@
 	.solo-edit {
 		position: relative;
 	}
+	/* A short card's handles sit where the section's width grips are. */
+	.solo-edit:has(:global([data-node][aria-pressed='true'])) {
+		z-index: 11;
+	}
 	.height {
 		position: absolute;
-		left: 50%;
+		/* Clear of the centered "New section" button below. */
+		left: 25%;
 		bottom: 0;
 	}
 	.solo-edit:hover .height :global(.adjust) {

@@ -121,7 +121,10 @@
 	:global(.section-frame.editing:not([data-space]) > section:has([data-solo][data-frame='bleed'])) {
 		padding: 0;
 	}
-	:global(.section-frame:not(.editing, [data-space]) > div:has(> [data-solo][data-frame='bleed'])) {
+	:global(
+		.section-frame:not(.editing, [data-space])
+			> div[id]:has(> [data-solo][data-solo][data-frame='bleed'])
+	) {
 		padding: 0;
 	}
 </style>
