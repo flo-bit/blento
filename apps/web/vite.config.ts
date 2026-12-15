@@ -36,8 +36,6 @@ const CSS_HASH_PATHS: Record<string, string> = {
 	'src/lib/page/cards/github-profile/GitHubProfileView.svelte':
 		'src/lib/cards/social/GitHubProfileCard/GitHubProfileCard.svelte',
 	'src/lib/page/cards/event/EventView.svelte': 'src/lib/cards/social/EventCard/EventCard.svelte',
-	'src/lib/page/cards/guestbook/GuestbookView.svelte':
-		'src/lib/cards/social/GuestbookCard/GuestbookCard.svelte',
 	'src/lib/page/cards/livestream/LatestLivestreamView.svelte':
 		'src/lib/cards/media/LivestreamCard/LivestreamCard.svelte',
 	'src/lib/page/cards/listenbrainz/NowPlayingView.svelte':

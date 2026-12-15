@@ -221,7 +221,7 @@ test('Now and guestbook store a personal update and an existing post without wri
 	await button(page, 'Preview').click();
 	await expect(page.getByText('Currently reading')).toBeVisible();
 	await expect(page.getByText('The Dispossessed')).toBeVisible();
-	await expect(page.getByRole('link', { name: /Add a comment on Bluesky/ })).toHaveAttribute(
+	await expect(page.getByRole('link', { name: /Reply on Bluesky/ })).toHaveAttribute(
 		'href',
 		'https://bsky.app/profile/reader.example/post/3kabc'
 	);
