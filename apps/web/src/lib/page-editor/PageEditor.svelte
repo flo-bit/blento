@@ -487,8 +487,8 @@
 
 	$effect(() => {
 		const id = ed.selected;
-		const open = ed.settingsOpen;
-		const mobile = small.current;
+		// The trigger can change with the panel: look again when it opens or closes.
+		void ed.settingsOpen;
 		if (!id) {
 			target = null;
 			return;
@@ -505,7 +505,6 @@
 			const element =
 				trigger ?? document.querySelector<HTMLElement>(`[data-settings="${key}"]`) ?? node;
 			target = element ? { id, element } : null;
-			if (open && mobile) node?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 		});
 	});
 	let selected = $derived(ed.selectedNode);
