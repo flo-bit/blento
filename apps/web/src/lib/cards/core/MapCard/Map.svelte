@@ -15,7 +15,6 @@
 		lng: parseFloat(item.cardData.lon),
 		lat: parseFloat(item.cardData.lat)
 	});
-	let showAttribution = $state(false);
 	let map: MapLibreMap | undefined = $state();
 
 	// Move the map when the location/zoom changes (e.g. edited in the settings sidebar).
@@ -68,75 +67,4 @@
 			</Marker>
 		</MapLibre>
 	</div>
-
-	{#snippet infoIcon()}
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			width="24"
-			height="24"
-			fill-rule="evenodd"
-			viewBox="0 0 20 20"
-		>
-			<path
-				d="M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0m5-3a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0"
-			/>
-		</svg>
-	{/snippet}
-
-	{#snippet attributionText()}
-		<a
-			href="https://openfreemap.org"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-black/75 no-underline hover:underline"
-			onclick={(e) => e.stopPropagation()}
-		>
-			OpenFreeMap
-		</a>
-		<a
-			href="https://openmaptiles.org"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-black/75 no-underline hover:underline"
-			onclick={(e) => e.stopPropagation()}
-		>
-			© OpenMapTiles
-		</a>
-		Data from
-		<a
-			href="https://www.openstreetmap.org/copyright"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="text-black/75 no-underline hover:underline"
-			onclick={(e) => e.stopPropagation()}
-		>
-			OpenStreetMap
-		</a>
-	{/snippet}
-
-	{#if showAttribution}
-		<div
-			class="absolute right-2.5 bottom-2.5 z-10 rounded-xl bg-white text-black"
-			style="width: calc(100% - 20px); max-width: 12rem;"
-		>
-			<button
-				class="float-right flex size-6 cursor-pointer items-center justify-center rounded-full shadow-[0_0_6px_rgba(59,130,246,0.6)]"
-				onclick={() => (showAttribution = false)}
-				aria-label="Toggle attribution"
-			>
-				{@render infoIcon()}
-			</button>
-			<div class="p-2 text-left text-xs leading-snug text-black/75">
-				{@render attributionText()}
-			</div>
-		</div>
-	{:else}
-		<button
-			class="absolute right-2.5 bottom-2.5 z-10 flex size-6 items-center justify-center rounded-full bg-white text-black"
-			onclick={() => (showAttribution = true)}
-			aria-label="Toggle attribution"
-		>
-			{@render infoIcon()}
-		</button>
-	{/if}
 </div>
