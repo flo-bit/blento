@@ -9,6 +9,7 @@ import { cardOf, transfer } from './compose.ts';
 import { elementOf } from './registry.ts';
 import { EditorState } from './editor.svelte.ts';
 import { openEditor } from './document.ts';
+import { applyChoice, readChoice, rgb } from './design/catalog.ts';
 
 vi.mock('$app/state', () => ({
 	page: { data: {}, params: {}, url: new URL('https://example.org/') }
@@ -212,6 +213,48 @@ it('publishes the new map fallback and explicit Standard without changing the ma
 	expect(body.match(/https:\/\/maps.google.com\/maps\?q=52.517%2C13.39/g)).toHaveLength(2);
 });
 
+it('saves custom design colors without replacing legacy typography, Looks or site metadata', async () => {
+	mockIdentity();
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const repo = new FakeRepo(did);
+	const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
+	ed.start('bento');
+	const id = button(ed);
+	ed.setLook(ed.find(id)!.node, 'auto');
+	ed.setDefaultLook('page', 'button', 'outline');
+	const legacy = {
+		preset: 'minimal-1',
+		scheme: 'dark',
+		bodyLeading: 'airy',
+		cardLooks: { button: 'ticket', text: 'quote' },
+		future: { keep: true }
+	};
+	ed.edit((draft) => {
+		draft.site.value.name = 'Paper boat';
+		draft.site.value.theme = legacy;
+	});
+	expect((await ed.core.save()).error).toBeFalsy();
+	repo.log = [];
+	const current = readChoice(ed.doc.site.value.theme, false);
+	const overrides = { accent: rgb('524afe'), base: rgb('fceadd'), secondary: rgb('d9ff58') };
+	ed.edit((draft) => {
+		draft.site.value.theme = applyChoice(draft.site.value.theme, current, {
+			...current,
+			locked: true,
+			overrides
+		});
+	});
+	expect((await ed.core.save()).error).toBeFalsy();
+	expect(repo.log.filter((call) => call.startsWith('putRecord'))).toEqual([
+		'putRecord page.atmo.site/self'
+	]);
+	const next = await reopen(repo);
+	expect(next.doc.site.value).toMatchObject({ name: 'Paper boat', theme: legacy });
+	expect(readChoice(next.doc.site.value.theme, false)).toMatchObject({ locked: true, overrides });
+	expect(cardLooks(next.page.value.theme).button).toBe('outline');
+	expect(preview(next, id)).toBe('auto');
+});
+
 async function checkPublishedDefaults(siteLook: string, pageLook: string) {
 	mockIdentity();
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
@@ -245,18 +288,7 @@ async function checkPublishedDefaults(siteLook: string, pageLook: string) {
 		const [collection, rkey] = key.split('/');
 		expect(atmoWriteRefusal({ allowed: true, did, collection, rkey, record: value })).toBeNull();
 	}
-	const entries = [...repo.records].map(([key, record]) => ({
-		uri: `at://${did}/${key}`,
-		...structuredClone(record)
-	}));
-	const loaded = await loadDocument(did, {
-		get: async (collection, key) =>
-			entries.find((entry) => entry.uri.endsWith(`/${collection}/${key}`)) ?? null,
-		list: async (collection) =>
-			entries.filter((entry) => entry.uri.startsWith(`at://${did}/${collection}/`))
-	});
-	if (loaded.kind !== 'document') throw new Error('Missing document');
-	const next = new EditorState(openEditor(repo.host(), loaded.doc), async () => loaded.doc);
+	const next = await reopen(repo);
 	expect(cardLooks(next.doc.site.value.theme).button).toBe(siteLook);
 	const site = repo.get('page.atmo.site', 'self')!;
 	const pages = next.doc.pages.map((p) => ({
@@ -294,4 +326,19 @@ async function checkPublishedDefaults(siteLook: string, pageLook: string) {
 		`putRecord page.atmo.page/${page}`
 	]);
 	expect(cardLooks(repo.get('page.atmo.page', page)?.theme).button).toBe('auto');
+}
+
+async function reopen(repo: FakeRepo) {
+	const entries = [...repo.records].map(([key, record]) => ({
+		uri: `at://${did}/${key}`,
+		...structuredClone(record)
+	}));
+	const loaded = await loadDocument(did, {
+		get: async (collection, key) =>
+			entries.find((entry) => entry.uri.endsWith(`/${collection}/${key}`)) ?? null,
+		list: async (collection) =>
+			entries.filter((entry) => entry.uri.startsWith(`at://${did}/${collection}/`))
+	});
+	if (loaded.kind !== 'document') throw new Error('Missing document');
+	return new EditorState(openEditor(repo.host(), loaded.doc), async () => loaded.doc);
 }
