@@ -10,7 +10,8 @@ export const webTile: CoreCardType = {
 	level: 'content',
 	priority: 50,
 	meta: { name: 'WebTile', icon: '' },
-	size: { default: { width: 8, height: 8 }, wide: { default: { width: 4, height: 4 } } },
+	// Most tiles are designed portrait, around 420 by 560.
+	size: { default: { width: 8, height: 10 }, wide: { default: { width: 4, height: 5 } } },
 	match: (node) => node.content?.$type === 'page.atmo.content#tile' && !!tilePointer(node.content),
 	read: (node) => {
 		const pointer = tilePointer(node.content);

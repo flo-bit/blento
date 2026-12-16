@@ -55,8 +55,9 @@ import { safePath } from './links.ts';
  * 20: the guestbook pages through its replies and opens them in the reader.
  * 21: map credits as one small expandable notice per card.
  * 22: stickers render through Kit's Sticker, with the creator's material and light.
+ * 23: optional profile pictures, linked Split covers and playable audio links; WebTiles start
+ *     by themselves and show the store's screenshot before they run.
  */
-// 23: optional profile pictures, linked Split covers and playable audio links.
 export const RENDER_VERSION = 23;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
