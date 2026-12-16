@@ -1,0 +1,165 @@
+import { render } from 'svelte/server';
+import { describe, expect, it, vi } from 'vitest';
+import Samples from '#lib/page-editor/design/Samples.svelte';
+import { designs, family, palettes, swatch, type Swatch } from '#lib/page-editor/design/catalog.ts';
+import { paletteNames, pickColor, pickPalette, readStyle, writeStyle } from './preview-choice.ts';
+import Switcher from './Switcher.svelte';
+import Colors from './SwitcherColors.svelte';
+import Fan from './SwitcherFan.svelte';
+import { printInks } from './SwitcherFace.svelte';
+import { homeDesigns } from './wobbly.ts';
+import { layouts } from './SwitcherLayouts.ts';
+
+// A wheel stops its animation when it goes away, on the server too.
+vi.stubGlobal('cancelAnimationFrame', () => {});
+
+const choice = readStyle(new URLSearchParams());
+const nothing = () => {};
+const colors = (picked = choice) =>
+	render(Colors, {
+		props: { choice: picked, mix: undefined, onchoice: nothing, ontry: nothing }
+	}).body;
+
+describe('homepage colors', () => {
+	it('shows palettes as colors, a number, a mark and a name, without labels', () => {
+		const body = colors();
+		const text = body
+			.replace(/<[^>]*>/g, ' ')
+			.trim()
+			.split(/\s+/);
+		expect(text).toEqual(paletteNames.flatMap((name, i) => [String(i + 1).padStart(2, '0'), name]));
+		expect(body).not.toContain('title=');
+		for (const name of paletteNames) {
+			expect(body).toContain(`aria-label="Select ${name}"`);
+			for (const part of ['Accent', 'Secondary', 'Base'])
+				expect(body).toMatch(new RegExp(`aria-label="Edit ${part} #[\\da-f]{6} in ${name}"`));
+		}
+		const at = ['accent', 'secondary', 'base'].map((role) => body.indexOf(`data-role="${role}"`));
+		expect(at).toEqual([...at].sort((a, b) => a - b));
+	});
+	it.each(designs)('sets palette names like the headings of $name', (design) => {
+		const body = colors(pickPalette({ ...choice, design }, 'Cobalt'));
+		expect(body).toContain(`--palette-weight: ${design.weight}`);
+		expect(body).toContain(`--palette-font: ${family(design.heading).replaceAll('"', '&quot;')}`);
+	});
+	it('applies palettes without a button, and has no way back to press', () => {
+		const body = colors();
+		expect(body).not.toContain('Apply color');
+		expect(body).not.toMatch(/\b(Back|Choose|Chosen|Select)\b(?! \w)/);
+	});
+	it('shows nothing but the cards when the colors are not the theme’s', () => {
+		const picked = colors(pickPalette(choice, 'Ultraviolet'));
+		expect(picked).not.toContain('Use theme colors');
+		expect(picked.match(/<button/g)).toHaveLength(paletteNames.length * 4);
+	});
+	it('applies a single color with one check', () => {
+		const items = ['Default', 'red'].map((name, serial) => ({
+			name,
+			serial,
+			role: 'accent' as const,
+			colors: ['ff0000', 'ff0000', '000000', 'ff0000'] as Swatch
+		}));
+		const props = { items, initial: 1, raised: 1, onactivate: nothing, onapply: nothing };
+		const { body } = render(Samples, { props });
+		expect(body.split('aria-label="Apply color"').length - 1).toBe(1);
+	});
+	it('changes one color and can take it back', () => {
+		const accent = { r: 1, g: 2, b: 3 };
+		const mixed = pickColor(choice, 'accent', accent);
+		expect(mixed).toMatchObject({ locked: true, overrides: { accent } });
+		expect(pickColor(mixed, 'accent')).toMatchObject({ locked: true, overrides: undefined });
+		const params = new URLSearchParams();
+		writeStyle(params, mixed);
+		expect(params.get('colors')).toBe('Signal');
+	});
+});
+
+describe('the editor’s paint samples', () => {
+	it('have no check and keep their own fan', () => {
+		const items = paletteNames.map((name) => ({
+			name,
+			colors: swatch({ ...choice, palette: name })
+		}));
+		const { body } = render(Samples, { props: { items, initial: 0, onselect: nothing } });
+		expect(body).toContain('data-picker="fan"');
+		for (const text of ['Signal', 'class="edition', 'Accent<']) expect(body).toContain(text);
+		expect(body).not.toContain('Apply color');
+		expect(body).not.toMatch(/class="swatch[^"]*\bwheel\b/);
+		expect(body.indexOf('data-role="base"')).toBeLessThan(body.indexOf('data-role="secondary"'));
+		expect(Object.keys(palettes)).toHaveLength(items.length);
+	});
+});
+
+describe('the dock', () => {
+	const wheel = (fan: 'layout' | 'theme', picked = choice) =>
+		render(Fan, {
+			props: {
+				fan,
+				layout: 'links',
+				choice: picked,
+				mix: undefined,
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing
+			}
+		}).body;
+	it.each(['layout', 'theme'] as const)(
+		'prints one numbered, single-action card per %s in the selected palette',
+		(fan) => {
+			const design = designs.find(({ name }) => name === 'Candy')!;
+			const picked = pickColor({ ...choice, design }, 'accent', { r: 1, g: 2, b: 3 });
+			const body = wheel(fan, picked);
+			const items = fan === 'layout' ? layouts : homeDesigns;
+			const cards = body.match(/<button\b.*?<\/button>/gs)!;
+			expect(cards).toHaveLength(items.length);
+			expect(body.match(/data-raised=/g)).toHaveLength(1);
+			expect(body).toContain(`--palette-font: ${family(design.heading).replaceAll('"', '&quot;')}`);
+			cards.forEach((card, i) => {
+				const { name } = items[i];
+				expect(card).toContain(`aria-label="${name}"`);
+				expect(card).toContain(`--paper: #${swatch(picked)[0]}`);
+				expect(card).toContain('--pop: #010203');
+				expect(card.match(/clip-path: polygon/g)).toHaveLength(2);
+				const text = card.replace(/<[^>]*>|\s/g, '');
+				expect(text).toBe(
+					String(i + 1).padStart(2, '0') + (fan === 'theme' ? 'Aa.' : '') + name.replaceAll(' ', '')
+				);
+				if (fan === 'theme') {
+					const candidate = homeDesigns[i];
+					expect(card).toContain(
+						`--heading: ${family(candidate.heading).replaceAll('"', '&quot;')}`
+					);
+					expect(card).toContain(`--weight: ${candidate.weight}`);
+					expect(card).toContain(`--case: ${candidate.casing ?? 'none'}`);
+				}
+			});
+		}
+	);
+	it('gives every layout its own two-ink illustration, without text or external media', () => {
+		const marks = wheel('layout').match(/<svg\b.*?<\/svg>/gs)!;
+		expect(new Set(marks).size).toBe(layouts.length);
+		for (const mark of marks) {
+			expect(mark).toContain('currentColor');
+			expect(mark).toContain('var(--detail)');
+			expect(mark).not.toMatch(/<(image|text)\b|#[\da-f]{6}/);
+		}
+	});
+	it.each(['light', 'dark'] as const)(
+		'keeps marks legible on %s monochrome palettes and custom mixes',
+		(scheme) => {
+			const mono = swatch({ ...choice, scheme, palette: 'Phosphor' });
+			expect(printInks(mono).detail).not.toBe('var(--pop)');
+			const flat = printInks(['eeeeee', 'ffffff', '111111', 'eeeeee', 'eeeeee']);
+			expect(flat.primary).not.toBe('eeeeee');
+			expect(flat.detail).not.toBe('var(--pop)');
+		}
+	);
+	it('starts closed, with Edit beside the three choices', () => {
+		const { body } = render(Switcher, {
+			props: { layout: 'links', choice, onlayout: nothing, onchoice: nothing, ontry: nothing }
+		});
+		expect(body).not.toContain('role="dialog"');
+		expect(body).toContain('aria-label="Edit a copy of Links"');
+		expect(designs).toContain(choice.design);
+	});
+});

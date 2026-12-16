@@ -34,6 +34,13 @@
 
 	let preview = $state.raw<PageNode[]>();
 	let rows = $derived(preview ?? section.children ?? []);
+	const actions = $derived(
+		!ed.contentOnly
+			? ['link', 'card']
+			: rows.some((node) => ed.typeOf(node)?.cardType === 'link')
+				? ['link']
+				: []
+	);
 	let narrow = $derived((sectionLook(section).width ?? section.style?.width) === 'narrow');
 	let dragging = $state<string | null>(null);
 	let duration = $derived(prefersReducedMotion.current ? 0 : 190);
@@ -78,6 +85,7 @@
 		>
 			<!-- A native target prevents touch hit testing from snapping to the adjacent row button. -->
 			<button
+				hidden={ed.contentOnly}
 				type="button"
 				tabindex="-1"
 				aria-hidden="true"
@@ -125,26 +133,26 @@
 			/>
 		</div>
 	{/each}
-	<div class="grid grid-cols-2 gap-2">
-		{#each ['link', 'card'] as action (action)}
-			<button
-				type="button"
-				data-free
-				aria-label={action === 'link' ? 'Add link' : 'Add a card'}
-				class="border-base-400/80 text-base-600 hover:border-accent-600 hover:text-accent-700 hover:bg-accent-500/5 dark:border-base-600 dark:text-base-400 dark:hover:border-accent-400 dark:hover:text-accent-300 focus-visible:outline-accent-500 flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed text-sm font-medium transition-colors"
-				onclick={(event) => {
-					event.stopPropagation();
-					onslot(
-						section,
-						{ x: 0, y: 0, width: 1, height: 1 },
-						action === 'link' ? 'link' : undefined
-					);
-				}}
-			>
-				<Icon img={action === 'link' ? Link : Plus} size={17} />{action === 'link'
-					? 'Add a link'
-					: 'Add a card'}
-			</button>
-		{/each}
-	</div>
+	{#if actions.length}<div class={['grid gap-2', !ed.contentOnly && 'grid-cols-2']}>
+			{#each actions as action (action)}
+				<button
+					type="button"
+					data-free
+					aria-label={action === 'link' ? 'Add link' : 'Add a card'}
+					class="border-base-400/80 text-base-600 hover:border-accent-600 hover:text-accent-700 hover:bg-accent-500/5 dark:border-base-600 dark:text-base-400 dark:hover:border-accent-400 dark:hover:text-accent-300 focus-visible:outline-accent-500 flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed text-sm font-medium transition-colors"
+					onclick={(event) => {
+						event.stopPropagation();
+						onslot(
+							section,
+							{ x: 0, y: 0, width: 1, height: 1 },
+							action === 'link' ? 'link' : undefined
+						);
+					}}
+				>
+					<Icon img={action === 'link' ? Link : Plus} size={17} />{action === 'link'
+						? 'Add a link'
+						: 'Add a card'}
+				</button>
+			{/each}
+		</div>{/if}
 </div>

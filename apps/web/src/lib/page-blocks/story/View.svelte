@@ -9,6 +9,7 @@
 	import { readFrame, frameStyle } from '#lib/page/image-frame.ts';
 	import type { ViewProps } from '../types.ts';
 	import { appearance, buttonLeaf, groups, href, photoLeaf, string, text } from './story.ts';
+	import { getCoverLinks } from './cover-links.ts';
 	import Entries from './Entries.svelte';
 	import ActionLabel from './ActionLabel.svelte';
 
@@ -53,6 +54,16 @@
 	const src = $derived(
 		photo?.body.kind === 'image' ? safeSrc(photo.body.src) : imageSrc(data?.image, host)
 	);
+	const coverLinks = getCoverLinks();
+	const cover = $derived(
+		kind === 'split' && !field && !photoControl && photo && src ? coverLinks?.(photo.id) : undefined
+	);
+	function followCover(event: MouseEvent) {
+		if (!cover?.open || event.defaultPrevented || event.button) return;
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		cover.open();
+	}
 	const phone = $derived(look.phoneFrame);
 	const crop = $derived(
 		frameStyle(isMobile && phone ? phone : readFrame({ imageFrame: data?.imageFrame }))
@@ -98,7 +109,15 @@
 			</div>
 		</div>
 	{/if}
-	{#if photoControl}{@render photoControl(!!src)}{/if}
+	{#if photoControl || cover}
+		{#if cover}
+			<a class="project-cover" href={cover.href} onclick={followCover}>
+				<span class="project-caption">{cover.title}</span>
+			</a>
+		{:else}
+			{@render photoControl?.(!!src)}
+		{/if}
+	{/if}
 {/snippet}
 
 {#snippet links(index: number, list: Leaf[])}

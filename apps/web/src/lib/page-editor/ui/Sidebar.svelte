@@ -312,7 +312,11 @@
 		{/if}
 	{/snippet}
 </Tabs>
-<div class="border-base-300/70 dark:border-base-700 grid gap-2 border-t px-1 pt-4">
+<!-- Content-first workspaces put the mode switch in the toolbar instead. -->
+<div
+	hidden={ed.contentFirst}
+	class="border-base-300/70 dark:border-base-700 grid gap-2 border-t px-1 pt-4"
+>
 	<h3 class="text-sm font-medium">Editor mode</h3>
 	<ToggleGroup
 		aria-label="Editor mode"

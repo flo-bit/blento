@@ -7,6 +7,7 @@
 	import type { ViewProps } from '#lib/page-blocks/types.ts';
 	import { blocks, isBlock } from '#lib/page/blocks.ts';
 	import { sectionOf } from '#lib/page/sections.ts';
+	import Board from './Board.svelte';
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
 	import ListSurface from './ListSurface.svelte';
@@ -39,7 +40,7 @@
 	{/if}
 {/snippet}
 
-{#if node.type === 'grid' && node.placed}
+{#if node.type === 'grid' && node.placed && !node.board}
 	{@const phoneGrid = isMobile || node.width === 'narrow'}
 	{@const height = node.children.reduce(
 		(max, { item }) => Math.max(max, phoneGrid ? item.mobileY + item.mobileH : item.y + item.h),
@@ -62,7 +63,7 @@
 		{/each}
 		<div style="height: {(height / 8) * 100}cqw;"></div>
 	</div>
-{:else if node.type === 'grid'}
+{:else if node.type === 'grid' && !node.board}
 	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
 		{@render heading(node.label)}
 		<div class="@container/grid">
@@ -127,6 +128,9 @@
 			{/each}
 		</div>
 	</div>
+{:else if node.type === 'grid'}
+	<!-- Last, so the markup of every other section keeps its block numbers. -->
+	<Board {node} />
 {:else}
 	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
 		<Row leaf={node} {section} />

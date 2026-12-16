@@ -2,14 +2,22 @@
 	// Inline presentation adapted from Canvas ColorPicker.svelte. No editor or popover.
 	import { untrack } from 'svelte';
 	import { Button, Icon } from '@atmo-dev/kit';
-	import { ChevronLeft } from '@sketchyicons/svelte';
+	import { Check, ChevronLeft } from '@sketchyicons/svelte';
 	import { clampUnit, fromHex, parseHex, toHex, type HSV } from './color.ts';
 	let {
 		initial,
 		label,
 		change,
-		back
-	}: { initial: string; label: string; change: (hex: string) => void; back: () => void } = $props();
+		back,
+		commit
+	}: {
+		initial: string;
+		label: string;
+		change: (hex: string) => void;
+		back?: () => void;
+		/** Apply the color, with a button or Enter. Until then `change` only shows it. */
+		commit?: () => void;
+	} = $props();
 	let hsv = $state(untrack(() => fromHex(initial)));
 	let hex = $state(untrack(() => initial.slice(1).toUpperCase()));
 	let drag: { id: number; part: 'field' | 'hue'; before: HSV } | undefined;
@@ -48,6 +56,11 @@
 		}
 	}
 	function key(e: KeyboardEvent, hue = false) {
+		if (commit && !drag && e.key === 'Enter') {
+			e.preventDefault();
+			commit();
+			return;
+		}
 		if (drag || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
 			return;
 		e.preventDefault();
@@ -123,9 +136,11 @@
 		></span>
 	</div>
 	<div class="footer">
-		<Button variant="ghost" size="sm" onclick={back}>
-			<Icon img={ChevronLeft} size={14} />Back
-		</Button>
+		{#if back}
+			<Button variant="ghost" size="sm" onclick={back}>
+				<Icon img={ChevronLeft} size={14} />Back
+			</Button>
+		{/if}
 		<label class:invalid={!parseHex(hex)}>
 			<span class="sample" style:background-color={toHex(hsv)}></span>#<input
 				aria-label="{label} hex color"
@@ -141,12 +156,26 @@
 				onkeydown={(e) => {
 					if (e.key === 'Enter') {
 						e.preventDefault();
+						const valid = parseHex(hex);
 						applyHex();
-						e.currentTarget.select();
+						if (commit && valid) commit();
+						else e.currentTarget.select();
 					}
 				}}
 			/>
 		</label>
+		{#if commit}
+			<Button
+				size="icon"
+				class="size-11 shrink-0 rounded-full bg-zinc-900 text-white hover:bg-zinc-700"
+				disabled={!parseHex(hex)}
+				aria-label="Apply color"
+				title="Apply color"
+				onclick={commit}
+			>
+				<Icon img={Check} size={22} />
+			</Button>
+		{/if}
 	</div>
 </div>
 

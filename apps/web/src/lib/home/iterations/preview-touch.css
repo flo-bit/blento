@@ -1,0 +1,129 @@
+/* Shared by the sampler and visitor Preview of a local copy. Keep the hit boxes still. */
+[data-layout-preview]:not([data-editing], [data-layout-preview='canvas']) {
+	&[data-layout-preview='music'] .card-inner:has(> .spindle) > button {
+		cursor: pointer;
+		&:focus-visible {
+			outline: 3px solid white;
+			outline-offset: -6px;
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			& ~ .spindle {
+				transition: scale 200ms var(--press-ease, ease-out);
+			}
+			@media (hover: hover) {
+				&:hover ~ .spindle {
+					scale: 1.09;
+				}
+			}
+			&:active ~ .spindle {
+				scale: 0.94;
+				transition-duration: 70ms;
+			}
+		}
+	}
+
+	/* Directory normally lifts the entire link. Here only the pixel art moves. */
+	&[data-layout-preview='webspace'] [data-layout='badges'] a.entry {
+		transform: none;
+		transition: none;
+
+		& > svg {
+			pointer-events: none;
+		}
+	}
+
+	/* The title link already covers the article; underline the words, not the date or deck. */
+	&[data-layout-preview='blog'] article > div > a[href] {
+		text-decoration: underline 0.09em transparent;
+		text-underline-offset: 0.16em;
+
+		&:is(:hover, :focus-visible, :active) {
+			text-decoration-color: currentColor;
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			transition: text-decoration-color 200ms ease;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		/* Cancel the built-in card zoom and list highlight's scale, including mid-hover. */
+		& .card-inner button > img,
+		& article > div > a + .transition-all {
+			scale: none;
+			transition: none;
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		&[data-home-theme='Wobbly'] {
+			--press-ease: cubic-bezier(0.25, 1.65, 0.5, 1);
+			--badge-turn: -2deg;
+			--print-turn: -0.65deg;
+		}
+
+		/* Scale about the existing focal point, never replace the crop transform. Only flat,
+		   unframed prints have enough image on all four sides to turn. */
+		&:is([data-layout-preview='gallery'], [data-layout-preview='essay'])
+			.picture:has(> button.expand) {
+			& > img[data-photo] {
+				transition:
+					scale 400ms ease-out,
+					rotate 400ms ease-out;
+			}
+			& > img.atmo-framed-image {
+				--print-turn: none;
+			}
+			&:has(> button.expand:focus-visible) > img[data-photo] {
+				scale: 1.035;
+				rotate: var(--print-turn, none);
+			}
+			@media (hover: hover) {
+				&:has(> button.expand:hover) > img[data-photo] {
+					scale: 1.035;
+					rotate: var(--print-turn, none);
+				}
+			}
+			&:has(> button.expand:active) > img[data-photo] {
+				scale: 1.015;
+				rotate: none;
+				transition-duration: 90ms;
+			}
+		}
+
+		&[data-layout-preview='webspace'] [data-layout='badges'] a.entry {
+			&:nth-child(even) {
+				--direction: -1;
+			}
+			& > svg {
+				--lift: translateY(-2px) rotate(calc(var(--direction, 1) * var(--badge-turn, 0deg)));
+				transition: transform 200ms var(--press-ease, ease-out);
+			}
+			&:focus-visible > svg {
+				transform: var(--lift);
+			}
+			@media (hover: hover) {
+				&:hover > svg {
+					transform: var(--lift);
+				}
+			}
+			&:active > svg {
+				transform: translateY(2px) scale(0.97);
+				transition: transform 65ms ease-out;
+			}
+		}
+
+		& a.story-action[href],
+		&[data-layout-preview='blog'] #preview-intro a[href],
+		& .card-inner a[href] .box .action[data-action],
+		&[data-layout-preview='links'] a.row-card[href] > span {
+			transition: scale 200ms var(--press-ease, ease-out);
+		}
+		& a.story-action[href]:active,
+		&[data-layout-preview='blog'] #preview-intro a[href]:active,
+		& .card-inner a[href]:active .box .action[data-action],
+		&[data-layout-preview='links'] a.row-card[href]:active > span {
+			scale: 0.965;
+			transition: scale 70ms ease-out;
+		}
+	}
+}

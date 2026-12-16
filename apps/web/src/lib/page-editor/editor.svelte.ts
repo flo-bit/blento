@@ -89,6 +89,7 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
+import { withBoard } from '../page/board.ts';
 import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, lookKey, type SocialGroup } from '../page/social.ts';
@@ -146,6 +147,8 @@ export class EditorState {
 	settingsOpen = $state(false);
 	/** This device asked for several sections (a page that has several shows them anyway). */
 	severalPreferred = $state(false);
+	/** A local workspace can lock layout tools without changing the document or device preference. */
+	contentOnly = $state(false);
 	publish = $state<PublishState>('idle');
 	partialPublish = $state(false);
 	/** Drafts whose base changed: offered to reapply. */
@@ -157,7 +160,11 @@ export class EditorState {
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string }[]>;
 
-	constructor(core: CorePageEditor, load: () => Promise<PageDocument>) {
+	constructor(
+		core: CorePageEditor,
+		load: () => Promise<PageDocument>,
+		readonly contentFirst = false
+	) {
 		this.core = core;
 		this.#load = load;
 		this.snap = core.get();
@@ -169,6 +176,10 @@ export class EditorState {
 			if (!pageOf(snapshot.doc, this.open))
 				this.open = this.home?.rkey ?? snapshot.doc.pages[0].rkey;
 		});
+		if (contentFirst) {
+			this.contentOnly = true;
+			return;
+		}
 		try {
 			this.severalPreferred = localStorage.getItem(SEVERAL_KEY) === '1';
 		} catch {
@@ -215,6 +226,7 @@ export class EditorState {
 	}
 	/** Section controls show once a page has several sections, or when the device asked. */
 	get several() {
+		if (this.contentFirst) return !this.contentOnly;
 		return this.severalPreferred || this.content.length > 1;
 	}
 	get canInsertCard() {
@@ -228,6 +240,7 @@ export class EditorState {
 	}
 	preview = $state(false);
 	setSeveral(on: boolean) {
+		if (this.contentFirst) return;
 		if (!on && this.content.length > 1) return;
 		this.severalPreferred = on;
 		try {
@@ -1067,6 +1080,18 @@ export class EditorState {
 			tasks: tasksOf(this.doc, this.page, everyId([current.node]))
 		});
 		tx.commit();
+		if ('error' in result) this.say(result.error.message);
+	}
+
+	/** Shows a Cards grid as an endless board, or as the grid again. Its cards stay as they are. */
+	setBoard(section: PageNode, on: boolean) {
+		const current = this.find(section.id);
+		if (!current || current.parent || kindOf(current.node) !== 'grid') return;
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: withBoard(current.node, on),
+			tasks: tasksOf(this.doc, this.page, everyId([current.node]))
+		});
 		if ('error' in result) this.say(result.error.message);
 	}
 

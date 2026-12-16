@@ -1,0 +1,67 @@
+/*
+ * Essay: the photographs touch each other and the edges of the window. The one large area of color
+ * is the field note, in the palette's second color.
+ */
+[data-atmo-site='home-preview'][data-layout-preview='essay'] {
+	/* Ends above the dock, so the words stay clear of it and the plates show underneath. */
+	#preview-opening .hero {
+		min-height: max(19rem, 100svh - 5.5rem);
+		padding: clamp(1.25rem, 4cqw, 4rem);
+	}
+	/* The shade lies under the words and eases off over the surf. Its strength is the hero's own setting. */
+	#preview-opening .wash {
+		background: linear-gradient(
+			to top,
+			#09090b,
+			#09090bc0 30%,
+			#09090b80 48%,
+			#09090b33 64%,
+			transparent 84%
+		);
+		mask: linear-gradient(to right, #000 60%, #0006);
+	}
+	/* On a low window, like a phone held sideways, the words take most of the height. */
+	@media (height < 40rem) {
+		#preview-opening .wash {
+			background: linear-gradient(to top, #09090b, #09090bc0 70%, #09090b80);
+		}
+	}
+	#preview-opening h2 {
+		max-width: none;
+		/* Also by height: on a low, wide window the title stays in the dark of the beach. */
+		font-size: min(16cqw, 22svh, 15rem);
+		line-height: 1;
+	}
+	#preview-opening p {
+		text-wrap: balance;
+		opacity: 1;
+	}
+
+	/* Two by two on a phone from the first paint; the gallery itself only knows its width later. */
+	@container (width < 33.25rem) {
+		#preview-plates .track {
+			grid-template-columns: repeat(min(var(--columns), 2), minmax(0, 1fr));
+		}
+	}
+	/* The boardwalk is light where its caption lies. */
+	#preview-plates .caption {
+		background: linear-gradient(transparent, #000d);
+	}
+
+	#preview-field-note .split {
+		--split-gap: 0px;
+		background: var(--design-secondary);
+		color: var(--home-on-secondary);
+	}
+	#preview-field-note .copy {
+		padding: clamp(2.5rem, 6cqw, 6rem) clamp(1.25rem, 4cqw, 4rem);
+	}
+	#preview-field-note .split > .media {
+		border-radius: 0;
+	}
+	#preview-field-note p {
+		max-width: 32rem;
+		opacity: 1;
+		text-wrap: pretty;
+	}
+}

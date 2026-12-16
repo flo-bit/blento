@@ -146,6 +146,7 @@
 					'action remove border-base-300 bg-base-50 text-base-800 dark:border-base-700 dark:bg-base-900 dark:text-base-100 absolute -left-2 size-6 shadow-sm hover:text-red-500',
 					row ? '-bottom-1.5' : '-top-1.5'
 				]}
+				hidden={ed.contentOnly && group.links.length === 1}
 				aria-label="Remove icon {i + 1}: {title}"
 				onclick={(event) => {
 					event.stopPropagation();
@@ -329,7 +330,12 @@
 					{/if}
 				</div>
 				<div class="flex justify-between gap-2">
-					<Button variant="ghost" type="button" disabled={loading} onclick={() => remove(index)}>
+					<Button
+						variant="ghost"
+						type="button"
+						disabled={loading || (ed.contentOnly && group.links.length === 1)}
+						onclick={() => remove(index)}
+					>
 						Remove link
 					</Button><Button type="submit" disabled={loading}>Done</Button>
 				</div>

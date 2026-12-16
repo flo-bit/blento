@@ -64,7 +64,7 @@
 						renaming = i;
 					}
 					const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
-					if (event.altKey && by) {
+					if (!ed.contentOnly && event.altKey && by) {
 						event.preventDefault();
 						event.stopPropagation();
 						const nav = event.currentTarget.parentElement;
