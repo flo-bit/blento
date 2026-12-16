@@ -56,7 +56,7 @@
 </Tooltip.Provider>
 
 {#if systemMode}
-	<SystemMode lightOnly={page.data.previewLight} />
+	<SystemMode />
 {/if}
 
 <Toaster />

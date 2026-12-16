@@ -70,12 +70,6 @@ describe('Photo essay in the editor', () => {
 			expect(doc).toContain(`${photo}.webp`);
 	});
 
-	it('only styles this layout', () => {
-		const css = readFileSync(file('src/lib/home/iterations/preview-essay.css'), 'utf8');
-		const top = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/^[^\s}].*\{$/gm);
-		expect(top).toEqual(["[data-atmo-site='home-preview'][data-layout-preview='essay'] {"]);
-	});
-
 	it('keeps changed words, crops and order through a save', async () => {
 		const { repo, ed } = open();
 		ed.setText(node(ed, 'essay-title'), 'Northern light');

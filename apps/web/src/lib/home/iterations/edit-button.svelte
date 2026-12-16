@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { contrast } from '@atmo-dev/kit/page-theme';
+	import { Button, Modal } from '@atmo-dev/kit';
+	import type { PageNode } from '@atmo-dev/kit/page';
+	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { ink, rgb, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
 	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 
 	// The dock's second piece, tucked under the round end of the first.
-	// Opens a copy of this page in the real editor. Nothing is stored before the click.
+	// Opens this starter in the guest editor, as an ordinary draft. Nothing is stored before the click.
 	let {
 		layout,
 		choice,
@@ -33,33 +36,64 @@
 		return { fill, text: ink(fill), ring: contrast(rgb(fill), rgb(ring)) < 1.4 ? paper : ring };
 	});
 
-	export async function edit() {
+	// A draft from before stays until someone chooses to replace it.
+	let replacing = $state(false);
+	export async function edit(replace = false) {
 		if (busy) return;
 		busy = true;
 		failed = undefined;
 		// A copy is often made sooner than the colors have turned; a slower one waits for nothing.
 		const turned = new Promise((done) => setTimeout(done, prefersReducedMotion.current ? 0 : 250));
 		try {
-			const { copyLayout, editSections } = await import('./edit-draft.ts');
-			const { addCopy } = await import('./edit-store.ts');
-			if (!editSections(layout, location.origin)) {
+			const { readTrial, trialWriter } = await import('#lib/page-editor/guest.ts');
+			const existing = await readTrial().catch(() => undefined);
+			if (existing && !replace) {
 				busy = false;
-				failed = { layout, text: `${name} can’t be opened in the editor yet.` };
+				replacing = true;
 				return;
 			}
-			const label = `${name} · ${choice.design.name}`;
-			const from = location.search;
-			const copy = await copyLayout(layout, choice, location.origin);
-			const id = await addCopy(copy, { name: label, from, created: Date.now() });
+			const { starter } = await import('./starter.ts');
+			const copy = await starter(layout, choice, location.origin);
+			// The guest editor keeps each photo as a blob of its own, under a URL it renews.
+			const doc = structuredClone(copy.doc);
+			const urls: string[] = [];
+			for (const task of doc.tasks) {
+				if (task.kind !== 'uploadImage') continue;
+				const blob = copy.images.get(task.url);
+				if (!blob) throw new Error('Photo missing');
+				const url = URL.createObjectURL(blob);
+				urls.push(url);
+				const node = findNode(doc, task.page, task.node);
+				if (node?.content && (node.content as { uri?: string }).uri === task.url)
+					(node.content as { uri?: string }).uri = url;
+				task.url = url;
+			}
+			try {
+				const saved = await trialWriter(existing).write(doc, copy.siteFiles);
+				if (!saved) throw new Error('The draft changed in another tab');
+			} finally {
+				for (const url of urls) URL.revokeObjectURL(url);
+			}
 			await turned;
 			// A full load: the editor's theme and its warning about unsaved work stay its own.
 			// Still busy: this page stays in view until the editor's arrives.
-			location.assign(`/home-preview/edit/${id}`);
+			location.assign('/edit/try');
 		} catch (cause) {
-			console.warn('Homepage copy:', cause);
+			console.warn('Homepage draft:', cause);
 			busy = false;
-			failed = { layout, text: 'Couldn’t make an editable copy. Nothing was saved.' };
+			failed = { layout, text: 'Couldn’t open the editor. Nothing was saved.' };
 		}
+	}
+	function findNode(doc: PageDocument, rkey: string, id: string) {
+		const page = doc.pages.find((entry) => entry.rkey === rkey);
+		const walk = (nodes: PageNode[] = []): PageNode | undefined => {
+			for (const node of nodes) {
+				if (node.id === id) return node;
+				const inner = walk(node.children as PageNode[] | undefined);
+				if (inner) return inner;
+			}
+		};
+		return walk(page?.value.sections as PageNode[] | undefined);
 	}
 </script>
 
@@ -68,12 +102,12 @@
 
 <button
 	class={['edit', { busy }]}
-	aria-label="Edit a copy of {name}"
-	title="Start editing a copy of {name}"
+	aria-label="Make it yours: edit {name}"
+	title="Make it yours"
 	aria-busy={busy}
 	aria-describedby={problem ? 'edit-problem' : undefined}
 	style:color={'#' + (busy ? '18181b' : colors.text)}
-	onclick={edit}
+	onclick={() => edit()}
 >
 	<span class="piece" style:background={'#' + (busy ? 'ffffff' : colors.fill)}>
 		<!-- The color samples' rings, turning out from the join. -->
@@ -100,6 +134,23 @@
 	</svg>
 </button>
 {#if problem}<p id="edit-problem" role="alert">{problem}</p>{/if}
+<Modal
+	bind:open={replacing}
+	title="Replace your draft?"
+	description="This browser already has a draft from the editor. Starting with {name} replaces it."
+>
+	<div class="flex justify-end gap-2">
+		<Button variant="secondary" href="/edit/try" data-sveltekit-reload>Open my draft</Button>
+		<Button
+			onclick={() => {
+				replacing = false;
+				void edit(true);
+			}}
+		>
+			Replace
+		</Button>
+	</div>
+</Modal>
 
 <style>
 	/* It starts at the center of the first piece's round end, under it: that end is the join. */

@@ -1,9 +1,5 @@
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 import type { PageNode } from '@atmo-dev/kit/page';
-import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
-import { leafOf } from '#lib/page-editor/bridge.ts';
-import { guestData } from '#lib/page-editor/guest.ts';
-import type { PageView } from '#lib/page-editor/load.server.ts';
 import { feedList, readFeed, withFeed } from '#lib/page/feed.ts';
 import type { ListEntry, ViewNode } from '#lib/page/types.ts';
 import { copy, type Section } from './preview-content.ts';
@@ -137,46 +133,4 @@ function updates(node: PageNode, section: ViewNode): ViewNode | undefined {
 export function withUpdates(sections: ViewNode[], stored: PageNode[]): ViewNode[] {
 	const node = stored.find(({ id }) => id === stream);
 	return node ? sections.map((section) => updates(node, section) ?? section) : sections;
-}
-
-/** The editor replaces its source controls with an inert list when given resolved entries.
- * Supply them only in Preview, keeping the native FeedRow available in Simple and Advanced. */
-export function feedViews(
-	doc: () => PageDocument,
-	preview: () => boolean
-): Record<string, PageView> {
-	const home = doc().pages[0].rkey;
-	return {
-		[home]: {
-			data: guestData,
-			get atmo() {
-				const now = doc();
-				const stored = (now.pages.find(({ rkey }) => rkey === home)?.value.sections ??
-					[]) as PageNode[];
-				const node = preview() && stored.find(({ id }) => id === stream);
-				const leaf = node && leafOf(node, now, undefined, undefined);
-				const resolved = leaf && updates(node, leaf);
-				return {
-					did: guestData.did,
-					handle: guestData.handle,
-					migrated: false,
-					base: '',
-					title: copy.name,
-					description: '',
-					theme: { css: '', attributes: {} },
-					navigation: [],
-					sections: resolved ? [resolved] : [],
-					empty: false
-				};
-			}
-		}
-	};
-}
-
-export function watchFeedPreview(root: HTMLElement, show: (preview: boolean) => void) {
-	const update = () => show(!!root.querySelector('[data-atmo-site="editor"] [data-preview]'));
-	const observer = new MutationObserver(update);
-	observer.observe(root, { subtree: true, attributeFilter: ['data-preview'] });
-	update();
-	return () => observer.disconnect();
 }

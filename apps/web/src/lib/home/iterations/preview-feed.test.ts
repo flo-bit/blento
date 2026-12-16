@@ -6,25 +6,22 @@ import { suggested } from '#lib/page-editor/design/catalog.ts';
 import { readFeed, withFeed, type FeedSource } from '#lib/page/feed.ts';
 import { copyLayout } from './edit-draft.ts';
 import { GITHUB, SITE } from './preview-content.ts';
-import { feed, feedViews } from './preview-feed.ts';
+import { feed, withUpdates } from './preview-feed.ts';
+import { starterView } from './starter.ts';
 import { homeDesigns } from './wobbly.ts';
 
 const posts: FeedSource = { kind: 'posts', count: 3 };
 const list = feed()[1];
-const copy = async () => (await copyLayout('feed', suggested(homeDesigns[0]), SITE)).doc;
+const copy = async () =>
+	(await copyLayout('feed', suggested(homeDesigns[0]), SITE, async () => new Blob())).doc;
 
 function reader(doc: PageDocument) {
-	let preview = false;
 	const home = doc.pages[0];
-	const view = feedViews(
-		() => doc,
-		() => preview
-	)[home.rkey];
-	return (node?: PageNode, reading = true) => {
-		preview = reading;
+	return (node?: PageNode) => {
 		home.value.sections = (node ? [node] : []) as typeof home.value.sections;
-		const [section] = view.atmo.sections;
-		return section?.type === 'leaf' && section.body.kind === 'list'
+		const [section] = starterView(doc, '/', { media: (url) => url, link: (path) => path })!.view
+			.sections;
+		return section?.type === 'leaf' && section.body.kind === 'list' && section.body.entries?.length
 			? section.body.entries
 			: undefined;
 	};
@@ -66,9 +63,9 @@ describe('Feed', () => {
 		});
 	});
 
-	it('leaves native source controls in edit mode, and respects both limits in Preview', async () => {
+	it('respects both limits', async () => {
 		const show = reader(await copy());
-		expect(show(list, false)).toBeUndefined();
+		expect(withUpdates([], [list])).toEqual([]);
 		expect(show(withFeed(list, { sources: [posts], count: 2 }))).toHaveLength(2);
 		expect(show(withFeed(list, { sources: [{ ...posts, count: 1 }], count: 5 }))).toHaveLength(1);
 	});

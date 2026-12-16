@@ -15,9 +15,9 @@ import { kindOf, openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { importTrial, newGuest } from '#lib/page-editor/guest.ts';
 import { copyLayout, editSections, issues } from './edit-draft.ts';
-import { projectTarget } from './edit-projects.svelte.ts';
+import { projectTarget } from '#lib/page-editor/cover-links.ts';
 import { projectPages } from './preview-projects.ts';
-import { copyWriter, revive } from './edit-store.ts';
+import { revive } from './revive.ts';
 import { siteOf } from './preview-content.ts';
 import { media } from './preview-media.ts';
 import { layouts, type LayoutId } from './SwitcherLayouts.ts';
@@ -225,16 +225,12 @@ describe('editable copies of the homepage', () => {
 		expect(() => revive(doc, new Map())).toThrow('Photo missing');
 	});
 
-	it('never gets to signing in or importing', async () => {
+	it('imports into an empty account and never over an existing site', async () => {
 		const { doc } = await make('links');
-		const onpublish = vi.fn();
-		const writer = copyWriter('id', { doc, revision: 'one' }, onpublish);
-		const settled = vi.fn();
-		void writer.check().then(settled, settled);
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		expect(onpublish).toHaveBeenCalledOnce();
-		expect(settled).not.toHaveBeenCalled();
-		// Nothing here calls the guest import; a used account would refuse it as well.
-		expect(() => importTrial(doc, { ...newGuest(), did: 'did:plc:a', origin: 'stored' })).toThrow();
+		const empty = { ...newGuest(), did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa' };
+		const draft = importTrial(doc, empty);
+		expect(draft.did).toBe(empty.did);
+		expect(JSON.stringify(draft)).not.toContain('did:example:');
+		expect(() => importTrial(doc, { ...empty, origin: 'stored' })).toThrow();
 	});
 });

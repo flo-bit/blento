@@ -15,9 +15,19 @@ import {
 	pickTheme,
 	readStyle,
 	resetColors,
-	writeStyle
+	writeStyle,
+	effective,
+	layoutDefault,
+	pickColor,
+	readPicked,
+	record,
+	writePicked,
+	type Picked
 } from './preview-choice.ts';
-import { choiceTheme, storedTheme } from './preview-theme.ts';
+import { storedTheme } from './preview-theme.ts';
+import { siteTheme } from '#lib/atmo/theme.ts';
+import { homeHref, readHome } from './home-state.ts';
+import { layouts } from './SwitcherLayouts.ts';
 import { homeDesigns } from './wobbly.ts';
 
 const read = (query = '') => readStyle(new URLSearchParams(query));
@@ -105,16 +115,15 @@ describe('light and dark', () => {
 		return `--design-paper: rgb(${r} ${g} ${b})`;
 	};
 	it.each(homeDesigns)('$name has both, and leaves the choice to the device', (design) => {
-		const { css, scheme } = choiceTheme(suggested(design));
-		const at = css.indexOf(line(palettes[design.palette].dark[0]));
+		const { css, scheme } = siteTheme(storedTheme(suggested(design)));
 		expect(scheme).toBeUndefined();
 		expect(css).toContain(line(palettes[design.palette].light[0]));
-		expect(css.lastIndexOf('.dark [data-atmo-site', at)).toBeGreaterThan(0);
+		expect(css).toContain(line(palettes[design.palette].dark[0]));
 	});
-	it('writes the same page whatever the device says', () => {
+	it('stores the same theme whatever the device says', () => {
 		const choice = pickMix(read(), { palette: 'Marble', overrides: { accent, base: accent } });
-		expect(choiceTheme({ ...choice, scheme: 'dark' })).toEqual(
-			choiceTheme({ ...choice, scheme: 'light' })
+		expect(storedTheme({ ...choice, scheme: 'dark' }, 'light')).toEqual(
+			storedTheme({ ...choice, scheme: 'light' }, 'light')
 		);
 	});
 	it('shows swatches for the device’s scheme', () => {
@@ -128,5 +137,70 @@ describe('light and dark', () => {
 			const stored = applyChoice({}, read(), { ...choice, scheme });
 			expect(storedTheme(choice, scheme)).toMatchObject({ ...stored, scheme: 'auto' });
 		}
+	});
+});
+
+describe('each layout’s own style until one is picked', () => {
+	const ids = layouts.map(({ id }) => id);
+	const candy = homeDesigns.find(({ name }) => name === 'Candy')!;
+	it('opens every layout in its own style and colors', () => {
+		for (const id of ids) expect(effective(id, {})).toMatchObject(layoutDefault(id));
+	});
+	it('a picked style follows every layout, and the colors keep following each layout', () => {
+		let picked: Picked = {};
+		picked = record('grid', picked, pickTheme(effective('grid', picked), candy));
+		expect(picked).toEqual({ design: candy });
+		for (const id of ids) {
+			const shown = effective(id, picked);
+			expect(shown.design).toBe(candy);
+			expect(shown.palette).toBe(layoutDefault(id).palette);
+		}
+	});
+	it('picked colors follow every layout, and the style keeps following each layout', () => {
+		let picked: Picked = {};
+		picked = record('links', picked, pickPalette(effective('links', picked), 'Ochre'));
+		expect(picked).toEqual({
+			colors: { palette: 'Ochre', overrides: undefined, custom: undefined }
+		});
+		for (const id of ids) {
+			const shown = effective(id, picked);
+			expect(shown.palette).toBe('Ochre');
+			expect(shown.design).toBe(layoutDefault(id).design);
+		}
+	});
+	it('a mixed color is kept with its palette', () => {
+		const start = effective('grid', {});
+		const picked = record('grid', {}, pickColor(start, 'accent', accent));
+		expect(effective('music', picked)).toMatchObject({
+			palette: start.palette,
+			overrides: { accent },
+			design: layoutDefault('music').design
+		});
+	});
+	it('puts only what was picked in the address, and reads it back', () => {
+		const params = new URLSearchParams('layout=music&mode=dark');
+		writePicked(params, {});
+		expect(params.toString()).toBe('layout=music');
+		writePicked(params, { design: candy });
+		expect(params.toString()).toBe('layout=music&theme=Candy');
+		expect(readPicked(params)).toEqual({ design: candy });
+		writePicked(params, { colors: { palette: 'Ochre' } });
+		expect(params.toString()).toBe('layout=music&colors=Ochre');
+		expect(readPicked(new URLSearchParams('theme=nope&colors=toString'))).toEqual({});
+	});
+	it('reads the address of a page in a starter, and refuses any other', () => {
+		const read = (query: string) => readHome(new URLSearchParams(query));
+		expect(read('')).toMatchObject({ layout: 'grid', path: '/', chosen: false, picked: {} });
+		expect(read('layout=carousel&page=/toucan')).toMatchObject({ path: '/toucan', chosen: true });
+		expect(read('layout=blog&page=/posts/new-colors-same-page').path).toBe(
+			'/posts/new-colors-same-page'
+		);
+		for (const bad of ['//evil.example', 'https://x', '/a/b/c', '/../x', 'javascript:x'])
+			expect(read(`page=${encodeURIComponent(bad)}`).path).toBe('/');
+		const href = homeHref(
+			{ pathname: '/', search: '?utm=1' },
+			{ layout: 'carousel', picked: { design: candy }, path: '/toucan' }
+		);
+		expect(href).toBe('/?utm=1&layout=carousel&theme=Candy&page=%2Ftoucan');
 	});
 });

@@ -1,35 +1,32 @@
 import { postLists, itemPageOf, type PageDocument } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { render } from 'svelte/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { suggested } from '#lib/page-editor/design/catalog.ts';
 import { readFeed, withFeed, type Feed } from '#lib/page/feed.ts';
 import { copyLayout } from './edit-draft.ts';
-import { blog, blogViews, entriesOf, postHref, posts } from './preview-blog.ts';
+import { blog, entriesOf, posts } from './preview-blog.ts';
 import Preview from './Preview.svelte';
+import { starterView } from './starter.ts';
 import { homeDesigns } from './wobbly.ts';
 
-const at = vi.hoisted(() => ({ url: new URL('https://atmo.page/') }));
-vi.mock('$app/state', () => ({
-	page: {
-		data: {},
-		get url() {
-			return at.url;
-		}
-	}
-}));
+vi.mock('$app/state', () => ({ page: { data: {}, url: new URL('https://atmo.page/') } }));
 
-const home = 'https://atmo.page/home-preview?layout=blog&theme=Candy&colors=Cobalt';
-beforeEach(() => void (at.url = new URL(home)));
-const draw = (design = homeDesigns[0]) =>
-	render(Preview, { props: { layout: 'blog', choice: suggested(design) } }).body;
+const link = (path: string) => `/?layout=blog&page=${path}`;
+const draw = (design = homeDesigns[0], path = '/') =>
+	render(Preview, { props: { layout: 'blog', choice: suggested(design), path, href: link } }).body;
 const href = (slug: string) => `#${slug}`;
 const list = () => blog().at(-1)!;
 const copied = async () =>
-	(await copyLayout('blog', suggested(homeDesigns[0]), 'https://atmo.page')).doc;
+	(await copyLayout('blog', suggested(homeDesigns[0]), 'https://atmo.page', async () => new Blob()))
+		.doc;
 const shown = (doc: PageDocument) => {
-	const [section] = Object.values(blogViews(() => doc, href))[0].atmo.sections;
-	return section?.type === 'leaf' && section.body.kind === 'list'
+	const section = starterView(doc, '/', {
+		media: (url) => url,
+		link,
+		postHref: href
+	})?.view.sections.find((node) => node.type === 'leaf' && node.body.kind === 'list');
+	return section?.type === 'leaf' && section.body.kind === 'list' && section.body.entries?.length
 		? section.body.entries
 		: undefined;
 };
@@ -63,21 +60,17 @@ describe('Blog', () => {
 		expect(body.match(/\/edit\/try/g)).toHaveLength(1);
 	});
 
-	it('opens a post in the style of the address, and leads back to it', () => {
+	it('opens a post on the starter’s own post page, and leads back to the list', () => {
 		const [post] = posts;
-		expect(draw()).toContain(
-			`href="/home-preview?layout=blog&amp;theme=Candy&amp;colors=Cobalt&amp;post=${post.slug}"`
-		);
-		at.url = new URL(`${home}&post=${post.slug}`);
-		const body = draw();
-		expect(body).toContain(`data-post="${post.slug}"`);
-		expect(body).toContain('href="/home-preview?layout=blog&amp;theme=Candy&amp;colors=Cobalt"');
-		expect(postHref(at.url)).toBe('/home-preview?layout=blog&theme=Candy&colors=Cobalt');
+		expect(draw()).toContain(`href="${link(`/posts/${post.slug}`).replaceAll('&', '&amp;')}"`);
+		const body = draw(homeDesigns[0], `/posts/${post.slug}`);
+		expect(body).toContain(post.title);
+		expect(body).toContain('<article');
+		expect(body).toContain(`href="${link('/').replaceAll('&', '&amp;')}"`);
 	});
 
-	it('shows the list for a post it does not have', () => {
-		at.url = new URL(`${home}&post=constructor`);
-		expect(draw()).not.toContain('data-post');
+	it('says so for a post it does not have', () => {
+		expect(draw(homeDesigns[0], '/posts/constructor')).toContain('Not found.');
 	});
 });
 

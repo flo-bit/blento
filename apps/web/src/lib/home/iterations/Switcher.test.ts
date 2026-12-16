@@ -154,12 +154,26 @@ describe('the dock', () => {
 			expect(flat.detail).not.toBe('var(--pop)');
 		}
 	);
-	it('starts closed, with Edit beside the three choices', () => {
+	it('starts closed, with Make it yours beside the three choices', () => {
 		const { body } = render(Switcher, {
 			props: { layout: 'links', choice, onlayout: nothing, onchoice: nothing, ontry: nothing }
 		});
 		expect(body).not.toContain('role="dialog"');
-		expect(body).toContain('aria-label="Edit a copy of Links"');
+		expect(body).toContain('aria-label="Make it yours: edit Links"');
 		expect(designs).toContain(choice.design);
+	});
+	it('opens the layouts first on a first visit', () => {
+		const { body } = render(Switcher, {
+			props: {
+				layout: 'grid',
+				choice,
+				initial: 'layout',
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing
+			}
+		});
+		expect(body).toContain('id="switcher-layout"');
+		expect(body).toContain('aria-expanded="true"');
 	});
 });

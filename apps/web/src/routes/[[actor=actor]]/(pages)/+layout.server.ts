@@ -16,6 +16,7 @@ import { canonicalSiteUrl } from '#lib/subdomains/canonical.ts';
 import { loadSitePage } from '#lib/atmo/page.server.ts';
 import { servesSiteAtRoot } from '#lib/atmo/host.ts';
 import { showsHomepage } from '#lib/home/route.ts';
+import { homeTheme } from '#lib/home/iterations/home-state.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 import { canWriteAtmo, editorFor } from '#lib/atmo/flags.ts';
 import { editorTheme } from '#lib/atmo/theme.ts';
@@ -55,6 +56,8 @@ export async function load({ params, request, locals, route, url, setHeaders }):
 	// `/` on atmo.page itself: the product homepage. Loads nothing.
 	if (showsHomepage({ PUBLIC_HOMEPAGE, isEditRoute, actor: params.actor, request })) {
 		setHeaders({ 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600' });
+		// The starter's theme in the first paint, as a published site's (hooks.server.ts).
+		locals.themeCss = homeTheme(url.searchParams).css;
 		return { homepage: true } as WebsiteData & { homepage: true };
 	}
 

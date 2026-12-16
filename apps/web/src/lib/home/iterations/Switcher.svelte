@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@atmo-dev/kit';
 	import { contrast } from '@atmo-dev/kit/page-theme';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { family, rgb, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
 	import type { Mix } from './preview-choice.ts';
 	import EditButton from './edit-button.svelte';
@@ -15,17 +15,20 @@
 		choice,
 		onlayout,
 		onchoice,
-		ontry
+		ontry,
+		initial
 	}: {
 		layout: LayoutId;
 		choice: Choice;
+		/** A fan open from the start: Layout on a first visit. */
+		initial?: Fan;
 		onlayout: (layout: LayoutId) => void;
 		onchoice: (choice: Choice) => void;
 		/** Colors to show on the page while they are looked at; none when the fan closes. */
 		ontry: (choice: Choice | undefined) => void;
 	} = $props();
 
-	let open = $state<Fan>();
+	let open = $state<Fan | undefined>(untrack(() => initial));
 	let editing = $state(false);
 	let dock = $state<HTMLDivElement>();
 	let mix = $state.raw<Mix>();
@@ -47,7 +50,7 @@
 	const value = $derived({
 		layout: current.name,
 		theme: choice.design.name,
-		colors: (choice.overrides ? 'Mix' : choice.palette) + (choice.locked ? '' : ', from style')
+		colors: choice.overrides ? 'Mix' : choice.palette
 	});
 
 	// In-page trial links use this same button, including its busy guard and error message.
@@ -88,7 +91,9 @@
 	function down(event: PointerEvent) {
 		pointer = true;
 		spent = false;
-		const outside = open && event.isPrimary && !dock?.contains(event.target as Node);
+		// Sign in stays one tap away while a fan is open.
+		const through = (event.target as Element | null)?.closest?.('[data-dock-through]');
+		const outside = open && event.isPrimary && !through && !dock?.contains(event.target as Node);
 		press = outside ? { x: event.clientX, y: event.clientY } : undefined;
 	}
 	function up(event: PointerEvent) {

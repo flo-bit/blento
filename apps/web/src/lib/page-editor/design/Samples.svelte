@@ -72,7 +72,8 @@
 	let goal: number | undefined;
 	function stop() {
 		goal = undefined;
-		cancelAnimationFrame(frame);
+		// Nothing to cancel on the server, where a wheel can be drawn open.
+		if (frame) cancelAnimationFrame(frame);
 		clearTimeout(settle);
 	}
 	onDestroy(stop);
@@ -270,6 +271,7 @@
 				style:--weight={d.weight}
 				style:--case={d.casing ?? 'none'}
 				style:--slant={d.italic ? 'italic' : 'normal'}
+				style:--wide={d.casing === 'uppercase' && d.heading !== 'geist-mono' ? 0.7 : 0.57}
 				{...controls}
 				onclick={(event) => activate(event, i)}
 			>

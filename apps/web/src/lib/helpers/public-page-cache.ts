@@ -4,6 +4,8 @@ import { SingleFlight } from './single-flight';
 import { siteHost } from '../subdomains/host';
 import { dev } from '$app/env';
 import { THEME_PREVIEW } from '$app/env/private';
+import { PUBLIC_HOMEPAGE } from '$app/env/public';
+import { showsHomepage } from '#lib/home/route.ts';
 
 const flight = new SingleFlight();
 const publicRoutes = new Set([
@@ -85,6 +87,15 @@ export function pageCacheKey(
 		!publicRoutes.has(route.id ?? '') ||
 		bypassesCache(url) ||
 		ogLease ||
+		// The homepage draws the layout and style its address names: one copy per path is not enough.
+		(!!url.search &&
+			route.id === '/[[actor=actor]]/(pages)' &&
+			showsHomepage({
+				PUBLIC_HOMEPAGE,
+				isEditRoute: false,
+				actor: event.params?.actor,
+				request
+			})) ||
 		// A render for the page store must be a fresh render.
 		isInternal(request) ||
 		['authorization', 'range', 'x-sveltekit-invalidated', 'x-sveltekit-trailing-slash'].some(

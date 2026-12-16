@@ -91,9 +91,5 @@ export const media: Record<string, { src: string; alt: string }> = {
 	sunset: {
 		src: '/home/preview/sunset.webp',
 		alt: 'The sun setting over low waves on a wide wet beach'
-	},
-	kitty: {
-		src: '/home/preview/kitty.webp',
-		alt: 'Pixel art of a black and white cat lying across a computer keyboard, in front of a screen full of the letters it has typed'
 	}
 };

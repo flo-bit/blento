@@ -72,7 +72,6 @@ export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 			block('mid', 32, 40, 42, 14)
 		]
 	},
-	{ id: 'webspace', name: 'Webspace' },
 	{
 		id: 'carousel',
 		name: 'Projects',
@@ -142,7 +141,7 @@ export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 ];
 
 /** Links made while Hero was a layout of its own open Journal, the page that starts with it. */
-const moved: Record<string, LayoutId> = { hero: 'strip' };
+const moved: Record<string, LayoutId> = { hero: 'strip', webspace: 'grid' };
 
 export const readLayout = (value: string | null): LayoutId =>
 	layouts.find(({ id }) => id === value)?.id ??
