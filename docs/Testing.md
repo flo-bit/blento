@@ -167,3 +167,11 @@ Full-bleed content with a radius of its own (a player surface, a nested panel) s
 `border-radius: var(--card-inner-radius)`, which `view/theme.css` sets on `.card-inner`.
 Not covered: live third-party iframes after consent, MapLibre tiles (blocked offline), the
 expanded dialogs and the legacy editor.
+
+## Card showcase
+
+`pnpm web`, then open `/dev/cards` (404 outside `vite dev`). It draws every fixture of
+`apps/web/e2e/fixtures/corners/cards.ts` with the published renderer, offline. The URL holds the
+state: `card=<type>`, `size=small|wide|tall|large` (only sizes the card type allows),
+`view=mobile` and `theme=dark|accent`. Add a fixture for a new card type to `cards.ts`;
+`corner-coverage.test.ts` fails until you do. Smoke test: `e2e/dev-cards.spec.ts`.
