@@ -82,7 +82,7 @@
 			<Leaf bind:this={view} {ed} {node} {leaf} section={{ kind: 'links' }} />
 		</ListSurface>
 	{/if}
-	{#if selected}
+	{#if selected && !ed.contentOnly}
 		<button
 			type="button"
 			data-remove
@@ -102,6 +102,8 @@
 		{#if controlsFor(ed.typeOf(node), false).text}
 			<TextScale {ed} {node} row preview={(size) => view?.previewSize(size)} />
 		{/if}
+	{/if}
+	{#if selected}
 		{#if feed || controlsFor(ed.typeOf(node), false).settings}
 			<button
 				type="button"

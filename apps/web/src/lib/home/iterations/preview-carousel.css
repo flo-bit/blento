@@ -1,0 +1,99 @@
+/* The menu and the prints share the edges of a wide section, even when the page itself
+ * is narrower. A short typeset label marks each linked cover without hiding the artwork. */
+[data-atmo-site='home-preview'][data-layout-preview='carousel'] {
+	.masthead.menu[data-layout='bar'] {
+		--sheet: min(80rem, 100cqw);
+		width: var(--sheet);
+		max-width: none;
+		margin-inline: calc((100% - var(--sheet)) / 2);
+		padding: clamp(0.75rem, 2cqw, 1.75rem) clamp(1rem, 3cqw, 2.5rem) 0;
+	}
+	.masthead nav[aria-label='Pages'] {
+		width: 100%;
+		gap: 0 clamp(0.5rem, 2.75cqw, 2rem);
+		font-size: clamp(0.75rem, 3.6cqw, 1rem);
+		border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+		padding-bottom: 0.6rem;
+		letter-spacing: -0.02em;
+		:is(a, button) {
+			min-height: 2.75rem;
+			align-content: center;
+		}
+		:is(a, button):first-child {
+			margin-inline-end: auto;
+			font-weight: 700;
+		}
+		[aria-current='page'] {
+			text-decoration-color: var(--home-accent-ink, currentColor);
+			text-decoration-thickness: 0.14em;
+		}
+	}
+	/* Keep all four labels on one line even with a wide monospace face. */
+	@container (width < 22rem) {
+		.masthead nav[aria-label='Pages'] {
+			column-gap: 0.5rem;
+			letter-spacing: -0.05em;
+		}
+	}
+	.project-cover {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: end;
+		padding: clamp(0.75rem, 2cqw, 1.5rem);
+		cursor: pointer;
+		text-decoration: none;
+	}
+	.project-caption {
+		display: flex;
+		align-items: center;
+		gap: 1em;
+		padding: 0.6em 0.85em;
+		background: var(--theme-page-bg);
+		color: var(--theme-text);
+		font-weight: 600;
+		font-size: clamp(0.9375rem, 1.6cqw, 1.125rem);
+		line-height: 1.25;
+		letter-spacing: -0.02em;
+		overflow-wrap: anywhere;
+	}
+	.project-caption::after {
+		content: '→' / '';
+		font: 1.35em/1 system-ui;
+	}
+	.project-cover:focus-visible {
+		outline: 3px solid var(--theme-text);
+		outline-offset: -3px;
+		box-shadow: inset 0 0 0 6px var(--theme-page-bg);
+	}
+	.project-cover:is(:hover, :focus-visible) .project-caption {
+		color: var(--theme-page-bg);
+		background: var(--theme-text);
+	}
+	#preview-intro h2 {
+		font-size: clamp(2.4rem, 11cqw, 5.5rem);
+		line-height: 1.05;
+		max-width: none;
+	}
+	.story-feature p {
+		font-size: clamp(1rem, 1.85cqw, 1.2rem);
+		line-height: 1.5;
+		opacity: 1;
+		text-wrap: pretty;
+		max-width: 37ch;
+	}
+	:is(#preview-repeat, #preview-mirror) h2 {
+		color: var(--home-secondary-ink);
+	}
+	:is(#preview-proofs, #preview-current, #preview-wings) .rail {
+		--tile: max(11.5rem, (100% - 2 * var(--gap)) / 3);
+	}
+	:is(#preview-proofs, #preview-current, #preview-wings) .card-label {
+		font-size: 0.875rem;
+	}
+	@container (width >= 36rem) {
+		#preview-intro h2 {
+			font-size: min(7cqw, 5.5rem);
+		}
+	}
+}

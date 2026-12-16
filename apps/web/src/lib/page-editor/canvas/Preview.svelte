@@ -4,7 +4,8 @@
 	import Section from '#lib/atmo/view/Section.svelte';
 	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
 	import { sections } from '#lib/page/sections.ts';
-	import { sectionLook } from '#lib/page/section-look.ts';
+	import { isBoard } from '#lib/page/board.ts';
+	import { publicLook, sectionLook } from '#lib/page/section-look.ts';
 	import { kindOf } from '../document.ts';
 	import { toHtml } from '../markdown.ts';
 
@@ -37,7 +38,8 @@
 			type: 'grid',
 			rows: 'square',
 			columns: { wide: 8, narrow: 8 },
-			placed: true
+			placed: true,
+			...(isBoard(section) && { board: true, frame: publicLook(sectionLook(section)) })
 		}}
 	/>
 {:else if layout.view === 'flow'}

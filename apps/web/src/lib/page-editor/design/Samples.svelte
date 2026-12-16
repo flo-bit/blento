@@ -1,14 +1,20 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { family, type Design, type Swatch, type ColorRole } from './catalog.ts';
 	import PaintSample from './PaintSample.svelte';
+	import type { Turn } from './paint-turn.ts';
 	let {
 		items,
 		initial,
 		onselect,
 		oncustom,
-		onedit
+		onedit,
+		raised,
+		onactivate,
+		card,
+		onapply,
+		turn
 	}: {
 		items: {
 			name: string;
@@ -21,9 +27,21 @@
 			baseSeed?: string;
 		}[];
 		initial: number;
-		onselect: (index: number) => void;
+		onselect?: (index: number) => void;
 		oncustom?: () => void;
 		onedit?: (role: ColorRole) => void;
+		/** A sample held above the others. */
+		raised?: number;
+		/** Report only the sample that is clicked or settled on, the centered one included, and
+		 * leave vertical scrolling to the page. Without it every sample passing by is selected.
+		 * Paint samples then stand on the same wheel as designs. */
+		onactivate?: (index: number) => void;
+		/** What a design sample shows instead of its own print. */
+		card?: Snippet<[number]>;
+		/** Paint samples only, with `onactivate`: the button on the raised one. */
+		onapply?: () => void;
+		/** Paint samples only, with `onactivate`: the whole wheel between palettes and single colors. */
+		turn?: Turn & { tint: (offset: number) => string };
 	} = $props();
 	// Each collection is keyed by its owner. Colors can change without moving the pivot.
 	const count = untrack(() => items.length);
@@ -34,7 +52,7 @@
 	let root: HTMLDivElement;
 	let width = $state(0);
 	const small = $derived(width < 560);
-	const paint = $derived(!items[0].design);
+	const paint = $derived(!items[0].design && !onactivate);
 	const pitch = $derived(paint ? (small ? 82 : 108) : small ? 99 : 146);
 	let frame = 0;
 	let settle: ReturnType<typeof setTimeout>;
@@ -50,7 +68,10 @@
 		  }
 		| undefined;
 	let suppress = false;
+	// Where the last choice is heading, so a second arrow key counts from there.
+	let goal: number | undefined;
 	function stop() {
+		goal = undefined;
 		cancelAnimationFrame(frame);
 		clearTimeout(settle);
 	}
@@ -59,18 +80,23 @@
 		const old = selected;
 		position = next;
 		if (old === selected) return;
-		onselect(selected);
+		onselect?.(selected);
 		// Home and End may reveal a previously hidden sample. Focus after layout updates.
 		if (root.contains(document.activeElement)) {
-			const part = document.activeElement?.getAttribute('data-role');
+			// Enter on a sample the wheel turned to applies it, when there is a button for that.
+			const part = onapply ? 'apply' : document.activeElement?.getAttribute('data-role');
 			const target = part ? `[tabindex="0"][data-role="${part}"]` : '[tabindex="0"]';
 			void tick().then(() =>
 				root?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true })
 			);
 		}
 	}
-	function snap(target = Math.round(position)) {
+	function snap(target = Math.round(position), choose = true) {
 		stop();
+		if (choose && onactivate) {
+			goal = target;
+			onactivate(wrap(target));
+		}
 		const start = position;
 		const distance = target - start;
 		if (prefersReducedMotion.current || Math.abs(distance) < 0.001) {
@@ -87,13 +113,13 @@
 		frame = requestAnimationFrame(animate);
 	}
 	function key(event: KeyboardEvent) {
-		const index = Math.round(position);
+		const index = goal ?? Math.round(position);
 		const target = (
 			{
 				ArrowLeft: index - 1,
 				ArrowRight: index + 1,
-				Home: index + offset(-selected),
-				End: index + offset(count - 1 - selected)
+				Home: index + offset(-wrap(index)),
+				End: index + offset(count - 1 - wrap(index))
 			} as Record<string, number>
 		)[event.key];
 		if (typeof target !== 'number') return;
@@ -135,11 +161,13 @@
 		const travel = prefersReducedMotion.current
 			? 0
 			: Math.min(limit, Math.max(-limit, (speed * 125) / pitch));
-		if (drag.moved || event.type === 'pointercancel') snap(Math.round(position + travel));
+		if (drag.moved || event.type === 'pointercancel')
+			snap(Math.round(position + travel), drag.moved);
 		drag = undefined;
 	}
 	function wheel(event: WheelEvent) {
 		if (event.ctrlKey || drag) return;
+		if (onactivate && Math.abs(event.deltaY) >= Math.abs(event.deltaX)) return;
 		event.preventDefault();
 		stop();
 		const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
@@ -157,10 +185,22 @@
 	};
 	function activate(event: MouseEvent, i: number, role?: ColorRole) {
 		if (!suppress || event.detail === 0) {
-			if (i !== selected || Math.abs(position - Math.round(position)) > 0.02)
+			// Enter right after an arrow key means the sample the wheel is turning to.
+			const ahead = goal !== undefined && Math.abs(goal - position) > 0.02;
+			if (ahead && event.detail === 0 && i === selected) snap(goal);
+			else if (i !== selected || Math.abs(position - Math.round(position)) > 0.02)
 				snap(Math.round(position) + offset(i - selected));
-			else if (role) onedit?.(role);
+			else if (role && (!onactivate || i === raised)) onedit?.(role);
 			else if (items[i].custom) oncustom?.();
+			else if (onactivate) snap();
+		}
+		suppress = false;
+	}
+	function apply(event: MouseEvent) {
+		// The sample the wheel is turning to, when it has not arrived yet.
+		if (!suppress || event.detail === 0) {
+			snap(goal);
+			onapply?.();
 		}
 		suppress = false;
 	}
@@ -179,6 +219,7 @@
 	class="samples"
 	class:small
 	class:paint
+	class:lifts={!!onactivate}
 >
 	{#each items as { name, design: d, colors, current, custom, role, serial, baseSeed }, i (name)}
 		{@const distance = offset(i - position)}
@@ -198,13 +239,19 @@
 				{opacity}
 				active={i === selected}
 				transform={place(distance)}
-				z={1000 - Math.round(Math.abs(distance) * 100)}
+				z={onactivate && i === raised ? 1001 : 1000 - Math.round(Math.abs(distance) * 100)}
 				pick={(event, id) => activate(event, i, id)}
+				wheel={!!onactivate}
+				raised={i === raised}
+				apply={onapply && apply}
+				{turn}
+				tint={turn?.tint(offset(i - selected))}
 			/>
 		{:else}
 			<button
 				class="design-sample"
 				data-index={i}
+				data-raised={i === raised ? '' : undefined}
 				data-texture={d.texture}
 				aria-label={name + (current ? ', current' : '')}
 				aria-pressed={i === selected}
@@ -212,7 +259,7 @@
 				tabindex={i === selected ? 0 : -1}
 				style:visibility={opacity <= 0 ? 'hidden' : 'visible'}
 				style:opacity={Math.max(0, opacity)}
-				style:z-index={1000 - Math.round(Math.abs(distance) * 100)}
+				style:z-index={i === raised ? 1001 : 1000 - Math.round(Math.abs(distance) * 100)}
 				style:transform={place(distance)}
 				style:--paper={'#' + colors[0]}
 				style:--ink={'#' + colors[2]}
@@ -226,10 +273,12 @@
 				{...controls}
 				onclick={(event) => activate(event, i)}
 			>
-				<span class="name">{name}</span>
-				<span class="print">Aa<span>.</span></span>
-				<span class="bands"></span>
-				<span class="number">{String(i + 1).padStart(2, '0')}{current ? ' ✓' : ''}</span>
+				{#if card}{@render card(i)}{:else}
+					<span class="name">{name}</span>
+					<span class="print">Aa<span>.</span></span>
+					<span class="bands"></span>
+					<span class="number">{String(i + 1).padStart(2, '0')}{current ? ' ✓' : ''}</span>
+				{/if}
 			</button>
 		{/if}
 	{/each}
@@ -320,8 +369,28 @@
 		bottom: -103px;
 		transform-origin: 50% 1040px;
 		border-radius: 10px;
+	}
+	[data-picker='wheel'] button {
 		padding-top: 14px;
 		gap: 6px;
+	}
+	[data-picker='wheel'].lifts button {
+		transition: translate 260ms cubic-bezier(0.3, 1.35, 0.5, 1);
+	}
+	[data-picker='wheel'] [data-raised] {
+		translate: -50% calc(-1 * var(--raise, 56px));
+	}
+	[data-picker='wheel'] button[data-raised] {
+		box-shadow:
+			0 2px 5px #0003,
+			0 18px 40px #0006,
+			inset 0 0 0 1px #0002,
+			inset 0 1px 1px #ffffff89;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		[data-picker='wheel'].lifts button {
+			transition: none;
+		}
 	}
 	[data-picker='wheel'] .name {
 		font-size: 17px;
@@ -332,6 +401,18 @@
 	[data-picker='wheel'] .bands {
 		height: 30%;
 	}
+	/* With a dock below them, cards go on behind it and off the screen. Only their tails grow: the
+	 * top, the turning point and the print stay where they are. */
+	[data-picker='wheel'].lifts button {
+		height: calc(220px + var(--tail));
+		bottom: calc(-103px - var(--tail));
+	}
+	.lifts {
+		--tail: 160px;
+	}
+	[data-picker='wheel'].lifts .bands {
+		height: 58.5px;
+	}
 	[data-picker='wheel'].small {
 		height: 115px;
 	}
@@ -340,8 +421,17 @@
 		height: 180px;
 		bottom: -85px;
 		transform-origin: 50% 570px;
+	}
+	[data-picker='wheel'].small button {
 		padding-top: 12px;
 		gap: 5px;
+	}
+	[data-picker='wheel'].lifts.small button {
+		height: calc(180px + var(--tail));
+		bottom: calc(-85px - var(--tail));
+	}
+	[data-picker='wheel'].lifts.small .bands {
+		height: 47px;
 	}
 	[data-picker='wheel'].small .name {
 		font-size: 13px;

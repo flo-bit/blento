@@ -1,0 +1,127 @@
+/* Keep the editor's movable sections in document order. Only the two readers get columns. */
+[data-atmo-site='home-preview'][data-layout-preview='feed'] {
+	.page,
+	[data-preview]:has(#preview-stream) {
+		max-width: 68rem;
+		margin-inline: auto;
+	}
+	:is(.sections, [data-preview] > div):has(> #preview-byline:first-child + #preview-stream) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		max-width: 41rem;
+		margin-inline: auto;
+		padding: clamp(2rem, 6cqw, 4rem) clamp(1.25rem, 5cqw, 3rem);
+		gap: 2rem;
+		& > :is(#preview-byline, #preview-stream) {
+			min-width: 0;
+			padding: 0;
+			margin: 0;
+		}
+		@container wrapper (width >= 47rem) {
+			max-width: none;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+			column-gap: 6%;
+			& > #preview-byline {
+				position: sticky;
+				top: 6rem;
+				align-self: start;
+			}
+			& > :not(#preview-byline, #preview-stream) {
+				grid-column: 1 / -1;
+			}
+		}
+	}
+	#preview-byline {
+		overflow-wrap: anywhere;
+		& h1 {
+			font-family: var(--theme-font-heading, inherit);
+			font-weight: var(--theme-heading-weight, 700);
+			font-size: clamp(2rem, 4.4cqw, 3.25rem);
+			line-height: 1.1;
+			color: var(--theme-text);
+			letter-spacing: var(--theme-heading-tracking, normal);
+			margin: 0 0 0.35em;
+		}
+		& p {
+			max-width: 27ch;
+			font-size: 1.125rem;
+			line-height: 1.45;
+			text-wrap: pretty;
+			margin: 0;
+		}
+		/* A small conversation in the palette's two inks. */
+		& h1::before {
+			content: '';
+			display: block;
+			width: 1.25em;
+			height: 0.9em;
+			margin-bottom: 0.7em;
+			border-radius: 0.5em 0.5em 0.5em 0.1em;
+			background: radial-gradient(circle, var(--home-on-secondary) 0.065em, transparent 0.075em)
+				center / 33.333% 100% repeat-x var(--design-secondary);
+			box-shadow: 0.26em 0.18em var(--design-accent);
+		}
+	}
+	/* Only resolved sample posts have the native Bluesky permalink. Never label the controls,
+	   the guest notice or a different feed in an older copy as sample content. */
+	#preview-stream > .flex-col:has(a[href*='bsky.app/profile/'][href*='/post/']) {
+		--line: color-mix(in srgb, var(--theme-text) 16%, transparent);
+		gap: 0;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-card, 1.25rem);
+		background: var(--design-panel, var(--theme-page-bg));
+		&::before {
+			content: 'Bluesky · Sample posts';
+			color: var(--home-secondary-ink);
+			font-size: 0.875rem;
+			font-weight: 650;
+			padding: 1rem clamp(1rem, 3cqw, 2rem);
+		}
+		& > div {
+			padding: clamp(1rem, 2.5cqw, 1.65rem) clamp(1rem, 3cqw, 2rem);
+			border-top: 1px solid var(--line);
+			overflow-wrap: anywhere;
+		}
+		& .prose {
+			font-size: 1rem;
+			line-height: 1.5;
+			color: var(--theme-text);
+			margin-top: 0.65rem;
+			& a {
+				color: var(--home-accent-ink);
+				text-underline-offset: 0.18em;
+				&:is(:hover, :focus-visible) {
+					text-decoration: underline;
+				}
+			}
+		}
+		& a:has(+ div time) {
+			flex-flow: row wrap;
+			& > :first-child {
+				font-size: 1rem;
+				font-weight: 700;
+				color: var(--theme-text);
+			}
+		}
+		& a[href*='/post/'] {
+			display: grid;
+			place-items: center;
+			width: 2.75rem;
+			height: 2.75rem;
+			margin: -0.75rem;
+			border-radius: 50%;
+			color: var(--home-accent-ink);
+			& svg {
+				width: 1.35rem;
+				height: auto;
+			}
+			&:is(:hover, :focus-visible) {
+				background: var(--design-secondary);
+				color: var(--home-on-secondary);
+			}
+		}
+	}
+	&[data-home-theme='Wobbly'] #preview-byline h1::before {
+		rotate: -8deg;
+	}
+}

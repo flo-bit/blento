@@ -62,6 +62,10 @@ export const palettes = {
 	Riviera: {
 		light: ['f8f2dc', 'fffdf4', '133979', 'ffb637', 'cf372c'],
 		dark: ['112849', '193759', 'fbeed7', 'ffbc66', 'ff7861']
+	},
+	Rainbow: {
+		light: ['ffd34d', 'ffffff', '1b1b1f', 'ff4f9a', '2f55ee'],
+		dark: ['1b1b1f', '302f38', 'ffd34d', 'ff4f9a', '2f55ee']
 	}
 } satisfies Record<string, Record<Mode, Swatch>>;
 export type Palette = keyof typeof palettes;

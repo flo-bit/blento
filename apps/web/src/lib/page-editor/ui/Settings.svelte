@@ -118,7 +118,7 @@
 		{/if}
 	{:else if feed}
 		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>
-		{#if grid && touch && !solo}<CardSize {ed} {node} />{/if}
+		{#if grid && touch && !solo && !ed.contentOnly}<CardSize {ed} {node} />{/if}
 		{#if grid}<CardColor {ed} {node} {surface} button={false} />{/if}
 	{:else}
 		{#if type?.cardType === 'grain-gallery'}
@@ -175,7 +175,7 @@
 			</div>
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
-			{#if canChangeRatio}<ImageRatio {ed} {node} />{/if}
+			{#if canChangeRatio && !ed.contentOnly}<ImageRatio {ed} {node} />{/if}
 			<details class="text-sm">
 				<summary class="cursor-pointer font-medium">Image description</summary>
 				<Input
@@ -269,12 +269,12 @@
 				{ed}
 				{node}
 			/>{/if}
-		{#if grid && touch && !solo}<CardSize {ed} {node} />{/if}
+		{#if grid && touch && !solo && !ed.contentOnly}<CardSize {ed} {node} />{/if}
 		{#if controls.color}
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
 	{/if}
-	{#if touch && !isSection}
+	{#if touch && !isSection && !ed.contentOnly}
 		{@const card = cardOf(ed, node.id)}
 		{#if card}<Button variant="ghost" size="sm" onclick={() => duplicateCard(ed, card)}>
 				Duplicate card

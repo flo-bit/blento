@@ -10,6 +10,7 @@ import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
 import { blockOptions } from './blocks.ts';
+import { isBoard } from './board.ts';
 import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
 import { STICKER } from './stickers.ts';
@@ -79,6 +80,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 			rows: layout.rows === 'square' ? 'square' : 'auto',
 			columns: { narrow, wide: Number(obj(layout.wide).columns) || narrow },
 			placed,
+			...(placed && isBoard(node) && { board: true as const }),
 			children: (children ?? [])
 				.map((child) => toLeaf(child, ctx))
 				.filter((leaf): leaf is Leaf => leaf !== null),

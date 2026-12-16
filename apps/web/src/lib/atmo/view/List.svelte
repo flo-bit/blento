@@ -17,7 +17,7 @@
 	<div class={['flex flex-col', view === 'compact' ? 'gap-4' : 'gap-8']}>
 		{#each entries as entry, index (index)}
 			{#if entry.kind === 'post'}
-				<BlueskyPost showAvatar compact feedViewPost={entry.post} />
+				<BlueskyPost showAvatar compact showLogo={entry.showLogo} feedViewPost={entry.post} />
 			{:else}
 				{@const date = day(entry.date)}
 				<article

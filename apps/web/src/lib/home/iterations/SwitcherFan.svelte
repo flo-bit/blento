@@ -1,0 +1,169 @@
+<script lang="ts" module>
+	export type Fan = 'layout' | 'theme' | 'colors';
+	export const fans: { id: Fan; label: string }[] = [
+		{ id: 'layout', label: 'Layout' },
+		{ id: 'theme', label: 'Style' },
+		{ id: 'colors', label: 'Colors' }
+	];
+</script>
+
+<script lang="ts">
+	import { onDestroy, onMount, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade, fly } from 'svelte/transition';
+	import Samples from '#lib/page-editor/design/Samples.svelte';
+	import { family, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
+	import { pickTheme, type Mix } from './preview-choice.ts';
+	import Colors from './SwitcherColors.svelte';
+	import Face, { printInks } from './SwitcherFace.svelte';
+	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
+	import { homeDesigns } from './wobbly.ts';
+
+	// One of the dock's three fans, all on the editor's wheel. A layout or theme applies when it is
+	// clicked or settled on, and stands above the others.
+	let {
+		fan,
+		layout,
+		choice,
+		mix = $bindable(),
+		onlayout,
+		onchoice,
+		ontry
+	}: {
+		fan: Fan;
+		layout: LayoutId;
+		choice: Choice;
+		mix: Mix | undefined;
+		onlayout: (layout: LayoutId) => void;
+		onchoice: (choice: Choice) => void;
+		ontry: (choice: Choice | undefined) => void;
+	} = $props();
+
+	const type = $derived(choice.design);
+	const colors = $derived(swatch(choice));
+	const inks = $derived(printInks(colors));
+	const items = $derived(
+		fan === 'layout'
+			? layouts.map(({ name }) => ({ name, design: type, colors }))
+			: homeDesigns.map((design) => ({ name: design.name, design, colors }))
+	);
+	let root: HTMLDivElement;
+	let raised = $state(
+		untrack(() =>
+			fan === 'layout'
+				? layouts.findIndex(({ id }) => id === layout)
+				: homeDesigns.indexOf(choice.design)
+		)
+	);
+	const motion = (duration: number) => (prefersReducedMotion.current ? 0 : duration);
+	onMount(() =>
+		root.querySelector<HTMLElement>('[data-picker] [tabindex="0"]')?.focus({ preventScroll: true })
+	);
+
+	// A layout draws the whole page again: let a held arrow key arrive before doing so.
+	let arrival: ReturnType<typeof setTimeout> | undefined;
+	function arrive() {
+		clearTimeout(arrival);
+		const { id } = layouts[raised];
+		if (id !== layout) onlayout(id);
+	}
+	function arrange(index: number) {
+		raised = index;
+		clearTimeout(arrival);
+		arrival = setTimeout(arrive, 120);
+	}
+	onDestroy(() => {
+		if (arrival && fan === 'layout') arrive();
+	});
+	function style(index: number) {
+		raised = index;
+		const design = homeDesigns[index];
+		if (design !== choice.design) onchoice(pickTheme(choice, design));
+	}
+</script>
+
+<div
+	class={['fan', fan]}
+	id="switcher-{fan}"
+	role="dialog"
+	aria-label={fans.find(({ id }) => id === fan)?.label}
+	bind:this={root}
+	style:--palette-font={family(type.heading)}
+	style:--palette-weight={type.weight}
+	style:--palette-slant={type.italic ? 'italic' : 'normal'}
+	style:--palette-case={type.casing ?? 'none'}
+	style:--palette-wide={type.casing === 'uppercase' && type.heading !== 'geist-mono' ? 0.7 : 0.57}
+	in:fly={{ y: 48, duration: motion(200) }}
+	out:fade={{ duration: motion(90) }}
+>
+	{#if fan === 'colors'}
+		<Colors {choice} bind:mix {onchoice} {ontry} />
+	{:else}
+		<Samples {items} initial={raised} {raised} onactivate={fan === 'layout' ? arrange : style}>
+			{#snippet card(index)}
+				<Face
+					id={fan === 'layout' ? layouts[index].id : undefined}
+					name={items[index].name}
+					lowercase={items[index].design.casing === 'lowercase'}
+					number={index + 1}
+					{inks}
+				/>
+			{/snippet}
+		</Samples>
+	{/if}
+</div>
+
+<style>
+	.fan {
+		--raise: 60px;
+		position: absolute;
+		bottom: calc(100% + 8px);
+		left: 50%;
+		translate: -50% 0;
+		pointer-events: none;
+	}
+	/* Use the palette wheel's printed rim instead of the editor's diagonal screen. */
+	.fan :global(.design-sample:not([data-raised])) {
+		box-shadow:
+			0 2px 6px #0005,
+			0 8px 25px #0002;
+	}
+	.fan :global(.design-sample)::after {
+		background: none;
+		border-radius: inherit;
+		box-shadow:
+			inset 0 0 0 1px #0002,
+			inset 0 1px 2px #fff6;
+	}
+	.layout :global(.design-sample[data-texture]),
+	.theme :global(.design-sample[data-texture='grain']) {
+		background-image: none;
+	}
+	.theme :global(.design-sample[data-texture='grid']) {
+		--faint: color-mix(in srgb, var(--spot) 10%, transparent);
+	}
+	.theme :global(.design-sample[data-texture='lines']) {
+		--faint: color-mix(in srgb, var(--ink) 5%, transparent);
+	}
+	.theme :global(.design-sample[data-texture='dots']) {
+		--faint: color-mix(in srgb, var(--ink) 9%, transparent);
+	}
+	.theme :global(.design-sample[data-texture='glow']) {
+		background-image:
+			radial-gradient(
+				ellipse at 70% 8%,
+				color-mix(in srgb, var(--pop) 9%, transparent),
+				transparent 40%
+			),
+			radial-gradient(
+				ellipse at 0% 50%,
+				color-mix(in srgb, var(--spot) 9%, transparent),
+				transparent 45%
+			);
+	}
+	@media (width < 560px) {
+		.fan {
+			--raise: 46px;
+		}
+	}
+</style>

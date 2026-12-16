@@ -44,7 +44,7 @@
 	import FeedSettings from './ui/FeedSettings.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
-	import type { Leaf as LeafView, ViewNode } from '#lib/page/types.ts';
+	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
 	import { getImage } from '#lib/helpers/images.ts';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
@@ -127,17 +127,29 @@
 
 	let {
 		data,
-		v3
+		v3,
+		contentFirst = false,
+		dress = (view) => view
 	}: {
+		/** Start with content tools only; Advanced stays local to this editor instance. */
+		contentFirst?: boolean;
 		data: WebsiteData & { canonicalUrl?: string; authDid?: string | null };
 		v3: {
 			doc: PageDocument;
 			views: Record<string, PageView>;
 			pds?: string;
-			guest?: { failed: boolean; siteFiles?: ArrayBuffer[]; writer: TrialWriter };
+			guest?: {
+				failed: boolean;
+				siteFiles?: ArrayBuffer[];
+				writer: TrialWriter;
+				/** Install local navigation for a multi-page demo, before rendering its sections. */
+				setupNavigation?: (ed: EditorState) => void;
+			};
 			write: boolean;
 			base: string;
 		};
+		/** Adds to the page's look, from the theme that is shown: stored, or being tried in Design. */
+		dress?: (view: ThemeView, site: unknown, page: unknown) => ThemeView;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -187,8 +199,10 @@
 	const load = () => loadStored(host, initial);
 	const ed = new EditorState(
 		openEditor(host, initial, { save: { resolveHandle: resolveHandleTask } }),
-		load
+		load,
+		untrack(() => contentFirst)
 	);
+	guest?.setupNavigation?.(ed);
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);
 	if (!guest && host.viewer?.did === initial.did)
@@ -392,7 +406,13 @@
 			? applyChoice(storedTheme, original, audition)
 			: storedTheme
 	);
-	let theme = $derived(editorTheme(previewTheme, ed.page.value.theme, storedTheme));
+	let theme = $derived(
+		dress(
+			editorTheme(previewTheme, ed.page.value.theme, storedTheme),
+			previewTheme,
+			ed.page.value.theme
+		)
+	);
 	let priorSidebar = false;
 	function showDesign() {
 		ed.select(null);
@@ -596,6 +616,14 @@
 		'timeline'
 	]);
 	let editingPosition: { page: string; y: number } | undefined;
+	function changeMode(simple: boolean) {
+		ed.select(null);
+		ed.slot = null;
+		adding = null;
+		choosing = false;
+		sidebar = false;
+		ed.contentOnly = simple;
+	}
 	function togglePreview() {
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
@@ -680,6 +708,7 @@
 		}
 	}
 	function add(to: AddKind) {
+		if (ed.contentOnly) return;
 		if (to === 'elements' && !ed.canInsertCard) return panel('sections');
 		if (to === 'sections' && !ed.several) return;
 		if (to === 'sticker') stickerPage = ed.open;
@@ -795,6 +824,7 @@
 		cell: Cell | import('../page/split.ts').SplitSide,
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) {
+		if (ed.contentOnly && !quick) return;
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.slot =
@@ -811,6 +841,7 @@
 	}
 	// A Card section is created with its card, so cancelling the picker leaves nothing behind.
 	ed.pickCard = (section) => {
+		if (ed.contentOnly) return;
 		ed.select(null);
 		if (section) ed.currentId = section.id;
 		ed.slot = cardSlot(ed.open, section);
@@ -824,7 +855,8 @@
 			const feed = ed.cardFeed(node);
 			ed.select(node.id, !feed && controlsFor(ed.typeOf(node), grid, touch).settings);
 			if (feed) ed.openFeed(feed, node);
-		} else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
+		} else if (ed.contentOnly) return true;
+		else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
 		else return false;
 		event.preventDefault();
 		return true;
@@ -838,6 +870,7 @@
 	function cardMenu(event: MouseEvent | KeyboardEvent) {
 		if (
 			ed.preview ||
+			ed.contentOnly ||
 			event.defaultPrevented ||
 			typing(event.target) ||
 			!(event.target instanceof Element)
@@ -915,6 +948,7 @@
 		ed,
 		() =>
 			!restored ||
+			ed.contentOnly ||
 			!!adding ||
 			!!creating ||
 			!!newLink ||
@@ -1164,17 +1198,34 @@
 			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
 		>
 			{#if !ed.preview}
-				<IconButton
-					label="Structure"
-					aria-expanded={sidebar}
-					class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
-					onclick={() => {
-						if (sidebar) sidebar = false;
-						else panel(tab);
-					}}
-				>
-					<Icon img={PanelLeft} size={19} />
-				</IconButton>
+				{#if ed.contentFirst}
+					<ToggleGroup
+						aria-label="Editor mode"
+						class="max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-xs"
+						bind:value={
+							() => (ed.contentOnly ? 'simple' : 'advanced'),
+							(value) => {
+								if (value) changeMode(value === 'simple');
+							}
+						}
+					>
+						<ToggleGroupItem value="simple">Simple</ToggleGroupItem>
+						<ToggleGroupItem value="advanced">Advanced</ToggleGroupItem>
+					</ToggleGroup>
+				{/if}
+				{#if !ed.contentOnly}
+					<IconButton
+						label="Structure"
+						aria-expanded={sidebar}
+						class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
+						onclick={() => {
+							if (sidebar) sidebar = false;
+							else panel(tab);
+						}}
+					>
+						<Icon img={PanelLeft} size={19} />
+					</IconButton>
+				{/if}
 				{@render account()}
 				<span class="bg-base-300 dark:bg-base-700 mx-1.5 h-5 w-px max-sm:hidden"></span>
 				<IconButton label="Undo" disabled={!ed.snap.canUndo} onclick={() => ed.undo()}>
@@ -1314,6 +1365,7 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<main
 				bind:clientWidth={viewport}
+				data-content-only={ed.contentOnly && !ed.preview ? '' : undefined}
 				oninputcapture={(event) => {
 					if (
 						event.target instanceof HTMLElement &&
@@ -1356,7 +1408,7 @@
 						scaled && 'origin-top-left'
 					]}
 				>
-					{#if !ed.preview}<HeaderTools {ed} />{/if}
+					{#if !ed.preview && !ed.contentOnly}<HeaderTools {ed} />{/if}
 					{#snippet identity()}
 						<Profile
 							{ed}
@@ -1469,7 +1521,8 @@
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<section
 											data-section={section.id}
-											onpointerdowncapture={(event) => mediaTransfer(event, ed, section)}
+											onpointerdowncapture={(event) =>
+												!ed.contentOnly && mediaTransfer(event, ed, section)}
 											data-node={layout.cards === 'none' ? section.id : undefined}
 											aria-current={current ? 'true' : undefined}
 											class={[
@@ -1582,7 +1635,7 @@
 						</div>
 					</div>
 					{#if stickers.length}
-						{#if ed.preview}<StickerLayer {stickers} phone={device === 'phone'} />
+						{#if ed.preview || ed.contentOnly}<StickerLayer {stickers} phone={device === 'phone'} />
 						{:else}{#key `${ed.open}:${device}`}<PageStickers
 									{ed}
 									{stickers}
@@ -1650,7 +1703,7 @@
 			</Sheet>
 		{/if}
 
-		{#if !ed.preview}
+		{#if !ed.preview && !ed.contentOnly}
 			<div
 				class="floating-add pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
 			>
@@ -1833,6 +1886,22 @@
 			padding-inline: 5px;
 			font-size: 13px;
 		}
+	}
+	/* Native block editors share these layout affordances. Leave their content fields,
+	   replacement actions and repeated-item controls mounted. */
+	main[data-content-only]
+		:global(
+			:is(
+				.adjust,
+				.solo-edit > button,
+				[data-remove],
+				[data-text-scale],
+				[data-media-id] .grip,
+				.media-tools .actions button[title='Delete'],
+				[aria-label='carousel editor'] .media-tools .add button:first-child
+			)
+		) {
+		display: none;
 	}
 	main :global(section[data-transfer])::before {
 		content: '';

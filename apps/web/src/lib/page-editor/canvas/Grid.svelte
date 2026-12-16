@@ -8,6 +8,7 @@
 	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
+	import { isBoard, OPENING_ROWS } from '#lib/page/board.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { cellOf, kindOf, type Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -45,6 +46,7 @@
 	let cards = $derived(section.children ?? []);
 	let context = $derived({ kind: kindOf(section) });
 	let cells = $derived(cards.map((node) => cellOf(node, arrangement)));
+	const board = $derived(isBoard(section));
 	let dragging = $state<string | null>(null);
 	let views = $state<Record<string, Leaf>>({});
 
@@ -52,7 +54,7 @@
 		a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 	// An empty grid shows a few places of different sizes, so it reads as blocks to arrange.
 	let starters = $derived.by(() => {
-		if (cards.length || dragging) return [];
+		if (ed.contentOnly || cards.length || dragging) return [];
 		return wide
 			? [
 					{ x: 0, y: 0, width: 2, height: 2 },
@@ -71,14 +73,14 @@
 	let cardRows = $derived(Math.max(0, ...cells.map((cell) => cell.y + cell.height)));
 	// Keep room to extend the last grid, but don't insert a phantom row between sections.
 	let trailingRow = $derived(
-		(dragging || !touch) && cards.length && ed.content.at(-1)?.id === section.id
+		!ed.contentOnly && (dragging || !touch) && cards.length && ed.content.at(-1)?.id === section.id
 	);
 	let rows = $derived(
 		Math.max(cardRows + (trailingRow ? step : 0), ...starters.map((cell) => cell.y + cell.height))
 	);
 	/** Free places, one per `step` cells. */
 	let free = $derived.by(() => {
-		if (!cards.length) return [];
+		if (ed.contentOnly || !cards.length) return [];
 		const list: Cell[] = [];
 		for (let x = 0; x < COLS; x += step) {
 			for (let y = 0; y + step <= rows;) {
@@ -115,6 +117,7 @@
 	 * where they were at the start on every step, so neighbours aren't pushed further and further.
 	 */
 	function gesture(event: PointerEvent, node: PageNode, mode: 'move' | 'resize') {
+		if (ed.contentOnly) return;
 		if (event.button !== 0 || !event.isPrimary || !grid || dragging) return;
 		const onHandle = !!(event.currentTarget as HTMLElement).dataset.handle;
 		// A finger on the card itself scrolls the page; its handle moves it.
@@ -309,6 +312,14 @@
 	}
 </script>
 
+{#if board}
+	<p class="text-base-600 dark:text-base-400 pb-2 text-center text-xs" data-board-source>
+		{wide
+			? `The board opens on the first ${OPENING_ROWS} rows.`
+			: 'The board uses the desktop layout.'}
+		Photos and drawings can repeat. Text and links appear once. Open Preview to see the board.
+	</p>
+{/if}
 <div
 	bind:this={grid}
 	data-transfer-grid
@@ -375,6 +386,18 @@
 			</button>
 		{/each}
 	{/if}
+	{#if !ed.contentOnly && board && wide && cardRows > OPENING_ROWS}
+		<div
+			class="border-accent-500 pointer-events-none absolute inset-x-0 z-[1] border-t border-dashed"
+			style:top="{OPENING_ROWS * unit}px"
+		>
+			<span
+				class="bg-base-50 text-base-700 dark:bg-base-900 dark:text-base-200 absolute right-0 -translate-y-1/2 rounded-full px-2 text-xs"
+			>
+				Only around the opening
+			</span>
+		</div>
+	{/if}
 	{#each cards as node (node.id)}
 		{@const selected = ed.selected === node.id}
 		{@const leaf = leaves.get(node.id) ?? null}
@@ -392,7 +415,8 @@
 				dragging === node.id
 					? 'z-20 scale-[1.03] cursor-grabbing shadow-2xl'
 					: 'transition-all duration-150 motion-reduce:transition-none',
-				!touch && 'hover:outline-accent-500/60 cursor-grab hover:outline-2'
+				!touch && 'hover:outline-accent-500/60 hover:outline-2',
+				!touch && !ed.contentOnly && 'cursor-grab'
 			]}
 			style={box(cellOf(node, arrangement))}
 			onpointerdown={(event) => gesture(event, node, 'move')}
@@ -418,7 +442,7 @@
 					<Leaf bind:this={views[node.id]} {ed} {node} {leaf} section={context} />
 				{/if}
 			</div>
-			{#if selected}
+			{#if selected && !ed.contentOnly}
 				<button
 					type="button"
 					data-remove
@@ -437,7 +461,7 @@
 					<Icon img={X} size={16 / ed.zoom} />
 				</button>
 			{/if}
-			{#if selected && controlsFor(ed.typeOf(node), true, touch).text}
+			{#if selected && !ed.contentOnly && controlsFor(ed.typeOf(node), true, touch).text}
 				<TextScale {ed} {node} preview={(size) => views[node.id]?.previewSize(size)} />
 			{/if}
 			{#if selected && (ed.cardFeed(node) || controlsFor(ed.typeOf(node), true, touch).settings)}
@@ -461,7 +485,7 @@
 				</button>
 			{/if}
 			{#if touch}
-				{#if selected}
+				{#if selected && !ed.contentOnly}
 					<span
 						data-handle="move"
 						aria-hidden="true"
@@ -471,7 +495,7 @@
 						<Icon img={Move} size={15 / ed.zoom} />
 					</span>
 				{/if}
-			{:else if ed.typeOf(node)?.size?.resizable !== false}
+			{:else if !ed.contentOnly && ed.typeOf(node)?.size?.resizable !== false}
 				<span
 					data-handle="resize"
 					aria-hidden="true"

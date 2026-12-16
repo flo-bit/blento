@@ -40,7 +40,7 @@ export type Item = {
 
 /** One row of a list section. */
 export type ListEntry =
-	| { kind: 'post'; post: PostView }
+	| { kind: 'post'; post: PostView; showLogo?: boolean }
 	| {
 			kind: 'link';
 			href: string;
@@ -121,6 +121,8 @@ export interface Grid {
 	columns: { narrow: number; wide: number };
 	/** True when every child has a cell in both arrangements. */
 	placed: boolean;
+	/** Shown as an endless board (`board.ts`). */
+	board?: true;
 	children: Leaf[];
 	width?: 'narrow' | 'full';
 }
