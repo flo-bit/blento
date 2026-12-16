@@ -148,3 +148,33 @@ containers without the 443 mapping (a Compose override with `services.nginx.port
 create the accounts of `snowglobe.yml` by hand if `up` stopped before that step, and run the
 suite with `E2E_PROXY=http://127.0.0.1:1080 NODE_USE_ENV_PROXY=1
 HTTPS_PROXY=http://127.0.0.1:1080 NO_PROXY=127.0.0.1,localhost`.
+
+## Card corners
+
+`e2e/corners.spec.ts` (guest suite) draws every card renderer in the published shell and in the
+editor with offline fixtures (`e2e/fixtures/corners`), across the built-in presets and custom
+extremes (no radius with a 3px border, full radius, accent cards), in grid, Card, full-bleed and
+paper sections at 1360 and 390px. It fails when a card's inner clip does not follow its outer
+radius less its border, when anything painted at a card corner is rounder than that clip, or when
+a full-bleed card keeps a border or shadow. `CORNERS_FULL=1` runs every theme and section pair,
+`CORNERS_SHOTS=<dir>` writes screenshots and `CORNERS_REPORT=1` logs findings. plyr.fm's metadata
+read is stubbed, so its native player is checked in every theme.
+`src/lib/page-editor/corner-coverage.test.ts` (in `pnpm test`) fails when a card in the Add menu or
+a card view has no fixture in `e2e/fixtures/corners/cards.ts`. New cards: see
+[CustomCards](CustomCards.md).
+
+Full-bleed content with a radius of its own (a player surface, a nested panel) should use
+`border-radius: var(--card-inner-radius)`, which `view/theme.css` sets on `.card-inner`.
+Not covered: live third-party iframes after consent, MapLibre tiles (blocked offline), the
+expanded dialogs and the legacy editor.
+
+## Card showcase
+
+`pnpm web`, then open `/dev/cards` (404 outside `vite dev`). It draws every fixture of
+`apps/web/e2e/fixtures/corners/cards.ts` with the published renderer, offline. The URL holds the
+state: `card=<type>`, `size=small|wide|tall|large` (only sizes the card type allows),
+`view=mobile`, `theme=dark|accent` and `design=<preset>` (Kit's built-in designs, such as
+`mono-1` or `playful-1`, combined with any theme). Add a fixture for a new card type to `cards.ts`;
+`corner-coverage.test.ts` fails until you do. Smoke test, from `apps/web` with `.dev.vars` moved
+aside: `E2E_PORT=<free port> pnpm exec playwright test -c playwright.guest.config.ts
+e2e/dev-cards.spec.ts` (also part of the guest suite).

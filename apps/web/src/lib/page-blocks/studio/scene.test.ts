@@ -76,7 +76,7 @@ describe('Studio', () => {
 			cid: `bafyrei${'b'.repeat(52)}`,
 			alt: 'Summer',
 			name: ':sun:',
-			rendition: { cid: `bafkrei${'a'.repeat(52)}`, mimeType: 'image/png' as const }
+			rendition: { cid: `bafkrei${'a'.repeat(52)}`, mime: 'image/png' as const }
 		};
 		const edit = () => change(ed, ed.content[0]);
 		const scene = () => readScene(blockOptions(ed.content[0]));

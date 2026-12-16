@@ -126,7 +126,7 @@ export async function resolvePin(
 	if (
 		current &&
 		[current.inline, current.sticker].some(
-			(r) => r?.cid === ref.rendition.cid && r.mimeType === ref.rendition.mimeType
+			(r) => r?.cid === ref.rendition.cid && r.mimeType === ref.rendition.mime
 		)
 	)
 		return preview(owner.did, ref.rendition.cid);

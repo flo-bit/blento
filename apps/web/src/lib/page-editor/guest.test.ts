@@ -572,7 +572,10 @@ describe('Getting started', () => {
 			leaf,
 			fallback: leaf
 		});
-		expect(published.find((n) => n.id === sheet.id)).toMatchObject({ options: { pins: [ref] } });
+		// Saved in the shape a PDS accepts; `{ cid, mimeType }` reads as a legacy blob.
+		expect(published.find((n) => n.id === sheet.id)).toMatchObject({
+			options: { pins: [{ ...ref, rendition: { cid: ref.rendition.cid, mime: 'image/png' } }] }
+		});
 		expect(leaves(published).find((n) => n.id === 'pinned')?.item.cardData?.href).toBe(ref.uri);
 	});
 	it('gives social rows room when switching a List to a Grid', () => {

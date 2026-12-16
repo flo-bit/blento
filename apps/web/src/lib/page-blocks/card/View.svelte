@@ -107,6 +107,11 @@
 		--theme-card-border-width: 0px;
 		--theme-card-shadow: none;
 	}
+	/* The card's own theme scope sets the shadow again; drop it on the card itself. */
+	[data-frame='bleed'] :global(.card) {
+		--theme-card-shadow: none;
+		--blento-shadow-card: none;
+	}
 	/* One outer radius: the section's when it has a paper, else the card's own. */
 	:global(.section-frame:is([data-surface], [data-texture], [data-corners])) [data-frame='bleed'] {
 		--blento-radius-card: var(--frame-radius, 0px);

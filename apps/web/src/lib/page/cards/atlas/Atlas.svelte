@@ -21,7 +21,7 @@
 </script>
 
 <div class="absolute inset-0 isolate">
-	{#if !open}<AtlasCanvas {lat} {lon} {zoom} interactive={editing} />{/if}
+	{#if !open}<AtlasCanvas {lat} {lon} {zoom} interactive={editing} credits={false} />{/if}
 	{#if name}<span
 			class="pointer-events-none absolute top-3 left-3 max-w-[80%] truncate rounded-full bg-white/90 px-3 py-1 text-sm font-medium text-black shadow-sm"
 		>
@@ -29,7 +29,7 @@
 		</span>{/if}
 	{#if !linked && !editing}<button
 			bind:this={trigger}
-			class="absolute inset-0 bottom-8"
+			class="absolute inset-0"
 			aria-label="Expand map"
 			onclick={() => (open = true)}
 		></button>{/if}

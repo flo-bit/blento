@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { MapLibre, Marker, AttributionControl } from 'svelte-maplibre-gl';
+	import { MapLibre, Marker } from 'svelte-maplibre-gl';
 	import { setWorkerUrl, type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import style from './watercolor.json';
 	import { WatercolorLayer } from './watercolor.ts';
+	import MapCredits from './MapCredits.svelte';
 	// Florian’s Watercolor Atlas: Liberty with the Watercolor palette baked in,
 	// then one geographic pigment pass below the labels. Same public tiles as Map.
 	let {
@@ -14,6 +15,7 @@
 		zoom = 1,
 		interactive = false,
 		watercolor = true,
+		credits = true,
 		onpick
 	}: {
 		lat: number;
@@ -21,6 +23,8 @@
 		zoom?: number;
 		interactive?: boolean;
 		watercolor?: boolean;
+		/** Off where the card draws the credits above its own link overlay. */
+		credits?: boolean;
 		onpick?: (lat: number, lon: number, zoom: number) => void;
 	} = $props();
 	setWorkerUrl(workerUrl);
@@ -44,15 +48,8 @@
 		const point = map.getCenter().wrap();
 		untrack(() => onpick?.(point.lat, point.lng, zoom));
 	}
-	const attribution =
-		'<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="/licenses/osm-liberty.md" target="_blank" rel="noopener">Liberty</a> · <a href="/licenses/mapbox-open-styles.md" target="_blank" rel="noopener">Mapbox</a>';
 	function loaded() {
 		if (!map || !watercolor) return;
-		// MapLibre starts compact credits expanded. On a small tile they cover the pin.
-		const container = map.getContainer();
-		if (container.clientWidth < 320 || container.clientHeight < 180) {
-			container.querySelector<HTMLElement>('details.maplibregl-compact[open] > summary')?.click();
-		}
 		try {
 			map.addLayer(
 				new WatercolorLayer(),
@@ -87,5 +84,5 @@
 					class="bg-accent-500 size-4 rounded-full ring-2 ring-white"
 				></div>{/snippet}
 		</Marker>{/if}
-	<AttributionControl compact customAttribution={watercolor ? attribution : undefined} />
 </MapLibre>
+{#if credits}<MapCredits class="z-10" />{/if}

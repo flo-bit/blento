@@ -18,7 +18,7 @@
 	// Editing a pose or another card rebuilds the leaf objects. Only verify the
 	// record again when its identity changes, or on a fresh mount (e.g. Preview).
 	const identity = $derived(
-		ref && `${ref.uri}:${ref.cid}:${ref.rendition.cid}:${ref.rendition.mimeType}`
+		ref && `${ref.uri}:${ref.cid}:${ref.rendition.cid}:${ref.rendition.mime}`
 	);
 	$effect(() => {
 		const pinned = identity && untrack(() => ref);

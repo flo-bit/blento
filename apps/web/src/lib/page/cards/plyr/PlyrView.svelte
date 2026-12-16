@@ -21,8 +21,10 @@
 	let kit = $state.raw<Kit>();
 	let session = $state.raw<Session>();
 	let item = $state.raw<PlyrItem>();
-	let choice = $state<'official' | 'native'>();
+	// The native player cannot read this link (an older id, a list it does not support, or
+	// plyr.fm is unreachable): plyr.fm's own player shows it instead.
 	let failed = $state(false);
+
 	onMount(() => {
 		let disposed = false;
 		void import('@atmo-dev/kit/plyr')
@@ -37,7 +39,9 @@
 				sessions.set(host, session);
 				session.users++;
 			})
-			.catch(() => {});
+			.catch(() => {
+				if (!disposed) failed = true;
+			});
 		return () => {
 			disposed = true;
 			if (session && !--session.users) {
@@ -46,17 +50,15 @@
 			}
 		};
 	});
-	$effect(() => {
-		void src;
-		choice = undefined;
-		item = undefined;
-		failed = false;
-	});
+	// Reads the track or list as soon as the card is shown. Metadata only: nothing plays until
+	// the visitor presses play.
 	$effect(() => {
 		const url = src,
 			shared = session,
 			api = kit;
-		if (!shared || !api || !url || editing || choice !== 'native') return;
+		item = undefined;
+		failed = false;
+		if (!shared || !api || !url) return;
 		const controller = new AbortController();
 		void (async () => {
 			try {
@@ -71,41 +73,53 @@
 		})();
 		return () => controller.abort();
 	});
+	// A track plyr.fm only streams in its own player: once play is pressed, that player (for the
+	// whole list, so the queue stays) replaces the card, instead of Kit's extra "Load" button.
+	// Like Kit's own fallback, it closes again when another card starts playing.
+	const handoff = $derived(!!item && session?.player.item === item && session.player.providerOnly);
 </script>
 
-{#if !src}<div class="grid h-full place-items-center text-sm opacity-70">Missing plyr.fm URL</div>
-{:else if choice === 'official' && !editing}
-	<iframe
-		class="size-full"
-		{src}
-		allow="autoplay; encrypted-media"
-		loading="lazy"
-		title="plyr.fm"
-		referrerpolicy="no-referrer"
-	></iframe>
-{:else if kit && item && session && !editing}
-	<kit.PlyrCard
-		player={session.player}
-		{item}
-		artworkConsent
-		variant={settings.look === 'vinyl'
-			? 'vinyl'
-			: settings.look === 'artwork'
-				? 'artwork'
-				: 'compact'}
-	/>
-{:else}
-	<div class="flex h-full flex-col items-center justify-center gap-2 p-2 text-center text-sm">
-		{#if failed}<span>Native player unavailable</span>
-		{:else if kit}<button
-				class="rounded-full bg-current/10 px-3 py-2 font-semibold"
-				disabled={editing || !!choice}
-				onclick={() => (choice = 'native')}
-			>
-				{choice ? 'Loading…' : 'Load plyr.fm'}
-			</button>{/if}
-		<button class="px-2 py-1" disabled={editing} onclick={() => (choice = 'official')}>
-			Use plyr.fm embed
-		</button>
-	</div>
-{/if}
+<!-- Kit's player draws its own rounded panel inside the card. Its radius is cleared so the card's
+     clip, which follows the theme's card radius, is the only corner at any radius. The compact
+     player sits on the card's own colour, so no second background shows at the curve. -->
+<div
+	class="plyr-card size-full"
+	inert={editing}
+	data-plyr={!src ? 'missing' : failed || handoff ? 'frame' : item ? 'native' : 'loading'}
+>
+	{#if !src}<div class="grid h-full place-items-center text-sm opacity-70">Missing plyr.fm URL</div>
+	{:else if failed || handoff}
+		<!-- No autoplay: plyr.fm's player starts only when its own play button is pressed. -->
+		<iframe
+			class="block size-full"
+			{src}
+			allow="encrypted-media"
+			loading="lazy"
+			title="plyr.fm player"
+			referrerpolicy="no-referrer"
+		></iframe>
+	{:else if kit && item && session}
+		<kit.PlyrCard
+			player={session.player}
+			{item}
+			artworkConsent
+			variant={settings.look === 'vinyl'
+				? 'vinyl'
+				: settings.look === 'artwork'
+					? 'artwork'
+					: 'compact'}
+		/>
+	{:else}
+		<span class="sr-only" role="status">Loading plyr.fm</span>
+	{/if}
+</div>
+
+<style>
+	.plyr-card {
+		--atmo-radius-panel: 0px;
+	}
+	.plyr-card :global(.surface.compact) {
+		background: transparent;
+		color: inherit;
+	}
+</style>

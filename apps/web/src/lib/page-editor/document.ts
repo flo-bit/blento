@@ -23,6 +23,7 @@ import {
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
 import { isSticker } from '../page/stickers.ts';
+import { upgradePins } from '../page/sticker-pin.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { sectionLook } from '../page/section-look.ts';
 import { sections, variantOf, type SectionKind as Kind } from '../page/sections.ts';
@@ -233,7 +234,10 @@ export function openEditor(
 	if (host.repo.putRecord)
 		repo.putRecord = async (input) => {
 			guard(input.collection, input.rkey, input.swapRecord);
-			return host.repo.putRecord!(input);
+			// Drafts and edits from before pins changed shape can still hold one a PDS refuses.
+			const record =
+				input.collection === 'page.atmo.page' ? upgradePins(input.record) : input.record;
+			return host.repo.putRecord!({ ...input, record });
 		};
 	if (host.repo.deleteRecord)
 		repo.deleteRecord = async (input) => {

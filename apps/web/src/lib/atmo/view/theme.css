@@ -85,10 +85,23 @@
 	/* Borders, only for the surfaces that have them (a flat card has no border at all). */
 	:where([data-atmo-site]:not([data-surface='flat'])) .card:not([data-card-surface='transparent']),
 	:where([data-atmo-site]:not([data-surface='flat'])) .row-card {
-		border: var(--theme-card-border-width) solid var(--c-border, var(--theme-card-border));
+		--card-edge: var(--theme-card-border-width);
+		border: var(--card-edge) solid var(--c-border, var(--theme-card-border));
+	}
+	/*
+	 * One shape per card: the inner clip is the outer radius less the border the card really
+	 * draws (none on a transparent card or one that drops its frame). `--card-inner-radius` is that
+	 * shape for full-bleed content with a radius of its own (a player surface, a nested panel), so
+	 * it meets the card's edge instead of leaving the card's fill in the corners.
+	 */
+	:where([data-atmo-site]) .card {
+		--card-edge: 0px;
+	}
+	:where([data-atmo-site]) .card-inner {
+		--card-inner-radius: max(0px, calc(var(--theme-card-radius) - var(--card-edge, 0px)));
 	}
 	:where([data-atmo-site]:not([data-surface='flat'])) .card-inner {
-		border-radius: calc(var(--theme-card-radius) - var(--theme-card-border-width));
+		border-radius: var(--card-inner-radius);
 	}
 	:where([data-atmo-site]:not([data-surface='flat'])) .row-card {
 		box-shadow: var(--theme-card-shadow);
