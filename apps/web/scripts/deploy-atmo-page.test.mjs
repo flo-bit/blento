@@ -14,6 +14,24 @@ test('deploys only from Workers Builds on main', () => {
 	assert.equal(refusal({}, true), undefined);
 });
 
+test('another Worker or account in the environment is refused, dry run included', () => {
+	const ci = { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' };
+	// Wrangler would deploy to this name whatever --env says.
+	for (const name of ['blento', 'atmo-page-staging', '']) {
+		assert.match(refusal({ ...ci, WRANGLER_CI_OVERRIDE_NAME: name }), /WRANGLER_CI_OVERRIDE_NAME/);
+		assert.match(refusal({ WRANGLER_CI_OVERRIDE_NAME: name }, true), /WRANGLER_CI_OVERRIDE_NAME/);
+	}
+	assert.equal(refusal({ ...ci, WRANGLER_CI_OVERRIDE_NAME: 'atmo-page' }), undefined);
+	assert.equal(refusal({ WRANGLER_CI_OVERRIDE_NAME: 'atmo-page' }, true), undefined);
+	assert.match(refusal({ ...ci, CLOUDFLARE_ACCOUNT_ID: 'other' }, false, 'mine'), /account/);
+	assert.equal(refusal({ ...ci, CLOUDFLARE_ACCOUNT_ID: 'mine' }, false, 'mine'), undefined);
+	// The real config: its own account passes.
+	assert.equal(
+		refusal({ ...ci, CLOUDFLARE_ACCOUNT_ID: '242f122ad08028a25d5429e2b81dbe18' }),
+		undefined
+	);
+});
+
 test('archives before deploying, then redacts and checks; atmo-page only', () => {
 	const steps = deploySteps();
 	assert.deepEqual(

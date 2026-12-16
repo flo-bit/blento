@@ -4,6 +4,7 @@
  * (docs/deploy-atmo-page.md, "Continuous deployment"). Only the `atmo-page` environment; the
  * `blento` Worker has its own command (`pnpm run deploy`) and is not touched.
  *
+ * Refused before the first step when the environment names another Worker or account.
  * In order, stopping at the first failure:
  * 1. archive this build's assets (stored pages of this build keep their files later),
  * 2. `wrangler deploy --env atmo-page` (secrets stay as they are; vars come from wrangler.jsonc),
@@ -14,10 +15,14 @@
  *   node scripts/deploy-atmo-page.mjs --dry-run   # anywhere: prints the steps, bundles, sends nothing
  */
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ENV = 'atmo-page';
 const BRANCH = 'main';
+const ACCOUNT = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').match(
+	/"account_id"\s*:\s*"([^"]+)"/
+)?.[1];
 
 /** The commands of a deploy, in order. A dry run only bundles. */
 export function deploySteps(dryRun = false) {
@@ -35,8 +40,18 @@ export function deploySteps(dryRun = false) {
 	];
 }
 
-/** Why this run may not deploy, or undefined. Only Workers Builds on `main` deploys. */
-export function refusal(env, dryRun = false) {
+/**
+ * Why this run may not deploy, or undefined. Only Workers Builds on `main` deploys, and only to
+ * this Worker and account: Wrangler takes `WRANGLER_CI_OVERRIDE_NAME` (set by Workers Builds to
+ * the connected Worker) over `--env`, so a build connected to another Worker is refused before
+ * anything is sent. `account` is the `account_id` of wrangler.jsonc.
+ */
+export function refusal(env, dryRun = false, account = ACCOUNT) {
+	const name = env.WRANGLER_CI_OVERRIDE_NAME;
+	if (name !== undefined && name !== ENV)
+		return `WRANGLER_CI_OVERRIDE_NAME is ${name || 'empty'}, not ${ENV}`;
+	if (env.CLOUDFLARE_ACCOUNT_ID && account && env.CLOUDFLARE_ACCOUNT_ID !== account)
+		return 'CLOUDFLARE_ACCOUNT_ID is not the account of wrangler.jsonc';
 	if (dryRun) return;
 	if (env.WORKERS_CI !== '1') return 'not a Workers Builds run (use --dry-run locally)';
 	if (env.WORKERS_CI_BRANCH !== BRANCH)

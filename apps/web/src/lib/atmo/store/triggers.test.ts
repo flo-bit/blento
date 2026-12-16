@@ -172,6 +172,35 @@ describe('render version', () => {
 		expect(messages).toHaveLength(3);
 	});
 
+	it('a site rendered while the tick runs (queued_at cleared) is not sent twice', async () => {
+		await stored(A, NOW - MIN); // older version and due: in both passes
+		await stored(B, NOW - MIN);
+		await db.prepare('UPDATE render_site SET render_version = ? WHERE did = ?').bind(NEXT, B).run();
+		// Between the two passes (when the tick counts what the first one sent) the consumer has
+		// rendered A and cleared its mark; the due time is unchanged.
+		const real = db;
+		const racing = new Proxy(real, {
+			get(target, key) {
+				if (key !== 'prepare') return Reflect.get(target, key, target);
+				return (sql: string) => {
+					const statement = target.prepare(sql);
+					if (!sql.includes('value + excluded.value')) return statement;
+					return {
+						bind: (...values: unknown[]) => ({
+							run: async () => {
+								await target.prepare('UPDATE render_site SET queued_at = NULL').run();
+								return statement.bind(...values).run();
+							}
+						})
+					};
+				};
+			}
+		});
+		const result = await tick(NOW, { renderVersion: NEXT, db: racing });
+		expect(result).toMatchObject({ version: 1, timer: 2 });
+		expect(sentDids()).toEqual([A, B]);
+	});
+
 	it('they take the timer budget first; the rest follows next tick', async () => {
 		for (let i = 0; i < 5; i++) await stored(did(100 + i), NOW - MIN); // older version, due
 		await stored(A, NOW - 3 * HOUR);

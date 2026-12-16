@@ -326,9 +326,12 @@ export async function renderTick(options: TickOptions): Promise<TickResult> {
 			.bind(now - TIMER_STALE_MS, now, timerMax)
 			.all<{ did: string }>();
 		const first = outdated.map((row) => row.did);
-		const due = [...new Set([...first, ...results.map((row) => row.did)])];
+		// Without the first pass's DIDs: a consumer may already have rendered one and cleared its
+		// `queued_at`, and `enqueue` would then send it a second time in this tick.
+		const sentFirst = new Set(first);
+		const due = results.map((row) => row.did).filter((did) => !sentFirst.has(did));
 		// A site whose account went away without the tick seeing it is not renewed; it goes.
-		const away = await inactiveAccounts(index, due);
+		const away = await inactiveAccounts(index, [...first, ...due]);
 		await takeDown([...away.keys()], (did) => `account ${away.get(did)}`);
 		const send = async (dids: string[], max: number) =>
 			capped(
@@ -339,7 +342,6 @@ export async function renderTick(options: TickOptions): Promise<TickResult> {
 				{ now, max, stale: TIMER_STALE_MS, cap: options.cap }
 			);
 		result.version = await send(first, timerMax);
-		// Those just sent are queued now, so `enqueue` skips them here.
 		result.timer = result.version + (await send(due, timerMax - result.version));
 		left -= result.timer;
 	}

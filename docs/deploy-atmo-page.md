@@ -259,8 +259,9 @@ No new credentials: the scripts use the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_A
 Workers Builds provides. The token needs Workers Scripts edit (deploy, log settings), Workers R2
 Storage edit (asset archive) and the rights `wrangler deploy` uses for routes and queues.
 
-- **Build** (`build:atmo-page`): `pnpm lint`, `pnpm check`, `pnpm test`, `pnpm build`, as in CI and
-  for every PR. A failure deploys nothing.
+- **Build** (`build:atmo-page`): `pnpm lint`, `pnpm check`, `pnpm test`, `pnpm build`, the four
+  checks every PR must pass. This build is the gate: GitHub CI (`.github/workflows/ci.yml`) runs
+  only `pnpm lint`, and Workers Builds does not wait for it. A failure deploys nothing.
 - **Deploy** (`deploy:atmo-page`, `apps/web/scripts/deploy-atmo-page.mjs`), stopping at the first
   failure:
   1. `node scripts/archive-assets.mjs --remote`
@@ -273,7 +274,9 @@ Storage edit (asset archive) and the rights `wrangler deploy` uses for routes an
      `/p/flo-bit.dev/deploy-smoke-no-such-page` (404), each tried up to five times.
 
   It runs only in Workers Builds on `main` (`WORKERS_CI`, `WORKERS_CI_BRANCH`) and refuses
-  anywhere else. `pnpm run deploy:atmo-page --dry-run` lists the steps and bundles with
+  anywhere else. It also refuses, before the archive, when `WRANGLER_CI_OVERRIDE_NAME` (the
+  connected Worker; Wrangler takes it over `--env`) is set to anything but `atmo-page`, or
+  `CLOUDFLARE_ACCOUNT_ID` is not the account of `wrangler.jsonc`. `pnpm run deploy:atmo-page --dry-run` lists the steps and bundles with
   `wrangler deploy --dry-run`; it sends nothing.
 
 A failed smoke check marks the build failed, but the new version is already live: look at it and
