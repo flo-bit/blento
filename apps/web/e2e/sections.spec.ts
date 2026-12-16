@@ -180,6 +180,77 @@ test('a guest can upload stickers and keep the sheet across reload and Preview',
 		.toBe(true);
 });
 
+test('the sheet only tilts pinned originals while Tilt stickers is on', async ({ page }) => {
+	const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+	const type = 'blue.moji.collection.item';
+	const uri = `at://${did}/${type}/star`;
+	const cid = `bafyrei${'a'.repeat(52)}`;
+	const inline = { cid: `bafkrei${'b'.repeat(52)}`, mimeType: 'image/png' };
+	const previewUrl = `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${inline.cid}@webp`;
+	await page.route('**/api/stickers?*', (route) =>
+		route.fulfill({
+			json: { items: [{ uri, cid, inline, previewUrl, name: 'Star', alt: 'Star' }] }
+		})
+	);
+	await page.route('https://plc.directory/**', (route) =>
+		route.fulfill({
+			json: {
+				id: did,
+				service: [{ id: '#atproto_pds', serviceEndpoint: 'https://test-pds.invalid' }]
+			}
+		})
+	);
+	await page.route('https://test-pds.invalid/xrpc/com.atproto.repo.getRecord?*', (route) =>
+		route.fulfill({
+			json: {
+				uri,
+				cid,
+				value: {
+					$type: type,
+					formats: {
+						$type: `${type}#formats_v1`,
+						png_128: { $type: 'blob', mimeType: 'image/png', size: 68, ref: { $link: inline.cid } }
+					}
+				}
+			}
+		})
+	);
+	await page.route(previewUrl, (route) =>
+		route.fulfill({
+			contentType: 'image/png',
+			body: Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+				'base64'
+			)
+		})
+	);
+	const b = (name: string) => button(page, name);
+	await restoreLegacyPersonal(page);
+	await page.locator('[data-slot="sticker-picker"]').getByRole('button', { name: 'Star' }).click();
+	await saved(page);
+	// Pointer over the published sticker: Kit turns the image toward it, or leaves it flat.
+	async function turned() {
+		await b('Preview').click();
+		const art = page.locator('#stickers img[alt="Star"]');
+		await expect(art).toHaveJSProperty('complete', true);
+		const r = (await art.boundingBox())!;
+		await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+		await page.mouse.move(r.x + r.width * 0.9, r.y + r.height * 0.2, { steps: 4 });
+		await page.waitForTimeout(400);
+		const transform = await art.evaluate((el) => (el as HTMLElement).style.transform);
+		await b('Edit').click();
+		return transform;
+	}
+	expect(await turned()).toContain('rotate');
+	const sheet = page.locator('[data-section=stickers]');
+	await sheet.hover();
+	await sheet.getByRole('button', { name: /section settings$/ }).click();
+	await page.getByRole('checkbox', { name: 'Tilt stickers' }).uncheck();
+	await page.keyboard.press('Escape');
+	await saved(page);
+	expect(await turned()).toBe('');
+});
+
 test('a layout link is optional, opens with consent and never replaces an existing draft', async ({
 	page
 }) => {

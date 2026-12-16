@@ -35,7 +35,7 @@
 			{@const ref = refs.find((r) => r.uri === url)}
 			{@const href = ref ? undefined : safeHref(url)}
 			{#snippet art()}<span class="art grid size-full place-items-center">
-					<Artwork {leaf} {ref} editing={!!tool} tilt={!tool} />
+					<Artwork {leaf} {ref} editing={!!tool} tilt={!tool && options.tilt !== false} />
 				</span>{/snippet}
 			<div class="piece relative aspect-square">
 				{#if tool}{@render tool(leaf.id, art, !!ref)}
