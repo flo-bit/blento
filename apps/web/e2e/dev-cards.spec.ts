@@ -29,6 +29,22 @@ test('dev card showcase renders every card offline, with URL state', async ({ pa
 	);
 	await page.getByRole('radio', { name: 'Light' }).click();
 	await expect(page).not.toHaveURL(/theme=/);
+
+	// The design is chosen apart from light, dark and accent.
+	await page.getByRole('combobox', { name: 'Design' }).selectOption('mono-1');
+	await expect(page).toHaveURL(/design=mono-1/);
+	await expect(frame.locator('[data-atmo-site]')).toHaveAttribute('data-preset', 'mono-1');
+	await expect(frame.locator('[data-atmo-site] .card').first()).toHaveCSS('border-radius', '0px');
+	await page.getByRole('radio', { name: 'Dark' }).click();
+	await expect(page).toHaveURL(/design=mono-1/);
+	await expect(frame.locator('[data-atmo-site]')).toHaveClass(/dark/);
+	await expect(frame.locator('[data-atmo-site]')).toHaveAttribute('data-preset', 'mono-1');
+	await page.goto('/dev/cards?design=playful-1&theme=accent&card=clock');
+	await expect(frame.locator('[data-atmo-site]')).toHaveAttribute('data-preset', 'playful-1');
+	await expect(frame.locator('[data-atmo-site] .card').first()).toHaveAttribute(
+		'data-card-surface',
+		'accent'
+	);
 	expect(errors).toEqual([]);
 	console.log('blocked outside requests:', outside.length);
 });

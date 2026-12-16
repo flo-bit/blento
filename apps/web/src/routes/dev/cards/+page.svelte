@@ -3,7 +3,15 @@
 	import { goto } from '$app/navigation';
 	import { Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import Showcase from '#lib/dev/showcase/Showcase.svelte';
-	import { CARDS, readState, queryOf, SIZES, type State } from '#lib/dev/showcase/state.ts';
+	import {
+		CARDS,
+		DESIGNS,
+		readState,
+		queryOf,
+		SIZES,
+		type State
+	} from '#lib/dev/showcase/state.ts';
+	import { presets } from '@atmo-dev/kit/page-theme';
 
 	const state = $derived(readState(page.url.searchParams));
 	const set = (change: Partial<State>) =>
@@ -54,6 +62,13 @@
 				<ToggleGroupItem value="dark">Dark</ToggleGroupItem>
 				<ToggleGroupItem value="accent">Accent</ToggleGroupItem>
 			</ToggleGroup>
+			<Select
+				aria-label="Design"
+				value={state.design}
+				onchange={(e) => set({ design: e.currentTarget.value as State['design'] })}
+			>
+				{#each DESIGNS as id (id)}<option value={id}>{presets[id].name}</option>{/each}
+			</Select>
 		</div>
 		<div class="bg-base-100 dark:bg-base-950 flex min-h-0 flex-1 justify-center overflow-auto">
 			<iframe

@@ -80,8 +80,9 @@
 		base: '',
 		title: 'Cards',
 		description: '',
+		// The design's own values (fonts, radii, surface, density) with fixed colors.
 		theme: siteTheme({
-			preset: 'classic-1',
+			preset: state.design,
 			scheme: state.theme === 'dark' ? 'dark' : 'light',
 			accent: { r: 0, g: 166, b: 244, name: 'sky' },
 			base: { r: 113, g: 113, b: 123, name: 'zinc' }
@@ -112,6 +113,6 @@
 	} as unknown as WebsiteData);
 </script>
 
-{#key `${state.card}-${state.size}-${state.theme}`}
+{#key `${state.card}-${state.size}-${state.theme}-${state.design}`}
 	<Site {view} {data} />
 {/key}

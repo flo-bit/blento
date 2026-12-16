@@ -173,5 +173,8 @@ expanded dialogs and the legacy editor.
 `pnpm web`, then open `/dev/cards` (404 outside `vite dev`). It draws every fixture of
 `apps/web/e2e/fixtures/corners/cards.ts` with the published renderer, offline. The URL holds the
 state: `card=<type>`, `size=small|wide|tall|large` (only sizes the card type allows),
-`view=mobile` and `theme=dark|accent`. Add a fixture for a new card type to `cards.ts`;
-`corner-coverage.test.ts` fails until you do. Smoke test: `e2e/dev-cards.spec.ts`.
+`view=mobile`, `theme=dark|accent` and `design=<preset>` (Kit's built-in designs, such as
+`mono-1` or `playful-1`, combined with any theme). Add a fixture for a new card type to `cards.ts`;
+`corner-coverage.test.ts` fails until you do. Smoke test, from `apps/web` with `.dev.vars` moved
+aside: `E2E_PORT=<free port> pnpm exec playwright test -c playwright.guest.config.ts
+e2e/dev-cards.spec.ts` (also part of the guest suite).
