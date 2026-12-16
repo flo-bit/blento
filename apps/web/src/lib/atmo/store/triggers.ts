@@ -9,7 +9,9 @@
  * 2. **Accounts:** a site whose account the index saw deleted, deactivated or taken down
  *    (Contrail's `account_state`, from `#account`) is `gone`: its keys are deleted, nothing
  *    renders it. A site whose account is active again is rendered again.
- * 3. **Timer:** sites whose `next_due` passed (the 24 h safety, external data, retries).
+ * 3. **Timer:** sites whose `next_due` passed (the 24 h safety, external data, retries). Sites
+ *    whose copies an older `RENDER_VERSION` made go first, so a deploy that bumps it refills the
+ *    store by itself, within the same budgets.
  *
  * Budgets: at most `TICK_BUDGET` messages per tick and `DAILY_CAP` a day (counted in
  * `render_state`); saves have their own, `SAVE_PER_DID` per account and `SAVE_DAILY_CAP` in all;
@@ -23,7 +25,7 @@
 import type { D1Database, KVNamespace } from '@cloudflare/workers-types';
 import { ensureRenderTables } from './schema.ts';
 import { enqueue, IN_CHUNK, type RenderMessage, type RenderQueue } from './queue.ts';
-import { markGone } from './render.ts';
+import { markGone, RENDER_VERSION } from './render.ts';
 
 /** Messages per cron tick (§4). */
 export const TICK_BUDGET = 300;
@@ -164,6 +166,8 @@ export interface TickResult {
 	changed: number;
 	revived: number;
 	timer: number;
+	/** Of `timer`: sites rendered by another `RENDER_VERSION`, sent before the due ones. */
+	version: number;
 	/** Sites whose account went away (keys deleted). */
 	gone: number;
 	/** Daily cap reached: nothing more is sent today. */
@@ -184,6 +188,8 @@ export interface TickOptions {
 	budget?: number;
 	timerBudget?: number;
 	cap?: number;
+	/** The version stored copies should have; tests only. */
+	renderVersion?: number;
 }
 
 /** One cron tick of the triggers. Never throws for an index that lacks a table. */
@@ -196,6 +202,7 @@ export async function renderTick(options: TickOptions): Promise<TickResult> {
 		changed: 0,
 		revived: 0,
 		timer: 0,
+		version: 0,
 		gone: 0,
 		capped: false,
 		behind: false
@@ -296,27 +303,46 @@ export async function renderTick(options: TickOptions): Promise<TickResult> {
 		}
 	}
 
-	// 3. Timer.
+	// 3. Timer: first the sites an older RENDER_VERSION rendered (their copies are not served any
+	// more, so every view is a live render), then the due ones. A site whose last render failed
+	// waits for its `next_due` like any other, so a failing site is not sent every tick.
 	const timerMax = Math.min(left, options.timerBudget ?? TIMER_BUDGET);
 	if (timerMax > 0) {
+		const version = options.renderVersion ?? RENDER_VERSION;
+		const waiting = "status = 'ok' AND (queued_at IS NULL OR queued_at < ?)";
+		const { results: outdated } = await db
+			.prepare(
+				`SELECT did FROM render_site WHERE ${waiting} AND rendered_at IS NOT NULL
+				 AND render_version IS NOT ? AND (fail_count = 0 OR next_due <= ?)
+				 ORDER BY next_due LIMIT ?`
+			)
+			.bind(now - TIMER_STALE_MS, version, now, timerMax)
+			.all<{ did: string }>();
 		const { results } = await db
 			.prepare(
-				`SELECT did FROM render_site WHERE status = 'ok' AND next_due <= ?
-				 AND (queued_at IS NULL OR queued_at < ?) ORDER BY next_due LIMIT ?`
+				`SELECT did FROM render_site WHERE ${waiting} AND next_due <= ?
+				 ORDER BY next_due LIMIT ?`
 			)
-			.bind(now, now - TIMER_STALE_MS, timerMax)
+			.bind(now - TIMER_STALE_MS, now, timerMax)
 			.all<{ did: string }>();
-		const due = results.map((row) => row.did);
+		const first = outdated.map((row) => row.did);
+		// Without the first pass's DIDs: a consumer may already have rendered one and cleared its
+		// `queued_at`, and `enqueue` would then send it a second time in this tick.
+		const sentFirst = new Set(first);
+		const due = results.map((row) => row.did).filter((did) => !sentFirst.has(did));
 		// A site whose account went away without the tick seeing it is not renewed; it goes.
-		const away = await inactiveAccounts(index, due);
+		const away = await inactiveAccounts(index, [...first, ...due]);
 		await takeDown([...away.keys()], (did) => `account ${away.get(did)}`);
-		result.timer = await capped(
-			db,
-			queue,
-			due.filter((did) => !away.has(did)),
-			'timer',
-			{ now, max: timerMax, stale: TIMER_STALE_MS, cap: options.cap }
-		);
+		const send = async (dids: string[], max: number) =>
+			capped(
+				db,
+				queue,
+				dids.filter((did) => !away.has(did)),
+				'timer',
+				{ now, max, stale: TIMER_STALE_MS, cap: options.cap }
+			);
+		result.version = await send(first, timerMax);
+		result.timer = result.version + (await send(due, timerMax - result.version));
 		left -= result.timer;
 	}
 

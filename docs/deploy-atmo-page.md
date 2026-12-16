@@ -234,31 +234,59 @@ wrangler d1 execute atmo-page --remote --env atmo-page \
 Sign in once with a test account, open the editor, sign out. Check `X-Blento-Cache` and no
 `Set-Cookie` on a claimed subdomain (docs/Subdomains.md).
 
-## Workers Builds (not set up)
+## Continuous deployment (Workers Builds)
 
-`atmo-page` is deployed by hand (`pnpm build`, then `wrangler deploy --env atmo-page` with the
-`--var` flags in use); merging to `main` deploys nothing. To set up Workers Builds later:
+A push to `main` deploys atmo.page once Workers Builds is connected to the `atmo-page` Worker.
+`blento` and its commands (`pnpm run deploy`) are not part of this.
 
-Builds attach to the Worker's script tag, which exists only after the first deploy. Mirror the
-`blento` config (repo `flo-bit/blento`, root `/apps/web`, same build token):
+Settings (Workers → atmo-page → Settings → Builds):
 
-```sh
-TAG=$(cf workers scripts search --name atmo-page | jq -r '.[0].id')
-cf builds workers create "$TAG" \
-  --git-repository-provider-type github \
-  --git-repository-provider-account-id 45694132 --git-repository-provider-account-name flo-bit \
-  --git-repository-repo-id 1123454450 --git-repository-repo-name blento \
-  --git-repository-branch main \
-  --production-settings-root-directory /apps/web \
-  --production-settings-build-command 'pnpm run build' \
-  --production-settings-deploy-command 'npx wrangler deploy --env atmo-page' \
-  --production-settings-build-token-uuid 6b3e3edc-f914-4280-9611-63b081ff9edf \
-  --previews-enabled=false
-```
+| Setting               | Value                                           |
+| --------------------- | ----------------------------------------------- |
+| Repository            | `flo-bit/blento`                                |
+| Production branch     | `main`                                          |
+| Root directory        | `/` (the repository root, not `/apps/web`)      |
+| Build command         | `pnpm run build:atmo-page`                      |
+| Deploy command        | `pnpm run deploy:atmo-page`                     |
+| Non-production builds | off                                             |
+| Build variables       | `NODE_VERSION=24`, `PNPM_VERSION=11.2.2`        |
+| Build token           | the existing one, allowed to deploy `atmo-page` |
 
-The request body was checked with `--dry-run`. The build token must be allowed to deploy
-`atmo-page`. Like `blento`, builds do not run `redact-worker-logs.mjs`; the setting persists
-across versions, so running it once after the first deploy is enough.
+If Workers Builds needs the Wrangler file in the root directory, use root `/apps/web` with the
+build command `pnpm -w run build:atmo-page` and the same deploy command.
+
+No new credentials: the scripts use the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` that
+Workers Builds provides. The token needs Workers Scripts edit (deploy, log settings), Workers R2
+Storage edit (asset archive) and the rights `wrangler deploy` uses for routes and queues.
+
+- **Build** (`build:atmo-page`): `pnpm lint`, `pnpm check`, `pnpm test`, `pnpm build`, the four
+  checks every PR must pass. This build is the gate: GitHub CI (`.github/workflows/ci.yml`) runs
+  only `pnpm lint`, and Workers Builds does not wait for it. A failure deploys nothing.
+- **Deploy** (`deploy:atmo-page`, `apps/web/scripts/deploy-atmo-page.mjs`), stopping at the first
+  failure:
+  1. `node scripts/archive-assets.mjs --remote`
+  2. `wrangler deploy --env atmo-page`: secrets stay as they are, vars and bindings come from
+     `wrangler.jsonc`. A var set only with `--var` or in the dashboard is dropped, so check
+     `wrangler versions view <id> --env atmo-page` once before connecting.
+  3. `scripts/redact-worker-logs.mjs` for `atmo-page` (query-string redaction, other log settings
+     kept).
+  4. `scripts/smoke-atmo-page.mjs`: GET `/healthz`, `/`, `/edit/try`, `/p/flo-bit.dev` (200) and
+     `/p/flo-bit.dev/deploy-smoke-no-such-page` (404), each tried up to five times.
+
+  It runs only in Workers Builds on `main` (`WORKERS_CI`, `WORKERS_CI_BRANCH`) and refuses
+  anywhere else. It also refuses, before the archive, when `WRANGLER_CI_OVERRIDE_NAME` (the
+  connected Worker; Wrangler takes it over `--env`) is set to anything but `atmo-page`, or
+  `CLOUDFLARE_ACCOUNT_ID` is not the account of `wrangler.jsonc`. `pnpm run deploy:atmo-page --dry-run` lists the steps and bundles with
+  `wrangler deploy --dry-run`; it sends nothing.
+
+A failed smoke check marks the build failed, but the new version is already live: look at it and
+`wrangler rollback --env atmo-page` if needed. Migrations, DNS and new resources stay manual, before
+the merge that needs them.
+
+**A `RENDER_VERSION` bump needs no batch fill any more.** The cron sends sites rendered by another
+version before the due ones, within the timer budget ("Page store, re-render triggers"). Until a
+site is rendered its pages are misses (live renders). `/api/render/all` still works for a faster
+fill.
 
 ## `page.atmo.*` in the index (phase 2, PR 4)
 
@@ -280,8 +308,8 @@ curl 'https://atmo.page/xrpc/app.blento.atmoSite.listRecords?sort=updatedAt&orde
 # next page: &cursor=<cursor from the answer>; one account: &actor=<did or handle>
 ```
 
-**Production: a new D1 generation, then one hand deploy.** `atmo-page` has no Workers Builds:
-merging deploys nothing, so the new database is built first and the PR 4 code only ever runs on
+**Production: a new D1 generation, then one hand deploy.** This was done before Workers Builds
+(then merging deployed nothing), so the new database is built first and the PR 4 code only ever runs on
 it. (The old database would upgrade its schema by itself, but the new collections would have no
 history there, and each site would be read from its PDS once.) From `apps/web`, in order:
 
@@ -370,7 +398,7 @@ A message renders at most 12 pages; a larger site sends itself a follow-up messa
 The D1 tables `render_site` and `render_dep` live in `RENDER_DB`, their own database, created on
 first use. It is not replaced with the index generations, so an index swap needs no step here.
 
-**Batch fill** (after the deploy, and after each `RENDER_VERSION` bump): enqueue every site, a
+**Batch fill** (after the first deploy; optional after a `RENDER_VERSION` bump): enqueue every site, a
 slice at a time. Each answer names the last DID; pass it as `after` for the next slice.
 
 ```sh
@@ -428,9 +456,10 @@ a file the current build lacks from this bucket (`x-atmo-asset: archive`).
 node scripts/archive-assets.mjs --remote     # ~40 MB, every file again (resets its 30 days)
 ```
 
-**After a deploy that bumps `RENDER_VERSION`** (`src/lib/atmo/store/render.ts`): fill the store
-again with the batch above (`/api/render/all`, all slices). Until a site is rendered, its pages
-are misses (live renders, as without the store). After any other deploy, nothing is needed:
+**After a deploy that bumps `RENDER_VERSION`** (`src/lib/atmo/store/render.ts`): the cron fills the
+store again by itself (re-render triggers, timer); the batch above (`/api/render/all`, all slices)
+is the faster way by hand. Until a site is rendered, its pages are misses (live renders, as without
+the store). After any other deploy, nothing is needed:
 old copies keep working through the archive.
 
 **Turning it on:** after the batch for the current `RENDER_VERSION` has drained (the queue in
@@ -469,8 +498,11 @@ first use.
      `status = 'gone'` (at most 100 sites per tick). `throttled` and `desynchronized` don't count.
      An account active again is rendered again. Events the index took in late are found by an
      hourly sweep of every inactive account, and a due site is checked before its timer render.
-  3. **Timer:** `status = 'ok'` sites whose `next_due` passed (24 h safety, external data, retries),
-     at most 200, earliest first.
+  3. **Timer:** at most 200. First the sites whose copies another `RENDER_VERSION` made
+     (`render_site.render_version`), so a deploy that bumps it refills the store by itself: about
+     2,400 sites an hour, within the tick and daily budgets. A site whose last render failed waits
+     for its retry time. Then `status = 'ok'` sites whose `next_due` passed (24 h safety, external
+     data, retries), earliest first.
 - **Save:** every `putRecord`, `createRecord` and `deleteRecord` (`repo.remote.ts`) enqueues the
   owner's site after `contrail.notify` (reason `save`, 10 s delay, once per isolate per 10 s, so a
   save of many records sends one message). The copy changes ~10–20 s after a save. No inline render
@@ -489,7 +521,8 @@ first use.
 - **A failing ingest** still runs the triggers (timers keep renewing copies); the cron then
   answers 500.
 
-Log line per tick: `render triggers: new=… changed=… revived=… timer=… gone=… [behind] [capped]`.
+Log line per tick: `render triggers: new=… changed=… revived=… timer=… version=… gone=… [behind]
+[capped]` (`version`: the part of `timer` sent for a version change).
 
 **Index swap** (a new `DB` generation): the cursor stays in `RENDER_DB`. Rows the backfill wrote
 before the last tick on the old index are not seen as changes; Jetstream's catch-up after the swap

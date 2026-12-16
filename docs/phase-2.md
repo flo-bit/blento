@@ -220,8 +220,8 @@ openssl rand -hex 32     | wrangler secret put CRON_SECRET --env atmo-page
 pnpm exec contrail backfill --alluvium --remote --env atmo-page   # fill the index
 ```
 
-`atmo-page` is deployed by hand: `pnpm --filter @blento/web build`, then
-`pnpm --filter @blento/web exec wrangler deploy --env atmo-page` (no Workers Builds). Routes: `atmo.page` and
+`atmo-page` is deployed from `main` by Workers Builds (`pnpm run build:atmo-page`, then
+`pnpm run deploy:atmo-page`; docs/deploy-atmo-page.md, "Continuous deployment"). Routes: `atmo.page` and
 `*.atmo.page`. `OAUTH_SESSIONS` (KV) is not bound: sessions live in `OAUTH_DB` only.
 
 Free subdomains come from the subdomains PR (`docs/Subdomains.md` there). The environment already

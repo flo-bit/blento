@@ -22,7 +22,9 @@ const {
 	SAVE_PER_DID,
 	GONE_PER_TICK
 } = await import('./triggers.ts');
-const { pageKey } = await import('./render.ts');
+const { pageKey, RENDER_VERSION } = await import('./render.ts');
+/** The version after a bump: what `stored` wrote is then outdated. */
+const NEXT = RENDER_VERSION + 1;
 const { ensureRenderTables } = await import('./schema.ts');
 
 const did = (n: number) => `did:plc:${String(n).padStart(24, 'a')}`;
@@ -85,7 +87,7 @@ async function stored(who: string, due: number, paths = ['/', '!404']) {
 	await db
 		.prepare(
 			`INSERT OR REPLACE INTO render_site (did, variants, paths, rendered_at, render_version,
-				next_due, queued_at, status) VALUES (?, '["c"]', ?, ?, 2, ?, NULL, 'ok')`
+				next_due, queued_at, status) VALUES (?, '["c"]', ?, ?, ${RENDER_VERSION}, ?, NULL, 'ok')`
 		)
 		.bind(who, JSON.stringify(list), NOW - 2 * HOUR, due)
 		.run();
@@ -143,6 +145,104 @@ describe('timer', () => {
 		expect(new Set(sentDids())).toEqual(
 			new Set(Array.from({ length: 200 }, (_, i) => did(150 + i)))
 		);
+	});
+});
+
+describe('render version', () => {
+	const setRow = (who: string, set: string) =>
+		db.prepare(`UPDATE render_site SET ${set} WHERE did = ?`).bind(who).run();
+
+	it('sites of another RENDER_VERSION are sent before the due ones, not yet due or not', async () => {
+		await stored(A, NOW - 3 * HOUR); // current version, long overdue
+		await stored(B, NOW + 20 * HOUR); // older version, not due
+		await stored(C, NOW + 2 * HOUR); // older version, not due, earlier
+		await setRow(A, `render_version = ${NEXT}`);
+		const result = await tick(NOW, { renderVersion: NEXT });
+		expect(result).toMatchObject({ version: 2, timer: 3 });
+		expect(sentDids()).toEqual([C, B, A]);
+		expect(messages.every((message) => message.body.reason === 'timer')).toBe(true);
+		// Queued: not again while the renders are pending.
+		expect((await tick(NOW + 5 * MIN, { renderVersion: NEXT })).timer).toBe(0);
+		// Rendered with the new version: left to the timer.
+		for (const who of [A, B, C]) {
+			await rendered(who);
+			await setRow(who, `render_version = ${NEXT}`);
+		}
+		expect((await tick(NOW + 10 * MIN, { renderVersion: NEXT })).timer).toBe(0);
+		expect(messages).toHaveLength(3);
+	});
+
+	it('a site rendered while the tick runs (queued_at cleared) is not sent twice', async () => {
+		await stored(A, NOW - MIN); // older version and due: in both passes
+		await stored(B, NOW - MIN);
+		await db.prepare('UPDATE render_site SET render_version = ? WHERE did = ?').bind(NEXT, B).run();
+		// Between the two passes (when the tick counts what the first one sent) the consumer has
+		// rendered A and cleared its mark; the due time is unchanged.
+		const real = db;
+		const racing = new Proxy(real, {
+			get(target, key) {
+				if (key !== 'prepare') return Reflect.get(target, key, target);
+				return (sql: string) => {
+					const statement = target.prepare(sql);
+					if (!sql.includes('value + excluded.value')) return statement;
+					return {
+						bind: (...values: unknown[]) => ({
+							run: async () => {
+								await target.prepare('UPDATE render_site SET queued_at = NULL').run();
+								return statement.bind(...values).run();
+							}
+						})
+					};
+				};
+			}
+		});
+		const result = await tick(NOW, { renderVersion: NEXT, db: racing });
+		expect(result).toMatchObject({ version: 1, timer: 2 });
+		expect(sentDids()).toEqual([A, B]);
+	});
+
+	it('they take the timer budget first; the rest follows next tick', async () => {
+		for (let i = 0; i < 5; i++) await stored(did(100 + i), NOW - MIN); // older version, due
+		await stored(A, NOW - 3 * HOUR);
+		await setRow(A, `render_version = ${NEXT}`);
+		const first = await tick(NOW, { renderVersion: NEXT, timerBudget: 3 });
+		expect(first).toMatchObject({ version: 3, timer: 3 });
+		expect(sentDids()).not.toContain(A);
+		const second = await tick(NOW + 5 * MIN, { renderVersion: NEXT, timerBudget: 3 });
+		expect(second).toMatchObject({ version: 2, timer: 3 });
+		expect(new Set(sentDids()).size).toBe(6);
+	});
+
+	it('the tick budget and the daily cap hold', async () => {
+		for (let i = 0; i < 6; i++) await stored(did(100 + i), NOW + HOUR);
+		expect((await tick(NOW, { renderVersion: NEXT, budget: 2 })).version).toBe(2);
+		expect((await tick(NOW + MIN, { renderVersion: NEXT, cap: 3 })).version).toBe(1);
+		const capped = await tick(NOW + 2 * MIN, { renderVersion: NEXT, cap: 3 });
+		expect(capped).toMatchObject({ version: 0, timer: 0, capped: true });
+		expect(messages).toHaveLength(3);
+	});
+
+	it('a failing site waits for its retry; gone and never-rendered sites are left alone', async () => {
+		await stored(A, NOW + HOUR);
+		await setRow(A, 'fail_count = 2');
+		await stored(B, NOW + HOUR);
+		await setRow(B, "status = 'gone'");
+		await stored(C, NOW + HOUR);
+		await setRow(C, 'rendered_at = NULL, render_version = NULL');
+		expect((await tick(NOW, { renderVersion: NEXT })).timer).toBe(0);
+		// The retry time of the failing site passed: sent, as an outdated one.
+		const later = await tick(NOW + HOUR + MIN, { renderVersion: NEXT });
+		expect(later).toMatchObject({ version: 1, timer: 2 });
+		expect(sentDids()).toEqual([A, C]);
+	});
+
+	it('an outdated site whose account is gone is taken down, not rendered', async () => {
+		await stored(A, NOW + HOUR);
+		await account(A, false, NOW - 3 * HOUR, 'deleted');
+		await db.prepare("INSERT INTO render_state VALUES ('last_sweep_ms', ?)").bind(NOW).run();
+		const result = await tick(NOW, { renderVersion: NEXT });
+		expect(result).toMatchObject({ version: 0, timer: 0, gone: 1 });
+		expect(messages).toEqual([]);
 	});
 });
 

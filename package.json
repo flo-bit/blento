@@ -25,7 +25,9 @@
 		"test:e2e": "snowglobe up && snowglobe run --app e2e -- pnpm --filter @blento/web exec playwright test",
 		"e2e:dev": "snowglobe up && snowglobe run --app blento -- pnpm --filter @blento/web dev --port 5187 --strictPort",
 		"e2e:down": "snowglobe down",
-		"deploy": "pnpm --filter @blento/web deploy"
+		"deploy": "pnpm --filter @blento/web deploy",
+		"build:atmo-page": "pnpm lint && pnpm check && pnpm test && pnpm build",
+		"deploy:atmo-page": "pnpm --filter @blento/web run deploy:atmo-page"
 	},
 	"devDependencies": {
 		"@openmeet/snowglobe": "~0.6.0",
