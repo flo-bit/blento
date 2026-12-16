@@ -44,7 +44,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			});
 			console.log(
 				`render triggers: new=${tick.new} changed=${tick.changed} revived=${tick.revived}` +
-					` timer=${tick.timer} gone=${tick.gone}${tick.behind ? ' behind' : ''}` +
+					` timer=${tick.timer} version=${tick.version} gone=${tick.gone}` +
+					`${tick.behind ? ' behind' : ''}` +
 					`${tick.capped ? ' capped' : ''}`
 			);
 		} catch (error) {
