@@ -145,3 +145,70 @@ for (const phone of [false, true])
 		await button(page, 'Undo').click();
 		await expect(tile.locator('iframe')).toHaveAttribute('title', 'Flicker');
 	});
+
+test('WebTile picker: a new list starts empty, a failed search can be retried, More follows a covered page', async ({
+	page,
+	baseURL
+}) => {
+	const origin = new URL(baseURL!).origin;
+	const calls: string[] = [];
+	let failSearch = true;
+	const named = (name: string, rkey: string) => ({
+		...app,
+		uri: `at://${did}/ing.dasl.masl/${rkey}`,
+		name
+	});
+	let releaseNew: () => void = () => {};
+	const newHeld = new Promise<void>((resolve) => (releaseNew = resolve));
+	await page.route(/^https?:/, async (route) => {
+		const u = new URL(route.request().url());
+		if (u.origin === origin) return route.continue();
+		const headers = { 'access-control-allow-origin': '*' };
+		if (u.host !== 'apps.atmo.tools') return route.abort();
+		const method = u.pathname.split('.').pop()!;
+		calls.push(method + (u.searchParams.get('cursor') ? '+cursor' : ''));
+		if (method === 'search') {
+			if (failSearch) return route.fulfill({ status: 502, headers, body: '' });
+			return route.fulfill({ headers, json: { apps: [named('Found it', 'found')] } });
+		}
+		if (method === 'listNew') {
+			await newHeld;
+			return route.fulfill({ headers, json: { apps: [named('Newest', 'newest')] } });
+		}
+		if (method === 'listPopular') {
+			// Every app on the first page is covered: More must still be offered.
+			if (!u.searchParams.get('cursor'))
+				return route.fulfill({
+					headers,
+					json: { apps: [{ ...app, covered: true, name: 'Covered' }], cursor: 'page2' }
+				});
+			return route.fulfill({ headers, json: { apps: [named('Second page', 'second')] } });
+		}
+		return route.fulfill({ headers, json: { apps: [named('Trending one', 'trend')] } });
+	});
+	await page.goto('/edit/try');
+	await button(page, 'Start editing').click({ timeout: 60000 });
+	await button(page, 'Add a card').click();
+	await page.getByLabel('Search, or paste a link').fill('WebTile');
+	await page.getByRole('button', { name: /^WebTile/ }).click();
+	await expect(page.getByText('Trending one')).toBeVisible();
+	// Switching lists never shows the last list's results while the next one loads.
+	await button(page, 'New').click();
+	await expect(page.getByText('Trending one')).toHaveCount(0);
+	releaseNew();
+	await expect(page.getByText('Newest')).toBeVisible();
+	await button(page, 'Popular').click();
+	await expect(page.getByText('Covered')).toHaveCount(0);
+	await button(page, 'More').click();
+	await expect(page.getByText('Second page')).toBeVisible();
+	expect(calls).toContain('listPopular+cursor');
+	// The same search after a failure asks again.
+	await page.getByLabel('Find a WebTile').fill('found');
+	await page.getByRole('button', { name: 'Search atmo apps' }).click();
+	await expect(page.getByRole('alert')).toContainText('Could not reach atmo apps');
+	await expect(page.getByText('Second page')).toHaveCount(0);
+	failSearch = false;
+	await page.getByRole('button', { name: 'Search atmo apps' }).click();
+	await expect(page.getByText('Found it')).toBeVisible();
+	expect(calls.filter((call) => call === 'search')).toHaveLength(2);
+});

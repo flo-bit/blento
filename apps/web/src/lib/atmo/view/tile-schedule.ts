@@ -22,6 +22,8 @@ type Entry = {
 	state: 'idle' | 'starting' | 'live';
 	/** What the slot was last told about waiting. */
 	told: boolean;
+	/** Pressed (Start, a trial): goes before every tile that only scrolled in, until it starts. */
+	forced: boolean;
 	/** When it was asked for, or last left the view: the order of the queue and of eviction. */
 	since: number;
 	timer?: ReturnType<typeof setTimeout>;
@@ -67,6 +69,7 @@ export class TileSchedule {
 		const entry = this.#entries.get(key);
 		return (
 			!!entry &&
+			!entry.forced &&
 			entry.wanted &&
 			entry.visible &&
 			entry.state === 'idle' &&
@@ -81,7 +84,8 @@ export class TileSchedule {
 			wanted: false,
 			state: 'idle',
 			since: 0,
-			told: false
+			told: false,
+			forced: false
 		});
 	}
 	remove(key: object) {
@@ -105,26 +109,23 @@ export class TileSchedule {
 		if (!entry || entry.wanted === wanted) return;
 		entry.wanted = wanted;
 		if (wanted) entry.since = this.#now();
+		else entry.forced = false;
 		this.#pump();
 	}
 	/**
-	 * A press on a waiting tile: it starts now. When there is no room, the tile that has run the
-	 * longest makes it, in view or not.
+	 * A press (Start, Try again, a trial in the picker): the tile starts as soon as it can, before
+	 * any tile that only scrolled into view. Without room, the tile that has run the longest makes
+	 * it, in view or not; while every room is still starting, it is next once one has started.
+	 * Returns whether it started now.
 	 */
 	force(key: object) {
 		const entry = this.#entries.get(key);
-		if (!entry || entry.state !== 'idle') return;
+		if (!entry || entry.state !== 'idle') return false;
 		entry.wanted = true;
-		if (this.live >= this.maxLive) {
-			const oldest = [...this.#entries.values()]
-				.filter((other) => other !== entry && other.state === 'live')
-				.sort((a, b) => Number(a.visible) - Number(b.visible) || a.since - b.since)[0];
-			if (!oldest) return;
-			oldest.state = 'idle';
-			clearTimeout(oldest.timer);
-			oldest.slot.evict();
-		}
-		this.#begin(entry);
+		entry.forced = true;
+		entry.since = this.#now();
+		this.#pump();
+		return entry.state !== 'idle';
 	}
 	/** It loaded (or is taken to have): another tile may start loading. */
 	started(key: object) {
@@ -132,6 +133,7 @@ export class TileSchedule {
 		if (!entry || entry.state !== 'starting') return;
 		clearTimeout(entry.timer);
 		entry.state = 'live';
+		entry.forced = false;
 		this.#pump();
 	}
 	/** It closed, for whatever reason: its room is free. */
@@ -145,6 +147,7 @@ export class TileSchedule {
 
 	#begin(entry: Entry) {
 		entry.state = 'starting';
+		entry.forced = false;
 		entry.since = this.#now();
 		const key = [...this.#entries].find(([, value]) => value === entry)?.[0];
 		entry.timer = setTimeout(() => key && this.started(key), this.#startLimit);
@@ -163,19 +166,29 @@ export class TileSchedule {
 
 	#fill() {
 		for (;;) {
-			const next = [...this.#entries.values()]
-				.filter((entry) => entry.wanted && entry.visible && entry.state === 'idle')
-				.sort((a, b) => a.since - b.since)[0];
-			if (!next || this.starting >= this.maxStarting) return;
+			const idle = [...this.#entries.values()].filter(
+				(entry) => entry.state === 'idle' && entry.wanted && (entry.visible || entry.forced)
+			);
+			// Pressed tiles first, then in the order they were asked for.
+			const next = idle.sort((a, b) => Number(b.forced) - Number(a.forced) || a.since - b.since)[0];
+			if (!next) return;
+			// A press is not held back by how many are loading, only by room.
+			if (!next.forced && this.starting >= this.maxStarting) return;
 			if (this.live >= this.maxLive) {
-				// Room is taken from a tile out of view, the one away the longest. Never from one in view.
-				const away = [...this.#entries.values()]
-					.filter((entry) => !entry.visible && entry.state !== 'idle')
-					.sort((a, b) => a.since - b.since)[0];
-				if (!away) return;
-				clearTimeout(away.timer);
-				away.state = 'idle';
-				away.slot.evict();
+				// Room comes from a tile out of view, the one away the longest. For a press, also from
+				// the oldest running tile in view. A tile still starting is never closed for another.
+				const room = [...this.#entries.values()]
+					.filter(
+						(entry) =>
+							entry !== next &&
+							(entry.state === 'live' || (entry.state === 'starting' && !entry.visible)) &&
+							(!entry.visible || next.forced)
+					)
+					.sort((a, b) => Number(a.visible) - Number(b.visible) || a.since - b.since)[0];
+				if (!room) return;
+				clearTimeout(room.timer);
+				room.state = 'idle';
+				room.slot.evict();
 			}
 			this.#begin(next);
 		}
@@ -229,3 +242,38 @@ export const stoppedTiles = {
 	has: (key: string) => stopped.has(key),
 	set: (key: string, on: boolean) => void (on ? stopped.add(key) : stopped.delete(key))
 };
+
+/**
+ * One second try of a start the browser refused (Chromium can refuse a tile's worker once just
+ * after others closed). Cancelled with the run it belongs to: a Stop, an eviction or an unmount
+ * while it waits leaves nothing to fire later.
+ */
+export class StartRetry {
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#used = false;
+	constructor(readonly delay = 1500) {}
+	/** Whether this failure gets a second try: once per run, and only for these reasons. */
+	takes(code: string | undefined) {
+		return !this.#used && (code === 'worker' || code === 'frame');
+	}
+	arm(again: () => void) {
+		this.cancel();
+		this.#used = true;
+		this.#timer = setTimeout(() => {
+			this.#timer = undefined;
+			again();
+		}, this.delay);
+	}
+	get pending() {
+		return this.#timer !== undefined;
+	}
+	cancel() {
+		clearTimeout(this.#timer);
+		this.#timer = undefined;
+	}
+	/** The tile started: a later failure may be tried again. */
+	reset() {
+		this.cancel();
+		this.#used = false;
+	}
+}

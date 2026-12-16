@@ -5,6 +5,9 @@
 	import { tileSupport, type TilePointer } from '@atmo-dev/kit/tiles-data';
 	import { safeHref, safeSrc } from '#lib/page/safe.ts';
 	import { tileUrl } from '#lib/page/webtile.ts';
+	// Kit's player closes a tile scrolled away after 3 s, and after 30 s in a hidden tab.
+	const OFFSCREEN_MS = 3_000;
+	const HIDDEN_TAB_MS = 30_000;
 	let {
 		pointer,
 		title,
@@ -52,13 +55,14 @@
 		let away: ReturnType<typeof setTimeout> | undefined;
 		let schedule: import('./tile-schedule.ts').TileSchedule | undefined;
 		let contained = true;
-		let retried = false;
-		let again: ReturnType<typeof setTimeout> | undefined;
+		let secondTry: import('./tile-schedule.ts').StartRetry | undefined;
 
 		function close(next: typeof phase, message = '') {
 			run?.abort();
 			run = undefined;
 			clearTimeout(away);
+			// A pending second try belongs to the run that is being closed.
+			secondTry?.cancel();
 			if (!disposed) {
 				phase = next;
 				problem = message;
@@ -84,7 +88,7 @@
 						onload: () => {
 							if (signal.aborted) return;
 							phase = 'running';
-							retried = false;
+							secondTry?.reset();
 							schedule?.started(key);
 						},
 						// Stopped by the tile or a guard: it stays stopped until asked again.
@@ -98,10 +102,13 @@
 							schedule?.want(key, false);
 							// Chromium can refuse a tile's worker once when it starts just after others
 							// closed; a second start goes through (as Kit's player does it).
-							if (!retried && (code === 'worker' || code === 'frame')) {
-								retried = true;
+							if (secondTry?.takes(code)) {
 								close('loading');
-								again = setTimeout(() => schedule?.want(key, true), 1500);
+								secondTry.arm(() => {
+									if (disposed || phase !== 'loading' || run) return;
+									phase = 'idle';
+									schedule?.want(key, true);
+								});
 								return;
 							}
 							close('failed', message);
@@ -140,22 +147,30 @@
 			away = undefined;
 			schedule?.seen(key, shown);
 			if (shown || !run) return;
-			// Scrolled away or in a hidden tab: closed after a while, and started again on return.
-			// Chromium pauses a hidden tab's tile media; other browsers do not, so close sooner.
-			away = setTimeout(() => close('idle'), !visible ? 30_000 : contained ? 30_000 : 3_000);
+			// Scrolled away: closed soon, so nothing plays on out of sight, and started again on
+			// return. In a hidden tab Chromium pauses a tile's media (the frame refuses
+			// `media-playback-while-not-visible`), so it may keep its state a while; elsewhere not.
+			away = setTimeout(
+				() => close('idle'),
+				!visible ? OFFSCREEN_MS : contained ? HIDDEN_TAB_MS : OFFSCREEN_MS
+			);
 		}
-		const observer = new IntersectionObserver(
+		// Running follows the viewport itself. Only the preview is fetched a little ahead.
+		const observer = new IntersectionObserver((entries) => {
+			visible = entries[entries.length - 1].isIntersecting;
+			watch();
+		});
+		const ahead = new IntersectionObserver(
 			(entries) => {
-				visible = entries[entries.length - 1].isIntersecting;
-				if (visible && !screenshot && !name) void describe();
-				watch();
+				if (entries[entries.length - 1].isIntersecting && !screenshot && !name) void describe();
 			},
-			{ rootMargin: '100px 0px' }
+			{ rootMargin: '200px 0px' }
 		);
 		document.addEventListener('visibilitychange', watch);
 
-		void import('./tile-schedule.ts').then(({ pageSchedule, stoppedTiles }) => {
+		void import('./tile-schedule.ts').then(({ pageSchedule, stoppedTiles, StartRetry }) => {
 			if (disposed) return;
+			secondTry = new StartRetry();
 			const held = !!memory && stoppedTiles.has(memory);
 			contained = tileSupport().contained;
 			schedule = pageSchedule();
@@ -168,6 +183,7 @@
 				}
 			});
 			stop = () => {
+				secondTry?.reset();
 				if (memory) stoppedTiles.set(memory, true);
 				schedule?.want(key, false);
 				close('stopped');
@@ -175,22 +191,27 @@
 			retry = () => {
 				if (memory) stoppedTiles.set(memory, false);
 				schedule?.want(key, true);
-				if (!run) schedule?.force(key);
+				if (!run) force?.();
 			};
-			force = () => schedule?.force(key);
+			// Pressed: it starts, or is next as soon as a tile finishes loading.
+			force = () => {
+				if (schedule && !schedule.force(key) && !run) phase = 'loading';
+			};
 			if (held) phase = 'stopped';
 			else schedule.want(key, true);
 			observer.observe(root);
-			if (now) schedule.force(key);
+			ahead.observe(root);
+			if (now) force?.();
 		});
 
 		return () => {
 			disposed = true;
 			observer.disconnect();
+			ahead.disconnect();
 			document.removeEventListener('visibilitychange', watch);
 			run?.abort();
 			clearTimeout(away);
-			clearTimeout(again);
+			secondTry?.cancel();
 			schedule?.remove(key);
 		};
 	});

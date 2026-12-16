@@ -45,6 +45,11 @@
 		const { signal } = request;
 		busy = true;
 		error = '';
+		// A new list, category or search starts empty: never the last one's results or cursor.
+		if (!more) {
+			apps = [];
+			cursor = undefined;
+		}
 		try {
 			const page = await browseTiles(
 				{
@@ -83,7 +88,10 @@
 			error = 'Paste an apps.atmo.tools link or a tile AT URI.';
 			return;
 		}
-		searched = query.trim();
+		const text = query.trim();
+		// The same search again is a retry (after a failure, say), not a no-op.
+		if (text === searched) void load();
+		else searched = text;
 	}
 	function pick(app: App) {
 		// Not pinned to this revision: the tile follows the author's updates, each one checked
@@ -230,14 +238,14 @@
 							<span class="bg-base-200 dark:bg-base-800 h-3 w-2/3 rounded"></span>
 						</span>
 					{/each}
-				{:else if !error}
+				{:else if !error && !cursor}
 					<p class="text-base-600 dark:text-base-400 col-span-full py-6 text-center text-sm">
 						No WebTiles found.
 					</p>
 				{/if}
 			{/each}
 		</div>
-		{#if cursor && apps.length}
+		{#if cursor}
 			<Button variant="secondary" disabled={busy} onclick={() => load(true)}>
 				{busy ? 'Loading…' : 'More'}
 			</Button>
