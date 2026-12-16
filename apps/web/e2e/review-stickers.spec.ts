@@ -104,7 +104,7 @@ test('placement presses down, a handoff keeps the drag, and blur cancels cleanly
 		};
 	});
 	await place(page);
-	const image = page.locator('[data-artwork] img');
+	const image = page.locator('[data-artwork] [data-slot="sticker"]');
 	await expect(image).toHaveAttribute('data-paper-motion', '');
 	const sticker = button(page, 'Move sticker');
 	const at = await center(sticker);

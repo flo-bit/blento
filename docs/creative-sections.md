@@ -52,13 +52,7 @@ These are top-level image or AT link leaves with `preset: 'page-sticker'`, not s
 
 All four entry points use Kit’s picker. Signed-out visitors can search Explore, use 20 starter cutouts or upload images. Alignment guides snap to nearby edges and centers; hold Alt to bypass them. Static Gallery photos can be pin targets. Moving rails use section-level pins. Starters become local PNG files, not AT records. Created and Saved are available to the signed-in owner. To connect a local Atmo Stickers catalog on port 5328, start Vite with `VITE_LOCAL_STICKERS=true`. Development stays offline by default. To explicitly use the hosted catalog in development, set `VITE_LOCAL_STICKERS=hosted`. On atmo.page, `/api/stickers` reads anonymous Explore from the `atmo-stickers` Worker through `STICKER_CATALOG`. Results link to original artwork. If the catalog is unavailable, starters and uploads still work.
 
-Until Kit ships the export, the app uses a vendored MIT copy. To exercise upstream, point `ATMO_KIT_PATH` at a Kit checkout built with `dist/stickers.js` and restart Vite. This uses only the picker entry, not a local replacement for the editor engine.
-
-```sh
-ATMO_KIT_PATH=/path/to/built/kit pnpm --filter @blento/web exec vitest run src/lib/page-blocks/stickers/records.test.ts
-```
-
-A selection stores an ordinary AT link plus the original record and rendition CIDs. The rendition is stored as `{ cid, mime }`, never `{ cid, mimeType }`: a PDS refuses that shape as a legacy blob. Saving rewrites older pins and keeps every other field. The browser checks the current public record before displaying artwork. Changed, removed or unsupported originals do not silently become another sticker. There is no implicit copy, OAuth inside the picker or app-owned bulk index. Remove the vendored copy, optional alias and type shim when the minimum Kit version exports the picker.
+A selection stores an ordinary AT link plus the original record and rendition CIDs. The rendition is stored as `{ cid, mime }`, never `{ cid, mimeType }`: a PDS refuses that shape as a legacy blob. Saving rewrites older pins and keeps every other field. The browser checks the current public record before displaying artwork, and shows it through Kit's `Sticker` in the material stored on that item (Matte when none). Sticker sheets tilt toward the pointer once published. Uploads and starters stay plain images, so animated files keep playing. Changed, removed or unsupported originals do not silently become another sticker. There is no implicit copy, OAuth inside the picker or app-owned bulk index.
 
 ## Before launch
 

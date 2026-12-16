@@ -137,7 +137,11 @@ function artwork(id: string) {
 		return;
 	return document.querySelector(`[data-editing] [data-artwork="${CSS.escape(id)}"]`);
 }
-function animatePaper(image: HTMLImageElement, lift: boolean) {
+// Kit's Sticker stacks the image and, for a material or tilt, a painted canvas in one
+// element. Animate that element so the paper moves whichever of the two is showing.
+const print = (image: Element | null | undefined) =>
+	image?.closest<HTMLElement>('[data-slot="sticker"]') ?? (image as HTMLElement | null | undefined);
+function animatePaper(image: HTMLElement, lift: boolean) {
 	for (const a of image.getAnimations()) if (a.id === 'sticker-paper') a.cancel();
 	const depth = Math.max(480, image.clientWidth * 4);
 	const frames = lift
@@ -166,20 +170,20 @@ function animatePaper(image: HTMLImageElement, lift: boolean) {
 	);
 }
 export function peelSticker(id: string) {
-	const image = artwork(id)?.querySelector('img');
+	const image = print(artwork(id)?.querySelector('img'));
 	if (image) return animatePaper(image, true);
 }
 export function settleSticker(id: string) {
 	const paper = artwork(id);
 	if (!paper) return;
 	const image = paper.querySelector('img');
-	if (image?.complete) animatePaper(image, false);
+	if (image?.complete) animatePaper(print(image)!, false);
 	else
 		paper.addEventListener(
 			'load',
 			(event) => {
 				if (event.target instanceof HTMLImageElement && paper === artwork(id))
-					animatePaper(event.target, false);
+					animatePaper(print(event.target)!, false);
 			},
 			{ capture: true, once: true }
 		);

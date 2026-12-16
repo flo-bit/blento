@@ -296,6 +296,10 @@ describe('golden renders', () => {
 		const { html, data } = await draw({ did: bundle.did, path: '/', base: `/p/${bundle.handle}` });
 		expect(html).toContain('data-artwork="decoration"');
 		expect(html).toContain('--angle: -35');
+		// Kit's Sticker: a plain image until the browser coats it.
+		expect(html).toMatch(
+			/data-artwork="decoration"[^>]*>\s*(<!--[^>]*-->)*\s*<span data-slot="sticker"/
+		);
 		expect(html).not.toContain('Move sticker');
 		const { atmo } = JSON.parse(data);
 		expect(atmo.stickers).toHaveLength(1);
