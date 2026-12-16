@@ -94,6 +94,22 @@ export type Design = TypeChoices & {
 	border?: 1 | 2 | 3;
 	outline?: 'ink' | 'muted' | 'secondary';
 };
+export const wobbly: Design = {
+	name: 'Wobbly',
+	palette: 'Rainbow',
+	scheme: 'light',
+	preset: 'playful-1',
+	heading: 'nunito',
+	body: 'nunito',
+	cardRadius: 'xl',
+	buttonRadius: 'full',
+	surface: 'flat',
+	density: 'normal',
+	headingTracking: 'tight',
+	weight: 900,
+	cardLooks: { text: 'display', clock: 'analog', button: 'pill' }
+};
+
 export const designs: Design[] = [
 	{
 		name: 'Swiss',
@@ -282,7 +298,8 @@ export const designs: Design[] = [
 		border: 2,
 		outline: 'ink',
 		cardLooks: { text: 'display', clock: 'analog', button: 'stamp' }
-	}
+	},
+	wobbly
 ];
 export type ColorRole = 'accent' | 'secondary' | 'base';
 export type Choice = {

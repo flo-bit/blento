@@ -86,6 +86,7 @@ import {
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import type { Reader } from './read.server.ts';
 import { siteTheme } from './theme.ts';
+import { photoLeaf } from '#lib/page-blocks/story/story.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type {
 	AtmoView,
@@ -962,6 +963,24 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		}
 	}
 
+	// Split covers point to page records, not menu positions or editable paths.
+	const covers: NonNullable<AtmoView['covers']> = Object.create(null);
+	for (const section of sections) {
+		if (section.type !== 'flow' || section.sectionKind !== 'split') continue;
+		const uri = str(section.options?.projectPage);
+		if (!uri?.startsWith(`at://${did}/${PAGE}/`)) continue;
+		const list = await pages();
+		const href = pageHref(list, home, base, uri);
+		if (!href) continue;
+		const title =
+			str(items.find((item) => item.uri === uri)?.label) ??
+			str(list.find((entry) => entry.uri === uri)?.value.title) ??
+			href;
+		for (const child of section.children)
+			if (child.type === 'leaf' && !child.splitSide && photoLeaf(child))
+				covers[child.id] = { href, title };
+	}
+
 	const position = sections.find((node) => node.type === 'profile')?.position;
 	// An icon the write step still has to upload again under an image type: shown by its CID.
 	const pendingIcon = todo.find((task) => task.kind === 'reuploadIcon');
@@ -1016,6 +1035,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		canonical:
 			canonical ?? (siteCanonical ? siteCanonical + (path === '/' ? '' : path) : undefined),
 		theme: siteTheme(site.theme, page.theme, options.preset),
+		...(Object.keys(covers).length && { covers }),
 		...(obj(page.theme).shareLayout === true && {
 			layoutCode: layoutCode(stored as PageNode[], { ...obj(site.theme), ...obj(page.theme) })
 		}),

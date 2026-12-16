@@ -56,7 +56,8 @@ import { safePath } from './links.ts';
  * 21: map credits as one small expandable notice per card.
  * 22: stickers render through Kit's Sticker, with the creator's material and light.
  */
-export const RENDER_VERSION = 22;
+// 23: optional profile pictures, linked Split covers and playable audio links.
+export const RENDER_VERSION = 23;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

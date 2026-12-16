@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button, Icon, Input, Select, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import { pageUri } from '@atmo-dev/kit/page-editor/core';
 	import { Replace } from '@sketchyicons/svelte';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import type { SettingsProps } from '../types.ts';
@@ -99,6 +100,23 @@
 					</Button>
 				{/each}
 			</div>
+		{/if}
+		{#if photo && !mediaCard && ed.pages.length > 1}
+			<label class="grid gap-1.5 text-sm font-medium">
+				Photo link
+				<Select
+					value={string(options.projectPage)}
+					onchange={(event) =>
+						ed.setBlock(section, { projectPage: event.currentTarget.value || undefined })}
+				>
+					<option value="">None</option>
+					{#each ed.pages.filter((page) => page.rkey !== ed.open) as page (page.rkey)}<option
+							value={pageUri(ed.doc, page.rkey)}
+						>
+							{ed.pageTitle(page)}
+						</option>{/each}
+				</Select>
+			</label>
 		{/if}
 		{#if !mediaCard}{@render choices('side', 'Photo side', { left: 'Left', right: 'Right' })}{/if}
 		{@render choices(

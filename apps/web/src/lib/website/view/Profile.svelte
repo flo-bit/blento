@@ -15,11 +15,13 @@
 		data,
 		href,
 		imageFrame,
+		hidePicture,
 		header
 	}: {
 		header?: import('#lib/page/header.ts').HeaderLayout;
 		data: WebsiteData;
 		imageFrame?: ImageFrame;
+		hidePicture?: boolean;
 		/** Where the avatar links; the site's own address unless given. */
 		href?: string;
 	} = $props();
@@ -67,25 +69,25 @@
 					profilePosition === 'side' && '@5xl/wrapper:h-screen @5xl/wrapper:pt-12'
 				]}
 	>
-		<a
-			href={profileUrl}
-			aria-label={getName(data)}
-			class={header ? 'w-fit shrink-0' : 'w-fit'}
-			use:qrOverlay={{
-				context: {
-					title: getName(data)
-				}
-			}}
-		>
-			<Avatar
-				style={imageFrame ? cellStyle(frameStyle(imageFrame) ?? {}) : undefined}
-				src={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
-				class={[
-					'profile-avatar border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',
-					profilePosition === 'side' && '@5xl/wrapper:size-44'
-				]}
-			/>
-		</a>
+		{#if !hidePicture}<a
+				href={profileUrl}
+				aria-label={getName(data)}
+				class={header ? 'w-fit shrink-0' : 'w-fit'}
+				use:qrOverlay={{
+					context: {
+						title: getName(data)
+					}
+				}}
+			>
+				<Avatar
+					style={imageFrame ? cellStyle(frameStyle(imageFrame) ?? {}) : undefined}
+					src={getImage(data.publication, data.did, 'icon') || data.profile.avatar}
+					class={[
+						'profile-avatar border-base-400 dark:border-base-800 size-32 shrink-0 rounded-full border object-cover',
+						profilePosition === 'side' && '@5xl/wrapper:size-44'
+					]}
+				/>
+			</a>{/if}
 
 		<div class="profile-name text-4xl font-bold wrap-anywhere">
 			{getName(data)}

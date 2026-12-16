@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Checkbox, Label } from '@atmo-dev/kit';
+	import { Button, Checkbox, Label, Select } from '@atmo-dev/kit';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { isBoard } from '#lib/page/board.ts';
 	import { sectionLook } from '#lib/page/section-look.ts';
@@ -9,6 +9,13 @@
 	import WidthChoice from './WidthChoice.svelte';
 	let { ed, node, fixed }: { ed: EditorState; node: PageNode; fixed: boolean } = $props();
 	const look = $derived(sectionLook(node));
+	const images = $derived(
+		ed.content
+			.filter((section) => kindOf(section) === 'grid' && !isBoard(section))
+			.flatMap((section) =>
+				(section.children ?? []).filter((child) => ed.typeOf(child)?.cardType === 'image')
+			)
+	);
 </script>
 
 {#if kindOf(node) === 'grid'}
@@ -25,6 +32,35 @@
 			</p>
 		{/if}
 	</div>
+{/if}
+{#if kindOf(node) === 'links'}
+	<Label>
+		<Checkbox
+			checked={!!look.playAudio}
+			onchange={(event) =>
+				ed.setSectionLook(
+					node,
+					event.currentTarget.checked
+						? { playAudio: true }
+						: { playAudio: undefined, audioCover: undefined }
+				)}
+		/>Play audio links
+	</Label>
+	{#if look.playAudio && images.length}
+		<label class="grid gap-1.5 text-sm">
+			Cover image
+			<Select
+				value={look.audioCover ?? ''}
+				onchange={(event) =>
+					ed.setSectionLook(node, { audioCover: event.currentTarget.value || undefined })}
+			>
+				<option value="">None</option>
+				{#each images as image, i (image.id)}<option value={image.id}>
+						{image.label || ed.settingsOf(image).alt || `Image ${i + 1}`}
+					</option>{/each}
+			</Select>
+		</label>
+	{/if}
 {/if}
 {#if look.hidden}
 	<Button

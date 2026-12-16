@@ -19,9 +19,12 @@ describe('Wobbly', () => {
 		expect(homeDesigns.map(({ name }) => name)).toEqual([
 			designs[0].name,
 			'Wobbly',
-			...designs.slice(1).map(({ name }) => name)
+			...designs
+				.slice(1)
+				.filter((design) => design !== wobbly)
+				.map(({ name }) => name)
 		]);
-		expect(designs).not.toContain(wobbly);
+		expect(designs).toContain(wobbly);
 	});
 	it.each(layouts)('$id: is named on the page its styles look for', ({ id }) => {
 		const body = draw(id);
@@ -59,10 +62,9 @@ describe('Wobbly', () => {
 		const photo = async () => new Blob(['x'], { type: 'image/webp' });
 		const { doc } = await copyLayout('links', choice, 'https://atmo.page', photo);
 		expect(doc.site.value.theme).toMatchObject({ designName: 'Wobbly', cardRadius: 'xl' });
-		// The catalog does not know it: the editor shows it as the page's current design.
 		expect(readChoice(storedTheme(choice), false)).toMatchObject({
 			palette: wobbly.palette,
-			design: { name: 'Current', heading: 'nunito' }
+			design: { name: 'Wobbly', heading: 'nunito' }
 		});
 	});
 });

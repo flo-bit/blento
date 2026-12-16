@@ -4,6 +4,7 @@
 	import { cellStyle } from '#lib/page/safe.ts';
 	import { typeAttributes } from '#lib/page/typography.ts';
 	import type { SectionPhoto } from '#lib/page/section-photo.ts';
+	import { trackPlayer } from './tracks.ts';
 	import PhotoPaper from './PhotoPaper.svelte';
 	let {
 		look: options,
@@ -32,6 +33,8 @@
 {#if look}
 	<div
 		class="section-frame"
+		data-play-audio={look.playAudio}
+		{@attach !editing && look.playAudio ? trackPlayer(look.audioCover) : undefined}
 		class:editing
 		class:side
 		data-width={look.width}

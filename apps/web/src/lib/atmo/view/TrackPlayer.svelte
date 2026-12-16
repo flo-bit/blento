@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { Track } from './preview-player.ts';
+	import type { Track } from './tracks.ts';
 
 	let { cover, tracks }: { cover: HTMLButtonElement | null; tracks: Track[] } = $props();
 	let audio: HTMLAudioElement;
