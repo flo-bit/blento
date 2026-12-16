@@ -130,7 +130,11 @@ function part(input: unknown) {
 	const value = obj(input);
 	const kind = isBlock(value.kind) ? value.kind : choice(value.kind, 'text', 'links', 'grid');
 	if (!kind) return [];
-	const frame = publicLook(sectionLook({ style: { section: value.frame } }));
+	const look = sectionLook({ style: { section: value.frame } });
+	// Gifts contain empty rows, never playback behavior or a donor's cover ID.
+	delete look.playAudio;
+	delete look.audioCover;
+	const frame = publicLook(look);
 	const cards =
 		Array.isArray(value.cards) && (kind === 'grid' || kind === 'links' || kind === 'carousel')
 			? value.cards.slice(0, 40).map(slot)

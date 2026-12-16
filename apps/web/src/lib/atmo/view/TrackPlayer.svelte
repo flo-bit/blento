@@ -49,6 +49,15 @@
 			row.addEventListener(
 				'click',
 				(event) => {
+					if (
+						event.defaultPrevented ||
+						event.button ||
+						event.metaKey ||
+						event.ctrlKey ||
+						event.shiftKey ||
+						event.altKey
+					)
+						return;
 					event.preventDefault();
 					toggle(i);
 				},

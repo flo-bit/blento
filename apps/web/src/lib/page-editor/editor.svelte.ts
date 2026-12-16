@@ -1553,7 +1553,8 @@ export class EditorState {
 			const style: Data = { ...node.style };
 			if (show) delete style.hidePicture;
 			else style.hidePicture = true;
-			node.style = style;
+			if (Object.keys(style).length) node.style = style;
+			else delete node.style;
 		});
 	}
 	setSharingImage(
@@ -1592,8 +1593,10 @@ export class EditorState {
 				);
 				if (index < 0) continue;
 				const style = obj(sections[index].style);
-				if (image && page.rkey === this.page.rkey && style.hidePicture === true)
+				if (image && page.rkey === this.page.rkey && style.hidePicture === true) {
 					delete style.hidePicture;
+					if (!Object.keys(style).length) delete sections[index].style;
+				}
 				if (!style.imageFrame) continue;
 				sections[index] = withFrame(sections[index], {
 					...centered,

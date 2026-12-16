@@ -108,8 +108,15 @@
 	.tile:nth-child(3n) > .picture {
 		border-color: var(--design-secondary);
 	}
-	/* Link rows keep their own icons, actions and keyboard focus. */
-	:is(.flex-col > a.row-card, [data-row] .row-card):not([data-track]) {
+	/* A chosen surface supplies the pill's colors, not a second rectangle behind it. */
+	.list-surface:has(.row-card:not([data-track])) {
+		background: none;
+		box-shadow: none;
+		border: 0;
+	}
+	:is(.flex-col > a.row-card, .flex-col > .list-surface > a.row-card, [data-row] .row-card):not(
+		[data-track]
+	) {
 		--fill: var(--design-accent);
 		--on: var(--design-on);
 		--dot: var(--design-paper);
@@ -140,6 +147,10 @@
 			color: var(--mark);
 			font-weight: 900;
 		}
+		& > .link-icon:has(img) {
+			position: absolute;
+			left: 5%;
+		}
 		& > span,
 		& > .flex-1 {
 			color: inherit;
@@ -153,6 +164,7 @@
 			letter-spacing: -0.04em;
 		}
 		&:nth-child(4n + 2),
+		.flex-col > .list-surface:nth-child(4n + 2) > &,
 		[data-row]:nth-child(4n + 2) & {
 			--fill: var(--design-ink);
 			--on: var(--design-paper);
@@ -160,6 +172,7 @@
 			rotate: -2deg;
 		}
 		&:nth-child(4n + 3),
+		.flex-col > .list-surface:nth-child(4n + 3) > &,
 		[data-row]:nth-child(4n + 3) & {
 			--fill: var(--design-secondary);
 			--on: var(--design-on-secondary);
@@ -167,6 +180,7 @@
 			rotate: 1deg;
 		}
 		&:nth-child(4n),
+		.flex-col > .list-surface:nth-child(4n) > &,
 		[data-row]:nth-child(4n) & {
 			--fill: var(--design-panel);
 			--on: var(--design-ink);
@@ -174,6 +188,22 @@
 			rotate: -1.5deg;
 			box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--design-ink) 14%, transparent);
 		}
+		.list-surface[data-card-surface='accent'] & {
+			background: var(--c-bg);
+			color: var(--c-text);
+		}
+		.list-surface[data-card-surface='transparent'] & {
+			background: transparent;
+			color: inherit;
+		}
+	}
+}
+/* Match the inset of the other pills even with the favicon utility's important padding. */
+@layer base {
+	[data-atmo-site][data-wobbly]:not([data-home-theme])
+		.flex-col
+		a.row-card:has(> img):not([data-track]) {
+		padding-left: max(3.75rem, 20%) !important;
 	}
 }
 [data-atmo-site][data-design-colors] .profile-avatar-frame {

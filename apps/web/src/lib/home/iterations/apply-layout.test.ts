@@ -96,6 +96,7 @@ it.each(['links', 'gallery', 'music', 'carousel'] as const)(
 			expect(pictureHidden(ed.profile)).toBe(true);
 			ed.showPicture(ed.page, true);
 			expect(pictureHidden(ed.profile)).toBe(false);
+			expect(ed.profile?.style).toBeUndefined();
 			ed.undo();
 		}
 		if (layout === 'music') {
@@ -145,10 +146,11 @@ it.each(['links', 'gallery', 'music', 'carousel'] as const)(
 			expect(body.match(/class="project-cover"/g)).toHaveLength(3);
 			expect(body).toContain('href="/p/press.example.org/toucan"');
 			expect(body).toContain('New title');
-			pages.splice(
-				pages.findIndex((page) => page.value.path === '/toucan'),
-				1
-			);
+			const index = pages.findIndex((page) => page.value.path === '/toucan');
+			delete site.navigation;
+			delete pages[index].value.title;
+			expect((await published()).view.covers?.[projectPages[0].cover]?.title).toBe('/toucan');
+			pages.splice(index, 1);
 			expect((await published()).view.covers).not.toHaveProperty(projectPages[0].cover);
 		}
 	}

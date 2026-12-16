@@ -13,7 +13,9 @@
 		ed.content
 			.filter((section) => kindOf(section) === 'grid' && !isBoard(section))
 			.flatMap((section) =>
-				(section.children ?? []).filter((child) => ed.typeOf(child)?.cardType === 'image')
+				(section.children ?? []).filter(
+					(child) => ed.typeOf(child)?.cardType === 'image' && !ed.settingsOf(child).href
+				)
 			)
 	);
 </script>

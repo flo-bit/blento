@@ -12,6 +12,22 @@ function editor() {
 }
 
 describe('Personal layout links', () => {
+	it('strips playback settings and cover IDs on both sides of a gift', () => {
+		const donor = editor();
+		donor.start('links', 'pink', ['https://example.org/song.mp3']);
+		const frame = { playAudio: true as const, audioCover: 'foreign-cover', space: 'airy' as const };
+		donor.setSectionLook(donor.content[0], frame);
+		const code = layoutCode(donor.sections, {})!;
+		const raw = atob(code.replaceAll('-', '+').replaceAll('_', '/'));
+		expect(raw).not.toMatch(/foreign-cover|playAudio|audioCover/);
+		const input = JSON.parse(raw);
+		input.parts[0].frame = frame;
+		const legacy = btoa(JSON.stringify(input))
+			.replaceAll('+', '-')
+			.replaceAll('/', '_')
+			.replace(/=+$/, '');
+		expect(readLayout(legacy)?.parts[0].frame).toEqual({ space: 'airy' });
+	});
 	it('only reconstructs positions, colors, theme and empty sections, never donor data', () => {
 		const donor = editor();
 		donor.start('bento', 'violet', ['https://private.example.org']);

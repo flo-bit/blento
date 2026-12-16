@@ -530,6 +530,43 @@ test('page settings stay inset in the row, including with a long page title', as
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0);
 });
 
+test('Compact stacks the name and bio without a picture and can restore it locally', async ({
+	page
+}) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button('Start editing').click();
+	const picker = page.waitForEvent('filechooser');
+	await button('Change site picture').click();
+	await (await picker).setFiles(picture);
+	const avatar = page.locator('[data-profile] img');
+	await expect(avatar).toHaveAttribute('src', /^blob:/);
+	await page.getByRole('textbox', { name: 'Site name' }).fill('Lucent Press');
+	await page.getByRole('textbox', { name: 'Description' }).fill('Notes on photography.');
+	await button('Profile layout').click();
+	await page.getByRole('radio', { name: 'Compact', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Show picture' }).uncheck();
+	await page.keyboard.press('Escape');
+	await expect(button('Show site picture')).toBeVisible();
+	await expect(page.locator('[data-guest-draft="saved"]')).toBeVisible();
+	await page.reload();
+	await button('Preview').click();
+	const compact = page.locator('[data-profile-layout="bar"]');
+	await expect(avatar).toHaveCount(0);
+	for (const width of [1360, 390]) {
+		await page.setViewportSize({ width, height: 800 });
+		const name = compact.locator('.profile-name');
+		const bio = compact.locator('.profile-description');
+		await expect(bio).toHaveText('Notes on photography.');
+		const title = (await name.boundingBox())!;
+		const text = (await bio.boundingBox())!;
+		expect(text.x).toBeCloseTo(title.x, 0);
+		expect(text.y).toBeGreaterThanOrEqual(title.y + title.height);
+	}
+	await button('Edit').click();
+	await button('Show site picture').click();
+	await expect(avatar).toHaveAttribute('src', /^blob:/);
+});
+
 test('site picture is local, undoable and shown in preview after reload', async ({ page }) => {
 	await page.getByRole('button', { name: 'Start editing' }).click();
 	const picker = page.waitForEvent('filechooser');

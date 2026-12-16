@@ -77,8 +77,8 @@
 		{#if !ed.preview}<button
 				type="button"
 				class="size-8 cursor-pointer rounded-full hover:bg-current/5"
-				aria-label="Add site picture"
-				onclick={onphoto}
+				aria-label={avatar ? 'Show site picture' : 'Add site picture'}
+				onclick={avatar ? () => ed.showPicture(ed.page, true) : onphoto}
 			>
 				<Icon img={Camera} size={16} />
 			</button>{/if}

@@ -972,10 +972,12 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		const list = await pages();
 		const href = pageHref(list, home, base, uri);
 		if (!href) continue;
+		const target = list.find((entry) => entry.uri === uri)?.value;
+		if (!target) continue;
 		const title =
-			str(items.find((item) => item.uri === uri)?.label) ??
-			str(list.find((entry) => entry.uri === uri)?.value.title) ??
-			href;
+			str(items.find((item) => item.uri === uri)?.label) ||
+			str(target.title)?.trim() ||
+			(uri === home ? 'Home' : (str(target.path) ?? 'Page'));
 		for (const child of section.children)
 			if (child.type === 'leaf' && !child.splitSide && photoLeaf(child))
 				covers[child.id] = { href, title };
