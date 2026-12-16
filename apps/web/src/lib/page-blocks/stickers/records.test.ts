@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { StickerPicker } from '@atmo-dev/kit/stickers';
+import { stickerMaterialRecipes } from '@atmo-dev/kit/stickers-data';
 import { FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { ITEM, option, pin, resolvePin, library } from './records.ts';
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -30,9 +31,13 @@ describe('Public sticker references', () => {
 		expect(entry.previewUrl).toBe(preview(owner, blob('b').ref.$link));
 		const ref = pin({ ...entry, rendition: entry.sticker })!;
 		expect(ref).not.toHaveProperty('previewUrl');
-		expect(await resolvePin(ref, async () => record, preview)).toBe(
-			preview(owner, blob('a').ref.$link)
-		);
+		expect(await resolvePin(ref, async () => record, preview)).toEqual({
+			src: preview(owner, blob('a').ref.$link),
+			material: 'Matte'
+		});
+		// The creator's published material comes along with the verified artwork.
+		const gold = { ...record, value: { ...record.value, material: stickerMaterialRecipes.Gold } };
+		expect(await resolvePin(ref, async () => gold, preview)).toMatchObject({ material: 'Gold' });
 		expect(
 			await resolvePin(ref, async () => ({ ...record, cid: `bafyrei${'d'.repeat(52)}` }), preview)
 		).toBeUndefined();

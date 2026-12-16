@@ -77,7 +77,10 @@ it('saves a picked sticker as a valid record that reloads and still resolves its
 	const ref = readSticker(node)!.ref!;
 	expect(ref).toEqual(pin(old));
 	const preview = (did: string, cid: string) => `https://cdn.test/${did}/${cid}`;
-	expect(await resolvePin(ref, async () => item, preview)).toBe(preview(artist, art));
+	expect(await resolvePin(ref, async () => item, preview)).toEqual({
+		src: preview(artist, art),
+		material: 'Matte'
+	});
 });
 
 it('resaves a page with stickers in the old shape, keeping every sticker and field', async () => {

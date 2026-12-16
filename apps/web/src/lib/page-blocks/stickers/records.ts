@@ -1,6 +1,15 @@
-import { ITEM, cid, who, rendition, type Pin, type Rendition } from '#lib/page/sticker-pin.ts';
-export { ITEM, pin, type Pin, type Rendition } from '#lib/page/sticker-pin.ts';
+import {
+	ITEM,
+	cid,
+	who,
+	rendition,
+	type Pin,
+	type PinArt,
+	type Rendition
+} from '#lib/page/sticker-pin.ts';
+export { ITEM, pin, type Pin, type PinArt, type Rendition } from '#lib/page/sticker-pin.ts';
 import type { PageHost, RepoRecord } from '@atmo-dev/kit/page';
+import { readStickerMaterial } from '@atmo-dev/kit/stickers-data';
 
 const PACK = 'blue.moji.packs.pack';
 const MEMBER = 'blue.moji.packs.packitem';
@@ -117,7 +126,7 @@ export async function resolvePin(
 	ref: Pin,
 	get: PageHost['repo']['getRecord'],
 	preview: (did: string, cid: string) => string
-) {
+): Promise<PinArt | undefined> {
 	const owner = who(ref.uri, ITEM);
 	if (!owner) return;
 	const record = await get(owner.did, ITEM, owner.rkey);
@@ -129,7 +138,11 @@ export async function resolvePin(
 			(r) => r?.cid === ref.rendition.cid && r.mimeType === ref.rendition.mime
 		)
 	)
-		return preview(owner.did, ref.rendition.cid);
+		return {
+			src: preview(owner.did, ref.rendition.cid),
+			// An Atmo extension on the item. Unknown or missing recipes read as Matte.
+			material: readStickerMaterial(obj(record.value).material)
+		};
 }
 
 /** A short-lived library, scoped to a single open picker. Reading never mutates a pack. */

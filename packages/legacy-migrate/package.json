@@ -14,7 +14,7 @@
 	},
 	"dependencies": {
 		"@atcute/lexicons": "^3.0.0",
-		"@atmo-dev/kit": "^0.47.1",
+		"@atmo-dev/kit": "^0.48.1",
 		"@noble/hashes": "^1.8.0",
 		"perfect-freehand": "^1.2.3"
 	},

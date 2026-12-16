@@ -287,6 +287,65 @@ test('guest Explore keeps an original reference, without reloading it on every e
 	await expect(art).toHaveText('Unavailable');
 });
 
+test('a pinned original keeps the material its creator published', async ({ page }) => {
+	const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+	const type = 'blue.moji.collection.item';
+	const uri = `at://${did}/${type}/star`;
+	const cid = `bafyrei${'a'.repeat(52)}`;
+	const inline = { cid: `bafkrei${'b'.repeat(52)}`, mimeType: 'image/png' };
+	const previewUrl = `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${inline.cid}@webp`;
+	await page.route('**/api/stickers?*', (route) =>
+		route.fulfill({
+			json: { items: [{ uri, cid, inline, previewUrl, name: 'Gold star', alt: 'Gold star' }] }
+		})
+	);
+	await page.route('https://plc.directory/**', (route) =>
+		route.fulfill({
+			json: {
+				id: did,
+				service: [{ id: '#atproto_pds', serviceEndpoint: 'https://test-pds.invalid' }]
+			}
+		})
+	);
+	await page.route('https://test-pds.invalid/xrpc/com.atproto.repo.getRecord?*', (route) =>
+		route.fulfill({
+			json: {
+				uri,
+				cid,
+				value: {
+					$type: type,
+					material: { finish: 'foil', color: '#e8b44b' },
+					formats: {
+						$type: `${type}#formats_v1`,
+						png_128: { $type: 'blob', mimeType: 'image/png', size: 68, ref: { $link: inline.cid } }
+					}
+				}
+			}
+		})
+	);
+	await page.route(previewUrl, (route) =>
+		route.fulfill({
+			contentType: 'image/png',
+			body: Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+				'base64'
+			)
+		})
+	);
+	await b(page, 'Start editing').click();
+	await open(page);
+	await drag(page, b(page, 'Gold star'), 440, 284);
+	await b(page, 'Preview').click();
+	const art = page.locator('[data-artwork]');
+	// Kit coats the image with a painted canvas; the image keeps alt text and layout.
+	await expect(art.locator('canvas[data-sticker-layer][data-painted]')).toHaveCount(1);
+	await expect(art.locator('img[alt="Gold star"]')).toHaveCount(1);
+	// The editor shows the same material.
+	await b(page, 'Edit').click();
+	await expect(art.locator('img[alt="Gold star"]')).toHaveCount(1);
+	await expect(art.locator('canvas')).toHaveCount(1);
+});
+
 test.describe('phone sticker', () => {
 	test.use({
 		viewport: { width: 320, height: 760 },

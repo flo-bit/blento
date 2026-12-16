@@ -6,6 +6,11 @@ export type Rendition = { cid: string; mimeType: 'image/png' | 'image/webp' };
  * shape as a legacy blob ref and refuses the record ("Legacy blobs are not allowed"). The blob
  * belongs to the artist's repository, not the page's, so it isn't a blob ref of this record. */
 export type PinRendition = { cid: string; mime: Rendition['mimeType'] };
+/** A verified original's artwork URL and the material its creator chose (Matte when unset). */
+export type PinArt = {
+	src: string;
+	material: import('@atmo-dev/kit/stickers-data').StickerMaterial;
+};
 export type Pin = { uri: string; cid: string; name: string; alt: string; rendition: PinRendition };
 const obj = (v: unknown): Record<string, unknown> =>
 	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
