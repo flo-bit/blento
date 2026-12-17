@@ -66,9 +66,42 @@
 		)
 	);
 	const motion = (duration: number) => (prefersReducedMotion.current ? 0 : duration);
-	onMount(() =>
-		root.querySelector<HTMLElement>('[data-picker] [tabindex="0"]')?.focus({ preventScroll: true })
-	);
+	// Drawn on the server at a guessed size, in the device's light or dark only once hydrated, and
+	// in fonts that may still be loading: the cards stay invisible (their room kept) until the
+	// wheel has measured itself and the fonts they are set in have loaded or failed.
+	let fonts = $state(false);
+	onMount(() => {
+		const faces = new Set(
+			items.flatMap(({ design }) =>
+				[design.heading, design.body].map((id) => `${design.weight} 16px ${family(id)}`)
+			)
+		);
+		// Opened again later: the fonts are there, and the cards show in the same frame.
+		if ([...faces].every((face) => document.fonts.check(face))) return void (fonts = true);
+		let live = true;
+		void Promise.allSettled([...faces].map((face) => document.fonts.load(face))).then(() => {
+			if (live) fonts = true;
+		});
+		return () => (live = false);
+	});
+	let measured = $state(false);
+	const ready = $derived(fonts && measured);
+	// The wheel sizes its cards once it knows its width (Samples' `data-measured`).
+	const measure = (node: HTMLElement) => {
+		const wheel = node.querySelector('[data-picker]');
+		if (!wheel) return;
+		const check = () => (measured = wheel.hasAttribute('data-measured'));
+		const observer = new MutationObserver(check);
+		observer.observe(wheel, { attributeFilter: ['data-measured'] });
+		check();
+		return () => observer.disconnect();
+	};
+	$effect(() => {
+		if (ready)
+			root
+				.querySelector<HTMLElement>('[data-picker] [tabindex="0"]')
+				?.focus({ preventScroll: true });
+	});
 
 	// A layout draws the whole page again: let a held arrow key arrive before doing so.
 	let arrival: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +131,8 @@
 	role="dialog"
 	aria-label={fans.find(({ id }) => id === fan)?.label}
 	bind:this={root}
+	{@attach measure}
+	data-ready={ready ? '' : undefined}
 	style:--palette-font={family(type.heading)}
 	style:--palette-weight={type.weight}
 	style:--palette-slant={type.italic ? 'italic' : 'normal'}
@@ -125,6 +160,12 @@
 </div>
 
 <style>
+	/* Without scripting the server's cards are all there is. */
+	@media (scripting: enabled) {
+		.fan:not([data-ready]) {
+			visibility: hidden;
+		}
+	}
 	.fan {
 		--raise: 60px;
 		position: absolute;

@@ -222,3 +222,39 @@ test.describe('touch', () => {
 		expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	});
 });
+
+test.describe('first paint of the open picker', () => {
+	for (const [width, height, fonts] of [
+		[1360, 900, true],
+		[390, 844, true],
+		[1360, 900, false]
+	] as const)
+		test(`shows no card before it has its size and type at ${width}px${fonts ? '' : ' without fonts'}`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			if (!fonts) await page.route(/\.woff2(\?|$)/, (route) => route.abort());
+			// Hold the fonts back, so the cards would show in fallback type if nothing waited.
+			let release = () => {};
+			const held = new Promise<void>((done) => (release = done));
+			if (fonts)
+				await page.route(/\.woff2(\?|$)/, async (route) => {
+					await held;
+					await route.continue();
+				});
+			await page.goto('/', { waitUntil: 'commit' });
+			const fan = page.locator('#switcher-layout');
+			await expect(fan).toBeAttached();
+			// Drawn on the server, but invisible until measured and set in its own fonts.
+			await expect(fan).toBeHidden();
+			const room = await fan.boundingBox();
+			release();
+			await expect(fan).toHaveAttribute('data-ready', '');
+			await expect(fan).toBeVisible();
+			// Its room was kept: nothing moves when it shows.
+			expect(await fan.boundingBox()).toEqual(room);
+			const card = fan.getByRole('button', { name: 'Blento' });
+			await expect(card).toBeFocused();
+			expect((await card.boundingBox())!.width).toBeGreaterThan(width < 560 ? 90 : 130);
+		});
+});

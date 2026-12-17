@@ -51,7 +51,8 @@
 	const selected = $derived(wrap(Math.round(position)));
 	let root: HTMLDivElement;
 	let width = $state(0);
-	const small = $derived(width < 560);
+	// Unmeasured (the server's copy) is not small: CSS sizes it by the screen until it measures.
+	const small = $derived(width > 0 && width < 560);
 	const paint = $derived(!items[0].design && !onactivate);
 	const pitch = $derived(paint ? (small ? 82 : 108) : small ? 99 : 146);
 	let frame = 0;
@@ -217,6 +218,7 @@
 	data-picker={paint ? 'fan' : 'wheel'}
 	bind:this={root}
 	bind:clientWidth={width}
+	data-measured={width > 0 ? '' : undefined}
 	class="samples"
 	class:small
 	class:paint
@@ -417,6 +419,13 @@
 	}
 	[data-picker='wheel'].small {
 		height: 115px;
+	}
+	/* The server cannot measure: the wheel is as wide as the screen allows, so the screen decides
+	 * its room, the same as once measured. Its cards stay hidden until then (SwitcherFan). */
+	@media (width < 560px) {
+		[data-picker='wheel']:not([data-measured]) {
+			height: 115px;
+		}
 	}
 	[data-picker='wheel'].small button {
 		width: 93px;
