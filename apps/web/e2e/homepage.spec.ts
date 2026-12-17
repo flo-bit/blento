@@ -26,6 +26,10 @@ test('a first visit opens the layouts, signs in in one tap, and keeps picks acro
 }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
 	await expect(page.locator('#switcher-layout')).toBeVisible();
+	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(11);
+	await expect(
+		page.locator('#switcher-layout').getByRole('button', { name: 'Canvas' })
+	).toHaveCount(0);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page.getByRole('dialog').last()).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -132,6 +136,9 @@ test('a phone gets the starter, the dock and a post page', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'New colors, same page' })).toBeVisible();
 	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	await page.goto('/?layout=webspace', { waitUntil: 'networkidle' });
+	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
+	// Canvas is not offered for now: its links open Blento.
+	await page.goto('/?layout=canvas', { waitUntil: 'networkidle' });
 	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
 });
 

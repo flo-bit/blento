@@ -64,8 +64,6 @@ describe('the homepage draws the starter as it would be published', () => {
 	it.each(entries)('$id: draws its photos from this site, each once', ({ id }) => {
 		const body = draw(id).body;
 		expect(body).not.toContain('blob:');
-		// The board repeats its cells to fill the screen.
-		if (id === 'canvas') return;
 		for (const { src } of Object.values(media))
 			expect(body.split(`src="https://atmo.page${src}"`).length - 1).toBeLessThanOrEqual(1);
 		expect(body).not.toContain('blob:');
@@ -150,9 +148,11 @@ describe('the homepage draws the starter as it would be published', () => {
 		expect(post).not.toContain('Not found.');
 	});
 
-	it('offers twelve layouts, and still opens old Hero, Collage and Webspace links', () => {
-		expect(entries).toHaveLength(12);
-		expect(entries.some(({ id }) => (id as string) === 'webspace')).toBe(false);
+	it('offers eleven layouts, and still opens old Hero, Collage, Webspace and Canvas links', () => {
+		expect(entries).toHaveLength(11);
+		for (const gone of ['webspace', 'canvas'])
+			expect(entries.some(({ id }) => (id as string) === gone)).toBe(false);
+		expect(readLayout('canvas')).toBe('grid');
 		expect(readLayout('hero')).toBe('strip');
 		expect(readLayout('collage')).toBe('grid');
 		expect(readLayout('webspace')).toBe('grid');
@@ -163,7 +163,9 @@ describe('the homepage draws the starter as it would be published', () => {
 		const starts = entries.map(({ id }) => layoutDefault(id));
 		expect(new Set(starts.map((c) => `${c.design.name}/${c.palette}`)).size).toBe(entries.length);
 		const used = new Set(starts.map((c) => c.design.name));
-		for (const design of homeDesigns) expect(used).toContain(design.name);
+		// Candy started Canvas, which is not offered for now; it stays in the style picker.
+		for (const design of homeDesigns)
+			if (design.name !== 'Candy') expect(used).toContain(design.name);
 		expect(designs).toContain(starts[0].design);
 	});
 });

@@ -40,7 +40,7 @@ function checkIntro(
 const load = async (url: string) =>
 	new Blob([readFileSync(`static${url.slice(origin.length)}`)], { type: 'image/webp' });
 
-describe('thirteen layouts for the same homepage', () => {
+describe('eleven layouts for the same homepage', () => {
 	it.each(ids)('%s: starts with the editable homepage identity', (layout) => {
 		const site = siteOf(layout);
 		expect(site.name).toBe('atmo.page');

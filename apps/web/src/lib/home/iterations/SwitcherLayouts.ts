@@ -1,7 +1,10 @@
 import type { SimpleLayout } from '#lib/page-editor/recipes.ts';
 import type { PreviewLayout } from './preview-layouts.ts';
 
-/** A hero or a collage is a section, not a page. Journal opens with a hero. */
+/**
+ * A hero or a collage is a section, not a page. Journal opens with a hero. Canvas keeps its
+ * records and style here but is not in `layouts`, so the homepage does not offer it.
+ */
 export type LayoutId = PreviewLayout | Exclude<SimpleLayout, 'hero' | 'collage'> | 'canvas';
 
 type Tone = 'pop' | 'strong' | 'mid' | 'soft';
@@ -88,19 +91,6 @@ export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 	},
 	{ id: 'essay', name: 'Photo essay' },
 	{
-		id: 'canvas',
-		name: 'Canvas',
-		blocks: [
-			{ ...title(22, 25, 36), box: [22, 25, 36, 8] },
-			{ ...block('mid', -6, -5, 26, 22), turn: -5 },
-			{ ...block('soft', 33, 5, 14, 13), turn: 4 },
-			{ ...block('pop', 62, 8, 24, 18), turn: 6 },
-			{ ...block('soft', 5, 38, 16, 15), turn: 5 },
-			{ ...block('strong', 33, 43, 13, 12), turn: -6 },
-			{ ...block('mid', 57, 42, 28, 24), turn: -4 }
-		]
-	},
-	{
 		id: 'mosaic',
 		name: 'Studio',
 		blocks: [
@@ -140,8 +130,11 @@ export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 	{ id: 'feed', name: 'Feed' }
 ];
 
-/** Links made while Hero was a layout of its own open Journal, the page that starts with it. */
-const moved: Record<string, LayoutId> = { hero: 'strip', webspace: 'grid' };
+/**
+ * Links made while Hero was a layout of its own open Journal, the page that starts with it.
+ * Canvas is not offered for now; its links open Blento.
+ */
+const moved: Record<string, LayoutId> = { hero: 'strip', webspace: 'grid', canvas: 'grid' };
 
 export const readLayout = (value: string | null): LayoutId =>
 	layouts.find(({ id }) => id === value)?.id ??
