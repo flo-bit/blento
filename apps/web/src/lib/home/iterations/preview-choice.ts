@@ -6,7 +6,9 @@
  */
 import type { ThemeColor } from '@atmo-dev/kit/page-theme';
 import {
+	hex,
 	palettes,
+	rgb,
 	suggested,
 	type Choice,
 	type ColorRole,
@@ -125,9 +127,10 @@ export function record(layout: LayoutId, picked: Picked, next: Choice): Picked {
 export function readPicked(params: Pick<URLSearchParams, 'get'>): Picked {
 	const design = homeDesigns.find(({ name }) => name === params.get('theme'));
 	const palette = paletteNames.find((name) => name === params.get('colors'));
+	const overrides = readMix(params.get('mix'));
 	return {
 		...(design && { design }),
-		...(palette && { colors: { palette } })
+		...(palette && { colors: { palette, ...(overrides && { overrides }) } })
 	};
 }
 export function writePicked(params: URLSearchParams, picked: Picked) {
@@ -135,5 +138,27 @@ export function writePicked(params: URLSearchParams, picked: Picked) {
 	else params.delete('theme');
 	if (picked.colors) params.set('colors', picked.colors.palette);
 	else params.delete('colors');
+	const mix = picked.colors?.overrides && writeMix(picked.colors.overrides);
+	if (mix) params.set('mix', mix);
+	else params.delete('mix');
 	params.delete('mode');
+}
+
+/** Colors changed by hand: `accent-1a2b3c.base-ffffff`, integers only once read. */
+const roles: ColorRole[] = ['accent', 'secondary', 'base'];
+function writeMix(overrides: NonNullable<Choice['overrides']>) {
+	return roles
+		.flatMap((role) => {
+			const color = overrides[role];
+			return color ? [`${role}-${hex(color)}`] : [];
+		})
+		.join('.');
+}
+function readMix(value: string | null): Choice['overrides'] {
+	const overrides: NonNullable<Choice['overrides']> = {};
+	for (const part of (value ?? '').split('.')) {
+		const match = /^(accent|secondary|base)-([0-9a-f]{6})$/.exec(part);
+		if (match) overrides[match[1] as ColorRole] = rgb(match[2]);
+	}
+	return Object.keys(overrides).length ? overrides : undefined;
 }

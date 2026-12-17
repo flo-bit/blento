@@ -16,12 +16,15 @@
 		onlayout,
 		onchoice,
 		ontry,
-		initial
+		initial,
+		resolve
 	}: {
 		layout: LayoutId;
 		choice: Choice;
 		/** A fan open from the start: Layout on a first visit. */
 		initial?: Fan;
+		/** The style and colors a layout shows once selected, for its card. */
+		resolve?: (layout: LayoutId) => Choice;
 		onlayout: (layout: LayoutId) => void;
 		onchoice: (choice: Choice) => void;
 		/** Colors to show on the page while they are looked at; none when the fan closes. */
@@ -57,6 +60,10 @@
 	let editor: EditButton;
 	export function edit() {
 		return editor.edit();
+	}
+	/** Closes any open fan, so a dialog opened over the page takes the next click. */
+	export function dismiss() {
+		show(undefined);
 	}
 
 	function show(fan: Fan | undefined) {
@@ -189,6 +196,7 @@
 		</div>
 		<EditButton
 			bind:this={editor}
+			onask={() => show(undefined)}
 			{layout}
 			{choice}
 			bind:busy={
@@ -209,6 +217,7 @@
 				bind:mix
 				{onlayout}
 				{onchoice}
+				{resolve}
 				ontry={(next) => {
 					// A wheel may come to rest while its fan is already closing.
 					if (open === 'colors') ontry(next);

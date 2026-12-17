@@ -6,6 +6,8 @@ import Preview from './Preview.svelte';
 import { avatar, copy } from './preview-content.ts';
 import { layoutDefault } from './preview-choice.ts';
 import { homeTheme } from './home-state.ts';
+import { editSections } from './edit-draft.ts';
+import { sectionLook } from '#lib/page/section-look.ts';
 import { media } from './preview-media.ts';
 import { homeDesigns } from './wobbly.ts';
 import { layouts as entries, readLayout, type LayoutId } from './SwitcherLayouts.ts';
@@ -25,8 +27,14 @@ const visibleText = (body: string) =>
 		.split('\n')
 		.map((line) => line.trim())
 		.filter(Boolean);
+const meta = {
+	title: 'atmo.page',
+	description: 'Free websites',
+	canonical: 'https://atmo.page/',
+	openGraphImage: 'https://atmo.page/atmo/og-home.png'
+};
 const draw = (layout: LayoutId, choice = layoutDefault(layout), path = '/') =>
-	render(Preview, { props: { layout, choice, path, href } });
+	render(Preview, { props: { layout, choice, path, href, meta } });
 
 describe('the homepage draws the starter as it would be published', () => {
 	it.each(entries)('$id: names the site and says what it is, once', ({ id }) => {
@@ -101,6 +109,36 @@ describe('the homepage draws the starter as it would be published', () => {
 		expect(study).toContain('aria-current="page"');
 		expect(visibleText(study).join(' ')).toContain('Toucan');
 	});
+
+	it('opens the home page for a page the layout does not have', () => {
+		const body = draw('grid', layoutDefault('grid'), '/toucan').body;
+		expect(body).toContain('profile-name');
+		expect(body).not.toContain('Toucan');
+	});
+
+	it('has the homepage’s title and sharing image, once, and no guest identity', () => {
+		const { head } = draw('carousel', layoutDefault('carousel'), '/toucan');
+		expect(head.match(/<title>/g)).toHaveLength(1);
+		expect(head).toContain('<title>atmo.page</title>');
+		expect(head.match(/property="og:image"/g)).toHaveLength(1);
+		expect(head).toContain('https://atmo.page/atmo/og-home.png');
+		expect(head).not.toContain('did:example');
+	});
+
+	it.each(['music', 'magazine', 'essay'] as const)(
+		'%s: keeps its rows and text inside the page’s margins',
+		(layout) => {
+			const sections = editSections(layout, 'https://atmo.page')!;
+			for (const section of sections) {
+				const look = sectionLook(section as never);
+				// Photos may run to the edge; words and rows keep a margin.
+				const json = JSON.stringify(section);
+				const text = json.includes('page.atmo.content#text') && !json.includes('$link');
+				if (look.width === 'full' && text)
+					expect(look.surface ?? look.color, `${section.id} runs to the edge`).toBeDefined();
+			}
+		}
+	);
 
 	it('Blog: opens a sample post on the starter’s own post page', () => {
 		const list = draw('blog').body;

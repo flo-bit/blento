@@ -3,6 +3,9 @@
 	import { Button, Modal } from '@atmo-dev/kit';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import type { Trial } from '#lib/page-editor/guest.ts';
+	import { trialEnabled } from '#lib/page-editor/trial-enabled.ts';
+	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { ink, rgb, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
 	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
@@ -12,10 +15,13 @@
 	let {
 		layout,
 		choice,
-		busy = $bindable(false)
+		busy = $bindable(false),
+		onask
 	}: {
 		layout: LayoutId;
 		choice: Choice;
+		/** Before a question about the existing draft: whatever is open should close first. */
+		onask?: () => void;
 		/** From the click until the editor takes over: the dock's colors are inverted. */
 		busy?: boolean;
 	} = $props();
@@ -38,17 +44,30 @@
 
 	// A draft from before stays until someone chooses to replace it.
 	let replacing = $state(false);
+	// The draft that was there when Replace was offered: Replace replaces only that one.
+	let confirmed: Trial | undefined;
 	export async function edit(replace = false) {
 		if (busy) return;
 		busy = true;
 		failed = undefined;
 		// A copy is often made sooner than the colors have turned; a slower one waits for nothing.
 		const turned = new Promise((done) => setTimeout(done, prefersReducedMotion.current ? 0 : 250));
+		// Without the guest editor there is nowhere to open a draft: sign in instead, and store nothing.
+		if (!trialEnabled) {
+			busy = false;
+			onask?.();
+			atProtoLoginModalState.show();
+			return;
+		}
 		try {
 			const { readTrial, trialWriter } = await import('#lib/page-editor/guest.ts');
-			const existing = await readTrial().catch(() => undefined);
+			const existing = replace ? confirmed : await readTrial().catch(() => undefined);
+			confirmed = undefined;
 			if (existing && !replace) {
 				busy = false;
+				confirmed = existing;
+				// The open fan would take the first click.
+				onask?.();
 				replacing = true;
 				return;
 			}
@@ -70,7 +89,11 @@
 			}
 			try {
 				const saved = await trialWriter(existing).write(doc, copy.siteFiles);
-				if (!saved) throw new Error('The draft changed in another tab');
+				if (!saved) {
+					busy = false;
+					failed = { layout, text: 'Your draft changed in another tab. Nothing was replaced.' };
+					return;
+				}
 			} finally {
 				for (const url of urls) URL.revokeObjectURL(url);
 			}

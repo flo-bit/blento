@@ -61,6 +61,6 @@ export const essay = (origin = SITE): Section[] => [
 			photo('detail')
 		],
 		{ side: 'right', shape: 'square', position: 6 },
-		{ width: 'full', space: 'flush' }
+		{ width: 'wide', space: 'compact' }
 	)
 ];

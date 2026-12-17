@@ -7,7 +7,6 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
-	import Head from '#lib/website/view/Head.svelte';
 	import Preview from './iterations/Preview.svelte';
 	import Switcher from './iterations/Switcher.svelte';
 	import { homeChoice, homeHref, readHome, type HomeState } from './iterations/home-state.ts';
@@ -17,7 +16,8 @@
 
 	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 	// The address is where the page starts; the picker's own changes go into it without a load.
-	let home = $state(untrack(() => readHome(page.url.searchParams)));
+	// Raw: choices are replaced whole, and handed on as plain objects (structuredClone, indexOf).
+	let home = $state.raw(untrack(() => readHome(page.url.searchParams)));
 	const first = untrack(() => !home.chosen);
 	onMount(() => {
 		const back = () => (home = readHome(new URL(location.href).searchParams));
@@ -62,15 +62,6 @@
 	}
 </script>
 
-<Head
-	favicon={null}
-	title="atmo.page · Make a website that feels like you"
-	description="Build a free personal website with your own art, photos and links. Add live cards for posts and film reviews from across the Atmosphere."
-	url="{origin}/"
-	image="{origin}/atmo/og-home.png"
-	accentColor="blue"
-	baseColor="zinc"
-/>
 <svelte:head>
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="atmo.page" />
@@ -87,6 +78,13 @@
 			choice={shown}
 			path={home.path}
 			href={(path) => homeHref(page.url, { ...home, path })}
+			meta={{
+				title: 'atmo.page · Make a website that feels like you',
+				description:
+					'Build a free personal website with your own art, photos and links. Add live cards for posts and film reviews from across the Atmosphere.',
+				canonical: `${origin}/`,
+				openGraphImage: `${origin}/atmo/og-home.png`
+			}}
 		/>
 	{/key}
 </div>
@@ -99,7 +97,10 @@
 			size="sm"
 			variant="secondary"
 			class={['rounded-full', user.pending && 'invisible']}
-			onclick={() => atProtoLoginModalState.show()}
+			onclick={() => {
+				dock.dismiss();
+				atProtoLoginModalState.show();
+			}}
 		>
 			Sign in
 		</Button>
@@ -111,6 +112,7 @@
 	layout={home.layout}
 	choice={shown}
 	initial={first ? 'layout' : undefined}
+	resolve={(layout) => homeChoice({ layout, picked: home.picked })}
 	onlayout={arrange}
 	onchoice={(next) => {
 		tried = undefined;

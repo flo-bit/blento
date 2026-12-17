@@ -188,6 +188,21 @@ describe('each layout’s own style until one is picked', () => {
 		expect(params.toString()).toBe('layout=music&colors=Ochre');
 		expect(readPicked(new URLSearchParams('theme=nope&colors=toString'))).toEqual({});
 	});
+	it('keeps a mixed palette in the address through every layout and back', () => {
+		const start = effective('grid', {});
+		const picked = record('grid', {}, pickColor(start, 'accent', accent));
+		const params = new URLSearchParams('layout=grid');
+		writePicked(params, picked);
+		expect(params.get('mix')).toBe('accent-0c2238');
+		const read = readPicked(params);
+		expect(read.colors).toEqual({ palette: start.palette, overrides: { accent } });
+		for (const id of ids) expect(effective(id, read).overrides).toEqual({ accent });
+		// A plain object the guest store can clone.
+		expect(() => structuredClone(effective('links', read))).not.toThrow();
+		expect(readPicked(new URLSearchParams('colors=Ochre&mix=accent-zzzzzz.base-123'))).toEqual({
+			colors: { palette: 'Ochre' }
+		});
+	});
 	it('reads the address of a page in a starter, and refuses any other', () => {
 		const read = (query: string) => readHome(new URLSearchParams(query));
 		expect(read('')).toMatchObject({ layout: 'grid', path: '/', chosen: false, picked: {} });

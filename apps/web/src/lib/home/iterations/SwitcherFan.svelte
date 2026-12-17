@@ -28,7 +28,8 @@
 		mix = $bindable(),
 		onlayout,
 		onchoice,
-		ontry
+		ontry,
+		resolve
 	}: {
 		fan: Fan;
 		layout: LayoutId;
@@ -37,15 +38,24 @@
 		onlayout: (layout: LayoutId) => void;
 		onchoice: (choice: Choice) => void;
 		ontry: (choice: Choice | undefined) => void;
+		/** What a layout looks like once selected: its own style and colors under what was picked. */
+		resolve?: (layout: LayoutId) => Choice;
 	} = $props();
 
 	const type = $derived(choice.design);
 	const colors = $derived(swatch(choice));
 	const inks = $derived(printInks(colors));
+	// Each layout card in the style and colors that selecting it shows; the current one in what is
+	// on the page, including colors being tried.
 	const items = $derived(
 		fan === 'layout'
-			? layouts.map(({ name }) => ({ name, design: type, colors }))
-			: homeDesigns.map((design) => ({ name: design.name, design, colors }))
+			? layouts.map(({ id, name }) => {
+					const own =
+						id === layout || !resolve ? choice : { ...resolve(id), scheme: choice.scheme };
+					const ownColors = swatch(own);
+					return { name, design: own.design, colors: ownColors, inks: printInks(ownColors) };
+				})
+			: homeDesigns.map((design) => ({ name: design.name, design, colors, inks }))
 	);
 	let root: HTMLDivElement;
 	let raised = $state(
@@ -106,7 +116,8 @@
 					name={items[index].name}
 					lowercase={items[index].design.casing === 'lowercase'}
 					number={index + 1}
-					{inks}
+					inks={items[index].inks}
+					own
 				/>
 			{/snippet}
 		</Samples>
@@ -135,20 +146,19 @@
 			inset 0 0 0 1px #0002,
 			inset 0 1px 2px #fff6;
 	}
-	.layout :global(.design-sample[data-texture]),
-	.theme :global(.design-sample[data-texture='grain']) {
+	.fan :global(.design-sample[data-texture='grain']) {
 		background-image: none;
 	}
-	.theme :global(.design-sample[data-texture='grid']) {
+	.fan :global(.design-sample[data-texture='grid']) {
 		--faint: color-mix(in srgb, var(--spot) 10%, transparent);
 	}
-	.theme :global(.design-sample[data-texture='lines']) {
+	.fan :global(.design-sample[data-texture='lines']) {
 		--faint: color-mix(in srgb, var(--ink) 5%, transparent);
 	}
-	.theme :global(.design-sample[data-texture='dots']) {
+	.fan :global(.design-sample[data-texture='dots']) {
 		--faint: color-mix(in srgb, var(--ink) 9%, transparent);
 	}
-	.theme :global(.design-sample[data-texture='glow']) {
+	.fan :global(.design-sample[data-texture='glow']) {
 		background-image:
 			radial-gradient(
 				ellipse at 70% 8%,

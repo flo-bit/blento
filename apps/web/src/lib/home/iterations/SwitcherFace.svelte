@@ -47,13 +47,16 @@
 		name,
 		number,
 		inks,
-		lowercase
+		lowercase,
+		own = !id
 	}: {
 		id?: LayoutId;
 		lowercase: boolean;
 		name: string;
 		number: number;
 		inks: ReturnType<typeof printInks>;
+		/** Set the name in the card's own type rather than the page's. */
+		own?: boolean;
 	} = $props();
 	const [top, bottom] = $derived(id ? edges[id] : (specimens[name] ?? specimens.Swiss));
 </script>
@@ -70,7 +73,7 @@
 		</span>
 	</span>
 	<span class="paper" style:clip-path={cut(bottom)}>
-		<span class="label" class:own={!id} style:color={'#' + inks.name} style:--letters={name.length}>
+		<span class="label" class:own style:color={'#' + inks.name} style:--letters={name.length}>
 			{name}
 		</span>
 	</span>

@@ -134,3 +134,91 @@ test('a phone gets the starter, the dock and a post page', async ({ page }) => {
 	await page.goto('/?layout=webspace', { waitUntil: 'networkidle' });
 	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
 });
+
+test('Sign in and Replace take the first click with the layouts open, and Replace never overwrites another tab', async ({
+	page,
+	context
+}) => {
+	await page.goto('/edit/try');
+	await expect(page.getByRole('heading', { name: 'Let’s make your page.' })).toBeVisible({
+		timeout: 60_000
+	});
+	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('textbox', { name: 'Site name' }).fill('Mine');
+	await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached({ timeout: 30_000 });
+
+	// A first visit opens the layouts; the dialog still takes the first click.
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await expect(page.locator('#switcher-layout')).toBeVisible();
+	await page.getByRole('button', { name: /Make it yours/ }).click();
+	const ask = page.getByRole('dialog', { name: 'Replace your draft?' });
+	await expect(ask).toBeVisible();
+	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+
+	// Another tab changes the draft while the question is open.
+	const other = await context.newPage();
+	await other.goto('/edit/try');
+	await expect(other.getByRole('textbox', { name: 'Site name' })).toHaveValue('Mine', {
+		timeout: 60_000
+	});
+	await other.getByRole('textbox', { name: 'Site name' }).fill('Mine, changed');
+	await expect(other.locator('[data-guest-draft="saved"]')).toBeAttached({ timeout: 30_000 });
+	await other.close();
+
+	await ask.getByRole('button', { name: 'Replace' }).click();
+	await expect(page.getByRole('alert')).toContainText('changed in another tab');
+	await expect(page).not.toHaveURL(/edit\/try/);
+	await page.goto('/edit/try');
+	await expect(page.getByRole('textbox', { name: 'Site name' })).toHaveValue('Mine, changed', {
+		timeout: 60_000
+	});
+});
+
+test('a signed-in visitor gets their own editor, not Sign in', async ({
+	page,
+	context,
+	baseURL
+}) => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	await context.addCookies([{ name: 'signed_in', value: '1', url: baseURL! }]);
+	await page.route('**/api/session', (route) => route.fulfill({ json: { did } }));
+	await page.goto('/?layout=links', { waitUntil: 'networkidle' });
+	const edit = page.getByRole('link', { name: 'Edit your website' });
+	await expect(edit).toHaveAttribute('href', `/${did}/edit`);
+	await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+});
+
+test.describe('touch', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+	test('taps choose a layout and a style, and the cards show each layout’s own look', async ({
+		page
+	}) => {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		// The fan is drawn on the server; taps count once the page has hydrated.
+		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+		await page.waitForTimeout(1000);
+		const cards = page.locator('#switcher-layout .design-sample');
+		const paper = (name: string) =>
+			cards
+				.filter({ has: page.locator(`text=${name}`) })
+				.first()
+				.evaluate((el) => getComputedStyle(el).getPropertyValue('--paper'));
+		expect(await paper('Links')).not.toBe(await paper('Blento'));
+		await expect(async () => {
+			await cards.filter({ hasText: 'Music' }).first().tap();
+			await expect(page).toHaveURL(/layout=music/, { timeout: 2000 });
+		}).toPass();
+		await page.getByRole('button', { name: /^Style/ }).tap();
+		// The wheel opens on Music's own style, Midnight; Postcard sits next to it.
+		await page.locator('#switcher-theme').getByRole('button', { name: 'Postcard' }).tap();
+		await expect(page).toHaveURL(/theme=Postcard/);
+		await page.getByRole('button', { name: /^Layout/ }).tap();
+		const face = await cards
+			.filter({ hasText: 'Links' })
+			.first()
+			.locator('.label')
+			.evaluate((el) => getComputedStyle(el).fontFamily);
+		expect(face).toContain('Source Serif');
+		expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+	});
+});

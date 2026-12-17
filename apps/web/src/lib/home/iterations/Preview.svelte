@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Site from '#lib/atmo/view/Site.svelte';
+	import type { AtmoView } from '#lib/page/types.ts';
 	import type { Choice } from '#lib/page-editor/design/catalog.ts';
 	import { layoutAvatar, layoutDocument } from './edit-draft.ts';
 	import { applyLayout } from './apply-layout.ts';
@@ -15,7 +16,8 @@
 		layout,
 		choice,
 		path = '/',
-		href
+		href,
+		meta
 	}: {
 		layout: LayoutId;
 		choice: Choice;
@@ -23,6 +25,8 @@
 		path?: string;
 		/** The homepage address of a page of the starter. */
 		href: (path: string) => string;
+		/** The homepage's own title, description, address and sharing image, not the starter's. */
+		meta: Pick<AtmoView, 'title' | 'description' | 'canonical' | 'openGraphImage'>;
 	} = $props();
 
 	// The stored links point at atmo.page; on a local server the files come from here.
@@ -32,8 +36,9 @@
 		return made;
 	});
 	const picture = $derived(layoutAvatar(layout));
-	const shown = $derived(
-		starterView(doc, path, {
+	// A page the starter does not have (an old or edited address) opens its home page.
+	const shown = $derived.by(() => {
+		const options = {
 			media: (url) => url.replace(SITE, page.url.origin),
 			link: href,
 			icon: picture && page.url.origin + picture,
@@ -47,13 +52,14 @@
 					? { ...documentOf(post, back?.href ?? href('/')), ...(back && { back }) }
 					: null;
 			}
-		})
-	);
+		} satisfies Parameters<typeof starterView>[2];
+		return starterView(doc, path, options) ?? starterView(doc, '/', options);
+	});
 </script>
 
 {#if shown}
 	<div class="starter" data-layout={layout}>
-		<Site view={shown.view} data={shown.data} />
+		<Site view={{ ...shown.view, ...meta, icon: undefined }} data={shown.data} />
 	</div>
 {/if}
 

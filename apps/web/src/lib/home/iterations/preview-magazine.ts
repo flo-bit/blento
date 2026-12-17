@@ -42,6 +42,6 @@ export const magazine = (): Section[] => [
 			written(`story-${i}-text`, 'text', { text }, { style: { surface: 'transparent' } })
 		]),
 		undefined,
-		{ width: 'full', space: 'flush' }
+		{ width: 'wide', space: 'compact' }
 	)
 ];

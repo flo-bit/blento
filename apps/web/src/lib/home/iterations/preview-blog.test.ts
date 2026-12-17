@@ -14,7 +14,15 @@ vi.mock('$app/state', () => ({ page: { data: {}, url: new URL('https://atmo.page
 
 const link = (path: string) => `/?layout=blog&page=${path}`;
 const draw = (design = homeDesigns[0], path = '/') =>
-	render(Preview, { props: { layout: 'blog', choice: suggested(design), path, href: link } }).body;
+	render(Preview, {
+		props: {
+			layout: 'blog',
+			choice: suggested(design),
+			path,
+			href: link,
+			meta: { title: 'atmo.page', description: '' }
+		}
+	}).body;
 const href = (slug: string) => `#${slug}`;
 const list = () => blog().at(-1)!;
 const copied = async () =>
