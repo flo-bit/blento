@@ -263,6 +263,7 @@
 				style:visibility={opacity <= 0 ? 'hidden' : 'visible'}
 				style:opacity={Math.max(0, opacity)}
 				style:z-index={i === raised ? 1001 : 1000 - Math.round(Math.abs(distance) * 100)}
+				style:--away={Math.min(3, Math.round(Math.abs(distance)))}
 				style:transform={place(distance)}
 				style:--paper={'#' + colors[0]}
 				style:--ink={'#' + colors[2]}

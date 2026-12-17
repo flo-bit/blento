@@ -280,6 +280,16 @@
 	.editing .icon :is(circle, rect) {
 		stroke: #ffffff8c;
 	}
+	/* A press you can feel, on the three choices. */
+	@media (prefers-reduced-motion: no-preference) {
+		.pill :global(button) {
+			transition-property: color, background-color, box-shadow, scale;
+		}
+		.pill :global(button:active) {
+			scale: 0.96;
+			transition-duration: 70ms;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.pill,
 		.pill :global(button),

@@ -250,6 +250,12 @@
 	.busy {
 		cursor: progress;
 	}
+	@media (prefers-reduced-motion: no-preference) {
+		.edit:active:not(.busy) .arrow {
+			translate: 3px 0;
+			transition-duration: 70ms;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.edit,
 		.piece,

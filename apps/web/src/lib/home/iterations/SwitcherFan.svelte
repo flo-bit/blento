@@ -180,6 +180,38 @@
 			opacity: 0;
 		}
 	}
+	/* Once ready, the cards deal in from the raised one outward. Only the faces move, so the
+	 * fan's own rotation and lift stay as they are; it plays once, when the fan opens. */
+	@media (prefers-reduced-motion: no-preference) {
+		.fan[data-ready] :global(.design-sample) {
+			animation: deal 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+			animation-delay: calc(var(--away, 0) * 35ms);
+		}
+		/* Lift a little toward the pointer; press it down. Hover only where hovering exists. */
+		.fan :global(.design-sample:not([data-raised])) {
+			transition:
+				translate 160ms cubic-bezier(0.3, 1.4, 0.5, 1),
+				box-shadow 160ms;
+		}
+		@media (hover: hover) {
+			.fan :global(.design-sample:not([data-raised]):hover) {
+				translate: -50% -8px;
+			}
+		}
+		.fan :global(.design-sample:not([data-raised]):focus-visible) {
+			translate: -50% -8px;
+		}
+		.fan :global(.design-sample:active) {
+			scale: 0.97;
+			transition: scale 70ms;
+		}
+	}
+	@keyframes deal {
+		from {
+			opacity: 0;
+			margin-bottom: -18px;
+		}
+	}
 	.fan {
 		--raise: 60px;
 		position: absolute;
