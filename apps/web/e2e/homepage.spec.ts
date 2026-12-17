@@ -224,37 +224,109 @@ test.describe('touch', () => {
 });
 
 test.describe('first paint of the open picker', () => {
-	for (const [width, height, fonts] of [
-		[1360, 900, true],
-		[390, 844, true],
-		[1360, 900, false]
+	/** What paints and what a pointer hits at the raised card's centre, as seen from the page. */
+	const probe = (page: Page) =>
+		page.evaluate(() => {
+			const fan = document.querySelector<HTMLElement>('#switcher-layout')!;
+			const card = fan.querySelector<HTMLElement>('[data-raised]')!;
+			const box = card.getBoundingClientRect();
+			const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 3);
+			let opacity = 1;
+			for (let el: Element | null = card; el; el = el.parentElement)
+				opacity *= Number(getComputedStyle(el).opacity);
+			card.focus();
+			return {
+				opacity,
+				hit: !!hit && card.contains(hit),
+				focusable: document.activeElement === card,
+				box: { width: Math.round(box.width), height: Math.round(box.height) }
+			};
+		});
+	const hold = async (page: Page, faces: RegExp) => {
+		let release = () => {};
+		const held = new Promise<void>((done) => (release = done));
+		await page.route(faces, async (route) => {
+			await held;
+			await route.continue().catch(() => {});
+		});
+		return release;
+	};
+
+	for (const [width, height] of [
+		[1360, 900],
+		[390, 844]
 	] as const)
-		test(`shows no card before it has its size and type at ${width}px${fonts ? '' : ' without fonts'}`, async ({
+		test(`cards neither paint nor take pointers or focus until their fonts load at ${width}px`, async ({
 			page
 		}) => {
 			await page.setViewportSize({ width, height });
-			if (!fonts) await page.route(/\.woff2(\?|$)/, (route) => route.abort());
-			// Hold the fonts back, so the cards would show in fallback type if nothing waited.
-			let release = () => {};
-			const held = new Promise<void>((done) => (release = done));
-			if (fonts)
-				await page.route(/\.woff2(\?|$)/, async (route) => {
-					await held;
-					await route.continue();
-				});
+			const release = await hold(page, /\.woff2(\?|$)/);
 			await page.goto('/', { waitUntil: 'commit' });
 			const fan = page.locator('#switcher-layout');
-			await expect(fan).toBeAttached();
-			// Drawn on the server, but invisible until measured and set in its own fonts.
-			await expect(fan).toBeHidden();
-			const room = await fan.boundingBox();
+			await expect(fan.locator('[data-picker][data-measured]')).toBeAttached();
+			const before = await probe(page);
+			expect(before).toMatchObject({ opacity: 0, hit: false, focusable: false });
 			release();
 			await expect(fan).toHaveAttribute('data-ready', '');
-			await expect(fan).toBeVisible();
-			// Its room was kept: nothing moves when it shows.
-			expect(await fan.boundingBox()).toEqual(room);
-			const card = fan.getByRole('button', { name: 'Blento' });
-			await expect(card).toBeFocused();
-			expect((await card.boundingBox())!.width).toBeGreaterThan(width < 560 ? 90 : 130);
+			const after = await probe(page);
+			expect(after).toMatchObject({ opacity: 1, hit: true, focusable: true });
+			// The same room before and after: nothing moves, at the screen's own size.
+			expect(after.box).toEqual(before.box);
+			expect(after.box.width).toBeGreaterThan(width < 560 ? 90 : 130);
+			expect(after.box.width).toBeLessThan(width < 560 ? 100 : 140);
 		});
+
+	test('waits for an italic heading face too, then moves focus to the raised card', async ({
+		page
+	}) => {
+		// Paperback sets its heading in italic Source Serif: hold only that file back.
+		const release = await hold(page, /source-serif.*italic.*\.woff2/i);
+		await page.goto('/?layout=essay', { waitUntil: 'commit' });
+		await expect(page.getByRole('button', { name: /^Layout/ })).toBeVisible();
+		await expect(async () => {
+			await page.getByRole('button', { name: /^Layout/ }).click();
+			await expect(page.locator('#switcher-layout')).toBeAttached({ timeout: 1000 });
+		}).toPass();
+		const fan = page.locator('#switcher-layout');
+		await expect(fan.locator('[data-picker][data-measured]')).toBeAttached();
+		await page.waitForTimeout(300);
+		await expect(fan).not.toHaveAttribute('data-ready', '');
+		release();
+		await expect(fan).toHaveAttribute('data-ready', '');
+		await expect(fan.getByRole('button', { name: 'Photo essay' })).toBeFocused();
+		expect(
+			await fan
+				.locator('[data-raised] .label')
+				.evaluate((label) =>
+					document.fonts.check(`italic 450 16px ${getComputedStyle(label).fontFamily}`)
+				)
+		).toBe(true);
+	});
+
+	test('a stalled font shows the cards in fallback type, and never takes focus back after Tab', async ({
+		page
+	}) => {
+		await hold(page, /\.woff2(\?|$)/);
+		await page.goto('/', { waitUntil: 'commit' });
+		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+		// Tab before the picker can show: its focus must not come back later.
+		await page.keyboard.press('Tab');
+		expect(await page.locator('#switcher-layout').getAttribute('data-ready')).toBeNull();
+		const moved = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60));
+		const fan = page.locator('#switcher-layout');
+		// Measured (after hydration, slow on a dev server), then a bounded wait for the fonts.
+		await expect(fan.locator('[data-picker][data-measured]')).toBeAttached({ timeout: 60_000 });
+		await expect(fan).toHaveAttribute('data-ready', '', { timeout: 5000 });
+		await page.waitForTimeout(200);
+		// Focus stayed where Tab put it.
+		expect(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))).toBe(moved);
+		expect((await probe(page)).opacity).toBe(1);
+	});
+
+	test('without fonts at all the picker still shows', async ({ page }) => {
+		await page.route(/\.woff2(\?|$)/, (route) => route.abort());
+		await page.goto('/', { waitUntil: 'networkidle' });
+		await expect(page.locator('#switcher-layout')).toHaveAttribute('data-ready', '');
+		expect((await probe(page)).hit).toBe(true);
+	});
 });
