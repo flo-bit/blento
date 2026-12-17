@@ -121,8 +121,8 @@ Go through this before opening the PR. Each line is something a card has shipped
       fails in `pnpm test` while an addable card or card view has none. If the view takes loaded
       data under a key, add the key to `LOADED_KEYS`; the published fixture page reads it from there.
 - [ ] Run the corner matrix (below) and fix every finding for the new card.
-- [ ] Look at the card in the showcase (`pnpm web`, then `/dev/cards?card=<type>`): every size,
-      light, dark and accent, each built-in design (`design=`), phone and desktop width, with
+- [ ] Look at the card in the showcase (`pnpm web`, then `/dev/cards?card=<type>`): every size and
+      Look, light and dark, each built-in design and card colour, phone and desktop width, with
       `pointer: coarse` emulated. Then check it in the editor at `/edit/try`. See
       [Card showcase](Testing.md#card-showcase).
 
