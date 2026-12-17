@@ -19,11 +19,9 @@
 		PUBLIC_HOMEPAGE === '1' &&
 			(page.data.homepage || /^\/\((?:auth|legal)\)/.test(page.route.id ?? ''))
 	);
-	// Light or dark as the system has it; a site with a fixed mode sets its own. The homepage keeps
-	// its toggle (and stored choice) in its own header; card and embed paths get neither, as before.
-	let systemMode = $derived(
-		!page.data.homepage && !/(?:\/card\/[^/]+|\/embed\/type\/[^/]+)$/.test(page.url.pathname)
-	);
+	// Light or dark as the system has it, the homepage included; a site with a fixed mode sets its
+	// own. Card and embed paths get neither, as before.
+	let systemMode = $derived(!/(?:\/card\/[^/]+|\/embed\/type\/[^/]+)$/.test(page.url.pathname));
 
 	// A sign-in that did not complete comes back with ?error=…: say so once, then drop it.
 	const signInErrors: Record<string, string> = {
@@ -56,7 +54,7 @@
 </Tooltip.Provider>
 
 {#if systemMode}
-	<SystemMode lightOnly={page.data.previewLight} />
+	<SystemMode />
 {/if}
 
 <Toaster />

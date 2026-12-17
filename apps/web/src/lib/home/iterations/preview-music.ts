@@ -29,7 +29,7 @@ export const music = (origin = SITE): Section[] => [
 		'links',
 		[track('near-side', 'Near Side'), track('transit', 'Transit'), track('afterglow', 'Afterglow')],
 		undefined,
-		{ width: 'full', space: 'compact' }
+		{ width: 'wide', space: 'compact' }
 	),
 	prose(
 		'liner',

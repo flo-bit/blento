@@ -73,6 +73,7 @@
 	{#key `${body.pointer.uri}:${body.pointer.cid ?? ''}`}<WebTile
 			pointer={body.pointer}
 			title={body.title}
+			id={leaf.id}
 			{editing}
 		/>{/key}
 {:else}

@@ -81,9 +81,15 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 				? selector
 				: `${selector}.dark, .dark ${selector}:not(.light)`;
 		attributes['data-design-colors'] = '';
+		if (merged.designName === 'Wobbly') {
+			const onSecondary =
+				contrast(black, secondary) > contrast(white, secondary) ? 'black' : 'white';
+			css += `${target} { --design-on-secondary: ${onSecondary}; }\n`;
+		}
 		css += `${target} { --design-paper: ${rgb(paper)}; --design-panel: ${rgb(card)}; --design-ink: ${rgb(ink)}; --design-accent: ${rgb(accent)}; --design-secondary: ${rgb(secondary)}; --design-on: ${on}; --theme-page-bg: ${rgb(paper)}; --theme-text: ${rgb(ink)}; }\n`;
 	}
 	if ('data-design-colors' in attributes) {
+		if (merged.designName === 'Wobbly') attributes['data-wobbly'] = '';
 		// Kit re-resolves all colors on each card. Named and custom card ramps keep those
 		// local roles, even when the site uses a literal accent outside the Kit ramp.
 		const local = ['custom', ...accentNames].map((name) => `.${name}`).join(',');

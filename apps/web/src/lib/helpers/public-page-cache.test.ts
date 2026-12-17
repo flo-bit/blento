@@ -3,6 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env', () => ({ dev: false }));
 vi.mock('$app/env/private', () => ({ THEME_PREVIEW: '' }));
+const env = vi.hoisted(() => ({ PUBLIC_HOMEPAGE: '' as string }));
+vi.mock('$app/env/public', async (original) => {
+	const actual = await original<object>();
+	return {
+		...actual,
+		get PUBLIC_HOMEPAGE() {
+			return env.PUBLIC_HOMEPAGE;
+		}
+	};
+});
 import type { RequestEvent } from '@sveltejs/kit';
 import { canStorePage, ogRenderLease, pageCacheKey, resolvePublicPage } from './public-page-cache';
 
@@ -46,6 +56,23 @@ describe('public page cache eligibility', () => {
 			request: new Request(otherUrl, { headers: { accept: 'text/html' } })
 		});
 		expect(pageCacheKey(otherHost)!.url).not.toBe(pageCacheKey(event())!.url);
+	});
+
+	it('never shares one homepage for different layouts, but keeps caching sites', () => {
+		env.PUBLIC_HOMEPAGE = '1';
+		try {
+			const plain = (path: string) => event({}, path, undefined, { params: {} });
+			expect(pageCacheKey(plain('/'))).toBeDefined();
+			expect(pageCacheKey(plain('/?layout=music&theme=Candy'))).toBeUndefined();
+			// A site served at the root of its own domain keeps its cache whatever the query.
+			expect(
+				pageCacheKey(
+					event({ 'X-Custom-Domain': 'one.example' }, '/?x=1', undefined, { params: {} })
+				)
+			).toBeDefined();
+		} finally {
+			env.PUBLIC_HOMEPAGE = '';
+		}
 	});
 
 	it('bypasses remote-function requests', () => {

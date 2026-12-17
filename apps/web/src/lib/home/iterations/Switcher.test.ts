@@ -2,7 +2,15 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import Samples from '#lib/page-editor/design/Samples.svelte';
 import { designs, family, palettes, swatch, type Swatch } from '#lib/page-editor/design/catalog.ts';
-import { paletteNames, pickColor, pickPalette, readStyle, writeStyle } from './preview-choice.ts';
+import {
+	effective,
+	layoutDefault,
+	paletteNames,
+	pickColor,
+	pickPalette,
+	readStyle,
+	writeStyle
+} from './preview-choice.ts';
 import Switcher from './Switcher.svelte';
 import Colors from './SwitcherColors.svelte';
 import Fan from './SwitcherFan.svelte';
@@ -154,12 +162,70 @@ describe('the dock', () => {
 			expect(flat.detail).not.toBe('var(--pop)');
 		}
 	);
-	it('starts closed, with Edit beside the three choices', () => {
+	it('starts closed, with Make it yours beside the three choices', () => {
 		const { body } = render(Switcher, {
 			props: { layout: 'links', choice, onlayout: nothing, onchoice: nothing, ontry: nothing }
 		});
 		expect(body).not.toContain('role="dialog"');
-		expect(body).toContain('aria-label="Edit a copy of Links"');
+		expect(body).toContain('aria-label="Make it yours: edit Links"');
 		expect(designs).toContain(choice.design);
+	});
+	it('prints each layout card in the style and colors selecting it shows', () => {
+		const resolve = (id: (typeof layouts)[number]['id']) => effective(id, {});
+		const body = render(Fan, {
+			props: {
+				fan: 'layout',
+				layout: 'grid',
+				choice: effective('grid', {}),
+				mix: undefined,
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing,
+				resolve
+			}
+		}).body;
+		const cards = body.match(/<button\b.*?<\/button>/gs)!;
+		layouts.forEach(({ id }, i) => {
+			// In the page's light or dark, which the dock follows.
+			const own = { ...layoutDefault(id), scheme: 'light' as const };
+			expect(cards[i]).toContain(`--paper: #${swatch(own)[0]}`);
+			expect(cards[i]).toContain(
+				`--heading: ${family(own.design.heading).replaceAll('"', '&quot;')}`
+			);
+		});
+		// A picked style reaches every card; the colors stay each layout's own.
+		const candy = designs.find(({ name }) => name === 'Candy')!;
+		const picked = render(Fan, {
+			props: {
+				fan: 'layout',
+				layout: 'grid',
+				choice: effective('grid', { design: candy }),
+				mix: undefined,
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing,
+				resolve: (id) => effective(id, { design: candy })
+			}
+		}).body.match(/<button\b.*?<\/button>/gs)!;
+		layouts.forEach(({ id }, i) => {
+			expect(picked[i]).toContain(`--heading: ${family('nunito').replaceAll('"', '&quot;')}`);
+			expect(picked[i]).toContain(
+				`--paper: #${swatch({ ...layoutDefault(id), scheme: candy.scheme })[0]}`
+			);
+		});
+	});
+	it('opens the layouts first on a first visit', () => {
+		const { body } = render(Switcher, {
+			props: {
+				layout: 'grid',
+				choice,
+				initial: 'layout',
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing
+			}
+		});
+		expect(body).toContain('id="switcher-layout"');
+		expect(body).toContain('aria-expanded="true"');
 	});
 });

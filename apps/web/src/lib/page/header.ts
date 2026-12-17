@@ -1,3 +1,7 @@
+export function pictureHidden(node?: { style?: unknown }) {
+	return (node?.style as { hidePicture?: unknown } | undefined)?.hidePicture === true;
+}
+
 export type HeaderLayout = 'bar' | 'center' | 'rail' | 'floating' | 'none' | 'classic';
 export type ProfileStyle = 'center' | 'compact' | 'hidden';
 export interface HeaderLook {

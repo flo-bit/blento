@@ -16,6 +16,7 @@
 	import type { AtmoView } from '#lib/page/types.ts';
 	import { headerSlots } from '#lib/page/header.ts';
 	import { avatarHref } from '../profile-link.ts';
+	import { setCoverLinks } from '#lib/page-blocks/story/cover-links.ts';
 	import EditButton from './EditButton.svelte';
 	import Navigation from './Navigation.svelte';
 	import Header from './Header.svelte';
@@ -35,6 +36,9 @@
 	// svelte-ignore state_referenced_locally
 	setHandleContext(view.handle as Handle);
 
+	setCoverLinks((id) =>
+		view.covers && Object.hasOwn(view.covers, id) ? view.covers[id] : undefined
+	);
 	const profileNode = $derived(view.sections.find((n) => n.type === 'profile'));
 	const layout = $derived(view.header?.layout);
 	const slots = $derived(
@@ -106,6 +110,7 @@
 			{#snippet identity()}
 				<Profile
 					{data}
+					hidePicture={profileNode?.hidePicture}
 					header={layout}
 					href={safeHref(avatar)}
 					imageFrame={profileNode?.imageFrame}
@@ -117,6 +122,7 @@
 					{#snippet profile()}
 						<Profile
 							{data}
+							hidePicture={profileNode?.hidePicture}
 							header={style === 'bar' ? 'classic' : style}
 							href={safeHref(avatar)}
 							imageFrame={profileNode?.imageFrame}
@@ -145,7 +151,12 @@
 				<Navigation {view} />
 			{/if}
 			{#if !layout && side && profileNode}
-				<Profile {data} href={avatar} imageFrame={profileNode.imageFrame} />
+				<Profile
+					{data}
+					href={avatar}
+					hidePicture={profileNode.hidePicture}
+					imageFrame={profileNode.imageFrame}
+				/>
 			{/if}
 
 			<div
@@ -187,7 +198,12 @@
 							{#if node.type === 'profile'}
 								{#if !layout && node.position !== 'side'}
 									<div class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
-										<Profile {data} href={avatar} imageFrame={node.imageFrame} />
+										<Profile
+											{data}
+											href={avatar}
+											hidePicture={node.hidePicture}
+											imageFrame={node.imageFrame}
+										/>
 									</div>
 								{/if}
 							{:else}

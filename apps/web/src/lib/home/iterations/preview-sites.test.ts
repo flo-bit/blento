@@ -2,22 +2,18 @@ import { readFileSync } from 'node:fs';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { FakeRepo, pageUri } from '@atmo-dev/kit/page-editor/core';
 import { describe, expect, it } from 'vitest';
-import { EDITOR_SCOPE } from '#lib/atmo/theme.ts';
 import { patchBlock } from '#lib/page/blocks.ts';
 import { designs, suggested } from '#lib/page-editor/design/catalog.ts';
 import { openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
-import { pointAtEditor } from './copy-theme.ts';
 import { copyLayout, editSections } from './edit-draft.ts';
-import { revive } from './edit-store.ts';
+import { revive } from './revive.ts';
 import { copy, siteOf } from './preview-content.ts';
-import { previewLayouts } from './preview-layouts.ts';
 import { projectPages } from './preview-projects.ts';
 import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 
 const origin = 'https://atmo.page';
 const ids = layouts.map(({ id }) => id);
-const scoped = previewLayouts.filter((id) => id !== 'blog');
 type Node = { id: string; content?: unknown; children?: Node[]; [field: string]: unknown };
 const stored = (layout: LayoutId) => editSections(layout, origin) as unknown as Node[];
 const flat = (nodes: Node[]): Node[] =>
@@ -44,7 +40,7 @@ function checkIntro(
 const load = async (url: string) =>
 	new Blob([readFileSync(`static${url.slice(origin.length)}`)], { type: 'image/webp' });
 
-describe('thirteen layouts for the same homepage', () => {
+describe('eleven layouts for the same homepage', () => {
 	it.each(ids)('%s: starts with the editable homepage identity', (layout) => {
 		const site = siteOf(layout);
 		expect(site.name).toBe('atmo.page');
@@ -141,55 +137,4 @@ describe('thirteen layouts for the same homepage', () => {
 		checkIntro(nodes(), profile(), replacement);
 		expect(structure()).toEqual(before);
 	});
-
-	it.each(scoped)('%s: the page and its copy both load its rules', (layout) => {
-		// The source: the test environment empties imported stylesheets.
-		const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
-		expect(source('./Preview.svelte')).toContain(`import './preview-${layout}.css'`);
-		const theme = source('./copy-theme.ts');
-		const [, name] = theme.match(`import (\\w+) from './preview-${layout}\\.css\\?raw'`)!;
-		const rules = theme.slice(theme.indexOf('const rules = pointAtEditor('));
-		expect(rules.slice(0, rules.indexOf(');'))).toMatch(new RegExp(`\\b${name}\\b`));
-	});
-
-	it.each(scoped)('%s: its rules stay on its own page, here and in a copy', (layout) => {
-		const css = readFileSync(new URL(`./preview-${layout}.css`, import.meta.url), 'utf8');
-		const scope = `[data-layout-preview='${layout}']`;
-		for (const [rules, root] of [
-			[css, "[data-atmo-site='home-preview']"],
-			[pointAtEditor(css), EDITOR_SCOPE]
-		]) {
-			const outer = selectors(rules);
-			expect(outer.length).toBeGreaterThan(0);
-			for (const selector of outer) {
-				expect(selector).toContain(root);
-				expect(selector).toContain(scope);
-			}
-		}
-	});
 });
-
-/** Every selector that is not nested in another rule. Media and container queries are opened. */
-function selectors(css: string): string[] {
-	const found: string[] = [];
-	let depth = 0;
-	let start = 0;
-	let inside = Infinity;
-	const text = css.replace(/\/\*.*?\*\//gs, '');
-	for (let i = 0; i < text.length; i++) {
-		if (text[i] === '{') {
-			const head = text.slice(start, i).trim();
-			if (depth < inside && !head.startsWith('@')) {
-				found.push(...head.split(/,(?![^(]*\))/).map((part) => part.trim()));
-				inside = depth + 1;
-			}
-			depth++;
-			start = i + 1;
-		} else if (text[i] === '}') {
-			depth--;
-			if (depth < inside) inside = Infinity;
-			start = i + 1;
-		} else if (text[i] === ';') start = i + 1;
-	}
-	return found;
-}

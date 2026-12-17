@@ -1,50 +1,42 @@
 import { expect, test } from '@playwright/test';
-import { FIXTURES } from './fixtures/corners/cards.ts';
 
-// The card showcase (/dev/cards): every fixture renders offline, the controls live in the URL.
-test('dev card showcase renders every card offline, with URL state', async ({ page, baseURL }) => {
+// The card playground (/dev/cards): the gallery and one card's comparison render offline from
+// saved examples, and the controls live in the URL.
+test('dev card playground: gallery, comparison and URL state', async ({ page, baseURL }) => {
 	const origin = new URL(baseURL!).origin;
-	const outside: string[] = [];
 	await page.routeWebSocket(/.*/, () => {});
-	await page.route(/^https?:/, (route) => {
-		const url = route.request().url();
-		if (new URL(url).origin === origin) return route.continue();
-		outside.push(url);
-		return route.abort();
-	});
+	await page.route(/^https?:/, (route) =>
+		new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
+	);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 
-	await page.goto('/dev/cards?theme=dark&view=mobile&size=small');
-	const frame = page.frameLocator('iframe[title="Cards"]');
-	await expect(frame.locator('[data-atmo-site] .card').first()).toBeVisible({ timeout: 60_000 });
-	expect(await frame.locator('[data-atmo-site] .card').count()).toBe(FIXTURES.length);
-	await expect(page.locator('iframe[title="Cards"]')).toHaveAttribute('style', /width: 390px/);
-	await expect(frame.locator('[data-atmo-site]')).toHaveClass(/dark/);
-
-	await page.getByRole('combobox', { name: 'Card' }).selectOption('clock');
+	await page.goto('/dev/cards');
+	await expect(page.locator('[data-card-entry]').first()).toBeVisible({ timeout: 60_000 });
+	// Typed key by key: the field keeps its focus and every letter.
+	const search = page.getByRole('textbox', { name: 'Search cards' });
+	await search.click();
+	await page.keyboard.type('clock', { delay: 80 });
+	await expect(search).toBeFocused();
+	await expect(search).toHaveValue('clock');
+	await expect(page).toHaveURL(/q=clock/);
+	await page.locator('[data-card-entry="clock"]').click();
 	await expect(page).toHaveURL(/card=clock/);
-	await expect(frame.locator('[data-atmo-site] .card')).toHaveCount(
-		FIXTURES.filter((card) => card.type === 'clock').length
-	);
-	await page.getByRole('radio', { name: 'Light' }).click();
-	await expect(page).not.toHaveURL(/theme=/);
-
-	// The design is chosen apart from light, dark and accent.
-	await page.getByRole('combobox', { name: 'Design' }).selectOption('mono-1');
-	await expect(page).toHaveURL(/design=mono-1/);
-	await expect(frame.locator('[data-atmo-site]')).toHaveAttribute('data-preset', 'mono-1');
-	await expect(frame.locator('[data-atmo-site] .card').first()).toHaveCSS('border-radius', '0px');
+	// Every Look of the card, at every size the editor offers.
+	await expect(page.locator('[data-look]')).toHaveCount(3);
+	await expect(page.locator('figure')).toHaveCount(6);
 	await page.getByRole('radio', { name: 'Dark' }).click();
-	await expect(page).toHaveURL(/design=mono-1/);
-	await expect(frame.locator('[data-atmo-site]')).toHaveClass(/dark/);
-	await expect(frame.locator('[data-atmo-site]')).toHaveAttribute('data-preset', 'mono-1');
-	await page.goto('/dev/cards?design=playful-1&theme=accent&card=clock');
-	await expect(frame.locator('[data-atmo-site]')).toHaveAttribute('data-preset', 'playful-1');
-	await expect(frame.locator('[data-atmo-site] .card').first()).toHaveAttribute(
-		'data-card-surface',
-		'accent'
-	);
+	await expect(page).toHaveURL(/scheme=dark/);
+	await expect(page.locator('[data-atmo-site="gallery"]')).toHaveClass(/dark/);
+
+	await page.goto('/dev/cards?card=latestPost');
+	await expect(page.locator('[data-source="saved"]')).toBeVisible();
+	// A pasted address that does not fit stays on the card and says why.
+	await page.goto('/dev/cards?card=blueskyPost&input=nope');
+	await expect(page.locator('[data-notice]')).toBeVisible();
+	await expect(page.locator('[data-card-entry]')).toHaveCount(0);
+	await page.goto('/dev/cards?card=clock&view=mobile');
+	await expect(page.locator('figcaption').first()).toHaveText('Wide · 8×4');
+	await expect(page.locator('figure').first()).toContainText('Wide');
 	expect(errors).toEqual([]);
-	console.log('blocked outside requests:', outside.length);
 });

@@ -1,9 +1,7 @@
-/**
- * Wobbly, a theme that draws each homepage layout in its own way. For now it lives only here: its fields are
- * ones the editor's catalog knows, and what the catalog has no field for is in wobbly.css.
- */
+/** The sampler puts Wobbly second without changing existing editor design indices. */
 import {
 	designs,
+	wobbly,
 	ink,
 	swatch,
 	type Choice,
@@ -11,24 +9,14 @@ import {
 	type Mode
 } from '#lib/page-editor/design/catalog.ts';
 
-export const wobbly: Design = {
-	name: 'Wobbly',
-	palette: 'Rainbow',
-	scheme: 'light',
-	preset: 'playful-1',
-	heading: 'nunito',
-	body: 'nunito',
-	cardRadius: 'xl',
-	buttonRadius: 'full',
-	surface: 'flat',
-	density: 'normal',
-	headingTracking: 'tight',
-	weight: 900,
-	cardLooks: { text: 'display', clock: 'analog', button: 'pill' }
-};
+export { wobbly };
 
 /** The homepage's themes: the editor's, with Wobbly second. The first one stays the default. */
-export const homeDesigns: Design[] = [designs[0], wobbly, ...designs.slice(1)];
+export const homeDesigns: Design[] = [
+	designs[0],
+	wobbly,
+	...designs.slice(1).filter((design) => design !== wobbly)
+];
 
 /**
  * The dots on the third and fourth pill of Links. Rainbow has the mint and orange of the Links

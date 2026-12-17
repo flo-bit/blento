@@ -5,6 +5,7 @@ import {
 	addPage,
 	openPostsHere,
 	pageProblems,
+	locate,
 	pageUri,
 	postLists,
 	profileNode,
@@ -50,13 +51,12 @@ async function loadPhoto(url: string) {
 	return blob;
 }
 
-/** Throws rather than return a copy that lacks a photo or that the editor could not save. */
-export async function copyLayout(
-	layout: LayoutId,
-	choice: Choice,
-	origin: string,
-	load = loadPhoto
-): Promise<Copy> {
+/**
+ * The layout's records, synchronously: what the homepage draws. Photos are pending uploads that
+ * still point at their files on this site; `copyLayout` swaps those for the files themselves.
+ * Throws rather than return records the editor could not save.
+ */
+export function layoutDocument(layout: LayoutId, choice: Choice, origin: string): PageDocument {
 	const source = editSections(layout, origin);
 	if (!source) throw new Error(`${layout} has no editable sections`);
 	// The preview shares its card objects between layouts. A draft owns all of its own.
@@ -64,12 +64,11 @@ export async function copyLayout(
 	const doc = newGuest();
 	const page = doc.pages[0];
 	const tasks: PageTask[] = [];
-	const photos = new Map<string, { url: string; blob: Blob }>();
 
-	async function adopt(node: PageNode, key: string, ids: Set<string>) {
+	function adopt(node: PageNode, key: string, ids: Set<string>) {
 		if (ids.has(node.id)) throw new Error(`Two nodes are called ${node.id}`);
 		ids.add(node.id);
-		for (const child of (node.children ?? []) as PageNode[]) await adopt(child, key, ids);
+		for (const child of (node.children ?? []) as PageNode[]) adopt(child, key, ids);
 		const content = node.content as Content | undefined;
 		const link = content?.image?.ref?.$link;
 		if (!link) return;
@@ -81,68 +80,95 @@ export async function copyLayout(
 		}
 		if (content.$type !== 'page.atmo.content#image' || !Object.hasOwn(media, link))
 			throw new Error(`No file for ${node.id}`);
-		let photo = photos.get(link);
-		if (!photo) {
-			const blob = await load(origin + media[link].src);
-			photo = { url: URL.createObjectURL(blob), blob };
-			photos.set(link, photo);
-		}
+		const url = origin + media[link].src;
 		// What the editor stores for a picked file: a link to itself until the upload runs.
-		node.content = { $type: 'page.atmo.content#link', uri: photo.url as `blob:${string}` };
+		node.content = { $type: 'page.atmo.content#link', uri: url as `https:${string}` };
 		node.presentation = { $type: 'page.atmo.presentation#image' };
-		tasks.push({ kind: 'uploadImage', ...at, url: photo.url, alt: content.alt ?? '' });
+		tasks.push({ kind: 'uploadImage', ...at, url, alt: content.alt ?? '' });
 	}
 
+	const draft = toDraft(doc);
+	dress(draft, layout, choice);
+	if (layout === 'carousel') {
+		const home = draft.pages[0];
+		setTitle(home, 'Projects');
+		toggleNavigation(draft, home, true);
+		inheritHeader(draft, home);
+		for (const project of projectPages) {
+			const { slug, title, cover } = project;
+			const study = addPage(draft, { kind: 'sections', path: `/${slug}`, title }, TID.now());
+			inheritHeader(draft, study);
+			study.value.sections = JSON.parse(JSON.stringify(project.sections()));
+			// Replacing a Split photo creates a new child. Keep its destination on the Split.
+			const index = sections.findIndex((section) =>
+				section.children?.some((child) => child.id === cover)
+			);
+			if (index < 0) throw new Error(`Missing project cover: ${cover}`);
+			sections[index] = patchBlock(sections[index], { projectPage: pageUri(doc, study.rkey) });
+		}
+	}
+	const home = draft.pages[0].value;
+	home.sections = [...(home.sections as PageNode[]), ...sections] as typeof home.sections;
+	for (const { rkey, value } of draft.pages) {
+		const ids = new Set<string>();
+		for (const section of value.sections as PageNode[]) adopt(section, rkey, ids);
+	}
+	// Posts open on a page of the copy, made the way the editor makes it.
+	if (layout === 'blog')
+		for (const list of postLists(draft.pages[0]))
+			openPostsHere(draft, draft.pages[0], list, TID.now());
+	const made: PageDocument = {
+		...doc,
+		site: { cid: null, value: draft.site.value as typeof doc.site.value },
+		pages: draft.pages.map(({ rkey, value }, i) =>
+			i
+				? { rkey, key: rkey, cid: null, value: value as typeof page.value }
+				: { ...page, value: home as typeof page.value }
+		),
+		tasks
+	};
+	const problems = issues(made);
+	if (problems.length) throw new Error(problems.join('\n'));
+	return made;
+}
+
+/** The profile picture a layout starts with, if any. */
+export const layoutAvatar = (layout: LayoutId) => (layout === 'grid' ? avatar : undefined);
+
+/**
+ * The layout's records with their files, as the guest editor keeps a picked one: each photo a
+ * blob behind a `blob:` URL of its own. Throws rather than return a copy that lacks a photo.
+ */
+export async function copyLayout(
+	layout: LayoutId,
+	choice: Choice,
+	origin: string,
+	load = loadPhoto
+): Promise<Copy> {
+	const doc = layoutDocument(layout, choice, origin);
+	const photos = new Map<string, { url: string; blob: Blob }>();
 	try {
-		const draft = toDraft(doc);
-		dress(draft, layout, choice);
-		if (layout === 'carousel') {
-			const home = draft.pages[0];
-			setTitle(home, 'Projects');
-			toggleNavigation(draft, home, true);
-			inheritHeader(draft, home);
-			for (const project of projectPages) {
-				const { slug, title, cover } = project;
-				const study = addPage(draft, { kind: 'sections', path: `/${slug}`, title }, TID.now());
-				inheritHeader(draft, study);
-				study.value.sections = JSON.parse(JSON.stringify(project.sections()));
-				// Replacing a Split photo creates a new child. Keep its destination on the Split.
-				const index = sections.findIndex((section) =>
-					section.children?.some((child) => child.id === cover)
-				);
-				if (index < 0) throw new Error(`Missing project cover: ${cover}`);
-				sections[index] = patchBlock(sections[index], { projectPage: pageUri(doc, study.rkey) });
+		for (const task of doc.tasks) {
+			if (task.kind !== 'uploadImage') continue;
+			let photo = photos.get(task.url);
+			if (!photo) {
+				const blob = await load(task.url);
+				photo = { url: URL.createObjectURL(blob), blob };
+				photos.set(task.url, photo);
 			}
+			const content = locate(doc, task.page, task.node)?.node.content as { uri?: string };
+			if (content?.uri === task.url) content.uri = photo.url;
+			task.url = photo.url;
 		}
 		const icons = new SiteIcons();
-		if (layout === 'grid')
-			draft.site.value.icon = { image: await icons.add(await load(origin + avatar)) };
-		const home = draft.pages[0].value;
-		home.sections = [...(home.sections as PageNode[]), ...sections] as typeof home.sections;
-		for (const { rkey, value } of draft.pages) {
-			const ids = new Set<string>();
-			for (const section of value.sections as PageNode[]) await adopt(section, rkey, ids);
-		}
-		// Posts open on a page of the copy, made the way the editor makes it.
-		if (layout === 'blog')
-			for (const list of postLists(draft.pages[0]))
-				openPostsHere(draft, draft.pages[0], list, TID.now());
-		const made: PageDocument = {
-			...doc,
-			site: { cid: null, value: draft.site.value as typeof doc.site.value },
-			pages: draft.pages.map(({ rkey, value }, i) =>
-				i
-					? { rkey, key: rkey, cid: null, value: value as typeof page.value }
-					: { ...page, value: home as typeof page.value }
-			),
-			tasks
-		};
-		const problems = issues(made);
+		const picture = layoutAvatar(layout);
+		if (picture) doc.site.value.icon = { image: await icons.add(await load(origin + picture)) };
+		const problems = issues(doc);
 		if (problems.length) throw new Error(problems.join('\n'));
 		return {
-			doc: made,
+			doc,
 			images: new Map([...photos.values()].map((p) => [p.url, p.blob])),
-			siteFiles: icons.bytes(made.site.value)
+			siteFiles: icons.bytes(doc.site.value)
 		};
 	} finally {
 		// The stored copy keeps the files. Opening it gives each a URL of its own.

@@ -105,6 +105,7 @@ export interface Leaf {
 }
 
 export interface Profile {
+	hidePicture?: boolean;
 	type: 'profile';
 	imageFrame?: import('./image-frame.ts').ImageFrame;
 	id: string;
@@ -176,6 +177,7 @@ export interface AtmoView {
 	header?: import('./header.ts').HeaderLook;
 	sections: ViewNode[];
 	layoutCode?: string;
+	covers?: Record<string, { href: string; title: string }>;
 	stickers?: import('./stickers.ts').PlacedSticker[];
 	sectionPhotos?: import('./section-photo.ts').SectionPhoto[];
 	/** The owner has not added anything yet. */

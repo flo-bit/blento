@@ -1543,6 +1543,20 @@ export class EditorState {
 			target.value.sections = sections;
 		});
 	}
+	showPicture(page: StoredPage, show: boolean) {
+		this.edit((draft) => {
+			const target = draft.pages.find((entry) => entry.rkey === page.rkey);
+			const node = (target?.value.sections as PageNode[] | undefined)?.find(
+				(section) => section.id === profileOf(page)?.id
+			);
+			if (!node) return;
+			const style: Data = { ...node.style };
+			if (show) delete style.hidePicture;
+			else style.hidePicture = true;
+			if (Object.keys(style).length) node.style = style;
+			else delete node.style;
+		});
+	}
 	setSharingImage(
 		key: 'favicon' | 'openGraphImage',
 		image?: Awaited<ReturnType<SiteIcons['add']>>
@@ -1577,7 +1591,13 @@ export class EditorState {
 				const index = sections.findIndex(
 					(node) => obj(node?.content).$type === 'page.atmo.content#profile'
 				);
-				if (index < 0 || !obj(sections[index].style).imageFrame) continue;
+				if (index < 0) continue;
+				const style = obj(sections[index].style);
+				if (image && page.rkey === this.page.rkey && style.hidePicture === true) {
+					delete style.hidePicture;
+					if (!Object.keys(style).length) delete sections[index].style;
+				}
+				if (!style.imageFrame) continue;
 				sections[index] = withFrame(sections[index], {
 					...centered,
 					ratio: 'original'

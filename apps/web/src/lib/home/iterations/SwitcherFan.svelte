@@ -8,6 +8,8 @@
 </script>
 
 <script lang="ts">
+	/** How long the cards wait for their fonts before showing in the fallback type. */
+	const FONT_PATIENCE = 2500;
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
@@ -28,7 +30,8 @@
 		mix = $bindable(),
 		onlayout,
 		onchoice,
-		ontry
+		ontry,
+		resolve
 	}: {
 		fan: Fan;
 		layout: LayoutId;
@@ -37,15 +40,24 @@
 		onlayout: (layout: LayoutId) => void;
 		onchoice: (choice: Choice) => void;
 		ontry: (choice: Choice | undefined) => void;
+		/** What a layout looks like once selected: its own style and colors under what was picked. */
+		resolve?: (layout: LayoutId) => Choice;
 	} = $props();
 
 	const type = $derived(choice.design);
 	const colors = $derived(swatch(choice));
 	const inks = $derived(printInks(colors));
+	// Each layout card in the style and colors that selecting it shows; the current one in what is
+	// on the page, including colors being tried.
 	const items = $derived(
 		fan === 'layout'
-			? layouts.map(({ name }) => ({ name, design: type, colors }))
-			: homeDesigns.map((design) => ({ name: design.name, design, colors }))
+			? layouts.map(({ id, name }) => {
+					const own =
+						id === layout || !resolve ? choice : { ...resolve(id), scheme: choice.scheme };
+					const ownColors = swatch(own);
+					return { name, design: own.design, colors: ownColors, inks: printInks(ownColors) };
+				})
+			: homeDesigns.map((design) => ({ name: design.name, design, colors, inks }))
 	);
 	let root: HTMLDivElement;
 	let raised = $state(
@@ -56,9 +68,50 @@
 		)
 	);
 	const motion = (duration: number) => (prefersReducedMotion.current ? 0 : duration);
-	onMount(() =>
-		root.querySelector<HTMLElement>('[data-picker] [tabindex="0"]')?.focus({ preventScroll: true })
-	);
+	// Drawn on the server at a guessed size, in the device's light or dark only once hydrated, and
+	// in fonts that may still be loading: the cards stay invisible (their room kept) until the
+	// wheel has measured itself and the fonts they are set in have loaded or failed.
+	let fonts = $state(false);
+	onMount(() => {
+		// Every face the cards set: each design's heading (in its slant) and its body.
+		const faces = new Set(
+			items.flatMap(({ design }) => [
+				`${design.italic ? 'italic ' : ''}${design.weight} 16px ${family(design.heading)}`,
+				`${design.weight} 16px ${family(design.body)}`
+			])
+		);
+		// Opened again later: the fonts are there, and the cards show in the same frame.
+		if ([...faces].every((face) => document.fonts.check(face))) return void (fonts = true);
+		let live = true;
+		const done = () => live && (fonts = true);
+		void Promise.allSettled([...faces].map((face) => document.fonts.load(face))).then(done);
+		// A stalled font must not keep the picker away: after this the fallback type shows.
+		const stalled = setTimeout(done, FONT_PATIENCE);
+		return () => {
+			live = false;
+			clearTimeout(stalled);
+		};
+	});
+	let measured = $state(false);
+	const ready = $derived(fonts && measured);
+	// The wheel sizes its cards once it knows its width (Samples' `data-measured`).
+	const measure = (node: HTMLElement) => {
+		const wheel = node.querySelector('[data-picker]');
+		if (!wheel) return;
+		const check = () => (measured = wheel.hasAttribute('data-measured'));
+		const observer = new MutationObserver(check);
+		observer.observe(wheel, { attributeFilter: ['data-measured'] });
+		check();
+		return () => observer.disconnect();
+	};
+	// Focus goes to the raised card once it shows, unless it has gone somewhere else meanwhile:
+	// only from the page itself (a first visit) or the dock (the button that opened the fan).
+	$effect(() => {
+		if (!ready) return;
+		const now = document.activeElement;
+		if (now && now !== document.body && !root.closest('.dock')?.contains(now)) return;
+		root.querySelector<HTMLElement>('[data-picker] [tabindex="0"]')?.focus({ preventScroll: true });
+	});
 
 	// A layout draws the whole page again: let a held arrow key arrive before doing so.
 	let arrival: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +141,8 @@
 	role="dialog"
 	aria-label={fans.find(({ id }) => id === fan)?.label}
 	bind:this={root}
+	{@attach measure}
+	data-ready={ready ? '' : undefined}
 	style:--palette-font={family(type.heading)}
 	style:--palette-weight={type.weight}
 	style:--palette-slant={type.italic ? 'italic' : 'normal'}
@@ -96,24 +151,67 @@
 	in:fly={{ y: 48, duration: motion(200) }}
 	out:fade={{ duration: motion(90) }}
 >
-	{#if fan === 'colors'}
-		<Colors {choice} bind:mix {onchoice} {ontry} />
-	{:else}
-		<Samples {items} initial={raised} {raised} onactivate={fan === 'layout' ? arrange : style}>
-			{#snippet card(index)}
-				<Face
-					id={fan === 'layout' ? layouts[index].id : undefined}
-					name={items[index].name}
-					lowercase={items[index].design.casing === 'lowercase'}
-					number={index + 1}
-					{inks}
-				/>
-			{/snippet}
-		</Samples>
-	{/if}
+	<!-- Until ready the cards keep their room but neither paint nor take focus or pointers: unlike
+	     visibility, a card cannot override its wrapper's opacity or inert. -->
+	<div class="cards" inert={!ready}>
+		{#if fan === 'colors'}
+			<Colors {choice} bind:mix {onchoice} {ontry} />
+		{:else}
+			<Samples {items} initial={raised} {raised} onactivate={fan === 'layout' ? arrange : style}>
+				{#snippet card(index)}
+					<Face
+						id={fan === 'layout' ? layouts[index].id : undefined}
+						name={items[index].name}
+						lowercase={items[index].design.casing === 'lowercase'}
+						number={index + 1}
+						inks={items[index].inks}
+						own
+					/>
+				{/snippet}
+			</Samples>
+		{/if}
+	</div>
 </div>
 
 <style>
+	/* Without scripting the server's cards are all there is: they show (but cannot be chosen). */
+	@media (scripting: enabled) {
+		.fan:not([data-ready]) > .cards {
+			opacity: 0;
+		}
+	}
+	/* Once ready, the cards deal in from the raised one outward. Only the faces move, so the
+	 * fan's own rotation and lift stay as they are; it plays once, when the fan opens. */
+	@media (prefers-reduced-motion: no-preference) {
+		.fan[data-ready] :global(.design-sample) {
+			animation: deal 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+			animation-delay: calc(var(--away, 0) * 35ms);
+		}
+		/* Lift a little toward the pointer; press it down. Hover only where hovering exists. */
+		.fan :global(.design-sample:not([data-raised])) {
+			transition:
+				translate 160ms cubic-bezier(0.3, 1.4, 0.5, 1),
+				box-shadow 160ms;
+		}
+		@media (hover: hover) {
+			.fan :global(.design-sample:not([data-raised]):hover) {
+				translate: -50% -8px;
+			}
+		}
+		.fan :global(.design-sample:not([data-raised]):focus-visible) {
+			translate: -50% -8px;
+		}
+		.fan :global(.design-sample:active) {
+			scale: 0.97;
+			transition: scale 70ms;
+		}
+	}
+	@keyframes deal {
+		from {
+			opacity: 0;
+			margin-bottom: -18px;
+		}
+	}
 	.fan {
 		--raise: 60px;
 		position: absolute;
@@ -135,20 +233,19 @@
 			inset 0 0 0 1px #0002,
 			inset 0 1px 2px #fff6;
 	}
-	.layout :global(.design-sample[data-texture]),
-	.theme :global(.design-sample[data-texture='grain']) {
+	.fan :global(.design-sample[data-texture='grain']) {
 		background-image: none;
 	}
-	.theme :global(.design-sample[data-texture='grid']) {
+	.fan :global(.design-sample[data-texture='grid']) {
 		--faint: color-mix(in srgb, var(--spot) 10%, transparent);
 	}
-	.theme :global(.design-sample[data-texture='lines']) {
+	.fan :global(.design-sample[data-texture='lines']) {
 		--faint: color-mix(in srgb, var(--ink) 5%, transparent);
 	}
-	.theme :global(.design-sample[data-texture='dots']) {
+	.fan :global(.design-sample[data-texture='dots']) {
 		--faint: color-mix(in srgb, var(--ink) 9%, transparent);
 	}
-	.theme :global(.design-sample[data-texture='glow']) {
+	.fan :global(.design-sample[data-texture='glow']) {
 		background-image:
 			radial-gradient(
 				ellipse at 70% 8%,

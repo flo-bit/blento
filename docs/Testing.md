@@ -170,11 +170,15 @@ expanded dialogs and the legacy editor.
 
 ## Card showcase
 
-`pnpm web`, then open `/dev/cards` (404 outside `vite dev`). It draws every fixture of
-`apps/web/e2e/fixtures/corners/cards.ts` with the published renderer, offline. The URL holds the
-state: `card=<type>`, `size=small|wide|tall|large` (only sizes the card type allows),
-`view=mobile`, `theme=dark|accent` and `design=<preset>` (Kit's built-in designs, such as
-`mono-1` or `playful-1`, combined with any theme). Add a fixture for a new card type to `cards.ts`;
-`corner-coverage.test.ts` fails until you do. Smoke test, from `apps/web` with `.dev.vars` moved
-aside: `E2E_PORT=<free port> pnpm exec playwright test -c playwright.guest.config.ts
-e2e/dev-cards.spec.ts` (also part of the guest suite).
+`pnpm web`, then open `/dev/cards` (an HTTP 404 in a build; the build does not include it). The gallery lists every card the
+editor can add, grouped as in the Add menu and searchable, each with an example at its default
+size. Open a card to compare every size the editor offers by every Look it has, at their size on a
+published page, drawn by the published renderer. The header sets viewport, light or dark, theme
+preset, accent and base palette, card colour, example and saved or live data; the URL holds all of
+it. Saved examples render offline. Live ("Live from @handle") reads the example's public account
+through the card's own browser loader. A pasted link or AT URI goes through the editor's URL
+matching and the card points at it; a handle or DID becomes the owner of cards that show the
+owner's records. Pasted addresses switch to Live, since nothing is saved for them. The catalog and views are in `lib/gallery` (no route, so a
+public gallery can reuse them); the dev controls are in `lib/dev/cards`. Smoke test, from
+`apps/web` with `.dev.vars` moved aside: `E2E_PORT=<free port> pnpm exec playwright test -c
+playwright.guest.config.ts e2e/dev-cards.spec.ts`.

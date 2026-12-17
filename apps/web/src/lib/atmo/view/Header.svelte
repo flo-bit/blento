@@ -85,6 +85,11 @@
 	[data-profile-layout='bar'] :global(.profile-description) {
 		grid-column: 2;
 	}
+	/* Without a picture the name and bio share a single column. */
+	.masthead[data-profile-layout='bar'] :global([data-profile]:has(> .profile-name:first-child)) {
+		display: flex;
+		align-items: start;
+	}
 	.masthead[data-profile-layout='bar'] :global(.profile-name) {
 		font-size: 1.375rem;
 	}

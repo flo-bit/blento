@@ -10,6 +10,7 @@ import type { AnyCardType, CardRegistry, PageNode } from '@atmo-dev/kit/page';
 import type { AnyNode } from './bridge/item.ts';
 import { isPlaced } from './bridge/item.ts';
 import { blockOptions } from './blocks.ts';
+import { pictureHidden } from './header.ts';
 import { isBoard } from './board.ts';
 import { sectionLook, publicLook } from './section-look.ts';
 import { sections, variantOf } from './sections.ts';
@@ -54,6 +55,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	if (typeOf(node.content) === 'page.atmo.content#profile') {
 		return {
 			type: 'profile',
+			...(pictureHidden({ style: node.style }) && { hidePicture: true }),
 			id: node.id,
 			...(obj(node.style).imageFrame ? { imageFrame: readFrame(node.style) } : {}),
 			position: obj(node.presentation).position === 'side' ? 'side' : 'top'

@@ -49,8 +49,7 @@ export type Photo =
 	| 'headland'
 	| 'shallows'
 	| 'dunes'
-	| 'sunset'
-	| 'kitty';
+	| 'sunset';
 
 /** The local file behind an image node, in place of the owner's blob on the CDN. */
 export function photoUrl(origin: string, link: string) {
@@ -139,7 +138,7 @@ export const cards = {
 	video: written('video', 'youtubeVideo', { youtubeId: 'WhWc3b3KhnY', title: 'Spring' })
 };
 
-/** With a label the digital face: a label covers part of the others (preview-gaps.md). */
+/** With a label the digital face: a label covers part of the others. */
 export const clock = (timezone: string, label?: string) =>
 	written('clock', 'clock', { timezone }, label ? { label, style: { look: 'auto' } } : {});
 export const map = (name: string, lat: string, lon: string, zoom: number) =>

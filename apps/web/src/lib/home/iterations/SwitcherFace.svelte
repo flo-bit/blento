@@ -47,13 +47,16 @@
 		name,
 		number,
 		inks,
-		lowercase
+		lowercase,
+		own = !id
 	}: {
 		id?: LayoutId;
 		lowercase: boolean;
 		name: string;
 		number: number;
 		inks: ReturnType<typeof printInks>;
+		/** Set the name in the card's own type rather than the page's. */
+		own?: boolean;
 	} = $props();
 	const [top, bottom] = $derived(id ? edges[id] : (specimens[name] ?? specimens.Swiss));
 </script>
@@ -70,7 +73,9 @@
 		</span>
 	</span>
 	<span class="paper" style:clip-path={cut(bottom)}>
-		<span class="label" style:color={'#' + inks.name} style:--letters={name.length}>{name}</span>
+		<span class="label" class:own style:color={'#' + inks.name} style:--letters={name.length}>
+			{name}
+		</span>
 	</span>
 </span>
 
@@ -154,6 +159,12 @@
 			var(--palette-font);
 		text-transform: var(--palette-case);
 		letter-spacing: -0.04em;
+	}
+	/* A style's name is set in that style's own type, whatever is on the page. */
+	.label.own {
+		font: var(--slant) var(--weight)
+			min(var(--type), var(--room) / (var(--letters) * var(--wide, 0.57)))/1.15 var(--heading);
+		text-transform: var(--case);
 	}
 	:global(.small) .face {
 		--start: 23px;

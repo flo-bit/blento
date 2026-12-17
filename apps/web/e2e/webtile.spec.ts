@@ -27,7 +27,7 @@ const value = {
 };
 const app = { uri, cid, name: 'Flicker', author: { did, handle: 'ivy.example.org' } };
 for (const phone of [false, true])
-	test(`WebTile: ${phone ? 'List on phone' : 'Grid'} uses a portable pointer and starts on sight only in Preview`, async ({
+	test(`WebTile: ${phone ? 'List on phone' : 'Grid'} browses, tries and runs tiles by themselves`, async ({
 		page,
 		baseURL
 	}) => {
@@ -81,54 +81,134 @@ for (const phone of [false, true])
 		await button(page, 'Start editing').click();
 		await button(page, 'Add a card').click();
 		const search = page.getByLabel('Search, or paste a link');
+		const tile = page.locator('[data-webtile]').last();
 		if (phone) {
 			await search.fill(url);
 			await button(page, 'Add as WebTile').click();
 		} else {
 			await search.fill('WebTile');
 			await page.getByRole('button', { name: /^WebTile/ }).click();
-			await page.getByLabel('Find a WebTile').fill('Flicker');
-			await button(page, 'Search atmo apps').click();
+			// The gallery is there at once, without a search, and covered apps are left out.
+			const entry = page.getByRole('button', { name: 'Try Flicker by @ivy.example.org' });
+			await expect(entry).toBeVisible();
 			await expect(page.getByText('Covered')).toHaveCount(0);
-			await page.getByRole('button', { name: /Flicker/ }).click();
+			expect(requests).toContain('apps.atmo.tools/xrpc/tools.atmo.apps.listTrending');
+			await button(page, 'New').click();
+			await expect.poll(() => requests).toContain('apps.atmo.tools/xrpc/tools.atmo.apps.listNew');
+			await entry.click();
+			// Tried before it is added: it runs in the dialog.
+			await expect(page.getByRole('dialog').locator('iframe')).toHaveAttribute('title', 'Flicker');
+			await button(page, 'Add WebTile').click();
+			await expect(page.getByRole('dialog')).toHaveCount(0);
 		}
-		const tile = page.locator('[data-webtile]');
-		await expect(tile).toContainText('Runs in Preview');
 		await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();
 		await page.reload();
 		await expect(tile).toBeVisible({ timeout: 60000 });
-		expect(
-			requests.filter((path) => path.includes('getApp') || path.includes('plc.directory'))
-		).toEqual([]);
-		await button(page, 'Preview').click();
-		await expect(tile.getByRole('link')).toHaveAttribute('href', url);
+		await expect(tile).not.toContainText('Runs in Preview');
 		if (phone) {
-			await expect(tile).toContainText('WebTile unavailable');
+			// A labelled app is never fetched from its author's servers.
+			await expect(tile).toContainText('not available');
+			await expect(tile.locator('iframe')).toHaveCount(0);
 			expect(requests).toContain('apps.atmo.tools/xrpc/tools.atmo.apps.getApp');
 			expect(requests.some((path) => path.startsWith('plc.directory'))).toBe(false);
-		} else {
-			await expect(tile.locator('iframe')).toHaveAttribute('title', 'Flicker');
-			await expect
-				.poll(() => requests.some((path) => path.startsWith('load.webtil.es/')))
-				.toBe(true);
-			await expect.poll(() => requests.some((path) => path.endsWith('.getBlob'))).toBe(true);
-			expect(requests.filter((path) => path.includes('getApp'))).toHaveLength(1);
-			await button(page, 'Stop WebTile').click();
-			await expect(tile.locator('iframe')).toHaveCount(0);
-			await expect(button(page, 'Start')).toBeVisible();
+			await button(page, 'Preview').click();
+			await expect(tile.getByRole('link')).toHaveAttribute('href', url);
+			return;
 		}
+		// It starts by itself in the editor, with no Play: the store is asked once per page view.
+		await expect(tile.locator('iframe')).toHaveAttribute('title', 'Flicker');
+		await expect.poll(() => requests.some((path) => path.startsWith('load.webtil.es/'))).toBe(true);
+		await expect.poll(() => requests.some((path) => path.endsWith('.getBlob'))).toBe(true);
+		const asked = () => requests.filter((path) => path.includes('getApp')).length;
+		const before = asked();
+		await button(page, 'Preview').click();
+		await expect(tile.locator('iframe')).toHaveAttribute('title', 'Flicker');
+		expect(asked()).toBe(before);
+		// An explicit Stop holds, also across Edit and Preview.
+		await tile.hover();
+		await button(page, 'Stop WebTile').click();
+		await expect(tile.locator('iframe')).toHaveCount(0);
+		await expect(tile.getByRole('link')).toHaveAttribute('href', url);
 		await button(page, 'Edit').click();
-		await expect(tile).toContainText('Runs in Preview');
-		if (!phone) {
-			expect(requests.filter((path) => path.includes('getApp'))).toHaveLength(1);
-			const card = page.locator('[data-node]').filter({ has: tile });
-			await card.click();
-			await card.locator('[data-settings-button]').click();
-			await page.getByLabel('Find a WebTile').fill(uri + '-two');
-			await button(page, 'Replace WebTile').click();
-			await expect(tile).not.toContainText('Flicker');
-			await button(page, 'Undo').click();
-			await expect(tile).toContainText('Flicker');
-			expect(requests.filter((path) => path.includes('getApp'))).toHaveLength(1);
-		}
+		await expect(tile).toHaveAttribute('data-webtile', 'stopped');
+		await button(page, 'Preview').click();
+		await expect(tile).toHaveAttribute('data-webtile', 'stopped');
+		await button(page, 'Start').click();
+		await expect(tile.locator('iframe')).toHaveAttribute('title', 'Flicker');
+		await button(page, 'Edit').click();
+		const card = page.locator('[data-node]').filter({ has: tile });
+		await card.click();
+		await card.locator('[data-settings-button]').click();
+		await page.getByLabel('Find a WebTile').fill(uri + '-two');
+		await button(page, 'Replace WebTile').click();
+		await expect(tile).not.toContainText('Flicker');
+		await button(page, 'Undo').click();
+		await expect(tile.locator('iframe')).toHaveAttribute('title', 'Flicker');
 	});
+
+test('WebTile picker: a new list starts empty, a failed search can be retried, More follows a covered page', async ({
+	page,
+	baseURL
+}) => {
+	const origin = new URL(baseURL!).origin;
+	const calls: string[] = [];
+	let failSearch = true;
+	const named = (name: string, rkey: string) => ({
+		...app,
+		uri: `at://${did}/ing.dasl.masl/${rkey}`,
+		name
+	});
+	let releaseNew: () => void = () => {};
+	const newHeld = new Promise<void>((resolve) => (releaseNew = resolve));
+	await page.route(/^https?:/, async (route) => {
+		const u = new URL(route.request().url());
+		if (u.origin === origin) return route.continue();
+		const headers = { 'access-control-allow-origin': '*' };
+		if (u.host !== 'apps.atmo.tools') return route.abort();
+		const method = u.pathname.split('.').pop()!;
+		calls.push(method + (u.searchParams.get('cursor') ? '+cursor' : ''));
+		if (method === 'search') {
+			if (failSearch) return route.fulfill({ status: 502, headers, body: '' });
+			return route.fulfill({ headers, json: { apps: [named('Found it', 'found')] } });
+		}
+		if (method === 'listNew') {
+			await newHeld;
+			return route.fulfill({ headers, json: { apps: [named('Newest', 'newest')] } });
+		}
+		if (method === 'listPopular') {
+			// Every app on the first page is covered: More must still be offered.
+			if (!u.searchParams.get('cursor'))
+				return route.fulfill({
+					headers,
+					json: { apps: [{ ...app, covered: true, name: 'Covered' }], cursor: 'page2' }
+				});
+			return route.fulfill({ headers, json: { apps: [named('Second page', 'second')] } });
+		}
+		return route.fulfill({ headers, json: { apps: [named('Trending one', 'trend')] } });
+	});
+	await page.goto('/edit/try');
+	await button(page, 'Start editing').click({ timeout: 60000 });
+	await button(page, 'Add a card').click();
+	await page.getByLabel('Search, or paste a link').fill('WebTile');
+	await page.getByRole('button', { name: /^WebTile/ }).click();
+	await expect(page.getByText('Trending one')).toBeVisible();
+	// Switching lists never shows the last list's results while the next one loads.
+	await button(page, 'New').click();
+	await expect(page.getByText('Trending one')).toHaveCount(0);
+	releaseNew();
+	await expect(page.getByText('Newest')).toBeVisible();
+	await button(page, 'Popular').click();
+	await expect(page.getByText('Covered')).toHaveCount(0);
+	await button(page, 'More').click();
+	await expect(page.getByText('Second page')).toBeVisible();
+	expect(calls).toContain('listPopular+cursor');
+	// The same search after a failure asks again.
+	await page.getByLabel('Find a WebTile').fill('found');
+	await page.getByRole('button', { name: 'Search atmo apps' }).click();
+	await expect(page.getByRole('alert')).toContainText('Could not reach atmo apps');
+	await expect(page.getByText('Second page')).toHaveCount(0);
+	failSearch = false;
+	await page.getByRole('button', { name: 'Search atmo apps' }).click();
+	await expect(page.getByText('Found it')).toBeVisible();
+	expect(calls.filter((call) => call === 'search')).toHaveLength(2);
+});

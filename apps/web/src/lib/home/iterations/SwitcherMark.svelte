@@ -8,7 +8,6 @@
 		links: ['swell', 'swell'],
 		magazine: ['notch', 'notch'],
 		gallery: ['slope', 'stairs'],
-		webspace: ['arc', 'arc'],
 		carousel: ['peak', 'slope'],
 		essay: ['swell', 'peak'],
 		canvas: ['slope', 'swell'],
@@ -62,13 +61,6 @@
 		<circle cx="13" cy="13" r="8" fill="var(--detail)" />
 		<path d="M-5 27 3 21 21 28 40 9 57 21v13H-5z" fill="var(--detail)" />
 		<path d="M-5 18h62M35 2v16M17 18v16" stroke="var(--spot)" stroke-width="3" />
-	{:else if id === 'webspace'}
-		<g transform="rotate(20 26 18)">
-			<circle cx="26" cy="18" r="17" />
-			<ellipse cx="26" cy="18" rx="8" ry="17" fill="none" stroke="var(--spot)" stroke-width="2.5" />
-			<path d="M9 13h34M9 23h34" stroke="var(--spot)" stroke-width="2.5" />
-		</g>
-		<path fill="var(--detail)" d="M9 20Q-2 33 28 20 53 9 42 8 64 6 31 24-9 41 9 20" />
 	{:else if id === 'carousel'}
 		<path d="M5 34 10 15Q13 2 25 2h7v19h-6l4 13z" />
 		<path d="M26 2h9Q52 2 48 24l-8-6H29z" fill="var(--detail)" />

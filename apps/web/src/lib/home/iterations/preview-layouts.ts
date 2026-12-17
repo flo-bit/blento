@@ -5,7 +5,6 @@ import { essay } from './preview-essay.ts';
 import { feed } from './preview-feed.ts';
 import { magazine } from './preview-magazine.ts';
 import { music } from './preview-music.ts';
-import { webspace } from './preview-webspace.ts';
 import { projects } from './preview-projects.ts';
 import { studio } from './preview-studio.ts';
 import { journal } from './preview-notes.ts';
@@ -19,8 +18,7 @@ export const previewLayouts = [
 	'feed',
 	'essay',
 	'magazine',
-	'music',
-	'webspace'
+	'music'
 ] as const;
 export type PreviewLayout = (typeof previewLayouts)[number];
 export const isPreviewLayout = (id: string): id is PreviewLayout =>
@@ -34,8 +32,7 @@ const layouts: Record<PreviewLayout, (origin: string) => Section[]> = {
 	feed,
 	essay,
 	magazine,
-	music,
-	webspace
+	music
 };
 
 /** The page's sections, as an editor would store them. */

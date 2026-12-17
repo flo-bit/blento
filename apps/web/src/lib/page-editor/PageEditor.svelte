@@ -45,6 +45,7 @@
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
+	import { editorCoverLinks } from './cover-links.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
 	import { getImage } from '#lib/helpers/images.ts';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
@@ -202,6 +203,7 @@
 		load,
 		untrack(() => contentFirst)
 	);
+	editorCoverLinks(ed);
 	guest?.setupNavigation?.(ed);
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);

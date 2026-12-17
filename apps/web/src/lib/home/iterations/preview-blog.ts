@@ -5,11 +5,7 @@
  * server would have read, and are never written into a page or a draft.
  */
 import type { PageNode } from '@atmo-dev/kit/page';
-import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import { marked } from 'marked';
-import { leafOf } from '#lib/page-editor/bridge.ts';
-import { guestData } from '#lib/page-editor/guest.ts';
-import type { PageView } from '#lib/page-editor/load.server.ts';
 import { readFeed, withFeed } from '#lib/page/feed.ts';
 import { sanitize } from '#lib/page/sanitize.ts';
 import { withSectionLook } from '#lib/page/section-look.ts';
@@ -95,18 +91,6 @@ export const blog = (origin = SITE): Section[] => [
 	) as Section
 ];
 
-/** The address of a post, or without one of the list, in whatever style the address names. */
-export function postHref(
-	{ pathname, search }: { pathname: string; search: string },
-	slug?: string
-) {
-	const params = new URLSearchParams(search);
-	params.delete('post');
-	if (slug) params.set('post', slug);
-	const query = params.toString();
-	return pathname + (query && `?${query}`);
-}
-
 /**
  * The articles as entries of a list, and only of the one this layout starts with: all posts of the
  * page's owner. Any other source would show something else, so it gets none.
@@ -140,8 +124,6 @@ export function withPosts(
 	});
 }
 
-export const findPost = (slug: string | null) => posts.find((post) => post.slug === slug);
-
 /** What the server would read for the page a post opens on. */
 export const documentOf = (post: Post, back: string): DocumentData => ({
 	title: post.title,
@@ -150,38 +132,3 @@ export const documentOf = (post: Post, back: string): DocumentData => ({
 	html: sanitize(marked.parse(post.body, { async: false })),
 	back: { href: back, label: copy.name }
 });
-
-/**
- * The editor's view of a copy's home page. It is asked again after every change, so the articles
- * leave with the list they belong to and the editor's own notice about live content takes over.
- */
-export function blogViews(
-	doc: () => PageDocument,
-	href: (slug: string) => string
-): Record<string, PageView> {
-	const home = doc().pages[0].rkey;
-	return {
-		[home]: {
-			data: guestData,
-			get atmo() {
-				const now = doc();
-				const stored = (now.pages.find(({ rkey }) => rkey === home)?.value.sections ??
-					[]) as PageNode[];
-				const node = stored.find(({ id }) => id === POSTS);
-				const leaf = node && entriesOf(node, href) && leafOf(node, now, undefined, undefined);
-				return {
-					did: guestData.did,
-					handle: guestData.handle,
-					migrated: false,
-					base: '',
-					title: copy.name,
-					description: '',
-					theme: { css: '', attributes: {} },
-					navigation: [],
-					sections: leaf ? withPosts([leaf], stored, href) : [],
-					empty: false
-				};
-			}
-		}
-	};
-}

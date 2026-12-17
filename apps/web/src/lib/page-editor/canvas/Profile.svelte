@@ -7,6 +7,7 @@
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import InlineCrop from './InlineCrop.svelte';
 	import { frameStyle, readFrame } from '#lib/page/image-frame.ts';
+	import { pictureHidden } from '#lib/page/header.ts';
 	import { cellStyle } from '#lib/page/safe.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
@@ -72,7 +73,16 @@
 				/>{/key}
 		{/if}
 	{/snippet}
-	{#if ed.preview}{@render picture()}
+	{#if pictureHidden(ed.profile)}
+		{#if !ed.preview}<button
+				type="button"
+				class="size-8 cursor-pointer rounded-full hover:bg-current/5"
+				aria-label={avatar ? 'Show site picture' : 'Add site picture'}
+				onclick={avatar ? () => ed.showPicture(ed.page, true) : onphoto}
+			>
+				<Icon img={Camera} size={16} />
+			</button>{/if}
+	{:else if ed.preview}{@render picture()}
 	{:else}
 		<div class="relative w-fit shrink-0 rounded-full">
 			<button

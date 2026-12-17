@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@atmo-dev/kit';
 	import { contrast } from '@atmo-dev/kit/page-theme';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { family, rgb, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
 	import type { Mix } from './preview-choice.ts';
 	import EditButton from './edit-button.svelte';
@@ -15,17 +15,23 @@
 		choice,
 		onlayout,
 		onchoice,
-		ontry
+		ontry,
+		initial,
+		resolve
 	}: {
 		layout: LayoutId;
 		choice: Choice;
+		/** A fan open from the start: Layout on a first visit. */
+		initial?: Fan;
+		/** The style and colors a layout shows once selected, for its card. */
+		resolve?: (layout: LayoutId) => Choice;
 		onlayout: (layout: LayoutId) => void;
 		onchoice: (choice: Choice) => void;
 		/** Colors to show on the page while they are looked at; none when the fan closes. */
 		ontry: (choice: Choice | undefined) => void;
 	} = $props();
 
-	let open = $state<Fan>();
+	let open = $state<Fan | undefined>(untrack(() => initial));
 	let editing = $state(false);
 	let dock = $state<HTMLDivElement>();
 	let mix = $state.raw<Mix>();
@@ -47,13 +53,17 @@
 	const value = $derived({
 		layout: current.name,
 		theme: choice.design.name,
-		colors: (choice.overrides ? 'Mix' : choice.palette) + (choice.locked ? '' : ', from style')
+		colors: choice.overrides ? 'Mix' : choice.palette
 	});
 
 	// In-page trial links use this same button, including its busy guard and error message.
 	let editor: EditButton;
 	export function edit() {
 		return editor.edit();
+	}
+	/** Closes any open fan, so a dialog opened over the page takes the next click. */
+	export function dismiss() {
+		show(undefined);
 	}
 
 	function show(fan: Fan | undefined) {
@@ -88,7 +98,9 @@
 	function down(event: PointerEvent) {
 		pointer = true;
 		spent = false;
-		const outside = open && event.isPrimary && !dock?.contains(event.target as Node);
+		// Sign in stays one tap away while a fan is open.
+		const through = (event.target as Element | null)?.closest?.('[data-dock-through]');
+		const outside = open && event.isPrimary && !through && !dock?.contains(event.target as Node);
 		press = outside ? { x: event.clientX, y: event.clientY } : undefined;
 	}
 	function up(event: PointerEvent) {
@@ -184,6 +196,7 @@
 		</div>
 		<EditButton
 			bind:this={editor}
+			onask={() => show(undefined)}
 			{layout}
 			{choice}
 			bind:busy={
@@ -204,6 +217,7 @@
 				bind:mix
 				{onlayout}
 				{onchoice}
+				{resolve}
 				ontry={(next) => {
 					// A wheel may come to rest while its fan is already closing.
 					if (open === 'colors') ontry(next);
@@ -265,6 +279,16 @@
 	}
 	.editing .icon :is(circle, rect) {
 		stroke: #ffffff8c;
+	}
+	/* A press you can feel, on the three choices. */
+	@media (prefers-reduced-motion: no-preference) {
+		.pill :global(button) {
+			transition-property: color, background-color, box-shadow, scale;
+		}
+		.pill :global(button:active) {
+			scale: 0.96;
+			transition-duration: 70ms;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.pill,

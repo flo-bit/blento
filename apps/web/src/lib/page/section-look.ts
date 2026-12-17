@@ -19,6 +19,9 @@ export function snapGap(pixels: number, overlap: boolean) {
 export interface SectionLook extends Omit<TypeChoices, 'buttonStyle'> {
 	name?: string;
 	hidden?: boolean;
+	/** Enhance direct audio links. A missing or deleted image leaves the rows playable. */
+	playAudio?: true;
+	audioCover?: string;
 	width?: 'narrow' | 'normal' | 'wide' | 'full';
 	space?: 'flush' | 'compact' | 'airy';
 	surface?: (typeof surfaces)[number];
@@ -40,6 +43,11 @@ export function sectionLook(node: { style?: unknown }): SectionLook {
 	const look: SectionLook = {};
 	if (typeof name === 'string' && name.trim()) look.name = name.slice(0, 80);
 	if (hidden === true) look.hidden = true;
+	if (fields.playAudio === true) {
+		look.playAudio = true;
+		if (typeof fields.audioCover === 'string' && /^[\w-]{1,128}$/.test(fields.audioCover))
+			look.audioCover = fields.audioCover;
+	}
 	if (width === 'narrow' || width === 'normal' || width === 'wide' || width === 'full')
 		look.width = width;
 	if (space === 'flush' || space === 'compact' || space === 'airy') look.space = space;

@@ -59,6 +59,7 @@
 </script>
 
 <Dialog
+	class={tile ? 'sm:max-w-2xl' : undefined}
 	bind:open={
 		() => true,
 		(open) => {

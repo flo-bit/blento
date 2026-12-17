@@ -51,7 +51,8 @@
 	const selected = $derived(wrap(Math.round(position)));
 	let root: HTMLDivElement;
 	let width = $state(0);
-	const small = $derived(width < 560);
+	// Unmeasured (the server's copy) is not small: CSS sizes it by the screen until it measures.
+	const small = $derived(width > 0 && width < 560);
 	const paint = $derived(!items[0].design && !onactivate);
 	const pitch = $derived(paint ? (small ? 82 : 108) : small ? 99 : 146);
 	let frame = 0;
@@ -72,7 +73,8 @@
 	let goal: number | undefined;
 	function stop() {
 		goal = undefined;
-		cancelAnimationFrame(frame);
+		// Nothing to cancel on the server, where a wheel can be drawn open.
+		if (frame) cancelAnimationFrame(frame);
 		clearTimeout(settle);
 	}
 	onDestroy(stop);
@@ -216,6 +218,7 @@
 	data-picker={paint ? 'fan' : 'wheel'}
 	bind:this={root}
 	bind:clientWidth={width}
+	data-measured={width > 0 ? '' : undefined}
 	class="samples"
 	class:small
 	class:paint
@@ -260,6 +263,7 @@
 				style:visibility={opacity <= 0 ? 'hidden' : 'visible'}
 				style:opacity={Math.max(0, opacity)}
 				style:z-index={i === raised ? 1001 : 1000 - Math.round(Math.abs(distance) * 100)}
+				style:--away={Math.min(3, Math.round(Math.abs(distance)))}
 				style:transform={place(distance)}
 				style:--paper={'#' + colors[0]}
 				style:--ink={'#' + colors[2]}
@@ -270,6 +274,7 @@
 				style:--weight={d.weight}
 				style:--case={d.casing ?? 'none'}
 				style:--slant={d.italic ? 'italic' : 'normal'}
+				style:--wide={d.casing === 'uppercase' && d.heading !== 'geist-mono' ? 0.7 : 0.57}
 				{...controls}
 				onclick={(event) => activate(event, i)}
 			>
@@ -415,6 +420,13 @@
 	}
 	[data-picker='wheel'].small {
 		height: 115px;
+	}
+	/* The server cannot measure: the wheel is as wide as the screen allows, so the screen decides
+	 * its room, the same as once measured. Its cards stay hidden until then (SwitcherFan). */
+	@media (width < 560px) {
+		[data-picker='wheel']:not([data-measured]) {
+			height: 115px;
+		}
 	}
 	[data-picker='wheel'].small button {
 		width: 93px;

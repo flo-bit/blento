@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
+	import { profileOf } from '../document.ts';
+	import { Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
 	import type { StoredPage } from '@atmo-dev/kit/page-editor/core';
-	import { profileStyle, readHeader } from '#lib/page/header.ts';
+	import { pictureHidden, profileStyle, readHeader } from '#lib/page/header.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 
 	let { ed, page }: { ed: EditorState; page: StoredPage } = $props();
@@ -24,3 +25,11 @@
 	<ToggleGroupItem value="compact">Compact</ToggleGroupItem>
 	<ToggleGroupItem value="none">Off</ToggleGroupItem>
 </ToggleGroup>
+{#if position !== 'none'}
+	<Label>
+		<Checkbox
+			checked={!pictureHidden(profileOf(page))}
+			onchange={(event) => ed.showPicture(page, event.currentTarget.checked)}
+		/>Show picture
+	</Label>
+{/if}
