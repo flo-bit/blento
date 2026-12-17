@@ -12,8 +12,10 @@ export interface Example {
 	settings: Record<string, unknown>;
 	/** What `load` returned for the card, keyed as the view reads it (`LOADED_KEYS`). */
 	saved?: unknown;
-	/** The public account whose records the card reads live (its owner). */
+	/** The page owner: whose records a card of the owner's data reads (posts, plays, events). */
 	owner?: { did: string; handle: string };
+	/** The card reads a real public source in the browser, so it can be shown live. */
+	live?: boolean;
 	color?: string;
 }
 
@@ -142,6 +144,7 @@ const curated: Record<string, Example[]> = {
 	latestPost: [
 		{
 			id: 'flo',
+			live: true,
 			name: 'flo-bit.dev',
 			owner: FLO,
 			settings: {},
@@ -152,6 +155,7 @@ const curated: Record<string, Example[]> = {
 		{
 			id: 'bluesky',
 			name: 'Bluesky post',
+			live: true,
 			owner: BSKY,
 			settings: {
 				uri: `at://${BSKY.did}/app.bsky.feed.post/3n4sllz2yc22e`,
@@ -168,6 +172,7 @@ const curated: Record<string, Example[]> = {
 	blueskyFeed: [
 		{
 			id: 'flo',
+			live: true,
 			name: 'flo-bit.dev',
 			owner: FLO,
 			settings: {},
@@ -180,10 +185,13 @@ const curated: Record<string, Example[]> = {
 			}
 		}
 	],
-	recentTealFMPlays: [{ id: 'flo', name: 'flo-bit.dev', owner: FLO, settings: {}, saved: plays }],
+	recentTealFMPlays: [
+		{ id: 'flo', live: true, name: 'flo-bit.dev', owner: FLO, settings: {}, saved: plays }
+	],
 	githubProfile: [
 		{
 			id: 'flo',
+			live: true,
 			name: 'flo-bit',
 			settings: { user: 'flo-bit', href: 'https://github.com/flo-bit' },
 			owner: FLO
@@ -192,6 +200,7 @@ const curated: Record<string, Example[]> = {
 	githubContributors: [
 		{
 			id: 'blento',
+			live: true,
 			name: 'flo-bit/blento',
 			owner: FLO,
 			settings: { owner: 'flo-bit', repo: 'blento', href: 'https://github.com/flo-bit/blento' }
@@ -200,6 +209,7 @@ const curated: Record<string, Example[]> = {
 	event: [
 		{
 			id: 'berlin',
+			live: true,
 			name: 'Meetup',
 			owner: BERLIN,
 			settings: { uri: `at://${BERLIN.did}/community.lexicon.calendar.event/3n3w42xgmjc4e` },
@@ -222,6 +232,7 @@ const curated: Record<string, Example[]> = {
 	rssFeed: [
 		{
 			id: 'overreacted',
+			live: true,
 			name: 'overreacted.io',
 			owner: FLO,
 			settings: { href: 'https://overreacted.io/rss.xml', itemCount: 5, showDescription: true },
@@ -241,6 +252,7 @@ const curated: Record<string, Example[]> = {
 	'plyr-fm-collection': [
 		{
 			id: 'demos',
+			live: true,
 			name: 'demos',
 			settings: { href: 'https://plyr.fm/embed/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s' }
 		}
@@ -248,6 +260,7 @@ const curated: Record<string, Example[]> = {
 	webtile: [
 		{
 			id: 'dice',
+			live: true,
 			name: 'Dice',
 			owner: FLO,
 			settings: { uri: `at://${FLO.did}/ing.dasl.masl/3n3sba5lgkkon`, title: 'Dice' }
@@ -256,6 +269,7 @@ const curated: Record<string, Example[]> = {
 	'plyr-fm': [
 		{
 			id: 'snow-globe',
+			live: true,
 			name: 'Snow Globe',
 			settings: { href: 'https://plyr.fm/embed/track/trk_tebyc5u5qafmrqdmdmdgbb6c.3n3zelhmhez22' }
 		}

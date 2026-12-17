@@ -10,9 +10,12 @@ import { examplesOf, type Example } from './examples.ts';
 
 export interface Size {
 	label: string;
-	/** Desktop grid cells. */
+	/** Desktop grid cells (of 8). */
 	w: number;
 	h: number;
+	/** Phone grid cells (of 8): what the editor stores as the card's default arrangement. */
+	mw: number;
+	mh: number;
 }
 
 export interface Entry {
@@ -52,26 +55,34 @@ export function grouped(entries: Entry[]) {
 	})).filter((section) => section.entries.length);
 }
 
-/** The size presets the editor offers; a card without any keeps its one default size. */
-export function sizesOf(entry: Entry): Size[] {
-	const offered = presetsFor(CardDefinitionsByType[entry.cardType], false).filter(
-		() => entry.element.type.size?.resizable !== false
-	);
-	if (offered.length) return offered.map(({ label, w, h }) => ({ label, w, h }));
-	const own = entry.element.type.size?.wide?.default;
-	return [{ label: 'Default', w: own?.width ?? 4, h: own?.height ?? 2 }];
+/** The size a new card gets in the editor: `size.wide.default` and `size.default`. */
+export function defaultSize(entry: Entry): Size {
+	const size = entry.element.type.size;
+	const w = size?.wide?.default?.width ?? 4;
+	const h = size?.wide?.default?.height ?? 4;
+	return {
+		label: 'Default',
+		w,
+		h,
+		mw: size?.default?.width ?? Math.min(8, w * 2),
+		mh: size?.default?.height ?? h * 2
+	};
 }
 
-/** The size a new card gets in the editor. */
-export function defaultSize(entry: Entry): Size {
-	const own = entry.element.type.size?.wide?.default;
-	const sizes = sizesOf(entry);
-	return (
-		sizes.find((size) => size.w === own?.width && size.h === own?.height) ?? {
-			label: 'Default',
-			w: own?.width ?? sizes[0].w,
-			h: own?.height ?? sizes[0].h
-		}
+/**
+ * The size presets the editor offers in this arrangement (`CardSize.svelte`): the phone's own
+ * presets on a phone. A card with fewer than two keeps its default size, as the editor shows no
+ * choice then.
+ */
+export function sizesOf(entry: Entry, phone = false): Size[] {
+	const offered =
+		entry.element.type.size?.resizable === false
+			? []
+			: presetsFor(CardDefinitionsByType[entry.cardType], phone);
+	if (offered.length < 2) return [defaultSize(entry)];
+	// `width`/`height`: the preset in the arrangement's own units, as `CardSize` resizes to them.
+	return offered.map(({ label, w, h, width, height }) =>
+		phone ? { label, w, h, mw: width, mh: height } : { label, w, h, mw: w * 2, mh: h * 2 }
 	);
 }
 

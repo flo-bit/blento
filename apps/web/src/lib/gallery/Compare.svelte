@@ -13,7 +13,7 @@
 		live = false
 	}: { entry: Entry; example: Example; phone?: boolean; color?: string; live?: boolean } = $props();
 	const looks = $derived(looksOf(entry, example));
-	const sizes = $derived(sizesOf(entry));
+	const sizes = $derived(sizesOf(entry, phone));
 </script>
 
 {#each looks as look (look.id)}
@@ -21,7 +21,7 @@
 		<h2 class="mb-3 text-sm font-medium">{look.name}</h2>
 		<div class="flex flex-wrap items-start gap-6">
 			{#each sizes as size (size.label)}
-				{@const box = cardBox(size.w, size.h, phone)}
+				{@const box = phone ? cardBox(size.mw, size.mh, true) : cardBox(size.w, size.h, false)}
 				<figure class="flex flex-col gap-2" data-size={size.label}>
 					<Preview {entry} {example} {live} variant={{ size, look: look.id, color, phone }} />
 					<figcaption class="text-base-500 text-xs">

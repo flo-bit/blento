@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { elements } from '#lib/page-editor/registry.ts';
-import { catalog, looksOf, search, sizesOf } from './catalog.ts';
+import { catalog, defaultSize, entryOf, looksOf, search, sizesOf } from './catalog.ts';
 import { variantLeaf } from './build.ts';
 import { queryOf, readState } from '../dev/cards/state.ts';
 
@@ -19,7 +19,7 @@ describe('card gallery', () => {
 		const broken: string[] = [];
 		for (const entry of catalog)
 			for (const example of entry.examples)
-				for (const size of sizesOf(entry))
+				for (const size of [...sizesOf(entry), ...sizesOf(entry, true)])
 					for (const look of looksOf(entry, example)) {
 						const leaf = variantLeaf(entry, example, { size, look: look.id, phone: false }, DID);
 						if (!leaf) broken.push(`${entry.id} ${example.id}`);
@@ -29,10 +29,35 @@ describe('card gallery', () => {
 							entry.id !== 'social-icons'
 						)
 							broken.push(`${entry.id} ${look.id}`);
-						else if (leaf.item.w !== size.w || leaf.item.h !== size.h)
+						else if (
+							leaf.item.w !== size.w ||
+							leaf.item.h !== size.h ||
+							leaf.item.mobileW !== size.mw ||
+							leaf.item.mobileH !== size.mh
+						)
 							broken.push(`${entry.id} ${size.label}`);
 					}
 		expect(broken).toEqual([]);
+	});
+
+	it('uses the editor sizes: its own default, and the phone presets on a phone', () => {
+		// A new Bluesky feed is 4×6 wide and 8×10 on a phone (`size.default`), not 8×12.
+		expect(defaultSize(entryOf('blueskyFeed')!)).toMatchObject({ w: 4, h: 6, mw: 8, mh: 10 });
+		// Phone presets are the phone's own (`presetsFor(…, true)`): Tall does not fit a phone row.
+		expect(sizesOf(entryOf('link')!).map((s) => s.label)).toEqual([
+			'Small',
+			'Wide',
+			'Tall',
+			'Large'
+		]);
+		expect(sizesOf(entryOf('clock')!, true).map((s) => [s.label, s.mw, s.mh])).toEqual([
+			['Wide', 8, 4],
+			['Large', 8, 8]
+		]);
+		// Without a choice in the editor, the card keeps its own default size.
+		expect(sizesOf(entryOf('spotify-list-embed')!, true)).toEqual([
+			expect.objectContaining({ label: 'Default', w: 4, h: 5, mw: 8, mh: 10 })
+		]);
 	});
 
 	it('finds cards by name and other names', () => {

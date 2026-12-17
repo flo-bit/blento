@@ -13,7 +13,12 @@ test('dev card playground: gallery, comparison and URL state', async ({ page, ba
 
 	await page.goto('/dev/cards');
 	await expect(page.locator('[data-card-entry]').first()).toBeVisible({ timeout: 60_000 });
-	await page.getByRole('textbox', { name: 'Search cards' }).fill('clock');
+	// Typed key by key: the field keeps its focus and every letter.
+	const search = page.getByRole('textbox', { name: 'Search cards' });
+	await search.click();
+	await page.keyboard.type('clock', { delay: 80 });
+	await expect(search).toBeFocused();
+	await expect(search).toHaveValue('clock');
 	await expect(page).toHaveURL(/q=clock/);
 	await page.locator('[data-card-entry="clock"]').click();
 	await expect(page).toHaveURL(/card=clock/);
@@ -26,6 +31,12 @@ test('dev card playground: gallery, comparison and URL state', async ({ page, ba
 
 	await page.goto('/dev/cards?card=latestPost');
 	await expect(page.locator('[data-source="saved"]')).toBeVisible();
+	// A pasted address that does not fit stays on the card and says why.
+	await page.goto('/dev/cards?card=blueskyPost&input=nope');
+	await expect(page.locator('[data-notice]')).toBeVisible();
+	await expect(page.locator('[data-card-entry]')).toHaveCount(0);
+	await page.goto('/dev/cards?card=clock&view=mobile');
+	await expect(page.locator('figcaption').first()).toHaveText('Wide · 8×4');
 	await expect(page.locator('figure').first()).toContainText('Wide');
 	expect(errors).toEqual([]);
 });

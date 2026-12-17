@@ -6,10 +6,9 @@ export const GRID = {
 	mobile: { width: 374, columns: 8 }
 } as const;
 
-/** Width and height in px of a card of `w` by `h` desktop cells (on a phone, twice the units). */
+/** Width and height in px of a card of these cells (of 8) in the page's grid. */
 export function cardBox(w: number, h: number, phone: boolean) {
 	const grid = phone ? GRID.mobile : GRID.desktop;
 	const unit = grid.width / grid.columns;
-	const cells = phone ? { w: Math.min(8, w * 2), h: h * 2 } : { w, h };
-	return { width: cells.w * unit, height: cells.h * unit, cells };
+	return { width: w * unit, height: h * unit, cells: { w, h } };
 }

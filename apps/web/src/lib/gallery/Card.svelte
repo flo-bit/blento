@@ -45,7 +45,11 @@
 	// svelte-ignore state_referenced_locally
 	setPageHost({ ...host, liveSources: live ? () => liveReader(did) : undefined });
 
-	const box = $derived(cardBox(leaf.item.w, leaf.item.h, phone));
+	const box = $derived(
+		phone
+			? cardBox(leaf.item.mobileW, leaf.item.mobileH, true)
+			: cardBox(leaf.item.w, leaf.item.h, false)
+	);
 </script>
 
 <!-- The card's box on the page; inside, the grid's full width, so `cqw` sizes and the 42rem

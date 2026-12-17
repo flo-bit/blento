@@ -71,8 +71,8 @@ export function variantLeaf(
 	did: string
 ): Leaf | null {
 	const todo: ItemContext['todo'] = [];
-	const { w, h } = variant.size;
-	const narrow = { x: 0, y: 0, width: Math.min(8, w * 2), height: h * 2 };
+	const { w, h, mw, mh } = variant.size;
+	const narrow = { x: 0, y: 0, width: mw, height: mh };
 	let node: PageNode;
 	try {
 		node = stored(entry, example, did, todo);
@@ -105,7 +105,7 @@ export function variantLeaf(
 
 /** Types still drawn by a legacy component without a v3 kind: their item, as the fixture has it. */
 function legacyLeaf(entry: Entry, example: Example, variant: Variant): Leaf {
-	const { w, h } = variant.size;
+	const { w, h, mw, mh } = variant.size;
 	const cardData = { ...example.settings, ...(variant.look !== 'auto' && { look: variant.look }) };
 	return {
 		type: 'leaf',
@@ -121,11 +121,11 @@ function legacyLeaf(entry: Entry, example: Example, variant: Variant): Leaf {
 			h,
 			mobileX: 0,
 			mobileY: 0,
-			mobileW: Math.min(8, w * 2),
-			mobileH: h * 2
+			mobileW: mw,
+			mobileH: mh
 		},
 		body: { kind: 'card' },
-		span: { narrow: [Math.min(8, w * 2), h * 2], wide: [w, h] }
+		span: { narrow: [mw, mh], wide: [w, h] }
 	} as Leaf;
 }
 
