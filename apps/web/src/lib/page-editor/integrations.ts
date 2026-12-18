@@ -1,10 +1,17 @@
 import type { PageNode } from '@atmo-dev/kit/page';
 import { newCardNode, everyId } from '@atmo-dev/kit/page-editor/core';
-import { CalendarDays, Images, MessageCircle, Newspaper, Rss } from '@sketchyicons/svelte';
+import {
+	CalendarDays,
+	Images,
+	MessageCircle,
+	Newspaper,
+	Rss,
+	type IconNode
+} from '@sketchyicons/svelte';
 import { readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { grainAddress } from '../page/cards/grain/grain.ts';
 import type { EditorState } from './editor.svelte.ts';
-import { elementOf, type Element } from './registry.ts';
+import { elementOf, type Element, type Group } from './registry.ts';
 
 export type IntegrationTarget = {
 	kind: 'standalone' | 'tile' | 'gallery' | 'images';
@@ -19,25 +26,61 @@ const apps = [
 	{
 		id: 'bluesky',
 		name: 'Bluesky',
-		keywords: 'bsky profile latest recent posts social photos video media skeet tweet',
+		group: 'Social',
+		keywords: 'bsky profile latest recent posts post feed social photos video media skeet tweet',
 		icon: MessageCircle
 	},
 	{
 		id: 'articles',
 		name: 'Articles',
+		group: 'Writing & reading',
 		keywords:
-			'blog posts articles writing publication standard.site leaflet pckt offprint atmosphere',
+			'blog posts articles article writing publication standard.site leaflet pckt offprint atmosphere latest recent',
 		icon: Newspaper
 	},
 	{
 		id: 'events',
 		name: 'Events',
-		keywords: 'calendar meetup rsvp atmo.rsvp smokesignal upcoming next event',
+		group: 'Social',
+		keywords:
+			'calendar meetup rsvp rsvps going attending atmo.rsvp smokesignal upcoming next event',
 		icon: CalendarDays
 	},
-	{ id: 'grain', name: 'Grain', keywords: 'gallery photos pictures album', icon: Images },
-	{ id: 'rss', name: 'RSS', keywords: 'atom news feed blog', icon: Rss }
-];
+	{
+		id: 'grain',
+		name: 'Grain',
+		group: 'Photos & video',
+		keywords: 'photo gallery photos pictures album',
+		icon: Images
+	},
+	{ id: 'rss', name: 'RSS', group: 'Writing & reading', keywords: 'atom news feed blog', icon: Rss }
+] as const satisfies readonly {
+	id: string;
+	name: string;
+	group: Group;
+	keywords: string;
+	icon: IconNode;
+}[];
+export type App = (typeof apps)[number];
+/** The owner's upcoming events, soonest first: one for Next event, five for Upcoming events. */
+export const eventFeed = (count: number): Feed => ({
+	sources: [{ kind: 'events', count, soonest: true }],
+	count
+});
+/** The app that now offers a former chooser entry. */
+const SOURCE_APPS: Record<string, App['id']> = {
+	blueskyPost: 'bluesky',
+	latestPost: 'bluesky',
+	blueskyFeed: 'bluesky',
+	blueskyMedia: 'bluesky',
+	event: 'events',
+	upcomingEvents: 'events',
+	upcomingRsvps: 'events',
+	'grain-gallery': 'grain',
+	rssFeed: 'rss',
+	publicationList: 'articles'
+};
+export const appOf = (element: Element) => SOURCE_APPS[element.type.cardType];
 export function isSourceElement(element: Element) {
 	return [
 		'blueskyPost',
@@ -48,14 +91,16 @@ export function isSourceElement(element: Element) {
 		'upcomingEvents',
 		'grain-gallery',
 		'rssFeed',
-		'publicationList'
+		'publicationList',
+		// Offered inside Events.
+		'upcomingRsvps'
 	].includes(element.type.cardType);
 }
 export function allowedCard(target: IntegrationTarget, type: string) {
 	const entry = elementOf(type);
 	return entry && target.accepts(entry) ? entry : undefined;
 }
-export function integrationEntries(target: IntegrationTarget) {
+export function integrationEntries(target: IntegrationTarget): App[] {
 	const empty = target.kind === 'gallery';
 	if (target.kind === 'images')
 		return apps.filter((app) => app.id === 'bluesky' && !!allowedCard(target, 'image'));
@@ -71,8 +116,17 @@ export function integrationEntries(target: IntegrationTarget) {
 				);
 			case 'grain':
 				return empty || allowedCard(target, 'grain-gallery');
+			// A single article or feed item is an ordinary Link.
+			case 'articles':
+			case 'rss':
+				return !empty && (target.feeds || !!allowedCard(target, 'link'));
 			case 'events':
-				return !empty && ((target.feeds && target.hasOwner) || allowedCard(target, 'event'));
+				return (
+					!empty &&
+					((target.feeds && target.hasOwner) ||
+						!!allowedCard(target, 'event') ||
+						!!allowedCard(target, 'upcomingRsvps'))
+				);
 			default:
 				return !empty && target.feeds;
 		}

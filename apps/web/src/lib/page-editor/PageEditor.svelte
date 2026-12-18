@@ -80,7 +80,7 @@
 	import { previewPage } from './preview.remote.ts';
 	import { myGalleries } from './grain.remote.ts';
 	import GrainPicker from './ui/GrainPicker.svelte';
-	import { elementOf, type Element } from './registry.ts';
+	import { elementOf, familyOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import { pickerDrag, type PickerItem } from './picker-drag.ts';
@@ -563,6 +563,8 @@
 	let siteOpen = $state(false);
 	let siteButton = $state<HTMLButtonElement | null>(null);
 	let newLink = $state.raw<Element>();
+	/** The address a new link dialog starts with (a platform picked by name). */
+	let linkPrefill = $state<string>();
 	let filePicker = $state<HTMLInputElement>();
 	function cancelPick() {
 		newLink = undefined;
@@ -815,7 +817,12 @@
 		if (id === 'text')
 			root?.querySelector<HTMLElement>('[contenteditable=true], textarea')?.focus();
 	}
-	let appDrop = $state.raw<{ id: string; initial?: string; target: Placement }>();
+	let appDrop = $state.raw<{
+		id?: string;
+		family?: string;
+		initial?: string;
+		target: Placement;
+	}>();
 	let stopDrag: (() => void) | undefined;
 	onDestroy(() => stopDrag?.());
 	function lift(event: PointerEvent, name: string, item: PickerItem) {
@@ -838,7 +845,15 @@
 				ed.slot = target.collection ? null : cardSlot(ed.open);
 				if ('layout' in item) void insertLayout(item.layout);
 				else if ('element' in item) pick(item.element, item.settings);
-				else {
+				else if ('family' in item) {
+					// Choose the variant for the destination it was dropped on, if there is a choice.
+					const fit = ed.fitting.filter((entry) => familyOf(entry) === item.family);
+					if (fit.length === 1) pick(fit[0]);
+					else {
+						appDrop = { family: item.family, target };
+						adding = 'elements';
+					}
+				} else {
 					appDrop = { id: item.app, initial: item.initial, target };
 					adding = 'elements';
 				}
@@ -846,8 +861,9 @@
 		);
 	}
 	/** An element was picked in the chooser: added now, or after its creation dialog. */
-	function pick(element: Element, settings?: Record<string, unknown>) {
+	function pick(element: Element, settings?: Record<string, unknown>, prefill?: string) {
 		const kind = element.type.cardType;
+		linkPrefill = prefill;
 		if (
 			!settings &&
 			kind === 'text' &&
@@ -1342,6 +1358,7 @@
 						}
 					: undefined}
 				bigIcon={newLink.type.type === 'bigsocial'}
+				initial={linkPrefill}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
 				button={newLink.type.cardType === 'button'}
@@ -1961,7 +1978,7 @@
 			onCloseAutoFocus={closeFocus}
 			class={adding === 'sticker'
 				? 'w-80'
-				: 'flex h-[min(40rem,calc(100dvh-10rem))] max-h-[calc(100dvh-10rem)] w-[32rem] flex-col'}
+				: 'flex h-[min(40rem,calc(100dvh-10rem))] max-h-[calc(100dvh-10rem)] w-[32rem] flex-col has-[[data-picker-header]]:[&>header]:hidden'}
 		>
 			{#if adding === 'sticker'}
 				<StickerPicker
@@ -2005,6 +2022,10 @@
 					onlayout={insertLayout}
 					onlift={lift}
 					initialApp={appDrop?.target === ed.insertion ? appDrop : undefined}
+					onclose={() => {
+						adding = null;
+						ed.endAdd();
+					}}
 					ondone={() => {
 						added = true;
 						adding = null;

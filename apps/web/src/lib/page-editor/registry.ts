@@ -4,9 +4,8 @@
  * `Item` bridge (`Leaf.svelte`), as the published site draws it; it moves to the kit's views with
  * the renderer track (R4c+, R5a).
  *
- * The element chooser follows `elements`: the core types that can be created, grouped and named
- * as in the round-3 prototype (Basics, Utilities, Media, Social, Content, Visual), with icons and
- * search words.
+ * The element chooser follows `elements`: the core types that can be created, in the categories
+ * of `GROUPS`, with icons and search words. Variants of one service share a `family` tile.
  */
 import {
 	coreCardTypes,
@@ -64,9 +63,32 @@ import { configuredFeed } from '../page/feed.ts';
 import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 
-/** The groups of the chooser, in order. */
-export const GROUPS = ['Basics', 'Utilities', 'Media', 'Social', 'Content', 'Visual'] as const;
+const SOCIAL_WORDS =
+	'socials media profiles instagram youtube tiktok mastodon github germ bluesky twitter linkedin twitch threads facebook discord';
+
+/** The categories of the chooser, in order. Basics has no heading. */
+export const GROUPS = [
+	'Basics',
+	'Photos & video',
+	'Music',
+	'Social',
+	'Writing & reading',
+	'Developer',
+	'Widgets',
+	'Creative'
+] as const;
 export type Group = (typeof GROUPS)[number];
+/** The chooser's former group names still find their cards. */
+export const GROUP_WORDS: Record<Group, string> = {
+	Basics: 'basic',
+	'Photos & video': 'media photos videos',
+	Music: 'media audio',
+	Social: 'people',
+	'Writing & reading': 'content blog',
+	Developer: 'code social',
+	Widgets: 'utilities tools',
+	Creative: 'visual fun'
+};
 
 export interface Element {
 	type: CoreCardType;
@@ -74,6 +96,13 @@ export interface Element {
 	icon: IconNode;
 	group: Group;
 	keywords: string;
+	/** A shorter name for its tile in the chooser. */
+	tile?: string;
+	/** Variants of one service share a tile (plyr.fm song and playlist). Defaults to the card type. */
+	family?: string;
+	/** The variant's name inside its family's tile, and a short line about it. */
+	variant?: string;
+	about?: string;
 	/** Omit to use each section's default. Only controls insertion, never rendering. */
 	sections?: readonly SectionKind[];
 	/** Use the card's creation dialog before inserting it (for example, a map's place). */
@@ -90,6 +119,64 @@ export function fits(kind: SectionKind, element?: Element): boolean {
 
 type Spec = Omit<Element, 'type'> & { cardType: string };
 
+/** The tile names of services with several variants. */
+export const FAMILIES: Record<string, string> = {
+	social: 'Social icons',
+	plyr: 'plyr.fm',
+	listenbrainz: 'ListenBrainz',
+	github: 'GitHub',
+	status: 'Status'
+};
+/** Tile order inside each category: card families, `app-<id>` integrations and extras. */
+export const TILE_ORDER = [
+	'link',
+	'text',
+	'image',
+	'button',
+	'section',
+	'social',
+	'video',
+	'youtubeVideo',
+	'gif',
+	'app-grain',
+	'latestLivestream',
+	'spotify-list-embed',
+	'apple-music-embed',
+	'soundcloud-embed',
+	'bandcamp-embed',
+	'plyr',
+	'listenbrainz',
+	'recentTealFMPlays',
+	'recentRockskyPlays',
+	'app-bluesky',
+	'friends',
+	'guestbook',
+	'app-events',
+	'app-articles',
+	'app-rss',
+	'sembleCollection',
+	'margin',
+	'recentPopfeedReviews',
+	'github',
+	'npmxLikes',
+	'atprotocollections',
+	'clock',
+	'countdown',
+	'mapLocation',
+	'vcard',
+	'webtile',
+	'draw',
+	'sticker',
+	'fluid-text',
+	'status',
+	'atmochiPet',
+	'rpgActor'
+];
+export const familyOf = (entry: Element) => entry.family ?? entry.type.type;
+/** The name of a tile: its family's, or the element's short name. */
+export const tileName = (entry: Element, single = false) =>
+	(!single && entry.family && FAMILIES[entry.family]) || entry.tile || entry.name;
+
 const SPECS: Spec[] = [
 	// Basics
 	{
@@ -98,7 +185,7 @@ const SPECS: Spec[] = [
 		name: 'Link',
 		icon: Link,
 		group: 'Basics',
-		keywords: 'url website bookmark'
+		keywords: 'url website bookmark tangled'
 	},
 	{
 		cardType: 'text',
@@ -133,116 +220,46 @@ const SPECS: Spec[] = [
 		keywords: 'title section divider'
 	},
 	{
-		cardType: 'mapLocation',
-		name: 'Map',
-		icon: MapPin,
-		group: 'Utilities',
-		keywords: 'location place city where',
-		needs: 'create'
-	},
-	// Utilities
-	{
-		cardType: 'clock',
+		cardType: 'bigsocial',
 		sections: ['grid', 'links'],
-		name: 'Clock',
-		icon: Clock,
-		group: 'Utilities',
-		keywords: 'time timezone'
+		name: 'Big social icon',
+		icon: Share2,
+		group: 'Basics',
+		family: 'social',
+		variant: 'One large icon',
+		about: 'A single profile, shown big',
+		keywords: `single large ${SOCIAL_WORDS}`
 	},
-	{
-		cardType: 'countdown',
-		sections: ['grid', 'links'],
-		name: 'Countdown',
-		icon: Hourglass,
-		group: 'Utilities',
-		keywords: 'date days until launch timer'
-	},
-	{
-		cardType: 'vcard',
-		sections: ['grid', 'links'],
-		name: 'Contact card',
-		icon: Contact,
-		group: 'Utilities',
-		keywords: 'vcard phone email address save'
-	},
-	// Media
-	{
-		cardType: 'youtubeVideo',
-		name: 'YouTube',
-		icon: Play,
-		group: 'Media',
-		keywords: 'video',
-		needs: 'create'
-	},
+	// Photos & video
 	{
 		cardType: 'video',
 		name: 'Video',
 		icon: Video,
-		group: 'Media',
+		group: 'Photos & video',
 		keywords: 'movie clip mp4',
+		needs: 'create'
+	},
+	{
+		cardType: 'youtubeVideo',
+		name: 'YouTube',
+		icon: Play,
+		group: 'Photos & video',
+		keywords: 'video',
 		needs: 'create'
 	},
 	{
 		cardType: 'gif',
 		name: 'GIF',
 		icon: ImagePlay,
-		group: 'Media',
+		group: 'Photos & video',
 		keywords: 'giphy animation',
-		needs: 'create'
-	},
-	{
-		cardType: 'spotify-list-embed',
-		name: 'Spotify',
-		icon: Music,
-		group: 'Media',
-		keywords: 'music song album playlist podcast',
-		needs: 'create'
-	},
-	{
-		cardType: 'apple-music-embed',
-		name: 'Apple Music',
-		icon: Music,
-		group: 'Media',
-		keywords: 'music song album playlist',
-		needs: 'create'
-	},
-	{
-		cardType: 'bandcamp-embed',
-		name: 'Bandcamp',
-		icon: Disc3,
-		group: 'Media',
-		keywords: 'music album',
-		needs: 'create'
-	},
-	{
-		cardType: 'soundcloud-embed',
-		name: 'SoundCloud',
-		icon: Waves,
-		group: 'Media',
-		keywords: 'music track',
-		needs: 'create'
-	},
-	{
-		cardType: 'plyr-fm',
-		name: 'plyr.fm song',
-		icon: Podcast,
-		group: 'Media',
-		keywords: 'music track audio',
-		needs: 'create'
-	},
-	{
-		cardType: 'plyr-fm-collection',
-		name: 'plyr.fm playlist',
-		icon: Podcast,
-		group: 'Media',
-		keywords: 'music album audio',
 		needs: 'create'
 	},
 	{
 		cardType: 'blueskyMedia',
 		name: 'Bluesky media',
 		icon: Images,
-		group: 'Media',
+		group: 'Photos & video',
 		keywords: 'photo video post',
 		needs: 'create'
 	},
@@ -251,71 +268,112 @@ const SPECS: Spec[] = [
 		sections: ['grid', 'links'],
 		name: 'Photo gallery',
 		icon: Images,
-		group: 'Media',
+		group: 'Photos & video',
 		keywords: 'photos pictures album grain',
 		needs: 'create'
 	},
 	{
 		cardType: 'latestLivestream',
 		name: 'Latest livestream',
+		tile: 'Livestream',
 		icon: Radio,
-		group: 'Media',
-		keywords: 'stream live streamplace'
+		group: 'Photos & video',
+		keywords: 'latest stream live streamplace video'
+	},
+	// Music
+	{
+		cardType: 'spotify-list-embed',
+		name: 'Spotify',
+		icon: Music,
+		group: 'Music',
+		keywords: 'song album playlist podcast',
+		needs: 'create'
+	},
+	{
+		cardType: 'apple-music-embed',
+		name: 'Apple Music',
+		icon: Music,
+		group: 'Music',
+		keywords: 'song album playlist',
+		needs: 'create'
+	},
+	{
+		cardType: 'soundcloud-embed',
+		name: 'SoundCloud',
+		icon: Waves,
+		group: 'Music',
+		keywords: 'track song',
+		needs: 'create'
+	},
+	{
+		cardType: 'bandcamp-embed',
+		name: 'Bandcamp',
+		icon: Disc3,
+		group: 'Music',
+		keywords: 'album',
+		needs: 'create'
+	},
+	{
+		cardType: 'plyr-fm',
+		name: 'plyr.fm song',
+		icon: Podcast,
+		group: 'Music',
+		family: 'plyr',
+		variant: 'Song',
+		about: 'One track with a player',
+		keywords: 'track audio',
+		needs: 'create'
+	},
+	{
+		cardType: 'plyr-fm-collection',
+		name: 'plyr.fm playlist',
+		icon: Podcast,
+		group: 'Music',
+		family: 'plyr',
+		variant: 'Playlist',
+		about: 'An album or playlist',
+		keywords: 'album audio',
+		needs: 'create'
 	},
 	{
 		cardType: 'listenbrainzNowPlaying',
 		name: 'ListenBrainz now playing',
 		icon: AudioLines,
-		group: 'Media',
-		keywords: 'music listening',
+		group: 'Music',
+		family: 'listenbrainz',
+		variant: 'Now playing',
+		about: 'What you’re listening to right now',
+		keywords: 'listening current',
 		needs: 'create'
 	},
 	{
 		cardType: 'listenbrainzRecentListens',
 		name: 'ListenBrainz listens',
 		icon: AudioLines,
-		group: 'Media',
-		keywords: 'music listening scrobbles',
+		group: 'Music',
+		family: 'listenbrainz',
+		variant: 'Recent listens',
+		about: 'Your latest tracks',
+		keywords: 'listening scrobbles',
 		needs: 'create'
 	},
 	{
 		cardType: 'recentTealFMPlays',
 		name: 'teal.fm plays',
+		tile: 'teal.fm',
 		icon: AudioLines,
-		group: 'Media',
-		keywords: 'music songs listening scrobbles teal'
+		group: 'Music',
+		keywords: 'songs listening scrobbles recent plays teal'
 	},
 	{
 		cardType: 'recentRockskyPlays',
 		name: 'Rocksky plays',
+		tile: 'Rocksky',
 		icon: AudioLines,
-		group: 'Media',
-		keywords: 'music songs listening scrobbles'
-	},
-	{
-		cardType: 'recentPopfeedReviews',
-		name: 'Popfeed reviews',
-		icon: Star,
-		group: 'Media',
-		keywords: 'movies books games ratings tv'
-	},
-	{
-		cardType: 'statusphere',
-		name: 'Status',
-		icon: Smile,
-		group: 'Media',
-		keywords: 'emoji mood statusphere'
+		group: 'Music',
+		keywords: 'songs listening scrobbles recent plays'
 	},
 	// Social
-	{
-		cardType: 'bigsocial',
-		sections: ['grid', 'links'],
-		name: 'Big social icon',
-		icon: Share2,
-		group: 'Basics',
-		keywords:
-			'single large socials media instagram youtube tiktok mastodon github icon germ profiles bluesky twitter linkedin twitch threads facebook discord'
-	},
 	{
 		cardType: 'latestPost',
 		name: 'Latest post',
@@ -374,13 +432,57 @@ const SPECS: Spec[] = [
 		name: 'My RSVPs',
 		icon: CalendarDays,
 		group: 'Social',
-		keywords: 'events going calendar'
+		keywords: 'events going attending rsvp rsvps calendar'
 	},
+	// Writing & reading
+	{
+		cardType: 'rssFeed',
+		name: 'RSS feed',
+		icon: Rss,
+		group: 'Writing & reading',
+		keywords: 'blog news articles atom'
+	},
+	{
+		cardType: 'publicationList',
+		name: 'Blog posts',
+		icon: Newspaper,
+		group: 'Writing & reading',
+		keywords: 'articles writing publication'
+	},
+	{
+		cardType: 'sembleCollection',
+		name: 'Semble collection',
+		tile: 'Semble',
+		icon: Bookmark,
+		group: 'Writing & reading',
+		keywords: 'collection links bookmarks reading',
+		needs: 'create'
+	},
+	{
+		cardType: 'margin',
+		name: 'Margin highlights',
+		tile: 'Margin',
+		icon: Highlighter,
+		group: 'Writing & reading',
+		keywords: 'highlights annotations bookmarks reading quotes'
+	},
+	{
+		cardType: 'recentPopfeedReviews',
+		name: 'Popfeed reviews',
+		tile: 'Popfeed',
+		icon: Star,
+		group: 'Writing & reading',
+		keywords: 'reviews movies books games ratings tv'
+	},
+	// Developer
 	{
 		cardType: 'githubProfile',
 		name: 'GitHub profile',
 		icon: GitBranch,
-		group: 'Social',
+		group: 'Developer',
+		family: 'github',
+		variant: 'Profile',
+		about: 'Your contribution graph',
 		keywords: 'code repos developer',
 		needs: 'create'
 	},
@@ -388,98 +490,119 @@ const SPECS: Spec[] = [
 		cardType: 'githubContributors',
 		name: 'GitHub contributors',
 		icon: GitBranch,
-		group: 'Social',
-		keywords: 'code repo developers people',
+		group: 'Developer',
+		family: 'github',
+		variant: 'Repository contributors',
+		about: 'Everyone who worked on a repository',
+		keywords: 'code repo repository developers people',
 		needs: 'create'
 	},
 	{
-		cardType: 'sembleCollection',
-		name: 'Semble collection',
-		icon: Bookmark,
-		group: 'Social',
-		keywords: 'links bookmarks reading',
-		needs: 'create'
+		cardType: 'npmxLikes',
+		name: 'npmx likes',
+		tile: 'npmx',
+		icon: Heart,
+		group: 'Developer',
+		keywords: 'likes npm packages javascript'
 	},
 	{
 		cardType: 'atprotocollections',
 		name: 'My Atmosphere',
 		icon: Database,
-		group: 'Social',
+		group: 'Developer',
 		keywords: 'my records collections data apps account'
 	},
+	// Widgets
 	{
-		cardType: 'bufoStatus',
-		name: 'Bufo status',
-		icon: Smile,
-		group: 'Social',
-		keywords: 'frog emoji mood'
+		cardType: 'clock',
+		sections: ['grid', 'links'],
+		name: 'Clock',
+		icon: Clock,
+		group: 'Widgets',
+		keywords: 'time timezone'
 	},
 	{
-		cardType: 'rpgActor',
-		name: 'RPG character',
-		icon: Swords,
-		group: 'Social',
-		keywords: 'game sprite avatar'
+		cardType: 'countdown',
+		sections: ['grid', 'links'],
+		name: 'Countdown',
+		icon: Hourglass,
+		group: 'Widgets',
+		keywords: 'date days until launch timer'
 	},
 	{
-		cardType: 'atmochiPet',
-		name: 'Atmochi pet',
-		icon: PawPrint,
-		group: 'Social',
-		keywords: 'atmochi tamagotchi creature sprite game'
+		cardType: 'mapLocation',
+		name: 'Map',
+		icon: MapPin,
+		group: 'Widgets',
+		keywords: 'location place city where',
+		needs: 'create'
 	},
 	{
-		cardType: 'npmxLikes',
-		name: 'npmx likes',
-		icon: Heart,
-		group: 'Social',
-		keywords: 'npm packages javascript'
-	},
-	{
-		cardType: 'margin',
-		name: 'Margin highlights',
-		icon: Highlighter,
-		group: 'Social',
-		keywords: 'annotations bookmarks reading quotes'
-	},
-	// Content
-	{
-		cardType: 'rssFeed',
-		name: 'RSS feed',
-		icon: Rss,
-		group: 'Content',
-		keywords: 'blog news articles atom'
-	},
-	{
-		cardType: 'publicationList',
-		name: 'Blog posts',
-		icon: Newspaper,
-		group: 'Content',
-		keywords: 'articles writing publication'
+		cardType: 'vcard',
+		sections: ['grid', 'links'],
+		name: 'Contact card',
+		icon: Contact,
+		group: 'Widgets',
+		keywords: 'vcard phone email address save'
 	},
 	{
 		cardType: 'webtile',
 		name: 'WebTile',
 		icon: Blocks,
-		group: 'Media',
+		group: 'Widgets',
 		sections: ['grid', 'links'],
 		keywords: 'web tile interactive mini app games widgets atmo apps'
 	},
-	// Visual
+	// Creative
 	{
 		cardType: 'draw',
 		name: 'Drawing',
 		icon: Pencil,
-		group: 'Visual',
+		group: 'Creative',
 		keywords: 'sketch doodle paint'
 	},
 	{
 		cardType: 'fluid-text',
 		name: 'Fluid text',
 		icon: Type,
-		group: 'Visual',
+		group: 'Creative',
 		keywords: 'big animated title effect',
 		needs: 'create'
+	},
+	{
+		cardType: 'statusphere',
+		name: 'Status',
+		icon: Smile,
+		group: 'Creative',
+		family: 'status',
+		variant: 'Statusphere',
+		about: 'Your current status emoji',
+		keywords: 'status emoji mood'
+	},
+	{
+		cardType: 'bufoStatus',
+		name: 'Bufo status',
+		icon: Smile,
+		group: 'Creative',
+		family: 'status',
+		variant: 'Bufo',
+		about: 'Your Bufo frog status',
+		keywords: 'frog emoji mood'
+	},
+	{
+		cardType: 'atmochiPet',
+		name: 'Atmochi pet',
+		tile: 'Atmochi',
+		icon: PawPrint,
+		group: 'Creative',
+		keywords: 'pet tamagotchi creature sprite game'
+	},
+	{
+		cardType: 'rpgActor',
+		name: 'RPG character',
+		icon: Swords,
+		group: 'Creative',
+		keywords: 'game sprite avatar'
 	}
 ];
 
@@ -514,11 +637,15 @@ export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
 			...rest,
 			type: socialIcons,
 			name: socialIcons.meta.name,
-			keywords:
-				'small list row links socials icons instagram youtube tiktok mastodon github germ profiles bluesky twitter linkedin twitch threads facebook discord'
+			variant: 'Row of icons',
+			about: 'Several profiles together',
+			keywords: `small list row links icons ${SOCIAL_WORDS}`
 		});
 	return entries;
 });
+
+export const familyMembers = (family: string) =>
+	elements.filter((entry) => familyOf(entry) === family);
 
 /** Placement, transfer and clipboard metadata for a generated list. The four
  * creation choices and the source editor use withFeed, never a legacy writer. */
@@ -536,7 +663,7 @@ const liveElement: Element = {
 	type: liveFeed,
 	name: 'Live feed',
 	icon: Rss,
-	group: 'Content',
+	group: 'Writing & reading',
 	keywords: '',
 	sections: ['grid', 'links']
 };
@@ -604,8 +731,10 @@ export const registry: CardRegistry = buildRegistry(cardTypes);
 /** The search words of an element: its name, its other names and its group. */
 export function matches(entry: Element, query: string[]): boolean {
 	const words = query.flatMap((word) => word.split(/[^a-z0-9]+/)).filter(Boolean);
-	const hay = `${entry.name} ${entry.keywords} ${entry.group} ${entry.type.meta.name}`
-		.toLowerCase()
-		.split(/[^a-z0-9]+/);
+	const family = entry.family ? FAMILIES[entry.family] : '';
+	const hay =
+		`${entry.name} ${entry.tile ?? ''} ${family} ${entry.variant ?? ''} ${entry.keywords} ${entry.group} ${GROUP_WORDS[entry.group]} ${entry.type.meta.name}`
+			.toLowerCase()
+			.split(/[^a-z0-9]+/);
 	return words.every((word) => hay.some((part) => part.startsWith(word)));
 }

@@ -26,6 +26,7 @@
 	import { readFeed } from '../../page/feed.ts';
 	import CardColor from './CardColor.svelte';
 	import CardLook from './CardLook.svelte';
+	import SocialShape from './SocialShape.svelte';
 	import { sections } from '../../page/sections.ts';
 	import { blockOptions, isBlock } from '#lib/page/blocks.ts';
 	import { blockSettings } from '#lib/page-blocks/editor.ts';
@@ -148,6 +149,7 @@
 				/>{/key}
 		{:else if controls.social}
 			{@const group = readSocial(node)}
+			{#if group.links.length === 1 && !ed.contentOnly}<SocialShape {ed} {node} row />{/if}
 			<Position
 				{grid}
 				align={group.align}
@@ -274,6 +276,7 @@
 					? 'Shown as published. Move or resize it here.'
 					: 'Made in another app. It stays as it is.'}
 			</p>{/if}
+		{#if type?.type === 'bigsocial' && !ed.contentOnly}<SocialShape {ed} {node} row={false} />{/if}
 		{#if type && (grid || solo || controls.kind === 'button' || type.cardType === 'bigsocial')}<CardLook
 				{ed}
 				{node}

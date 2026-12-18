@@ -6,6 +6,7 @@
 	import { pasteAddresses, socialBatch } from '../social.ts';
 	import { maxPastedLinks } from '../paste-links.ts';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { untrack } from 'svelte';
 	import { detectPlatform, platformsData } from '../../page/platforms.ts';
 	import Sheet from './Sheet.svelte';
 	import WebTilePicker from './WebTilePicker.svelte';
@@ -21,6 +22,7 @@
 		bigIcon = false,
 		feed = false,
 		tile = false,
+		initial = '',
 		onadd,
 		onswitch,
 		oncancel
@@ -32,12 +34,14 @@
 		bigIcon?: boolean;
 		feed?: boolean;
 		tile?: boolean;
+		/** The address the field starts with. */
+		initial?: string;
 		onadd: (settings: Record<string, string>) => void;
 		onswitch?: () => void;
 		oncancel: () => void;
 	} = $props();
 	const id = $props.id();
-	let address = $state('');
+	let address = $state(untrack(() => initial));
 	let title = $state('');
 	const page = $derived(ed && !social && !feed ? linkedPage(ed, address) : undefined);
 	let uri = $derived(page ? page.uri : button ? buttonAddress(address) : toUri(address.trim()));

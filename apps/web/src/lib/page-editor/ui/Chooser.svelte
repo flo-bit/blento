@@ -19,12 +19,28 @@
 	import { splitSide } from '../../page/split.ts';
 	import NewPage from './NewPage.svelte';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
-	import { bigSocialSettings, pasteAddresses, socialBatch } from '../social.ts';
-	import { matches, socialIcons, type Element } from '../registry.ts';
+	import { bigSocialSettings, pasteAddresses, platformQuery, socialBatch } from '../social.ts';
+	import {
+		FAMILIES,
+		GROUPS,
+		GROUP_WORDS,
+		TILE_ORDER,
+		familyOf,
+		matches,
+		socialIcons,
+		tileName,
+		type Element,
+		type Group
+	} from '../registry.ts';
+	import { logoOf, TILE_LOGOS, type TileLogo } from '../tile-logos.ts';
+	import TileMark from './TileMark.svelte';
+	import PickerHeader from './PickerHeader.svelte';
+	import ActionRow from './ActionRow.svelte';
 	import { integrationTarget, changed } from '../placement.ts';
 	import { kindOf } from '../document.ts';
 	import {
 		integrationEntries,
+		appOf,
 		connectGallery,
 		isSourceElement,
 		sourceForUrl,
@@ -40,16 +56,20 @@
 		onlayout,
 		onlift,
 		initialApp,
-		ondone
+		ondone,
+		onclose
 	}: {
 		ed: EditorState;
 		kind: AddKind;
 		onchoose: (kind: AddKind) => void;
-		onpick: (element: Element, settings?: Record<string, unknown>) => void;
+		/** `prefill` starts a link dialog with this address (instagram.com/). */
+		onpick: (element: Element, settings?: Record<string, unknown>, prefill?: string) => void;
 		onlayout: (layout: (typeof layouts)[number]) => void;
 		onlift: (event: PointerEvent, name: string, item: PickerItem) => void;
-		initialApp?: { id: string; initial?: string };
+		/** Reopened after a drop: the app or the tile's variants, for the captured destination. */
+		initialApp?: { id?: string; family?: string; initial?: string };
 		ondone: () => void;
+		onclose: () => void;
 	} = $props();
 	const resultsId = $props.id();
 	let query = $state('');
@@ -58,7 +78,13 @@
 
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
-	let app = $state(untrack(() => initialApp));
+	let app = $state<{ id: string; initial?: string } | undefined>(
+		untrack(() => (initialApp?.id ? { id: initialApp.id, initial: initialApp.initial } : undefined))
+	);
+	/** A tile with several variants, opened to choose one. */
+	let family = $state<{ key: string; prefill?: string } | undefined>(
+		untrack(() => (initialApp?.family ? { key: initialApp.family } : undefined))
+	);
 	const target = $derived(ed.insertion);
 	const locked = $derived(target?.entry === 'local');
 	const standalone = $derived(ed.cardSlot?.card === 'new');
@@ -112,19 +138,23 @@
 		key: string;
 		name: string;
 		icon: IconNode;
+		logo?: TileLogo;
 		hint: string;
 		keywords?: string;
+		group?: Group;
 		drag?: PickerItem;
 		run: () => void;
 	};
 	const apps = $derived(
-		integrationEntries(destination).map(({ id, name, icon, keywords }) => ({
+		integrationEntries(destination).map(({ id, name, icon, keywords, group }): Result => ({
 			key: `app-${id}`,
 			drag: { app: id },
 			name,
 			icon,
-			keywords,
-			hint: 'App',
+			logo: TILE_LOGOS[`app-${id}`],
+			keywords: `${keywords} ${group} ${GROUP_WORDS[group]}`,
+			group,
+			hint: group,
 			run: () => {
 				app = { id };
 			}
@@ -160,7 +190,9 @@
 					{
 						key: 'sticker',
 						name: 'Sticker',
+						keywords: 'creative visual page',
 						icon: Sticker,
+						group: 'Creative' as const,
 						hint: 'Page',
 						run: () => onchoose('sticker')
 					}
@@ -173,6 +205,7 @@
 		return [
 			{
 				key: 'split-default',
+				group: 'Basics',
 				name: copy ? 'Title & buttons' : 'Photo panel',
 				icon: copy ? TextInitial : Image,
 				hint: 'Split',
@@ -188,26 +221,62 @@
 		key: entry.type.type,
 		name: entry.name,
 		icon: entry.icon,
-		hint: 'Content',
+		logo: logoOf(entry.type.type, entry.family),
+		hint: entry.group,
+		group: entry.group,
 		drag: { element: entry },
 		run: () => onpick(entry)
 	});
+	/** One tile per service. A tile with one fitting variant adds it at once. */
+	const tilesByFamily = $derived.by(() => {
+		const families = new Map<string, Element[]>();
+		for (const entry of fitting) {
+			const key = familyOf(entry);
+			families.set(key, [...(families.get(key) ?? []), entry]);
+		}
+		return [...families].map(([key, members]): Result => {
+			const [first] = members;
+			if (members.length === 1)
+				return {
+					...item(first),
+					key,
+					name: tileName(first, true),
+					logo: logoOf(key, first.family) ?? logoOf(first.type.type)
+				};
+			return {
+				key,
+				name: FAMILIES[key] ?? tileName(first),
+				icon: first.icon,
+				logo: TILE_LOGOS[key],
+				hint: first.group,
+				group: first.group,
+				drag: { family: key },
+				run: () => {
+					family = { key };
+				}
+			};
+		});
+	});
+	const order = (key: string) => {
+		const at = TILE_ORDER.indexOf(key);
+		return at < 0 ? TILE_ORDER.length : at;
+	};
 	const groups = $derived(
-		[
-			{
-				name: 'Basics',
-				entries: [...originalSide, ...fitting.filter((e) => e.group === 'Basics').map(item)]
-			},
-			{ name: 'Apps', entries: apps },
-			...['Media', 'Social', 'Utilities', 'Visual', 'Content'].map((name) => ({
-				name,
-				entries: [
-					...fitting.filter((e) => e.group === name).map(item),
-					...(name === 'Visual' ? extras.filter((e) => e.key === 'sticker') : [])
-				]
-			}))
-		].filter((group) => group.entries.length)
+		GROUPS.map((name) => ({
+			name,
+			entries: [
+				...(name === 'Basics' ? originalSide : []),
+				...[...tilesByFamily, ...apps, ...extras.filter((e) => e.key === 'sticker')]
+					.filter((entry) => entry.group === name)
+					.sort((a, b) => order(a.key) - order(b.key))
+			]
+		})).filter((group) => group.entries.length)
 	);
+	const members = $derived(family ? fitting.filter((e) => familyOf(e) === family!.key) : []);
+	// A family can lose its fitting variants when the destination changes.
+	$effect(() => {
+		if (family && !members.length) family = undefined;
+	});
 	const text = $derived(query.trim());
 	const typed = $derived(typedLinks(text));
 	const links = $derived(typed?.links);
@@ -220,19 +289,43 @@
 	);
 	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
-		const found = [
-			...fitting.filter((e) => matches(e, words)).map(item),
-			...[...originalSide, ...apps, ...layoutEntries, ...extras].filter((e: Result) =>
-				words.every((w) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w))
-			)
-		];
+		const found: Result[] = fitting.filter((e) => matches(e, words)).map(item);
+		const has = (w: string, e: Result) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w);
+		const appsFound = apps.filter((e) => words.every((w) => has(w, e)));
+		// Former entries (Latest post, Blog posts, My RSVPs) lead to the app that offers them.
+		const former = ed.fitting
+			.filter((e) => isSourceElement(e) && matches(e, words))
+			.flatMap((e): Result[] => {
+				const owner = apps.find((a) => a.key === `app-${appOf(e)}`);
+				if (!owner) return [];
+				if (e.type.cardType === 'upcomingRsvps')
+					return [{ ...item(e), hint: owner.name, logo: owner.logo }];
+				if (appsFound.includes(owner)) return [];
+				return [{ ...owner, key: `former-${e.type.type}`, name: e.name, hint: owner.name }];
+			});
+		const social = fitting.filter((e) => familyOf(e) === 'social');
+		const platform = social.length ? platformQuery(text) : undefined;
+		// “instagram”: the social icons, with the profile address started.
+		const icons: Result[] = platform
+			? social.map((e) => ({
+					...item(e),
+					hint: platform.title,
+					run: () => onpick(e, undefined, platform.address)
+				}))
+			: [];
+		const rest = [...originalSide, ...appsFound, ...layoutEntries, ...extras].filter(
+			(e: Result) => !appsFound.includes(e) && words.every((w) => has(w, e))
+		);
+		const all = [...icons, ...found, ...appsFound, ...former, ...rest].filter(
+			(e, i, list) => list.findIndex((other) => other.key === e.key) === i
+		);
 		const rank = (e: Result) =>
 			e.name.toLowerCase() === text.toLowerCase()
 				? 0
 				: e.name.toLowerCase().startsWith(words[0])
 					? 1
 					: 2;
-		return found.sort((a, b) => rank(a) - rank(b));
+		return all.sort((a, b) => rank(a) - rank(b));
 	}
 	function linked(batch: string[]): Result[] {
 		const group = fitting.find((e) => e.type === socialIcons);
@@ -393,9 +486,9 @@
 						wide ? 'aspect-[1.8]' : 'h-12'
 					]}
 				>
-					{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<Icon
-							img={entry.icon}
-							size={22}
+					{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<TileMark
+							icon={entry.icon}
+							logo={entry.logo}
 						/>{/if}
 				</span>
 				<span class="line-clamp-2 max-w-full wrap-anywhere">{entry.name}</span>
@@ -421,44 +514,73 @@
 		{/if}
 	</div>
 {/snippet}
-{#snippet destinationLabel()}
+{#snippet destinationLabel(compact = false)}
 	{#if context}
 		{@const label = ed.splitSlot
 			? 'Replace side'
 			: ed.cardSlot?.card === 'replace'
 				? 'Replace item'
-				: target?.collection && (app || text || tab === 'content')
+				: target?.collection && (app || family || text || tab === 'content')
 					? `Adding to ${contextName}`
 					: target?.entry === 'before'
 						? `Before ${contextName}`
 						: `After ${contextName}`}
-		<div class={['flex min-w-0 items-center text-xs', app && 'mb-2']}>
+		<div class="flex min-w-0 items-center text-xs">
 			{#if target?.entry === 'global'}<Button
 					size="sm"
-					variant="secondary"
-					class="h-8 min-w-0 gap-1 px-2 text-xs"
+					variant={compact ? 'ghost' : 'secondary'}
+					class={[
+						'min-w-0 gap-1 text-xs',
+						compact ? 'text-base-500 -ml-1 h-6 px-1 font-normal' : 'h-8 px-2'
+					]}
 					aria-label={`${label}, clear selection`}
 					onclick={clearContext}
 				>
-					<span class="truncate">{label}</span><Icon img={X} size={14} />
-				</Button>{:else}<span class="truncate px-1 font-medium">{label}</span>{/if}
+					<span class="truncate">{label}</span><Icon img={X} size={compact ? 12 : 14} />
+				</Button>{:else}<span class={['truncate', compact ? 'text-base-500' : 'px-1 font-medium']}>
+					{label}
+				</span>{/if}
 		</div>
 	{/if}
 {/snippet}
+{#snippet header(title: string, icon: IconNode, logo: TileLogo | undefined, back: () => void)}
+	<PickerHeader {title} {icon} {logo} onback={back} {onclose}>
+		{@render destinationLabel(true)}
+	</PickerHeader>
+{/snippet}
 {#if kind === 'page'}<NewPage {ed} {ondone} />
 {:else if app}
-	{@render destinationLabel()}
+	{@const entry = apps.find((e) => e.key === `app-${app!.id}`)}
+	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo, () => {
+		app = undefined;
+	})}
 	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 		{#key app}<Integration
 				{ed}
 				app={app.id}
 				target={destination}
 				initial={app.initial}
-				onback={() => {
-					app = undefined;
-				}}
 				onchoose={integrate}
 			/>{/key}
+	</div>
+{:else if family && members.length}
+	{@const first = members[0]}
+	{@render header(
+		FAMILIES[family.key] ?? tileName(first),
+		first.icon,
+		TILE_LOGOS[family.key],
+		() => {
+			family = undefined;
+		}
+	)}
+	<div data-family={family.key} class="grid min-h-0 content-start gap-0.5 overflow-y-auto p-1">
+		{#each members as member (member.type.type)}
+			<ActionRow
+				label={member.variant ?? member.name}
+				hint={member.about}
+				onclick={() => onpick(member, undefined, family?.prefill)}
+			/>
+		{/each}
 	</div>
 {:else}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
@@ -511,9 +633,9 @@
 							onpointerdown={(e) => !locked && result.drag && onlift(e, result.name, result.drag)}
 							onclick={result.run}
 						>
-							<Icon img={result.icon} size={17} class="shrink-0 opacity-70" /><span
-								class="truncate"
-							>
+							<span class="grid size-[18px] shrink-0 place-items-center" aria-hidden="true">
+								<TileMark icon={result.icon} logo={result.logo} size={17} />
+							</span><span class="truncate">
 								{result.name}
 							</span><span class="text-base-500 ml-auto truncate text-xs">{result.hint}</span>
 							{#if index === active}<Icon

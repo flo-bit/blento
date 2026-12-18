@@ -1,6 +1,6 @@
 import type { EditorState } from './editor.svelte.ts';
 import type { Element } from './registry.ts';
-import { liveFeed } from './registry.ts';
+import { familyMembers, liveFeed } from './registry.ts';
 import type { layouts } from './add-layouts.ts';
 import {
 	dropMarker,
@@ -22,7 +22,9 @@ import { integrationEntries } from './integrations.ts';
 export type PickerItem =
 	| { element: Element; settings?: Record<string, unknown> }
 	| { layout: (typeof layouts)[number] }
-	| { app: string; initial?: string };
+	| { app: string; initial?: string }
+	/** A tile with several variants: the variant is chosen after the drop. */
+	| { family: string };
 
 /** No Kit transaction until release and, for configurable content, confirmation. */
 export function pickerDrag(
@@ -76,10 +78,18 @@ export function pickerDrag(
 		}
 		const target = placement(ed, 'local', section);
 		if (!target.collection) return;
+		const member =
+			'family' in item
+				? familyMembers(item.family).find((entry) => acceptsContent(target, entry))
+				: undefined;
 		if (
 			'element' in item
 				? !acceptsContent(target, item.element)
-				: !integrationEntries(integrationTarget(ed, target)).some((entry) => entry.id === item.app)
+				: 'family' in item
+					? !member
+					: !integrationEntries(integrationTarget(ed, target)).some(
+							(entry) => entry.id === item.app
+						)
 		)
 			return;
 		const drop = marker.mark(
@@ -87,7 +97,7 @@ export function pickerDrag(
 			section,
 			x,
 			y,
-			{ type: 'element' in item ? item.element.type : liveFeed },
+			{ type: 'element' in item ? item.element.type : (member?.type ?? liveFeed) },
 			true
 		);
 		if (drop) return { ...target, drop };

@@ -13,7 +13,7 @@ const content = { $type: 'page.atmo.content#recordRef', uri: petUri(did) };
 
 it('is offered in the chooser and matched before the fallback link', () => {
 	const element = elements.find((entry) => entry.type === atmochiPet);
-	expect(element).toMatchObject({ name: 'Atmochi pet', group: 'Social' });
+	expect(element).toMatchObject({ name: 'Atmochi pet', group: 'Creative' });
 	const node = { id: 'n', kind: 'leaf', content, fallback: { title: 'Atmochi pet' } } as never;
 	expect(registry.match(node).type?.type).toBe('atmochiPet');
 	for (const other of [

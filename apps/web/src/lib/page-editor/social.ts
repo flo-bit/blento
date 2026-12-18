@@ -1,5 +1,5 @@
 import { toUri, type PageNode } from '@atmo-dev/kit/page';
-import { detectPlatform, platformsData } from '../page/platforms.ts';
+import { detectPlatform, platformPatterns, platformsData } from '../page/platforms.ts';
 import { isSocialGroup, SOCIAL_PRESET, type SocialGroup } from '../page/social.ts';
 import { maxPastedLinks } from './paste-links.ts';
 
@@ -111,4 +111,24 @@ export function socialNode(base: PageNode, group: SocialGroup, taken: Set<string
 	delete node.content;
 	delete node.presentation;
 	return node;
+}
+
+/** The profile address a platform's icon starts from (instagram.com/), for a prefilled field. */
+export function platformAddress(platform: string): string | undefined {
+	const pattern = platformPatterns[platform];
+	const host = pattern?.source.match(/^\(\?:([a-z0-9.\\-]+)/i)?.[1]?.replace(/\\/g, '');
+	return host && platform !== 'mail' && Object.hasOwn(platformsData, platform)
+		? `${host}/`
+		: undefined;
+}
+
+/** A search for a platform by name (“instagram”, “Apple Podcasts”). */
+export function platformQuery(text: string) {
+	const query = text.trim().toLowerCase();
+	if (!query) return;
+	for (const [key, icon] of Object.entries(platformsData)) {
+		if (key !== query && icon.title.toLowerCase() !== query) continue;
+		const address = platformAddress(key);
+		if (address) return { platform: key, title: icon.title, address };
+	}
 }

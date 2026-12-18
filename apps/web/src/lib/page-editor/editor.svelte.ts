@@ -100,7 +100,7 @@ import {
 } from '../page/canvas.ts';
 import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
-import { isSocialGroup, lookKey, type SocialGroup } from '../page/social.ts';
+import { isSocialGroup, lookKey, SOCIAL_PRESET, type SocialGroup } from '../page/social.ts';
 import { bigSocialSettings, socialBatch, socialNode } from './social.ts';
 import { replaceSide, splitPanel, splitSide, type SplitSlot } from '../page/split.ts';
 import {
@@ -928,6 +928,54 @@ export class EditorState {
 			if (Object.keys(theme).length) target.value.theme = theme;
 			else delete target.value.theme;
 		});
+	}
+
+	/** One large icon and a row of icons hold the same link. Switch between them in one undoable
+	 * edit that keeps the card's id, placement, link, title, colour and icon image. */
+	setSocialShape(node: PageNode, shape: 'single' | 'row'): string | undefined {
+		const type = this.typeOf(node);
+		const { placement, id } = node;
+		let next: PageNode;
+		let from = id,
+			to = id;
+		if (shape === 'row' && type?.type === 'bigsocial') {
+			if (node.content?.$type !== 'page.atmo.content#link') return 'Select a social icon.';
+			const taken = everyId(this.sections);
+			let child = `social-1`;
+			for (let n = 2; taken.has(child); n++) child = `social-${n}`;
+			to = child;
+			const link: PageNode = {
+				id: child,
+				kind: 'leaf',
+				content: node.content,
+				...(node.presentation && { presentation: node.presentation })
+			};
+			next = {
+				id,
+				kind: 'container',
+				preset: SOCIAL_PRESET,
+				layout: {
+					$type: 'page.atmo.layout#flow',
+					direction: 'horizontal',
+					wrap: true,
+					align: 'center'
+				},
+				style: { align: 'center', verticalAlign: 'center' },
+				children: [link],
+				...(placement && { placement })
+			};
+		} else if (shape === 'single' && isSocialGroup(node) && node.children!.length === 1) {
+			const [link] = node.children!;
+			from = link.id;
+			next = { ...link, id, ...(placement && { placement }) };
+		} else return 'Choose a single icon.';
+		// Tasks such as a pending icon upload follow the link to its new id.
+		const tasks = tasksOf(this.doc, this.page, everyId([node])).map((task): PageTask =>
+			task.node === from ? ({ ...task, node: to } as PageTask) : task
+		);
+		const result = this.core.run('replaceNode', { page: this.open, node: next, tasks });
+		if ('error' in result) return result.error.message;
+		this.select(id);
 	}
 
 	/** The group is one card for placement and history, but every link is a real child node. */

@@ -111,12 +111,12 @@ describe('section-aware insertion', () => {
 			'image',
 			'button',
 			'section',
+			'bigsocial',
+			'social-icons',
+			'grain-gallery',
 			'clock',
 			'countdown',
 			'vcard',
-			'grain-gallery',
-			'bigsocial',
-			'social-icons',
 			'webtile'
 		]);
 		expect(ed.addFromUrl(url)).toHaveProperty('id');
