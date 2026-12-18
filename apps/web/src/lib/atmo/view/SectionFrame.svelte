@@ -87,22 +87,12 @@
 	[data-space='airy'] {
 		--frame-pad: clamp(2.5rem, 6cqw, 6rem);
 	}
-	.section-frame:not(.editing):is(
-			[data-space],
-			[data-width],
-			[data-surface],
-			[data-texture],
-			[data-corners]
-		)
-		> :global(div) {
+	/* The editor's section is the published wrapper: same box, same padding. Its controls
+	   float over the page instead of adding room of their own. */
+	.section-frame:is([data-space], [data-width], [data-surface], [data-texture], [data-corners])
+		> :global(:is(div, section[data-section])) {
 		padding-block: var(--frame-pad);
 		padding-inline: var(--frame-edge);
-	}
-	.section-frame.editing[data-width] > :global(section) {
-		margin-inline: max(1rem, var(--frame-edge));
-	}
-	.section-frame:is([data-surface], [data-texture], [data-space]).editing > :global(section) {
-		padding: var(--frame-pad) min(4%, 1.75rem);
 	}
 	.section-frame:not(.editing),
 	.editing:is([data-surface], [data-texture]) > :global(section) {
@@ -153,34 +143,30 @@
 	[data-corners='round'] {
 		--frame-radius: 1.6rem;
 	}
-	.section-frame:not(.editing)[data-surface]:not([data-width='full']) {
+	.section-frame[data-surface]:not([data-width='full']) {
 		margin-block: 1rem;
 	}
-	.section-frame:not(.editing)[data-surface][data-width='full'] > :global(div) {
+	.section-frame[data-surface][data-width='full'] > :global(:is(div, section[data-section])) {
 		padding-inline: 0;
 	}
 	/* A deliberate seam replaces the two automatic margins. Never overlap the page header.
 	 * The following paper paints over the previous one, not over fixed editor tools. */
-	.section-frame:not(.editing):has(+ :global(.section-frame[data-gap-before])) {
+	.section-frame:has(+ :global(.section-frame[data-gap-before])) {
 		margin-block-end: 0;
 	}
 	/* A flush or compact text row may end in a link. Leave an ink-free edge for the seam;
 	 * Heroes already have internal padding, so keep their full bleed. */
-	.section-frame:not(.editing):is([data-space='flush'], [data-space='compact']):has(
+	.section-frame:is([data-space='flush'], [data-space='compact']):has(
 			+ :global(.section-frame[data-gap-before^='-'])
 		):not(:has(:global([data-story='hero'])))
-		> :global(div:last-child) {
+		> :global(:is(div, section[data-section]):last-child) {
 		padding-block-end: max(var(--frame-pad), min(4cqw, 16px));
 	}
-	.section-frame:not(.editing)[data-gap-before] {
+	.section-frame[data-gap-before] {
 		margin-block-start: max(0px, var(--section-gap));
 	}
-	:global(:is(.section-frame, div[id])) + .section-frame:not(.editing)[data-gap-before] {
+	:global(:is(.section-frame, div[id])) + .section-frame[data-gap-before] {
 		position: relative;
 		margin-block-start: max(-4cqw, var(--section-gap));
-	}
-	/* Leave the editor's insert and title rows intact even at maximum overlap. */
-	:global(.section-frame.editing) + .editing {
-		padding-block-start: calc(16px + var(--live-gap, var(--section-gap, 0px)));
 	}
 </style>

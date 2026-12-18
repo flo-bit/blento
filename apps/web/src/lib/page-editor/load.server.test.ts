@@ -4,6 +4,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Client } from '@atcute/client';
+import { FakeRepo } from '@atmo-dev/kit/page-editor/core';
+import { openEditor } from './document.ts';
 
 vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE_RESOLVER_URL: '' }));
 vi.mock('#lib/atproto/settings.ts', () => ({
@@ -12,7 +14,7 @@ vi.mock('#lib/atproto/settings.ts', () => ({
 	CDN_URL: 'https://cdn.bsky.app'
 }));
 
-const { hasStoredSite, loadDocument } = await import('./load.server.ts');
+const { importBlento, loadDocument } = await import('./load.server.ts');
 const { ReadError, strictReader } = await import('../atmo/read.server.ts');
 const PAGE = 'page.atmo.page';
 const SITE = 'page.atmo.site';
@@ -93,6 +95,20 @@ const storedSite = {
 	'app.blento.card/3text': card('legacy text')
 };
 
+it('native cards do not register competing renderers or adapted loaders', async () => {
+	const { CardDefinitionsByType } = await import('../cards/index.ts');
+	const { VIEWS } = await import('../page/cards/views.ts');
+	const { hasAdapter } = await import('../atmo/cards.server.ts');
+	for (const type of Object.keys(VIEWS)) {
+		const definition = CardDefinitionsByType[type];
+		expect(definition?.contentComponent, type).toBeUndefined();
+		if (hasAdapter(type)) {
+			expect(definition?.loadData, type).toBeUndefined();
+			expect(definition?.loadDataServer, type).toBeUndefined();
+		}
+	}
+});
+
 describe('loading the editor document', () => {
 	it('reads a stored site with its CIDs, the home page first', async () => {
 		const doc = await loadDoc(did, pds(storedSite));
@@ -103,8 +119,16 @@ describe('loading the editor document', () => {
 		]);
 	});
 
-	it('converts the legacy records only when the PDS says there is no site record', async () => {
-		const doc = await loadDoc(did, pds({ 'app.blento.card/3text': card('legacy text') }));
+	it('offers reuse without converting; only an explicit import reads Blento settings', async () => {
+		const records = { 'app.blento.card/3text': card('legacy text') };
+		const loaded = await loadDocument(
+			did,
+			pds(records, (_, params) => (params.collection === 'app.blento.section' ? down : undefined))
+		);
+		expect(loaded).toMatchObject({ offerBlento: true, doc: { origin: 'blank' } });
+		expect(JSON.stringify(loaded)).not.toContain('legacy text');
+		const { doc } = await importBlento(did, pds(records));
+		if (!doc) throw new Error('Missing import');
 		expect(doc).toMatchObject({ origin: 'legacy', site: { cid: null } });
 		expect(JSON.stringify(doc.pages)).toContain('legacy text');
 		// The older answer for a missing record.
@@ -161,11 +185,11 @@ describe('loading the editor document', () => {
 		const read = pds({ 'app.blento.card/3text': card('legacy text') }, (nsid, params) =>
 			nsid.endsWith('listRecords') && params.collection === 'app.blento.section' ? down : undefined
 		);
-		await expect(loadDoc(did, read)).rejects.toBeInstanceOf(ReadError);
+		await expect(importBlento(did, read)).rejects.toBeInstanceOf(ReadError);
 		const publication = pds({ 'app.blento.card/3text': card('legacy text') }, (nsid, params) =>
 			params.collection === 'site.standard.publication' ? down : undefined
 		);
-		await expect(loadDoc(did, publication)).rejects.toBeInstanceOf(ReadError);
+		await expect(importBlento(did, publication)).rejects.toBeInstanceOf(ReadError);
 	});
 
 	it('a home page missing from the list is read by its key before an empty one stands in', async () => {
@@ -187,16 +211,71 @@ describe('loading the editor document', () => {
 	});
 });
 
-describe('the legacy editor on a stored site', () => {
-	it('knows whether page.atmo.site/self exists, and says null when the PDS cannot answer', async () => {
-		expect(await hasStoredSite(did, pds(storedSite))).toBe(true);
-		expect(await hasStoredSite(did, pds({ 'app.blento.card/3text': card('x') }))).toBe(false);
-		vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
-		expect(
-			await hasStoredSite(
-				did,
-				pds(storedSite, () => down)
-			)
-		).toBeNull();
-	});
+it('recovers the same draft after an interrupted first publish without touching Blento', async () => {
+	const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const repo = new FakeRepo(owner);
+	const original = repo.seed('app.blento.card', '3text', card('Blento original'));
+	const records = (collection: string) =>
+		repo.list(collection).map((entry) => ({ ...entry, value: entry.value as Data }));
+	const read = {
+		get: async (collection: string, key: string) =>
+			records(collection).find((entry) => entry.uri.endsWith(`/${key}`)) ?? null,
+		list: async (collection: string) => records(collection)
+	};
+	const { doc } = await importBlento(owner, read);
+	if (!doc) throw new Error('Missing copy');
+	const resume = () =>
+		openEditor(
+			repo.host({ legacy: { migrate: async () => structuredClone(doc) } }),
+			structuredClone(doc)
+		);
+	const first = resume();
+	expect(repo.log).toEqual([]);
+	repo.fail = (call) => call === 'putRecord page.atmo.site/self';
+	expect((await first.save()).error).toBeTruthy();
+	expect(repo.get(SITE, 'self')).toBeUndefined();
+	expect(repo.list(PAGE)).toHaveLength(1);
+	repo.fail = () => false;
+	// After a reload, never assume that the previously created page belongs to us.
+	const resumed = resume();
+	expect((await resumed.save()).error?.kind).toBe('conflict');
+	expect((await resumed.overwrite()).error).toBeFalsy();
+	expect(repo.list(PAGE)).toHaveLength(1);
+	expect((await loadDocument(owner, read)).doc.origin).toBe('stored');
+	expect(repo.list('app.blento.card')[0].cid).toBe(original);
+	expect(repo.log.filter((call) => call.includes('app.blento'))).toEqual([]);
+});
+
+it('refuses reuse after publication and never prompts settings-only accounts', async () => {
+	await expect(importBlento(did, pds(storedSite))).rejects.toThrow('Already published');
+	expect((await loadDocument(did, pds(storedSite))).offerBlento).toBeFalsy();
+	expect(
+		(await loadDocument(did, pds({ 'app.blento.page/blento.self': { $type: 'app.blento.page' } })))
+			.offerBlento
+	).toBe(false);
+});
+
+it.each(['dino', 'tetris', 'unknown', 'image'])(
+	'refuses an incomplete %s import even alongside supported cards',
+	async (cardType) => {
+		const records = {
+			'app.blento.card/good': card('keep me'),
+			'app.blento.card/bad': { ...card(''), cardType, cardData: {} }
+		};
+		expect(await importBlento(did, pds(records))).toHaveProperty('problem');
+	}
+);
+
+it('rejects foreign entries and broken pagination instead of importing a subset', async () => {
+	for (const data of [
+		{
+			records: [{ uri: 'at://did:plc:bob/app.blento.card/x', cid: 'cid', value: card('foreign') }]
+		},
+		{ records: [], cursor: 'again' }
+	]) {
+		const read = pds({}, (_, params) =>
+			params.collection === 'app.blento.card' ? { ok: true, status: 200, data } : undefined
+		);
+		await expect(loadDocument(did, read)).rejects.toBeInstanceOf(ReadError);
+	}
 });

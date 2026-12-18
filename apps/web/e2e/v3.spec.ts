@@ -1,6 +1,6 @@
 /**
- * The v3 editor (spec §6.3 step 1, E5) end to end on the test PDS, with `E2E_EDITOR=v3`
- * (`PUBLIC_EDITOR=v3` for the allowlisted accounts). Every test clears its account's records first.
+ * Native publishing on the test PDS, with `E2E_EDITOR=v3` selecting this suite.
+ * Every test clears its disposable account's records first.
  *
  * Run on its own: `E2E_EDITOR=v3 pnpm exec snowglobe run --app e2e -- pnpm --filter @blento/web
  * exec playwright test e2e/v3.spec.ts`. Skipped otherwise (the other specs expect the atmo editor).
@@ -29,6 +29,14 @@ async function open(page: Page, person: Person) {
 	await page.locator('button[type=submit]').last().click();
 	await page.getByRole('button', { name: /^authorize$/i }).click();
 	await page.waitForURL((url) => url.pathname.endsWith('/edit'));
+	const reuse = page.getByRole('button', { name: 'Reuse my Blento' });
+	await expect(reuse.or(page.locator('[data-page-editor][data-ready]'))).toBeAttached({
+		timeout: 120_000
+	});
+	if (await reuse.isVisible()) {
+		expect(await records(person, 'page.atmo.site')).toEqual([]);
+		await reuse.click();
+	}
 	// FirstPage is fixed and its ready wrapper has no height until a layout is chosen.
 	await expect(page.locator('[data-page-editor="v3"][data-ready]')).toBeAttached({
 		timeout: 120_000
@@ -113,6 +121,9 @@ test('a legacy site migrates on its first save; legacy records stay', async ({ p
 	);
 	await open(page, person);
 	await expect(page.getByText('Hello from the legacy site')).toBeVisible();
+	await page.reload();
+	await expect(page.getByText('Hello from the legacy site')).toBeVisible();
+	for (const collection of ATMO) expect(await records(person, collection)).toEqual([]);
 	// Nothing edited yet, still something to publish: the site is not stored as page.atmo.
 	await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled();
 	await publish(page);
@@ -156,6 +167,10 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 		await addElement(page, name);
 		if (name === 'Blog posts')
 			await page.getByRole('dialog').getByRole('button', { name: 'Add card' }).click();
+		if (name === 'Drawing') {
+			await page.getByRole('img', { name: 'Drawing canvas' }).click();
+			await page.getByRole('button', { name: 'Add drawing' }).click();
+		}
 		await page.keyboard.press('Escape');
 	}
 	// Inline: the heading, the profile name.
@@ -224,6 +239,7 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await page.getByRole('tab', { name: 'Pages' }).click();
 	await shot(page, '71-sidebar-pages');
 	await page.getByRole('button', { name: 'Site settings' }).click();
+	await page.getByRole('tab', { name: 'Themes' }).click();
 	await page.getByRole('radio', { name: 'Minimal' }).click();
 	await page.getByRole('radio', { name: 'Dark' }).click();
 	await shot(page, '68-site-settings');

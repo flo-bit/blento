@@ -57,8 +57,12 @@ import { safePath } from './links.ts';
  * 22: stickers render through Kit's Sticker, with the creator's material and light.
  * 23: optional profile pictures, linked Split covers and playable audio links; WebTiles start
  *     by themselves and show the store's screenshot before they run.
+ * 28: native empty sites, fitted Bluesky carousels, responsive links and updated design surfaces.
+ * 29: link previews point at the page's designed share card (`lib/og`) instead of a screenshot.
+ * 30: render freeform Canvas sections with drawings and positioned cards.
+ * 31: link to share cards that exclude hidden sections and their backgrounds.
  */
-export const RENDER_VERSION = 23;
+export const RENDER_VERSION = 31;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

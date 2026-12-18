@@ -1,11 +1,9 @@
 import type { CardDefinition } from '../../types';
-import BlueskyMediaCard from './BlueskyMediaCard.svelte';
 import CreateBlueskyMediaCardModal from './CreateBlueskyMediaCardModal.svelte';
 import BlueskyMediaCardSettings from './BlueskyMediaCardSettings.svelte';
 
 export const BlueskyMediaCardDefinition = {
 	type: 'blueskyMedia',
-	contentComponent: BlueskyMediaCard,
 	createNew: () => {},
 	creationModalComponent: CreateBlueskyMediaCardModal,
 	settingsComponent: BlueskyMediaCardSettings,

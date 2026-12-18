@@ -1,20 +1,13 @@
 import type { PageNode } from '@atmo-dev/kit/page';
 import type { EditorState } from './editor.svelte.ts';
 import { kindOf } from './document.ts';
-import { accepts, cardOf, freeCell, transfer, type Destination } from './compose.ts';
+import { accepts, cardOf, freeCell, transfer, type Card, type Destination } from './compose.ts';
 
-// Share hit testing and commit across the grid's live transaction, List preview and media grips.
-// A different section never receives an edit until release, even during auto-scroll.
-export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) {
-	const source = handle.closest<HTMLElement>('[data-section]');
-	const card = cardOf(ed, id);
-	if (!source || !card || ed.content.length < 2) return;
-	const page = ed.open;
-	const root = source.closest('[data-atmo-site]');
+// The picker and existing content share the same hit boxes and insertion markers.
+export function dropMarker(ed: EditorState) {
 	let marked: HTMLElement | undefined;
 	let insertion: HTMLElement | undefined;
-	let destination: Destination | undefined;
-	let outside = false;
+
 	function clear() {
 		if (marked) {
 			delete marked.dataset.transfer;
@@ -23,27 +16,40 @@ export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) 
 		}
 		if (insertion) delete insertion.dataset.insert;
 		marked = insertion = undefined;
-		destination = undefined;
 	}
-	const update = (x: number, y: number) => {
-		clear();
-		const el = document.elementFromPoint(x, y);
-		const section = el?.closest<HTMLElement>('[data-section]');
-		const rect = source.getBoundingClientRect();
-		outside = section ? section !== source : y < rect.top || y > rect.bottom;
-		if (!outside || !section || !root?.contains(section) || ed.open !== page) return outside;
-		const target = ed.content.find((s) => s.id === section.dataset.section);
-		if (!target || !accepts(target, card)) return true;
-		destination = { page, section: target.id };
+	function mark(
+		section: HTMLElement,
+		target: PageNode,
+		x: number,
+		y: number,
+		card: { type: Card['type']; node?: PageNode },
+		add = false
+	) {
+		const destination: Destination = { page: ed.open, section: target.id };
 		marked = section;
-		section.dataset.transfer = ed.sectionName(target);
+		section.dataset.transfer = `${add ? 'Add' : 'Move'} to ${ed.sectionName(target)}`;
 		const box = section.getBoundingClientRect();
 		section.style.setProperty(
 			'--drop-label',
 			`${Math.max(0, Math.min(box.height - 20, 86 - box.top)) / ed.zoom}px`
 		);
 		const grid = section.querySelector<HTMLElement>('[data-transfer-grid]');
-		if (grid) {
+		const canvas = section.querySelector<HTMLElement>('[data-canvas-editor] .canvas-frame');
+		if (canvas) {
+			const center = ed.canvasCenter.get(target.id);
+			const rect = canvas.getBoundingClientRect();
+			if (!center?.scale || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+				clear();
+				return;
+			}
+			const scale = center.scale * (rect.width / canvas.clientWidth);
+			destination.point = {
+				x: center.x + (x - rect.left - rect.width / 2) / scale,
+				y: center.y + (y - rect.top - rect.height / 2) / scale
+			};
+			section.style.setProperty('--drop-x', `${((x - rect.left) * 100) / rect.width}%`);
+			section.style.setProperty('--drop-y', `${((y - rect.top) * 100) / rect.height}%`);
+		} else if (grid) {
 			const box = grid.getBoundingClientRect();
 			const unit = box.width / 8;
 			if (unit > 0) {
@@ -56,10 +62,11 @@ export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) 
 					section.style.setProperty('--drop-h', `${(cell.height * grid.clientWidth) / 8}px`);
 				} catch {
 					clear();
+					return;
 				}
 			}
 		} else {
-			const hit = el?.closest<HTMLElement>('[data-node]');
+			const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-node]');
 			const i = target.children?.findIndex((n) => n.id === hit?.dataset.node) ?? -1;
 			if (hit && i >= 0) {
 				const box = hit.getBoundingClientRect();
@@ -70,15 +77,48 @@ export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) 
 				hit.dataset.insert = row ? (after ? 'bottom' : 'top') : after ? 'right' : 'left';
 			}
 		}
+		return destination;
+	}
+	return { mark, clear };
+}
+
+// A different section never receives an edit until release, even during auto-scroll.
+export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) {
+	const source = handle.closest<HTMLElement>('[data-section]');
+	const card = cardOf(ed, id);
+	if (!source || !card || ed.content.length < 2) return;
+	const page = ed.open;
+	const root = source.closest('[data-atmo-site]');
+	const marker = dropMarker(ed);
+	let destination: Destination | undefined;
+	let outside = false;
+	const update = (x: number, y: number) => {
+		marker.clear();
+		destination = undefined;
+		const section = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-section]');
+		const rect = source.getBoundingClientRect();
+		outside = section
+			? section !== source
+			: y < rect.top || y > rect.bottom || x < rect.left || x > rect.right;
+		if (!outside || !section || !root?.contains(section) || ed.open !== page) return outside;
+		const target = ed.content.find((s) => s.id === section.dataset.section);
+		if (target && accepts(target, card)) destination = marker.mark(section, target, x, y, card);
 		return true;
 	};
 	const end = (cancel: boolean) => {
 		const to = destination;
-		clear();
+		marker.clear();
 		if (!cancel && outside && ed.open === page) {
 			const current = cardOf(ed, id);
-			if (current && current.source === card.source && to) transfer(ed, current, to, 'move');
-			else if (!to) ed.say('Drop on a compatible card section.');
+			// Canceling a Grid preview can restore a fresh copy of the same serialized node.
+			if (!to) ed.say('Drop on a compatible section.');
+			else if (
+				current &&
+				current.source === card.source &&
+				JSON.stringify(current.node) === JSON.stringify(card.node)
+			)
+				transfer(ed, current, to, 'move');
+			else ed.say('This item changed. Try moving it again.');
 		}
 	};
 	return {

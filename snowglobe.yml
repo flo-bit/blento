@@ -16,7 +16,7 @@ lexicons:
 
 accounts:
   - blentohome@main
-  # Separate accounts for the index and v3 suites. Other accounts use legacy.
+  # Separate publishing accounts for the index and editor suites.
   - atmoeditor@main
   - atmokinds@main
 
@@ -36,7 +36,6 @@ apps:
       # Blento's normal describeRepo fallback supplies the account's handle.
       PUBLIC_BSKY_API_URL: ${pds.main.url}
       PUBLIC_CDN_URL: ${pds.main.url}
-      PUBLIC_EDITOR: v3
       PUBLIC_ATMO_WRITE: '1'
       PUBLIC_ATMO_WRITE_DIDS: ${accounts.atmoeditor.did},${accounts.atmokinds.did}
   - name: e2e

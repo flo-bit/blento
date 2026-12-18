@@ -3,6 +3,7 @@
  * are JSON. Without IndexedDB (private windows, SSR) every call resolves and keeps nothing; the
  * core then keeps drafts in memory.
  */
+import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost } from '@atmo-dev/kit/page';
 import type { SiteIcons } from './site-icons.ts';
 
@@ -19,6 +20,67 @@ function db(): Promise<IDBDatabase | null> {
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => resolve(null);
 	}));
+}
+
+export type StartingPoint = { doc: PageDocument; review?: boolean };
+
+// Kit stores changes relative to the original document. Keep that immutable base even
+// before the first edit. Race two choices against each other AND the Kit draft index.
+export async function startingPoint(did: string, choice?: StartingPoint, resumeKey?: string) {
+	const database = await db();
+	if (!database) throw new Error('Local drafts unavailable');
+	return new Promise<{ base?: StartingPoint; existing: boolean; legacyDraft: boolean }>(
+		(resolve, reject) => {
+			const tx = database.transaction(STORE, choice ? 'readwrite' : 'readonly');
+			const store = tx.objectStore(STORE);
+			const key = `onboarding:${did}`;
+			const saved = store.get(key);
+			const index = store.get(`page.atmo.draft:${did}:index`);
+			tx.onabort = () => reject(tx.error);
+			index.onsuccess = () => {
+				const entries: string[] = index.result ?? [];
+				if (
+					!Array.isArray(entries) ||
+					entries.some(
+						(entry) => typeof entry !== 'string' || !entry.startsWith(`page.atmo.draft:${did}:`)
+					)
+				) {
+					tx.abort();
+					return;
+				}
+				const existing = entries.length > 0;
+				const legacyDraft = !!resumeKey && entries.includes(resumeKey);
+				const base: StartingPoint | undefined =
+					saved.result ??
+					(!existing || (legacyDraft && choice?.doc.origin === 'legacy') ? choice : undefined);
+				if (
+					base &&
+					(base.doc?.did !== did ||
+						base.doc.site?.cid !== null ||
+						!Array.isArray(base.doc.pages) ||
+						!base.doc.pages.length ||
+						base.doc.site.value?.home !== `at://${did}/page.atmo.page/${base.doc.pages[0].rkey}` ||
+						base.doc.pages.some(
+							(page) => page.cid !== null || page.value?.site !== `at://${did}/page.atmo.site/self`
+						) ||
+						!Array.isArray(base.doc.tasks) ||
+						!Array.isArray(base.doc.deleted) ||
+						!!base.doc.deleted.length ||
+						!['blank', 'legacy'].includes(base.doc.origin))
+				) {
+					tx.abort();
+					return;
+				}
+				if (base && !saved.result) store.add(base, key);
+				tx.oncomplete = () => resolve({ base, existing, legacyDraft });
+			};
+		}
+	);
+}
+
+export async function clearStartingPoint(did: string) {
+	const database = await db();
+	database?.transaction(STORE, 'readwrite').objectStore(STORE).delete(`onboarding:${did}`);
 }
 
 // Kit 0.46.2 gives each edit a UUID. Older drafts can lack one; compare their original
@@ -149,7 +211,10 @@ export function idbDrafts(
 				store.put([...entries], index);
 				changed = true;
 			};
-			tx.onabort = () => resolve();
+			tx.onabort = () => {
+				conflict(key);
+				resolve();
+			};
 			tx.oncomplete = () => {
 				if (changed) {
 					const next = revision(record);
@@ -168,7 +233,10 @@ export function idbDrafts(
 			const request = database.transaction(STORE).objectStore(STORE).get(key);
 			const result = await new Promise<unknown>((resolve) => {
 				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => resolve(undefined);
+				request.onerror = () => {
+					conflict(key);
+					resolve(undefined);
+				};
 			});
 			if (!initial && key.endsWith(':index')) {
 				indexKey = key;

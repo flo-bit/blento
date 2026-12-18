@@ -2,14 +2,10 @@ import { checkAndUploadImage } from '#lib/helpers/images.ts';
 import { validateLink } from '#lib/helpers/links.ts';
 import type { CardDefinition } from '../../types';
 import CreateLinkCardModal from './CreateLinkCardModal.svelte';
-import EditingLinkCard from './EditingLinkCard.svelte';
-import LinkCard from './LinkCard.svelte';
 import LinkCardSettings from './LinkCardSettings.svelte';
 
 export const LinkCardDefinition = {
 	type: 'link',
-	contentComponent: LinkCard,
-	editingContentComponent: EditingLinkCard,
 	createNew: (card) => {
 		card.cardData.hasFetched = false;
 	},

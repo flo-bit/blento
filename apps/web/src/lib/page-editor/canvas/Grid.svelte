@@ -37,11 +37,21 @@
 
 	const COLS = 8;
 	let width = $state(0);
+	let compact = $state(0);
+	$effect(() => {
+		const id = section.id;
+		if (compact) ed.compactGrids.set(id, true);
+		return () => {
+			ed.compactGrids.delete(id);
+		};
+	});
 	let grid = $state<HTMLDivElement>();
 	const arrangement = $derived(ed.gridArrangement(section));
 	let wide = $derived(arrangement === 'wide');
-	// The published grid's margins (`#lib` margin / mobileMargin, as `GridBaseCard` draws it).
-	let gap = $derived(wide ? 32 : 24);
+	// GridBaseCard uses the theme's density, not a fixed gutter.
+	const inset = $derived(
+		wide ? 'var(--theme-card-margin-wide, 16px)' : 'var(--theme-card-margin, 12px)'
+	);
 	let unit = $derived(width / COLS);
 	let cards = $derived(section.children ?? []);
 	let context = $derived({ kind: kindOf(section) });
@@ -95,8 +105,8 @@
 		}
 		return list.sort((a, b) => a.y - b.y || a.x - b.x);
 	});
-	const box = (cell: Cell, inset = gap / 2) =>
-		`left:${cell.x * unit + inset}px;top:${cell.y * unit + inset}px;width:${cell.width * unit - inset * 2}px;height:${cell.height * unit - inset * 2}px`;
+	const box = (cell: Cell) =>
+		`left:calc(${cell.x * unit}px + ${inset});top:calc(${cell.y * unit}px + ${inset});width:calc(${cell.width * unit}px - 2 * ${inset});height:calc(${cell.height * unit}px - 2 * ${inset})`;
 
 	/** The card type's size limits (Blento's definition): what a resize and the presets allow. */
 	const limitsOf = (node: PageNode) => {
@@ -328,11 +338,17 @@
 	style:--handle="{32 / ed.zoom}px"
 	style:height="{rows * unit}px"
 >
+	<!-- Follow GridBaseCard's 42rem container query, including user font-size preferences. -->
+	<span
+		aria-hidden="true"
+		class="pointer-events-none absolute w-px @min-[42rem]/grid:w-0"
+		bind:clientWidth={compact}
+	></span>
 	{#if width}
 		{#each starters as cell, index (`${cell.x}-${cell.y}`)}
 			{@const quick = index === 0 ? undefined : index === (wide ? 1 : 2) ? 'text' : 'image'}
 			{@const label =
-				quick === 'text' ? 'Write text' : quick === 'image' ? 'Add image' : 'Add a card'}
+				quick === 'text' ? 'Write text' : quick === 'image' ? 'Add image' : 'Add content'}
 			<button
 				type="button"
 				data-free

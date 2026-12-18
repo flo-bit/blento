@@ -110,12 +110,11 @@ export async function signIn(page: Page, person: Person) {
 	await page.locator('button[type=submit]').last().click();
 	await page.getByRole('button', { name: /^authorize$/i }).click();
 	await page.waitForURL((url) => url.origin === BLENTO && url.pathname.endsWith('/edit'));
-	// The editor, or on an account with nothing stored, the question what its first page is.
-	await expect(
-		page
-			.getByRole('button', { name: 'Save', exact: true })
-			.or(page.locator('[data-page-editor="v3"][data-ready]'))
-	).toBeVisible();
+	const reuse = page.getByRole('button', { name: 'Reuse my Blento' });
+	const editor = page.locator('[data-page-editor="v3"][data-ready]');
+	await expect(reuse.or(editor)).toBeAttached();
+	if (await reuse.isVisible()) await reuse.click();
+	await expect(editor).toBeAttached();
 }
 
 /** Separate allowlisted Snowglobe accounts for the index and v3 tests. */

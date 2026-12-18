@@ -1,5 +1,4 @@
 import type { CardDefinition } from '../../types';
-import BandcampCard from './BandcampCard.svelte';
 import CreateBandcampCardModal from './CreateBandcampCardModal.svelte';
 import { isBandcampUrl } from './shared';
 
@@ -7,7 +6,6 @@ const cardType = 'bandcamp-embed';
 
 export const BandcampCardDefinition = {
 	type: cardType,
-	contentComponent: BandcampCard,
 	creationModalComponent: CreateBandcampCardModal,
 	createNew: (item) => {
 		item.cardType = cardType;

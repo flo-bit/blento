@@ -1,13 +1,11 @@
 import type { CardDefinition } from '../../types';
 import CreateSoundCloudCardModal from './CreateSoundCloudCardModal.svelte';
-import SoundCloudCard from './SoundCloudCard.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
 
 const cardType = 'soundcloud-embed';
 
 export const SoundCloudCardDefinition = {
 	type: cardType,
-	contentComponent: SoundCloudCard,
 	creationModalComponent: CreateSoundCloudCardModal,
 	settingsComponent: SourceSettings,
 	source: {

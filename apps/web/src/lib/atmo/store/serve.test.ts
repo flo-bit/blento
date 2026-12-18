@@ -47,7 +47,7 @@ const {
 	STORE_HEADER,
 	READ_TIMEOUT_MS
 } = await import('./serve.ts');
-const { pageKey, gzip, RELATIVE_ASSETS } = await import('./render.ts');
+const { pageKey, gzip, RELATIVE_ASSETS, RENDER_VERSION } = await import('./render.ts');
 const { setInternal, INTERNAL_HEADER } = await import('./internal.ts');
 const { archiveKey, serveArchived, contentType, KIT_PATHS } = await import('./asset-archive.ts');
 
@@ -230,7 +230,7 @@ describe('key per host, path and variant', () => {
 		expect(found).toMatchObject({ state: 'target', target: { variant, path, base } });
 		await fromStore(request, platform());
 		expect(kv.reads[0]).toBe(pageKey(DID, variant, path));
-		expect(kv.reads[0]).toBe(`page:23:${DID}:${variant}:${path}`);
+		expect(kv.reads[0]).toBe(`page:${RENDER_VERSION}:${DID}:${variant}:${path}`);
 	});
 
 	it('the query string is not part of the key', async () => {

@@ -51,10 +51,12 @@ for (const width of [1280, 320]) {
 		await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 		await b('Site settings').click();
 		const settings = page.getByRole('dialog', { name: 'Site settings' });
-		await expect(settings.getByRole('tab', { name: 'Themes' })).toHaveAttribute(
+		await expect(settings.getByRole('tab', { name: 'Icons & sharing' })).toHaveAttribute(
 			'aria-selected',
 			'true'
 		);
+		await expect(b('Choose Favicon')).toBeVisible();
+		await expect(b('Choose Open Graph image')).toBeVisible();
 		await settings.getByRole('tab', { name: 'Colors' }).click();
 		await expect(settings.locator('[data-look-preview]')).toHaveCount(1);
 		expect(await settings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);

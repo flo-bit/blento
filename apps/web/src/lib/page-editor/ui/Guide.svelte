@@ -18,12 +18,10 @@
 	const steps = $derived([
 		{
 			id: 'card',
-			title: ed.canInsertCard ? 'Add a card' : 'Edit a section',
+			title: 'Add content',
 			icon: Shapes,
 			done: ed.content.some((s) => s.children?.length),
-			hint: ed.canInsertCard
-				? 'Choose a card or paste a link. Drag to reorder. In Grid, you can resize cards too.'
-				: 'Edit right on the page. Select a section in the outline to change its style.'
+			hint: 'Search or paste a link. Add inside a group or below it.'
 		},
 		{
 			id: 'style',
@@ -36,10 +34,8 @@
 			id: 'structure',
 			title: 'Organize your page',
 			icon: Layers,
-			done: ed.several || ed.pages.length > 1,
-			hint: ed.several
-				? 'Choose Add → Sections to stack layouts. Drag a section’s grip to move it.'
-				: 'Simple keeps one layout per page. Switch to Advanced in Sections to combine layouts.'
+			done: ed.content.length > 1 || ed.pages.length > 1,
+			hint: 'Choose Add → Layouts to combine layouts. Drag a section’s grip to move it.'
 		},
 		{
 			id: 'preview',
@@ -65,7 +61,7 @@
 		<button
 			type="button"
 			class="hover:bg-base-100 dark:hover:bg-base-700 flex cursor-pointer items-start gap-3 rounded-xl p-2.5 text-left"
-			onclick={() => go(step.id === 'card' && !ed.canInsertCard ? 'structure' : step.id)}
+			onclick={() => go(step.id)}
 		>
 			<Icon
 				img={step.done ? Check : step.icon}

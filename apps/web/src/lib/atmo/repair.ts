@@ -1,5 +1,4 @@
-import { compactItems, fixAllCollisions } from '#lib/layout/algorithms.ts';
-import type { Item } from '#lib/types.ts';
+import { compactItems, fixAllCollisions, type GridItem } from '@atmo-dev/kit/page-editor/core';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 
 type Data = Record<string, unknown>;
@@ -25,7 +24,7 @@ export function repairGrid(children: AnyNode[]): void {
 			mobileY: narrow.y,
 			mobileW: narrow.width,
 			mobileH: narrow.height
-		} as Item;
+		} as GridItem;
 	});
 	for (const mobile of [false, true]) {
 		fixAllCollisions(items, mobile);

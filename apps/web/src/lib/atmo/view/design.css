@@ -10,6 +10,8 @@
 [data-atmo-site][data-design-colors] [data-theme-scope] {
 	--theme-card-bg: var(--design-panel);
 	--theme-card-text: var(--design-ink);
+	--theme-card-inset-bg: color-mix(in srgb, var(--design-ink) 7%, var(--design-panel));
+	--theme-card-inset-border: color-mix(in srgb, var(--design-ink) 16%, transparent);
 	--theme-card-text-muted: var(--design-ink);
 	--theme-card-link: var(--design-ink);
 	--theme-card-heading: var(--design-ink);
@@ -18,6 +20,10 @@
 	--theme-link: var(--design-ink);
 	--theme-page-bg: var(--design-paper);
 	--theme-text: var(--design-ink);
+}
+/* The palette's ink is checked against both paper and panel. An arbitrary accent isn't. */
+[data-atmo-site][data-design-colors] nav[aria-label='Pages'] a {
+	color: var(--design-ink);
 }
 [data-atmo-site][data-design-colors] .row-button {
 	background-color: var(--theme-button-bg);
@@ -37,7 +43,7 @@
 	--design-shade: 4px 5px 0 var(--design-stroke);
 }
 [data-atmo-site][data-shadow='lift'] {
-	--design-shade: 0 2px 3px #24140033, 0 12px 20px -8px #42210855;
+	--design-shade: 0 1px 2px rgb(0 0 0 / 0.14), 0 10px 22px -10px rgb(0 0 0 / 0.33);
 }
 [data-atmo-site][data-shadow='halo'] {
 	--design-shade: 0 8px 36px -18px var(--design-accent);
@@ -53,6 +59,14 @@
 	text-transform: var(--design-case);
 	font-style: var(--design-slant);
 	font-weight: var(--theme-heading-weight);
+}
+[data-atmo-site][data-design] :is(.text-card :is(h1, h2, h3), .link-title) {
+	font-weight: var(--theme-title-weight);
+	font-style: var(--design-slant);
+}
+[data-atmo-site][data-design] .text-card :is(h1, h2, h3) {
+	text-transform: var(--design-case);
+	margin-bottom: 0.42em;
 }
 [data-atmo-site][data-design] .section-heading {
 	font-size: clamp(1.6rem, 9.5cqw, 5rem);
@@ -80,7 +94,9 @@
 		text-decoration: underline 3px var(--design-secondary);
 		text-underline-offset: 0.2em;
 	}
-	:is(.grid-card, .place, [data-node] > div) > .card:not([data-card-surface='transparent']) {
+	&[data-shaped-cards]
+		:is(.grid-card, .place, [data-node] > div)
+		> .card:not([data-card-surface='transparent']) {
 		--big: min(30cqmin, 4.5rem);
 		--mid: min(18cqmin, 2.5rem);
 		--small: min(9cqmin, 1.1rem);
@@ -93,6 +109,18 @@
 		}
 		& > .card-inner {
 			border-radius: inherit;
+		}
+		.link-card {
+			--link-inset: clamp(0.875rem, 9cqmin, 1.5rem);
+		}
+		.link-image {
+			border-radius: var(--small) var(--mid) var(--small) var(--small);
+		}
+		&[data-card-surface='base'] .link-content .link-icon {
+			background: var(--design-secondary);
+			color: var(--design-on-secondary);
+			border: none;
+			rotate: -8deg;
 		}
 	}
 	.story-feature.split > .media {

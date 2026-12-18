@@ -15,7 +15,7 @@
 		group: SocialGroup;
 		row?: boolean;
 		active?: number;
-		actions?: Snippet<[index: number, title: string]>;
+		actions?: Snippet<[index: number, title: string, size: number]>;
 		onpick?: (index: number, anchor: HTMLButtonElement) => void;
 	} = $props();
 	const host = getPageHost();
@@ -34,6 +34,15 @@
 	// The server can't know the grid size. Keep every real address in its HTML.
 	const count = $derived(!row && links.length > capacity ? capacity - 1 : links.length);
 	const overflow = $derived(count < links.length);
+	// Grow sparse grids without wrapping an extra line or hiding another destination.
+	// A list row has no fixed height; keep its targets independent of its own measurements.
+	const size = $derived.by(() => {
+		if (row || !bounds || overflow || !count) return 44;
+		const cols = Math.max(1, Math.min(count, Math.floor((bounds.width + 6) / 50)));
+		const rows = Math.ceil(count / cols);
+		const pitch = Math.min((bounds.width + 6) / cols, (bounds.height + 6) / rows);
+		return Math.max(44, Math.min(88, Math.floor(pitch) - 6));
+	});
 </script>
 
 <div data-social-icons class:bounded={!row} class:flow={row}>
@@ -49,7 +58,11 @@
 			{@const platform = brand(link.platform)}
 			{@const title = platform?.title || link.href}
 			{@const hex = markColor(link.platform, link.color)}
-			{@const style = cellStyle({ '--social-brand': `#${hex}`, '--social-icon': foreground(hex) })}
+			{@const style = cellStyle({
+				'--social-brand': `#${hex}`,
+				'--social-icon': foreground(hex),
+				'--social-size': size > 44 ? `${size}px` : undefined
+			})}
 			{@const classes = ['target', imageSrc(link.image, host) ? 'custom' : look]}
 			{#snippet glyph()}<span class="glyph">
 					<SocialMark platform={link.platform} image={link.image} />
@@ -72,7 +85,7 @@
 					>
 						{@render glyph()}
 					</button>
-					{@render actions?.(i, title)}
+					{@render actions?.(i, title, size)}
 				</div>
 			{:else}
 				<a
@@ -191,8 +204,8 @@
 		display: grid;
 		place-items: center;
 		cursor: pointer;
-		width: 44px;
-		height: 44px;
+		width: var(--social-size, 44px);
+		height: var(--social-size, 44px);
 		flex: none;
 		border-radius: 50%;
 		color: inherit;
@@ -209,13 +222,12 @@
 	}
 	.glyph {
 		display: block;
-		width: 24px;
-		height: 24px;
+		width: calc(var(--social-size, 44px) * 24 / 44);
+		aspect-ratio: 1;
 		flex: none;
 	}
 	.custom .glyph {
-		width: 38px;
-		height: 38px;
+		width: calc(var(--social-size, 44px) * 38 / 44);
 	}
 	.solid-circle,
 	.solid-square {
@@ -224,8 +236,7 @@
 		box-shadow: inset 0 0 0 1px #8883;
 	}
 	:is(.soft-circle, .soft-square, .solid-circle, .solid-square) .glyph {
-		width: 21px;
-		height: 21px;
+		width: calc(var(--social-size, 44px) * 21 / 44);
 	}
 	.soft-circle,
 	.soft-square,

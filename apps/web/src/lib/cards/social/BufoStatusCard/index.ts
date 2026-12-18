@@ -1,6 +1,4 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '#lib/atproto/index.ts';
-import BufoStatusCard from './BufoStatusCard.svelte';
 import type { BufoStatusData } from '#lib/page/cards/bufo/status.ts';
 export { activeStatus, type BufoStatus, type BufoStatusData } from '#lib/page/cards/bufo/status.ts';
 
@@ -13,7 +11,6 @@ interface StatusRecord {
 
 export const BufoStatusCardDefinition = {
 	type: 'bufoStatus',
-	contentComponent: BufoStatusCard,
 
 	createNew: (item) => {
 		item.w = 2;
@@ -21,29 +18,6 @@ export const BufoStatusCardDefinition = {
 		item.mobileW = 4;
 		item.mobileH = 2;
 	},
-
-	loadData: async (_items, { did }) => {
-		const records = await listRecords({
-			did,
-			collection: 'io.zzstoatzz.status.record',
-			limit: 10
-		});
-
-		// Every recent status with an emoji: expiry is checked in the browser, so the page does not
-		// depend on when it was rendered.
-		const statuses = records
-			.map((r) => {
-				const parts = r.uri.split('/');
-				const rkey = parts[parts.length - 1] ?? '';
-				const value = r.value as unknown as StatusRecord;
-				return { ...value, rkey };
-			})
-			.filter((r) => r.emoji && r.rkey)
-			.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-		return { statuses } satisfies BufoStatusData;
-	},
-	cacheLoadData: { ttl: 300 },
 
 	minW: 2,
 	minH: 1,

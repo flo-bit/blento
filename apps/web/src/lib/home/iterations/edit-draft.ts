@@ -33,6 +33,7 @@ import type { LayoutId } from './SwitcherLayouts.ts';
 
 /** The layout's stored sections. None yet for one that only draws itself: it cannot be edited. */
 export function editSections(layout: LayoutId, origin: string): PageNode[] | undefined {
+	if (layout === 'blank') return [];
 	const id: string = layout;
 	if (id === 'canvas') return canvasSections(origin);
 	if (isPreviewLayout(id)) return previewSections(id, origin);
@@ -181,14 +182,16 @@ function dress(draft: DraftDoc, layout: LayoutId, choice: Choice) {
 	const page = draft.pages[0];
 	const centered = layout === 'links' || layout === 'gallery';
 	const { name, description } = siteOf(layout);
-	draft.site.value.name = name;
-	draft.site.value.description = description;
+	if (layout !== 'blank') {
+		draft.site.value.name = name;
+		draft.site.value.description = description;
+	}
 	draft.site.value.theme = {
 		...storedTheme(choice, choice.scheme),
 		...(layout === 'carousel' && { menuHeader: { layout: 'bar', separate: true } })
 	};
 	page.value.preset = layout === 'grid' ? 'bento' : layout === 'links' ? 'links' : 'sections';
-	const profile = layout === 'grid' ? 'side' : centered ? 'top' : undefined;
+	const profile = layout === 'grid' || layout === 'blank' ? 'side' : centered ? 'top' : undefined;
 	page.value.sections = (profile ? [profileNode(profile)] : []) as typeof page.value.sections;
 	if (centered) setProfileStyle(page, 'center');
 }

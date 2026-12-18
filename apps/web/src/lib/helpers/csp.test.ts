@@ -5,6 +5,7 @@ import ThemeScript from '#lib/website/view/ThemeScript.svelte';
 import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
 import SystemMode from '#lib/components/ui/SystemMode.svelte';
 import {
+	EARLY_CLICK_SCRIPT,
 	MODE_SCRIPT,
 	SYSTEM_MODE_SCRIPT,
 	THEME_SCRIPT,
@@ -89,8 +90,10 @@ describe('a stored page’s policy', () => {
 	});
 
 	// Since Kit 0.33 the configured policy also allows Kit's own inline scripts by hash, and since
-	// RENDER_VERSION 3 the system mode script (after the homepage's mode script).
-	const systemMode = `sha256-${createHash('sha256').update(SYSTEM_MODE_SCRIPT).digest('base64')}`;
+	// RENDER_VERSION 3 the system mode script (after the homepage's mode script), then the
+	// homepage dock's early-click script.
+	const hash = (s: string) => `sha256-${createHash('sha256').update(s).digest('base64')}`;
+	const systemMode = `${hash(SYSTEM_MODE_SCRIPT)}' '${hash(EARLY_CLICK_SCRIPT)}`;
 	const current = live
 		.replace('https://stream.place', '$& https://*.webtil.es')
 		.replace("'sha256-55FVTxwEL0JH6rYDOYjvZqMeDNn9DxaXRARt2hnHO58='", `$& '${systemMode}'`)

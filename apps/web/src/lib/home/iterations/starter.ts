@@ -144,8 +144,6 @@ export function starterView(
 		page: 'blento.self',
 		did: doc.did,
 		handle: doc.did,
-		cards: [],
-		sections: [],
 		publication: {
 			name,
 			description: str(site.description),

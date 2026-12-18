@@ -53,7 +53,7 @@
 		{#if leaf.body.events}
 			<FeedEvents entries={leaf.body.entries} events={leaf.body.events} view={leaf.body.view} />
 		{:else}
-			<List entries={leaf.body.entries} view={leaf.body.view} />
+			<List entries={leaf.body.entries} view={leaf.body.view} carousel={leaf.body.postCarousel} />
 		{/if}
 	</div>
 {:else if leaf.body.kind === 'document'}

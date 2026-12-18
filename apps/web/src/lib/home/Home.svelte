@@ -3,7 +3,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Button } from '@atmo-dev/kit';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
@@ -14,18 +14,35 @@
 	import type { Choice } from '#lib/page-editor/design/catalog.ts';
 	import type { LayoutId } from './iterations/SwitcherLayouts.ts';
 
+	let {
+		onpick,
+		profile,
+		actions
+	}: {
+		onpick?: (layout: LayoutId, choice: Choice) => Promise<void>;
+		profile?: { name: string; description?: string; avatar?: string };
+		actions?: Snippet<[LayoutId]>;
+	} = $props();
 	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 	// The address is where the page starts; the picker's own changes go into it without a load.
 	// Raw: choices are replaced whole, and handed on as plain objects (structuredClone, indexOf).
-	let home = $state.raw(untrack(() => readHome(page.url.searchParams)));
+	let home = $state.raw(
+		untrack(() => {
+			const initial = readHome(page.url.searchParams);
+			if (onpick && !initial.chosen) initial.layout = 'blank';
+			return initial;
+		})
+	);
 	const first = untrack(() => !home.chosen);
 	onMount(() => {
+		if (onpick) return;
 		const back = () => (home = readHome(new URL(location.href).searchParams));
 		addEventListener('popstate', back);
 		return () => removeEventListener('popstate', back);
 	});
 	function go(next: Omit<HomeState, 'chosen'>, push = false) {
 		home = { ...next, chosen: true };
+		if (onpick) return;
 		const href = homeHref(location, next);
 		if (push) pushState(href, {});
 		else replaceState(href, {});
@@ -46,6 +63,18 @@
 	function trial(event: MouseEvent) {
 		if (event.defaultPrevented || event.button > 1) return;
 		const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement);
+		if (
+			onpick &&
+			link &&
+			link.origin === location.origin &&
+			link.pathname === location.pathname &&
+			new URL(link.href).searchParams.has('layout')
+		) {
+			event.preventDefault();
+			go({ ...home, path: readHome(new URL(link.href).searchParams).path });
+			scrollTo({ top: 0, behavior: 'instant' });
+			return;
+		}
 		if (
 			!link ||
 			!/^https:\/\/atmo\.page\/edit\/try$|^\/edit\/try$/.test(link.getAttribute('href') ?? '')
@@ -76,6 +105,7 @@
 		<Preview
 			layout={home.layout}
 			choice={shown}
+			{profile}
 			path={home.path}
 			href={(path) => homeHref(page.url, { ...home, path })}
 			meta={{
@@ -90,7 +120,8 @@
 </div>
 
 <nav class="account atmo-theme zinc light" aria-label="Account" data-dock-through>
-	{#if user.isLoggedIn && actor}
+	{#if actions}{@render actions(home.layout)}
+	{:else if user.isLoggedIn && actor}
 		<Button size="sm" class="rounded-full" href="/{actor}/edit">Edit your website</Button>
 	{:else}
 		<Button
@@ -109,6 +140,7 @@
 
 <Switcher
 	bind:this={dock}
+	{onpick}
 	layout={home.layout}
 	choice={shown}
 	initial={first ? 'layout' : undefined}

@@ -1,38 +1,8 @@
-import { user, listRecords, getCDNImageBlobUrl } from '#lib/atproto/index.ts';
+import { user } from '#lib/atproto/index.ts';
 import type { CardDefinition } from '../../types';
-import LivestreamCard from './LivestreamCard.svelte';
-import LivestreamEmbedCard from './LivestreamEmbedCard.svelte';
-
-export type LatestLivestream = {
-	createdAt: string;
-	title: string;
-	thumb?: string;
-	href: string;
-};
-
-/**
- * Whether `did` is live on stream.place now: its last segment started within five minutes.
- * Minute-level data, asked in the browser only (planning/page-cache.md §7.4). Undefined when
- * stream.place does not answer.
- */
-export async function isLive(did: string): Promise<boolean | undefined> {
-	try {
-		const response = await fetch(
-			'https://stream.place/xrpc/place.stream.live.getSegments?userDID=' + encodeURIComponent(did)
-		);
-		if (!response.ok) return undefined;
-		const segments = await response.json();
-		const start = Date.parse(segments?.segments?.[0]?.record?.startTime);
-		if (Number.isNaN(start)) return false;
-		return Date.now() - start <= 5 * 60 * 1000;
-	} catch {
-		return undefined;
-	}
-}
 
 export const LivestreamCardDefitition = {
 	type: 'latestLivestream',
-	contentComponent: LivestreamCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.h = 4;
@@ -40,26 +10,6 @@ export const LivestreamCardDefitition = {
 		card.mobileW = 8;
 
 		card.cardType = 'latestLivestream';
-	},
-	loadData: async (items, { did }) => {
-		const records = await listRecords({ did, collection: 'place.stream.livestream', limit: 3 });
-
-		let latestLivestream: LatestLivestream | undefined;
-
-		if (records?.length) {
-			const latest = JSON.parse(JSON.stringify(records?.[0]));
-
-			latestLivestream = {
-				createdAt: latest.value.createdAt,
-				title: latest.value?.title as string,
-				thumb: latest.value?.thumb?.ref?.$link
-					? getCDNImageBlobUrl({ blob: latest.value.thumb, did })
-					: undefined,
-				href: latest.value?.canonicalUrl || latest.value.url
-			};
-		}
-
-		return latestLivestream;
 	},
 
 	onUrlHandler: (url, item) => {
@@ -85,7 +35,6 @@ export const LivestreamCardDefitition = {
 
 export const LivestreamEmbedCardDefitition = {
 	type: 'livestreamEmbed',
-	contentComponent: LivestreamEmbedCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.h = 2;

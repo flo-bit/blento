@@ -1,12 +1,10 @@
 import type { CardDefinition } from '../../types';
 import DrawCard from './DrawCard.svelte';
-import EditingDrawCard from './EditingDrawCard.svelte';
 
 export const DrawCardDefinition = {
 	type: 'draw',
 	name: 'Drawing',
 	contentComponent: DrawCard,
-	editingContentComponent: EditingDrawCard,
 	defaultColor: 'base',
 	allowSetColor: true,
 	minW: 2,

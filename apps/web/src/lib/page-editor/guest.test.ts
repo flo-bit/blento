@@ -4,7 +4,7 @@ import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-ed
 import { EditorState } from './editor.svelte.ts';
 import { leafOf } from './bridge.ts';
 import { cellOf, kindOf, openEditor } from './document.ts';
-import { importTrial, newGuest, trialWriter } from './guest.ts';
+import { importTrial, newGuest, readTrial, trialWriter } from './guest.ts';
 import { profileLinks } from './starter.ts';
 import { legacySheet } from './sticker-sheet.fixture.ts';
 import { draftImages } from './drafts.ts';
@@ -65,6 +65,50 @@ describe('Guest draft revisions', () => {
 		expect(change.mock.calls[1][0]).toBe(change.mock.calls[0][1]!.revision);
 		expect(change.mock.calls[1][1]!.doc).toBe(ed.doc);
 	});
+	it('reads stored photos into blobs of their own, so a later save cannot break them', async () => {
+		// Firefox backs a stored Blob by the IndexedDB record that the next autosave replaces.
+		const stored = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+		const doc = newGuest();
+		const page = doc.pages[0].rkey;
+		const old = 'blob:http://127.0.0.1/old';
+		doc.tasks = [
+			{ kind: 'uploadImage', page, node: 'a', field: 'content.image', url: old },
+			{ kind: 'uploadImage', page, node: 'b', field: 'content.image', url: old }
+		] as typeof doc.tasks;
+		const saved = { doc, images: new Map([[old, stored]]), revision: 'r1' };
+		const request = <T>(result: T) => {
+			const r = { result } as { result: T; onsuccess?: () => void };
+			queueMicrotask(() => r.onsuccess?.());
+			return r;
+		};
+		const tx: { oncomplete?: () => void; objectStore: () => unknown } = {
+			objectStore: () => ({
+				get: () => {
+					const r = request(saved);
+					// Completes after the read's handler has run.
+					queueMicrotask(() => tx.oncomplete?.());
+					return r;
+				}
+			})
+		};
+		vi.stubGlobal('indexedDB', {
+			open: () => request({ transaction: () => tx, close() {} })
+		});
+		const create = vi.spyOn(URL, 'createObjectURL');
+		try {
+			const trial = (await readTrial())!;
+			const blobs = create.mock.calls.map(([blob]) => blob as Blob);
+			expect(blobs).toHaveLength(2);
+			expect(blobs).not.toContain(stored);
+			expect(blobs[0]).toBe(blobs[1]);
+			expect(blobs[0].type).toBe('image/webp');
+			expect([...new Uint8Array(await blobs[0].arrayBuffer())]).toEqual([1, 2, 3]);
+			for (const task of trial.doc.tasks as { url: string }[]) URL.revokeObjectURL(task.url);
+		} finally {
+			create.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	});
 	it('never adopts a conflicting revision for later edits, handoff or discard', async () => {
 		const change = vi.fn<NonNullable<Parameters<typeof trialWriter>[1]>>().mockResolvedValue(false);
 		const writer = trialWriter({ doc: newGuest(), revision: 'original' }, change);
@@ -98,7 +142,7 @@ describe('Getting started', () => {
 	});
 	it('moves the default side profile above a List in the same undo step', () => {
 		const ed = editor();
-		ed.start('bento');
+		ed.start('blank');
 		expect(ed.profileOf(ed.page)).toBe('side');
 		ed.addSection('links');
 		expect(ed.profileOf(ed.page)).toBe('top');
@@ -650,7 +694,7 @@ describe('Getting started', () => {
 		ed.setSeveral(true);
 		const home = ed.open;
 		const other = ed.addPage('Pictures')!;
-		ed.remove(ed.content[0].id);
+		expect(ed.content).toHaveLength(0);
 		ed.addSection('links');
 		ed.openPage(home);
 		ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));

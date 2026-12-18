@@ -21,8 +21,8 @@
 			'absolute inset-0 h-full w-full object-cover opacity-100',
 			crop && 'atmo-framed-image',
 			!crop &&
-				(clickable || settings.href) &&
-				'transition-transform duration-300 ease-in-out group-hover/card:scale-101'
+				(clickable || (!isEditing && settings.href)) &&
+				'motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover/card:scale-101'
 		]}
 		style={cellStyle(crop ?? {})}
 		{src}

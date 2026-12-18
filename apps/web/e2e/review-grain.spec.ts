@@ -69,7 +69,8 @@ test('link a Grain album alongside manual photos in Gallery and undo without los
 	const group = page.getByRole('group', { name: 'gallery editor' });
 	await group.locator('input[multiple]').setInputFiles('static/home/corgi.webp');
 	await expect(group.locator('img[data-photo]')).toHaveCount(1);
-	await button(page, 'Link Grain gallery').click();
+	await button(page, 'Add photos or Grain gallery').click();
+	await page.getByRole('menuitem', { name: 'Link Grain gallery' }).click();
 	await address(page).fill(url);
 	await button(page, 'Link gallery').click();
 	await expect(group.locator('[data-node]')).toHaveCount(2);

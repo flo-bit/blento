@@ -388,12 +388,21 @@
 	[data-align='right'] .actions {
 		justify-content: end;
 	}
-	/* The empty action is an editing affordance, not part of the text to center. */
-	@container (width >= 36rem) {
-		.split[data-placement='center'] .copy:has(.empty-split)::before {
-			content: '';
-			height: 2.55rem;
-		}
+	/* The empty action is an editing affordance, not content: it hangs below the copy
+	   without taking room, so the text sits where Preview puts it. */
+	.actions.empty-split {
+		position: absolute;
+		top: 100%;
+		left: 0;
+		z-index: 1;
+		margin-top: 0.35rem;
+	}
+	[data-align='center'] .actions.empty-split {
+		right: 0;
+	}
+	[data-align='right'] .actions.empty-split {
+		left: auto;
+		right: 0;
 	}
 	/* A stored page starts without viewport data. Apply the same phone values
 	   before hydration as after it, without overriding the editor device switch. */

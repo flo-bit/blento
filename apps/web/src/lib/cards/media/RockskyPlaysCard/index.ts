@@ -1,24 +1,12 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '#lib/atproto/index.ts';
-import RockskyPlaysCard from './RockskyPlaysCard.svelte';
 
 export const RockskyPlaysCardDefinition = {
 	type: 'recentRockskyPlays',
-	contentComponent: RockskyPlaysCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.mobileW = 8;
 		card.h = 3;
 		card.mobileH = 6;
-	},
-	loadData: async (items, { did }) => {
-		const data = await listRecords({
-			did,
-			collection: 'app.rocksky.scrobble',
-			limit: 99
-		});
-
-		return data;
 	},
 	minW: 4,
 	canHaveLabel: true,

@@ -227,5 +227,26 @@ describe('the dock', () => {
 		});
 		expect(body).toContain('id="switcher-layout"');
 		expect(body).toContain('aria-expanded="true"');
+		// The arrow leads on to the next choice while one is open.
+		expect(body).toContain('aria-label="Set style"');
+		expect(body).not.toContain('Make it yours');
+	});
+	it('offers only Style and Colors in the editor, with Done at the end', () => {
+		const { body } = render(Switcher, {
+			props: {
+				layout: 'blank',
+				choice,
+				initial: 'colors',
+				only: ['theme', 'colors'],
+				finish: nothing,
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing
+			}
+		});
+		expect(body).not.toContain('data-fan="layout"');
+		expect(body).toContain('aria-label="Done"');
+		expect(body).not.toContain('Cancel');
+		expect(body).not.toContain('addEventListener');
 	});
 });

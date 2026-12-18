@@ -13,9 +13,15 @@
 		section,
 		leaves,
 		stored,
-		phone
-	}: { section: PageNode; leaves: Map<string, Leaf | null>; stored?: ViewNode; phone: boolean } =
-		$props();
+		phone,
+		solo = false
+	}: {
+		section: PageNode;
+		leaves: Map<string, Leaf | null>;
+		stored?: ViewNode;
+		phone: boolean;
+		solo?: boolean;
+	} = $props();
 	let kind = $derived(kindOf(section));
 	let layout = $derived(sections[kind]);
 	let common = $derived({
@@ -33,13 +39,18 @@
 {#if layout.view === 'grid'}
 	<Section
 		isMobile={phone}
+		{solo}
 		node={{
 			...common,
 			type: 'grid',
 			rows: 'square',
 			columns: { wide: 8, narrow: 8 },
 			placed: true,
-			...(isBoard(section) && { board: true, frame: publicLook(sectionLook(section)) })
+			...(isBoard(section) && { board: true, frame: publicLook(sectionLook(section)) }),
+			...(kind === 'canvas' && {
+				canvas: (section.style as { canvas?: unknown } | undefined)?.canvas ?? {},
+				frame: publicLook(sectionLook(section))
+			})
 		}}
 	/>
 {:else if layout.view === 'flow'}

@@ -89,7 +89,11 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 		css += `${target} { --design-paper: ${rgb(paper)}; --design-panel: ${rgb(card)}; --design-ink: ${rgb(ink)}; --design-accent: ${rgb(accent)}; --design-secondary: ${rgb(secondary)}; --design-on: ${on}; --theme-page-bg: ${rgb(paper)}; --theme-text: ${rgb(ink)}; }\n`;
 	}
 	if ('data-design-colors' in attributes) {
-		if (merged.designName === 'Wobbly') attributes['data-wobbly'] = '';
+		if (merged.designName === 'Wobbly') {
+			attributes['data-wobbly'] = '';
+			// A different radius chosen in the editor replaces the irregular grid edges.
+			if (merged.cardRadius === 'xl' || !merged.cardRadius) attributes['data-shaped-cards'] = '';
+		}
 		// Kit re-resolves all colors on each card. Named and custom card ramps keep those
 		// local roles, even when the site uses a literal accent outside the Kit ramp.
 		const local = ['custom', ...accentNames].map((name) => `.${name}`).join(',');

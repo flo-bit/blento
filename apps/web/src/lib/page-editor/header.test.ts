@@ -12,6 +12,9 @@ import { addMenuPage, customHeader, restoreHeader, setHeader } from './header.ts
 import { layoutCode, readLayout } from '../page/layout-link.ts';
 import { useLayout } from './layout-link.ts';
 import { setType } from './appearance.ts';
+import { starter } from '#lib/home/iterations/starter.ts';
+import { revive } from '#lib/home/iterations/revive.ts';
+import { layoutDefault } from '#lib/home/iterations/preview-choice.ts';
 
 vi.mock('$app/state', () => ({
 	page: { data: {}, params: {}, url: new URL('https://example.org/') }
@@ -27,6 +30,38 @@ const { openEditor } = await import('./document.ts');
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+});
+
+it('adds Blank or a native starter and its media without replacing the site or the previous page', async () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('links', 'violet');
+	ed.setSiteText('name', 'My studio');
+	const theme = ed.doc.site.value.theme;
+	const original = ed.home?.value.sections;
+	addMenuPage(ed, 'Work');
+	expect(ed.sections).toEqual([]);
+	const first = ed.page.value.path;
+	const load = async () => new Blob(['test'], { type: 'image/webp' });
+	const projects = await starter('carousel', layoutDefault('carousel'), 'https://atmo.page', load);
+	expect(addMenuPage(ed, 'Work', projects.doc)).toBeUndefined();
+	const copy = await starter('gallery', layoutDefault('gallery'), 'https://atmo.page', load);
+	const added = addMenuPage(ed, 'Work', revive(copy.doc, copy.images));
+	expect(ed.doc.tasks.length).toBeGreaterThan(0);
+	expect(ed.doc.tasks.every((task) => task.page === added)).toBe(true);
+	expect(ed.page.value.path).not.toBe(first);
+	expect(ed.content.map((node) => node.preset)).toContain('gallery');
+	expect(ed.profile).toBeUndefined();
+	expect(ed.doc.site.value.theme).toEqual(theme);
+	expect(ed.doc.site.value.name).toBe('My studio');
+	expect(ed.home?.value.sections).toEqual(original);
+	ed.undo();
+	expect(ed.pages).toHaveLength(2);
+	expect(ed.doc.tasks).toHaveLength(0);
+	ed.redo();
+	expect(ed.pages).toHaveLength(3);
+	expect(ed.doc.tasks).toHaveLength(copy.doc.tasks.length);
 });
 
 it('only reads supported header presentation fields', () => {
@@ -223,7 +258,11 @@ it('saves independent presentation and renders a single menu on the server', asy
 	});
 	expect(props.view.header).toEqual({ layout: 'rail', fade: true, separate: true });
 	const { body, head } = await render(Site, { props });
-	expect(head).toContain('/og-new.png');
+	// Without an uploaded image: the page's designed card, by version.
+	expect(head).toMatch(
+		new RegExp(`property="og:image" content="[^"]*/${did}/og\\.jpg\\?v=[0-9a-f]{24}"`)
+	);
+	expect(head).not.toContain('/og-new.png');
 	expect(head).not.toContain('property="og:url"');
 	const image = (letter: string) => ({
 		image: {
@@ -265,6 +304,7 @@ it('saves independent presentation and renders a single menu on the server', asy
 	expect(metadata.head).toContain(`property="og:image" content="${custom.view.openGraphImage}"`);
 	expect(metadata.head).toContain(`name="twitter:image" content="${custom.view.openGraphImage}"`);
 	expect(metadata.head).not.toContain('/og-new.png');
+	expect(metadata.head).not.toContain('og.jpg');
 	expect(custom.data.publication?.icon).toEqual(portrait.image);
 	expect(custom.view.layoutCode).toEqual(props.view.layoutCode);
 	expect(body.match(/<nav\b/g)).toHaveLength(1);

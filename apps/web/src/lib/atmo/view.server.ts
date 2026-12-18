@@ -8,7 +8,6 @@ import { error } from '@sveltejs/kit';
 import { marked } from 'marked';
 import type { Did } from '@atcute/lexicons';
 import type { D1Database } from '@cloudflare/workers-types';
-import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 import { migrate, type LegacyRecord, type Todo } from '@blento/legacy-migrate';
 import {
 	resolveNode,
@@ -38,8 +37,8 @@ import {
 	loadAdditionalData,
 	tryContrail,
 	type ContrailProfile
-} from '#lib/website/data/load.ts';
-// After the card registry (through load.ts): the registry has import cycles that need it first.
+} from './profile.server.ts';
+// After the card registry (through profile.server.ts): the registry has import cycles that need it first.
 import { detectPlatform, platformsData } from '#lib/cards/social/BigSocialCard/index.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 import {
@@ -72,8 +71,8 @@ import {
 } from '@atmo-dev/kit/page';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
-import { configuredFeed } from '#lib/page/feed.ts';
-import { resolveFeed } from './feed.server.ts';
+import { configuredFeed, feedView, postCarousel } from '#lib/page/feed.ts';
+import { listEntry as renderEntry, resolveFeed } from '#lib/page/resolve-feed.ts';
 import {
 	depRecorder,
 	finish,
@@ -86,6 +85,8 @@ import {
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
 import type { Reader } from './read.server.ts';
 import { siteTheme } from './theme.ts';
+import { shareCard, shareImageUrl, shareProfile } from '#lib/og/share.ts';
+import { blobRef, type ShareSource } from '#lib/og/read.ts';
 import { photoLeaf } from '#lib/page-blocks/story/story.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type {
@@ -108,7 +109,6 @@ const SITE = 'page.atmo.site';
 const PUBLICATION = 'site.standard.publication';
 const PAGE = 'page.atmo.page';
 const DOCUMENT = 'site.standard.document';
-const EVENT = 'community.lexicon.calendar.event';
 
 /** The records of one site, as `loadView` renders them. */
 export interface Loaded {
@@ -497,7 +497,7 @@ function siteCanonicalUrl(site: Data): string | undefined {
 const PROFILE = 'app.bsky.actor.profile';
 const PRONOUNS = 'app.nearhorizon.actor.pronouns';
 
-async function loadIdentity(did: Did, db: D1Database | undefined, deps?: DepRecorder) {
+export async function loadIdentity(did: Did, db: D1Database | undefined, deps?: DepRecorder) {
 	// The handle in links and the PDS: the DID document.
 	deps?.add(identityDep(did), 'ok');
 	let profile: WebsiteData['profile'] | undefined;
@@ -603,52 +603,12 @@ async function listEntry(
 	ctx: DataContext,
 	pages: PageEntry[]
 ): Promise<ListEntry | undefined> {
-	if (entry.kind === 'item') {
-		const item = obj(entry.value);
-		const post = obj(item.post).uri ? obj(item.post) : item;
-		if (str(post.uri)?.includes('/app.bsky.feed.post/') && post.record && post.author) {
-			return { kind: 'post', post: post as unknown as PostView };
-		}
-		const href = str(item.url) ?? str(item.link) ?? str(item.html_url);
-		const title = str(item.title) ?? str(item.name) ?? str(item.login);
-		if (href && title && /^https?:\/\//.test(href)) {
-			return {
-				kind: 'link',
-				href,
-				title,
-				description: binding.view === 'compact' ? undefined : str(item.summary),
-				date: str(item.publishedAt) ?? str(item.date)
-			};
-		}
-		return;
-	}
-	if (entry.record.collection === EVENT) {
-		const value = obj(entry.record.value);
-		const title = str(value.name);
-		if (!title) return;
-		return {
-			kind: 'link',
-			href: `https://atmo.rsvp/p/${entry.record.repo}/e/${entry.record.rkey}`,
-			title,
-			description: binding.view === 'compact' ? undefined : str(value.description),
-			date: str(value.startsAt)
-		};
-	}
-	if (entry.record.collection !== DOCUMENT) return;
-	const value = obj(entry.record.value);
-	const internal = entry.itemPage
-		? itemHref(pages, ctx.base, entry.itemPage.page, entry.itemPage.rkey)
-		: undefined;
-	const href = internal ?? (await documentUrl(ctx, value));
-	if (!href) return;
-	return {
-		kind: 'link',
-		href,
-		internal: !!internal,
-		title: str(value.title) ?? 'Untitled',
-		description: binding.view === 'compact' ? undefined : str(value.description),
-		date: str(value.publishedAt)
-	};
+	return renderEntry(
+		entry,
+		binding.view === 'compact',
+		(value) => documentUrl(ctx, value),
+		(page, rkey) => itemHref(pages, ctx.base, page, rkey)
+	);
 }
 
 /** A list's view hint, when it changes how its entries look. */
@@ -682,7 +642,11 @@ async function loadDocument(
 	node: AnyNode,
 	ctx: DataContext,
 	sitePublication: string | undefined
-): Promise<{ document: DocumentData; canonical?: string } | null> {
+): Promise<{
+	document: DocumentData;
+	canonical?: string;
+	share: NonNullable<ShareSource['document']>;
+} | null> {
 	const content = obj(node.content);
 	// The item page's record (`#routeRecord`, filter included) or a stored URI.
 	const result = await resolveSource(content, ctx.sources);
@@ -721,7 +685,14 @@ async function loadDocument(
 				: undefined
 		},
 		// The document's own address, unless this site is its publication.
-		canonical: value.site !== sitePublication ? own : undefined
+		canonical: value.site !== sitePublication ? own : undefined,
+		// Its cover only when it is the owner's own blob: the card reads nothing of anyone else's.
+		share: {
+			title: str(value.title) ?? 'Untitled',
+			description: str(value.description),
+			publishedAt: str(value.publishedAt),
+			...(repo === ctx.did && blobRef(cover) && { cover: blobRef(cover) })
+		}
 	};
 }
 
@@ -866,6 +837,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const cards = all.filter((leaf) => leaf.body.kind === 'card').map((leaf) => leaf.item);
 	let canonical: string | undefined;
 	let documentTitle: string | undefined;
+	let shareDocument: ShareSource['document'];
 	let pds: Promise<string | undefined> | undefined;
 
 	const sourced = all.filter((leaf) => leaf.body.kind === 'card' && hasAdapter(leaf.item.cardType));
@@ -889,7 +861,10 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 				body.entries = await listEntries(node, dataContext, (events) => {
 					body.events = events;
 				}).catch(() => []);
-				const view = listView(node);
+				const feed = configuredFeed(node as unknown as PageNode);
+				const view = feedView(feed?.presentation, listView(node));
+				const carousel = postCarousel(feed, did);
+				if (carousel) body.postCarousel = carousel;
 				if (view) leaf.body.view = view;
 			} else if (leaf.body.kind === 'document') {
 				const result = await loadDocument(node, dataContext, str(site.publication));
@@ -903,6 +878,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 				}
 				canonical ??= result?.canonical;
 				documentTitle ??= result?.document.title;
+				if (result && Object.keys(match.params).length) shareDocument ??= result.share;
 			} else if (/^at:\/\/[^/]+\/app\.bsky\.feed\.generator\//.test(feedUri(node) ?? '')) {
 				await feedGenerator(leaf, feedUri(node)!, sources);
 			} else if (leaf.body.kind === 'image' && !leaf.body.src.includes(':')) {
@@ -993,8 +969,6 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		page: 'blento.self',
 		did,
 		handle,
-		cards,
-		sections: [],
 		publication: {
 			name: str(site.name),
 			description: typeof site.description === 'string' ? site.description : undefined,
@@ -1016,7 +990,24 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const siteCanonical = siteCanonicalUrl(site);
 	const header = readHeader(page.theme);
 	const favicon = siteImage(site, 'favicon');
-	const share = siteImage(site, 'openGraphImage');
+	// A page's own image wins over the site's.
+	const share = siteImage(page, 'openGraphImage') ?? siteImage(site, 'openGraphImage');
+	// Without an uploaded image: the generated card, linked by its version. An item page whose
+	// document did not load keeps the site's card rather than inventing one.
+	const shareImage = share
+		? undefined
+		: await shareImageUrl(
+				shareCard({
+					site,
+					page,
+					profile: shareProfile(identity.records, did, profile),
+					handle: handle === did ? undefined : handle,
+					domain: siteCanonical ? new URL(siteCanonical).host : undefined,
+					document: shareDocument
+				}),
+				did,
+				path
+			);
 	const view = {
 		did,
 		handle,
@@ -1028,6 +1019,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		...(share && {
 			openGraphImage: `${CDN_URL}/img/feed_fullsize/plain/${did}/${share.ref.$link}@jpeg`
 		}),
+		...(shareImage && { shareImage }),
 		icon:
 			(favicon ? getCDNImageBlobUrl({ did, blob: favicon }) : undefined) ??
 			(legacy.publication.icon
@@ -1054,5 +1046,61 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		data: legacy,
 		...(recorder ? { render: finish(recorder) } : {}),
 		...(routes ? { routes } : {})
+	};
+}
+
+// ---------------------------------------------------------------------------------------------
+// Share cards (`lib/og`)
+
+/**
+ * What a page's share card is drawn from, read the way `loadView` reads it but nothing else: the
+ * site, the page at `path`, the owner's identity and, on an item page, its document. No card
+ * data, no lists, no third-party sources. Undefined for a path the site does not have.
+ */
+export async function loadShareSource(options: {
+	did: Did;
+	path: string;
+	platform?: App.Platform;
+}): Promise<ShareSource | undefined> {
+	const { did, platform } = options;
+	const path = normalizePath(options.path);
+	const db = platform?.env?.DB;
+	const [loaded, identity] = await Promise.all([
+		loadSite(did, db, path, platform),
+		loadIdentity(did, db)
+	]);
+	const { site } = loaded;
+	const match = route(loaded.pages, String(site.home), path);
+	if (!match) return;
+	const page = match.page.value;
+	const profile = identity.profile;
+	const handle =
+		profile.handle && profile.handle !== 'handle.invalid' ? (profile.handle as string) : did;
+	let document: ShareSource['document'];
+	if (Object.keys(match.params).length) {
+		const node = ((Array.isArray(page.sections) ? page.sections : []) as AnyNode[]).find(
+			(n) => typeOf(obj(obj(n.content).context)) === 'page.atmo.source#routeRecord'
+		);
+		if (node) {
+			const sources = sourceContext({
+				did,
+				platform,
+				routeParams: match.params,
+				known: { records: [...identity.records, ...loaded.known] }
+			});
+			const ctx: DataContext = { did, base: '', sources, pages: async () => loaded.pages };
+			const result = await loadDocument(node, ctx, str(site.publication)).catch(() => null);
+			if (!result) return;
+			document = result.share;
+		}
+	}
+	const canonical = siteCanonicalUrl(site);
+	return {
+		site,
+		page,
+		profile: shareProfile(identity.records, did, profile),
+		handle: handle === did ? undefined : handle,
+		domain: canonical ? new URL(canonical).host : undefined,
+		document
 	};
 }

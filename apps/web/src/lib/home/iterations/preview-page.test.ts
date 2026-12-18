@@ -37,12 +37,15 @@ const draw = (layout: LayoutId, choice = layoutDefault(layout), path = '/') =>
 	render(Preview, { props: { layout, choice, path, href, meta } });
 
 describe('the homepage draws the starter as it would be published', () => {
-	it.each(entries)('$id: names the site and says what it is, once', ({ id }) => {
-		const lines = visibleText(draw(id).body);
-		expect(lines.filter((line) => line === copy.name)).toHaveLength(1);
-		expect(lines.join(' ').split(copy.what)).toHaveLength(2);
-		expect(lines.join(' ')).not.toMatch(/\b(pulp|issue|salt air|warm keyboard|lorem ipsum)\b/i);
-	});
+	it.each(entries.filter(({ id }) => id !== 'blank'))(
+		'$id: names the site and says what it is, once',
+		({ id }) => {
+			const lines = visibleText(draw(id).body);
+			expect(lines.filter((line) => line === copy.name)).toHaveLength(1);
+			expect(lines.join(' ').split(copy.what)).toHaveLength(2);
+			expect(lines.join(' ')).not.toMatch(/\b(pulp|issue|salt air|warm keyboard|lorem ipsum)\b/i);
+		}
+	);
 
 	it.each(entries)('$id: through the published renderer, with no homepage styles', ({ id }) => {
 		const { body, head } = draw(id);
@@ -148,8 +151,9 @@ describe('the homepage draws the starter as it would be published', () => {
 		expect(post).not.toContain('Not found.');
 	});
 
-	it('offers eleven layouts, and still opens old Hero, Collage, Webspace and Canvas links', () => {
-		expect(entries).toHaveLength(11);
+	it('offers Blank and eleven layouts, and still opens old Hero, Collage, Webspace and Canvas links', () => {
+		expect(entries).toHaveLength(12);
+		expect(readLayout('blank')).toBe('blank');
 		for (const gone of ['webspace', 'canvas'])
 			expect(entries.some(({ id }) => (id as string) === gone)).toBe(false);
 		expect(readLayout('canvas')).toBe('grid');

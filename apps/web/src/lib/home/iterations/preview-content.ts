@@ -41,7 +41,6 @@ export type Photo =
 	| 'coast'
 	| 'architecture'
 	| 'fruit'
-	| 'pearCutout'
 	| 'city'
 	| 'portrait'
 	| 'detail'

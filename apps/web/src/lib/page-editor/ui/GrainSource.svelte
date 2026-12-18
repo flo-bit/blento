@@ -10,7 +10,7 @@
 	const current = $derived(String(ed.settingsOf(node).galleryUri));
 </script>
 
-<p class="text-sm wrap-anywhere">{current}</p>
+<p class="text-sm">Changing the gallery keeps its layout.</p>
 {#key current}
 	<GrainPicker
 		{ed}

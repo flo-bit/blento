@@ -13,6 +13,10 @@ test('dev card playground: gallery, comparison and URL state', async ({ page, ba
 
 	await page.goto('/dev/cards');
 	await expect(page.locator('[data-card-entry]').first()).toBeVisible({ timeout: 60_000 });
+	// The saved example has a repository but no cached contributors. Never leave a blank card.
+	await expect(page.locator('[data-card-entry="githubContributors"]')).toContainText(
+		'Contributors unavailable'
+	);
 	// Typed key by key: the field keeps its focus and every letter.
 	const search = page.getByRole('textbox', { name: 'Search cards' });
 	await search.click();

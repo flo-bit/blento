@@ -61,8 +61,6 @@ export const media: Record<string, { src: string; alt: string }> = {
 		alt: 'Sunlight and shadow on concrete stairs'
 	},
 	fruit: { src: '/home/preview/fruit.webp', alt: 'A yellow pear with a red blush' },
-	/** The same pear without its white background (docs/homepage-magazine-credits.md). */
-	pearCutout: { src: '/home/preview/pear-cutout.webp', alt: 'A yellow pear with a red blush' },
 	city: {
 		src: '/home/preview/city.webp',
 		alt: 'Neon signs framing Tsutenkaku Tower in Osaka'

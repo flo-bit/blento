@@ -129,8 +129,6 @@
 		did: DID,
 		handle: 'ada.example',
 		page: 'blento.self',
-		cards: [],
-		sections: [],
 		publication: {},
 		profile: { did: DID, handle: 'ada.example' },
 		additionalData: loaded,

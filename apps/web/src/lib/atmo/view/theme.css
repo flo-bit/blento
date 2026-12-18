@@ -10,6 +10,71 @@
  * For classic-1 every value here equals what the utilities give today (the parity script checks
  * it). The last block holds looks that classic-1 does not follow; it is off for classic-1.
  */
+/* The inline editor and the published card must show the same crop. */
+[data-atmo-site] .link-card {
+	@container card (height < 18rem) and (width < 19rem) {
+		> .link-image {
+			display: none;
+		}
+	}
+	@container card (width >= 19rem) and (height < 18rem) {
+		&:has(> .link-image) {
+			flex-direction: row-reverse;
+			gap: 0.875rem;
+			align-items: stretch;
+			> .link-content {
+				min-width: 0;
+				flex: 1.25;
+				align-self: center;
+			}
+			> .link-image {
+				min-width: 0;
+				margin-top: 0;
+			}
+		}
+	}
+	@container card (height >= 18rem) {
+		.link-title {
+			font-size: clamp(1.125rem, 7cqw, 1.625rem);
+			-webkit-line-clamp: 3;
+		}
+	}
+}
+
+/* Feedback belongs to the actual hit target, never a draggable card or scroller. */
+:is([data-atmo-site='stored'], [data-atmo-site='converted']) {
+	nav :is(a, button):focus-visible,
+	a.row-card:focus-visible,
+	.card:has(> .card-inner > :focus-visible, .link-card > a:focus-visible) {
+		outline: 2px solid var(--theme-text);
+		outline-offset: 3px;
+	}
+	nav a[aria-current] {
+		text-decoration: underline;
+		text-underline-offset: 0.35em;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.link-card:has(> a[href]:hover) .link-title,
+		nav a[href]:hover {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		:is(nav a[href], a.row-card, .link-card:has(> a[href]), .card-inner > button.cursor-zoom-in) {
+			transition: scale 130ms ease-out;
+			&:active {
+				scale: 0.985;
+			}
+		}
+		@media (hover: hover) and (pointer: fine) {
+			a.row-card:hover {
+				scale: 1.01;
+			}
+		}
+	}
+}
+
 @layer utilities {
 	/* Page */
 	body:has([data-atmo-site='stored'], [data-atmo-site='converted']) {

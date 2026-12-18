@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { searchForWorkspaceRoot } from 'vite';
-import { sveltekitOG } from '@ethercorps/sveltekit-og/plugin';
 import { createHash } from 'node:crypto';
 import {
+	EARLY_CLICK_SCRIPT,
 	MODE_SCRIPT,
 	SVELTE_EVENT_REPLAY,
 	SYSTEM_MODE_SCRIPT,
@@ -95,12 +95,17 @@ export default defineConfig({
 			csp: {
 				mode: 'hash',
 				reportOnly: reportOnlyDirectives(
-					[THEME_SCRIPT, MODE_SCRIPT, SYSTEM_MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
+					[
+						THEME_SCRIPT,
+						MODE_SCRIPT,
+						SYSTEM_MODE_SCRIPT,
+						EARLY_CLICK_SCRIPT,
+						SVELTE_EVENT_REPLAY
+					].map(sha256)
 				)
 			}
 		}),
-		tailwindcss(),
-		sveltekitOG()
+		tailwindcss()
 	],
 	// Keep a single copy of these shared deps. @atmo-dev/kit and blento both
 	// pull in bits-ui / @internationalized/date / svelte; without deduping, bits-ui's
@@ -128,7 +133,7 @@ export default defineConfig({
 			optimizeDeps: {
 				...optimizeDeps,
 				// Imported by the (excluded) Kit sources, so the scan does not see them.
-				include: [...optimizeDeps.include, ...kitEditorDeps, 'clsx', 'tailwind-merge'],
+				include: [...optimizeDeps.include, ...kitEditorDeps],
 				entries: [
 					'src/**/*.{svelte,ts}',
 					'!src/**/*.test.ts',

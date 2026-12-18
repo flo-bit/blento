@@ -5,7 +5,8 @@ import type { PreviewLayout } from './preview-layouts.ts';
  * A hero or a collage is a section, not a page. Journal opens with a hero. Canvas keeps its
  * records and style here but is not in `layouts`, so the homepage does not offer it.
  */
-export type LayoutId = PreviewLayout | Exclude<SimpleLayout, 'hero' | 'collage'> | 'canvas';
+export type LayoutId =
+	PreviewLayout | Exclude<SimpleLayout, 'hero' | 'collage'> | 'canvas' | 'blank';
 
 type Tone = 'pop' | 'strong' | 'mid' | 'soft';
 /** One block of a miniature, on an 80 × 60 page. */
@@ -51,6 +52,7 @@ export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 			block('soft', 63, 31, 11, 22)
 		]
 	},
+	{ id: 'blank', name: 'Blank', blocks: [] },
 	{ id: 'music', name: 'Music' },
 	{
 		id: 'links',
@@ -129,6 +131,9 @@ export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 	},
 	{ id: 'feed', name: 'Feed' }
 ];
+
+/** Projects and Blog own extra pages and cross-page links. Never copy just their front page. */
+export const pageLayouts = layouts.filter(({ id }) => id !== 'carousel' && id !== 'blog');
 
 /**
  * Links made while Hero was a layout of its own open Journal, the page that starts with it.

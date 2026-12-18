@@ -1,24 +1,12 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '#lib/atproto/index.ts';
-import NpmxLikesCard from './NpmxLikesCard.svelte';
 
 export const NpmxLikesCardDefinition = {
 	type: 'npmxLikes',
-	contentComponent: NpmxLikesCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.mobileW = 8;
 		card.h = 3;
 		card.mobileH = 6;
-	},
-	loadData: async (items, { did }) => {
-		const data = await listRecords({
-			did,
-			collection: 'dev.npmx.feed.like',
-			limit: 99
-		});
-
-		return data;
 	},
 	minW: 4,
 	canHaveLabel: true,

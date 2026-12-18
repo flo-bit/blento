@@ -2,11 +2,14 @@
 	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
-	import { cardOf, duplicateCard } from '../compose.ts';
+	import CardTransfer from './CardTransfer.svelte';
 	import WebTilePicker from './WebTilePicker.svelte';
 	import GrainSource from './GrainSource.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
 	import SectionOptions from './SectionOptions.svelte';
+	import SectionSurfaceGap from './SectionSurfaceGap.svelte';
+	import SectionType from './SectionType.svelte';
+	import { sectionLook } from '#lib/page/section-look.ts';
 	import ImageRatio from './ImageRatio.svelte';
 	import CardSize from './CardSize.svelte';
 	import Position from './Position.svelte';
@@ -16,6 +19,8 @@
 	import { textSizeClasses } from '../../page/cards/text/styles.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
 	import CardFields from './CardFields.svelte';
+	import Destination from './Destination.svelte';
+	import { readDestination } from '../destination.ts';
 	import { controlsFor } from '../canvas/controls.ts';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
 	import { readFeed } from '../../page/feed.ts';
@@ -43,6 +48,8 @@
 		touch?: boolean;
 	} = $props();
 	let preview = $state<LinkImage>();
+	// An image link being typed, until it is stored.
+	let imageAddress = $state<string>();
 	let where = $derived(ed.find(node.id));
 	let isSection = $derived(!where?.parent);
 	let kind = $derived(kindOf(node));
@@ -79,12 +86,7 @@
 	{#if isSection}
 		{@const Fields = blockSettings(kind)}
 		{#if isBlock(kind)}
-			{#if structure && isSimpleLayout(kind)}
-				<details class="text-[.8125rem]">
-					<summary class="cursor-pointer py-1 font-medium">Change section type</summary>
-					<div class="mt-2 grid gap-2"><CardLayout {ed} {node} /></div>
-				</details>
-			{/if}
+			{#if structure && !fixed && isSimpleLayout(kind)}<SectionType {ed} {node} />{/if}
 			{#if Fields}<Fields
 					{ed}
 					{kind}
@@ -93,9 +95,15 @@
 					{touch}
 					{split}
 				/>{/if}
-		{:else if kind === 'grid' || kind === 'links'}{#if structure}<CardLayout {ed} {node} />{/if}
+		{:else if kind === 'grid' || kind === 'links'}{#if structure && !fixed}<CardLayout
+					{ed}
+					{node}
+				/>{/if}
+		{:else if kind === 'canvas'}<!-- Its tools are on the canvas. -->
 		{:else if feed}
-			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>
+			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>
+				Edit source
+			</Button>
 		{:else if kind !== 'profile' && kind !== 'text'}<p
 				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
@@ -103,6 +111,12 @@
 			</p>{/if}
 		{#if structure && kind !== 'profile' && kind !== 'other'}
 			<SectionOptions {ed} {node} {fixed} />
+		{/if}
+		{#if structure && ed.content[0]?.id !== node.id}
+			<SectionSurfaceGap
+				look={sectionLook(node)}
+				change={(patch) => ed.setSectionLook(node, patch)}
+			/>
 		{/if}
 		{#if structure && !fixed}
 			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
@@ -117,7 +131,7 @@
 			</div>
 		{/if}
 	{:else if feed}
-		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit feed</Button>
+		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit source</Button>
 		{#if grid && touch && !solo && !ed.contentOnly}<CardSize {ed} {node} />{/if}
 		{#if grid}<CardColor {ed} {node} {surface} button={false} />{/if}
 	{:else}
@@ -176,36 +190,31 @@
 		{:else if controls.image}
 			{@const data = ed.settingsOf(node)}
 			{#if canChangeRatio && !ed.contentOnly}<ImageRatio {ed} {node} />{/if}
-			<details class="text-sm">
-				<summary class="cursor-pointer font-medium">Image description</summary>
+			<label class="grid gap-1 text-sm font-medium">
+				Alt text
 				<Input
-					class="mt-2"
-					aria-label="Alt text"
 					placeholder="Describe for screen readers"
 					value={String(data.alt ?? '')}
 					oninput={(event) => format({ alt: event.currentTarget.value })}
 				/>
-			</details>
-			<label class="grid gap-1 text-sm font-medium">
-				URL
-				<Input
-					inputmode="url"
-					placeholder="Add a link (optional)"
-					value={String(data.href ?? '')}
-					onkeydown={(event) => {
-						if (event.key === 'Enter') event.currentTarget.blur();
-					}}
-					onchange={(event) => {
-						const raw = event.currentTarget.value.trim();
-						const href = toUri(raw);
-						if (raw && !href) {
-							event.currentTarget.value = String(data.href ?? '');
-							return ed.say('Enter a valid address.');
-						}
-						format({ href: href ?? '' });
-					}}
-				/>
 			</label>
+			<div class="grid gap-1 text-sm font-medium">
+				Link
+				{#key node.id}<Destination
+						{ed}
+						placeholder="Optional"
+						bind:address={
+							() => imageAddress ?? String(data.href ?? ''), (value) => (imageAddress = value)
+						}
+						onchange={() => {
+							const raw = (imageAddress ?? '').trim();
+							const href = raw ? readDestination(ed, raw) : '';
+							if (href === undefined) return ed.say('Enter a valid address.');
+							imageAddress = undefined;
+							if (href !== String(data.href ?? '')) format({ href });
+						}}
+					/>{/key}
+			</div>
 		{:else if controls.fluid}
 			<label class="grid gap-2 text-sm">
 				Text size
@@ -270,14 +279,9 @@
 				{node}
 			/>{/if}
 		{#if grid && touch && !solo && !ed.contentOnly}<CardSize {ed} {node} />{/if}
-		{#if controls.color}
+		{#if controls.color && !(controls.image && !grid)}
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
 	{/if}
-	{#if touch && !isSection && !ed.contentOnly}
-		{@const card = cardOf(ed, node.id)}
-		{#if card}<Button variant="ghost" size="sm" onclick={() => duplicateCard(ed, card)}>
-				Duplicate card
-			</Button>{/if}
-	{/if}
+	{#if !isSection && !ed.contentOnly}<CardTransfer {ed} id={node.id} />{/if}
 </div>

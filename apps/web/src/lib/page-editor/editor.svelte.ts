@@ -42,7 +42,6 @@ import {
 	setPreset,
 	setColor,
 	setScheme,
-	setSource,
 	startSite,
 	isBlank,
 	writeColor,
@@ -56,7 +55,6 @@ import {
 	type PageTask,
 	type RecordDraft,
 	type SaveResult,
-	type Source,
 	type StoredPage
 } from '@atmo-dev/kit/page-editor/core';
 import { toUri, appLinkUri, type PageNode } from '@atmo-dev/kit/page';
@@ -90,12 +88,31 @@ import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
+import { isPageLink } from './destination.ts';
+import {
+	isCanvas,
+	placeCard,
+	readCanvas,
+	remapRefs,
+	withCanvas,
+	writeCanvas,
+	type CanvasOptions
+} from '../page/canvas.ts';
 import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
 import { isSocialGroup, lookKey, type SocialGroup } from '../page/social.ts';
 import { bigSocialSettings, socialBatch, socialNode } from './social.ts';
 import { replaceSide, splitPanel, splitSide, type SplitSlot } from '../page/split.ts';
-import { replaceCard, type CardSlot } from '../page/card.ts';
+import {
+	placement,
+	acceptsContent,
+	stillValid,
+	changed,
+	type Entry,
+	type Placement
+} from './placement.ts';
+import { freeCell, withoutCanvasCard } from './compose.ts';
+import { cardSlot, replaceCard, type CardSlot } from '../page/card.ts';
 import {
 	elementOf,
 	elements,
@@ -107,6 +124,8 @@ import {
 } from './registry.ts';
 
 type Data = Record<string, unknown>;
+/** A web address a page link is written through, never stored. */
+const PAGE_STAND_IN = 'https://page.invalid/';
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
 
 export type Arrangement = 'default' | 'wide';
@@ -116,6 +135,7 @@ export type AddKind = 'elements' | 'sections' | 'page' | 'sticker';
 const SEVERAL_KEY = 'page-editor:several-sections';
 
 export class EditorState {
+	projects?: ReturnType<typeof import('./projects.ts').guestProjects>;
 	core: CorePageEditor;
 	snap = $state.raw<EditorSnapshot>(null!);
 	/** Record key of the page shown. */
@@ -124,6 +144,23 @@ export class EditorState {
 	currentId = $state<string | null>(null);
 	/** An explicit card destination. Keep the original Split for stale dialog checks. */
 	slot = $state.raw<({ section: string } & Cell) | SplitSlot | CardSlot | null>(null);
+	insertion = $state.raw<Placement>();
+	beginAdd(entry: Entry = 'global', anchor?: PageNode, slot: EditorState['slot'] = null) {
+		const target = placement(this, entry, anchor);
+		this.insertion = target;
+		this.slot = slot ?? (target.collection ? null : cardSlot(this.open));
+	}
+	endAdd() {
+		this.insertion = undefined;
+		this.slot = null;
+	}
+	get validAdd() {
+		return !this.insertion || stillValid(this, this.insertion);
+	}
+	get insertionIndex() {
+		if (this.insertion) return this.insertion.index;
+		return this.section ? this.sections.indexOf(this.section) + 1 : this.sections.length;
+	}
 	get splitSlot() {
 		return this.slot && 'split' in this.slot ? this.slot : undefined;
 	}
@@ -136,8 +173,12 @@ export class EditorState {
 	/** The arrangement edited. */
 	arrangement = $state<Arrangement>('wide');
 	/** A narrow Grid uses phone cells without changing the device for the rest of the page. */
+	// A desktop page can contain a grid below the published grid's wide breakpoint.
+	readonly compactGrids = new SvelteMap<string, boolean>();
 	gridArrangement(section?: PageNode): Arrangement {
-		return section && (sectionLook(section).width ?? section.style?.width) === 'narrow'
+		return section &&
+			(this.compactGrids.get(section.id) ||
+				(sectionLook(section).width ?? section.style?.width) === 'narrow')
 			? 'default'
 			: this.arrangement;
 	}
@@ -158,7 +199,7 @@ export class EditorState {
 	#noteTimer: ReturnType<typeof setTimeout> | undefined;
 	#load: () => Promise<PageDocument>;
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
-	publications?: () => Promise<{ uri: string; name: string }[]>;
+	publications?: () => Promise<{ uri: string; name: string; url?: string }[]>;
 
 	constructor(
 		core: CorePageEditor,
@@ -249,13 +290,9 @@ export class EditorState {
 			// See the constructor.
 		}
 	}
-	/** The current section: the one last worked in, else the last that holds cards, else the last. */
+	/** The current section for editing. Insertion uses the captured target, not this fallback. */
 	get section(): PageNode | undefined {
-		return (
-			this.content.find((node) => node.id === this.currentId) ??
-			this.content.findLast((node) => holdsCards(node)) ??
-			this.content.at(-1)
-		);
+		return this.content.find((node) => node.id === this.currentId) ?? this.content.at(-1);
 	}
 	get selection() {
 		return this.snap.selection?.page === this.open ? this.snap.selection : null;
@@ -295,7 +332,12 @@ export class EditorState {
 		if (feed) return feedTitle(feed);
 		return this.elementOf(node)?.name ?? this.typeOf(node)?.meta.name ?? 'Element';
 	}
-	sectionName = sectionName;
+	sectionName = (node: PageNode) => {
+		const label = sectionName(node);
+		if (kindOf(node) === 'card' && label === 'Card' && node.children?.length === 1)
+			return this.nameOf(node.children[0]);
+		return label;
+	};
 	pageTitle(page: StoredPage): string {
 		const title = typeof page.value.title === 'string' ? page.value.title.trim() : '';
 		if (title) return title;
@@ -314,8 +356,14 @@ export class EditorState {
 	}
 	/** Elements that fit where the next one goes: some only fit a card grid. */
 	get fitting(): Element[] {
-		const kind = this.splitSlot || this.cardSlot ? 'grid' : kindOf(this.#target().section);
-		return elements.filter((entry) => fits(kind, entry));
+		const kind =
+			this.splitSlot || this.cardSlot || this.insertion?.implicit
+				? 'grid'
+				: kindOf(this.#target().section);
+		const target = this.insertion;
+		return elements.filter((entry) =>
+			target?.collection && !target.implicit ? acceptsContent(target, entry) : fits(kind, entry)
+		);
 	}
 
 	// --- Running -----------------------------------------------------------------------------
@@ -389,7 +437,19 @@ export class EditorState {
 	}
 
 	/** Where an element goes: the picked slot's section, the current one, or a new cards section. */
-	#target(): { section: PageNode; calls: CommandCall[] } {
+	#target(firstLink = false): { section: PageNode; calls: CommandCall[] } {
+		if (firstLink) {
+			const id = this.#freeSectionId('links');
+			return {
+				section: blankSection('links', id),
+				calls: [
+					{
+						name: 'addSection',
+						args: { page: this.open, preset: 'links', id, index: this.sections.length }
+					}
+				]
+			};
+		}
 		const solo = this.cardSlot;
 		if (solo) {
 			// A new Card section is inserted together with its card, never before it.
@@ -398,7 +458,8 @@ export class EditorState {
 				({ ...blankSection('links', ''), preset: 'card' } as PageNode);
 			return { section, calls: [] };
 		}
-		const picked = this.content.find((node) => node.id === this.slot?.section);
+		const picked =
+			this.insertion?.collection ?? this.content.find((node) => node.id === this.slot?.section);
 		if (picked && (this.splitSlot || holdsCards(picked))) return { section: picked, calls: [] };
 		const current = this.section;
 		if (current && holdsCards(current)) return { section: current, calls: [] };
@@ -450,22 +511,37 @@ export class EditorState {
 		input?: { file: File; url: string } | { group: SocialGroup } | { feed: Feed },
 		tx?: ReturnType<CorePageEditor['transaction']>
 	): { id: string } | { error: string } {
+		if (!this.validAdd) return { error: changed };
+		const entry = elementOf(type.cardType);
+		if (this.insertion?.collection && entry && !acceptsContent(this.insertion, entry)) {
+			if (!this.insertion.implicit) return { error: 'Choose a compatible destination.' };
+			this.slot = cardSlot(this.open);
+		}
 		const feed = input && 'feed' in input ? input.feed : undefined;
 		const file = input && 'file' in input ? input : undefined;
 		const group = input && 'group' in input ? input.group : undefined;
+		// A page of this site: written through a stand-in address, then set on the new link.
+		const target = isPageLink(this.did, settings.href) ? settings.href : undefined;
+		if (target) settings = { ...settings, href: PAGE_STAND_IN };
 		if (type.cardType === 'link' && !toUri(settings.href) && !appLinkUri(settings.href))
 			return { error: 'Enter a valid link.' };
-		if (!this.canInsertCard)
-			return { error: 'Switch to Advanced to add cards below this section.' };
+		if (!this.canInsertCard) return { error: 'Use Add to place content below this section.' };
 		const split = this.splitSlot;
 		const slot = this.slot && 'x' in this.slot ? this.slot : null;
-		const { section, calls } = this.#target();
+		// Only the first ordinary link on a blank page starts a List. Explicit slots,
+		// replacements and Add below an existing section keep their chosen placement.
+		const firstLink =
+			type.cardType === 'link' &&
+			this.cardSlot?.card === 'new' &&
+			this.cardSlot.page === this.open &&
+			!this.content.length;
+		const { section, calls } = this.#target(firstLink);
 		if (
 			split &&
 			(split.page !== this.open || section !== split.original || kindOf(section) !== 'split')
 		)
 			return { error: 'This Split changed. Choose a side again.' };
-		const solo = this.cardSlot;
+		const solo = firstLink ? null : this.cardSlot;
 		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
 			return { error: 'This section changed. Choose a card again.' };
 		if (!split && !solo) this.slot = null;
@@ -485,7 +561,19 @@ export class EditorState {
 			mobileW: size?.default?.width ?? 4,
 			mobileH: size?.default?.height ?? 4
 		};
+		const drop = this.insertion?.drop;
 		if (grid) setPositionOfNewItem(item, cellsOf(section));
+		if (grid && !isCanvas(section) && drop?.point) {
+			const arrangement = this.gridArrangement(section);
+			const cell = freeCell({ type }, section, arrangement, drop.point);
+			if (arrangement === 'wide') {
+				item.x = cell.x;
+				item.y = cell.y;
+			} else {
+				item.mobileX = cell.x;
+				item.mobileY = cell.y;
+			}
+		}
 		const placement = grid
 			? ({
 					$type: 'page.atmo.placement#gridCell',
@@ -535,6 +623,11 @@ export class EditorState {
 									...(placement ? { placement } : {})
 								});
 		if ('error' in made) return made;
+		if (target) {
+			if (made.node.content?.$type !== 'page.atmo.content#link')
+				return { error: 'Could not link to that page.' };
+			made.node = { ...made.node, content: { ...made.node.content, uri: target } } as PageNode;
+		}
 		if (type.cardType === 'mapLocation') {
 			const style = { ...made.node.style, ...newMapStyle };
 			made.node = withLook(
@@ -556,10 +649,10 @@ export class EditorState {
 		if (solo) {
 			let ok: boolean;
 			if (solo.card === 'new') {
-				const current = this.section;
+				const preset = type.cardType === 'grain-gallery' ? 'gallery' : 'card';
 				const node: PageNode = {
-					...blankSection('links', this.#freeSectionId('card')),
-					preset: 'card',
+					...blankSection('links', this.#freeSectionId(preset)),
+					preset,
 					children: [made.node]
 				};
 				delete node.style;
@@ -569,7 +662,7 @@ export class EditorState {
 						args: {
 							page: this.open,
 							node,
-							index: current ? this.sections.indexOf(current) + 1 : this.sections.length,
+							index: this.insertionIndex,
 							...(made.tasks.length ? { tasks: made.tasks } : {})
 						}
 					}
@@ -589,6 +682,17 @@ export class EditorState {
 				this.say('Card replaced', { label: 'Undo', run: () => this.undo() });
 			return { id };
 		}
+		if (isCanvas(section) && !calls.length) {
+			// One change: the card and its place on the canvas, where the editor is looking.
+			const next = placeCard(section, made.node, drop?.point ?? this.canvasCenter.get(section.id));
+			const tasks = [...tasksOf(this.doc, this.page, everyId([section])), ...made.tasks];
+			const args = { page: this.open, node: next, tasks };
+			const result = tx ? tx.run('replaceNode', args) : this.core.run('replaceNode', args);
+			if ('error' in result) return { error: 'Could not add it here.' };
+			this.currentId = section.id;
+			this.select(id);
+			return { id };
+		}
 		const all: CommandCall[] = [
 			...calls,
 			{
@@ -597,6 +701,7 @@ export class EditorState {
 					page: this.open,
 					node: made.node,
 					parent: section.id,
+					...(drop?.index !== undefined && { index: drop.index }),
 					...(made.tasks.length ? { tasks: made.tasks } : {})
 				}
 			}
@@ -672,12 +777,36 @@ export class EditorState {
 	addFromUrls(links: string[]) {
 		if (links.length === 1) return this.addFromUrl(links[0]);
 		if (this.splitSlot) return { error: 'Paste one link at a time into a Split.' };
-		if (this.cardSlot) return { error: 'A Card section holds one card. Paste one link.' };
-		const { currentId, slot } = this;
+		if (this.cardSlot?.card === 'replace')
+			return { error: 'A Card section holds one card. Paste one link.' };
+		if (!this.validAdd) return { error: changed };
+		const { currentId, slot, insertion, insertionIndex } = this;
+		if (
+			insertion?.implicit &&
+			links.some((url) => {
+				const found = this.detect(url);
+				return found && !acceptsContent(insertion, found.element);
+			})
+		)
+			this.slot = cardSlot(this.open);
+		if (insertion?.collection) this.currentId = insertion.collection.id;
+		// Validate once before the transaction. Every following insertion sees our own changes.
+		this.insertion = undefined;
 		const tx = this.core.transaction();
 		let last: { id: string } | null = null;
 		let committed = false;
 		try {
+			// A standalone batch is one List. Create it inside the same transaction so
+			// invalid addresses and Undo never leave a stray empty container.
+			if (this.cardSlot?.card === 'new') {
+				if (this.cardSlot.page !== this.open) return { error: 'Choose the destination again.' };
+				const id = this.#freeSectionId('links');
+				const index = insertionIndex;
+				const added = tx.run('addSection', { page: this.open, preset: 'links', index, id });
+				if ('error' in added) return { error: added.error.message };
+				this.slot = null;
+				this.currentId = id;
+			}
 			for (const link of links) {
 				const found = this.detect(link);
 				if (!found) return null;
@@ -693,6 +822,7 @@ export class EditorState {
 				tx.cancel();
 				this.currentId = currentId;
 				this.slot = slot;
+				this.insertion = insertion;
 			}
 		}
 	}
@@ -700,7 +830,7 @@ export class EditorState {
 	/** A picked image file: an image card that uploads the file when the site is published. */
 	addImageFile(file: File, replace?: PageNode) {
 		if (!replace && !this.canInsertCard)
-			return this.say('Switch to Advanced to add an image below this section.');
+			return this.say('Use Add to place an image below this section.');
 		const image = elementOf('image');
 		const { section } = this.#target();
 		const where = replace && this.find(replace.id);
@@ -845,6 +975,56 @@ export class EditorState {
 
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
+		// The card writer stores web addresses only. A page of this site is written through a
+		// stand-in address and then set on the link, in the same undo step.
+		const target = isPageLink(this.did, settings.href) ? settings.href : undefined;
+		const stored = isPageLink(this.did, obj(node.content).uri);
+		if (!target && !stored) return this.#editCard(node, settings);
+		const tx = this.core.transaction({ key: `card:${node.id}` });
+		let current = node;
+		if (stored) {
+			const result = tx.run('replaceNode', {
+				page: this.open,
+				node: {
+					...node,
+					content: { ...obj(node.content), uri: PAGE_STAND_IN }
+				} as unknown as PageNode,
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			if ('error' in result) {
+				tx.cancel();
+				return result.error.message;
+			}
+			current = this.find(node.id)?.node ?? node;
+		}
+		const error = this.#editCard(
+			current,
+			target ? { ...settings, href: PAGE_STAND_IN } : settings,
+			tx
+		);
+		if (error) {
+			tx.cancel();
+			return error;
+		}
+		const written = this.find(node.id)?.node;
+		if (target && written?.content?.$type === 'page.atmo.content#link') {
+			const result = tx.run('replaceNode', {
+				page: this.open,
+				node: { ...written, content: { ...written.content, uri: target } } as PageNode,
+				tasks: tasksOf(this.doc, this.page, everyId([written]))
+			});
+			if ('error' in result) {
+				tx.cancel();
+				return result.error.message;
+			}
+		}
+		tx.commit();
+	}
+	#editCard(
+		node: PageNode,
+		settings: CardSettings,
+		outer?: ReturnType<CorePageEditor['transaction']>
+	) {
 		if (
 			['link', 'button'].includes(this.typeOf(node)?.cardType ?? '') &&
 			!toUri(settings.href) &&
@@ -852,7 +1032,10 @@ export class EditorState {
 		)
 			return 'Enter a valid link.';
 		const map = this.typeOf(node)?.cardType === 'mapLocation';
-		const tx = this.core.transaction(map ? {} : { key: `card:${node.id}` });
+		// An outer transaction commits for this edit, or cancels it.
+		const tx = outer
+			? { run: outer.run, commit() {}, cancel() {} }
+			: this.core.transaction(map ? {} : { key: `card:${node.id}` });
 		// The picker commits the pin and its optional override in one undo step.
 		if (
 			map &&
@@ -1020,6 +1203,14 @@ export class EditorState {
 		if (at?.parent && at.path.length === 2 && kindOf(at.parent) === 'card') {
 			if (at.parent.children?.length === 1) id = at.parent.id;
 		}
+		if (at?.parent && at.path.length === 2 && isCanvas(at.parent)) {
+			// The card and its place on the canvas go together.
+			const result = this.core.run('replaceNode', withoutCanvasCard(this, at.parent, at.node));
+			if ('error' in result) return this.say(result.error.message);
+			this.select(null);
+			this.say(`${name} deleted`, { label: 'Undo', run: () => this.undo() });
+			return;
+		}
 		const photo = photoFor(this, id);
 		const tx = this.core.transaction();
 		if (
@@ -1083,6 +1274,30 @@ export class EditorState {
 		if ('error' in result) this.say(result.error.message);
 	}
 
+	/** Where each Canvas section's editor is looking: new cards go there. Not state. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read on Add only, never drawn
+	canvasCenter = new Map<string, { x: number; y: number; scale?: number }>();
+	/** A Canvas section's surface or opening view, as one undo step. Cards and drawings stay. */
+	setCanvasOptions(section: PageNode, options: CanvasOptions) {
+		const current = this.find(section.id)?.node;
+		if (!current || !isCanvas(current)) return;
+		const state = readCanvas(current);
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: withCanvas(
+				current,
+				writeCanvas(
+					(current.style as Record<string, unknown> | undefined)?.canvas,
+					state.scene,
+					options,
+					state.kept
+				)
+			),
+			tasks: tasksOf(this.doc, this.page, everyId([current]))
+		});
+		if ('error' in result) this.say(result.error.message);
+	}
+
 	/** Shows a Cards grid as an endless board, or as the grid again. Its cards stay as they are. */
 	setBoard(section: PageNode, on: boolean) {
 		const current = this.find(section.id);
@@ -1119,7 +1334,9 @@ export class EditorState {
 			ids.set(node.id, id);
 			return { ...node, id, ...(node.children && { children: node.children.map(copy) }) };
 		}
-		const node = copy(from.node);
+		const copied = copy(from.node);
+		// A Canvas's placements name its cards by id: they follow the new ids.
+		const node = isCanvas(copied) ? remapRefs(copied, ids) : copied;
 		const photo = photoFor(this, section.id);
 		const background = photo && stylePhoto(copy(photo), { target: node.id });
 		const copiedTasks = (source: PageNode) =>
@@ -1185,8 +1402,11 @@ export class EditorState {
 		return !('error' in result);
 	}
 	addSection(preset: 'grid' | 'links' | 'text', kind: SectionKind = preset) {
-		const current = this.section;
-		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
+		if (!this.validAdd) {
+			this.say(changed);
+			return '';
+		}
+		const index = this.insertionIndex;
 		const id = this.#freeSectionId(kind);
 		const section = { ...blankSection(preset, id), preset: kind };
 		if (isBlock(kind)) delete section.style;
@@ -1198,15 +1418,10 @@ export class EditorState {
 		this.select(null);
 		return id;
 	}
-	addList(source: Source) {
-		const current = this.section;
-		const index = current ? this.sections.indexOf(current) + 1 : this.sections.length;
+	addList(feed: Feed) {
+		if (!this.validAdd) return false;
+		const index = this.insertionIndex;
 		const id = this.#freeSectionId('list');
-		const did = this.did;
-		const publication =
-			typeof this.doc.site.value.publication === 'string'
-				? this.doc.site.value.publication
-				: undefined;
 		const ok = this.edit((draft) => {
 			const page = draft.pages.find((entry) => entry.rkey === this.open)!;
 			const node: Data & { id: string } = {
@@ -1216,19 +1431,16 @@ export class EditorState {
 				layout: { $type: 'page.atmo.layout#flow' },
 				style: { width: 'narrow' }
 			};
-			setSource(node as never, source, { did, publication });
+			Object.assign(node, withFeed(node as PageNode, feed));
 			const sections = Array.isArray(page.value.sections) ? (page.value.sections as Data[]) : [];
 			sections.splice(index, 0, node);
 			page.value.sections = sections;
 		});
-		if (ok) this.currentId = id;
-	}
-	get canAddFeed() {
-		return (
-			!!this.splitSlot ||
-			!!this.cardSlot ||
-			(this.canInsertCard && ['grid', 'links'].includes(kindOf(this.#target().section)))
-		);
+		if (ok) {
+			this.currentId = id;
+			this.select(null);
+		}
+		return ok;
 	}
 	// Keep legacy cards untouched until the author explicitly saves a live feed.
 	cardFeed(node: PageNode) {
@@ -1242,10 +1454,10 @@ export class EditorState {
 			return newFeed(type === 'publicationList' ? 'blog' : 'events');
 		}
 	}
-	feedDraft = $state.raw<{ feed: Feed; node?: PageNode }>();
-	openFeed(feed: Feed, node?: PageNode) {
+	feedDraft = $state.raw<{ feed: Feed; node?: PageNode; section: boolean; profile?: string }>();
+	openFeed(feed: Feed, node?: PageNode, section = false, profile?: string) {
 		this.settingsOpen = false;
-		this.feedDraft = { feed, node };
+		this.feedDraft = { feed, node, section, profile };
 	}
 	addFeedRow(feed: Feed = { sources: [{ kind: 'posts', count: 5 }], count: 5 }) {
 		return this.addNode(liveFeed, {}, { feed });
@@ -1349,7 +1561,7 @@ export class EditorState {
 	setLayout(section: PageNode, layout: SimpleLayout) {
 		if (kindOf(section) === layout) return;
 		if (!this.canChangeLayout(section, layout)) {
-			this.say('This layout can’t show all your content. Add a section in Advanced instead.');
+			this.say('This layout can’t show all your content. Add another layout instead.');
 			return;
 		}
 		const tasks = tasksOf(this.doc, this.page, everyId([section]));
@@ -1574,6 +1786,16 @@ export class EditorState {
 			}
 		});
 	}
+	/** The share card layout (`lib/og`): a layout name, or undefined for Auto. */
+	setShareCard(layout?: string) {
+		return this.edit((draft) => {
+			const site = draft.site.value;
+			const theme = { ...obj(site.theme) };
+			if (layout) theme.shareCard = layout;
+			else delete theme.shareCard;
+			site.theme = theme;
+		});
+	}
 	setSitePicture(image?: Awaited<ReturnType<SiteIcons['add']>>) {
 		return this.edit((draft) => {
 			const previous = draft.site.value.icon;
@@ -1614,7 +1836,7 @@ export class EditorState {
 		const ok = this.edit((draft) => {
 			startSite(
 				draft,
-				isRecipe(kind) ? 'sections' : kind,
+				isRecipe(kind) ? 'sections' : kind === 'blank' ? 'bento' : kind,
 				kind === 'posts' ? TID.now() : undefined
 			);
 			setColor(draft, 'accent', color);
@@ -1622,7 +1844,7 @@ export class EditorState {
 				setPreset(draft, recipes[kind].preset);
 				draft.pages[0].value.sections = recipeSections(kind);
 			}
-			if (kind === 'links' || kind === 'sections') {
+			if (kind === 'links' || kind === 'sections' || kind === 'bento') {
 				const sections = draft.pages[0].value.sections as PageNode[];
 				if (kind === 'sections') sections.push(blankSection('text', 'intro'));
 				sections.push(

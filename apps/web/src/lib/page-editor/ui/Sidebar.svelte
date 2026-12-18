@@ -1,26 +1,15 @@
 <script lang="ts">
-	// Pages and sections stay in the same place in both editor modes.
-	import {
-		Button,
-		Checkbox,
-		Icon,
-		IconButton,
-		Input,
-		Label,
-		Tabs,
-		ToggleGroup,
-		ToggleGroupItem
-	} from '@atmo-dev/kit';
+	import { Button, Checkbox, Icon, IconButton, Input, Label, Tabs } from '@atmo-dev/kit';
 	import { ChevronDown, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
 	import { navPage, setDraftNavigation } from '@atmo-dev/kit/page-editor/core';
 	import ProfileLayout from './ProfileLayout.svelte';
+	import HeaderTools from '../canvas/HeaderTools.svelte';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
 	import { kindOf } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import OrderHandle from './OrderHandle.svelte';
 	import Settings from './Settings.svelte';
-	import CardLayout from './CardLayout.svelte';
 
 	let {
 		ed,
@@ -98,95 +87,72 @@
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
-				{#if !ed.several}
-					<p class="text-base-600 dark:text-base-400 px-1 pb-2 text-xs leading-relaxed">
-						Switch to Advanced to add more sections.
-					</p>
-				{/if}
 				{#each ed.content as section, index (section.id)}
 					{@const open = openSection === section.id}
-					{#if !ed.several}
-						<div class="grid gap-3 px-1 pt-1">
-							<h3 class="text-sm font-medium">
-								{['links', 'grid'].includes(kindOf(section))
-									? 'Card layout'
-									: ed.sectionName(section)}
-							</h3>
-							<Settings {ed} {split} node={section} structure fixed />
-						</div>
-					{:else}
-						<div data-row data-order-row class={[row, open && rowOpen]}>
-							<div
-								class={[
-									rowHeader,
-									ed.section === section
-										? 'bg-accent-500/10 text-accent-700 dark:text-accent-300'
-										: rowHover
-								]}
-							>
-								{#if ed.content.length > 1}
-									<OrderHandle
-										label={ed.sectionName(section)}
-										{index}
-										count={ed.content.length}
-										onmove={(from, to) => ed.moveSection(section, to - from)}
-									/>
-								{/if}
-								<button
-									type="button"
-									aria-expanded={open}
-									aria-current={ed.section === section ? 'true' : undefined}
-									class={rowButton}
-									onclick={() => {
-										openSection = open ? null : section.id;
-										ed.select(null);
-										ed.currentId = section.id;
-										document
-											.querySelector(`[data-section="${CSS.escape(section.id)}"]`)
-											?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-									}}
-									onkeydown={(event) => reorder(event, (by) => ed.moveSection(section, by))}
-								>
-									<span class="bg-base-100 dark:bg-base-950 w-12 shrink-0 rounded-md">
-										<SectionSample kind={kindOf(section)} />
-									</span>
-									<span class="min-w-0 flex-1 truncate font-medium">
-										{ed.sectionName(section)}{#if sectionLook(section).hidden}<span
-												class="block text-xs font-normal opacity-70"
-											>
-												Hidden
-											</span>{/if}
-									</span>
-									<Icon
-										img={ChevronDown}
-										size={14}
-										class={[chevron, 'mx-0.5 opacity-70', open && 'rotate-180']}
-									/>
-								</button>
-							</div>
-							{#if open}
-								<div class="px-3 pt-2 pb-3">
-									<Settings {ed} {split} node={section} structure />
-								</div>
+
+					<div data-row data-order-row class={[row, open && rowOpen]}>
+						<div
+							class={[
+								rowHeader,
+								ed.section === section
+									? 'bg-accent-500/10 text-accent-700 dark:text-accent-300'
+									: rowHover
+							]}
+						>
+							{#if ed.content.length > 1}
+								<OrderHandle
+									label={ed.sectionName(section)}
+									{index}
+									count={ed.content.length}
+									onmove={(from, to) => ed.moveSection(section, to - from)}
+								/>
 							{/if}
+							<button
+								type="button"
+								aria-expanded={open}
+								aria-current={ed.section === section ? 'true' : undefined}
+								class={rowButton}
+								onclick={() => {
+									openSection = open ? null : section.id;
+									ed.select(null);
+									ed.currentId = section.id;
+									document
+										.querySelector(`[data-section="${CSS.escape(section.id)}"]`)
+										?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+								}}
+								onkeydown={(event) => reorder(event, (by) => ed.moveSection(section, by))}
+							>
+								<span class="bg-base-100 dark:bg-base-950 w-12 shrink-0 rounded-md">
+									<SectionSample kind={kindOf(section)} />
+								</span>
+								<span class="min-w-0 flex-1 truncate font-medium">
+									{ed.sectionName(section)}{#if sectionLook(section).hidden}<span
+											class="block text-xs font-normal opacity-70"
+										>
+											Hidden
+										</span>{/if}
+								</span>
+								<Icon
+									img={ChevronDown}
+									size={14}
+									class={[chevron, 'mx-0.5 opacity-70', open && 'rotate-180']}
+								/>
+							</button>
 						</div>
-					{/if}
-				{:else}
-					{#if !ed.several}
-						<div class="grid gap-3 px-1 pt-1">
-							<h3 class="text-sm font-medium">Card layout</h3>
-							<CardLayout {ed} />
-						</div>
-					{/if}
+						{#if open}
+							<div class="px-3 pt-2 pb-3">
+								<Settings {ed} {split} node={section} structure />
+							</div>
+						{/if}
+					</div>
 				{/each}
-				{#if ed.several}
-					<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}>
-						<Icon img={Plus} size={16} />Add section
-					</Button>
-				{/if}
+				<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}>
+					<Icon img={Plus} size={16} />Add section
+				</Button>
 			</div>
 		{:else}
 			<div class="grid grid-cols-1 gap-0.5">
+				<HeaderTools {ed} structure />
 				{#each ordered as { page: item, slot }, index (item.rkey)}
 					{@const open = openPage === item.rkey}
 					{@const home = item === ed.home}
@@ -312,45 +278,7 @@
 		{/if}
 	{/snippet}
 </Tabs>
-<!-- Content-first workspaces put the mode switch in the toolbar instead. -->
-<div
-	hidden={ed.contentFirst}
-	class="border-base-300/70 dark:border-base-700 grid gap-2 border-t px-1 pt-4"
->
-	<h3 class="text-sm font-medium">Editor mode</h3>
-	<ToggleGroup
-		aria-label="Editor mode"
-		class="w-full"
-		bind:value={
-			() => (ed.several ? 'advanced' : 'simple'),
-			(value) => {
-				if (value) ed.setSeveral(value === 'advanced');
-			}
-		}
-	>
-		<ToggleGroupItem
-			class="flex-1 py-2 data-[state=on]:font-semibold data-[state=on]:shadow-sm"
-			value="simple"
-			disabled={ed.content.length > 1}
-		>
-			Simple
-		</ToggleGroupItem>
-		<ToggleGroupItem
-			class="flex-1 py-2 data-[state=on]:font-semibold data-[state=on]:shadow-sm"
-			value="advanced"
-		>
-			Advanced
-		</ToggleGroupItem>
-	</ToggleGroup>
-	{#if ed.several || view !== 'sections'}
-		<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
-			{ed.content.length > 1
-				? 'Keep Advanced while this page has multiple sections.'
-				: ed.several
-					? 'Mix several sections on a page.'
-					: 'One section per page.'}
-		</p>
-	{/if}
+<div>
 	<button
 		type="button"
 		class="text-base-600 hover:text-base-950 dark:text-base-400 dark:hover:text-base-50 mt-2 w-fit cursor-pointer text-xs font-medium underline-offset-4 hover:underline"

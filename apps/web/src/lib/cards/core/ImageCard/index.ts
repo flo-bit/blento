@@ -1,6 +1,5 @@
 import { checkAndUploadImage } from '#lib/helpers/images.ts';
 import type { CardDefinition } from '../../types';
-import ImageCard from './ImageCard.svelte';
 import ImageCardSettings from './ImageCardSettings.svelte';
 
 // Common image extensions
@@ -8,7 +7,6 @@ const IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|webp|svg|bmp|ico|avif|tiff?)(\?.*)?$/
 
 export const ImageCardDefinition = {
 	type: 'image',
-	contentComponent: ImageCard,
 	createNew: (card) => {
 		card.cardType = 'image';
 		card.cardData = {

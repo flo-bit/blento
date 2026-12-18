@@ -1,10 +1,8 @@
-import ListenBrainzNowPlayingCard from './ListenBrainzNowPlayingCard.svelte';
 import CreateListenBrainzCardModal from '../CreateListenBrainzCardModal.svelte';
 import type { CardDefinition } from '../../../types';
 
 export const ListenBrainzNowPlayingCardDefinition = {
 	type: 'listenbrainzNowPlaying',
-	contentComponent: ListenBrainzNowPlayingCard,
 	creationModalComponent: CreateListenBrainzCardModal,
 	createNew: (card) => {
 		card.w = 2;

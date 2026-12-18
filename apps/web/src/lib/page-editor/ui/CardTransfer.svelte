@@ -45,7 +45,7 @@
 		</div>
 	{:else}
 		<Button size="sm" variant="ghost" onclick={() => card && duplicateCard(ed, card)}>
-			Duplicate card
+			Duplicate
 		</Button>
 	{/if}
 {/if}

@@ -73,15 +73,14 @@ Coverage:
 
 - Real OAuth password + consent at the test PDS, callback, authenticated reload, logout and
   signed-out editor access. No injected session cookie or authentication bypass.
-- Edit a seeded text card, save through Blento's remote function, inspect the actual PDS record,
-  then reload both editor and public page. This covers legacy card storage.
+- Reuse Blento and edit a seeded text card outside the write allowlist. Check that the local draft survives reload without changing the public page or writing records.
 - Select an event date and start/end times; edit time segments with the keyboard. These exercise
   Kit/bits-ui's shared date objects, not just static markup. This test does **not** publish an event.
 - Render a map using the real MapLibre worker and a deterministic GeoJSON style. Check pixels
   from the rendered layer, not just the existence of a canvas. External tile requests are replaced.
 
-- `e2e/legacy.spec.ts` checks that accounts outside the list still save legacy records and
-  see a warning when a stored `page.atmo` site takes precedence.
+- `e2e/legacy.spec.ts` checks that a stored native site takes precedence over a local Blento copy.
+- `e2e/review-blento.spec.ts` uses the guest config and fictional route data to check account switching, reload, failed imports and fresh starts without a PDS.
 - `e2e/v3.spec.ts` covers first publish, migration, editing, multiple pages, appearance,
   conflicts and phone layouts. The allowlisted fixture account is cleared before each test.
   Run `E2E_EDITOR=v3 pnpm exec snowglobe run --app e2e -- pnpm --filter @blento/web exec playwright test e2e/v3.spec.ts`.
@@ -166,7 +165,7 @@ a card view has no fixture in `e2e/fixtures/corners/cards.ts`. New cards: see
 Full-bleed content with a radius of its own (a player surface, a nested panel) should use
 `border-radius: var(--card-inner-radius)`, which `view/theme.css` sets on `.card-inner`.
 Not covered: live third-party iframes after consent, MapLibre tiles (blocked offline), the
-expanded dialogs and the legacy editor.
+expanded dialogs.
 
 ## Card showcase
 

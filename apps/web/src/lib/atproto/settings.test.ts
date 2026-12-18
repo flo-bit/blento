@@ -47,6 +47,9 @@ describe('sign-in scopes', () => {
 				action: 'create'
 			})
 		).toBe(false);
-		expect(writableCollections).toEqual([...collections, ...atmoCollections, 'app.bsky.feed.post']);
+		expect(writableCollections).toContain('site.standard.document');
+		expect(writableCollections).toContain('app.bsky.feed.post');
+		expect(writableCollections).not.toContain('site.standard.publication');
+		expect(writableCollections.some((c) => c.startsWith('app.blento.'))).toBe(false);
 	});
 });

@@ -1,6 +1,15 @@
-import { blocks } from './blocks.ts';
+import { blocks, isBlock } from './blocks.ts';
 import type { ViewNode } from './types.ts';
-import { CalendarDays, LayoutGrid, List, Newspaper, Rss, Shapes, Type } from '@sketchyicons/svelte';
+import {
+	CalendarDays,
+	Frame,
+	LayoutGrid,
+	List,
+	Newspaper,
+	Rss,
+	Shapes,
+	Type
+} from '@sketchyicons/svelte';
 
 // Keep components out of this module: published pages must not import the editor. `canvas` and
 // `view` select the editor and published layouts; `cards` is the policy for unlisted card types.
@@ -20,6 +29,15 @@ export const sections = {
 		view: 'flow',
 		cards: 'opt-in',
 		create: [{ preset: 'links' }]
+	},
+	// A Cards grid whose cards lie freely, with drawings, text and shapes (`canvas.ts`).
+	canvas: {
+		name: 'Canvas',
+		icon: Frame,
+		canvas: 'Canvas',
+		view: 'grid',
+		cards: 'all',
+		create: [{ preset: 'grid' }]
 	},
 	...blocks,
 	text: {
@@ -62,7 +80,9 @@ export const sections = {
 
 export type SectionKind = keyof typeof sections;
 
-export const sectionKinds = Object.keys(sections) as SectionKind[];
+export const sectionKinds = Object.keys(sections).filter(
+	(kind) => kind !== 'projects' || isBlock(kind)
+) as SectionKind[];
 
 /** A named variant of an existing layout. Built-in presets still use structural detection. */
 export function variantOf(preset: unknown, base: SectionKind) {

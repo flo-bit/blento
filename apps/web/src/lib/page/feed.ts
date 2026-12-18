@@ -17,11 +17,19 @@ export type FeedSource = {
 	count: number;
 	publication?: string;
 	authorDid?: string;
+	mediaOnly?: boolean;
 	url?: string;
 	pins?: string[];
 	soonest?: boolean;
 };
-export type Feed = { sources: FeedSource[]; count: number };
+export const presentations = ['stack', 'headlines', 'grid', 'carousel', 'gallery'] as const;
+export type Presentation = (typeof presentations)[number];
+export type Feed = { sources: FeedSource[]; count: number; presentation?: Presentation };
+
+/** Gallery is opt-in. Existing posts-with-media lists, grids and carousels keep their view. */
+export function gallerySources(sources: FeedSource[]) {
+	return sources.length > 0 && sources.every((s) => s.kind === 'posts' && s.mediaOnly === true);
+}
 
 export const feedNames = {
 	blog: 'Blog posts',
@@ -31,6 +39,29 @@ export const feedNames = {
 };
 export const feedTitle = (feed: Feed) =>
 	[...new Set(feed.sources.map((s) => feedNames[s.kind]))].join(' · ');
+export function bindingView(node?: PageNode) {
+	const view = obj(node?.generatedChildren?.binding).view;
+	return view === 'compact' || view === 'card' ? view : undefined;
+}
+
+/** A layout arranges entries. The binding still controls how much detail they contain. */
+export function feedView(presentation?: Presentation, binding?: 'compact' | 'card') {
+	return presentation && presentation !== 'stack' ? presentation : (binding ?? presentation);
+}
+
+/** Decide from the configured sources, not today's entries. A mixed feed can temporarily
+ * contain only posts while its other sources are empty or unavailable. */
+export function postCarousel(feed?: Feed, owner?: string) {
+	if (
+		feed?.presentation !== 'carousel' ||
+		!feed.sources.length ||
+		!feed.sources.every((s) => s.kind === 'posts')
+	)
+		return;
+	const actor = feed.sources.length === 1 ? (feed.sources[0].authorDid ?? owner) : undefined;
+	return actor ? { more: `https://bsky.app/profile/${encodeURIComponent(actor)}` } : {};
+}
+
 export function newFeed(kind: FeedSource['kind']): Feed {
 	return {
 		sources: [{ kind, count: 5, ...(kind === 'events' ? { soonest: true } : {}) }],
@@ -48,6 +79,13 @@ function count(value: unknown, max: number): number {
 	if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max)
 		throw new Error(`Choose a whole number from 1 to ${max}.`);
 	return value;
+}
+
+export function eventUri(value: string) {
+	const match = /^https:\/\/atmo\.rsvp\/p\/(did:[^/?#]+)\/e\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(
+		value.trim()
+	);
+	return match ? `at://${match[1]}/${EVENT}/${match[2]}` : value.trim();
 }
 
 function sourceOf(value: unknown): FeedSource {
@@ -68,9 +106,9 @@ function sourceOf(value: unknown): FeedSource {
 		if (pins !== undefined) {
 			if (!Array.isArray(pins) || pins.length > 7) throw new Error('Choose up to 7 pinned events.');
 			source.pins = Array.from(pins, (value) => {
-				const uri = typeof value === 'string' ? value.trim() : '';
+				const uri = typeof value === 'string' ? eventUri(value) : '';
 				if (!isCanonicalResourceUri(uri) || parseCanonicalResourceUri(uri).collection !== EVENT)
-					throw new Error('Use at://did:…/community.lexicon.calendar.event/…');
+					throw new Error('Paste an atmo.rsvp event link.');
 				return uri;
 			});
 		}
@@ -121,7 +159,11 @@ export function validateFeed(value: unknown): Feed {
 	]);
 	if (keys.length > 8) throw new Error('Choose up to 8 sources, including pinned events.');
 	if (new Set(keys).size !== keys.length) throw new Error('Choose each source only once.');
-	return { sources, count: count(feed.count, 50) };
+	const presentation =
+		feed.presentation === 'gallery' && !gallerySources(sources)
+			? 'grid'
+			: presentations.find((name) => name === feed.presentation);
+	return { sources, count: count(feed.count, 50), ...(presentation && { presentation }) };
 }
 
 /** A composition is opt-in. Never reinterpret a legacy card just because its input looks familiar. */
@@ -187,7 +229,11 @@ export function feedList(source: FeedSource, view?: string, itemPage?: string) {
 	switch (kind) {
 		case 'posts':
 			return listNode(
-				authorFeed(source.authorDid ?? OWNER, count),
+				authorFeed(
+					source.authorDid ?? OWNER,
+					count,
+					source.mediaOnly === true ? 'posts_with_media' : 'posts_no_replies'
+				),
 				itemsBinding('feed', view ?? 'post'),
 				count
 			);
@@ -222,6 +268,15 @@ function extensions(value: unknown, fields: string[]) {
 /** Keep one ordinary list as the fallback for readers without composition support. */
 export function withFeed(node: PageNode, feed: Feed): PageNode {
 	const normalized = validateFeed(feed);
+	const previous = configuredFeed(node);
+	const style = { ...node.style, feed: { ...obj(obj(node.style).feed), ...normalized } };
+	// Appearance edits must not regenerate an existing fallback or lose nested extensions.
+	if (
+		previous &&
+		previous.count === normalized.count &&
+		JSON.stringify(previous.sources) === JSON.stringify(normalized.sources)
+	)
+		return { ...node, style } as PageNode;
 	const primary = normalized.sources[0];
 	const generated = node.generatedChildren;
 	const binding = obj(generated?.binding);
@@ -272,6 +327,6 @@ export function withFeed(node: PageNode, feed: Feed): PageNode {
 				...native.generatedChildren!.binding
 			}
 		},
-		style: { ...node.style, feed: { ...obj(obj(node.style).feed), ...normalized } }
+		style
 	} as PageNode;
 }

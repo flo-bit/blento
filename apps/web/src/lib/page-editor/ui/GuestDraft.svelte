@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button, Modal } from '@atmo-dev/kit';
+	import { untrack } from 'svelte';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -11,27 +12,58 @@
 		icons,
 		preparing,
 		buffered,
+		oncancelDiscard,
 		open = $bindable(false)
 	}: {
 		ed: EditorState;
 		icons: SiteIcons;
 		preparing: boolean;
 		buffered: boolean;
+		oncancelDiscard: () => void;
 		guest: { failed: boolean; writer: TrialWriter };
 		open?: boolean;
 	} = $props();
 	let status = $state<'pending' | 'saved' | 'failed'>('pending');
 	let conflict = $state(false);
 	let confirming = $state(false);
+	let confirmed = $state.raw<EditorState['doc']>();
+	let unread = $state(untrack(() => guest.failed));
+	let checking = $state(false);
+	const retryLabel = $derived(unread ? 'Retry reading' : 'Retry saving');
+	async function retry() {
+		if (checking) return;
+		checking = true;
+		try {
+			// With a failed startup read the writer expects an empty store. Never adopt
+			// another draft's revision: the pending write must still compare atomically.
+			if (!(await guest.writer.check())) {
+				conflict = true;
+				open = true;
+			} else unread = false;
+		} catch {
+			unread = true;
+		} finally {
+			checking = false;
+		}
+	}
 	let leaving = false;
+	export function canDiscard() {
+		return status === 'saved' && !conflict && !buffered;
+	}
+	export function confirmDiscard() {
+		if (canDiscard()) {
+			confirmed = ed.doc;
+			confirming = true;
+		}
+	}
 	$effect(() => {
 		if (conflict) return;
 		const doc = ed.doc;
-		if (preparing) {
+		if (preparing || checking) {
 			status = 'pending';
 			return;
 		}
-		if (guest.failed) {
+		if (unread) {
 			status = 'failed';
 			return;
 		}
@@ -56,7 +88,7 @@
 		window.location.reload();
 	}
 	async function startOver() {
-		if (status !== 'saved' || conflict) return;
+		if (!canDiscard() || confirmed !== ed.doc) return;
 		try {
 			if (await guest.writer.discard()) return reload();
 			confirming = false;
@@ -67,7 +99,7 @@
 		}
 	}
 	async function continueToEditor() {
-		if (status !== 'saved' || conflict) return;
+		if (ed.projects || status !== 'saved' || conflict) return;
 		// The draft may have changed elsewhere even if we haven't typed since opening it.
 		try {
 			if (!(await guest.writer.check())) {
@@ -75,7 +107,7 @@
 				return;
 			}
 		} catch {
-			status = 'failed';
+			unread = true;
 			return;
 		}
 		if (!open || status !== 'saved' || conflict) return;
@@ -95,29 +127,43 @@
 	data-guest-draft={conflict ? 'conflict' : buffered && status !== 'failed' ? 'editing' : status}
 	onclick={() => (open = true)}
 >
-	Publish
+	{ed.projects ? 'Local draft' : 'Publish'}
 </Button>
 {#if (conflict || status === 'failed') && !open}<div
 		role="alert"
 		class="bg-base-900 fixed inset-x-0 top-13 p-2 text-center text-sm text-white"
 	>
 		{#if conflict}
-			Another tab changed the draft. Edits here aren’t saved.
+			{guest.failed ? 'A saved draft was found.' : 'Another tab changed the draft.'} Edits here aren’t
+			saved.
 			<button type="button" class="cursor-pointer underline" onclick={() => (open = true)}>
 				Review
 			</button>
-		{:else}This draft is only in memory. Keep this tab open.{/if}
+		{:else}
+			This draft is only in memory. Keep this tab open.
+			<button type="button" class="cursor-pointer underline" onclick={retry}>{retryLabel}</button>
+		{/if}
 	</div>{/if}
 <Modal
 	bind:open
-	title={conflict ? 'Draft changed in another tab' : 'Ready to publish?'}
+	title={conflict
+		? guest.failed
+			? 'Saved draft found'
+			: 'Draft changed in another tab'
+		: ed.projects
+			? 'Local draft only'
+			: 'Ready to publish?'}
 	description={conflict
 		? 'Edits in this tab aren’t saved. Reloading will discard them and open the latest draft in this browser.'
 		: status === 'saved'
-			? 'Your draft is saved in this browser. You can only import it into an empty site.'
+			? ed.projects
+				? 'This experimental draft stays in this browser. It can’t be published.'
+				: undefined
 			: status === 'pending'
 				? 'Saving your draft in this browser…'
-				: 'We couldn’t save this draft locally. Don’t leave this tab yet.'}
+				: unread
+					? 'We couldn’t read the saved draft. Keep this tab open.'
+					: 'We couldn’t save this draft locally. Don’t leave this tab yet.'}
 >
 	<div class="grid gap-4">
 		{#if conflict}
@@ -125,32 +171,33 @@
 				Stay in this tab
 			</Button>
 			<Button onclick={reload}>Reload latest</Button>
-		{:else}
-			{#if status !== 'failed'}<Button disabled={status !== 'saved'} onclick={continueToEditor}>
-					{user.did ? 'Open my editor' : 'Sign in to continue'}
-				</Button>{/if}
-			<Button variant="ghost" onclick={() => (open = false)}>Keep editing</Button>
-			{#if status === 'saved'}<button
-					type="button"
-					class="text-base-500 cursor-pointer text-xs underline underline-offset-4"
-					onclick={() => {
-						open = false;
-						confirming = true;
-					}}
-				>
-					Discard local draft…
-				</button>{/if}
+		{:else if status === 'failed'}
+			<Button onclick={retry}>{retryLabel}</Button>
+		{:else if !ed.projects}
+			<Button disabled={status !== 'saved'} onclick={continueToEditor}>
+				{user.did ? 'Open my editor' : 'Sign in to continue'}
+			</Button>
 		{/if}
 	</div>
 </Modal>
 <Modal
 	bind:open={confirming}
+	onCloseAutoFocus={(event) => {
+		event.preventDefault();
+		if (!open) oncancelDiscard();
+	}}
 	title="Discard this draft?"
 	description="This deletes the pages and images in this browser’s guest draft. It can’t be undone. Published sites won’t change."
 >
 	<div class="flex justify-end gap-2">
 		<Button variant="secondary" data-autofocus onclick={() => (confirming = false)}>
 			Keep draft
-		</Button><Button class="red" onclick={startOver}>Discard draft</Button>
+		</Button><Button
+			class="red"
+			disabled={!canDiscard() || confirmed !== ed.doc}
+			onclick={startOver}
+		>
+			Discard draft
+		</Button>
 	</div>
 </Modal>

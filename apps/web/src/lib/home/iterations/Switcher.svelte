@@ -1,8 +1,15 @@
 <script lang="ts">
 	import { Button } from '@atmo-dev/kit';
 	import { contrast } from '@atmo-dev/kit/page-theme';
-	import { tick, untrack } from 'svelte';
-	import { family, rgb, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { EARLY_CLICK_SCRIPT } from '#lib/helpers/csp.ts';
+	import {
+		family,
+		rgb,
+		swatch,
+		type Choice,
+		type Design
+	} from '#lib/page-editor/design/catalog.ts';
 	import type { Mix } from './preview-choice.ts';
 	import EditButton from './edit-button.svelte';
 	import FanView, { fans, type Fan } from './SwitcherFan.svelte';
@@ -14,10 +21,17 @@
 		layout,
 		choice,
 		onlayout,
+		onpick,
 		onchoice,
 		ontry,
 		initial,
-		resolve
+		resolve,
+		only,
+		styles,
+		restyle,
+		finish,
+		extra,
+		mix: started
 	}: {
 		layout: LayoutId;
 		choice: Choice;
@@ -26,15 +40,36 @@
 		/** The style and colors a layout shows once selected, for its card. */
 		resolve?: (layout: LayoutId) => Choice;
 		onlayout: (layout: LayoutId) => void;
+		onpick?: (layout: LayoutId, choice: Choice) => Promise<void>;
 		onchoice: (choice: Choice) => void;
 		/** Colors to show on the page while they are looked at; none when the fan closes. */
 		ontry: (choice: Choice | undefined) => void;
+		/** The fans offered, in order; all three on the homepage. */
+		only?: Fan[];
+		styles?: Design[];
+		restyle?: (choice: Choice, design: Design) => Choice;
+		/** In the editor: the arrow finishes instead of opening a copy. */
+		finish?: () => void;
+		/** More controls at the end of the pill. */
+		extra?: Snippet;
+		/** Colors changed by hand before the dock opened, offered first among the palettes. */
+		mix?: Mix;
 	} = $props();
-
 	let open = $state<Fan | undefined>(untrack(() => initial));
+	const shown = $derived(only ? fans.filter(({ id }) => only.includes(id)) : fans);
+	// On the homepage the arrow leads through the fans in order, then on to the editor. In the
+	// editor it finishes; its own starter picker (onpick) hands off at once.
+	const step = $derived.by(() => {
+		if (onpick) return undefined;
+		const at = shown.findIndex(({ id }) => id === open);
+		const next = at < 0 ? undefined : shown[at + 1];
+		if (next) return { label: `Set ${next.label.toLowerCase()}`, go: () => show(next.id) };
+		if (finish) return { label: 'Done', go: finish, keep: true };
+		return undefined;
+	});
 	let editing = $state(false);
 	let dock = $state<HTMLDivElement>();
-	let mix = $state.raw<Mix>();
+	let mix = $state.raw<Mix | undefined>(untrack(() => started));
 	const colors = $derived(swatch(choice));
 	// The dock is white in light and dark: its icons need the palette's dark color either way.
 	// While Edit opens the dock is dark, and they need the light one.
@@ -65,6 +100,18 @@
 	export function dismiss() {
 		show(undefined);
 	}
+
+	// A press made while the page was still loading is not lost: it happens once the dock can.
+	onMount(() => {
+		const early = window as { __dock?: boolean; __early?: string };
+		early.__dock = true;
+		const pressed = early.__early;
+		delete early.__early;
+		if (finish || !pressed) return;
+		if (pressed === 'edit') void (step ? step.go() : editor.edit());
+		else if (fans.some(({ id }) => id === pressed))
+			show(open === pressed ? undefined : (pressed as Fan));
+	});
 
 	function show(fan: Fan | undefined) {
 		ontry(undefined);
@@ -119,6 +166,10 @@
 	}
 </script>
 
+<svelte:head>
+	{#if !finish}{@html `<script>${EARLY_CLICK_SCRIPT}</` + 'script>'}{/if}
+</svelte:head>
+
 <svelte:window
 	onkeydown={keydown}
 	onkeydowncapture={typed}
@@ -137,12 +188,13 @@
 >
 	<div class={['bar', { editing }]}>
 		<div class="pill" role="group" aria-label="Page style" inert={editing}>
-			{#each fans as { id, label } (id)}
+			{#each shown as { id, label } (id)}
 				<Button
 					variant="ghost"
 					size="lg"
 					class="text-base-950 aria-expanded:bg-base-200 rounded-full"
 					data-fan={id}
+					data-early={id}
 					aria-haspopup="dialog"
 					aria-expanded={open === id}
 					aria-controls={open === id ? `switcher-${id}` : undefined}
@@ -193,12 +245,15 @@
 					{label}
 				</Button>
 			{/each}
+			{@render extra?.()}
 		</div>
 		<EditButton
 			bind:this={editor}
+			{onpick}
 			onask={() => show(undefined)}
 			{layout}
 			{choice}
+			{step}
 			bind:busy={
 				() => editing,
 				(busy) => {
@@ -218,6 +273,8 @@
 				{onlayout}
 				{onchoice}
 				{resolve}
+				{styles}
+				{restyle}
 				ontry={(next) => {
 					// A wheel may come to rest while its fan is already closing.
 					if (open === 'colors') ontry(next);

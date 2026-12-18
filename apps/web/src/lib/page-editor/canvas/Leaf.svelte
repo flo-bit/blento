@@ -3,6 +3,8 @@
 	// bridge), with its text edited in place: a text element is the markdown field with the
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
+	import { Icon } from '@atmo-dev/kit';
+	import { PenLine } from '@sketchyicons/svelte';
 	import Body from '#lib/atmo/view/Body.svelte';
 	import TextView from '#lib/page/cards/text/TextView.svelte';
 	import Prose from '#lib/components/site/Prose.svelte';
@@ -12,6 +14,7 @@
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
 	import FeedRow from './FeedRow.svelte';
+	import { feedMessage } from '../bridge.ts';
 	import { caretOffset } from './caret.ts';
 	import { controlsFor } from './controls.ts';
 	import { readSocial } from '../../page/social.ts';
@@ -43,19 +46,22 @@
 	// Feed the preview through the same renderer as the saved card. A drag
 	// changes no document state until pointer-up.
 	let size = $state<number>();
+	let mapDraft = $state.raw<Record<string, unknown>>();
 	export function previewSize(value?: number) {
 		size = value;
 	}
-	const leaf = $derived(
-		size === undefined || !stored || ed.selected !== node.id
-			? stored
-			: {
-					...stored,
-					item: { ...stored.item, cardData: { ...stored.item.cardData, textSize: size } }
-				}
-	);
+	const leaf = $derived.by(() => {
+		if (!stored || ed.selected !== node.id) return stored;
+		const { item } = stored;
+		if (mapDraft) {
+			const cardData = { ...item.cardData, ...mapDraft, look: mapDraft.look ?? item.cardData.look };
+			return { ...stored, item: { ...item, cardData } };
+		}
+		if (size === undefined) return stored;
+		return { ...stored, item: { ...item, cardData: { ...item.cardData, textSize: size } } };
+	});
 	let row = $derived(sections[section.kind].view === 'flow');
-	const feed = $derived(!row && ed.cardFeed(node));
+	const feed = $derived(ed.cardFeed(node));
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
 	let controls = $derived(controlsFor(type, !row));
@@ -143,11 +149,12 @@
 	</div>
 {/snippet}
 
-{#if feed && (leaf?.body.kind === 'fallback' || (leaf?.body.kind === 'list' && !leaf.body.entries?.length && !leaf.body.events))}
+{#if !row && feed && feedMessage(leaf)}
 	<FeedRow
 		{feed}
 		grid
 		guest={!ed.publications}
+		message={feedMessage(leaf)}
 		edit={() => {
 			ed.select(node.id);
 			if (feed) ed.openFeed(feed, node);
@@ -264,9 +271,24 @@
 			<Body {leaf} {section} editing />
 		{/if}
 	</div>
+	{#if feed && leaf.body.kind === 'list'}
+		<button
+			type="button"
+			class={['card-action absolute bottom-3 left-3', ed.selected !== node.id && 'on-hover']}
+			aria-label="Edit live content"
+			title="Edit live content"
+			onclick={(event) => {
+				event.stopPropagation();
+				ed.select(node.id);
+				if (feed) ed.openFeed(feed, node);
+			}}
+		>
+			<Icon img={PenLine} size={16} />
+		</button>
+	{/if}
 {:else}
 	<div class="text-base-500 grid h-full place-items-center p-4 text-sm">
 		{type?.meta.name ?? 'Made in another app'}
 	</div>
 {/if}
-{#if !controls.text && !controls.link}<CardActions {ed} {node} {row} />{/if}
+{#if !controls.text && !controls.link}<CardActions {ed} {node} {row} bind:mapDraft />{/if}

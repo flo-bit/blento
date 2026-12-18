@@ -1,5 +1,4 @@
 import type { CardDefinition } from '../../types';
-import ClockCard from './ClockCard.svelte';
 import ClockCardSettings from './ClockCardSettings.svelte';
 
 export type ClockCardData = {
@@ -8,7 +7,6 @@ export type ClockCardData = {
 
 export const ClockCardDefinition = {
 	type: 'clock',
-	contentComponent: ClockCard,
 	settingsComponent: ClockCardSettings,
 
 	createNew: (card) => {

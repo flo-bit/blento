@@ -1,78 +1,170 @@
 <script lang="ts">
-	// Add a card, a section (Advanced only), or a page.
-	import { Button, Icon, Input } from '@atmo-dev/kit';
-	import { feedNames, newFeed, type FeedSource } from '../../page/feed.ts';
+	import type { PickerItem } from '../picker-drag.ts';
+	import { untrack } from 'svelte';
+	import { Button, Icon, Input, Tabs } from '@atmo-dev/kit';
 	import {
-		CalendarDays,
+		FilePlus,
+		Sticker,
+		LayoutTemplate,
 		CornerDownLeft,
 		Image,
 		TextInitial,
-		MessageCircle,
-		Newspaper,
-		Rss,
+		X,
 		type IconNode
 	} from '@sketchyicons/svelte';
+	import { layouts } from '../add-layouts.ts';
 	import { maxPastedLinks } from '../paste-links.ts';
 	import { contactAddress, countNames, typedLinks } from '../add-search.ts';
-	import SectionBrowser from './SectionBrowser.svelte';
+	import SectionSample from './SectionSample.svelte';
 	import { splitSide } from '../../page/split.ts';
-	import { addMenuPage } from '../header.ts';
+	import NewPage from './NewPage.svelte';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
 	import { bigSocialSettings, pasteAddresses, socialBatch } from '../social.ts';
-	import { GROUPS, matches, socialIcons, type Element } from '../registry.ts';
-	import { platformSvg } from '../../page/platforms.ts';
+	import { matches, socialIcons, type Element } from '../registry.ts';
+	import { integrationTarget, changed } from '../placement.ts';
+	import { kindOf } from '../document.ts';
+	import {
+		integrationEntries,
+		connectGallery,
+		isSourceElement,
+		sourceForUrl,
+		type IntegrationChoice
+	} from '../integrations.ts';
+	import Integration from './Integration.svelte';
 
 	let {
 		ed,
 		kind,
+		onchoose,
 		onpick,
+		onlayout,
+		onlift,
+		initialApp,
 		ondone
 	}: {
 		ed: EditorState;
 		kind: AddKind;
-		/** An element was picked; the editor adds it (some need a dialog first). */
+		onchoose: (kind: AddKind) => void;
 		onpick: (element: Element, settings?: Record<string, unknown>) => void;
-		/** A section or page was added; the chooser closes. */
+		onlayout: (layout: (typeof layouts)[number]) => void;
+		onlift: (event: PointerEvent, name: string, item: PickerItem) => void;
+		initialApp?: { id: string; initial?: string };
 		ondone: () => void;
 	} = $props();
-
 	const resultsId = $props.id();
 	let query = $state('');
 	let active = $state(0);
-	let title = $state('');
-	let list = $state<HTMLElement>();
-	const offerFeeds = $derived(ed.canAddFeed);
-	let fitting = $derived(
-		ed.fitting.filter(
-			(entry) =>
-				!offerFeeds ||
-				!['publicationList', 'blueskyFeed', 'upcomingEvents', 'rssFeed'].includes(
-					entry.type.cardType
-				)
-		)
+	let tab = $state(untrack(() => (kind === 'sections' ? 'layouts' : 'content')));
+
+	let field = $state<HTMLElement>();
+	let resultsList = $state<HTMLElement>();
+	let app = $state(untrack(() => initialApp));
+	const target = $derived(ed.insertion);
+	const locked = $derived(target?.entry === 'local');
+	const standalone = $derived(ed.cardSlot?.card === 'new');
+	const context = $derived(target?.anchor);
+	const contextName = $derived.by(() => {
+		if (!context) return '';
+		const label = ed.sectionName(context);
+		const peers = ed.content.filter((s) => ed.sectionName(s) === label);
+		return peers.length > 1 ? `${label} ${peers.indexOf(context) + 1}` : label;
+	});
+	function clearContext() {
+		ed.select(null);
+		ed.currentId = null;
+		ed.beginAdd();
+		active = 0;
+	}
+	const gallery = $derived(
+		target?.collection && kindOf(target.collection) === 'gallery' ? target.collection : undefined
 	);
-	function liveCard(kind: FeedSource['kind'], icon: IconNode, keywords: string) {
-		return {
-			key: `feed-${kind}`,
-			name: feedNames[kind],
+	const destination = $derived(integrationTarget(ed, target));
+	function integrate(choice: IntegrationChoice) {
+		if (!ed.validAdd) {
+			ed.say(changed);
+			return ondone();
+		}
+		if (
+			gallery &&
+			!gallery.children?.length &&
+			(choice.kind === 'card'
+				? choice.element.type.cardType === 'grain-gallery'
+				: choice.feed.sources[0]?.mediaOnly)
+		) {
+			if (!connectGallery(ed, gallery, choice)) ed.say(changed);
+		} else if (choice.kind === 'card') return onpick(choice.element, choice.settings);
+		else if (
+			standalone ||
+			(target?.implicit && !['grid', 'links', 'canvas'].includes(kindOf(target.collection!)))
+		) {
+			if (!ed.addList(choice.feed)) ed.say(changed);
+		} else {
+			const result = ed.addFeedRow(choice.feed);
+			if ('error' in result) ed.say(result.error);
+		}
+		ondone();
+	}
+	// Older integrations can hand off to the existing settings dialog.
+	$effect(() => {
+		if (app && ed.feedDraft) ondone();
+	});
+	type Result = {
+		key: string;
+		name: string;
+		icon: IconNode;
+		hint: string;
+		keywords?: string;
+		drag?: PickerItem;
+		run: () => void;
+	};
+	const apps = $derived(
+		integrationEntries(destination).map(({ id, name, icon, keywords }) => ({
+			key: `app-${id}`,
+			drag: { app: id },
+			name,
 			icon,
 			keywords,
-			hint: 'Live',
+			hint: 'App',
 			run: () => {
-				ed.openFeed(newFeed(kind));
-				ondone();
+				app = { id };
 			}
-		};
-	}
-	const live = $derived(
-		offerFeeds
-			? [
-					liveCard('blog', Newspaper, 'publication articles writing'),
-					liveCard('posts', MessageCircle, 'timeline social'),
-					liveCard('events', CalendarDays, 'calendar rsvp meetup'),
-					liveCard('rss', Rss, 'atom news')
+		}))
+	);
+	const layoutEntries = $derived(
+		locked
+			? []
+			: layouts
+					.filter(({ id }) => id !== 'projects' || ed.projects)
+					.map((layout) => ({
+						key: `layout-${layout.id}`,
+						name: layout.name,
+						keywords: layout.keywords,
+						drag: { layout },
+						icon: LayoutTemplate,
+						hint: 'Layout',
+						run: () => onlayout(layout)
+					}))
+	);
+	const extras = $derived(
+		target?.entry !== 'global'
+			? []
+			: [
+					{
+						key: 'page',
+						name: 'New page',
+						keywords: 'add page',
+						icon: FilePlus,
+						hint: 'Site',
+						run: () => onchoose('page')
+					},
+					{
+						key: 'sticker',
+						name: 'Sticker',
+						icon: Sticker,
+						hint: 'Page',
+						run: () => onchoose('sticker')
+					}
 				]
-			: []
 	);
 	const originalSide = $derived.by((): Result[] => {
 		const slot = ed.splitSlot;
@@ -91,77 +183,61 @@
 			}
 		];
 	});
-	let groups = $derived(
-		[GROUPS[0], 'Live', ...GROUPS.slice(1)]
-			.map((name) => ({
+	const fitting = $derived(ed.fitting.filter((entry) => !isSourceElement(entry)));
+	const item = (entry: Element): Result => ({
+		key: entry.type.type,
+		name: entry.name,
+		icon: entry.icon,
+		hint: 'Content',
+		drag: { element: entry },
+		run: () => onpick(entry)
+	});
+	const groups = $derived(
+		[
+			{
+				name: 'Basics',
+				entries: [...originalSide, ...fitting.filter((e) => e.group === 'Basics').map(item)]
+			},
+			{ name: 'Apps', entries: apps },
+			...['Media', 'Social', 'Utilities', 'Visual', 'Content'].map((name) => ({
 				name,
-				entries:
-					name === 'Live'
-						? live
-						: [
-								...(name === GROUPS[0] ? originalSide : []),
-								...fitting
-									.filter((entry) => entry.group === name)
-									.map((entry) => ({
-										key: entry.type.type,
-										name: entry.name,
-										icon: entry.icon,
-										run: () => onpick(entry)
-									}))
-							]
+				entries: [
+					...fitting.filter((e) => e.group === name).map(item),
+					...(name === 'Visual' ? extras.filter((e) => e.key === 'sticker') : [])
+				]
 			}))
-			.filter((group) => group.entries.length)
+		].filter((group) => group.entries.length)
 	);
-
-	type Result = { key: string; name: string; icon: IconNode; hint: string; run: () => void };
-	let text = $derived(query.trim());
+	const text = $derived(query.trim());
 	const typed = $derived(typedLinks(text));
-	const links = $derived(typed?.links ?? null);
-	const contact = $derived(contactAddress(text));
+	const links = $derived(typed?.links);
 	const batchError = $derived(
 		links && links.length > maxPastedLinks
 			? `Paste up to ${maxPastedLinks} links at once.`
-			: links && links.length > 1 && ed.splitSlot
-				? 'Paste one link at a time into a Split.'
-				: links && links.length > 1 && ed.cardSlot
-					? 'A Card section holds one card. Paste one link.'
-					: ''
+			: links && links.length > 1 && (ed.splitSlot || ed.cardSlot?.card === 'replace')
+				? 'Paste one link at a time here.'
+				: ''
 	);
-	/** Cards, live lists and the Split's own side by name. */
 	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
-		const rank = (name: string) => (name.toLowerCase().startsWith(words[0]) ? 0 : 1);
-		const found: Result[] = fitting
-			.filter((entry) => matches(entry, words))
-			.sort((a, b) => rank(a.name) - rank(b.name))
-			.map((entry) => ({
-				key: entry.type.type,
-				name: entry.name,
-				icon: entry.icon,
-				hint: entry.group,
-				run: () => onpick(entry)
-			}));
-		found.unshift(
-			...originalSide.filter((entry) =>
-				words.every((word) => entry.name.toLowerCase().includes(word))
-			),
-			...live.filter((entry) =>
-				words.every((word) =>
-					`live list feed sources ${entry.name.toLowerCase()} ${entry.keywords}`.includes(word)
-				)
+		const found = [
+			...fitting.filter((e) => matches(e, words)).map(item),
+			...[...originalSide, ...apps, ...layoutEntries, ...extras].filter((e: Result) =>
+				words.every((w) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w))
 			)
-		);
-		// Keep exact single-card searches (Event, Bluesky post) ahead of a live list.
-		const exact = found.findIndex((entry) => entry.name.toLowerCase() === text.toLowerCase());
-		if (exact > 0) found.unshift(...found.splice(exact, 1));
-		return found;
+		];
+		const rank = (e: Result) =>
+			e.name.toLowerCase() === text.toLowerCase()
+				? 0
+				: e.name.toLowerCase().startsWith(words[0])
+					? 1
+					: 2;
+		return found.sort((a, b) => rank(a) - rank(b));
 	}
-	/** What the addresses in the field can become. */
 	function linked(batch: string[]): Result[] {
-		const group = fitting.find((entry) => entry.type === socialIcons);
+		const group = fitting.find((e) => e.type === socialIcons);
 		const joined = batch.join(' ');
 		const icons = group && socialBatch(joined);
-		// One ordinary website is a link, not a group of social icons.
 		const social: Result[] =
 			group &&
 			icons &&
@@ -170,10 +246,7 @@
 				? [
 						{
 							key: 'icons',
-							name:
-								batch.length === 1
-									? 'Add as Social icons'
-									: `Add ${batch.length} links as Social icons`,
+							name: 'Add as Social icons',
 							icon: group.icon,
 							hint: 'One group',
 							run: () => onpick(group, { href: joined })
@@ -182,23 +255,22 @@
 				: [];
 		const cards = batch.map((url) => ed.detect(url));
 		const first = cards[0];
-		if (!first || cards.some((card) => !card)) return batch.length > 1 ? social : [];
-		if (batch.length > 1)
+		if (batch.length > 1) {
+			if (!first || cards.some((card) => !card)) return social;
 			return [
 				{
 					key: 'batch',
-					name: `Add ${batch.length} cards`,
+					name: standalone ? `List of ${batch.length} links` : `Add ${batch.length} items`,
 					icon: first.element.icon,
 					hint: countNames(cards.map((card) => card!.element.name)),
 					run: () => {
 						const result = ed.addFromUrls(batch);
 						if (!result || 'error' in result)
 							return ed.say(result?.error ?? 'Could not add these links.');
-						ed.say(`Added ${batch.length} cards.`, {
+						ed.say(`Added ${batch.length} items.`, {
 							label: 'Undo',
 							run: () => {
 								ed.undo();
-								// The cards that held the focus are gone.
 								document.querySelector<HTMLElement>('[data-plus]')?.focus();
 							}
 						});
@@ -207,32 +279,45 @@
 				},
 				...social
 			];
+		}
 		const href = batch[0];
-		const options: Result[] = [
-			{
+		const source = sourceForUrl(href);
+		const integration = apps.find((e) => e.key === `app-${source}`);
+		const options: Result[] = [];
+		if (integration && source)
+			options.push({
+				...integration,
+				name: `Add from ${integration.name}`,
+				drag: { app: source, initial: href },
+				run: () => {
+					app = { id: source, initial: href };
+				}
+			});
+		if (first && !isSourceElement(first.element))
+			options.push({
 				key: 'link',
+				drag: first,
 				name: `Add as ${first.element.name}`,
 				icon: first.element.icon,
 				hint: '',
 				run: () => onpick(first.element, first.settings)
-			}
-		];
-		// Keep the plain link one arrow away from the detected card.
-		const plain = fitting.find((entry) => entry.type.cardType === 'link');
-		if (plain && plain !== first.element && /^https?:/i.test(href)) {
+			});
+		const plain = fitting.find((e) => e.type.cardType === 'link');
+		if (plain && plain !== first?.element && /^https?:/i.test(href))
 			options.push({
 				key: 'plain',
+				drag: { element: plain, settings: { href } },
 				name: 'Add as Link',
 				icon: plain.icon,
 				hint: '',
 				run: () => onpick(plain, { href })
 			});
-		}
-		const tile = fitting.find((entry) => entry.type.type === 'bigsocial');
+		const tile = fitting.find((e) => e.type.type === 'bigsocial');
 		const settings = bigSocialSettings(href);
-		if (tile && settings && first.element !== tile)
+		if (tile && settings && first?.element !== tile)
 			options.push({
 				key: 'tile',
+				drag: { element: tile, settings },
 				name: 'Add as Big social icon',
 				icon: tile.icon,
 				hint: 'One destination',
@@ -240,163 +325,142 @@
 			});
 		return [...options, ...social];
 	}
-	let results = $derived.by((): Result[] => {
+	const results = $derived.by((): Result[] => {
 		if (!text || batchError) return [];
-		if (contact) {
-			const button = fitting.find((entry) => entry.type.cardType === 'button');
-			if (button)
-				return [
-					{
-						key: 'contact',
-						name: 'Add as Button',
-						icon: button.icon,
-						hint: contact.kind,
-						run: () => onpick(button, { href: contact.href, text })
-					}
-				];
-		}
+		const contact = contactAddress(text);
+		const button = fitting.find((e) => e.type.cardType === 'button');
+		if (contact && button)
+			return [
+				{
+					key: 'contact',
+					drag: { element: button, settings: { href: contact.href, text } },
+					name: 'Add as Button',
+					icon: button.icon,
+					hint: contact.kind,
+					run: () => onpick(button, { href: contact.href, text })
+				}
+			];
 		if (!links) return named();
-		// plyr.fm is a card name as well as an address: names first, the link right below.
 		return typed?.bare ? [...named(), ...linked(links)] : linked(links);
 	});
-	/** Why nothing is offered, and the way on. */
-	const empty = $derived(
-		batchError
-			? batchError
-			: ed.section?.preset === 'gallery'
-				? `Add photos or link a Grain gallery. ${
-						ed.several
-							? 'Use Add → Sections for other content.'
-							: 'For text and other sections, choose Advanced in Structure.'
-					}`
-				: links
-					? 'This address can’t be added here.'
-					: `No cards match “${text.length > 40 ? `${text.slice(0, 40)}…` : text}”.`
-	);
-	let field = $state<HTMLElement>();
-	// The popover grows upwards from the Add button: keep the height the cards had while
-	// results are shown, so the field being typed into stays where it is.
-	let browse = $state(0);
-	let held = $state(0);
-	$effect(() => {
-		if (browse) held = browse;
-	});
-	function clear() {
-		field?.querySelector('input')?.focus();
-		// The button disappears with its message: let the click finish first, or the
-		// popover takes a click on a removed element for one outside it and closes.
-		setTimeout(() => {
-			query = '';
-			active = 0;
-		});
-	}
 	$effect(() => {
 		if (active >= results.length) active = 0;
-	});
-	let category = $state('');
-	const jump = (name: string) => {
-		category = category === name ? '' : name;
-		list?.scrollTo({ top: 0 });
-	};
-	let resultsList = $state<HTMLElement>();
-	$effect(() => {
 		resultsList?.children[active]?.scrollIntoView({ block: 'nearest' });
 	});
-
-	/** Arrow keys move through the tiles as a grid; up from the first row goes back to search. */
 	function tileKeys(event: KeyboardEvent) {
-		// Typing while on a tile continues in the search field.
+		const list = event.currentTarget as HTMLElement;
 		if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey)
 			return field?.querySelector('input')?.focus();
-		const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[event.key];
-		if (!step || !list) return;
 		const tiles = [...list.querySelectorAll<HTMLElement>('[data-tile]')];
 		const at = tiles.indexOf(event.target as HTMLElement);
 		if (at < 0) return;
+		const { key } = event;
+		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
 		event.preventDefault();
-		const grid = (event.target as HTMLElement).closest<HTMLElement>('[data-tiles]');
-		const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 4;
-		const next = at + (Math.abs(step) === 4 ? Math.sign(step) * columns : step);
-		if (next < 0) return list.parentElement?.querySelector<HTMLElement>('input')?.focus();
-		tiles[Math.min(next, tiles.length - 1)]?.focus();
+		const step = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+		let next = at + step;
+		if (key === 'ArrowUp' || key === 'ArrowDown') {
+			// Follow the visual column through partially filled group rows.
+			const here = tiles[at];
+			while (tiles[next]?.offsetTop === here.offsetTop) next += step;
+			while (
+				tiles[next + step] &&
+				tiles[next + step].offsetTop === tiles[next]?.offsetTop &&
+				Math.abs(tiles[next + step].offsetLeft - here.offsetLeft) <
+					Math.abs(tiles[next].offsetLeft - here.offsetLeft)
+			)
+				next += step;
+		}
+		if (next < 0) return field?.querySelector('input')?.focus();
+		tiles[next]?.focus();
 	}
-
-	const hover = 'hover:bg-base-100 dark:hover:bg-base-950';
-	const tile = `group/tile flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-xl px-1 pt-2 pb-2.5 text-center text-xs leading-tight text-base-700 outline-accent-700 hover:text-base-950 focus-visible:outline-2 dark:text-base-300 dark:outline-accent-300 dark:hover:text-base-50 ${hover}`;
-	const line = `flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-ui px-2.5 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300 ${hover}`;
-	const heading = 'px-1 pt-3 pb-1 text-xs font-medium text-base-600 dark:text-base-400';
 </script>
 
-{#snippet tiles(
-	wide: boolean,
-	entries: { key: string; name: string; icon: IconNode; run: () => void }[]
-)}
-	<div data-tiles class="grid grid-cols-3 gap-1">
+{#snippet tiles(entries: Result[], wide = false)}
+	<div class={['grid gap-1', wide ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-3 md:grid-cols-4']}>
 		{#each entries as entry (entry.key)}
-			<button type="button" data-tile class={tile} onclick={entry.run}>
+			<button
+				data-tile={entry.key}
+				type="button"
+				class="hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-xl px-1 py-2 text-center text-xs"
+				onpointerdown={(e) => !locked && entry.drag && onlift(e, entry.name, entry.drag)}
+				onclick={entry.run}
+			>
 				<span
 					aria-hidden="true"
-					class="bg-base-100 dark:bg-base-900/80 grid h-14 w-full place-items-center overflow-hidden rounded-xl transition-transform group-hover/tile:-translate-y-0.5 motion-reduce:transform-none"
+					class={[
+						'bg-base-100 dark:bg-base-900 grid w-full place-items-center overflow-hidden rounded-xl group-hover/tile:-translate-y-0.5 motion-safe:transition-transform',
+						wide ? 'aspect-[1.8]' : 'h-12'
+					]}
 				>
-					{#if !wide && entry.name === 'Button'}<span
-							class="bg-accent-500 text-base-950 rounded-full px-3 py-1.5 text-[.68rem] font-semibold"
-						>
-							Visit ↗
-						</span>
-					{:else if !wide && entry.name === 'Heading'}<span
-							class="text-xl font-bold tracking-tight"
-						>
-							Aa
-						</span>
-					{:else if !wide && entry.name === 'Text'}<span class="grid w-3/5 gap-1 opacity-65">
-							<span class="h-1 rounded bg-current"></span><span class="h-1 rounded bg-current"
-							></span><span class="h-1 w-2/3 rounded bg-current"></span>
-						</span>
-					{:else if !wide && entry.name === 'Image'}<svg
-							viewBox="0 0 100 56"
-							width="100%"
-							height="56"
-							preserveAspectRatio="xMidYMid slice"
-							class="bg-accent-100 text-accent-500 dark:bg-accent-950"
-						>
-							<circle cx="72" cy="17" r="9" fill="white" /><path
-								fill="currentColor"
-								d="M0 42 Q19 12 49 35 T100 25 V56 H0Z"
-							/><path fill="currentColor" opacity=".55" d="M0 56Q50 52 69 36T100 42V56Z" />
-						</svg>
-					{:else if !wide && entry.name === 'Countdown'}<span
-							class="flex items-center gap-1.5 text-sm font-bold tabular-nums max-[380px]:gap-1 max-[380px]:text-xs"
-						>
-							{#each ['12d', '08h', '30m'] as part (part)}<span>
-									{part.slice(0, -1)}<small class="font-normal opacity-60">{part.slice(-1)}</small>
-								</span>{/each}
-						</span>
-					{:else if !wide && entry.key === 'bigsocial'}<span
-							class="bg-accent-500 grid size-14 place-items-center rounded-xl p-3 [&_svg]:size-full [&_svg]:fill-white"
-						>
-							{@html platformSvg('bluesky')}
-						</span>
-					{:else if !wide && entry.name === 'Social icons'}<span class="flex -space-x-0.5">
-							{#each ['bluesky', 'github', 'instagram'] as platform, i (platform)}<span
-									class={[
-										'grid size-7 place-items-center rounded-full p-1.5 text-white max-[380px]:size-6 max-[380px]:p-1 [&_svg]:size-full [&_svg]:fill-current',
-										i === 1 ? 'bg-base-800' : 'bg-accent-500'
-									]}
-								>
-									{@html platformSvg(platform)}
-								</span>{/each}
-						</span>
-					{:else if !wide && entry.name === 'Clock'}<span class="font-mono text-lg font-bold">
-							10:24
-						</span>
-					{:else}<Icon img={entry.icon} size={24} />{/if}
-				</span><span class="line-clamp-2 max-w-full">{entry.name}</span>
+					{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<Icon
+							img={entry.icon}
+							size={22}
+						/>{/if}
+				</span>
+				<span class="line-clamp-2 max-w-full wrap-anywhere">{entry.name}</span>
 			</button>
 		{/each}
 	</div>
 {/snippet}
-
-{#if kind === 'elements'}
+{#snippet browse(value: string)}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" onkeydown={tileKeys}>
+		{#if value === 'layouts'}{@render tiles(layoutEntries, true)}
+		{:else}
+			{#each groups as group, index (group.name)}
+				<section data-group={group.name} aria-label={group.name}>
+					{#if index || group.name !== 'Basics'}<h3
+							class="text-base-500 px-1 pt-3 pb-0.5 text-xs font-medium"
+						>
+							{group.name}
+						</h3>{/if}
+					{@render tiles(group.entries)}
+				</section>
+			{/each}
+		{/if}
+	</div>
+{/snippet}
+{#snippet destinationLabel()}
+	{#if context}
+		{@const label = ed.splitSlot
+			? 'Replace side'
+			: ed.cardSlot?.card === 'replace'
+				? 'Replace item'
+				: target?.collection && (app || text || tab === 'content')
+					? `Adding to ${contextName}`
+					: target?.entry === 'before'
+						? `Before ${contextName}`
+						: `After ${contextName}`}
+		<div class={['flex min-w-0 items-center text-xs', app && 'mb-2']}>
+			{#if target?.entry === 'global'}<Button
+					size="sm"
+					variant="secondary"
+					class="h-8 min-w-0 gap-1 px-2 text-xs"
+					aria-label={`${label}, clear selection`}
+					onclick={clearContext}
+				>
+					<span class="truncate">{label}</span><Icon img={X} size={14} />
+				</Button>{:else}<span class="truncate px-1 font-medium">{label}</span>{/if}
+		</div>
+	{/if}
+{/snippet}
+{#if kind === 'page'}<NewPage {ed} {ondone} />
+{:else if app}
+	{@render destinationLabel()}
+	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+		{#key app}<Integration
+				{ed}
+				app={app.id}
+				target={destination}
+				initial={app.initial}
+				onback={() => {
+					app = undefined;
+				}}
+				onchoose={integrate}
+			/>{/key}
+	</div>
+{:else}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
 		<Input
 			type="search"
@@ -417,105 +481,67 @@
 				if (event.key === 'Enter' && results[active]) {
 					event.preventDefault();
 					results[active].run();
-				} else if (
-					text &&
-					results.length &&
-					(event.key === 'ArrowDown' || event.key === 'ArrowUp')
-				) {
+				} else if (text && results.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
 					event.preventDefault();
 					active =
 						(active + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
 				} else if (!text && event.key === 'ArrowDown') {
 					event.preventDefault();
-					list?.querySelector<HTMLElement>('[data-tile]')?.focus();
+					field?.querySelector<HTMLElement>('[data-tile]')?.focus();
 				}
 			}}
 		/>
+		{@render destinationLabel()}
 		{#if text}
 			<ul
 				id={resultsId}
 				bind:this={resultsList}
 				role="listbox"
 				aria-label="Results"
-				class="-mx-1 grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain px-1 sm:max-h-[max(20rem,var(--held))] sm:min-h-(--held) sm:flex-none"
-				style:--held={held ? `${held}px` : undefined}
+				class="grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain"
 			>
 				{#each results as result, index (result.key)}
-					{@const on = index === active}
-					<li id={`${resultsId}-${index}`} role="option" aria-selected={on}>
+					<li id={`${resultsId}-${index}`} role="option" aria-selected={index === active}>
 						<button
 							type="button"
-							class={[line, on && 'bg-base-100 dark:bg-base-950']}
+							class={[
+								'hover:bg-base-100 dark:hover:bg-base-900 rounded-ui flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-2.5 text-left text-[.8125rem]',
+								index === active && 'bg-base-100 dark:bg-base-900'
+							]}
+							onpointerdown={(e) => !locked && result.drag && onlift(e, result.name, result.drag)}
 							onclick={result.run}
 						>
-							<Icon img={result.icon} size={17} class="shrink-0 opacity-70" />
-							<span class="truncate">{result.name}</span>
-							<span
-								class={[
-									'text-base-600 dark:text-base-400 ml-auto text-xs',
-									result.key === 'batch' ? 'min-w-0 flex-1 truncate text-right' : 'shrink-0'
-								]}
+							<Icon img={result.icon} size={17} class="shrink-0 opacity-70" /><span
+								class="truncate"
 							>
-								{result.hint}
-							</span>
-							{#if on}<Icon img={CornerDownLeft} size={14} class="shrink-0 opacity-50" />{/if}
+								{result.name}
+							</span><span class="text-base-500 ml-auto truncate text-xs">{result.hint}</span>
+							{#if index === active}<Icon
+									img={CornerDownLeft}
+									size={14}
+									class="shrink-0 opacity-50"
+								/>{/if}
 						</button>
 					</li>
-				{:else}
-					<li
-						class="text-base-600 dark:text-base-400 grid justify-items-start gap-1 px-2.5 py-3 text-[.8125rem]"
-					>
-						<span role="status">{empty}</span>
-						{#if !batchError}<Button variant="ghost" size="sm" class="-ml-3" onclick={clear}>
-								Show all cards
-							</Button>{/if}
-					</li>
-				{/each}
+				{:else}<li class="text-base-500 p-3 text-sm">
+						<span role="status">
+							{batchError || (links ? 'This address can’t be added here.' : 'No matches here.')}
+						</span>
+					</li>{/each}
 			</ul>
+		{:else if locked}{@render browse('content')}
 		{:else}
-			<div bind:clientHeight={browse} class="flex min-h-0 flex-1 flex-col gap-2">
-				<div
-					class="-mx-1 flex shrink-0 flex-wrap gap-0.5 px-1 max-[420px]:grid max-[420px]:grid-cols-4"
-				>
-					{#each [{ name: 'All' }, ...groups] as group (group.name)}
-						<Button
-							variant="ghost"
-							size="sm"
-							aria-pressed={group.name === (category || 'All')}
-							class="text-base-600 dark:text-base-400 aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 aria-pressed:text-base-950 h-8 shrink-0 rounded-full px-2.5 text-xs max-[420px]:px-1 max-md:px-2 dark:aria-pressed:text-white"
-							onclick={() => jump(group.name === 'All' ? '' : group.name)}
-						>
-							{group.name}
-						</Button>
-					{/each}
-				</div>
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
-				<div
-					bind:this={list}
-					class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 sm:max-h-[min(26rem,60dvh)]"
-					onkeydown={tileKeys}
-				>
-					{#each groups.filter((group) => !category || group.name === category) as group (group.name)}
-						<section data-group={group.name} aria-label={group.name}>
-							<h3 class={heading}>{group.name}</h3>
-							{@render tiles(false, group.entries)}
-						</section>
-					{/each}
-				</div>
-			</div>
+			<Tabs
+				items={[
+					{ value: 'content', label: 'Content' },
+					{ value: 'layouts', label: 'Layouts' }
+				]}
+				bind:value={tab}
+				label="Add"
+				class="flex min-h-0 flex-1 flex-col [&_[role=tab]]:flex-1 [&>[role=tablist]]:w-full [&>[role=tabpanel]]:min-h-0 [&>[role=tabpanel]]:flex-1 [&>[role=tabpanel]]:flex-col [&>[role=tabpanel]]:pt-2 [&>[role=tabpanel]:not([hidden])]:flex"
+			>
+				{#snippet children(value)}{#if value === tab}{@render browse(value)}{/if}{/snippet}
+			</Tabs>
 		{/if}
 	</div>
-{:else if kind === 'sections'}
-	{#if ed.several}<SectionBrowser {ed} {ondone} />{/if}
-{:else}
-	<form
-		class="flex gap-2"
-		onsubmit={(event) => {
-			event.preventDefault();
-			if (title.trim() && addMenuPage(ed, title)) ondone();
-		}}
-	>
-		<Input aria-label="Page title" placeholder="Page title" data-autofocus bind:value={title} />
-		<Button type="submit" class="shrink-0" disabled={!title.trim()}>Add page</Button>
-	</form>
 {/if}

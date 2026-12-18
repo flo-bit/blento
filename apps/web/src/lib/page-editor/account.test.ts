@@ -97,13 +97,24 @@ it('publishes, deletes, uploads and copies for the same signed-in owner', async 
 	]);
 });
 
-it('requires a DID for page.atmo even when the caller omits it, but preserves legacy writes', async () => {
+it('requires an owner for native writes, refuses Blento mutations and keeps blog uploads', async () => {
 	await expect(putRecord({ ...site, record: {} })).rejects.toMatchObject({ status: 400 });
 	await expect(deleteRecord(page)).rejects.toMatchObject({ status: 400 });
 	expect(client.post).not.toHaveBeenCalled();
 	locals.did = 'did:plc:disabled';
-	await putRecord({ collection: 'app.blento.page', record: {} });
-	await deleteRecord({ collection: 'app.blento.page' });
+	for (const collection of [
+		'app.blento.page',
+		'app.blento.card',
+		'app.blento.node',
+		'app.blento.section',
+		'site.standard.publication'
+	]) {
+		await expect(putRecord({ collection, record: {} })).rejects.toThrow();
+		await expect(deleteRecord({ collection })).rejects.toThrow();
+	}
+	expect(client.post).not.toHaveBeenCalled();
+	await putRecord({ collection: 'site.standard.document', record: {} });
+	await deleteRecord({ collection: 'site.standard.document' });
 	await uploadBlob({ bytes: [1], mimeType: file.type });
 	expect(client.post).toHaveBeenCalledTimes(3);
 });

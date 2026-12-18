@@ -22,9 +22,29 @@ test.beforeEach(async ({ context, page, baseURL }) => {
 		return route.continue();
 	});
 	await page.goto('/edit/try');
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click({ timeout: 60000 });
 	await siteName(page).fill('Shared start');
 	await expect(saved(page)).toBeVisible();
+});
+
+test('a failed local write can be retried without losing edits or reloading', async ({ page }) => {
+	await page.evaluate(() => {
+		const open = indexedDB.open.bind(indexedDB);
+		indexedDB.open = () => {
+			indexedDB.open = open;
+			throw new DOMException('Storage temporarily unavailable', 'UnknownError');
+		};
+	});
+	await siteName(page).fill('Unsaved edit');
+	await expect(page.locator('[data-guest-draft="failed"]')).toBeVisible();
+	await publish(page).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('Sign in to continue')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Retry saving' }).click();
+	await expect(dialog.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
+	await expect(dialog.getByText(/Keep editing|Discard local draft|only import/)).toHaveCount(0);
+	await page.reload();
+	await expect(siteName(page)).toHaveValue('Unsaved edit');
 });
 
 async function openCopy(page: Page) {
@@ -42,7 +62,11 @@ test('a stale phone tab can keep its edits in memory or reload the newer page an
 	await other.setViewportSize({ width: 375, height: 812 });
 	await siteName(page).fill('Newer draft');
 	const picker = page.waitForEvent('filechooser');
-	await page.getByRole('button', { name: 'Add image', exact: true }).click();
+	await page.locator('[data-plus]').click();
+	await page
+		.locator('[data-tile]')
+		.and(page.getByRole('button', { name: 'Image', exact: true }))
+		.click();
 	await (
 		await picker
 	).setFiles({
@@ -86,7 +110,7 @@ test('starter Undo and Redo keep one writer through toolbar remount and Preview'
 	const redo = page.getByRole('button', { name: 'Redo', exact: true });
 	await undo.click();
 	await undo.click();
-	await expect(page.getByRole('button', { name: 'Start editing' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Make it yours: edit Blank' })).toBeVisible();
 	await redo.click();
 	await redo.click();
 	await expect(siteName(page)).toHaveValue('Shared start');
@@ -100,7 +124,7 @@ test('starter Undo and Redo keep one writer through toolbar remount and Preview'
 
 test('discard checks for newer edits even after the confirmation opens', async ({ page }) => {
 	const other = await openCopy(page);
-	await publish(other).click();
+	await other.getByRole('button', { name: 'Site settings' }).click();
 	await other.getByRole('button', { name: 'Discard local draft…' }).click();
 	await expect(other.getByRole('dialog', { name: 'Discard this draft?' })).toBeVisible();
 	await siteName(page).fill('Do not delete');

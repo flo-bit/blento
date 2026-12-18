@@ -31,21 +31,25 @@
 	import {
 		Eye,
 		PenLine,
+		Paintbrush,
 		Monitor,
 		PanelLeft,
+		Plus,
 		Settings as Gear,
 		Redo2,
 		Smartphone,
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import { readFeed } from '../page/feed.ts';
+	import { bindingView, feedView, postCarousel, readFeed } from '../page/feed.ts';
+	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
 	import { editorCoverLinks } from './cover-links.ts';
+	import { canvasLink, followPreviewLink, linkedPage } from './destination.ts';
 	import { adoptCss, editorTheme } from '#lib/atmo/theme.ts';
 	import { getImage } from '#lib/helpers/images.ts';
 	import { compressImage } from '#lib/atproto/image-helper.ts';
@@ -63,7 +67,7 @@
 	import type { CreationModalComponentProps } from '#lib/cards/types.ts';
 	import type { Item } from '#lib/types.ts';
 	import type { Component } from 'svelte';
-	import { leafOf, repositoryPreviews } from './bridge.ts';
+	import { feedMessage, leafOf, repositoryPreviews } from './bridge.ts';
 	import { loadStored } from './reload.ts';
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
@@ -79,10 +83,18 @@
 	import { elementOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
+	import { pickerDrag, type PickerItem } from './picker-drag.ts';
+	import { acceptsContent, type Placement } from './placement.ts';
+	import { isConnected } from './integrations.ts';
 	import FirstPage from './ui/FirstPage.svelte';
 	import LayoutGift from './ui/LayoutGift.svelte';
 	import GuestDraft from './ui/GuestDraft.svelte';
+	import NewDrawing from './ui/NewDrawing.svelte';
 	import Guide from './ui/Guide.svelte';
+	import { clearStartingPoint } from './drafts.ts';
+	import { guestProjects } from './projects.ts';
+	import { setProjects } from '../page/projects-context.ts';
+	import { localProjects } from '../page/projects.ts';
 	import { importTrial, readTrial, type Trial, type TrialWriter } from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
@@ -102,6 +114,7 @@
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
 	import InlineCrop from './canvas/InlineCrop.svelte';
 	import { isSectionPhoto, photoViews } from '../page/section-photo.ts';
+	import { hasSectionContent } from '../page/layout.ts';
 	import { sectionLook, publicLook } from '../page/section-look.ts';
 	import { sections } from '../page/sections.ts';
 	import { blockOptions, isBlock } from '../page/blocks.ts';
@@ -111,7 +124,7 @@
 	import { library, type Pin } from '../page-blocks/stickers/records.ts';
 	import StickerPicker from '../page-blocks/stickers/Picker.svelte';
 	import Artwork from '../page-blocks/stickers/Artwork.svelte';
-	import { accepts } from '../page-blocks/media/upload.ts';
+	import { accepts, upload as uploadPhotos } from '../page-blocks/media/upload.ts';
 	import { isSticker, stickerViews, type Point } from '../page/stickers.ts';
 	import { dragSticker } from './canvas/sticker-drag.ts';
 	import { addSticker } from './stickers.ts';
@@ -132,7 +145,7 @@
 		contentFirst = false,
 		dress = (view) => view
 	}: {
-		/** Start with content tools only; Advanced stays local to this editor instance. */
+		/** Optional content-only workspace lock. */
 		contentFirst?: boolean;
 		data: WebsiteData & { canonicalUrl?: string; authDid?: string | null };
 		v3: {
@@ -147,6 +160,7 @@
 				setupNavigation?: (ed: EditorState) => void;
 			};
 			write: boolean;
+			review?: boolean;
 			base: string;
 		};
 		/** Adds to the page's look, from the theme that is shown: stored, or being tried in Design. */
@@ -183,6 +197,7 @@
 	onMount(() => () => icons.dispose());
 	let trial = $state.raw<Trial>();
 	let publishOpen = $state(false);
+	let guestDraft = $state<ReturnType<typeof GuestDraft>>();
 	const owner = $derived(
 		!guest && data.authDid === initial.did && host.viewer?.did === initial.did
 	);
@@ -204,6 +219,10 @@
 		untrack(() => contentFirst)
 	);
 	editorCoverLinks(ed);
+	if (guest && localProjects && untrack(() => !v3.write)) {
+		ed.projects = guestProjects(ed);
+		setProjects({ projects: () => ed.projects?.views });
+	}
 	guest?.setupNavigation?.(ed);
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);
@@ -214,8 +233,14 @@
 			});
 			return records.flatMap(({ uri, value }) => {
 				if (!uri.startsWith(`at://${initial.did}/site.standard.publication/`)) return [];
-				const name = (value as { name?: unknown })?.name;
-				return [{ uri, name: typeof name === 'string' && name.trim() ? name : uri }];
+				const { name, url } = (value ?? {}) as { name?: unknown; url?: unknown };
+				return [
+					{
+						uri,
+						name: typeof name === 'string' && name.trim() ? name : 'Untitled publication',
+						...(typeof url === 'string' ? { url } : {})
+					}
+				];
 			});
 		};
 
@@ -263,6 +288,12 @@
 		walk(views[ed.open]?.atmo.sections ?? []);
 		return out;
 	});
+	const live = liveCanvas(
+		guest ? undefined : initial.did,
+		() => ed.open,
+		() => ed.sections,
+		initial.pages.filter((p) => untrack(() => !!views[p.rkey]))
+	);
 	let leaves = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local value, not state
 		const out = new Map<string, LeafView | null>();
@@ -282,10 +313,31 @@
 					walk(node.children as PageNode[]);
 					continue;
 				}
-				out.set(
-					node.id,
-					leafOf(node, doc, published.get(node.id), v3.pds, !!guest, ed.page.value.theme, lookTheme)
+				const leaf = leafOf(
+					node,
+					doc,
+					published.get(node.id),
+					v3.pds,
+					!!guest,
+					ed.page.value.theme,
+					lookTheme
 				);
+				if (leaf && node.generatedChildren) {
+					const body = live.get(node.id) ?? leaf.body;
+					const feed = readFeed(node);
+					leaf.body =
+						feed && body.kind === 'list'
+							? {
+									...body,
+									view: feedView(feed.presentation, bindingView(node)),
+									postCarousel: postCarousel(feed, guest ? undefined : ed.did)
+								}
+							: body;
+				}
+				// Editors read the stored record; Preview follows it to the page.
+				if (leaf && ed.preview)
+					canvasLink(ed.did, leaf.item.cardData, (uri) => linkedPage(ed, uri)?.title);
+				out.set(node.id, leaf);
 			}
 		};
 		walk(ed.sections);
@@ -335,7 +387,7 @@
 			node.inputs,
 			node.generatedChildren,
 			node.content,
-			(node.style as Record<string, unknown> | undefined)?.feed,
+			liveSource(node),
 			// Only sourced rows require a server refresh. In particular, typing
 			// in an ordinary child must not re-request every feed on the page.
 			node.children
@@ -363,7 +415,7 @@
 		const key = shape;
 		if (!firstShape) {
 			firstShape = key;
-			return;
+			if (initial.origin !== 'legacy') return;
 		}
 		clearTimeout(refreshing);
 		refreshing = setTimeout(() => untrack(() => refresh()), 900);
@@ -383,7 +435,10 @@
 				migrated: ed.doc.site.cid !== null,
 				base: v3.base
 			});
-			if (requested === shape) views = { ...views, [rkey]: result as PageView };
+			if (requested === shape) {
+				views = { ...views, [rkey]: result as PageView };
+				live.refreshed();
+			}
 		} catch (cause) {
 			console.warn('v3 preview:', cause);
 		}
@@ -418,7 +473,6 @@
 	let priorSidebar = false;
 	function showDesign() {
 		ed.select(null);
-		choosing = false;
 		adding = null;
 		priorSidebar = sidebar;
 		sidebar = false;
@@ -483,6 +537,10 @@
 			restored = true;
 			return;
 		}
+		if (v3.review)
+			ed.say(
+				'Review your Blento copy before publishing. Some cards may look different or need media.'
+			);
 		void ed
 			.restoreDrafts()
 			.then(async ({ stale }) => {
@@ -493,18 +551,31 @@
 			.finally(() => (restored = true));
 	});
 
+	$effect(() => {
+		if (!guest && ed.doc.site.cid && !ed.partialPublish && ed.publish === 'idle')
+			void clearStartingPoint(initial.did).catch(() => {});
+	});
+
 	// --- Adding --------------------------------------------------------------------------------
 
 	let sidebar = $state(false);
 	let tab = $state('pages');
 	let siteOpen = $state(false);
+	let siteButton = $state<HTMLButtonElement | null>(null);
 	let newLink = $state.raw<Element>();
 	let filePicker = $state<HTMLInputElement>();
 	function cancelPick() {
 		newLink = undefined;
-		ed.slot = null;
+		ed.endAdd();
 	}
-	function upload(file?: File) {
+	function upload(files: FileList | null) {
+		if (files && files.length > 1 && filePicker?.multiple) {
+			uploadPhotos(ed, ed.insertion?.collection, Array.from(files));
+			ed.endAdd();
+			void tick().then(focusAdded);
+			return;
+		}
+		const file = files?.[0];
 		if (
 			!file ||
 			!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(file.type) ||
@@ -516,10 +587,9 @@
 			return;
 		}
 		ed.addImageFile(file);
-		ed.slot = null;
+		ed.endAdd();
 		void tick().then(focusAdded);
 	}
-	let choosing = $state(false);
 	let adding = $state<AddKind | null>(null);
 	let plus = $state<HTMLButtonElement | null>(null);
 	let added = false;
@@ -530,8 +600,8 @@
 	>({});
 	function contentAction(section: PageNode) {
 		const kind = kindOf(section);
-		if (['grid', 'links', 'carousel', 'marquee', 'now'].includes(kind))
-			return () => add('elements');
+		if (['grid', 'links', 'canvas', 'carousel', 'marquee', 'now'].includes(kind))
+			return () => addLocal(section);
 		if (kind === 'list' && readFeed(section)) return () => ed.openFeed(readFeed(section)!, section);
 		if (kind === 'guestbook' && section.children?.length) return;
 		if (
@@ -584,6 +654,18 @@
 	const slots = $derived(headerSlots(headerLook, ed.profileOf(ed.page), ed.menu.length));
 	let side = $derived(slots.side && (!!headerLook || device === 'desktop'));
 
+	const previewSections = $derived(
+		ed.content.filter((node) => {
+			if (sectionLook(node).hidden) return false;
+			const kind = kindOf(node);
+			return hasSectionContent(
+				kind,
+				node.children?.some((child) => leaves.get(child.id)) ?? false,
+				node.label,
+				(node.style as { canvas?: unknown } | undefined)?.canvas
+			);
+		})
+	);
 	const firstVisible = $derived(ed.content.find((node) => !sectionLook(node).hidden));
 	const narrowIntro = $derived(
 		firstVisible &&
@@ -602,8 +684,9 @@
 			)
 	);
 
+	let docked = $derived(sidebar && !small.current);
 	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
-	let column = $derived(device === 'desktop' && !narrow && !ed.preview ? 'max-w-4xl' : 'max-w-lg');
+	let column = $derived(device === 'desktop' && !narrow && docked ? 'max-w-4xl' : 'max-w-lg');
 
 	// These layouts render no content until the author adds their first item.
 	const needsItems = new Set([
@@ -618,14 +701,6 @@
 		'timeline'
 	]);
 	let editingPosition: { page: string; y: number } | undefined;
-	function changeMode(simple: boolean) {
-		ed.select(null);
-		ed.slot = null;
-		adding = null;
-		choosing = false;
-		sidebar = false;
-		ed.contentOnly = simple;
-	}
 	function togglePreview() {
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
@@ -637,16 +712,13 @@
 				(!ed.menu.length || headerLook?.layout === 'none') &&
 				!stickers.length &&
 				!photos.size &&
-				ed.content.every(
-					(section) =>
-						sectionLook(section).hidden ||
-						(!section.children?.length && needsItems.has(kindOf(section)))
+				previewSections.every(
+					(section) => !section.children?.length && needsItems.has(kindOf(section))
 				)
 			) {
 				ed.say('Empty and hidden sections don’t appear in Preview.');
 			}
 			ed.select(null);
-			choosing = false;
 			sidebar = false;
 			adding = null;
 			helpOpen = false;
@@ -663,7 +735,6 @@
 	}
 	function showSite() {
 		ed.select(null);
-		choosing = false;
 		if (small.current) sidebar = false;
 		siteOpen = true;
 		styled = true;
@@ -672,7 +743,6 @@
 		ed.select(null);
 		tab = view;
 		sidebar = true;
-		choosing = false;
 		siteOpen = false;
 	}
 	function guide(step: 'card' | 'style' | 'preview' | 'structure' | 'publish') {
@@ -688,42 +758,109 @@
 			}
 		}, 100);
 	}
-	async function useTrial() {
+	function startCopy({ doc, siteFiles }: Trial, links: string[] = []) {
+		if (!ed.blank) return false;
+		const draft = importTrial(doc, ed.doc);
+		icons.restore(siteFiles);
+		if (
+			!ed.edit((current) => {
+				current.site = draft.site;
+				current.pages = draft.pages;
+				current.tasks = draft.tasks;
+			})
+		)
+			return false;
+		ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
+		trial = undefined;
+		offerAddress = true;
+		if (links.length) ed.addFromUrls(links);
+		return true;
+	}
+	function useTrial() {
 		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
-		const { doc, siteFiles } = trial;
 		try {
-			icons.restore(siteFiles);
-			const draft = importTrial(doc, ed.doc);
-			if (
-				!ed.edit((current) => {
-					current.site = draft.site;
-					current.pages = draft.pages;
-					current.tasks = draft.tasks;
-				})
-			)
-				return;
-			ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
-			trial = undefined;
-			offerAddress = true;
+			startCopy(trial);
 		} catch {
 			ed.say('Could not open this draft. It’s still in this browser.');
 		}
 	}
-	function add(to: AddKind) {
+	function addLocal(section: PageNode) {
+		ed.beginAdd('local', section);
+		adding = 'elements';
+	}
+	function add(to: AddKind, after?: PageNode, before = false) {
 		if (ed.contentOnly) return;
-		if (to === 'elements' && !ed.canInsertCard) return panel('sections');
-		if (to === 'sections' && !ed.several) return;
+		if (to === 'elements' || to === 'sections')
+			ed.beginAdd(before ? 'before' : after ? 'seam' : 'global', after);
+		else ed.endAdd();
 		if (to === 'sticker') stickerPage = ed.open;
-		if (to === 'elements' || to === 'sticker') ed.select(null);
+		ed.select(null);
 		if (small.current) sidebar = false;
-		choosing = false;
 		adding = to;
+	}
+	async function insertLayout({
+		id,
+		preset
+	}: {
+		id: Parameters<EditorState['addSection']>[1];
+		preset: Parameters<EditorState['addSection']>[0];
+	}) {
+		const key = ed.addSection(preset, id);
+		ed.endAdd();
+		adding = null;
+		if (!key) return;
+		await tick();
+		const root = document.querySelector<HTMLElement>(`[data-section="${CSS.escape(key)}"]`);
+		root?.scrollIntoView({ block: 'nearest' });
+		if (id === 'text')
+			root?.querySelector<HTMLElement>('[contenteditable=true], textarea')?.focus();
+	}
+	let appDrop = $state.raw<{ id: string; initial?: string; target: Placement }>();
+	let stopDrag: (() => void) | undefined;
+	onDestroy(() => stopDrag?.());
+	function lift(event: PointerEvent, name: string, item: PickerItem) {
+		stopDrag?.();
+		stopDrag = pickerDrag(
+			ed,
+			event,
+			name,
+			item,
+			() => {
+				adding = null;
+			},
+			(target) => {
+				if (!target) {
+					ed.endAdd();
+					plus?.focus({ preventScroll: true });
+					return;
+				}
+				ed.insertion = target;
+				ed.slot = target.collection ? null : cardSlot(ed.open);
+				if ('layout' in item) void insertLayout(item.layout);
+				else if ('element' in item) pick(item.element, item.settings);
+				else {
+					appDrop = { id: item.app, initial: item.initial, target };
+					adding = 'elements';
+				}
+			}
+		);
 	}
 	/** An element was picked in the chooser: added now, or after its creation dialog. */
 	function pick(element: Element, settings?: Record<string, unknown>) {
 		const kind = element.type.cardType;
+		if (
+			!settings &&
+			kind === 'text' &&
+			(ed.cardSlot?.card === 'new' ||
+				(ed.insertion?.implicit && !acceptsContent(ed.insertion, element)))
+		) {
+			void insertLayout({ id: 'text', preset: 'text' });
+			return;
+		}
 		if (!settings && kind === 'image' && filePicker) {
 			adding = null;
+			filePicker.multiple =
+				ed.cardSlot?.card === 'new' || ed.insertion?.collection?.preset === 'gallery';
 			filePicker.value = '';
 			filePicker.click();
 			return;
@@ -737,7 +874,11 @@
 			return;
 		}
 		const definition = CardDefinitionsByType[element.type.cardType];
-		if (!settings && element.needs === 'create' && definition?.creationModalComponent) {
+		const modal =
+			kind === 'draw'
+				? NewDrawing
+				: element.needs === 'create' && definition?.creationModalComponent;
+		if (!settings && modal) {
 			const item: Item = {
 				id: 'new',
 				x: 0,
@@ -764,14 +905,14 @@
 				);
 			}
 			adding = null;
-			creating = { element, item, modal: definition.creationModalComponent };
+			creating = { element, item, modal };
 			return;
 		}
 		finish(element, settings);
 	}
 	function finish(element: Element, settings?: Record<string, unknown>) {
 		const result = ed.addElement(element, settings);
-		ed.slot = null;
+		ed.endAdd();
 		adding = null;
 		if ('error' in result) {
 			ed.say(result.error);
@@ -829,10 +970,13 @@
 		if (ed.contentOnly && !quick) return;
 		ed.select(null);
 		ed.currentId = section.id;
-		ed.slot =
+		ed.beginAdd(
+			'local',
+			section,
 			typeof cell === 'string'
 				? { section: section.id, split: cell, page: ed.open, original: section }
-				: { section: section.id, ...cell };
+				: { section: section.id, ...cell }
+		);
 		const entry = quick && ed.fitting.find((e) => e.type.cardType === quick);
 		if (entry) {
 			pick(entry);
@@ -846,9 +990,8 @@
 		if (ed.contentOnly) return;
 		ed.select(null);
 		if (section) ed.currentId = section.id;
-		ed.slot = cardSlot(ed.open, section);
+		ed.beginAdd('local', section, cardSlot(ed.open, section));
 		if (small.current) sidebar = false;
-		choosing = false;
 		adding = 'elements';
 	};
 	function onkey(event: KeyboardEvent, node: PageNode) {
@@ -942,8 +1085,31 @@
 		} else if (event.key === 'Escape') {
 			if (event.defaultPrevented && !(event.target as HTMLElement).isContentEditable) return;
 			if ((event.target as HTMLElement).closest('[role=dialog]')) return;
+			if (adding || creating || newLink) return;
 			(document.activeElement as HTMLElement | null)?.blur();
 			ed.select(null);
+			ed.currentId = null;
+		}
+	}
+	function clearOffscreen() {
+		if (
+			!ed.currentId ||
+			ed.preview ||
+			adding ||
+			creating ||
+			newLink ||
+			ed.insertion ||
+			ed.settingsOpen ||
+			ed.feedDraft ||
+			typing(document.activeElement)
+		)
+			return;
+		const box = document
+			.querySelector(`[data-section="${CSS.escape(ed.currentId)}"]`)
+			?.getBoundingClientRect();
+		if (!box || box.bottom <= 0 || box.top >= innerHeight) {
+			ed.select(null);
+			ed.currentId = null;
 		}
 	}
 	const clipboard = canvasClipboard(
@@ -955,14 +1121,12 @@
 			!!creating ||
 			!!newLink ||
 			!!original ||
-			choosing ||
 			siteOpen ||
 			publishOpen ||
 			accountOpen ||
 			helpOpen ||
 			addressOpen
 	);
-	let docked = $derived(sidebar && !small.current);
 	const titles: Record<AddKind, string> = {
 		elements: 'Add',
 		sections: 'Add a section',
@@ -1064,6 +1228,7 @@
 	onkeydown={keydown}
 	oncontextmenu={cardMenu}
 	oncopy={clipboard.copy}
+	onscroll={clearOffscreen}
 	onpaste={clipboard.paste}
 	oncompositionstart={() => clipboard.setComposing(true)}
 	oncompositionend={() => clipboard.setComposing(false)}
@@ -1132,7 +1297,7 @@
 			accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
 			bind:this={filePicker}
 			aria-label="Choose an image"
-			onchange={(event) => upload(event.currentTarget.files?.[0])}
+			onchange={(event) => upload(event.currentTarget.files)}
 			oncancel={cancelPick}
 		/>
 		<input
@@ -1167,6 +1332,7 @@
 				/>
 			</Dialog>
 		{:else if newLink}<NewLink
+				{ed}
 				social={newLink.type.cardType === 'bigsocial'}
 				onswitch={newLink.type.cardType === 'bigsocial'
 					? () => {
@@ -1200,21 +1366,6 @@
 			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
 		>
 			{#if !ed.preview}
-				{#if ed.contentFirst}
-					<ToggleGroup
-						aria-label="Editor mode"
-						class="max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-xs"
-						bind:value={
-							() => (ed.contentOnly ? 'simple' : 'advanced'),
-							(value) => {
-								if (value) changeMode(value === 'simple');
-							}
-						}
-					>
-						<ToggleGroupItem value="simple">Simple</ToggleGroupItem>
-						<ToggleGroupItem value="advanced">Advanced</ToggleGroupItem>
-					</ToggleGroup>
-				{/if}
 				{#if !ed.contentOnly}
 					<IconButton
 						label="Structure"
@@ -1251,10 +1402,10 @@
 						}
 					}
 				>
-					<ToggleGroupItem value="desktop" aria-label="Desktop">
+					<ToggleGroupItem value="desktop" aria-label="Desktop" title="Desktop">
 						<Icon img={Monitor} size={16} />
 					</ToggleGroupItem>
-					<ToggleGroupItem value="phone" aria-label="Phone">
+					<ToggleGroupItem value="phone" aria-label="Phone" title="Phone">
 						<Icon img={Smartphone} size={16} />
 					</ToggleGroupItem>
 				</ToggleGroup>
@@ -1264,17 +1415,17 @@
 					<Icon img={PenLine} size={16} />Edit
 				</Button>
 			{:else}
-				<Button
-					size="sm"
-					variant="secondary"
-					class="max-sm:px-2"
+				<IconButton
+					label="Design"
+					aria-haspopup="dialog"
 					bind:ref={designButton}
 					onclick={showDesign}
 				>
-					Design
-				</Button>
+					<Icon img={Paintbrush} size={19} />
+				</IconButton>
 				<IconButton
 					label="Site settings"
+					bind:ref={siteButton}
 					aria-haspopup="dialog"
 					aria-expanded={siteOpen}
 					class="aria-expanded:bg-base-200 dark:aria-expanded:bg-base-700"
@@ -1287,7 +1438,16 @@
 				</IconButton>
 			{/if}
 			{#if guest}<div class={ed.preview ? 'hidden' : 'flex items-center gap-2'}>
-					<GuestDraft {ed} {guest} {icons} {preparing} {buffered} bind:open={publishOpen} />
+					<GuestDraft
+						bind:this={guestDraft}
+						oncancelDiscard={() => siteButton?.focus({ preventScroll: true })}
+						{ed}
+						{guest}
+						{icons}
+						{preparing}
+						{buffered}
+						bind:open={publishOpen}
+					/>
 				</div>{:else if !ed.preview}
 				<Button
 					bind:ref={publishButton}
@@ -1315,6 +1475,7 @@
 				{pictureError}
 				{chooseImage}
 				{onphoto}
+				{owner}
 				name={String(ed.doc.site.value.name || getName(site))}
 				onaddress={addresses
 					? () => {
@@ -1323,6 +1484,21 @@
 						}
 					: undefined}
 			/>
+			{#if guestDraft}
+				<Button
+					variant="ghost"
+					size="sm"
+					class="red mt-4"
+					disabled={!guestDraft.canDiscard()}
+					title={!guestDraft.canDiscard() ? 'Save this draft before discarding it.' : undefined}
+					onclick={() => {
+						siteOpen = false;
+						guestDraft?.confirmDiscard();
+					}}
+				>
+					Discard local draft…
+				</Button>
+			{/if}
 		</Modal>
 
 		{#if draftConflict}
@@ -1384,11 +1560,15 @@
 					device === 'phone' && !small.current && 'bg-base-200 dark:bg-base-950 py-6'
 				]}
 				style:height={scaled ? `${Math.max(pageHeight * ed.zoom, 500)}px` : undefined}
-				onclick={() => ed.select(null)}
+				onclick={() => {
+					ed.select(null);
+					ed.currentId = null;
+				}}
 			>
 				<div
 					bind:clientHeight={pageHeight}
 					bind:this={pageRoot}
+					onclickcapture={(event) => followPreviewLink(ed, event)}
 					data-atmo-site="editor"
 					{...theme.attributes}
 					style:color-scheme={theme.scheme}
@@ -1484,7 +1664,7 @@
 						{:else}
 							<div></div>
 						{/if}
-						<div class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
+						<div data-editor-content class="@5xl/wrapper:col-start-2 @5xl/wrapper:-col-end-1">
 							{#if headerLook && slots.topProfile}
 								<div data-profile-column class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
 									<Header layout={slots.profileLayout} profileOnly profile={identity} />
@@ -1504,17 +1684,27 @@
 								{@const kind = kindOf(section)}
 								{@const layout = sections[kind]}
 								{@const Block = blockEditor(kind)}
-								{@const current = !ed.preview && ed.several && ed.section === section}
+								{@const current =
+									!ed.preview &&
+									ed.currentId === section.id &&
+									(touch ||
+										isConnected(section) ||
+										ed.content.length > 1 ||
+										!!adding ||
+										ed.selected === section.id)}
 								{@const look = sectionLook(section)}
 								{@const photo = photos.get(section.id)}
 								{#if ed.preview}
-									{#if !look.hidden}
+									{#if previewSections.includes(section)}
 										<SectionFrame look={publicLook(look)} {photo} side={!!side}>
 											<Preview
 												{section}
 												{leaves}
 												phone={device === 'phone'}
-												stored={views[ed.open]?.atmo.sections.find((n) => n.id === section.id)}
+												solo={previewSections.length === 1}
+												stored={readFeed(section)
+													? (leaves.get(section.id) ?? undefined)
+													: views[ed.open]?.atmo.sections.find((n) => n.id === section.id)}
 											/>
 										</SectionFrame>
 									{/if}
@@ -1523,16 +1713,26 @@
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<section
 											data-section={section.id}
+											data-grid-canvas={kind === 'grid' || undefined}
 											onpointerdowncapture={(event) =>
 												!ed.contentOnly && mediaTransfer(event, ed, section)}
 											data-node={layout.cards === 'none' ? section.id : undefined}
 											aria-current={current ? 'true' : undefined}
 											class={[
-												'group/section relative mx-4 mt-6 scroll-mt-20 rounded-xl outline-offset-[10px] lg:mx-8',
+												// The box Preview draws: its wrapper's padding, no editor margins.
+												// Controls float over it, and the outline sits inside.
+												// Raised while in use, so its seam control paints over the next section.
+												'group/section relative scroll-mt-20 -outline-offset-2 focus-within:z-[1] hover:z-[1]',
+												current && 'z-[1]',
+												kind === 'grid'
+													? 'px-2 pt-4 pb-8 lg:px-8 lg:pt-8'
+													: (isBlock(kind) || kind === 'links') &&
+														!(kind === 'card' && blockOptions(section).frame === 'bleed') &&
+														'px-4 pt-6 pb-8 lg:px-10',
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
-													'mx-auto! w-[calc(100%-4rem)] max-w-[31rem]',
-												ed.several && 'mt-11 mb-9 scroll-mt-24 outline-1 outline-transparent',
+													'mx-auto w-full max-w-xl',
+												!ed.contentOnly && 'scroll-mt-24 outline-1 outline-transparent',
 												current && 'outline-base-400! dark:outline-base-600! outline-dashed',
 												ed.selected === section.id && 'outline-accent-600! dark:outline-accent-400!'
 											]}
@@ -1548,7 +1748,7 @@
 													{#if image}<InlineCrop {ed} node={image} placement="feature" />{/if}
 												</PhotoPaper>
 											{/if}
-											{#if ed.several}
+											{#if !ed.contentOnly}
 												<SectionHandle
 													{ed}
 													{section}
@@ -1557,7 +1757,7 @@
 													stacked={kind === 'split' && split.stacked(section.id)}
 													hidden={!!look.hidden}
 													addContent={contentAction(section)}
-													insert={() => add('sections')}
+													insert={(before) => add('sections', section, before)}
 												/>
 											{/if}
 											{#if isBlock(kind) && Block}
@@ -1574,15 +1774,18 @@
 												/>
 											{:else if layout.cards !== 'none' && !isBlock(kind)}
 												{@const Canvas = canvases[`./canvas/${layout.canvas}.svelte`]}
-												<Canvas
-													bind:this={grids[section.id]}
-													{ed}
-													{section}
-													{leaves}
-													{touch}
-													{onslot}
-													{onkey}
-												/>
+												<!-- A Canvas keeps its own camera and history: a new one for another page. -->
+												{#key kind === 'canvas' ? `${ed.open}:${section.id}` : section.id}
+													<Canvas
+														bind:this={grids[section.id]}
+														{ed}
+														{section}
+														{leaves}
+														{touch}
+														{onslot}
+														{onkey}
+													/>
+												{/key}
 											{:else if layout.canvas === 'Text'}
 												<div
 													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 mx-auto w-full px-6 py-5"
@@ -1599,16 +1802,20 @@
 													{/key}
 												</div>
 											{:else}
-												{@const shown = views[ed.open]?.atmo.sections.find(
-													(node) => node.id === section.id
-												)}
-												{#if shown && shown.type !== 'profile'}
+												{@const feed = readFeed(section)}
+												{@const shown = feed
+													? leaves.get(section.id)
+													: views[ed.open]?.atmo.sections.find((node) => node.id === section.id)}
+												{@const message =
+													feed && shown?.type === 'leaf' ? feedMessage(shown) : undefined}
+												{#if shown && shown.type !== 'profile' && !message}
 													<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
-												{:else if readFeed(section)}
+												{:else if feed}
 													<FeedRow
-														feed={readFeed(section)!}
+														{feed}
+														{message}
 														guest={!!guest}
-														edit={() => ed.openFeed(readFeed(section)!, section)}
+														edit={() => ed.openFeed(feed, section)}
 													/>
 												{:else}
 													<p class="text-base-500 py-8 text-center text-sm">
@@ -1620,18 +1827,15 @@
 									</SectionFrame>
 								{/if}
 							{/each}
-							{#if !ed.content.length && !ed.preview}
-								<!-- An empty page is an empty block grid: its slots add the first element (and the grid). -->
-								<section class="relative mx-4 mt-6 lg:mx-8">
-									<Grid
-										{ed}
-										section={{ id: 'grid', kind: 'container', children: [] }}
-										{leaves}
-										{touch}
-										{onslot}
-										{onkey}
-									/>
-								</section>
+							{#if !ed.content.length && !ed.preview && !ed.contentOnly}
+								<div
+									data-empty-page
+									class="relative mx-4 mt-8 grid min-h-44 place-items-center rounded-xl border border-dashed border-current/20"
+								>
+									<Button variant="ghost" onclick={() => add('elements')}>
+										<Icon img={Plus} size={16} />Add content
+									</Button>
+								</div>
 							{/if}
 							{#if ed.preview}<MadeWithBlento class="block pt-8 text-center" />{/if}
 						</div>
@@ -1668,21 +1872,29 @@
 			{@const draft = ed.feedDraft}
 			<FeedSettings
 				feed={draft.feed}
+				profile={draft.profile}
+				binding={bindingView(draft.node)}
 				creating={!draft.node}
+				section={draft.section}
 				publications={ed.publications}
+				owner={guest ? undefined : data.handle}
+				ownerDid={guest ? undefined : initial.did}
 				oncancel={() => {
 					ed.feedDraft = undefined;
-					ed.slot = null;
+					ed.endAdd();
 				}}
 				onsave={(feed) => {
 					if (draft.node) {
 						const error = ed.editFeed(draft.node, feed);
 						if (error) return error;
+					} else if (draft.section) {
+						if (!ed.addList(feed)) return 'Could not add this section.';
 					} else {
 						const result = ed.addFeedRow(feed);
 						if ('error' in result) return result.error;
 					}
 					ed.feedDraft = undefined;
+					ed.endAdd();
 					void tick().then(focusAdded);
 				}}
 			/>
@@ -1700,7 +1912,13 @@
 			>
 				{#key selected.id}
 					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
-					{:else}<Settings {ed} node={selected} {touch} {split} />{/if}
+					{:else}<Settings
+							{ed}
+							node={selected}
+							{touch}
+							{split}
+							structure={!selectedCard && !ed.contentOnly}
+						/>{/if}
 				{/key}
 			</Sheet>
 		{/if}
@@ -1710,15 +1928,12 @@
 				class="floating-add pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
 			>
 				<AddButton
-					advanced={ed.several}
-					cards={ed.canInsertCard}
-					bind:open={choosing}
 					bind:ref={plus}
 					onchoose={add}
 					active={!!adding}
 					onclose={() => {
 						adding = null;
-						ed.slot = null;
+						ed.endAdd();
 					}}
 				/>
 			</div>
@@ -1728,23 +1943,25 @@
 		{/if}
 
 		<Sheet
-			bind:open={() => !!adding && !!plus, (value) => !value && ((adding = null), (ed.slot = null))}
-			title={ed.splitSlot || ed.cardSlot
-				? 'Choose a card'
-				: adding === 'elements' && ed.several && ed.section
-					? `Add to ${ed.sectionName(ed.section)}`
-					: titles[adding ?? 'elements']}
+			bind:open={
+				() => !!adding && !!plus,
+				(value) => {
+					if (!value && adding) {
+						adding = null;
+						ed.endAdd();
+					}
+				}
+			}
+			title={adding === 'sections' ? 'Add' : titles[adding ?? 'elements']}
 			anchor={plus}
 			toggleAnchor
 			side="top"
 			align="end"
-			full={adding === 'elements' || adding === 'sections'}
+			full={adding !== 'sticker'}
 			onCloseAutoFocus={closeFocus}
-			class={adding === 'elements'
-				? 'w-[28rem]'
-				: adding === 'sections'
-					? 'flex max-h-[calc(100dvh-8rem)] w-[34rem] flex-col'
-					: 'w-80'}
+			class={adding === 'sticker'
+				? 'w-80'
+				: 'flex h-[min(40rem,calc(100dvh-10rem))] max-h-[calc(100dvh-10rem)] w-[32rem] flex-col'}
 		>
 			{#if adding === 'sticker'}
 				<StickerPicker
@@ -1783,8 +2000,16 @@
 				<Chooser
 					{ed}
 					kind={adding}
+					onchoose={add}
 					onpick={pick}
-					ondone={() => ((added = true), (adding = null))}
+					onlayout={insertLayout}
+					onlift={lift}
+					initialApp={appDrop?.target === ed.insertion ? appDrop : undefined}
+					ondone={() => {
+						added = true;
+						adding = null;
+						if (!ed.feedDraft) ed.endAdd();
+					}}
 				/>
 			{/if}
 		</Sheet>
@@ -1845,18 +2070,15 @@
 			{trial}
 			onimport={useTrial}
 			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}
-			guest={!!guest}
+			gift={!!guest && !guest.failed && !ed.projects}
 			name={site.profile?.displayName}
 			handle={guest ? undefined : site.handle}
 			{avatar}
 			description={site.profile?.description}
-			onpick={(kind, color, links) => {
-				ed.start(kind, color, links);
-				offerAddress = true;
-			}}
+			onpick={startCopy}
 		/>
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
-	{#if guest && restored && !guest.failed}<LayoutGift {ed} />{/if}
+	{#if guest && restored && !guest.failed && !ed.projects}<LayoutGift {ed} />{/if}
 </div>
 {#if original && audition}
 	<DesignPicker
@@ -1905,17 +2127,28 @@
 		) {
 		display: none;
 	}
+	/* A layout targets the section boundary, never the grid cells underneath. */
+	main :global(section[data-drop-side] [data-transfer-grid]) {
+		pointer-events: none;
+	}
+	main
+		:global(
+			section:is([data-drop-side], [data-transfer])
+				:is([data-section-handle], [data-free], [data-seam])
+		) {
+		visibility: hidden;
+	}
 	main :global(section[data-transfer])::before {
 		content: '';
 		position: absolute;
-		inset: -11px;
+		inset: 0;
 		border: 2px solid var(--accent-600);
 		border-radius: 1.25rem;
 		pointer-events: none;
 		z-index: 20;
 	}
 	main :global(section[data-transfer])::after {
-		content: 'Move to ' attr(data-transfer);
+		content: attr(data-transfer);
 		position: absolute;
 		z-index: 30;
 		top: var(--drop-label);
@@ -1944,6 +2177,35 @@
 		border: 2px dashed var(--accent-600);
 		border-radius: 1rem;
 		background: color-mix(in srgb, var(--accent-500) 12%, transparent);
+	}
+	main :global([data-transfer] .canvas-frame)::after {
+		content: '';
+		position: absolute;
+		z-index: 30;
+		pointer-events: none;
+		left: var(--drop-x);
+		top: var(--drop-y);
+		translate: -50% -50%;
+		width: 1.25rem;
+		height: 1.25rem;
+		border-radius: 100%;
+		border: 3px solid var(--accent-600);
+		background: white;
+	}
+	main :global([data-drop-side])::after {
+		content: '';
+		position: absolute;
+		z-index: 30;
+		pointer-events: none;
+		left: 0;
+		right: 0;
+		height: 4px;
+		top: -2px;
+		border-radius: 1rem;
+		background: var(--accent-600);
+	}
+	main :global([data-drop-side='after'])::after {
+		top: calc(100% - 2px);
 	}
 	main :global([data-insert])::after {
 		content: '';

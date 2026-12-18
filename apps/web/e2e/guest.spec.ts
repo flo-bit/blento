@@ -1,26 +1,46 @@
+import { start } from './fixtures/start.ts';
 import { test, expect } from '@playwright/test';
 
 // Fresh contexts only. A guest should never hit an authenticated preview or write endpoint.
 test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(150_000);
 	const origin = new URL(baseURL!).origin;
-	await page.route(
-		(url) => url.origin !== origin && /^https?:/.test(url.protocol),
-		(route) => route.abort()
-	);
-	page.on('request', (request) => {
-		if (request.method() === 'POST' && !request.url().endsWith('/api/csp-report'))
-			throw new Error(`Unexpected request: ${request.url()}`);
+	await page.routeWebSocket('**/*', (socket) => socket.close());
+	await page.route(/^https?:/, async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (request.method() !== 'GET') {
+			await route.abort();
+			if (url.pathname !== '/api/csp-report') throw new Error(`Unexpected request: ${url}`);
+			return;
+		}
+		return url.origin === origin ? route.continue() : route.abort();
 	});
 	await page.goto('/edit/try');
-	await expect(page.getByRole('heading', { name: 'Let’s make your page.' })).toBeVisible({
+	await expect(page.locator('#switcher-layout[data-ready]')).toBeVisible({
 		timeout: 60000
 	});
 });
 
+test('the design brush opens themes and colors and regains focus on Escape', async ({ page }) => {
+	await start(page);
+	const brush = page.getByRole('button', { name: 'Design', exact: true });
+	await brush.click();
+	const panel = page.getByRole('dialog', { name: 'Design' });
+	// The homepage's Style and Colors, without Layout or Cancel; the arrow leads on and finishes.
+	await expect(panel.getByRole('button', { name: /^Style/ })).toBeVisible();
+	await expect(panel.getByRole('button', { name: /^Layout/ })).toHaveCount(0);
+	await expect(panel.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+	await panel.getByRole('button', { name: 'Set colors' }).click();
+	await expect(panel.locator('#switcher-colors')).toBeVisible();
+	await expect(panel.getByRole('button', { name: 'Done' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(brush).toBeFocused();
+	await expect(panel).toHaveCount(0);
+});
+
 test('guest draft survives reload and publishing asks only for sign-in', async ({ page }) => {
-	await page.getByRole('button', { name: 'violet' }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('textbox', { name: 'Site name' }).fill('River');
 	await page.getByRole('button', { name: 'Write text' }).click();
 	const text = page.locator('[contenteditable=true]').first();
@@ -43,10 +63,22 @@ test('guest draft survives reload and publishing asks only for sign-in', async (
 	await expect(page.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
 });
 
+async function advancedLayout(page: import('@playwright/test').Page) {
+	await expect(page.getByText('Card layout')).toHaveCount(0);
+	await expect(page.getByRole('group', { name: 'Layout', exact: true })).toHaveCount(0);
+	await expect(page.getByText('Endless board')).toHaveCount(0);
+	await page.getByRole('radio', { name: 'Advanced' }).click();
+	const section = page.locator('[data-order-row] button[aria-expanded=false]');
+	if (await section.count()) await section.click();
+	await expect(page.getByRole('group', { name: 'Layout', exact: true })).toBeVisible();
+	await expect(page.getByText('Endless board')).toHaveCount(0);
+}
+
 test('an empty Bento page can switch to List before adding its first card', async ({ page }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
+	await advancedLayout(page);
 	await expect(page.getByRole('radio', { name: 'Grid' })).toBeChecked();
 	await page.getByRole('radio', { name: 'List', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Add link', exact: true })).toBeVisible();
@@ -59,8 +91,7 @@ test('List link colors change individually, undo and survive Preview and reload'
 	page
 }) => {
 	await page.emulateMedia({ colorScheme: 'dark' });
-	await page.getByRole('button', { name: /^Links/ }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'List');
 	const dialog = page.getByRole('dialog');
 	for (const name of ['Music', 'Art']) {
 		await page.getByRole('button', { name: 'Add link', exact: true }).click();
@@ -106,8 +137,7 @@ test('List link colors change individually, undo and survive Preview and reload'
 });
 
 test('List adds a real link, then switches card layout without renaming it', async ({ page }) => {
-	await page.getByRole('button', { name: /^Links/ }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'List');
 	await page.getByRole('button', { name: 'Add link', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('URL').fill('not a link');
@@ -121,12 +151,12 @@ test('List adds a real link, then switches card layout without renaming it', asy
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await expect(page.getByRole('tab')).toHaveText(['Pages', 'Sections']);
 	await page.getByRole('tab', { name: 'Sections' }).click();
-	await expect(page.getByText('Card layout')).toBeVisible();
+	await advancedLayout(page);
 	await page
 		.getByRole('group', { name: 'Layout', exact: true })
 		.getByRole('radio', { name: 'Grid' })
 		.click();
-	await expect(page.getByText('Card layout')).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Grid' })).toBeChecked();
 	await page.getByRole('button', { name: 'Preview' }).click();
 	await expect(page.locator('a[href="https://example.org/work"]').first()).toBeVisible();
 });
@@ -142,7 +172,7 @@ const picture = {
 test('Grid uses half as many guides, and a link edits in place without losing its uploaded icon', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Add a card' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Link', exact: true }).click();
@@ -196,7 +226,7 @@ for (const background of [true, false])
 	test(`Grid link ${background ? 'backgrounds' : 'inset previews'} use the same framing in preview`, async ({
 		page
 	}) => {
-		await page.getByRole('button', { name: 'Start editing' }).click();
+		await start(page, 'Grid');
 		await page.getByRole('button', { name: 'Add a card' }).click();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByRole('button', { name: 'Link', exact: true }).click();
@@ -236,8 +266,7 @@ for (const background of [true, false])
 test('List images start at natural size and keep their crop through Grid, undo and reload', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: /^Links/ }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'List');
 	await page.getByRole('button', { name: 'Add a card' }).click();
 	const panel = page.getByRole('dialog');
 	const [chooser] = await Promise.all([
@@ -284,6 +313,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	await page.getByRole('button', { name: 'Redo', exact: true }).click();
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
+	await advancedLayout(page);
 	await page
 		.getByRole('group', { name: 'Layout', exact: true })
 		.getByRole('radio', { name: 'Grid', exact: true })
@@ -298,8 +328,44 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	await expect(page.locator('.card img.atmo-framed-image')).toHaveCSS('object-position', position);
 });
 
+test('Drawing requires ink and keeps the finished SVG through undo, reload and Preview', async ({
+	page
+}) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await start(page, 'Grid');
+	const drawing = page.locator('[data-node][aria-label=Drawing]');
+	const add = button('Add drawing');
+	for (const cancel of [true, false]) {
+		await button('Add a card').click();
+		await button('Drawing').click();
+		await expect(add).toBeDisabled();
+		const canvas = page.getByRole('img', { name: 'Drawing canvas' });
+		await canvas.click();
+		await expect(add).toBeEnabled();
+		await button('Clear drawing').click();
+		await expect(add).toBeDisabled();
+		await canvas.click();
+		if (cancel) {
+			await button('Cancel').click();
+			await expect(drawing).toHaveCount(0);
+		} else await add.click();
+	}
+	await expect(drawing).toBeVisible();
+	await button('Undo').click();
+	await expect(drawing).toHaveCount(0);
+	await button('Redo').click();
+	await expect(drawing).toBeVisible();
+	await page.locator('[data-guest-draft=saved]').waitFor();
+	await page.reload();
+	await expect(drawing).toBeVisible();
+	await button('Preview').click();
+	const image = page.locator('[data-preview] img[src^="data:image/svg+xml"]');
+	await expect(image).toBeVisible();
+	expect(decodeURIComponent((await image.getAttribute('src'))!)).toContain('<path d=');
+});
+
 test('images from a grid shortcut and the card picker survive reload', async ({ page }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	for (const name of ['Add image', 'Image']) {
 		if (name === 'Image') {
 			await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -344,6 +410,7 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 	);
 	await page.getByRole('button', { name: 'Structure' }).click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
+	await advancedLayout(page);
 	await page.getByRole('radio', { name: 'List', exact: true }).click();
 	await expect(page.locator('[data-row] [data-node] img')).toHaveCount(2);
 	await page
@@ -371,7 +438,7 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 test('typing opens no panel, formatting is opt-in and the corner remove button is undoable', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Write text', exact: true }).click();
 	await page.locator('[contenteditable=true]').first().fill('On the canvas');
 	const card = page.locator('[data-node][aria-label=Text]');
@@ -406,7 +473,7 @@ test('typing opens no panel, formatting is opt-in and the corner remove button i
 });
 
 test('a live RSS card has an explicit source action and display settings', async ({ page }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Add a card' }).click();
 	await page.getByLabel('Search, or paste a link').fill('RSS feed');
 	await page.getByRole('option').first().click();
@@ -433,7 +500,7 @@ test('a live RSS card has an explicit source action and display settings', async
 test('one Add button opens and closes every picker without reopening the menu', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	const plus = page.locator('[data-plus]');
 	const bounds = await plus.boundingBox();
 	expect(bounds!.x + bounds!.width).toBeGreaterThan(page.viewportSize()!.width - 40);
@@ -460,7 +527,7 @@ test('one Add button opens and closes every picker without reopening the menu', 
 test('the visual section browser finds layouts and Quote stays editable after reload', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	await button('Structure').click();
 	await page.getByRole('radio', { name: 'Advanced' }).click();
@@ -484,7 +551,7 @@ test('the visual section browser finds layouts and Quote stays editable after re
 });
 
 test('menu membership is only offered once there is another page', async ({ page }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Structure' }).click();
 	const home = page.getByRole('button', { name: 'Home settings' });
 	const membership = page.getByRole('checkbox', { name: 'In the menu' });
@@ -509,7 +576,7 @@ test('menu membership is only offered once there is another page', async ({ page
 
 test('page settings stay inset in the row, including with a long page title', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'dark' });
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Structure' }).click();
 	const home = page.getByRole('button', { name: 'Home settings' });
 	await home.click();
@@ -534,7 +601,7 @@ test('Compact stacks the name and bio without a picture and can restore it local
 	page
 }) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
-	await button('Start editing').click();
+	await start(page, 'Grid');
 	const picker = page.waitForEvent('filechooser');
 	await button('Change site picture').click();
 	await (await picker).setFiles(picture);
@@ -568,7 +635,7 @@ test('Compact stacks the name and bio without a picture and can restore it local
 });
 
 test('site picture is local, undoable and shown in preview after reload', async ({ page }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	const picker = page.waitForEvent('filechooser');
 	await page.getByRole('button', { name: 'Change site picture' }).click();
 	await (await picker).setFiles(picture);
@@ -599,7 +666,7 @@ test('site picture is local, undoable and shown in preview after reload', async 
 test('big social icon stays a single tile beside a one-link social list', async ({ page }) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	const dialog = page.getByRole('dialog');
-	await button('Start editing').click();
+	await start(page, 'Grid');
 	await button('Add a card').click();
 	await button('Big social icon').click();
 	await dialog.getByLabel('URL').fill('github.com/example');
@@ -627,6 +694,9 @@ test('big social icon stays a single tile beside a one-link social list', async 
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const icons = page.locator('[data-social-icons]');
 	await expect(icons.locator('[data-icon-index]')).toHaveCount(1);
+	const iconSize = () => icons.locator('.target').evaluate((el) => el.clientWidth);
+	await expect.poll(iconSize).toBeGreaterThan(44);
+	const size = await iconSize();
 	await expect(page.locator('[data-guest-draft="saved"]')).toBeVisible();
 	await page.reload();
 	await expect(tile).toBeVisible();
@@ -635,12 +705,13 @@ test('big social icon stays a single tile beside a one-link social list', async 
 		page.locator('[data-preview] a[href="https://www.instagram.com/example"]')
 	).toHaveCount(1);
 	await expect(icons.locator('a')).toHaveCount(1);
+	await expect.poll(iconSize).toBe(size);
 });
 
 test('social cards keep ordered links, custom icons and position, with settings beside the dots', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 	await page.getByRole('button', { name: 'Add a card', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	const button = (name: string) => dialog.getByRole('button', { name, exact: true });
@@ -728,8 +799,7 @@ test('social cards keep ordered links, custom icons and position, with settings 
 test('List keeps headings, buttons, social links and contact downloads in preview', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: /^Links/ }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'List');
 	const dialog = page.getByRole('dialog');
 	const add = async (name: string) => {
 		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
@@ -812,8 +882,7 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 test('List moves cards by handle and keyboard, and clock labels stay editable', async ({
 	page
 }) => {
-	await page.getByRole('button', { name: /^Links/ }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'List');
 	for (const name of ['Clock', 'Countdown', 'Heading']) {
 		await page.getByRole('button', { name: 'Add a card' }).click();
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
@@ -849,8 +918,7 @@ test('List moves cards by handle and keyboard, and clock labels stay editable', 
 });
 
 test('List text stays editable and timers fit a row in editor and preview', async ({ page }) => {
-	await page.getByRole('button', { name: /^Links/ }).click();
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'List');
 	const add = async (name: string) => {
 		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
@@ -905,7 +973,7 @@ test.describe('small screen', () => {
 	test.use({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
 	test('all card categories and samples fit on a small phone', async ({ page }) => {
 		await page.setViewportSize({ width: 320, height: 640 });
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'Grid');
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
 		const picker = page.getByRole('dialog');
 		await expect(picker.getByRole('button', { name: 'Visual', exact: true })).toBeInViewport({
@@ -923,7 +991,9 @@ test.describe('small screen', () => {
 	test('only Preview offers desktop on a phone and Edit restores phone sizing', async ({
 		page
 	}) => {
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'Grid');
+		// Measure the settled text card, not an intermediate frame of its entrance.
+		await page.emulateMedia({ reducedMotion: 'reduce' });
 		const modes = page.getByLabel('Arrangement');
 		await expect(modes).toHaveCount(0);
 		await page.getByRole('button', { name: 'Write text' }).tap();
@@ -943,8 +1013,7 @@ test.describe('small screen', () => {
 		);
 	});
 	test('List link icon can be picked on touch and published in preview', async ({ page }) => {
-		await page.getByRole('button', { name: /^Links/ }).tap();
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'List');
 		await page.getByRole('button', { name: 'Add link', exact: true }).tap();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByLabel('URL').fill('example.org/test');
@@ -979,8 +1048,7 @@ test.describe('small screen', () => {
 	test('touch social controls add, edit and remove individual links without hover', async ({
 		page
 	}) => {
-		await page.getByRole('button', { name: /^Links/ }).tap();
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'List');
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByRole('button', { name: 'Social icons' }).tap();
@@ -1001,7 +1069,7 @@ test.describe('small screen', () => {
 		await expect(icons.locator('a')).toHaveAttribute('href', 'https://example.org/two');
 	});
 	test('one tap edits existing text without a toolbar below the card', async ({ page }) => {
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'Grid');
 		await page.getByRole('button', { name: 'Write text' }).tap();
 		const field = page.locator('[data-node] [contenteditable=true]');
 		await field.fill('Tap to edit');
@@ -1017,9 +1085,10 @@ test.describe('small screen', () => {
 	test('the Grid palette previews the actual site colors on touch', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.setViewportSize({ width: 320, height: 640 });
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'Grid');
 		await page.getByRole('button', { name: 'Site settings' }).tap();
 		const panel = page.getByRole('dialog');
+		await panel.getByRole('tab', { name: 'Themes' }).tap();
 		await panel.getByRole('radio', { name: 'Playful' }).tap();
 		await panel.getByRole('radio', { name: 'Light' }).tap();
 		await page.keyboard.press('Escape');
@@ -1045,7 +1114,7 @@ test.describe('small screen', () => {
 	});
 	test('size and remove stay with the selected card without covering Add', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: 'dark' });
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'Grid');
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
 		await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).tap();
 		const surface = await page
@@ -1069,8 +1138,11 @@ test.describe('small screen', () => {
 		await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
 	});
 	test('Posts starter lets you change the feed on the page', async ({ page }) => {
-		await page.getByRole('button', { name: /^Posts/ }).tap();
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page);
+		await page.locator('[data-plus]').tap();
+		await page.getByRole('button', { name: 'Live', exact: true }).tap();
+		await page.getByRole('button', { name: 'Bluesky posts', exact: true }).tap();
+		await page.getByRole('button', { name: 'Add section', exact: true }).tap();
 		const feed = page.getByRole('button', { name: /Edit feed/ });
 		await feed.tap();
 		const dialog = page.getByRole('dialog');
@@ -1081,8 +1153,7 @@ test.describe('small screen', () => {
 		await expect(feed).toContainText('Upcoming events');
 	});
 	test('links, guide and advanced mode', async ({ page }) => {
-		await page.getByRole('button', { name: /^Links/ }).tap();
-		await page.getByRole('button', { name: 'Start editing' }).tap();
+		await start(page, 'List');
 		await expect(page.getByText('Add a link', { exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'Structure' }).tap();
 		await page.getByRole('button', { name: 'Quick guide', exact: true }).tap();
@@ -1096,4 +1167,22 @@ test.describe('small screen', () => {
 			375
 		);
 	});
+});
+
+test('choosing a layout for a new page neither adds it early nor breaks its preview', async ({
+	page
+}) => {
+	await start(page, 'Grid');
+	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.getByRole('button', { name: 'Add page', exact: true }).click();
+	await page.getByLabel('Page title').fill('Studio');
+	const form = page.locator('form').filter({ has: page.getByLabel('Page title') });
+	await form.getByRole('button', { name: 'Music', exact: true }).click();
+	// Still choosing: the page is only added by the form's own button.
+	await expect(page.getByLabel('Page title')).toHaveValue('Studio');
+	await expect(page.getByRole('button', { name: 'Studio settings' })).toHaveCount(0);
+	await expect(page.locator('[data-page-sample]').getByText('Card unavailable')).toHaveCount(0);
+	await expect(page.locator('[data-page-sample] img').first()).toBeVisible();
+	await form.getByRole('button', { name: 'Add page', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Studio settings' })).toBeVisible();
 });

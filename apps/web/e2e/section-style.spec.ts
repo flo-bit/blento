@@ -37,7 +37,6 @@ for (const width of [1280, 320])
 			const hero = page.locator('[data-story=hero]');
 			const split = page.locator('[data-story=split]');
 			const frame = page.locator('.section-frame').filter({ has: split });
-			const gap = b('Gap above Split');
 			const esc = async () => {
 				await page.keyboard.press('Escape');
 				await expect(sheet).toHaveCount(0);
@@ -111,7 +110,7 @@ for (const width of [1280, 320])
 			await esc();
 			await expect(frame).toHaveAttribute('data-texture', 'grid');
 			const section = frame.locator('section[data-section]');
-			const position = { x: 40, y: 16 };
+			const position = { x: 4, y: 48 };
 			if (phone) await section.tap({ position });
 			else await section.click({ position });
 			await expect(sheet).toHaveCount(0);
@@ -119,47 +118,38 @@ for (const width of [1280, 320])
 			else await section.click({ position, button: 'right' });
 			await expect(radio('Glow')).toBeChecked();
 			await esc();
-			await gap.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-			const drag = async (by: number, cancel = false) => {
-				const box = (await gap.boundingBox())!;
-				const x = box.x + box.width / 2;
-				const y = box.y + box.height / 2;
-				await page.mouse.move(x, y);
-				await page.mouse.down();
-				await page.mouse.move(x, y + by, { steps: 10 });
-				await expect(frame).toHaveCSS('--live-gap', `${Math.round(by / 8) * 8}px`);
-				const live = (await gap.boundingBox())!;
-				expect(live.y - box.y).toBeCloseTo(Math.round(by / 8) * 8, 0);
-				if (cancel) await page.keyboard.press('Escape');
-				await page.mouse.up();
-			};
-			await drag(34, true);
-			await expect(sheet).toHaveCount(0);
-			await expect(frame).not.toHaveAttribute('data-gap-before');
-			await drag(46);
-			await expect(frame).toHaveAttribute('data-gap-before', '48');
+			// Gap lives in the section's settings, next to its other layout options.
+			const gap = page.getByRole('combobox', { name: 'Gap above', exact: true });
+			const settings = b('Split, section settings');
+			await settings.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+			if (phone) await settings.tap();
+			else await settings.click();
+			await gap.selectOption('32');
+			await expect(frame).toHaveAttribute('data-gap-before', '32');
 			await b('Undo').click();
 			await expect(frame).not.toHaveAttribute('data-gap-before');
 			await expect(frame).toHaveAttribute('data-text-measure', 'narrow');
 			await b('Redo').click();
-			await gap.press('ArrowDown');
-			await expect(frame).toHaveAttribute('data-gap-before', '56');
+			await expect(frame).toHaveAttribute('data-gap-before', '32');
 			await shot('gap');
-			if (phone) await gap.tap();
-			else await gap.click();
 			await expect(radio('Glow')).toHaveCount(0);
-			await expect(sheet.getByText('Text spacing')).toHaveCount(0);
-			await select('Gap above').selectOption('-16');
+			await gap.selectOption('-16');
 			await esc();
 			await expect(frame).toHaveAttribute('data-gap-before', '-16');
+			// The insert control sits on the seam and takes no room of its own.
 			const insert = (await b('New section after Hero').boundingBox())!;
-			const handle = (await frame.locator('[data-section-handle]').boundingBox())!;
-			expect(insert.y + insert.height).toBeLessThanOrEqual(handle.y + 1);
+			const above = (await page
+				.locator('section[data-section]')
+				.filter({ has: hero })
+				.boundingBox())!;
+			expect(Math.abs(insert.y + insert.height / 2 - (above.y + above.height))).toBeLessThanOrEqual(
+				2
+			);
 			await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached();
 			await page.reload();
 			await expect(b('Undo')).toBeDisabled({ timeout: 45000 });
 			await b('Preview').click();
-			await expect(gap).toHaveCount(0);
+			await expect(b('New section after Hero')).toHaveCount(0);
 			await expect(frame).toHaveAttribute('data-gap-before', '-16');
 			await expect(frame).toHaveCSS('background-image', /linear-gradient.*radial-gradient/);
 			await expect(split.getByRole('heading', { name: 'After sunset' })).toHaveCSS(

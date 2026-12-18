@@ -46,7 +46,7 @@ for (const width of [1280, 320]) {
 		}
 		async function open() {
 			await b('Site settings').click();
-			await panel.getByRole('tab', { name: 'Icons & sharing' }).click();
+			await panel.getByRole('tab', { name: 'Sharing' }).click();
 		}
 		const icon = panel.getByAltText('Favicon preview');
 		const og = panel.getByAltText('Open Graph preview');
@@ -57,7 +57,7 @@ for (const width of [1280, 320]) {
 		await expect(avatar).toHaveJSProperty('naturalWidth', 80);
 		await open();
 		await expect(icon).toHaveAttribute('src', (await avatar.getAttribute('src'))!);
-		await expect(panel.getByText('Site screenshot')).toBeVisible();
+		await expect(panel.getByText('Published sites get a preview')).toBeVisible();
 		await upload('Choose Favicon', 64, 64, '#e73873');
 		await expect(icon).toHaveJSProperty('naturalWidth', 64);
 		await expect(head).toHaveAttribute('href', (await icon.getAttribute('src'))!);
@@ -80,7 +80,7 @@ for (const width of [1280, 320]) {
 		await expect(icon).toHaveJSProperty('naturalWidth', 80);
 		await expect(head).toHaveAttribute('href', (await avatar.getAttribute('src'))!);
 		await expect(og).toHaveJSProperty('naturalWidth', 1200);
-		await b('Use screenshot').click();
+		await b('Use a layout').click();
 		await expect(og).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await b('Undo').click();

@@ -9,13 +9,16 @@ import {
 import { tick } from 'svelte';
 import { cellOf, contentOf, kindOf, newGrid, type Cell } from './document.ts';
 import type { EditorState } from './editor.svelte.ts';
-import { elementOf, fits } from './registry.ts';
+import { isConnected } from './integrations.ts';
+import { dropCard, isCanvas, placeCard } from '../page/canvas.ts';
+import { elementOf, fits, type Element } from './registry.ts';
 
 // Only top-level card sections. The children of e.g. a Split have roles and aren't interchangeable.
 export function cardSection(section: PageNode) {
 	const kind = kindOf(section);
 	return (
 		!section.generatedChildren &&
+		!isConnected(section) &&
 		(kind === 'grid' ? isEditableGrid(section) : ['links', 'gallery', 'carousel'].includes(kind))
 	);
 }
@@ -23,7 +26,7 @@ export function cardSection(section: PageNode) {
 /** An immutable Kit document snapshot, held in this editor only. Never serialize it to the clipboard. */
 export function cardOf(ed: EditorState, id = ed.selected) {
 	const at = id && ed.find(id);
-	if (!at || !at.parent || at.path.length !== 2 || !cardSection(at.parent)) return;
+	if (!at || !at.parent || at.path.length !== 2 || !transferable(at.parent)) return;
 	const type = ed.typeOf(at.node);
 	const element = ed.elementOf(at.node) ?? elementOf(type?.cardType);
 	if (!element || !type) return;
@@ -44,8 +47,34 @@ export type Destination = {
 	index?: number;
 	point?: { x: number; y: number };
 };
+export function fitsSection(section: PageNode, element: Element) {
+	return (
+		fits(kindOf(section), element) &&
+		!(
+			kindOf(section) === 'gallery' &&
+			section.children?.length &&
+			element.type.cardType === 'grain-gallery'
+		)
+	);
+}
+function transferable(section: PageNode) {
+	return (
+		cardSection(section) ||
+		(isCanvas(section) && !section.generatedChildren && !isConnected(section))
+	);
+}
 export function accepts(section: PageNode, card: Card) {
-	return cardSection(section) && fits(kindOf(section), card.element);
+	return transferable(section) && fitsSection(section, card.element);
+}
+
+// A Canvas host and its child leave together. Keep the rest of the board's pending uploads.
+export function withoutCanvasCard(ed: EditorState, parent: PageNode, node: PageNode) {
+	const gone = everyId([node]);
+	return {
+		page: ed.open,
+		node: dropCard(parent, node.id),
+		tasks: tasksOf(ed.doc, ed.page, everyId([parent])).filter((task) => !gone.has(task.node))
+	};
 }
 
 export function destinations(ed: EditorState, card: Card) {
@@ -71,12 +100,12 @@ export function destinations(ed: EditorState, card: Card) {
 // Never compact or push existing cards. Prefer the actual drop cell or the old placement,
 // then try just the possible collision boundaries (including below the last occupied row).
 export function freeCell(
-	card: Card,
+	card: { type: Card['type']; node?: PageNode },
 	section: PageNode,
 	arrangement: EditorState['arrangement'],
 	point?: Destination['point']
 ): Cell {
-	const old = card.node.placement && cellOf(card.node, arrangement);
+	const old = card.node?.placement && cellOf(card.node, arrangement);
 	const size = arrangement === 'wide' ? card.type.size?.wide?.default : card.type.size?.default;
 	const bounded = (n: number, max: number) =>
 		Number.isInteger(n) ? Math.min(max, Math.max(1, n)) : 4;
@@ -112,7 +141,7 @@ function placed(
 	point?: Destination['point']
 ) {
 	const node = { ...card.node };
-	if (kindOf(section) !== 'grid') delete node.placement;
+	if (kindOf(section) !== 'grid' && !isCanvas(section)) delete node.placement;
 	else
 		node.placement = {
 			...node.placement,
@@ -152,7 +181,11 @@ export function transfer(ed: EditorState, card: Card, to: Destination, mode: 'mo
 	const page = ed.pages.find((p) => p.rkey === to.page);
 	const moving = mode === 'move';
 	if (!page || ed.did !== card.did || ed.publish !== 'idle' || ed.preview) return;
-	if (moving && (ed.open !== card.page || ed.find(card.node.id)?.node !== card.node))
+	const source = moving ? ed.find(card.node.id) : undefined;
+	if (
+		moving &&
+		(ed.open !== card.page || source?.node !== card.node || source.parent?.id !== card.source)
+	)
 		return ed.say('The card changed. Try moving it again.');
 	const empty = !contentOf(page).length && to.section === undefined;
 	const section = empty ? newGrid(ed.core.freeId(page.rkey)) : targetFor(page, to.section);
@@ -162,11 +195,21 @@ export function transfer(ed: EditorState, card: Card, to: Destination, mode: 'mo
 	if (moving && same) return;
 	const tx = ed.core.transaction();
 	try {
-		const node = placed(card, section, ed.gridArrangement(section), to.point);
+		const node = placed(
+			card,
+			section,
+			ed.gridArrangement(section),
+			isCanvas(section) ? undefined : to.point
+		);
 		if (empty && 'error' in tx.run('insertNode', { page: page.rkey, node: section }))
 			throw new Error('Could not create a grid.');
-		if (moving && 'error' in tx.run('removeNode', { page: card.page, node: card.node.id }))
-			throw new Error('Could not move this card.');
+		if (moving) {
+			const removed =
+				source?.parent && isCanvas(source.parent)
+					? tx.run('replaceNode', withoutCanvasCard(ed, source.parent, card.node))
+					: tx.run('removeNode', { page: card.page, node: card.node.id });
+			if ('error' in removed) throw new Error('Could not move this item.');
+		}
 		const index =
 			to.index ??
 			(same ? (section.children ?? []).findIndex((n) => n.id === card.node.id) + 1 : undefined);
@@ -190,8 +233,18 @@ export function transfer(ed: EditorState, card: Card, to: Destination, mode: 'mo
 			child.children?.forEach(shorten);
 		}
 		shorten(call.args.node);
-		if ('error' in tx.run('insertNode', call.args))
-			throw new Error('Could not add this card here.');
+		const result = isCanvas(section)
+			? tx.run('replaceNode', {
+					page: page.rkey,
+					node: placeCard(
+						section,
+						call.args.node,
+						to.point ?? (ed.open === page.rkey ? ed.canvasCenter.get(section.id) : undefined)
+					),
+					tasks: [...tasksOf(ed.doc, page, everyId([section])), ...(call.args.tasks ?? [])]
+				})
+			: tx.run('insertNode', call.args);
+		if ('error' in result) throw new Error('Could not add this item here.');
 		tx.commit();
 		const id = call.args.node.id;
 		ed.slot = null;

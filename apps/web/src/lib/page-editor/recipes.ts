@@ -80,7 +80,7 @@ export const recipes = {
 	}
 } satisfies Record<string, Recipe>;
 export type RecipeId = keyof typeof recipes;
-export type Starter = FirstKind | RecipeId;
+export type Starter = 'blank' | FirstKind | RecipeId;
 export function isRecipe(kind: Starter): kind is RecipeId {
 	return Object.hasOwn(recipes, kind);
 }

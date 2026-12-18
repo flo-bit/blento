@@ -1,14 +1,10 @@
 import type { CardDefinition } from '../../types';
-import BlueskyPostCard from './BlueskyPostCard.svelte';
 import CreateBlueskyPostCardModal from './CreateBlueskyPostCardModal.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
-import { getPosts } from '#lib/atproto/methods.ts';
-import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
-import { parseBlueskyPostUrl, resolveUri } from './utils';
+import { parseBlueskyPostUrl } from './utils';
 
 export const BlueskyPostCardDefinition = {
 	type: 'blueskyPost',
-	contentComponent: BlueskyPostCard,
 	creationModalComponent: CreateBlueskyPostCardModal,
 	settingsComponent: SourceSettings,
 	source: {
@@ -40,35 +36,6 @@ export const BlueskyPostCardDefinition = {
 		return item;
 	},
 	urlHandlerPriority: 2,
-
-	loadData: async (items) => {
-		// Collect all unique URIs from blueskyPost cards
-		const originalUris = items
-			.filter((item) => item.cardData?.uri)
-			.map((item) => item.cardData.uri as string);
-
-		if (originalUris.length === 0) return {};
-
-		// Resolve handles to DIDs
-		const resolvedUris = await Promise.all(originalUris.map(resolveUri));
-
-		const posts = await getPosts({ uris: resolvedUris });
-		if (!posts) return {};
-
-		// Create a map of URI -> PostView (keyed by both original and resolved URIs)
-		const postsMap: Record<string, PostView> = {};
-		for (let i = 0; i < posts.length; i++) {
-			const post = posts[i];
-			postsMap[post.uri] = post;
-			// Also map by original URI for lookup
-			if (originalUris[i] && originalUris[i] !== post.uri) {
-				postsMap[originalUris[i]] = post;
-			}
-		}
-
-		return postsMap;
-	},
-	cacheLoadData: true,
 	minW: 4,
 	name: 'Bluesky Post',
 

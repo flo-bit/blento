@@ -1,71 +1,11 @@
-import StandardSiteDocumentListCard from './StandardSiteDocumentListCard.svelte';
-import { getRecord, listRecords, parseUri } from '#lib/atproto/index.ts';
-import { SiteStandardDocument } from '@atcute/standard-site';
-import { isGenericUri } from '@atcute/lexicons/syntax';
-import type { BlogItem } from '#lib/page/cards/publication-list/BlogEntry.svelte';
 import type { CardDefinition } from '../../types';
-import { is } from '@atcute/lexicons';
 
 export const StandardSiteDocumentListCardDefinition = {
 	type: 'publicationList',
-	contentComponent: StandardSiteDocumentListCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.mobileW = 8;
 		card.mobileH = 6;
-	},
-
-	loadData: async (_, { did }) => {
-		const records = await listRecords({ did, collection: 'site.standard.document' });
-		const itemsByHref = new Map<string, BlogItem>();
-
-		const publications: Record<string, SiteStandardDocument.Main['site']> = {};
-		for (const record of records) {
-			if (!is(SiteStandardDocument.mainSchema, record.value)) continue;
-
-			if (record.value.site.startsWith('at://')) {
-				if (!publications[record.value.site]) {
-					const siteParts = parseUri(record.value.site);
-
-					if (!siteParts) continue;
-
-					let publicationRecord;
-					try {
-						publicationRecord = await getRecord({
-							did: siteParts.repo as `did:${string}:${string}`,
-							collection: siteParts.collection!,
-							rkey: siteParts.rkey
-						});
-					} catch {
-						continue;
-					}
-
-					if (!publicationRecord.value) continue;
-					const { url } = publicationRecord.value;
-
-					if (isGenericUri(url) && url.startsWith('http')) {
-						publications[record.value.site] = url;
-					}
-				}
-
-				record.value.site = publications[record.value.site];
-				if (!record.value.site) continue;
-			}
-
-			const href = `${record.value.site}${record.value.path}`;
-			const candidate: BlogItem = {
-				href,
-				title: record.value.title,
-				description: record.value.description,
-				date: record.value.publishedAt
-			};
-			const existing = itemsByHref.get(href);
-			if (!existing || Date.parse(candidate.date) > Date.parse(existing.date)) {
-				itemsByHref.set(href, candidate);
-			}
-		}
-
-		return [...itemsByHref.values()].toSorted((a, b) => Date.parse(b.date) - Date.parse(a.date));
 	},
 
 	name: 'Blog Posts',

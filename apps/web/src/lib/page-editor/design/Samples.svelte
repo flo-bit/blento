@@ -252,6 +252,7 @@
 			/>
 		{:else}
 			<button
+				type="button"
 				class="design-sample"
 				data-index={i}
 				data-raised={i === raised ? '' : undefined}

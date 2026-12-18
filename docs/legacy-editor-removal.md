@@ -1,136 +1,22 @@
-> Superseded by the v3 editor. See [AGENTS.md](../AGENTS.md).
+# Editing and rendering atmo.page
 
-# Removing the legacy editor
+Paths are relative to `apps/web/src/lib`. See [CustomCards](CustomCards.md) for registration and the theme, sizing, network and testing checklist.
 
-The plan for after Florian decides to open the v3 editor and write path to everyone
-(docs/phase-2.md, "Flags"). PR 11 removed everything that only served the old renderer; what is
-listed here is what the legacy editor and its saves still need.
+## One editor, two public read formats
 
-## Today
+- `page-editor/PageEditor.svelte` edits a Kit `PageDocument`. Use `page-editor/registry.ts` for creation, `canvas/` for interactions and `page-blocks/` for specialist layouts. Both block editors and canvas components have dynamic imports. The guest editor, homepage starters and `/dev/cards` are not alternate publication pipelines.
+- `atmo/view.server.ts` prefers `page.atmo.site/self`. Without it, public views (including custom domains) still read the old page, card, section, node and home publication records through `@blento/legacy-migrate`. This path never writes. Keep indexing those inputs. The old blog routes still serve `site.standard.document` posts.
+- `page/cards/views.ts` owns native card views. `atmo/view/Body.svelte` dispatches cards, lists and specialist bodies. `page/cards/loads.ts` and `atmo/cards.server.ts` own their source reads. For Live use `page/feed.ts`, `page/resolve-feed.ts` and `page-editor/ui/FeedSettings.svelte`. Bluesky-only carousels use fitted posts and the post reader; mixed feeds keep their generic presentation.
+- `cards/` still supplies settings, creation dialogs, upload helpers, sizing and unmigrated views. Do not remove a definition because it has no renderer there. For example, Margin and Statusphere still have browser fallbacks, and Derakkuma, Last.fm and Semble have specialist loaders. Keep `atmo/profile.server.ts` for profile reads and those remaining loaders.
 
-- `PUBLIC_EDITOR=v3` opens v3 on `/<handle>/edit` for listed accounts, or everyone when
-  `PUBLIC_ATMO_WRITE_DIDS` is unset. Sites with unmapped cards or placeholder tiles still
-  get the legacy editor (`EditableWebsite.svelte`).
-- The legacy editor loads with `loadData()` (`website/data/load.ts`: `app.blento.card`,
-  `.section`, `.node`, `.page`, the `blento.self` publication) and saves with `savePage()`
-  (`helpers/save.ts`: cards, sections, `app.blento.page/blento.self`, pronouns).
-- The old blog (`/<handle>/blog`, `/blog/<rkey>`, `/blog/new`) shows and writes
-  `site.standard.document` posts of the `blento.self` publication. Converted sites link their
-  posts to `<publication url>/blog/<rkey>`: `blento.app/<handle>/blog/<rkey>`, or the custom
-  domain. In the November snapshot that is 8 sites with 37 posts, one on a custom domain
-  (`me.flo-bit.dev`).
+## First edit with Blento
 
-## Preconditions
+`page-editor/load.server.ts` reads the owner’s PDS strictly. A native site wins. Otherwise only actual cards or graph leaves qualify. `BlentoChoice.svelte` checks the owner’s local draft before offering reuse. Reuse calls `import.remote.ts` with the expected DID; the server checks the session and native site again. Start fresh goes through the normal blank-site and explicit guest handoff UI. Neither choice publishes.
 
-1. **The dino and tetris tiles are published** and their URIs are in `TILES`
-   (docs/phase-2.md, "Tiles"). Until then those sites have no other editor.
-2. **The rollout:** `PUBLIC_EDITOR=v3` and `PUBLIC_ATMO_WRITE=1` on `atmo-page`, with
-   `PUBLIC_ATMO_WRITE_DIDS` unset (everyone), for at least a week without write-path errors.
-   During that week the legacy editor is still the fallback for dino/tetris sites.
-3. **A home for the old blog posts** (below).
+`page-editor/drafts.ts` stores the immutable starting document in IndexedDB alongside Kit’s DID-scoped replay index. The first committed choice wins. A pre-cutover draft targeting the deterministic Blento home needs that base reconstructed once. Guest drafts are in a different database. A choice is local to this browser and origin until publication. Other devices cannot see unpublished choices. A failed read or local reservation is not an empty site. Unsupported games, unmapped cards and missing required media stop reuse; retry or start fresh. External assets still go through Kit’s publish tasks, which can report simplifications.
 
-## Users mid-edit
+Publish writes native pages first and the site record last. On failure keep the draft, retry or review the conflict. Do not delete the site record to roll back a release: doing that can expose the public Blento fallback again. `PUBLIC_ATMO_WRITE` and `PUBLIC_ATMO_WRITE_DIDS` control publishing, not editor selection. Generic repo commands no longer accept Blento page mutations. Old unsaved editor tabs must finish before cutover. The separately confirmed **Delete website** action still explicitly includes original Blento records and the home publication to prevent fallback resurrection. It is not a draft reset.
 
-The legacy editor keeps its unsaved state in the page only (no draft storage). When the flags
-flip, or this PR deploys:
+## Checks
 
-- An open legacy editor still holds the old bundle. Its Save calls `putRecord` for
-  `app.blento.*` through `repo.remote.ts`. **Keep the `app.blento.*` collections writable for one
-  release after the editor is removed**, so a tab that was open across the deploy can still save
-  (SvelteKit reloads on a version mismatch for navigations, not for remote calls already in
-  flight). That save is then invisible on atmo.page once the site is migrated; acceptable, and
-  the same as today's "the legacy editor says so on a stored site" case.
-- After that release, drop the `app.blento.*` collections from `writableCollections`. **Keep them
-  in `scopes` until the permission-set release** (docs/phase-2.md, "Scopes"): changing the
-  scope list asks everyone to consent again, so bundle it with `include:page.atmo.authEdit`.
-- Nobody loses records: the first save in the new editor writes `page.atmo` from the converted
-  legacy records, and legacy records are never changed or deleted.
-
-## Order
-
-Each step is its own PR and deployable alone.
-
-1. **Flags on for everyone** (config only, `wrangler.jsonc`): `PUBLIC_EDITOR=v3`,
-   `PUBLIC_ATMO_WRITE=1`, no DID list. The legacy editor stays reachable for dino/tetris sites.
-2. **Tiles published:** real URIs in `TILES`; remove placeholder checks and decide how to
-   handle unmapped cards in `legacyDocument()`.
-3. **Remove the legacy editor** (the main PR; contents below).
-4. **One release later:** `app.blento.*` out of `writableCollections`.
-5. **Old blog** (below), independent of 3.
-6. **Permission set** (with the cutover): `scopes` become `include:page.atmo.authEdit` plus what
-   the app writes outside `page.atmo`; one new consent.
-
-## What goes in step 3
-
-Routes:
-
-- `[[actor=actor]]/(pages)/+layout.server.ts`: the whole legacy branch after `loadDocument()`
-  (`loadData`, `hasStoredSite`/`storedAtmoSite`, the second `canonicalSiteUrl`). A site
-  `loadDocument()` cannot open returns an error page instead.
-- `(pages)/edit/+page.svelte`: always `PageEditor`.
-
-Files that only the legacy editor uses:
-
-- `lib/website/edit/EditableWebsite.svelte`, `EditTopBar.svelte`, `SaveModal.svelte`.
-- `lib/helpers/save.ts` and `save.test.ts`.
-- `lib/website/data/load.ts`: `loadData`, `migrateCard`/`migrateData`/`checkData`,
-  `loadFromContrail`, `getSelfPublicationFromPDS`. Keep (move to `lib/atmo/`) what the renderer
-  imports: `extractProfileData`, `formatPronouns`, `getPronounsFromPDS`, `loadAdditionalData`,
-  `tryContrail`, `ContrailProfile`.
-- `lib/website/data/graph.ts` and `graph.test.ts` (the `app.blento.node` read for the legacy
-  editor; the renderer reads that format through `migrate()` in `@blento/legacy-migrate`).
-- Layout and editing UI, including `SettingsOverlay`, `LayoutSection`,
-  `GridSection/EditingGridSection.svelte` and `add-item.ts`, once no other consumers remain.
-- `lib/sections/` `HeroSection` and `SectionComponents` (the renderer draws sections itself).
-- Card definitions of retired types (`blueskyProfile`, `kichRecipe`, `kichRecipeCollection`,
-  `kichCookingLog`, `listenbrainzTop*`, `npmxLikesLeaderboard`, `producthunt`, `baserow-form`,
-  `buttondown`, `updatedBlentos`, …): `migrate()` turns them into link cards, so only the legacy
-  editor still draws them. Remove from `cards/index.ts` with their folders, and the
-  `loadData`/`loadDataServer` of every type `atmo/cards.server.ts` has an adapter for.
-- `WebsiteData`'s legacy-only fields (`hasLayoutIssue`, `cards`/`sections` as the source of
-  truth), once the renderer's `legacy` object in `view.server.ts` no longer needs them.
-
-Flags:
-
-| Variable                 | After step 3                                                 |
-| ------------------------ | ------------------------------------------------------------ |
-| `PUBLIC_EDITOR`          | Removed. `editorFor()` goes; the editor is the editor.       |
-| `PUBLIC_ATMO_WRITE`      | Kept as the write kill switch (docs/phase-2.md, "Rollback"). |
-| `PUBLIC_ATMO_WRITE_DIDS` | Removed, or kept only to restrict writes in an emergency.    |
-| `THEME_PREVIEW`          | Unchanged.                                                   |
-
-Without `PUBLIC_ATMO_WRITE` the editor opens and its Save says saving is off, as today.
-
-Tests: the e2e tests "an account that is not on the allowlist keeps the legacy editor and legacy
-saves", "the legacy editor says so on a site already stored as page.atmo" and `flows.spec.ts`'s
-"editing a card saves to the PDS" (legacy card storage) go or move to v3;
-`flags.test.ts` shrinks to the write switch.
-
-Contrail: keep indexing `app.blento.card`/`.section`/`.node`/`.page`. Convert-on-read needs them
-for every site not yet migrated, which is most of them for a long time.
-
-## The old blog
-
-The renderer has item pages (`/blog/:rkey`) but convert-on-read does not make one, so the old
-post URLs are only served by the legacy routes. Before they go:
-
-- **Redirects at cutover:** `blento.app/<handle>/blog/<rkey>` → `atmo.page/<handle>/blog/<rkey>`
-  works only while these routes exist. Either keep them (as now) until the posts have moved, or
-  have the blento Worker redirect to the post's new item page once there is one.
-- **Custom domains:** `me.flo-bit.dev/blog/<rkey>` is served by the same route when the domain
-  points at `atmo-page`. Same choice.
-- **Migration option:** on read (and on first save), give a site that has `site.standard.document`
-  records of its `blento.self` publication a Posts page: `migrate()` adds a page at `/blog`
-  (a list of `#documents` with `itemPage`) and an item page at `/blog/:rkey`, as the
-  multipage editor's "Posts" kind does. Then `/blog` and `/blog/<rkey>` keep their URLs on every
-  host, and the routes and the `/blog` refusal in `editor/pages.ts` (`SHADOWED_PATHS`) can go.
-  `/blog/new` needs a replacement in the editor (a "new post" on the Posts page) or goes, with
-  writing left to other standard.site apps.
-- The event routes (`/event/create`, `/event/r/<rkey>`) are app features, not legacy; they stay,
-  and so does their entry in `SHADOWED_PATHS`.
-
-## blento.app
-
-`main` no longer builds a byte-identical blento.app (PR 11 removed the old renderer it used to
-view sites). The `blento` environment in `wrangler.jsonc` stays for history; blento.app deploys
-from `blento-stable` until the cutover.
+See [Testing](Testing.md). `load.server.test.ts` exercises strict reads, unsupported records and duplicate registration. `e2e/review-blento.spec.ts` uses fictional local owners, `e2e/drafts.spec.ts` tests IndexedDB races, and the Snowglobe suites exercise disposable PDS publication. Stored HTML changes require a render version bump and inspection of `pnpm test:update`.

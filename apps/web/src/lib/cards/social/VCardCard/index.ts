@@ -1,6 +1,5 @@
 import { user } from '#lib/atproto/auth.svelte.ts';
 import type { CardDefinition } from '../../types';
-import VCardCard from './VCardCard.svelte';
 import VCardCardSettings from './VCardCardSettings.svelte';
 
 export * from '#lib/page/cards/vcard/vcard.ts';
@@ -8,7 +7,6 @@ import { emptyVCardFields, generateVCard } from '#lib/page/cards/vcard/vcard.ts'
 
 export const VCardCardDefinition = {
 	type: 'vcard',
-	contentComponent: VCardCard,
 	settingsComponent: VCardCardSettings,
 
 	createNew: (card) => {

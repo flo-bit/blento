@@ -14,7 +14,7 @@ const origin = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	testDir: './e2e',
 	testMatch:
-		/\/(homepage|guest|guest-tabs|drafts|map|map-credits|social|social-defaults|button-defaults|card-keys|sections|community|media|story|studio|page-stickers|typography|compact|feeds|crop|interactions|adjust|appearance|header|clearance|section-style|section-paper|sticker-book|responsive-art|compose|webtile|gestures|corners|plyr|dev-cards|review-[a-z-]+)\.spec\.ts$/,
+		/\/(homepage|placement|canvas|guest|guest-tabs|drafts|map|map-credits|social|social-defaults|button-defaults|card-keys|sections|community|media|story|studio|page-stickers|typography|compact|feeds|crop|interactions|adjust|appearance|header|clearance|section-style|section-paper|sticker-book|responsive-art|compose|webtile|gestures|corners|plyr|dev-cards|review-[a-z-]+)\.spec\.ts$/,
 	workers: 1,
 	forbidOnly: !!process.env.CI,
 	timeout: 150_000,
@@ -31,7 +31,6 @@ export default defineConfig({
 			DEV_WRANGLER_CONFIG: 'wrangler.e2e.jsonc',
 			PUBLIC_DOMAIN: origin,
 			PUBLIC_HOMEPAGE: '1',
-			PUBLIC_EDITOR: 'v3',
 			PUBLIC_SUBDOMAINS: 'true',
 			PUBLIC_ATMO_WRITE: '0',
 			CLIENT_ASSERTION_KEY: ''

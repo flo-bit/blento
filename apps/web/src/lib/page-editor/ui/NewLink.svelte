@@ -9,9 +9,13 @@
 	import { detectPlatform, platformsData } from '../../page/platforms.ts';
 	import Sheet from './Sheet.svelte';
 	import WebTilePicker from './WebTilePicker.svelte';
+	import Destination from './Destination.svelte';
+	import { linkedPage } from '../destination.ts';
+	import type { EditorState } from '../editor.svelte.ts';
 	const phone = new MediaQuery('(width < 48rem)', false);
 	const Dialog = $derived(phone.current ? Sheet : Modal);
 	let {
+		ed,
 		button,
 		social,
 		bigIcon = false,
@@ -21,6 +25,8 @@
 		onswitch,
 		oncancel
 	}: {
+		/** Offers the site's pages too. */
+		ed?: EditorState;
 		button: boolean;
 		social: boolean;
 		bigIcon?: boolean;
@@ -33,7 +39,8 @@
 	const id = $props.id();
 	let address = $state('');
 	let title = $state('');
-	let uri = $derived(button ? buttonAddress(address) : toUri(address.trim()));
+	const page = $derived(ed && !social && !feed ? linkedPage(ed, address) : undefined);
+	let uri = $derived(page ? page.uri : button ? buttonAddress(address) : toUri(address.trim()));
 	// toUri would turn a bare mailbox into https://user@example.com: only a Button can hold one.
 	const contact = $derived(!button && !social && !feed ? contactAddress(address) : null);
 	let href = $derived(contact || (feed && !uri?.match(/^https?:\/\//)) ? undefined : uri);
@@ -54,7 +61,14 @@
 		}
 		if (platform) return onadd({ href, platform, color: platformsData[platform].hex });
 		const text = title.trim();
-		onadd(button ? { href, text: text || href } : text ? { href, title: text } : { href });
+		const fallback = page?.title ?? href;
+		onadd(
+			button
+				? { href, text: text || fallback }
+				: text || page
+					? { href, title: text || fallback }
+					: { href }
+		);
 	}
 </script>
 
@@ -81,18 +95,27 @@
 	{#if tile}<WebTilePicker choose={onadd} />{:else}
 		<form class="grid gap-4" onsubmit={submit}>
 			<div class="grid gap-1.5">
-				<Label for={`${id}-href`}>{button ? 'URL, email or phone (+ country code)' : 'URL'}</Label>
-				<Input
-					id={`${id}-href`}
-					inputmode={button ? 'text' : 'url'}
-					data-autofocus
-					autocomplete="off"
-					autocapitalize="off"
-					placeholder={feed ? 'example.com/feed.xml' : social ? 'github.com/you' : 'example.com'}
-					onpaste={social ? pasteAddresses : undefined}
-					bind:value={address}
-					aria-invalid={!!contact || (invalid && (batch ? 'error' in batch || unsupported : !href))}
-				/>
+				{#if ed && !social && !feed}<Destination
+						{ed}
+						{button}
+						autofocus
+						bind:address
+						invalid={invalid && !href}
+					/>{:else}<Label for={`${id}-href`}>
+						{button ? 'URL, email or phone (+ country code)' : 'URL'}
+					</Label>
+					<Input
+						id={`${id}-href`}
+						inputmode={button ? 'text' : 'url'}
+						data-autofocus
+						autocomplete="off"
+						autocapitalize="off"
+						placeholder={feed ? 'example.com/feed.xml' : social ? 'github.com/you' : 'example.com'}
+						onpaste={social ? pasteAddresses : undefined}
+						bind:value={address}
+						aria-invalid={!!contact ||
+							(invalid && (batch ? 'error' in batch || unsupported : !href))}
+					/>{/if}
 				{#if social && batch && 'error' in batch && invalid}<p
 						role="alert"
 						class="text-sm text-red-600 dark:text-red-400"

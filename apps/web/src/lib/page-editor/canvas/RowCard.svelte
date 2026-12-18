@@ -10,6 +10,7 @@
 	import Leaf from './Leaf.svelte';
 	import TextScale from './TextScale.svelte';
 	import FeedRow from './FeedRow.svelte';
+	import { feedMessage } from '../bridge.ts';
 	import { controlsFor } from './controls.ts';
 
 	let {
@@ -68,10 +69,11 @@
 	}}
 	onkeydown={keys}
 >
-	{#if feed && (leaf?.body.kind === 'fallback' || (leaf?.body.kind === 'list' && !leaf.body.entries?.length && !leaf.body.events))}
+	{#if feed && feedMessage(leaf)}
 		<FeedRow
 			{feed}
 			guest={!ed.publications}
+			message={feedMessage(leaf)}
 			edit={() => {
 				ed.select(node.id);
 				ed.openFeed(feed, node);

@@ -1,11 +1,9 @@
 import type { CardDefinition } from '../../types';
-import VideoCard from './VideoCard.svelte';
 import CreateVideoCardModal from './CreateVideoCardModal.svelte';
 import { getVideoAspectRatio, uploadVideoToBsky } from './upload';
 
 export const VideoCardDefinition = {
 	type: 'video',
-	contentComponent: VideoCard,
 	creationModalComponent: CreateVideoCardModal,
 	createNew: (card) => {
 		card.cardType = 'video';

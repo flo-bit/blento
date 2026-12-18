@@ -145,7 +145,6 @@
 				"PAGE_STORE": "1",
 				// Guest editing and signed-in publishing on atmo.page. Leave PUBLIC_ATMO_WRITE_DIDS
 				// unset for the public rollout; an empty string disables access for everyone.
-				"PUBLIC_EDITOR": "v3",
 				"PUBLIC_ATMO_WRITE": "1"
 			},
 			"r2_buckets": [

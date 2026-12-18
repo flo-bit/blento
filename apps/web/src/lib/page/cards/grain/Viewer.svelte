@@ -135,11 +135,31 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
+	.tool:focus-visible,
+	.print:focus-visible {
+		outline: 2px solid white;
+		outline-offset: 2px;
+		box-shadow: 0 0 0 5px black;
+	}
+	@media (hover: hover) {
+		.tool:hover {
+			box-shadow: inset 0 0 0 1px currentColor;
+		}
+	}
 	.tool[aria-pressed='true'] {
 		background: white;
 		color: black;
 	}
 	@media (prefers-reduced-motion: no-preference) {
+		.tool {
+			transition:
+				scale 120ms ease-out,
+				background-color 120ms,
+				color 120ms;
+		}
+		.tool:active {
+			scale: 0.94;
+		}
 		.print span {
 			transition: transform 180ms ease-out;
 		}

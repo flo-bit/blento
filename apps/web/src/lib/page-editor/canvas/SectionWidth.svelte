@@ -223,7 +223,7 @@
 				'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
 		]}
 		style:top={drag ? `${drag.top}px` : '50%'}
-		style:translate="{side * 50}% -50%"
+		style:translate="0 -50%"
 		onpointerdown={(e) => start(e, side)}
 		onpointermove={move}
 		onpointerup={end}
@@ -238,7 +238,6 @@
 		}}
 	>
 		<span
-			style:translate="{side * 10}px"
 			aria-hidden="true"
 			class="bg-base-50 dark:bg-base-900 border-base-400 dark:border-base-500 pointer-events-none h-7 w-2 rounded-full border shadow-sm"
 		></span>

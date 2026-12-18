@@ -1,14 +1,9 @@
 import type { CardDefinition } from '../../types';
-import UpcomingEventsCard from './UpcomingEventsCard.svelte';
-import type { Did } from '@atcute/lexicons';
-import type { EventData } from '../EventCard';
-import { bySoonest } from '#lib/events/upcoming.ts';
 
 const EVENT_COLLECTION = 'community.lexicon.calendar.event';
 
 export const UpcomingEventsCardDefinition = {
 	type: 'upcomingEvents',
-	contentComponent: UpcomingEventsCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.h = 4;
@@ -17,25 +12,6 @@ export const UpcomingEventsCardDefinition = {
 	},
 	minW: 2,
 	minH: 3,
-
-	loadData: async (_items, { did }) => {
-		const { listRecords } = await import('#lib/atproto/methods.ts');
-		const records = await listRecords({
-			did: did as Did,
-			collection: EVENT_COLLECTION,
-			limit: 100
-		});
-
-		// Every event, soonest first: the card drops what is over when it is shown, so the page
-		// does not depend on when it was rendered (lib/events/upcoming.ts).
-		const events: Array<EventData & { rkey: string }> = records.map((record) => ({
-			...(record.value as EventData),
-			rkey: (record.uri as string).split('/').pop() || ''
-		}));
-		events.sort(bySoonest);
-
-		return { events };
-	},
 
 	name: 'Upcoming Events',
 	keywords: ['events', 'hosting', 'calendar', 'upcoming'],

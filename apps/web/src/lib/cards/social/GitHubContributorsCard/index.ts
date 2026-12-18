@@ -1,21 +1,9 @@
 import type { CardDefinition } from '../../types';
-import GitHubContributorsCard from './GitHubContributorsCard.svelte';
 import CreateGitHubContributorsCardModal from './CreateGitHubContributorsCardModal.svelte';
 import GitHubContributorsCardSettings from './GitHubContributorsCardSettings.svelte';
-import { fetchGitHubContributors } from './api.remote';
-
-export type GitHubContributor = {
-	username: string;
-	avatarUrl: string | null;
-	contributions: number;
-	anonymous: boolean;
-};
-
-export type GitHubContributorsLoadedData = Record<string, GitHubContributor[] | undefined>;
 
 export const GitHubContributorsCardDefinition = {
 	type: 'githubContributors',
-	contentComponent: GitHubContributorsCard,
 	creationModalComponent: CreateGitHubContributorsCardModal,
 	settingsComponent: GitHubContributorsCardSettings,
 	createNew: (card) => {
@@ -25,38 +13,6 @@ export const GitHubContributorsCardDefinition = {
 		card.mobileH = 4;
 		card.cardData.owner = '';
 		card.cardData.repo = '';
-	},
-	loadData: async (items) => {
-		const contributorsData: GitHubContributorsLoadedData = {};
-		for (const item of items) {
-			const { owner, repo } = item.cardData;
-			if (!owner || !repo) continue;
-			const key = `${owner}/${repo}`;
-			if (contributorsData[key]) continue;
-			try {
-				const data = await fetchGitHubContributors({ owner, repo });
-				if (data) contributorsData[key] = data;
-			} catch (error) {
-				console.error('Failed to fetch GitHub contributors:', error);
-			}
-		}
-		return contributorsData;
-	},
-	loadDataServer: async (items) => {
-		const contributorsData: GitHubContributorsLoadedData = {};
-		for (const item of items) {
-			const { owner, repo } = item.cardData;
-			if (!owner || !repo) continue;
-			const key = `${owner}/${repo}`;
-			if (contributorsData[key]) continue;
-			try {
-				const data = await fetchGitHubContributors({ owner, repo });
-				if (data) contributorsData[key] = data;
-			} catch (error) {
-				console.error('Failed to fetch GitHub contributors:', error);
-			}
-		}
-		return contributorsData;
 	},
 	onUrlHandler: (url, item) => {
 		const match = url.match(/github\.com\/([^/]+)\/([^/]+)/);

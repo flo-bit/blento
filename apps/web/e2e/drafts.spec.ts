@@ -23,6 +23,56 @@ test.beforeEach(async ({ page }) => {
 	await page.goto('https://drafts.invalid/');
 });
 
+test('onboarding reserves one base, respects an existing owner draft and rejects foreign data', async ({
+	page
+}) => {
+	const result = await page.evaluate(async (k) => {
+		const { startingPoint, clearStartingPoint, idbDrafts }: StorageModule = await import(k.module);
+		const did = 'did:plc:test';
+		const point = (rkey: string) =>
+			({
+				doc: {
+					did,
+					origin: 'blank',
+					site: { cid: null, value: { home: `at://${did}/page.atmo.page/${rkey}` } },
+					pages: [{ rkey, cid: null, value: { site: `at://${did}/page.atmo.site/self` } }],
+					tasks: [],
+					deleted: []
+				}
+			}) as unknown as import('../src/lib/page-editor/drafts.ts').StartingPoint;
+		const [a, b] = await Promise.all([
+			startingPoint(did, point('a')),
+			startingPoint(did, point('b'))
+		]);
+		const foreign = await startingPoint('did:plc:other', point('wrong')).then(
+			() => false,
+			() => true
+		);
+		const before = (await startingPoint(did)).base;
+		await clearStartingPoint(did);
+		const drafts = idbDrafts();
+		await drafts.get(k.index);
+		await drafts.set(k.page, { revision: 'owner', did });
+		const after = await startingPoint(did, point('c'));
+		return {
+			same: a.base?.doc.pages[0].rkey === b.base?.doc.pages[0].rkey,
+			foreign,
+			before: !!before,
+			existing: after.existing,
+			replaced: !!after.base,
+			owner: await drafts.get(k.page)
+		};
+	}, keys);
+	expect(result).toEqual({
+		same: true,
+		foreign: true,
+		before: true,
+		existing: true,
+		replaced: false,
+		owner: { revision: 'owner', did: 'did:plc:test' }
+	});
+});
+
 test('a stale flush cannot adopt, overwrite or unlist another tab’s new upload', async ({
 	page
 }) => {
