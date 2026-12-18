@@ -84,7 +84,7 @@ export const GROUP_WORDS: Record<Group, string> = {
 	'Photos & video': 'media photos videos',
 	Music: 'media audio',
 	Social: 'people',
-	'Writing & reading': 'content blog',
+	'Writing & reading': 'content',
 	Developer: 'code social',
 	Widgets: 'utilities tools',
 	Creative: 'visual fun'
@@ -129,6 +129,7 @@ export const FAMILIES: Record<string, string> = {
 };
 /** Tile order inside each category: card families, `app-<id>` integrations and extras. */
 export const TILE_ORDER = [
+	'split-default',
 	'link',
 	'text',
 	'image',

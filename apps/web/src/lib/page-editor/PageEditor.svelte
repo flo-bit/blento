@@ -1978,7 +1978,7 @@
 			onCloseAutoFocus={closeFocus}
 			class={adding === 'sticker'
 				? 'w-80'
-				: 'flex h-[min(40rem,calc(100dvh-10rem))] max-h-[calc(100dvh-10rem)] w-[32rem] flex-col has-[[data-picker-header]]:[&>header]:hidden'}
+				: 'flex h-[min(40rem,calc(100dvh-10rem))] max-h-[calc(100dvh-10rem)] w-[32rem] flex-col'}
 		>
 			{#if adding === 'sticker'}
 				<StickerPicker

@@ -935,6 +935,8 @@ export class EditorState {
 	setSocialShape(node: PageNode, shape: 'single' | 'row'): string | undefined {
 		const type = this.typeOf(node);
 		const { placement, id } = node;
+		const card: Record<string, unknown> = { ...node.style };
+		delete card.look;
 		let next: PageNode;
 		let from = id,
 			to = id;
@@ -960,7 +962,8 @@ export class EditorState {
 					wrap: true,
 					align: 'center'
 				},
-				style: { align: 'center', verticalAlign: 'center' },
+				// The card's colour and rotation stay with the card. Looks differ by shape.
+				style: { ...card, align: 'center', verticalAlign: 'center' },
 				children: [link],
 				...(placement && { placement })
 			};
@@ -968,6 +971,10 @@ export class EditorState {
 			const [link] = node.children!;
 			from = link.id;
 			next = { ...link, id, ...(placement && { placement }) };
+			const style = { ...link.style, ...card };
+			delete style.align;
+			delete style.verticalAlign;
+			if (Object.keys(style).length) next.style = style;
 		} else return 'Choose a single icon.';
 		// Tasks such as a pending icon upload follow the link to its new id.
 		const tasks = tasksOf(this.doc, this.page, everyId([node])).map((task): PageTask =>

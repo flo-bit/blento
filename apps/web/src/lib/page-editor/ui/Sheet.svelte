@@ -132,7 +132,9 @@
 			'top-auto bottom-0 left-0 max-h-[68dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 has-[[data-pin-preview]]:max-h-[94dvh] sm:p-5 sm:pb-8 [&>header_h2]:text-base',
 			// Close stays in reach while the sheet scrolls.
 			'[&_:is(input,textarea,select)]:scroll-mt-16 [&>header]:sticky [&>header]:-top-5 [&>header]:z-10 [&>header]:-mx-5 [&>header]:-mt-5 [&>header]:mb-0 [&>header]:bg-inherit [&>header]:px-5 [&>header]:pt-5 [&>header]:pb-3',
-			full && 'top-0 flex h-dvh max-h-none flex-col rounded-none border-0 pb-0 sm:pb-0'
+			full && 'top-0 flex h-dvh max-h-none flex-col rounded-none border-0 pb-0 sm:pb-0',
+			// A picker step brings its own Back, title and Close.
+			'has-[[data-picker-header]]:[&>header]:hidden'
 		)}
 	>
 		{@render children()}

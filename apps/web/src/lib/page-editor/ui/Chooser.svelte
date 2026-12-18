@@ -22,9 +22,7 @@
 	import { bigSocialSettings, pasteAddresses, platformQuery, socialBatch } from '../social.ts';
 	import {
 		FAMILIES,
-		GROUPS,
 		GROUP_WORDS,
-		TILE_ORDER,
 		familyOf,
 		matches,
 		socialIcons,
@@ -33,6 +31,7 @@
 		type Group
 	} from '../registry.ts';
 	import { logoOf, TILE_LOGOS, type TileLogo } from '../tile-logos.ts';
+	import { alsoReads, families, groupTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
 	import ActionRow from './ActionRow.svelte';
@@ -229,12 +228,7 @@
 	});
 	/** One tile per service. A tile with one fitting variant adds it at once. */
 	const tilesByFamily = $derived.by(() => {
-		const families = new Map<string, Element[]>();
-		for (const entry of fitting) {
-			const key = familyOf(entry);
-			families.set(key, [...(families.get(key) ?? []), entry]);
-		}
-		return [...families].map(([key, members]): Result => {
+		return [...families(fitting)].map(([key, members]): Result => {
 			const [first] = members;
 			if (members.length === 1)
 				return {
@@ -257,20 +251,13 @@
 			};
 		});
 	});
-	const order = (key: string) => {
-		const at = TILE_ORDER.indexOf(key);
-		return at < 0 ? TILE_ORDER.length : at;
-	};
 	const groups = $derived(
-		GROUPS.map((name) => ({
-			name,
-			entries: [
-				...(name === 'Basics' ? originalSide : []),
-				...[...tilesByFamily, ...apps, ...extras.filter((e) => e.key === 'sticker')]
-					.filter((entry) => entry.group === name)
-					.sort((a, b) => order(a.key) - order(b.key))
-			]
-		})).filter((group) => group.entries.length)
+		groupTiles([
+			...originalSide,
+			...tilesByFamily,
+			...apps,
+			...extras.filter((e) => e.key === 'sticker')
+		])
 	);
 	const members = $derived(family ? fitting.filter((e) => familyOf(e) === family!.key) : []);
 	// A family can lose its fitting variants when the destination changes.
@@ -394,6 +381,17 @@
 				icon: first.element.icon,
 				hint: '',
 				run: () => onpick(first.element, first.settings)
+			});
+		// Another variant of the same service reads this link too (a repository's contributors).
+		for (const other of alsoReads(fitting, href, first?.element))
+			options.push({
+				key: `also-${other.element.type.type}`,
+				drag: other,
+				name: `Add as ${other.element.name}`,
+				icon: other.element.icon,
+				logo: logoOf(other.element.type.type, other.element.family),
+				hint: '',
+				run: () => onpick(other.element, other.settings)
 			});
 		const plain = fitting.find((e) => e.type.cardType === 'link');
 		if (plain && plain !== first?.element && /^https?:/i.test(href))
