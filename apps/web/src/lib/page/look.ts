@@ -133,6 +133,7 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 	rssFeed: articles,
 	latestPost: [look('quote', 'Text first', 'quote'), look('media', 'Media first', 'cover')],
 	blueskyPost: [look('quote', 'Text first', 'quote'), look('media', 'Media first', 'cover')],
+	pinnedPost: [look('quote', 'Text first', 'quote'), look('media', 'Media first', 'cover')],
 	link: [
 		look('editorial', 'Editorial', 'feature'),
 		look('minimal', 'Minimal', 'type'),

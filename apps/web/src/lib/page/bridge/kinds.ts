@@ -169,6 +169,24 @@ function embed(uriValue: unknown, provider: string | undefined, title?: unknown)
 /** The page's caption of a card that has a fallback: the label, else what the card is. */
 const caption = (data: Data, title: string) => str(data.label) ?? title;
 
+const DID_ACTOR = /^did:[a-z]+:[a-zA-Z0-9._:%-]{1,2048}$/;
+
+/** The profile a pinned post card reads: the owner's, or a chosen account's (a DID). */
+function pinnedParts(data: Data, ctx: PartsContext): Parts {
+	const did = str(data.did);
+	const actor = did && DID_ACTOR.test(did) ? did : undefined;
+	const input = query('app.bsky.actor.getProfile', { actor: actor ?? OWNER });
+	return {
+		content: { $type: `${CONTENT}view`, input: input.name },
+		// A repin is a change of the profile record: read it fresh rather than from a 5 minute copy.
+		inputs: [{ ...input, freshness: { maxAge: 60 } }],
+		fallback: fallback(
+			caption(data, 'Pinned Bluesky post'),
+			`https://bsky.app/profile/${actor ?? ctx.did}`
+		)
+	};
+}
+
 /** An AT URI as stored: a handle in it is resolved by the write step. */
 function atUri(value: unknown, field: string, ctx: PartsContext): string | undefined {
 	const uri = str(value);
@@ -625,6 +643,14 @@ const kinds: CardKind[] = [
 				1,
 				fallback(caption(data, 'Latest Bluesky post'), `https://bsky.app/profile/${ctx.did}`)
 			) as Parts
+	},
+	{
+		// The account's current pinned post: its profile is read on every render, so a repin shows
+		// without an edit. Apps that do not draw it link to the profile.
+		kind: 'pinnedPost',
+		cardType: 'pinnedPost',
+		level: 'content',
+		parts: (data, ctx) => pinnedParts(data, ctx) as Parts
 	},
 	{
 		kind: 'blueskyFeed',

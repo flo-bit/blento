@@ -189,6 +189,11 @@ export const FIXTURES: Fixture[] = [
 		loaded: { feed: [{ post: post(2, art('rumours')) }] }
 	},
 	{
+		type: 'pinnedPost',
+		cardData: {},
+		loaded: { post: post(4, art('abbey-road')), state: 'pinned' }
+	},
+	{
 		type: 'blueskyPost',
 		cardData: { uri: `at://${DID}/app.bsky.feed.post/p3` },
 		loaded: post(3, art('abbey-road'))

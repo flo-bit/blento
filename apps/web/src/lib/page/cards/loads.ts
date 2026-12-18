@@ -188,6 +188,38 @@ export async function blueskyPost(node: PageNode, sources: SourceReader) {
 	return (result as SourceResult<{ posts: unknown[] }>).data!.posts[0] ?? undefined;
 }
 
+/**
+ * The post an account has pinned on Bluesky right now, read from its profile on every load: a
+ * repin shows on the next render, never a post frozen when the card was added. `{ post: null }`
+ * when nothing is pinned or the pinned post is gone (`state` says which). Undefined when the
+ * profile could not be read. Never the latest post instead.
+ */
+export async function pinnedPost(
+	node: PageNode,
+	sources: SourceReader
+): Promise<{ post: unknown; state: 'pinned' | 'none' | 'missing' } | undefined> {
+	const { inputs } = await sources.resolveNode(node);
+	const profile = inputs[mainInput(node)];
+	if (!isMethod(profile as never, 'app.bsky.actor.getProfile')) return undefined;
+	const data = obj((profile as SourceResult<unknown>).data);
+	const did = str(data.did);
+	const uri = str(obj(data.pinnedPost).uri);
+	// Only a post of this account; a pin record that names anything else is no pin.
+	const match = uri && did ? /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/]+)$/.exec(uri) : null;
+	if (!match || match[1] !== did) return { post: null, state: 'none' };
+	const result = await sources.resolveSource({
+		$type: 'page.atmo.source#query',
+		target: { $type: 'page.atmo.source#endpoint', uri: BSKY_APPVIEW },
+		method: 'app.bsky.feed.getPosts',
+		params: { uris: [uri] }
+	} as never);
+	if (!isMethod(result as never, 'app.bsky.feed.getPosts')) return undefined;
+	const post = (result as SourceResult<{ posts: { uri?: unknown }[] }>).data!.posts.find(
+		(entry) => entry.uri === uri
+	);
+	return post ? { post, state: 'pinned' } : { post: null, state: 'missing' };
+}
+
 /** A record in the shape `listRecords` gave the old loaders. */
 const raw = (record: RecordEntry & { cid?: string }) => ({
 	uri: record.uri,

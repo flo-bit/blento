@@ -71,6 +71,7 @@ export const eventFeed = (count: number): Feed => ({
 const SOURCE_APPS: Record<string, App['id']> = {
 	blueskyPost: 'bluesky',
 	latestPost: 'bluesky',
+	pinnedPost: 'bluesky',
 	blueskyFeed: 'bluesky',
 	blueskyMedia: 'bluesky',
 	event: 'events',
@@ -85,6 +86,7 @@ export function isSourceElement(element: Element) {
 	return [
 		'blueskyPost',
 		'latestPost',
+		'pinnedPost',
 		'blueskyFeed',
 		'blueskyMedia',
 		'event',

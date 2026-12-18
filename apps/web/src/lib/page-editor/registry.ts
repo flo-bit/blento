@@ -59,6 +59,7 @@ import { isSocialGroup, SOCIAL_PRESET } from '../page/social.ts';
 import { bigSocialSettings } from './social.ts';
 import { webTile } from './webtile.ts';
 import { atmochiPet } from './atmochi.ts';
+import { pinnedPost } from './pinned.ts';
 import { configuredFeed } from '../page/feed.ts';
 import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
@@ -383,6 +384,13 @@ const SPECS: Spec[] = [
 		keywords: 'bluesky newest'
 	},
 	{
+		cardType: 'pinnedPost',
+		name: 'Pinned post',
+		icon: MessageCircle,
+		group: 'Social',
+		keywords: 'bluesky pinned pin my post'
+	},
+	{
 		cardType: 'blueskyPost',
 		name: 'Bluesky post',
 		icon: MessageCircle,
@@ -608,7 +616,7 @@ const SPECS: Spec[] = [
 ];
 
 /** The type a new card of a legacy card type is (the creatable one of its kinds). */
-const cardTypes = [...coreCardTypes, webTile, atmochiPet];
+const cardTypes = [...coreCardTypes, webTile, atmochiPet, pinnedPost];
 const byType = new Map(
 	cardTypes
 		.filter((type) => type.create && type.type === type.cardType)
