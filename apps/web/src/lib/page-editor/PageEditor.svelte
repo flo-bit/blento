@@ -853,7 +853,7 @@
 				ed.insertion = target;
 				ed.slot = target.collection ? null : cardSlot(ed.open);
 				if ('layout' in item) void insertLayout(item.layout);
-				else if ('element' in item) pick(item.element, item.settings);
+				else if ('element' in item) pick(item.element, item.settings, item.prefill);
 				else if ('family' in item) {
 					// Choose the variant for the destination it was dropped on, if there is a choice.
 					const fit = ed.fitting.filter((entry) => familyOf(entry) === item.family);

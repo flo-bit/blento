@@ -301,3 +301,32 @@ test('drag an existing link List to Grid and back with identity, undo, redo and 
 	await button(page, 'Preview').click();
 	await expect(page.locator('a[href="https://example.org/studio"]')).toBeVisible();
 });
+test('a platform found by name starts its address when clicked or dragged', async ({ page }) => {
+	await page.setViewportSize({ width: 1320, height: 1000 });
+	await add(page, 'Grid');
+	const grid = page.locator('[data-transfer-grid]');
+	const url = page.getByRole('dialog').getByLabel('URL');
+	for (const name of ['Big social icon', 'Social icons']) {
+		const option = page.getByRole('option').filter({ hasText: name });
+		// Click.
+		await plus(page).click();
+		await search(page).fill('instagram');
+		await option.click();
+		await expect(url).toHaveValue('instagram.com/');
+		await button(page, 'Cancel').click();
+		// Drag onto the Grid.
+		await plus(page).click();
+		await search(page).fill('instagram');
+		const r = (await option.boundingBox())!;
+		await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(r.x + r.width / 2 - 20, r.y + r.height / 2);
+		await expect(page.locator('[data-picker-drag]')).toBeVisible();
+		const g = (await grid.boundingBox())!;
+		await page.mouse.move(g.x + g.width * 0.7, g.y + g.height * 0.3, { steps: 8 });
+		await page.mouse.up();
+		await expect(url).toHaveValue('instagram.com/');
+		await button(page, 'Cancel').click();
+		await expect(grid.locator('[data-node]')).toHaveCount(0);
+	}
+});

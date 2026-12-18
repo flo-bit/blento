@@ -20,7 +20,7 @@ import {
 import { integrationEntries } from './integrations.ts';
 
 export type PickerItem =
-	| { element: Element; settings?: Record<string, unknown> }
+	| { element: Element; settings?: Record<string, unknown>; prefill?: string }
 	| { layout: (typeof layouts)[number] }
 	| { app: string; initial?: string }
 	/** A tile with several variants: the variant is chosen after the drop. */

@@ -236,6 +236,50 @@ describe('Events and social presentation', () => {
 		if ('error' in many) throw new Error(many.error);
 		expect(ed.setSocialShape(ed.find(many.id)!.node, 'single')).toBe('Choose a single icon.');
 	});
+	it('keeps the caption and other card-level fields through both shapes, undo and redo', () => {
+		const ed = editor();
+		ed.beginAdd('global');
+		const single = elements.find((e) => e.type.type === 'bigsocial')!;
+		const added = ed.addElement(single, {
+			href: 'https://instagram.com/example',
+			platform: 'instagram',
+			color: 'FF0069'
+		});
+		if ('error' in added) throw new Error(added.error);
+		const original = ed.find(added.id)!.node;
+		// A saved caption, a Look, a colour and a field from another app.
+		const captioned = {
+			...original,
+			label: 'Follow along',
+			style: { ...original.style, look: 'ink', rotation: 3 },
+			extra: { from: 'another app' }
+		} as typeof original;
+		const replaced = ed.core.run('replaceNode', { page: ed.open, node: captioned });
+		expect('error' in replaced).toBe(false);
+		const before = structuredClone(ed.find(added.id)!.node);
+		expect(ed.setSocialShape(before, 'row')).toBeUndefined();
+		const row = ed.find(added.id)!.node as typeof before & { extra?: unknown };
+		expect(row.label).toBe('Follow along');
+		expect(row.extra).toEqual({ from: 'another app' });
+		expect(row.placement).toEqual(before.placement);
+		expect((row.style as { rotation?: number }).rotation).toBe(3);
+		// A single icon's Look is not a row Look; it waits on the link for the way back.
+		expect((row.style as { look?: string }).look).toBeUndefined();
+		expect(row.children![0].label).toBeUndefined();
+		expect(row.children![0].content).toEqual(before.content);
+		expect(validateRecord(ed.page.value)).toEqual([]);
+		expect(ed.setSocialShape(row, 'single')).toBeUndefined();
+		expect(ed.find(added.id)!.node).toEqual(before);
+		ed.undo();
+		expect(ed.find(added.id)!.node.label).toBe('Follow along');
+		expect(isSocialGroup(ed.find(added.id)!.node)).toBe(true);
+		ed.undo();
+		expect(ed.find(added.id)!.node).toEqual(before);
+		ed.redo();
+		expect(ed.find(added.id)!.node).toEqual(row);
+		ed.redo();
+		expect(ed.find(added.id)!.node).toEqual(before);
+	});
 	it('captures the destination before setup and cancels without a change', () => {
 		const ed = editor();
 		const links = ed.addSection('links')!;

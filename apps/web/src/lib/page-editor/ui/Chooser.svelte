@@ -297,6 +297,7 @@
 			? social.map((e) => ({
 					...item(e),
 					hint: platform.title,
+					drag: { element: e, prefill: platform.address },
 					run: () => onpick(e, undefined, platform.address)
 				}))
 			: [];

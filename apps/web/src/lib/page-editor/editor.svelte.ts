@@ -942,9 +942,16 @@ export class EditorState {
 	 * edit that keeps the card's id, placement, link, title, colour and icon image. */
 	setSocialShape(node: PageNode, shape: 'single' | 'row'): string | undefined {
 		const type = this.typeOf(node);
-		const { placement, id } = node;
-		const card: Record<string, unknown> = { ...node.style };
-		delete card.look;
+		const { id } = node;
+		// What belongs to the link itself; everything else (caption, placement, colour, unknown
+		// fields) belongs to the card and stays on the card in either shape.
+		const LINK = ['content', 'presentation', 'fallback'] as const;
+		const SHAPE = ['kind', 'preset', 'layout', 'children', 'generatedChildren', 'inputs'] as const;
+		const cardOf = (from: PageNode) => {
+			const rest: Record<string, unknown> = { ...from };
+			for (const key of [...LINK, ...SHAPE]) delete rest[key];
+			return rest as Partial<PageNode>;
+		};
 		let next: PageNode;
 		let from = id,
 			to = id;
@@ -954,13 +961,15 @@ export class EditorState {
 			let child = `social-1`;
 			for (let n = 2; taken.has(child); n++) child = `social-${n}`;
 			to = child;
-			const link: PageNode = {
-				id: child,
-				kind: 'leaf',
-				content: node.content,
-				...(node.presentation && { presentation: node.presentation })
-			};
+			const card = cardOf(node);
+			// Looks differ by shape: the icon's own Look waits on the link for the way back.
+			const { look, ...style } = (node.style ?? {}) as Record<string, unknown>;
+			const link: PageNode = { id: child, kind: 'leaf' };
+			for (const key of LINK)
+				if (node[key] !== undefined) Object.assign(link, { [key]: node[key] });
+			if (look !== undefined) link.style = { look } as PageNode['style'];
 			next = {
+				...card,
 				id,
 				kind: 'container',
 				preset: SOCIAL_PRESET,
@@ -970,19 +979,23 @@ export class EditorState {
 					wrap: true,
 					align: 'center'
 				},
-				// The card's colour and rotation stay with the card. Looks differ by shape.
-				style: { ...card, align: 'center', verticalAlign: 'center' },
-				children: [link],
-				...(placement && { placement })
+				style: { ...style, align: 'center', verticalAlign: 'center' } as PageNode['style'],
+				children: [link]
 			};
 		} else if (shape === 'single' && isSocialGroup(node) && node.children!.length === 1) {
 			const [link] = node.children!;
 			from = link.id;
-			next = { ...link, id, ...(placement && { placement }) };
-			const style = { ...link.style, ...card };
-			delete style.align;
-			delete style.verticalAlign;
-			if (Object.keys(style).length) next.style = style;
+			const card = cardOf(node);
+			const { align, verticalAlign, look, ...rest } = (node.style ?? {}) as Record<string, unknown>;
+			void align;
+			void verticalAlign;
+			void look;
+			const style = { ...link.style, ...rest };
+			next = { ...cardOf(link), ...card, id, kind: 'leaf' };
+			delete next.style;
+			for (const key of LINK)
+				if (link[key] !== undefined) Object.assign(next, { [key]: link[key] });
+			if (Object.keys(style).length) next.style = style as PageNode['style'];
 		} else return 'Choose a single icon.';
 		// Tasks such as a pending icon upload follow the link to its new id.
 		const tasks = tasksOf(this.doc, this.page, everyId([node])).map((task): PageTask =>
