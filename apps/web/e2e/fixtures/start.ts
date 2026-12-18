@@ -6,7 +6,7 @@ export async function start(page: Page, layout: 'Grid' | 'List' | 'Blank' = 'Bla
 	await expect(add).toBeVisible();
 	if (layout === 'Blank') return;
 	await add.click();
-	await page.getByRole('button', { name: 'Layouts', exact: true }).click();
+	await page.getByRole('tab', { name: 'Layouts', exact: true }).click();
 	await page
 		.locator('[data-tile]')
 		.and(page.getByRole('button', { name: layout, exact: true }))

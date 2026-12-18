@@ -77,7 +77,10 @@ test('Bluesky Media stays a photo gallery through guest reload and Preview', asy
 	const input = page.getByPlaceholder('Handle, profile or post link');
 	await input.fill('https://bsky.app/profile/studio.example');
 	await input.press('Enter');
-	await button('Media').click();
+	// An empty gallery offers photos only: no Posts and Photos filter, no single posts.
+	await expect(page.getByRole('group', { name: 'Show' })).toHaveCount(0);
+	await expect(page.locator('[data-post]')).toHaveCount(0);
+	await button('Recent photos').click();
 	await checkPhoto();
 	await expect(section.locator('[data-free]')).toHaveCount(0);
 	await section.hover();

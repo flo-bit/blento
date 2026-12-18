@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	// The account last chosen in this editor, per page owner, for this tab only. A pasted link or
-	// handle always wins over it, and it is never stored.
+	// handle always wins over it, and it is never stored. Read once per picker: not reactive state.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const remembered = new Map<string, string>();
 </script>
 
@@ -49,6 +50,9 @@
 	let tab = $state<'posts' | 'photos'>('posts');
 	const media = $derived(gallery || tab === 'photos' || (!specific && !target.feeds));
 	const listed = $derived(media ? !!photo : !!specific);
+	// The native Latest post always follows the page owner: shown whatever account is chosen,
+	// and in a place like Now that takes nothing else from Bluesky. Hidden only under Photos.
+	const ownLatest = $derived(!!latest && !(media && filters));
 	let records = $state.raw<FitPost[]>();
 	let failed = $state(false);
 	let retry = $state(0);
@@ -170,21 +174,20 @@
 		{/each}
 	</div>
 {/if}
-{#if (actor && automatic) || (!media && (latest || pinned))}
-	{@const rows =
-		(!media && ((!!latest && own) || (!!pinned && (!!actor || !owner)))) || (!!actor && automatic)}
+{#if ownLatest || (actor && automatic) || (!media && pinned)}
+	{@const rows = ownLatest || (!media && !!pinned && (!!actor || !owner)) || (!!actor && automatic)}
 	{#if rows}
 		<div class="grid gap-0.5" data-automatic>
 			<p class="text-base-500 px-2 text-xs">Updates automatically</p>
+			{#if ownLatest}<ActionRow
+					label="Latest post"
+					hint={owner ? 'Always shows your newest post' : 'Shows your newest post after sign-in'}
+					onclick={() => latest && onchoose({ kind: 'card', element: latest, settings: {} })}
+				>
+					{#snippet leading()}{@render mark(MessageSquare)}{/snippet}
+				</ActionRow>{/if}
 			{#if !media}
-				{#if latest && own}<ActionRow
-						label="Latest post"
-						hint={owner ? 'Always shows your newest post' : 'Shows your newest post after sign-in'}
-						onclick={() => latest && onchoose({ kind: 'card', element: latest, settings: {} })}
-					>
-						{#snippet leading()}{@render mark(MessageSquare)}{/snippet}
-					</ActionRow>
-				{:else if actor && automatic}<ActionRow
+				{#if !latest && actor && automatic}<ActionRow
 						label="Latest post"
 						hint="Always shows the newest post"
 						onclick={() => feed(1)}
