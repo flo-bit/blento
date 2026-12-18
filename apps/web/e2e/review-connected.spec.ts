@@ -13,6 +13,11 @@ const second = {
 	handle: 'harbor.example',
 	displayName: 'Harbor'
 };
+const late = {
+	did: 'did:plc:cccccccccccccccccccccccc',
+	handle: 'late.example',
+	displayName: 'Late'
+};
 const origin = 'https://journal.example';
 const photo = 'https://cdn.bsky.app/studio.webp';
 const items = [
@@ -73,6 +78,12 @@ test.beforeEach(async ({ page, baseURL }) => {
 			});
 		if (url.pathname.endsWith('getProfile')) {
 			const id = url.searchParams.get('actor');
+			// A slow lookup, answered only after the test has moved on.
+			if (id === late.handle)
+				return new Promise<void>((resolve) =>
+					setTimeout(() => resolve(route.fulfill({ json: late }).catch(() => {})), 2500)
+				);
+			if (id === late.did) return route.fulfill({ json: late });
 			return route.fulfill({
 				json: id === second.did || id === second.handle ? second : actor
 			});
@@ -95,7 +106,7 @@ async function blueskySection(page: Page) {
 	const input = page.getByPlaceholder(/Handle/);
 	await input.fill(actor.handle);
 	await input.press('Enter');
-	await button(page, 'Recent posts').click();
+	await page.locator('[data-action-row]').filter({ hasText: 'Recent posts' }).click();
 	const section = page.locator('[data-section]').first();
 	await expect(section).toContainText('Post 0 from River');
 	return section;
@@ -245,7 +256,7 @@ test('a connected tile edits its source and layout in place', async ({ page }) =
 	const input = page.getByPlaceholder(/Handle/);
 	await input.fill(actor.handle);
 	await input.press('Enter');
-	await button(page, 'Recent posts').click();
+	await page.locator('[data-action-row]').filter({ hasText: 'Recent posts' }).click();
 	const card = page.locator('[data-node]').filter({ hasText: 'Post 0 from River' });
 	await expect(card).toBeVisible();
 	await card.hover();
@@ -263,4 +274,49 @@ test('a connected tile edits its source and layout in place', async ({ page }) =
 	await expect(card.locator('[data-feed-layout=list] li')).toHaveCount(4);
 	await button(page, 'Preview').click();
 	await expect(page.locator('[data-preview] [data-feed-layout=list] li')).toHaveCount(4);
+});
+
+test('a slow account lookup never writes after Back or to another source', async ({ page }) => {
+	const section = await blueskySection(page);
+	const editor = await openSources(page, section);
+	await editor.getByRole('button', { name: 'Add another source' }).click();
+	await editor.getByRole('button', { name: 'Bluesky', exact: true }).click();
+	await editor.getByRole('button', { name: 'Change', exact: true }).click();
+	const field = editor.getByPlaceholder(/Handle/);
+	await field.fill(second.handle);
+	await field.press('Enter');
+	await editor.locator('[data-action-row]').filter({ hasText: 'Recent posts' }).click();
+	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
+	const sources = () => section.locator('[data-source-button]').getAttribute('aria-label');
+	await expect(section.locator('[data-source-button]')).toHaveAttribute(
+		'aria-label',
+		'Sources: Bluesky @river.example, Bluesky @harbor.example'
+	);
+	const before = await sources();
+
+	// Back while the lookup is pending: nothing changes when it answers.
+	await editor.getByRole('button', { name: 'Change @river.example' }).click();
+	await editor.getByPlaceholder(/Handle/).fill(late.handle);
+	await editor.getByRole('button', { name: 'Use' }).click();
+	await editor.getByRole('button', { name: 'Back' }).click();
+	// Then change the other source before the first lookup returns.
+	await editor.getByRole('button', { name: 'Change @harbor.example' }).click();
+	await page.waitForTimeout(3500);
+	expect(await sources()).toBe(before);
+	await expect(section).not.toContainText('from Late');
+	// Closing with a lookup pending changes nothing either.
+	await editor.getByPlaceholder(/Handle/).fill(late.handle);
+	await editor.getByRole('button', { name: 'Use' }).click();
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(3500);
+	expect(await sources()).toBe(before);
+	// The session that is still open does apply its own answer.
+	const again = await openSources(page, section);
+	await again.getByRole('button', { name: 'Change @harbor.example' }).click();
+	await again.getByPlaceholder(/Handle/).fill(late.handle);
+	await again.getByRole('button', { name: 'Use' }).click();
+	await expect(section.locator('[data-source-button]')).toHaveAttribute(
+		'aria-label',
+		/@river\.example.*@late\.example/
+	);
 });
