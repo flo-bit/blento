@@ -291,6 +291,14 @@ describe('correction pass', () => {
 			count: 3
 		};
 		expect(shownCount(saved, 0)).toBe(3);
+		expect(withSource(saved, 0, { soonest: false })).toEqual({
+			sources: [{ kind: 'events', count: 3, soonest: false, pins: [pin] }],
+			count: 3
+		});
+		expect(withSource({ ...posts, count: 2 }, 0, { authorDid: other })).toMatchObject({
+			sources: [{ count: 2, authorDid: other }],
+			count: 2
+		});
 		expect(withCount(saved, 0, 2)).toEqual({
 			sources: [{ kind: 'events', count: 2, soonest: true, pins: [pin] }],
 			count: 2

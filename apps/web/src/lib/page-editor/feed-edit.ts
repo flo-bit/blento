@@ -8,7 +8,7 @@ const sum = (sources: FeedSource[]) =>
 		sources.reduce((n, s) => n + s.count, 0)
 	);
 /** Whether the total follows the sources (no cap of its own). */
-const automatic = (feed: Feed) => feed.sources.length === 1 || feed.count >= sum(feed.sources);
+const automatic = (feed: Feed) => feed.count >= sum(feed.sources);
 
 /** What a source actually contributes: a single source never shows more than the total. */
 export const shownCount = (feed: Feed, index: number) =>
