@@ -1,4 +1,4 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { isDid } from '@atcute/lexicons/syntax';
 import type { FeedSource } from '../page/feed.ts';
 import { repoOf, type Known } from './source-labels.ts';
@@ -7,7 +7,7 @@ import { repoOf, type Known } from './source-labels.ts';
 // Never stored in the page: the record keeps DIDs and AT URIs only.
 const handles = new SvelteMap<string, string | undefined>();
 const publications = new SvelteMap<string, string | undefined>();
-const asked = new Set<string>();
+const asked = new SvelteSet<string>();
 
 async function handleOf(did: string) {
 	const [{ Client, simpleFetchHandler }, { BSKY_API_URL }] = await Promise.all([

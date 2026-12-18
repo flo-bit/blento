@@ -7,6 +7,7 @@
 	import PostFeed from '#lib/page/cards/fit/PostFeed.svelte';
 	import PostReader from '#lib/page/cards/fit/PostReader.svelte';
 	import type { FitPost } from '#lib/page/cards/fit/types.ts';
+	import { safeSrc } from '#lib/page/safe.ts';
 	import { entryDate, summarize, type EntrySummary } from '#lib/page/feed-entry.ts';
 
 	let {
@@ -35,7 +36,7 @@
 
 {#snippet link(item: EntrySummary)}
 	{#if item.href}<a
-			href={item.href}
+			href={item.internal ? safeLinkHref(item.href) : safeHttpUrl(item.href)}
 			target={item.internal ? undefined : '_blank'}
 			rel={item.internal ? undefined : 'noopener noreferrer'}
 			class="focus-visible:outline-accent-500 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2"
@@ -55,7 +56,7 @@
 {/snippet}
 {#snippet thumb(item: EntrySummary, cls: string)}
 	{#if item.image}<img
-			src={item.image}
+			src={safeSrc(item.image)}
 			alt={item.alt}
 			loading="lazy"
 			decoding="async"
@@ -91,7 +92,7 @@
 	<ul data-feed-layout="list" class="flex min-w-0 flex-col wrap-anywhere">
 		{#each summaries as item, index (index)}
 			<li
-				class="group/row relative flex min-w-0 items-start gap-3 rounded-xl py-3 not-first:border-t not-first:border-current/10"
+				class="group/row relative flex min-w-0 items-start gap-3 py-3 not-first:border-t not-first:border-current/10"
 			>
 				<div class="grid min-w-0 flex-1 gap-1">
 					{@render meta(item)}

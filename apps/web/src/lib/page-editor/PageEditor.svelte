@@ -1880,13 +1880,14 @@
 		{#if ed.sourceEditing}
 			{@const id = ed.sourceEditing}
 			{@const key = CSS.escape(id)}
-			{@const anchor =
-				document.querySelector<HTMLElement>(
-					`[data-node="${key}"] [data-settings-button], [data-node="${key}"]`
-				) ??
-				document.querySelector<HTMLElement>(
-					`[data-section="${key}"] [data-source-button], [data-section="${key}"]`
-				)}
+			{@const anchor = [
+				`[data-node="${key}"] [data-settings-button]`,
+				`[data-node="${key}"]`,
+				`[data-section="${key}"] [data-source-button]`,
+				`[data-section="${key}"]`
+			]
+				.map((selector) => document.querySelector<HTMLElement>(selector))
+				.find(Boolean)}
 			{#if anchor}
 				<Sheet
 					title="Sources"
