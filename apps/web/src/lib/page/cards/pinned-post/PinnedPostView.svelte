@@ -15,8 +15,8 @@
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
 	const account = $derived((settings.did as string | undefined) ?? host.did);
-	// A sandbox draft has no account to read yet.
-	const sandbox = $derived(!settings.did && host.did.startsWith('did:example:'));
+	// The guest editor's sandbox (`page-editor/guest.ts`) has no account to read yet.
+	const sandbox = $derived(!settings.did && host.did === 'did:example:atmo-guest');
 	const live = useLive(
 		host,
 		(sources) => loads.pinnedPost(nodeFor('pinnedPost', settings, host.did), sources),

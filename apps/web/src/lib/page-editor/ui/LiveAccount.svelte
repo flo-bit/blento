@@ -48,11 +48,17 @@
 			)?.[1];
 		return handle(value);
 	}
+	let alive = true;
 	onMount(() => {
 		if (profile && did === '') {
 			query = address(profile);
 			void exact();
 		}
+		// A lookup still running when this field goes (Back, another source) never reports back.
+		return () => {
+			alive = false;
+			request++;
+		};
 	});
 	function handle(value: string) {
 		return value
@@ -74,13 +80,14 @@
 		if (!target || actor?.did === target) return;
 		let active = true;
 		void lookup(target).then((result) => {
-			if (active && result) actor = result;
+			if (active && alive && result) actor = result;
 		});
 		return () => {
 			active = false;
 		};
 	});
 	function choose(result?: ActorSummary) {
+		if (!alive) return;
 		request++;
 		loading = false;
 		onpost?.(result ? postKey : undefined);
@@ -115,7 +122,7 @@
 		const requested = query;
 		loading = true;
 		const result = await lookup(requested);
-		if (request !== key || query !== requested) return;
+		if (!alive || request !== key || query !== requested) return;
 		loading = false;
 		if (result) choose(result);
 		else error = 'Account not found. Check the handle or profile link.';

@@ -27,7 +27,8 @@ const apps = [
 		id: 'bluesky',
 		name: 'Bluesky',
 		group: 'Social',
-		keywords: 'bsky profile latest recent posts post feed social photos video media skeet tweet',
+		keywords:
+			'bsky profile latest recent pinned pin posts post feed social photos video media skeet tweet',
 		icon: MessageCircle
 	},
 	{
