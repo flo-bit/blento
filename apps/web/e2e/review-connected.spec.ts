@@ -189,7 +189,11 @@ test('add another source, remove it, and keep Gallery protected', async ({ page 
 	await editor.getByRole('button', { name: 'Add another source' }).click();
 	await editor.getByRole('button', { name: 'RSS', exact: true }).click();
 	await editor.getByLabel('RSS feed URL').fill(`${origin}/rss`);
-	await editor.getByRole('button', { name: 'Add RSS feed' }).click();
+	await editor.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(section.locator('[data-source-button]')).toContainText('@river');
+	await editor.getByRole('button', { name: 'RSS', exact: true }).click();
+	await editor.getByLabel('RSS feed URL').fill(`${origin}/rss`);
+	await editor.getByRole('button', { name: /Recent items/ }).click();
 	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
 	await expect(section).toContainText(items[0].title);
 	await expect(editor).toContainText('Total');

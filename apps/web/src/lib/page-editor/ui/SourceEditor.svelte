@@ -146,7 +146,11 @@
 	{#if !feed}
 		<p role="status">This content changed.</p>
 	{:else if adding && adding !== 'apps'}
-		<Integration {ed} app={adding} {target} onback={() => (adding = 'apps')} onchoose={added} />
+		{@render back(apps.find((app) => app.id === adding)?.name ?? 'Add another source', () => {
+			adding = 'apps';
+			error = '';
+		})}
+		<Integration {ed} app={adding} {target} onchoose={added} />
 	{:else if adding === 'apps'}
 		{@render back('Add another source', () => (adding = undefined))}
 		<div class="grid gap-1">
