@@ -7,6 +7,7 @@
 	import PostFeed from '#lib/page/cards/fit/PostFeed.svelte';
 	import PostReader from '#lib/page/cards/fit/PostReader.svelte';
 	import type { FitPost } from '#lib/page/cards/fit/types.ts';
+	import { entryDate, summarize, type EntrySummary } from '#lib/page/feed-entry.ts';
 
 	let {
 		entries,
@@ -26,11 +27,41 @@
 		carousel && entries.every((entry) => entry.kind === 'post') ? toFitPosts(entries) : undefined
 	);
 	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
-	const day = (value: string | undefined) => {
-		const date = value ? new Date(value) : undefined;
-		return date && !isNaN(date.getTime()) ? date : undefined;
-	};
+	const day = entryDate;
+	const summaries = $derived(view === 'list' || view === 'featured' ? entries.map(summarize) : []);
+	const short = (date: Date) =>
+		date.toLocaleDateString('en-us', { year: 'numeric', month: 'short', day: 'numeric' });
 </script>
+
+{#snippet link(item: EntrySummary)}
+	{#if item.href}<a
+			href={item.href}
+			target={item.internal ? undefined : '_blank'}
+			rel={item.internal ? undefined : 'noopener noreferrer'}
+			class="focus-visible:outline-accent-500 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2"
+		>
+			{item.title}
+		</a>{:else}{item.title}{/if}
+{/snippet}
+{#snippet meta(item: EntrySummary)}
+	{@const date = day(item.date)}
+	{#if item.byline || date}<p
+			class="text-base-500 dark:text-base-400 accent:text-accent-950 flex min-w-0 items-center gap-1.5 text-xs"
+		>
+			{#if item.byline}<span class="truncate">{item.byline}</span>{/if}
+			{#if item.byline && date}<span aria-hidden="true">·</span>{/if}
+			{#if date}<time class="shrink-0" datetime={date.toISOString()}>{short(date)}</time>{/if}
+		</p>{/if}
+{/snippet}
+{#snippet thumb(item: EntrySummary, cls: string)}
+	{#if item.image}<img
+			src={item.image}
+			alt={item.alt}
+			loading="lazy"
+			decoding="async"
+			class={['bg-base-200 dark:bg-base-800 object-cover', cls]}
+		/>{/if}
+{/snippet}
 
 {#if entries.length === 0 || posts?.length === 0}
 	<p class="text-base-500 dark:text-base-400 text-sm">Nothing here yet.</p>
@@ -56,6 +87,62 @@
 	{/if}
 {:else if view === 'gallery'}
 	<PostGallery {entries} />
+{:else if view === 'list'}
+	<ul data-feed-layout="list" class="flex min-w-0 flex-col wrap-anywhere">
+		{#each summaries as item, index (index)}
+			<li
+				class="group/row relative flex min-w-0 items-start gap-3 rounded-xl py-3 not-first:border-t not-first:border-current/10"
+			>
+				<div class="grid min-w-0 flex-1 gap-1">
+					{@render meta(item)}
+					<p
+						class="text-base-900 dark:text-base-50 line-clamp-2 leading-snug font-semibold group-hover/row:underline"
+					>
+						{@render link(item)}
+					</p>
+					{#if item.excerpt}<p
+							class="text-base-600 dark:text-base-400 accent:text-base-800 line-clamp-2 text-sm"
+						>
+							{item.excerpt}
+						</p>{/if}
+				</div>
+				{@render thumb(item, 'size-16 shrink-0 rounded-lg sm:size-20')}
+			</li>
+		{/each}
+	</ul>
+{:else if view === 'featured'}
+	{@const [lead, ...rest] = summaries}
+	<div data-feed-layout="featured" class="grid min-w-0 gap-4 wrap-anywhere">
+		<article class="group/lead relative grid min-w-0 gap-2 rounded-2xl">
+			{@render thumb(lead, 'aspect-[16/9] w-full rounded-2xl')}
+			{@render meta(lead)}
+			<h3
+				class="text-base-900 dark:text-base-50 line-clamp-3 text-xl leading-tight font-semibold group-hover/lead:underline"
+			>
+				{@render link(lead)}
+			</h3>
+			{#if lead.excerpt}<p
+					class="text-base-600 dark:text-base-400 accent:text-base-800 line-clamp-3 text-sm leading-6"
+				>
+					{lead.excerpt}
+				</p>{/if}
+		</article>
+		{#if rest.length}<div
+				class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3"
+			>
+				{#each rest as item, index (index)}
+					<article class="group/item relative grid min-w-0 content-start gap-1.5 rounded-xl">
+						{@render thumb(item, 'aspect-[3/2] w-full rounded-xl')}
+						{@render meta(item)}
+						<p
+							class="text-base-900 dark:text-base-50 line-clamp-3 text-sm leading-snug font-semibold group-hover/item:underline"
+						>
+							{@render link(item)}
+						</p>
+					</article>
+				{/each}
+			</div>{/if}
+	</div>
 {:else}
 	<div
 		class={view === 'grid'

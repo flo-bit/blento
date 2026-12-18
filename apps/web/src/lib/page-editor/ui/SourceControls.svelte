@@ -1,93 +1,46 @@
 <script lang="ts">
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import { Icon, Menu, MenuItem } from '@atmo-dev/kit';
-	import { Check, ChevronDown } from '@sketchyicons/svelte';
+	import { Icon } from '@atmo-dev/kit';
+	import { ChevronDown } from '@sketchyicons/svelte';
 	import type { EditorState } from '../editor.svelte.ts';
-	import { gallerySources, readFeed, type Presentation } from '../../page/feed.ts';
-	import FeedSettings from './FeedSettings.svelte';
+	import { layoutsFor, readFeed } from '../../page/feed.ts';
 	import GrainSource from './GrainSource.svelte';
+	import LayoutPicker, { layoutNames } from './LayoutPicker.svelte';
 	import Sheet from './Sheet.svelte';
+	import SourceEditor from './SourceEditor.svelte';
+	import SourceLogo from './SourceLogo.svelte';
 	import { grainChild } from '../integrations.ts';
+	import { sourceKinds, sourcesDescription, sourcesLabel } from '../source-labels.ts';
+	import { sourceNames } from '../source-names.svelte.ts';
 	let { ed, section }: { ed: EditorState; section: PageNode } = $props();
 	const feed = $derived(readFeed(section));
 	const grain = $derived(grainChild(section));
-	const layouts: Record<Presentation, string> = {
-		stack: 'List',
-		grid: 'Grid',
-		gallery: 'Gallery',
-		carousel: 'Carousel',
-		headlines: 'Titles'
-	};
 	const current = $derived(feed?.presentation ?? 'stack');
+	const ownerDid = $derived(ed.publications ? ed.did : undefined);
+	const known = $derived(
+		feed ? sourceNames(feed.sources, ed.ownerHandle, ownerDid, ed.publications) : {}
+	);
 	const control =
-		'inline-flex h-full shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-xs font-medium hover:bg-current/10';
-	const names = { posts: 'Bluesky', blog: 'Articles', events: 'Events', rss: 'RSS' };
-	let editing = $state.raw<{ anchor: HTMLElement; node: PageNode }>();
-	function open(event: MouseEvent) {
+		'inline-flex h-full min-w-0 shrink cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-xs font-medium hover:bg-current/10';
+	// Which popover is open, for which section. Its target is checked again on every edit.
+	let open = $state.raw<{ anchor: HTMLElement; what: 'layout' | 'source'; id: string }>();
+	function show(event: MouseEvent, what: 'layout' | 'source') {
 		event.stopPropagation();
-		editing = { anchor: event.currentTarget as HTMLElement, node: section };
+		const anchor = event.currentTarget as HTMLElement;
+		open = open?.what === what ? undefined : { anchor, what, id: section.id };
 	}
 	function close() {
-		editing = undefined;
+		open = undefined;
 	}
-	const owner = $derived(ed.publications ? ed.did : undefined);
 </script>
 
-{#if feed}
-	<Menu label="Layout">
-		{#snippet trigger({ props })}<button
-				{...props}
-				type="button"
-				class={control}
-				aria-label="Layout: {layouts[current]}"
-			>
-				{layouts[current]}
-				<Icon img={ChevronDown} size={12} />
-			</button>{/snippet}
-		{#each Object.entries(layouts) as [key, label] (key)}
-			{#if (key !== 'headlines' || !feed.sources.some((s) => s.kind === 'posts')) && (key !== 'gallery' || gallerySources(feed.sources))}
-				<MenuItem
-					onselect={() => {
-						if (!feed) return;
-						const error = ed.editFeed(section, { ...feed, presentation: key as Presentation });
-						if (error) ed.say(error);
-					}}
-				>
-					{label}
-					{#if key === current}<span class="ml-auto" aria-hidden="true">
-							<Icon img={Check} size={16} />
-						</span>{/if}
-				</MenuItem>
-			{/if}
-		{/each}
-	</Menu>
-	{#if editing}
-		<FeedSettings
-			anchor={editing.anchor}
-			{feed}
-			creating={false}
-			section
-			ownerDid={owner}
-			owner={owner ? 'My account' : undefined}
-			publications={ed.publications}
-			oncancel={close}
-			onsave={(next) => {
-				if (!editing || ed.find(section.id)?.node !== editing.node)
-					return 'This section changed. Open it again.';
-				const error = ed.editFeed(section, next);
-				if (!error) close();
-				return error;
-			}}
-		/>
-	{/if}
-	<button type="button" class={control} data-source-button onclick={open}>
-		{feed.sources.length === 1 ? names[feed.sources[0].kind] : 'Sources'}
-	</button>
-{:else if grain}
-	{#if editing}
+{#snippet popover(title: string, body: import('svelte').Snippet)}
+	{#if open}
 		<Sheet
-			title="Grain"
-			anchor={editing.anchor}
+			{title}
+			anchor={open.anchor}
+			toggleAnchor
+			align="start"
 			bind:open={
 				() => true,
 				(value) => {
@@ -95,17 +48,74 @@
 				}
 			}
 		>
-			{#if editing.node === section}<GrainSource {ed} node={grain} onclose={close} />{:else}<p
-					role="alert"
-				>
-					This section changed. Open it again.
-				</p>{/if}
+			{@render body()}
 		</Sheet>
 	{/if}
+{/snippet}
+
+{#if feed}
+	<button
+		type="button"
+		class={[control, 'shrink-0']}
+		aria-label="Layout: {layoutNames[current]}"
+		aria-haspopup="dialog"
+		aria-expanded={open?.what === 'layout'}
+		data-layout-button
+		onclick={(event) => show(event, 'layout')}
+	>
+		{layoutNames[current]}
+		<Icon img={ChevronDown} size={12} />
+	</button>
 	<button
 		type="button"
 		class={control}
+		aria-label={sourcesDescription(feed.sources, known)}
+		aria-haspopup="dialog"
+		aria-expanded={open?.what === 'source'}
+		data-source-button
+		onclick={(event) => show(event, 'source')}
+	>
+		<SourceLogo kinds={sourceKinds(feed.sources)} size={13} />
+		<span class="max-w-[9rem] truncate max-sm:max-w-[6.5rem]">
+			{sourcesLabel(feed.sources, known)}
+		</span>
+		<Icon img={ChevronDown} size={12} class="shrink-0" />
+	</button>
+	{#if open?.what === 'layout'}
+		{#snippet layouts()}
+			<LayoutPicker
+				entries={ed.listEntries?.(section.id)}
+				options={layoutsFor(feed!.sources)}
+				{current}
+				onselect={(presentation) => {
+					const node = ed.find(open?.id ?? '')?.node;
+					const now = node && readFeed(node);
+					if (!node || !now) return close();
+					const error = ed.editFeed(node, { ...now, presentation });
+					if (error) ed.say(error);
+				}}
+			/>
+		{/snippet}
+		{@render popover('Layout', layouts)}
+	{:else if open?.what === 'source'}
+		{#snippet sources()}
+			<SourceEditor {ed} id={open!.id} onclose={close} />
+		{/snippet}
+		{@render popover('Sources', sources)}
+	{/if}
+{:else if grain}
+	{#if open}
+		{#snippet gallery()}
+			{#if ed.find(open!.id)?.node === section}<GrainSource {ed} node={grain!} onclose={close} />
+			{:else}<p role="alert">This section changed. Open it again.</p>{/if}
+		{/snippet}
+		{@render popover('Grain', gallery)}
+	{/if}
+	<button
+		type="button"
+		class={[control, 'shrink-0']}
 		data-settings={section.id}
+		aria-label="Layout: Gallery"
 		onclick={(event) => {
 			event.stopPropagation();
 			ed.select(section.id, true);
@@ -113,5 +123,13 @@
 	>
 		Gallery <Icon img={ChevronDown} size={12} />
 	</button>
-	<button type="button" class={control} data-source-button onclick={open}>Grain</button>
+	<button
+		type="button"
+		class={control}
+		aria-label="Source: Grain"
+		data-source-button
+		onclick={(event) => show(event, 'source')}
+	>
+		<SourceLogo kinds={['grain']} size={13} />Grain<Icon img={ChevronDown} size={12} />
+	</button>
 {/if}

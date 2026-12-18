@@ -45,6 +45,7 @@
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
+	import SourceEditor from './ui/SourceEditor.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
@@ -342,6 +343,14 @@
 		};
 		walk(ed.sections);
 		return out;
+	});
+	ed.listEntries = (id) => {
+		const body = leaves.get(id)?.body;
+		return body?.kind === 'list' ? body.entries : undefined;
+	};
+	$effect(() => {
+		ed.ownerHandle =
+			!guest && data.handle && data.handle !== 'handle.invalid' ? data.handle : undefined;
 	});
 	let stickers = $derived(stickerViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	const photos = $derived(photoViews(ed.sections, (node) => leaves.get(node.id) ?? null));
@@ -1867,6 +1876,39 @@
 				/>
 			{/if}
 		</ContextProvider>
+
+		{#if ed.sourceEditing}
+			{@const id = ed.sourceEditing}
+			{@const key = CSS.escape(id)}
+			{@const anchor =
+				document.querySelector<HTMLElement>(
+					`[data-node="${key}"] [data-settings-button], [data-node="${key}"]`
+				) ??
+				document.querySelector<HTMLElement>(
+					`[data-section="${key}"] [data-source-button], [data-section="${key}"]`
+				)}
+			{#if anchor}
+				<Sheet
+					title="Sources"
+					{anchor}
+					align="start"
+					side={ed.find(id)?.parent ? 'right' : 'bottom'}
+					bind:open={
+						() => true,
+						(value) => {
+							if (!value) ed.sourceEditing = undefined;
+						}
+					}
+				>
+					<SourceEditor
+						{ed}
+						{id}
+						layout={!!ed.find(id)?.parent}
+						onclose={() => (ed.sourceEditing = undefined)}
+					/>
+				</Sheet>
+			{/if}
+		{/if}
 
 		{#if ed.feedDraft}
 			{@const draft = ed.feedDraft}
