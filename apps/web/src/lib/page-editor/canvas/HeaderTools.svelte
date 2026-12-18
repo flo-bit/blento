@@ -21,13 +21,14 @@
 		NAV_MAX
 	} from '@atmo-dev/kit/page-editor/core';
 	import { readHeader, type HeaderLayout } from '#lib/page/header.ts';
-	import { addMenuPage, customHeader, restoreHeader, setHeader, startMenu } from '../header.ts';
+	import { customHeader, restoreHeader, setHeader, startMenu } from '../header.ts';
+	import NewPage from '../ui/NewPage.svelte';
 	import OrderHandle from '../ui/OrderHandle.svelte';
 	import ProfileLayout from '../ui/ProfileLayout.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Sheet from '../ui/Sheet.svelte';
 
-	let { ed }: { ed: EditorState } = $props();
+	let { ed, structure = false }: { ed: EditorState; structure?: boolean } = $props();
 	const choices = [
 		['bar', 'Horizontal'],
 		['center', 'Centered'],
@@ -58,37 +59,41 @@
 	}
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (adding === 'page') {
-			if (!addMenuPage(ed, title)) return;
-			open = false;
-		} else {
-			const { uri, error: issue } = externalLink(address);
-			if (!uri) {
-				error = issue ?? 'Check the address.';
-				return;
-			}
-			if (
-				!ed.edit((draft) => {
-					if (editing !== undefined) {
-						const items = ed.menu;
-						const current = items[editing];
-						if (!current || navPage(ed.doc, current)) throw new Error('This link changed.');
-						items[editing] = { ...current, uri, label: title.trim() || current.label };
-						setDraftNavigation(draft, items);
-						return;
-					}
-					startMenu(ed, draft);
-					const issue = addExternal(draft, title, uri);
-					if (issue) throw new Error(issue);
-				})
-			)
-				return;
+		const { uri, error: issue } = externalLink(address);
+		if (!uri) {
+			error = issue ?? 'Check the address.';
+			return;
 		}
+		if (
+			!ed.edit((draft) => {
+				if (editing !== undefined) {
+					const items = ed.menu;
+					const current = items[editing];
+					if (!current || navPage(ed.doc, current)) throw new Error('This link changed.');
+					items[editing] = { ...current, uri, label: title.trim() || current.label };
+					setDraftNavigation(draft, items);
+					return;
+				}
+				startMenu(ed, draft);
+				const issue = addExternal(draft, title, uri);
+				if (issue) throw new Error(issue);
+			})
+		)
+			return;
 		form();
 	}
 </script>
 
-<div class="mx-auto flex max-w-lg px-4 pt-3 @5xl/wrapper:max-w-4xl @5xl/wrapper:px-8">
+<div
+	class={structure
+		? 'flex'
+		: 'mx-auto flex max-w-lg px-4 pt-3 @5xl/wrapper:max-w-4xl @5xl/wrapper:px-8'}
+>
+	{#if open || structure === (ed.pages.length === 1 && !ed.menu.length)}{@render menu()}{/if}
+	{#if !structure}{@render profile()}{/if}
+</div>
+
+{#snippet menu()}
 	<Sheet
 		title="Header and menu"
 		bind:open={
@@ -255,30 +260,35 @@
 						{/each}
 					</div>
 				{/if}
-				{#if adding}
+				{#if adding === 'page'}
+					<NewPage
+						{ed}
+						oncancel={() => form()}
+						ondone={() => {
+							open = false;
+							form();
+						}}
+					/>
+				{:else if adding === 'link'}
 					<form class="grid gap-2" onsubmit={submit}>
 						<Input
 							bind:value={title}
-							aria-label={adding === 'page' ? 'New page name' : 'Link label'}
-							placeholder={adding === 'page' ? 'Page name' : 'Link label'}
+							aria-label="Link label"
+							placeholder="Link label"
 							maxlength={64}
 						/>
-						{#if adding === 'link'}<Input
-								bind:value={address}
-								aria-label="Web address"
-								placeholder="https://example.com"
-							/>{/if}
+						<Input
+							bind:value={address}
+							aria-label="Web address"
+							placeholder="https://example.com"
+						/>
 						{#if error}<p role="alert" class="text-xs">{error}</p>{/if}
 						<div class="flex justify-end gap-2">
 							<Button size="sm" variant="ghost" onclick={() => form()}>Cancel</Button><Button
 								size="sm"
 								type="submit"
 							>
-								{adding === 'page'
-									? 'Create page'
-									: editing !== undefined
-										? 'Save link'
-										: 'Add to menu'}
+								{editing !== undefined ? 'Save link' : 'Add to menu'}
 							</Button>
 						</div>
 					</form>
@@ -294,6 +304,9 @@
 			{:else}<p class="text-xs">Menu full ({NAV_MAX} items).</p>{/if}
 		</div>
 	</Sheet>
+{/snippet}
+
+{#snippet profile()}
 	<Sheet title="Profile on this page" align="start" class="w-fit">
 		{#snippet button({ props })}
 			<button
@@ -310,4 +323,4 @@
 			<ProfileLayout {ed} page={ed.page} />
 		</div>
 	</Sheet>
-</div>
+{/snippet}

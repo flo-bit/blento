@@ -8,7 +8,11 @@
 		entries,
 		events,
 		view
-	}: { entries: ListEntry[]; events: FeedEvents; view?: 'compact' | 'card' } = $props();
+	}: {
+		entries: ListEntry[];
+		events: FeedEvents;
+		view?: 'compact' | 'card' | import('#lib/page/feed.ts').Presentation;
+	} = $props();
 	let now = $state<number>();
 	onMount(() => {
 		const update = () => (now = Date.now());

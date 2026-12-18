@@ -14,26 +14,30 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
 	import Samples from '#lib/page-editor/design/Samples.svelte';
-	import { family, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
+	import { family, swatch, type Choice, type Design } from '#lib/page-editor/design/catalog.ts';
 	import { pickTheme, type Mix } from './preview-choice.ts';
 	import Colors from './SwitcherColors.svelte';
 	import Face, { printInks } from './SwitcherFace.svelte';
-	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
+	import { layouts as allLayouts, pageLayouts, type LayoutId } from './SwitcherLayouts.ts';
 	import { homeDesigns } from './wobbly.ts';
 
 	// One of the dock's three fans, all on the editor's wheel. A layout or theme applies when it is
 	// clicked or settled on, and stands above the others.
 	let {
 		fan,
+		embedded = false,
 		layout,
 		choice,
 		mix = $bindable(),
 		onlayout,
 		onchoice,
 		ontry,
-		resolve
+		resolve,
+		styles = homeDesigns,
+		restyle = pickTheme
 	}: {
 		fan: Fan;
+		embedded?: boolean;
 		layout: LayoutId;
 		choice: Choice;
 		mix: Mix | undefined;
@@ -42,8 +46,12 @@
 		ontry: (choice: Choice | undefined) => void;
 		/** What a layout looks like once selected: its own style and colors under what was picked. */
 		resolve?: (layout: LayoutId) => Choice;
+		/** The styles to show, and what picking one does to the colors: the editor's own rules. */
+		styles?: Design[];
+		restyle?: (choice: Choice, design: Design) => Choice;
 	} = $props();
 
+	const layouts = $derived(embedded ? pageLayouts : allLayouts);
 	const type = $derived(choice.design);
 	const colors = $derived(swatch(choice));
 	const inks = $derived(printInks(colors));
@@ -57,14 +65,17 @@
 					const ownColors = swatch(own);
 					return { name, design: own.design, colors: ownColors, inks: printInks(ownColors) };
 				})
-			: homeDesigns.map((design) => ({ name: design.name, design, colors, inks }))
+			: styles.map((design) => {
+					const own = swatch(restyle(choice, design));
+					return { name: design.name, design, colors: own, inks: printInks(own) };
+				})
 	);
 	let root: HTMLDivElement;
 	let raised = $state(
 		untrack(() =>
 			fan === 'layout'
 				? layouts.findIndex(({ id }) => id === layout)
-				: homeDesigns.indexOf(choice.design)
+				: styles.indexOf(choice.design)
 		)
 	);
 	const motion = (duration: number) => (prefersReducedMotion.current ? 0 : duration);
@@ -123,22 +134,23 @@
 	function arrange(index: number) {
 		raised = index;
 		clearTimeout(arrival);
-		arrival = setTimeout(arrive, 120);
+		if (embedded) arrive();
+		else arrival = setTimeout(arrive, 120);
 	}
 	onDestroy(() => {
 		if (arrival && fan === 'layout') arrive();
 	});
 	function style(index: number) {
 		raised = index;
-		const design = homeDesigns[index];
-		if (design !== choice.design) onchoice(pickTheme(choice, design));
+		const design = styles[index];
+		if (design !== choice.design) onchoice(restyle(choice, design));
 	}
 </script>
 
 <div
-	class={['fan', fan]}
+	class={['fan', fan, { embedded }]}
 	id="switcher-{fan}"
-	role="dialog"
+	role={embedded ? 'group' : 'dialog'}
 	aria-label={fans.find(({ id }) => id === fan)?.label}
 	bind:this={root}
 	{@attach measure}
@@ -219,6 +231,20 @@
 		left: 50%;
 		translate: -50% 0;
 		pointer-events: none;
+	}
+	.fan.embedded {
+		position: relative;
+		inset: auto;
+		translate: none;
+		overflow: clip;
+		padding-block: 34px 16px;
+		--raise: 38px;
+	}
+	.embedded :global([data-picker]) {
+		width: 100%;
+	}
+	.fan.embedded :global([data-picker].lifts) {
+		--tail: -60px;
 	}
 	/* Use the palette wheel's printed rim instead of the editor's diagonal screen. */
 	.fan :global(.design-sample:not([data-raised])) {

@@ -31,7 +31,7 @@
 
 	// A Cards grid as an endless board (`lib/page/board.ts`). Only the cards around the view exist.
 	// New cards or colors change the board, never the camera.
-	let { node }: { node: Grid } = $props();
+	let { node }: { node: Grid; solo?: boolean } = $props();
 
 	const cardsIn = $derived(createBoard(node.children));
 	const core = $derived(coreOf(node.children));

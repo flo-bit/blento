@@ -1,6 +1,6 @@
 # atmo.page example sites and photo credits
 
-The landing gallery shows fictional sites, not endorsements or public user profiles. The images in `apps/web/static/home/sites` are WebP exports of the guest editor’s Preview with the toolbar cropped out. The small covers are for browsing; `-1360` and `-390` are the full desktop and phone layouts. The homepage only loads local assets. No sample content is added to a visitor’s draft.
+The retired landing gallery showed fictional sites, not endorsements or public user profiles. Its `mina-1360.webp` preview is still used by `apps/web/scripts/generate-og-home.mjs`. The current homepage uses editable starters. These credits also cover artwork reused in starters and test fixtures.
 
 Mina Mori was built through the guest Grid UI, including uploads, card settings, resize and separate phone sizing. The other seven were assembled as editable Kit drafts using the layouts in `apps/web/e2e/showcase/drafts.ts`, with the photos below, adjusted copy and placement. The original test fixtures still use their own procedural art. The separate draggable Leo grid and the three live-card examples are illustrative homepage components, not editor screenshots.
 

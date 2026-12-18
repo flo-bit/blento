@@ -2,7 +2,18 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { depRecorder } from '@blento/sources';
-import { readFeed, validateFeed, withFeed, type Feed } from '../page/feed.ts';
+import { validateRecord } from '@atmo-dev/kit/page';
+import { preview as previewFeed } from './live.ts';
+import { liveSource } from './live-canvas.svelte.ts';
+import {
+	bindingView,
+	feedView,
+	postCarousel,
+	readFeed,
+	validateFeed,
+	withFeed,
+	type Feed
+} from '../page/feed.ts';
 import type { FeedEvents } from '../page/types.ts';
 import { PAGE_HOST } from '../page/context.ts';
 import { upcomingFeed } from '../page/feed-events.ts';
@@ -34,19 +45,48 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it.each(['bento', 'links', 'split'] as const)(
-	'saves and renders live data in %s, in Preview and published HTML',
-	async (layout) => {
+it('only fits post-only carousels, even when other sources return no items', () => {
+	const posts = { kind: 'posts', count: 2 } as const;
+	const carousel: Feed = { sources: [posts], count: 2, presentation: 'carousel' };
+	expect(postCarousel({ ...carousel, presentation: 'grid' })).toBeUndefined();
+	expect(postCarousel({ ...carousel, sources: [posts, ...feed.sources] })).toBeUndefined();
+	expect(
+		postCarousel({ ...carousel, sources: [posts, { ...posts, authorDid: other }] }, did)
+	).toEqual({});
+});
+
+it.each([
+	['bento', false],
+	['links', false],
+	['split', false],
+	['section', false],
+	['bento', true],
+	['section', true],
+	['section', 'gallery']
+] as const)(
+	'saves and renders live data in %s, in Preview and published HTML (posts: %s)',
+	async (layout, posts) => {
 		const repo = new FakeRepo(did);
 		const doc = blankDocument(did, '3lcqwrgw7yy22');
 		const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
-		ed.start(layout === 'split' ? 'links' : layout);
+		ed.start(layout === 'split' || layout === 'section' ? 'links' : layout);
 		if (layout === 'split') {
 			ed.setSeveral(true);
 			const section = ed.addSection('links', 'split');
 			ed.slot = { section, page: ed.open, split: 'media', original: ed.find(section)!.node };
 		}
-		const result = ed.addFeedRow(feed);
+		const configured: Feed = posts
+			? {
+					sources: [{ kind: 'posts', authorDid: other, count: 2, mediaOnly: true }],
+					count: 2,
+					presentation: posts === 'gallery' ? 'gallery' : 'carousel'
+				}
+			: { ...feed, presentation: layout === 'section' ? 'grid' : 'carousel' };
+		if (layout === 'section') ed.setSeveral(true);
+		const result =
+			layout === 'section' && ed.addList(configured)
+				? { id: ed.currentId! }
+				: ed.addFeedRow(configured);
 		if ('error' in result) throw new Error(result.error);
 		const id = result.id;
 		const section = ed.section!;
@@ -55,15 +95,53 @@ it.each(['bento', 'links', 'split'] as const)(
 		ed.undo();
 		expect(ed.find(id)).toBeFalsy();
 		ed.redo();
-		expect(readFeed(ed.find(id)!.node)).toEqual(feed);
+		expect(readFeed(ed.find(id)!.node)).toEqual(configured);
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();
 		const page = repo.records.get(`page.atmo.page/${ed.open}`)!.value;
+		expect(validateRecord(page)).toEqual([]);
 		const site = repo.records.get('page.atmo.site/self')!.value;
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (input: RequestInfo | URL) => {
 				const request = new URL(input instanceof Request ? input.url : String(input));
+				if (request.pathname.endsWith('getAuthorFeed'))
+					return Response.json({
+						feed: ['public', 'hidden'].map((key) => ({
+							post: {
+								uri: `at://${other}/app.bsky.feed.post/${key}`,
+								cid: 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy',
+								indexedAt: '2026-04-01T10:00:00Z',
+								author: { did: other, handle: 'river.example', displayName: 'River Lane' },
+								record: {
+									$type: 'app.bsky.feed.post',
+									text: `Studio ${key}`,
+									createdAt: '2026-04-01T10:00:00Z'
+								},
+								labels:
+									key === 'hidden'
+										? [
+												{
+													src: did,
+													uri: `at://${other}/app.bsky.feed.post/${key}`,
+													val: 'porn',
+													cts: '2026-04-01T10:00:00Z'
+												}
+											]
+										: [],
+								embed: {
+									$type: 'app.bsky.embed.images#view',
+									images: [
+										{
+											thumb: `https://cdn.bsky.app/${key}.jpg`,
+											fullsize: `https://cdn.bsky.app/full/${key}.jpg`,
+											alt: key
+										}
+									]
+								}
+							}
+						}))
+					});
 				if (request.pathname.endsWith('getRssFeed'))
 					return Response.json({
 						feed: { url },
@@ -92,10 +170,11 @@ it.each(['bento', 'links', 'split'] as const)(
 			}
 		});
 		const published = leaves(view.sections).find((leaf) => leaf.id === id);
-		expect(published?.body.kind).toBe('list');
+		expect(published?.body).toMatchObject({ kind: 'list', view: configured.presentation });
 		const preview = render(Preview, {
 			props: {
 				section,
+				stored: layout === 'section' ? published : undefined,
 				leaves: new Map([[id, leafOf(node, ed.doc, published, undefined)]]),
 				phone: layout === 'links'
 			},
@@ -103,16 +182,124 @@ it.each(['bento', 'links', 'split'] as const)(
 		}).body;
 		const html = render(Site, { props: { view, data } }).body;
 		for (const output of [preview, html]) {
+			if (posts === 'gallery') {
+				expect(output).toContain('data-layout="Grid"');
+				expect(output).toContain('data-photo');
+				expect(output).toContain('full/public.jpg');
+				expect(output).toContain('alt="public"');
+				expect(output).not.toContain('hidden.jpg');
+				expect(output).not.toContain('data-post-carousel');
+				expect(output).not.toContain('Studio public');
+				continue;
+			}
+			if (posts) {
+				expect(output).toContain('data-post-carousel');
+				expect(output).toContain('River Lane');
+				expect(output).toContain('public.jpg');
+				expect(output).not.toContain('hidden.jpg');
+				expect(output).toContain('Studio hidden');
+				continue;
+			}
 			if (layout === 'split') {
 				expect(output).toContain('data-split-side="media"');
 				expect(output).not.toContain('Change card');
 			}
+			expect(output).toContain(layout === 'section' ? 'grid-cols-' : 'snap-mandatory');
 			expect(output).toContain('From the reader');
 			expect(output).toContain('Featured event');
 			expect(output.indexOf('Featured event')).toBeLessThan(output.indexOf('From the reader'));
 		}
 	}
 );
+
+it.each(['compact', 'card'] as const)(
+	'retains the %s binding and request when only the layout changes',
+	async (view) => {
+		const source: Feed = { sources: [{ kind: 'rss', url, count: 3 }], count: 3 };
+		const node = withFeed({ id: 'live', kind: 'container' }, source);
+		Object.assign(node.generatedChildren!.binding, { view });
+		const grid = withFeed(node, { ...source, presentation: 'grid' });
+		const stack = withFeed(grid, { ...source, presentation: 'stack' });
+		expect(liveSource(grid)).toEqual(liveSource(stack));
+		expect(feedView(readFeed(stack)?.presentation, bindingView(stack))).toBe(view);
+		const fetcher = vi.fn(async () =>
+			Response.json({
+				feed: { url },
+				items: [{ title: 'News', summary: 'Long story', link: 'https://reader.example/story' }]
+			})
+		);
+		vi.stubGlobal('fetch', fetcher);
+		for (const next of [grid, stack]) {
+			const rows = await listEntries(next as never, {
+				did,
+				base: '',
+				pages: async () => [],
+				sources: { ownerDid: did, fetch: fetcher }
+			});
+			const browser = await previewFeed(
+				readFeed(next)!,
+				undefined,
+				undefined,
+				bindingView(next) === 'compact'
+			);
+			expect(browser.entries).toEqual(rows);
+			expect(rows).toMatchObject([
+				{ title: 'News', description: view === 'compact' ? undefined : 'Long story' }
+			]);
+		}
+	}
+);
+
+it('never resolves a guest identity and sends only the selected account and filter', async () => {
+	const requests: URL[] = [];
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (input: RequestInfo | URL) => {
+			requests.push(new URL(input instanceof Request ? input.url : String(input)));
+			return Response.json({ feed: [] });
+		})
+	);
+	const implicit: Feed = {
+		sources: [
+			{ kind: 'events', count: 3 },
+			{ kind: 'posts', count: 3 },
+			{ kind: 'blog', count: 2 }
+		],
+		count: 8
+	};
+	expect((await previewFeed(implicit, undefined)).state).toBe('owner');
+	expect(requests).toHaveLength(0);
+	await previewFeed(
+		{
+			...implicit,
+			sources: [...implicit.sources, { kind: 'posts', count: 2, authorDid: other, mediaOnly: true }]
+		},
+		undefined
+	);
+	expect(requests).toHaveLength(1);
+	expect(requests[0].origin).toBe('https://public.api.bsky.app');
+	expect(requests[0].searchParams.get('filter')).toBe('posts_with_media');
+	expect(requests[0].searchParams.get('actor')).toBe(other);
+});
+
+it('converts an event link and preserves extension data when switching appearance', () => {
+	const original = withFeed({ id: 'live', kind: 'container' }, feed);
+	const style = original.style as unknown as { feed: Feed & { future: string } };
+	style.feed.future = 'retain';
+	const event = style.feed.sources[0];
+	Object.assign(event, {
+		futureSource: 'keep',
+		pins: [`https://atmo.rsvp/p/${other}/e/pin?ref=web`]
+	});
+	const next = withFeed(original, { ...readFeed(original)!, presentation: 'grid' });
+	expect(next.style).toMatchObject({
+		feed: {
+			future: 'retain',
+			presentation: 'grid',
+			sources: [{ futureSource: 'keep', pins: [uri] }, feed.sources[1]]
+		}
+	});
+});
 
 it('binds multiple Bluesky authors only through the supported author feed', async () => {
 	const posts = { kind: 'posts' as const, count: 3 };

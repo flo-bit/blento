@@ -1,6 +1,7 @@
 import * as TID from '@atcute/tid';
 import {
 	addPage,
+	type PageDocument,
 	slugify,
 	toggleNavigation,
 	uniquePath,
@@ -10,6 +11,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import { profileStyle, readHeader, type HeaderLook, type ProfileStyle } from '#lib/page/header.ts';
 import type { EditorState } from './editor.svelte.ts';
+import type { PageNode } from '@atmo-dev/kit/page';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data =>
@@ -96,7 +98,14 @@ export function inheritHeader(draft: Draft, page: DraftPage) {
 	if (look) writeHeader(page, look, false);
 }
 
-export function addMenuPage(ed: EditorState, title: string) {
+export function addMenuPage(ed: EditorState, title: string, starter?: PageDocument) {
+	// Never transplant only the first page of a site with links to its other pages.
+	if (
+		starter &&
+		(starter.pages.length !== 1 ||
+			starter.tasks.some((task) => task.page !== starter.pages[0].rkey))
+	)
+		return;
 	const name = title.trim() || 'New page';
 	const key = TID.now();
 	const ok = ed.edit((draft) => {
@@ -105,6 +114,16 @@ export function addMenuPage(ed: EditorState, title: string) {
 		const first = ed.pages.length === 1;
 		startMenu(ed, draft);
 		const page = addPage(draft, { title: name, path, navigation: first }, key);
+		// Copy content and pending media together. The site's profile, navigation and
+		// design belong to the existing document, not the sample site.
+		const sections = (starter?.pages[0].value.sections ?? []) as PageNode[];
+		page.value.sections = structuredClone(
+			sections.filter((node) => node.content?.$type !== 'page.atmo.content#profile')
+		);
+		for (const task of starter?.tasks ?? []) {
+			if (task.kind === 'reuploadIcon') throw Error('A page cannot replace the site icon');
+			draft.tasks.push({ ...task, page: key });
+		}
 		if (!first) toggleNavigation(draft, page, true);
 		writeHeader(page, siteHeader(draft), false);
 	});

@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { contrast } from '@atmo-dev/kit/page-theme';
 	import { Button, Modal } from '@atmo-dev/kit';
-	import type { PageNode } from '@atmo-dev/kit/page';
-	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { revive, release } from './revive.ts';
 	import type { Trial } from '#lib/page-editor/guest.ts';
 	import { trialEnabled } from '#lib/page-editor/trial-enabled.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
@@ -16,14 +15,19 @@
 		layout,
 		choice,
 		busy = $bindable(false),
-		onask
+		onask,
+		onpick,
+		step
 	}: {
 		layout: LayoutId;
 		choice: Choice;
 		/** Before a question about the existing draft: whatever is open should close first. */
 		onask?: () => void;
+		onpick?: (layout: LayoutId, choice: Choice) => Promise<void>;
 		/** From the click until the editor takes over: the dock's colors are inverted. */
 		busy?: boolean;
+		/** While a fan is open, the arrow leads to the next one instead of the editor. */
+		step?: { label: string; go: () => void; keep?: boolean };
 	} = $props();
 
 	// A message is about the layout it was shown for.
@@ -31,15 +35,13 @@
 	const problem = $derived(failed?.layout === layout ? failed.text : '');
 	const name = $derived(layouts.find(({ id }) => id === layout)?.name ?? '');
 
-	// The palette's two strong colors: the one that stands out more from the white piece and the
-	// page is the fill, the other draws the rings.
+	// The palette's strong color that stands out more from the white piece and the page.
 	const colors = $derived.by(() => {
 		const [paper, , , accent, secondary = accent] = swatch(choice);
 		const visible = (fill: string) =>
 			Math.min(...[paper, 'ffffff'].map((under) => contrast(rgb(fill), rgb(under))));
-		const [fill, ring] =
-			visible(accent) >= visible(secondary) ? [accent, secondary] : [secondary, accent];
-		return { fill, text: ink(fill), ring: contrast(rgb(fill), rgb(ring)) < 1.4 ? paper : ring };
+		const fill = visible(accent) >= visible(secondary) ? accent : secondary;
+		return { fill, text: ink(fill) };
 	});
 
 	// A draft from before stays until someone chooses to replace it.
@@ -53,15 +55,19 @@
 		// A copy is often made sooner than the colors have turned; a slower one waits for nothing.
 		const turned = new Promise((done) => setTimeout(done, prefersReducedMotion.current ? 0 : 250));
 		// Without the guest editor there is nowhere to open a draft: sign in instead, and store nothing.
-		if (!trialEnabled) {
+		if (!onpick && !trialEnabled) {
 			busy = false;
 			onask?.();
 			atProtoLoginModalState.show();
 			return;
 		}
 		try {
+			if (onpick) {
+				await onpick(layout, choice);
+				return;
+			}
 			const { readTrial, trialWriter } = await import('#lib/page-editor/guest.ts');
-			const existing = replace ? confirmed : await readTrial().catch(() => undefined);
+			const existing = replace ? confirmed : await readTrial();
 			confirmed = undefined;
 			if (existing && !replace) {
 				busy = false;
@@ -74,19 +80,7 @@
 			const { starter } = await import('./starter.ts');
 			const copy = await starter(layout, choice, location.origin);
 			// The guest editor keeps each photo as a blob of its own, under a URL it renews.
-			const doc = structuredClone(copy.doc);
-			const urls: string[] = [];
-			for (const task of doc.tasks) {
-				if (task.kind !== 'uploadImage') continue;
-				const blob = copy.images.get(task.url);
-				if (!blob) throw new Error('Photo missing');
-				const url = URL.createObjectURL(blob);
-				urls.push(url);
-				const node = findNode(doc, task.page, task.node);
-				if (node?.content && (node.content as { uri?: string }).uri === task.url)
-					(node.content as { uri?: string }).uri = url;
-				task.url = url;
-			}
+			const doc = revive(copy.doc, copy.images);
 			try {
 				const saved = await trialWriter(existing).write(doc, copy.siteFiles);
 				if (!saved) {
@@ -95,7 +89,7 @@
 					return;
 				}
 			} finally {
-				for (const url of urls) URL.revokeObjectURL(url);
+				release(doc);
 			}
 			await turned;
 			// A full load: the editor's theme and its warning about unsaved work stay its own.
@@ -107,17 +101,6 @@
 			failed = { layout, text: 'Couldn’t open the editor. Nothing was saved.' };
 		}
 	}
-	function findNode(doc: PageDocument, rkey: string, id: string) {
-		const page = doc.pages.find((entry) => entry.rkey === rkey);
-		const walk = (nodes: PageNode[] = []): PageNode | undefined => {
-			for (const node of nodes) {
-				if (node.id === id) return node;
-				const inner = walk(node.children as PageNode[] | undefined);
-				if (inner) return inner;
-			}
-		};
-		return walk(page?.value.sections as PageNode[] | undefined);
-	}
 </script>
 
 <!-- Back from the editor, the browser may show this page as it was left. -->
@@ -125,33 +108,15 @@
 
 <button
 	class={['edit', { busy }]}
-	aria-label="Make it yours: edit {name}"
-	title="Make it yours"
+	data-early="edit"
+	aria-label={step ? step.label : `Make it yours: edit ${name}`}
 	aria-busy={busy}
 	aria-describedby={problem ? 'edit-problem' : undefined}
 	style:color={'#' + (busy ? '18181b' : colors.text)}
-	onclick={() => edit()}
+	onclick={() => (step ? step.go() : edit())}
 >
-	<span class="piece" style:background={'#' + (busy ? 'ffffff' : colors.fill)}>
-		<!-- The color samples' rings, turning out from the join. -->
-		<svg class="rings" viewBox="-60 -27 120 54" fill="none" aria-hidden="true">
-			{#each Array.from({ length: 6 }, (_, i) => i) as i (i)}
-				<ellipse
-					rx={31 + i * 2.7}
-					ry={27 + i * 2.5}
-					transform="rotate({i * 24})"
-					stroke={'#' +
-						(busy
-							? i % 3 === 2
-								? '18181b'
-								: colors.fill
-							: i % 3 === 2
-								? colors.text
-								: colors.ring)}
-				/>
-			{/each}
-		</svg>
-	</span>
+	<span class="piece" style:background={'#' + (busy ? 'ffffff' : colors.fill)}></span>
+	<span class={['label', { keep: step?.keep }]}>{step ? step.label : 'Make it yours'}</span>
 	<svg class="arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true">
 		<path d="M2 10h16M11 3l7 7-7 7" />
 	</svg>
@@ -179,9 +144,16 @@
 	/* It starts at the center of the first piece's round end, under it: that end is the join. */
 	.edit {
 		position: relative;
-		width: 79px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		margin-left: -27px;
+		padding: 0 14px 0 41px;
 		border-radius: 0 27px 27px 0;
+		font:
+			600 15px/1 system-ui,
+			sans-serif;
+		white-space: nowrap;
 		cursor: pointer;
 		pointer-events: auto;
 		touch-action: manipulation;
@@ -193,13 +165,9 @@
 		overflow: hidden;
 		border-radius: inherit;
 	}
-	.rings {
-		position: absolute;
-		top: 0;
-		left: -60px;
-		width: 120px;
-		height: 54px;
-		stroke-width: 2.2;
+	.label,
+	.arrow {
+		position: relative;
 	}
 	.piece::after {
 		content: '';
@@ -219,22 +187,32 @@
 	.edit:focus-visible::after {
 		content: '';
 		position: absolute;
-		inset: 4px 4px 4px 0;
+		inset: 4px 4px 4px 27px;
 		border: 2px solid currentColor;
-		border-radius: inherit;
+		border-radius: 0 23px 23px 0;
 	}
-	/* In the middle of what shows beside the first piece. */
 	.arrow {
-		position: absolute;
-		top: calc(50% - 10px);
-		right: 13px;
-		width: 20px;
-		height: 20px;
+		flex: none;
+		width: 18px;
+		height: 18px;
 		stroke: currentColor;
 		stroke-width: 2.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 		transition: translate 250ms ease-in-out;
+	}
+	/* On a narrow screen only the arrow shows; its name stays for assistive technology. */
+	@media (width < 520px) {
+		.edit {
+			padding-inline: 39px 14px;
+		}
+		.label:not(.keep) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
 	}
 	/* Off it goes, while the colors turn. */
 	.busy .arrow {
@@ -242,8 +220,7 @@
 	}
 	/* Every part changes together with the first piece, in Switcher.svelte. */
 	.edit,
-	.piece,
-	ellipse {
+	.piece {
 		transition: 250ms ease-in-out;
 		transition-property: color, background-color, stroke;
 	}
@@ -259,8 +236,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.edit,
 		.piece,
-		.arrow,
-		ellipse {
+		.arrow {
 			transition: none;
 		}
 		.busy .arrow {

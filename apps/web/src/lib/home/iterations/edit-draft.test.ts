@@ -182,7 +182,7 @@ describe('editable copies of the homepage', () => {
 		ed.setSiteText('name', 'Mine');
 		expect(ed.doc.site.value.name).toBe('Mine');
 		ed.undo();
-		expect(ed.doc.site.value.name).toBe(siteOf(layout).name);
+		expect(ed.doc.site.value.name).toBe(layout === 'blank' ? undefined : siteOf(layout).name);
 	});
 
 	it('keeps the chosen theme and mixed colors', async () => {

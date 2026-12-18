@@ -13,7 +13,7 @@ function editor() {
 	const repo = new FakeRepo(did);
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
 	const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
-	ed.start('bento');
+	ed.start('blank');
 	return ed;
 }
 

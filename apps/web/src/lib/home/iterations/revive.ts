@@ -1,4 +1,4 @@
-/** Test helper: gives each kept file of a stored copy a live URL, as the guest store does on reading. */
+/** Gives each kept file of a stored copy a live URL, as the guest store does on reading. */
 import { locate, type PageDocument } from '@atmo-dev/kit/page-editor/core';
 
 export function revive(doc: PageDocument, images: Map<string, Blob>) {
@@ -17,4 +17,10 @@ export function revive(doc: PageDocument, images: Map<string, Blob>) {
 		if (content?.uri === previous) content.uri = url;
 	}
 	return doc;
+}
+
+/** Release only copies which were not adopted by the open editor. */
+export function release(doc: PageDocument) {
+	for (const task of doc.tasks)
+		if (task.kind === 'uploadImage' && task.url.startsWith('blob:')) URL.revokeObjectURL(task.url);
 }

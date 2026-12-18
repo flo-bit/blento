@@ -1,6 +1,5 @@
 /**
- * The grid rules of Blento's current editors (`layout/EditableGrid.svelte`, `layout/grid.ts`,
- * `BaseEditingCard.svelte`), on the v3 editor's cells: where a dragged card lands (columns in
+ * Grid rules: where a dragged card lands (columns in
  * pairs, a swap with a card of its size on its row, else above or below the card under it), how a
  * resize snaps, and the size limits of a card type. Pure; the core's `setCell` then pushes and
  * compacts the others (`fixGridFor`).
@@ -27,7 +26,7 @@ export interface Bounds {
 
 /**
  * In the arrangement's units: the phone arrangement (`default`) has twice the units of the
- * desktop one, and its minimum doubles with it (`BaseEditingCard`).
+ * desktop one, and its minimum doubles with it.
  */
 export function boundsOf(limits: SizeLimits | undefined, phone: boolean): Bounds {
 	const mult = phone ? 2 : 1;

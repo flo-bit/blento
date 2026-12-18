@@ -117,11 +117,18 @@ test('site default, custom header and independent compact profile survive phone 
 	await choose('Profile layout', 'Center');
 	const bio = page.getByRole('textbox', { name: 'Description' });
 	await bio.fill('Small books about big questions');
+	await expect(button(page, 'Header and menu')).toHaveCount(0);
+	await button(page, 'Structure').click();
+	await page.getByRole('tab', { name: 'Pages' }).click();
 	await button(page, 'Header and menu').click();
 	await button(page, 'Centered').click();
-	await button(page, 'Add page').click();
+	await page
+		.getByRole('dialog', { name: 'Header and menu' })
+		.getByRole('button', { name: 'Add page' })
+		.click();
 	await page.getByLabel('New page name').fill('About');
 	await button(page, 'Create page').click();
+	await button(page, 'Structure').click();
 	await expect(page.locator('[data-profile]')).toHaveCount(0);
 	await expect(page.locator('header[data-layout=center]')).toBeVisible();
 	await button(page, 'Header and menu').click();

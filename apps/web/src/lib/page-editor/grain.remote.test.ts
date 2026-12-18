@@ -14,7 +14,6 @@ vi.mock('$app/server', async () => {
 	};
 });
 vi.mock('$app/env/public', () => ({
-	PUBLIC_EDITOR: 'v3',
 	PUBLIC_ATMO_WRITE: '0',
 	PUBLIC_ATMO_WRITE_DIDS: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa'
 }));

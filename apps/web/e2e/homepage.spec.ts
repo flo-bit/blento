@@ -12,6 +12,17 @@ test.beforeEach(async ({ context, baseURL }) => {
 	});
 });
 
+test('Blank opens the editor with just a profile and stays open on reload', async ({ page }) => {
+	await page.goto('/?layout=blank');
+	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click();
+	await page.waitForURL('**/edit/try');
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached({ timeout: 60000 });
+	await page.reload();
+	await expect(page.locator('[data-plus]')).toBeVisible();
+	await expect(page.locator('[data-section]')).toHaveCount(0);
+	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
+});
+
 const heading = (page: Page) =>
 	page.evaluate(() => {
 		const el = document.querySelector<HTMLElement>(
@@ -21,12 +32,52 @@ const heading = (page: Page) =>
 	});
 const fan = (page: Page, name: RegExp) => page.getByRole('button', { name }).click();
 
+for (const colorScheme of ['light', 'dark'] as const) {
+	test(`the default Magazine masthead stays legible in ${colorScheme} mode`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme });
+		await page.goto('/?layout=magazine', { waitUntil: 'networkidle' });
+		const cover = page.locator('.section-frame').first();
+		const contrast = await cover.evaluate((frame) => {
+			const ctx = document.createElement('canvas').getContext('2d')!;
+			function luminance(color: string) {
+				ctx.fillStyle = color;
+				ctx.fillRect(0, 0, 1, 1);
+				const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (channel) => {
+					const c = channel / 255;
+					return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			}
+			const bg = luminance(getComputedStyle(frame).backgroundColor);
+			const fg = luminance(getComputedStyle(frame.querySelector('.card p')!).color);
+			return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+		});
+		expect(contrast).toBeGreaterThanOrEqual(4.5);
+	});
+}
+
+test('the last link scrolls above the open picker on phones and desktop', async ({ page }) => {
+	for (const width of [390, 1280]) {
+		await page.setViewportSize({ width, height: 680 });
+		await page.goto('/?layout=links', { waitUntil: 'networkidle' });
+		await fan(page, /^Layout/);
+		const raised = page.locator('#switcher-layout [data-raised]');
+		await expect(raised).toBeVisible();
+		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		const github = page.getByRole('link', { name: /GitHub/ });
+		await expect(github).toBeInViewport({ ratio: 0.99 });
+		expect(await github.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
+			await raised.evaluate((el) => el.getBoundingClientRect().top)
+		);
+	}
+});
+
 test('a first visit opens the layouts, signs in in one tap, and keeps picks across layouts', async ({
 	page
 }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
 	await expect(page.locator('#switcher-layout')).toBeVisible();
-	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(11);
+	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(12);
 	await expect(
 		page.locator('#switcher-layout').getByRole('button', { name: 'Canvas' })
 	).toHaveCount(0);
@@ -147,20 +198,22 @@ test('Sign in and Replace take the first click with the layouts open, and Replac
 	context
 }) => {
 	await page.goto('/edit/try');
-	await expect(page.getByRole('heading', { name: 'Let’s make your page.' })).toBeVisible({
-		timeout: 60_000
-	});
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click({ timeout: 60000 });
 	await page.getByRole('textbox', { name: 'Site name' }).fill('Mine');
 	await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached({ timeout: 30_000 });
 
 	// A first visit opens the layouts; the dialog still takes the first click.
 	await page.goto('/', { waitUntil: 'networkidle' });
 	await expect(page.locator('#switcher-layout')).toBeVisible();
+	// The arrow leads from Layout to Style to Colors, then makes the copy.
+	await page.getByRole('button', { name: 'Set style' }).click();
+	await expect(page.locator('#switcher-theme')).toBeVisible();
+	await page.getByRole('button', { name: 'Set colors' }).click();
+	await expect(page.locator('#switcher-colors')).toBeVisible();
 	await page.getByRole('button', { name: /Make it yours/ }).click();
 	const ask = page.getByRole('dialog', { name: 'Replace your draft?' });
 	await expect(ask).toBeVisible();
-	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+	await expect(page.locator('#switcher-colors')).toHaveCount(0);
 
 	// Another tab changes the draft while the question is open.
 	const other = await context.newPage();

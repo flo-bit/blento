@@ -1,12 +1,8 @@
 import type { CardDefinition } from '../../types';
-import ButtonCard from './ButtonCard.svelte';
-import EditingButtonCard from './EditingButtonCard.svelte';
 import ButtonCardSettings from './ButtonCardSettings.svelte';
 
 export const ButtonCardDefinition: CardDefinition = {
 	type: 'button',
-	contentComponent: ButtonCard,
-	editingContentComponent: EditingButtonCard,
 	settingsComponent: ButtonCardSettings,
 	createNew: (card) => {
 		card.cardData = {

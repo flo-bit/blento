@@ -22,6 +22,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { readFeed, feedTitle } from '../page/feed.ts';
 import { isSticker } from '../page/stickers.ts';
 import { upgradePins } from '../page/sticker-pin.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
@@ -80,16 +81,12 @@ export function sectionName(node: PageNode): string {
 	const text = first && isHeading(first) ? String(obj(first.content).text ?? '').trim() : '';
 	// A list keeps its stored label (it is published above it): that is its name.
 	const label = typeof node.label === 'string' ? node.label.trim() : '';
+	const feed = kind === 'list' && readFeed(node);
 	return (
 		text ||
 		label ||
-		(kind === 'links'
-			? 'List'
-			: kind === 'list'
-				? 'Live list'
-				: kind === 'grid'
-					? 'Grid'
-					: sections[kind].name)
+		(feed && feedTitle(feed)) ||
+		(kind === 'links' || kind === 'list' ? 'List' : kind === 'grid' ? 'Grid' : sections[kind].name)
 	);
 }
 

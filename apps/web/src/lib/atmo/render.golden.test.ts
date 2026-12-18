@@ -278,6 +278,29 @@ describe('golden renders', () => {
 		expect(enabled.html.includes('Use this layout')).toBe(trialEnabled);
 	});
 
+	it.each([false, true])(
+		'assigns Canvas gestures by visible sections, not empty grids (mixed: %s)',
+		async (mixed) => {
+			const bundle: Bundle = fixture('sections/bundle.json');
+			const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;
+			const sections = page.value.sections as { id: string; children: Value[] }[];
+			const grid = sections.find((s) => s.id === 'work')!;
+			page.value.sections = [
+				{ ...grid, preset: 'canvas', style: { canvas: { version: 1, objects: [] } } },
+				{ ...grid, id: 'other', label: mixed ? 'Another section' : '', children: [] }
+			];
+			network(bundle.records, { [bundle.did]: bundle.handle });
+			const { html, data } = await draw({
+				did: bundle.did,
+				path: '/',
+				base: `/p/${bundle.handle}`
+			});
+			expect(html).toContain('data-canvas');
+			expect(html.includes('view alone')).toBe(!mixed);
+			expect(JSON.parse(data).atmo.sections).toHaveLength(mixed ? 2 : 1);
+		}
+	);
+
 	it('renders page stickers outside the content flow without controls or extra layout slots', async () => {
 		const bundle: Bundle = fixture('sections/bundle.json');
 		const page = bundle.records.find((record) => record.uri.includes('/page.atmo.page/'))!;

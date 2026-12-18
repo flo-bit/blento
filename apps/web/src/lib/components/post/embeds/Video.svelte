@@ -41,4 +41,30 @@
 	* {
 		--plyr-color-main: var(--color-accent-500);
 	}
+	/* Plyr sets a 200px minimum: fit narrow grid cells instead of overflowing them. */
+	div :global(.plyr) {
+		min-width: 0;
+	}
+	div :global(.plyr__time) {
+		white-space: nowrap;
+	}
+	div {
+		container-type: inline-size;
+	}
+	@container (max-width: 20rem) {
+		div :global(.plyr__volume input) {
+			display: none;
+		}
+		div :global(.plyr__volume) {
+			min-width: 0;
+			max-width: none;
+			width: auto;
+			flex: none;
+		}
+	}
+	@container (max-width: 14rem) {
+		div :global(.plyr__time) {
+			display: none;
+		}
+	}
 </style>

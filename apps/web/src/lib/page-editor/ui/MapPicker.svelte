@@ -22,11 +22,13 @@
 		initial,
 		save,
 		cancel,
+		onpreview,
 		creating = false
 	}: {
 		initial: Record<string, unknown>;
 		save: (value: Pin & { linkToGoogleMaps: boolean; look?: string }) => void;
 		cancel: () => void;
+		onpreview?: (value: Record<string, unknown> | undefined) => void;
 		creating?: boolean;
 	} = $props();
 	const id = $props.id();
@@ -45,6 +47,21 @@
 		active = value;
 	}
 	let linked = $state(untrack(() => initial.linkToGoogleMaps === true));
+	const value = $derived(
+		pin && {
+			lat: pin.lat,
+			lon: pin.lon,
+			zoom: pin.zoom,
+			name: pin.name,
+			// Returning to the starting style preserves inheritance or the original override.
+			look: active === initialStyle ? original : active,
+			linkToGoogleMaps: linked
+		}
+	);
+	const before = untrack(() => JSON.stringify(value));
+	$effect(() => {
+		if (onpreview) onpreview(JSON.stringify(value) === before ? undefined : value);
+	});
 	let query = $state('');
 	let applied = $state('');
 	let label = $state(untrack(() => source?.name ?? ''));
@@ -214,21 +231,11 @@
 	{/if}
 	<div class="flex justify-end gap-2">
 		<Button variant="ghost" onclick={cancel}>Cancel</Button>
-		{#if pin}<Button
+		{#if value}<Button
 				disabled={pending || !!error || query !== applied || !canvas}
-				onclick={() =>
-					pin &&
-					save({
-						lat: pin.lat,
-						lon: pin.lon,
-						zoom: pin.zoom,
-						name: pin.name,
-						// Returning to the starting style preserves inheritance or the original override.
-						look: active === initialStyle ? original : active,
-						linkToGoogleMaps: linked
-					})}
+				onclick={() => value && save(value)}
 			>
-				{creating ? 'Add map' : 'Save location'}
+				{creating ? 'Add map' : onpreview ? 'Done' : 'Save location'}
 			</Button>{/if}
 	</div>
 	<p class="text-base-600 dark:text-base-400 text-xs">

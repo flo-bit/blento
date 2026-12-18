@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Button, Icon, IconButton, Modal } from '@atmo-dev/kit';
 	import { Check, Crop, Undo2 } from '@sketchyicons/svelte';
@@ -26,7 +26,7 @@
 		avatar: '-top-2 -left-2 z-10',
 		logo: 'bottom-[3px] right-[5px] z-10',
 		feature: 'top-3 right-3 z-10',
-		tile: 'top-[5px] left-1/2 -translate-x-1/2 z-10',
+		tile: 'top-[5px] right-[5px] z-10',
 		slide: 'bottom-2 left-2 z-10'
 	};
 	let {
@@ -34,7 +34,8 @@
 		node,
 		placement = 'card',
 		phone,
-		layer
+		layer,
+		actions
 	}: {
 		ed: EditorState;
 		node: PageNode;
@@ -46,7 +47,10 @@
 		};
 		// Studio owns its selection and puts the trigger in its layer toolbar.
 		layer?: { angle: number; image: () => HTMLImageElement | null; finish: () => void };
+		// Replace, Delete and Settings share one cluster with the crop toggle on every photo.
+		actions?: Snippet;
 	} = $props();
+	let cluster = $state<HTMLDivElement>();
 	let selected = $derived(ed.selected === node.id);
 	let active = $state(false);
 	let trigger = $state<HTMLButtonElement>();
@@ -93,7 +97,9 @@
 		const source = untrack(() =>
 			layer
 				? (layer.image() ?? undefined)
-				: (target?.parentElement?.querySelector<HTMLImageElement>('img.object-cover') ?? undefined)
+				: ((cluster ?? target)?.parentElement?.querySelector<HTMLImageElement>(
+						'img.object-cover'
+					) ?? undefined)
 		);
 		if (!source) return;
 		image = source;
@@ -502,7 +508,8 @@
 	{@render phoneToggle()}
 	{@render zoomBar()}
 {/if}
-{#if !layer}
+{#snippet toggle()}
+	{@const hover = !['feature', 'portrait', 'avatar'].includes(placement) && !selected}
 	<button
 		bind:this={trigger}
 		type="button"
@@ -510,11 +517,12 @@
 		title={active && !expanded ? 'Done' : 'Crop image'}
 		aria-pressed={active}
 		class={[
-			'card-action crop-toggle absolute',
-			placement === 'card' && 'card-crop',
-			positions[placement],
+			'card-action crop-toggle',
+			!actions && 'absolute',
+			!actions && placement === 'card' && 'card-crop',
+			!actions && positions[placement],
 			active && 'bg-accent-500! text-accent-950! z-40!',
-			!['feature', 'portrait', 'avatar'].includes(placement) && !selected && 'on-hover'
+			!actions && hover && 'on-hover'
 		]}
 		onkeydown={(event) => {
 			if (active) key(event);
@@ -528,6 +536,23 @@
 	>
 		<Icon img={active ? Check : Crop} size={16} />
 	</button>
+{/snippet}
+{#if !layer && actions}
+	<div
+		bind:this={cluster}
+		class={[
+			'photo-actions absolute flex items-center gap-1.5',
+			positions[placement],
+			active && 'z-40!',
+			!['feature', 'portrait', 'avatar'].includes(placement) && !selected && 'on-hover'
+		]}
+	>
+		<!-- Keep the toggle where it was: Done replaces Crop in place. -->
+		<span class={['contents', active && '[&>*]:invisible']}>{@render actions()}</span>
+		{@render toggle()}
+	</div>
+{:else if !layer}
+	{@render toggle()}
 {/if}
 
 <style>

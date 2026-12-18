@@ -1,13 +1,9 @@
 import type { CardDefinition } from '../../types';
 import CreateGifCardModal from './CreateGifCardModal.svelte';
-import EditingGifCard from './EditingGifCard.svelte';
-import GifCard from './GifCard.svelte';
 import GifCardSettings from './GifCardSettings.svelte';
 
 export const GifCardDefinition = {
 	type: 'gif',
-	contentComponent: GifCard,
-	editingContentComponent: EditingGifCard,
 	creationModalComponent: CreateGifCardModal,
 	createNew: (card) => {
 		card.cardType = 'gif';

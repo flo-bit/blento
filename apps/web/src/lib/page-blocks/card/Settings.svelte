@@ -32,7 +32,7 @@
 		class="min-w-0 justify-start gap-2"
 		onclick={() => ed.pickCard?.(section)}
 	>
-		{card ? 'Replace card' : 'Choose a card'}
+		{card ? 'Replace item' : 'Choose content'}
 		{#if card}<span class="ml-auto truncate font-normal opacity-75">{ed.nameOf(card)}</span>{/if}
 		<Icon img={Replace} size={15} class={['shrink-0', !card && 'ml-auto']} />
 	</Button>

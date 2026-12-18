@@ -6,6 +6,7 @@ import {
 	type PageDocument
 } from '@atmo-dev/kit/page-editor/core';
 import * as TID from '@atcute/tid';
+import { validateProjects } from './projects.ts';
 import type { WebsiteData } from '#lib/types.ts';
 
 // A sandbox document is never a repo, and has no access to the signed-in draft store.
@@ -16,17 +17,23 @@ export const guestData: WebsiteData = {
 	page: '/',
 	publication: {},
 	profile: { did: guest, handle: 'guest.invalid' },
-	cards: [],
-	sections: [],
 	additionalData: {},
 	updatedAt: 0
 };
 export const newGuest = () => blankDocument(guest, TID.now());
 export type Trial = { doc: PageDocument; siteFiles?: ArrayBuffer[]; revision?: string };
 
+function hasProjects(doc: PageDocument) {
+	return (
+		Object.hasOwn(doc.site.value.theme ?? {}, 'localProjects') ||
+		doc.pages.some((p) => p.value.sections?.some((s) => s.preset === 'projects'))
+	);
+}
+
 /** Only offer an explicit import into a pristine account. Never carry deletions or stored records. */
 export function importTrial(source: PageDocument, target: PageDocument) {
 	if (
+		hasProjects(source) ||
 		!isBlank(target) ||
 		target.tasks.length ||
 		target.deleted.length ||
@@ -74,7 +81,8 @@ type Saved = Trial & { images: Map<string, Blob>; icon?: Blob };
 const revisionOf = (trial?: Trial) => trial && (trial.revision ?? 'legacy');
 function store<T>(
 	mode: IDBTransactionMode,
-	action: (s: IDBObjectStore, saved?: Saved) => T
+	action: (s: IDBObjectStore, saved?: Saved) => T,
+	key = 'draft'
 ): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const open = indexedDB.open('atmo-page-trial', 1);
@@ -86,7 +94,7 @@ function store<T>(
 				const tx = db.transaction('local', mode);
 				tx.onabort = () => reject(tx.error);
 				const local = tx.objectStore('local');
-				const request = local.get('draft');
+				const request = local.get(key);
 				request.onsuccess = () => {
 					// Check and mutate in the same transaction, before another tab can write.
 					const result = action(local, request.result);
@@ -100,21 +108,57 @@ function store<T>(
 		};
 	});
 }
-function changeTrial(expected: string | undefined, next?: Saved | null) {
-	return store(next === undefined ? 'readonly' : 'readwrite', (local, saved) => {
-		if (revisionOf(saved) !== expected) return false;
-		if (next === null) local.delete('draft');
-		else if (next) local.put(next, 'draft');
-		return true;
-	});
+function changeTrial(expected: string | undefined, next?: Saved | null, key = 'draft') {
+	return store(
+		next === undefined ? 'readonly' : 'readwrite',
+		(local, saved) => {
+			if (revisionOf(saved) !== expected) return false;
+			if (next === null) local.delete(key);
+			else if (next) local.put(next, key);
+			return true;
+		},
+		key
+	);
 }
-export async function readTrial(): Promise<Trial | undefined> {
-	const saved = await store('readonly', (_, value) => value);
+// Presence only. Never unpack guest media or attach it to an owner before consent.
+export function hasTrial() {
+	return store('readonly', (_, saved) => !!saved);
+}
+
+// Use the same writer and revision checks, but never offer an experimental draft to an owner
+// or overwrite a normal guest draft when starting the local sandbox.
+export async function openProjectTrial() {
+	const key = 'local-projects';
+	const saved = await readTrial(key);
+	if (saved) {
+		if (saved.doc.did !== guest || saved.doc.origin !== 'blank')
+			throw new Error('Not a guest draft');
+		validateProjects(saved.doc);
+	}
+	return {
+		...(saved ?? { doc: newGuest() }),
+		writer: trialWriter(saved, (revision, next) => changeTrial(revision, next, key))
+	};
+}
+
+export async function readTrial(key = 'draft'): Promise<Trial | undefined> {
+	const saved = await store('readonly', (_, value) => value, key);
 	if (!saved) return;
+	// A separate prototype may own the projects shown by this draft. Do not edit or transfer
+	// a page without its collection, even when the experiment is disabled.
+	if (key === 'draft' && hasProjects(saved.doc)) throw new Error('Unsupported Projects draft');
+	// Firefox backs a stored Blob by the record's file, which the next autosave replaces. Read the
+	// bytes now, so the photos and the following saves never depend on the overwritten record.
+	const copies = new Map<Blob, Blob>();
 	for (const task of saved.doc.tasks)
 		if (task.kind === 'uploadImage' && task.url.startsWith('blob:')) {
-			const blob = saved.images.get(task.url);
-			if (!blob) throw new Error('Image missing');
+			const stored = saved.images.get(task.url);
+			if (!stored) throw new Error('Image missing');
+			let blob = copies.get(stored);
+			if (!blob) {
+				blob = new Blob([await stored.arrayBuffer()], { type: stored.type });
+				copies.set(stored, blob);
+			}
 			const previous = task.url;
 			task.url = URL.createObjectURL(blob);
 			// A local image is a temporary self-link until the upload runs. Renew both references.

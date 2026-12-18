@@ -4,8 +4,7 @@ How to add a card to atmo.page: where it plugs in, what it must handle and how t
 are relative to `apps/web/src/lib` unless they start with `apps/`, `packages/` or `e2e/`.
 
 New cards go into the v3 editor (`page-editor`) and the published renderer (`page`, `atmo/view`).
-Do not build on `cards/` or `website/edit` (the retiring legacy editor), except for the two
-legacy hooks noted below that v3 still reads.
+Use `cards/` only for shared settings or existing compatibility hooks. See the [editor and renderer guide](legacy-editor-removal.md).
 
 ## Reference: the Atmochi pet
 
@@ -32,6 +31,24 @@ For a card whose settings Kit's core pack already models (most link, embed and r
 `page-editor/<card>.ts` and the `editor.svelte.ts` wiring; add the `SPECS` entry and the view.
 `vcard` (`page/cards/vcard/`) is a smaller example of that path, `guestbook` of a list with paging
 and a reader, `plyr` of a player that reads metadata on show and plays only on a press.
+
+### Live lists
+
+For an updating stream of posts or links, start with `page/feed.ts`, not a new card type.
+`withFeed` writes the existing `style.feed` composition and keeps the first source as an ordinary
+`generatedChildren` list. A card, list row and whole section use that same node. The placement
+controls its size, not what it reads. Keep source filters on `FeedSource` and presentation on
+`Feed`. Loading a page must not convert a legacy list.
+
+- Use `feedList` to build an approved input. Share filtering, merging, ordering and limits in
+  `page/resolve-feed.ts`. `atmo/view.server.ts` supplies page-local links and defers the clock cut
+  for events; `page-editor/live.ts` uses public browser reads and skips implicit guest sources.
+- Register discovery in `page-editor/ui/Chooser.svelte` and `LiveChoices.svelte`, configuration in
+  `FeedSettings.svelte`, and render the result in `atmo/view/List.svelte`. Never put preview
+  results into page records. Only mix sources that have compatible entries and dates.
+- Exercise saved and published data in `page-editor/feed-preview.test.ts` and the picker, draft
+  and Preview in `e2e/review-live.spec.ts` with the guest Playwright config. Set `LIVE_SHOTS` to
+  a directory outside the checkout to capture the browser examples.
 
 ### Settings and looks
 
@@ -160,6 +177,4 @@ Expand the content itself. A map should feel like a larger map, not a map card i
 
 ## Legacy cards (`src/lib/cards`)
 
-Only for maintaining cards that still render through `CardDefinitionsByType`. A card with
-`groups` shows up in the legacy add-card dialog with its `name`; for a drawing instead of the
-icon, add the type to `previews` in `components/card-command/catalog.ts`.
+`CardDefinitionsByType` supplies settings and sizing, and a fallback view only for types not yet in `VIEWS`. Never register a second renderer or loader for a native card.

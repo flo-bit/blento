@@ -56,11 +56,16 @@
 		{@render image()}
 	{/if}
 {:else if body.kind === 'list'}
-	<div class={['h-full overflow-y-auto p-6', leaf.item.cardData.label && 'pt-12']}>
+	<div
+		class={[
+			body.postCarousel ? 'h-full overflow-hidden' : 'h-full overflow-y-auto p-6',
+			leaf.item.cardData.label && (body.postCarousel ? 'pt-8' : 'pt-12')
+		]}
+	>
 		{#if body.events}
 			<FeedEvents entries={body.entries} events={body.events} view={body.view} />
 		{:else}
-			<List entries={body.entries} view={body.view} />
+			<List entries={body.entries} view={body.view} carousel={body.postCarousel} fill />
 		{/if}
 	</div>
 {:else if body.kind === 'document'}

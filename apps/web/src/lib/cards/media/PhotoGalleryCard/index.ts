@@ -1,16 +1,12 @@
 import type { CardDefinition } from '../../types';
-import PhotoGalleryCard from './PhotoGalleryCard.svelte';
 import CreateGrainGalleryCardModal from './CreateGrainGalleryCardModal.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
-import { parseGrainGalleryUrl, loadGrainGalleryData } from './helpers';
-
-export { parseGrainGalleryUrl, loadGrainGalleryData };
+import { parseGrainGalleryUrl } from './helpers';
 
 const cardType = 'grain-gallery';
 
 export const PhotoGalleryCardDefinition = {
 	type: cardType,
-	contentComponent: PhotoGalleryCard,
 	creationModalComponent: CreateGrainGalleryCardModal,
 	settingsComponent: SourceSettings,
 	source: {
@@ -30,7 +26,7 @@ export const PhotoGalleryCardDefinition = {
 		const parsed = parseGrainGalleryUrl(url);
 		if (!parsed) return null;
 
-		// Store with handle — loadData will resolve to DID
+		// The native source reader resolves the handle.
 		item.cardData.galleryUri = `at://${parsed.handle}/social.grain.gallery/${parsed.rkey}`;
 
 		item.w = 4;
@@ -42,10 +38,6 @@ export const PhotoGalleryCardDefinition = {
 	},
 
 	urlHandlerPriority: 2,
-
-	loadData: async (items) => loadGrainGalleryData(items),
-	// Kept for an hour; a stale copy is shown while a new one loads in the background.
-	cacheLoadData: { ttl: 3600 },
 
 	canHaveLabel: true,
 

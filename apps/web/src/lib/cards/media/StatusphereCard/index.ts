@@ -4,7 +4,6 @@
 import type { CardDefinition } from '../../types';
 import { listRecords, putRecord } from '#lib/atproto/index.ts';
 import StatusphereCard from './StatusphereCard.svelte';
-import EditStatusphereCard from './EditStatusphereCard.svelte';
 import SettingsStatusphereCard from './SettingsStatusphereCard.svelte';
 import icons from './icons.json';
 import * as TID from '@atcute/tid';
@@ -12,7 +11,6 @@ import * as TID from '@atcute/tid';
 export const StatusphereCardDefinition = {
 	type: 'statusphere',
 	contentComponent: StatusphereCard,
-	editingContentComponent: EditStatusphereCard,
 	settingsComponent: SettingsStatusphereCard,
 
 	createNew: (item) => {},

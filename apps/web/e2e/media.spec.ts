@@ -102,7 +102,7 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await add(page, 'Gallery');
 	const group = page.getByRole('group', { name: 'gallery editor' });
 	const picker = page.waitForEvent('filechooser');
-	await group.getByRole('button', { name: /drop photos|Add photos/ }).click();
+	await group.getByRole('button', { name: /drop photos/ }).click();
 	await (await picker).setFiles(photos);
 	const images = group.locator('img[data-photo]');
 	await expect(images).toHaveCount(3);
@@ -129,7 +129,6 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await group.locator('[data-node]').first().press('ArrowRight');
 	await expect(group.locator('[data-node]').nth(1)).toContainText('On the trail');
 	await group.locator('[data-settings-button]').click();
-	await page.getByText('Image description', { exact: true }).click();
 	await page.getByLabel('Alt text', { exact: true }).fill('Corgi');
 	const url = page.getByRole('textbox', { name: 'URL', exact: true });
 	await url.fill('https://example.org/trail');
@@ -352,40 +351,81 @@ test.describe('Narrow media editor', () => {
 		});
 	}
 
-	test('Gallery actions stay below the photos and leave captions tappable', async ({ page }) => {
+	test('Gallery photo actions sit on the photo and leave captions tappable', async ({ page }) => {
 		await add(page, 'Gallery');
 		const group = page.getByRole('group', { name: 'gallery editor' });
 		await group.getByLabel('Upload images').setInputFiles(photos);
 		await expect(group.locator('img[data-photo]')).toHaveCount(3);
 		await page.setViewportSize({ width: 390, height: 700 });
 		await page.keyboard.press('Escape');
-		await expect(button(page, 'Replace image')).toBeHidden();
 		const tile = group.locator('[data-media-id]').last();
 		await tile.scrollIntoViewIfNeeded();
 		const height = await group.evaluate((el) => el.offsetHeight);
 		await tile.tap();
+		const replace = tile.getByRole('button', { name: 'Replace photo' });
+		await expect(replace).toBeVisible();
+		await expect(tile.getByRole('button', { name: 'Delete Image 3' })).toBeVisible();
 		await tile.getByRole('button', { name: 'Crop image' }).tap();
+		await expect(replace).toBeHidden();
 		await page.getByRole('slider', { name: 'Zoom' }).fill('180');
 		await expect(tile.locator('img')).toHaveCSS('transform', 'matrix(1.8, 0, 0, 1.8, 0, 0)');
 		await button(page, 'Done').tap();
 		const caption = button(page, 'Add caption');
 		await expect(caption).toBeVisible();
 		expect(await group.evaluate((el) => el.offsetHeight)).toBe(height);
-		// Put the caption where the sticky toolbar used to sit near the bottom edge.
 		await caption.evaluate((el) =>
 			window.scrollBy(0, el.getBoundingClientRect().top - (innerHeight - 110))
 		);
-		const track = await group.locator('[data-layout]').boundingBox();
-		const actions = group.getByRole('group', { name: 'Image 3' });
-		await expect(actions).toContainText('#3');
-		await expect(actions.locator('img')).toHaveAttribute(
-			'src',
-			(await tile.locator('img').getAttribute('src'))!
-		);
-		const replace = await actions.getByRole('button', { name: 'Replace image' }).boundingBox();
-		expect(replace!.y).toBeGreaterThan(track!.y + track!.height);
+		const box = (await replace.boundingBox())!;
+		const tileBox = (await tile.boundingBox())!;
+		expect(box.y).toBeLessThan(tileBox.y + tileBox.height / 2);
 		await caption.tap();
 		await expect(group.getByRole('textbox', { name: 'Caption' })).toBeFocused();
+	});
+
+	test('Gallery takes a dropped file as Replace on the top half and Add on the bottom', async ({
+		page
+	}) => {
+		await add(page, 'Gallery');
+		const group = page.getByRole('group', { name: 'gallery editor' });
+		await group.getByLabel('Upload images').setInputFiles(photos.slice(0, 2));
+		const images = group.locator('img[data-photo]');
+		await expect(images).toHaveCount(2);
+		const before = await images.first().getAttribute('src');
+		const drop = async (index: number, fraction: number) => {
+			const box = (await images.nth(index).boundingBox())!;
+			const point = { x: box.x + box.width / 2, y: box.y + box.height * fraction };
+			const data = await page.evaluateHandle(async () => {
+				const transfer = new DataTransfer();
+				const blob = await (await fetch('/home/corgi.webp')).blob();
+				transfer.items.add(new File([blob], 'corgi.webp', { type: 'image/webp' }));
+				return transfer;
+			});
+			for (const type of ['dragenter', 'dragover', 'drop'])
+				await page.evaluate(
+					({ type, point, data }) =>
+						document.elementFromPoint(point.x, point.y)!.dispatchEvent(
+							new DragEvent(type, {
+								bubbles: true,
+								cancelable: true,
+								clientX: point.x,
+								clientY: point.y,
+								dataTransfer: data
+							})
+						),
+					{ type, point, data }
+				);
+		};
+		await drop(0, 0.25);
+		await expect(images).toHaveCount(2);
+		await expect(images.first()).not.toHaveAttribute('src', before!);
+		await drop(1, 0.8);
+		await expect(images).toHaveCount(3);
+		await expect(page.locator('.photo-drop')).toHaveCount(0);
+		await button(page, 'Undo').click();
+		await expect(images).toHaveCount(2);
+		await button(page, 'Undo').click();
+		await expect(images.first()).toHaveAttribute('src', before!);
 	});
 
 	test('Marquee keeps a link title in place while editing by touch', async ({ page }) => {

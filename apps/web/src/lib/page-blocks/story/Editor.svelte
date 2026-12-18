@@ -1,10 +1,18 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Icon, Input, Modal } from '@atmo-dev/kit';
+	import { Button, Icon, Input, Modal, Select } from '@atmo-dev/kit';
 	import OrderHandle from '#lib/page-editor/ui/OrderHandle.svelte';
 	import DatePicker from './DatePicker.svelte';
 	import { Plus, Trash2, Link, Image as Photo } from '@sketchyicons/svelte';
-	import { toUri, type PageNode } from '@atmo-dev/kit/page';
+	import type { PageNode } from '@atmo-dev/kit/page';
+	import Destination from '#lib/page-editor/ui/Destination.svelte';
+	import {
+		destinationLabel,
+		linkedPage,
+		pageChoices,
+		readDestination
+	} from '#lib/page-editor/destination.ts';
+	import Sheet from '#lib/page-editor/ui/Sheet.svelte';
 	import { attachPhoto } from './photo.ts';
 	import type { Leaf } from '#lib/page/types.ts';
 	import type { EditorProps } from '../types.ts';
@@ -17,6 +25,7 @@
 	import { patchBlock } from '#lib/page/blocks.ts';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	import RowCard from '#lib/page-editor/canvas/RowCard.svelte';
+	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import { splitSide, type SplitSide } from '#lib/page/split.ts';
 	let { ed, section, leaves, kind, options, touch, onkey }: EditorProps = $props();
 	let cards = $state<Record<string, RowCard>>({});
@@ -90,7 +99,7 @@
 	let address = $state('');
 	let title = $state('');
 	let invalid = $state(false);
-	const uri = $derived(toUri(address));
+	const uri = $derived(readDestination(ed, address));
 
 	function change(
 		index: number,
@@ -180,13 +189,15 @@
 	function edit(index: number, link?: Leaf) {
 		editing = { index, id: link?.id, page: ed.open, section: section.id };
 		address = link ? href(link) : '';
-		title = text(link) || (link ? href(link) : '');
+		title = text(link) || (link ? destinationLabel(ed, href(link)) : '');
 		invalid = false;
 	}
 	function save(remove = false) {
 		const target = editing;
 		if (!target || target.page !== ed.open || target.section !== section.id) return;
 		const url = uri;
+		// A page needs no label of its own: it starts with the page's title.
+		if (!remove && !title.trim() && url) title = linkedPage(ed, url)?.title ?? '';
 		if (!remove && (!url || url.length > 2000 || !title.trim())) {
 			invalid = true;
 			return;
@@ -228,12 +239,39 @@
 		input.value = '';
 		if (file && picker?.id === section.id) attachPhoto(ed, picker, file);
 	}
+	// The split photo's page link, shown and changed where it is published.
+	const coverUri = $derived(typeof options.projectPage === 'string' ? options.projectPage : '');
+	const coverPage = $derived(coverUri ? linkedPage(ed, coverUri) : undefined);
+	const coverPages = $derived(pageChoices(ed, coverUri));
+	let coverAnchor = $state<HTMLButtonElement>();
+	let coverOpen = $state(false);
+	function dropped(file: File) {
+		attachPhoto(ed, { page: ed.open, id: section.id, kind }, file);
+	}
 </script>
 
-{#snippet photoButton()}
-	<button class="small" type="button" onclick={choose}>
-		<Icon img={Photo} size={16} />{photo ? 'Replace photo' : 'Add photo'}
+{#snippet photoActions()}
+	{@const photoLabel = photo ? 'Replace photo' : 'Add photo'}
+	<button
+		class="card-action"
+		type="button"
+		title={photoLabel}
+		aria-label={photoLabel}
+		onclick={choose}
+	>
+		<Icon img={Photo} size={16} />
 	</button>
+	{#if photo}
+		<button
+			class="card-action"
+			type="button"
+			title="Remove photo"
+			aria-label="Remove photo"
+			onclick={() => photo && ed.remove(photo.id)}
+		>
+			<Icon img={Trash2} size={16} />
+		</button>
+	{/if}
 {/snippet}
 {#snippet addEntry()}
 	<button class="small" data-add-entry type="button" onclick={addContent}>
@@ -321,9 +359,8 @@
 					<ActionLabel {link} {timeline}>
 						<span class="field action-text">
 							<span aria-hidden="true">
-								{text(link) || (timeline ? 'Link text' : 'Button text')}&#8203;
-							</span>
-							<textarea
+								{text(link) || (timeline ? 'Link text' : 'Button text')}
+							</span><textarea
 								rows="1"
 								maxlength={300}
 								aria-label={timeline ? 'Edit link text' : 'Edit button text'}
@@ -337,48 +374,48 @@
 									}
 								}}></textarea>
 						</span>
-					</ActionLabel>
-					<button
+					</ActionLabel><button
 						type="button"
 						class="card-action absolute -top-3 -right-3 z-10 size-8 group-focus-within/action:opacity-100! group-hover/action:opacity-100! pointer-fine:opacity-0"
 						aria-label="Change URL"
-						title={href(link)}
+						title={destinationLabel(ed, href(link))}
 						onclick={() => edit(index, link)}
 					>
 						<Icon img={Link} size={16} />
 					</button>
 				</span>
 			{/each}
-			{#if !(phone && kind === 'hero') && links.length < (timeline ? 1 : 3)}<button
-					type="button"
-					class="small"
-					onclick={() => edit(index)}
-				>
-					<Icon img={Plus} size={15} />{timeline ? 'Add link' : 'Add button'}
-				</button>{/if}
-			{#if kind === 'hero' && !phone}{@render photoButton()}{/if}
+			{#if !(phone && kind === 'hero') && links.length < (timeline ? 1 : 3)}
+				{@const name = timeline ? 'Add link' : 'Add button'}
+				<!-- Beside existing actions it takes no room, so wrapping matches Preview. -->
+				<span class={['add-action', links.length && 'beside']}>
+					<button
+						type="button"
+						class="plus"
+						aria-label={name}
+						title={name}
+						onclick={() => edit(index)}
+					>
+						<Icon img={Plus} size={16} />
+					</button>
+				</span>{/if}
 		{/snippet}
 		{#snippet photoControl(hasPhoto)}
+			<!-- Dropping an image file anywhere on the photo replaces it. -->
+			<span hidden use:photoDrop={{ parent: true, replace: dropped }}></span>
 			{#if hasPhoto && photo}
 				{#key `${photo.id}:${phone}`}<InlineCrop
 						{ed}
 						node={photo}
 						placement="feature"
 						phone={phone ? { frame: look.phoneFrame, change: changePhone } : undefined}
+						actions={photoActions}
 					/>{/key}
+			{:else if kind === 'hero'}
+				<div class="absolute top-3 right-3 z-10 flex gap-1.5">{@render photoActions()}</div>
 			{/if}
 			{#if phone && kind === 'hero'}
-				{@const photoLabel = photo ? 'Replace photo' : 'Add photo'}
 				<div class="absolute top-3 left-[3.1rem] z-10 flex gap-1">
-					<button
-						class="card-action"
-						type="button"
-						title={photoLabel}
-						aria-label={photoLabel}
-						onclick={choose}
-					>
-						<Icon img={Photo} size={16} />
-					</button>
 					{#if (section.children?.filter(buttonNode).length ?? 0) < 3}
 						<button
 							class="card-action"
@@ -398,6 +435,19 @@
 					commit={(phonePosition) => ed.setBlock(section, { phonePosition })}
 				/>
 			{/if}
+			{#if kind === 'split' && hasPhoto && (coverUri || coverPages.length)}
+				{@const label = coverUri ? (coverPage?.title ?? 'Missing page') : 'Link to a page'}
+				<button
+					type="button"
+					class={['cover-link', !coverUri && 'empty']}
+					bind:this={coverAnchor}
+					aria-label={coverUri ? `Photo link: ${label}` : label}
+					aria-expanded={coverOpen}
+					onclick={() => (coverOpen = !coverOpen)}
+				>
+					{#if !coverUri}<Icon img={Link} size={15} />{/if}{label}
+				</button>
+			{/if}
 			{#if kind === 'split'}
 				{#if !hasPhoto}<button
 						class="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 text-sm font-medium hover:bg-current/5"
@@ -406,11 +456,7 @@
 					>
 						<Icon img={Photo} size={32} />Add photo
 					</button>
-				{:else}<div
-						class="replace-photo absolute right-3 bottom-3 rounded-full bg-black/70 text-white"
-					>
-						{@render photoButton()}
-					</div>{/if}
+				{/if}
 			{/if}
 		{/snippet}
 		{#snippet tools(index)}
@@ -441,6 +487,23 @@
 	{/if}
 </div>
 
+{#if coverOpen}
+	<Sheet title="Photo link" anchor={coverAnchor} toggleAnchor bind:open={coverOpen}>
+		<Select
+			aria-label="Photo link"
+			value={coverUri}
+			onchange={(event) => {
+				ed.setBlock(section, { projectPage: event.currentTarget.value || undefined });
+				coverOpen = false;
+			}}
+		>
+			<option value="">None</option>
+			{#if coverUri && !coverPage}<option value={coverUri} disabled>Missing page</option>{/if}
+			{#each coverPages as page (page.uri)}<option value={page.uri}>{page.title}</option>{/each}
+		</Select>
+	</Sheet>
+{/if}
+
 {#if editing}
 	<Modal
 		title={`${editing.id ? 'Edit' : 'Add'} ${timeline ? 'link' : 'button'}`}
@@ -466,17 +529,7 @@
 						aria-invalid={invalid && !title.trim()}
 					/>
 				</label>{/if}
-			<label class="grid gap-1.5 text-sm font-medium">
-				URL<Input
-					inputmode="url"
-					placeholder="example.com"
-					autocapitalize="off"
-					autocomplete="off"
-					maxlength={2000}
-					bind:value={address}
-					aria-invalid={invalid && (!uri || uri.length > 2000)}
-				/>
-			</label>
+			<Destination {ed} bind:address invalid={invalid && (!uri || uri.length > 2000)} />
 			{#if invalid && (!uri || uri.length > 2000 || !title.trim())}<p
 					role="alert"
 					class="text-sm text-red-600 dark:text-red-400"
@@ -501,9 +554,6 @@
 {/if}
 
 <style>
-	:global([data-story='split'] .media:has(.reposition)) .replace-photo {
-		display: none;
-	}
 	.field {
 		display: grid;
 		min-width: 0;
@@ -511,15 +561,96 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.field.action-text {
-		display: inline-grid;
-		vertical-align: bottom;
-		max-width: 100%;
+	/* Template whitespace beside a field is not content. Under the copy's pre-wrap it would
+	   take a line of its own above every title and description. */
+	:global(.copy > *):has(> .field:not(.action-text)) {
+		white-space: normal;
 	}
+	/* Inline, as Preview lays out the label: a grid track can wrap a short word in Firefox. */
+	.field.action-text,
+	.field.action-text > span {
+		display: inline;
+	}
+	/* A few pixels to spare: Firefox wraps a textarea exactly as wide as its text. */
 	.action-text textarea {
 		position: absolute;
-		inset: 0;
+		inset: 0 -0.25rem;
+		width: calc(100% + 0.5rem);
 		cursor: text;
+	}
+	.add-action {
+		display: inline-flex;
+	}
+	/* Where the published caption sits, so the page link is visible while editing. */
+	.cover-link {
+		position: absolute;
+		left: clamp(0.75rem, 2cqw, 1.5rem);
+		bottom: clamp(0.75rem, 2cqw, 1.5rem);
+		z-index: 2;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5em;
+		max-width: calc(100% - 7rem);
+		padding: 0.6em 0.85em;
+		background: var(--theme-page-bg);
+		color: var(--theme-text);
+		font-weight: 600;
+		line-height: 1.25;
+		text-align: left;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	.cover-link:not(.empty)::after {
+		content: '→' / '';
+		margin-left: 0.5em;
+		font: 1.35em/1 system-ui;
+	}
+	.cover-link.empty {
+		opacity: 0;
+		font-size: 0.8125rem;
+		border-radius: 999px;
+	}
+	:global([data-story='split'] .media:is(:hover, :focus-within)) .cover-link.empty,
+	.cover-link[aria-expanded='true'] {
+		opacity: 1;
+	}
+	:global([data-story='split'] .media:has(.reposition)) .cover-link {
+		display: none;
+	}
+	@media (pointer: coarse) {
+		.cover-link.empty {
+			opacity: 1;
+		}
+	}
+	.add-action.beside {
+		position: relative;
+		width: 0;
+		margin-left: -0.65rem;
+	}
+	.add-action.beside .plus {
+		position: absolute;
+		top: 50%;
+		left: 0.35rem;
+		translate: 0 -50%;
+	}
+	.plus {
+		display: inline-grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 999px;
+		cursor: pointer;
+		opacity: 0.7;
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+	}
+	/* Alone below the copy it can overlap the photo: keep it legible there. */
+	:global(.empty-split) .plus {
+		background: var(--theme-page-bg);
+	}
+	.plus:hover,
+	.plus:focus-visible {
+		opacity: 1;
+		background: color-mix(in srgb, currentColor 10%, transparent);
 	}
 	.action-text {
 		position: relative;

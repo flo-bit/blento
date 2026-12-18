@@ -1,67 +1,24 @@
-import { describe, expect, it } from 'vitest';
-import { allowedDids, canWriteAtmo, editorFor } from './flags.ts';
+import { expect, it } from 'vitest';
+import { allowedDids, canWriteAtmo } from './flags.ts';
 
 const alice = 'did:plc:alice';
 const bob = 'did:plc:bob';
+const enabled = { PUBLIC_ATMO_WRITE: '1' };
 
-describe('page.atmo flags', () => {
-	it('defaults to the legacy editor and no page.atmo writes', () => {
-		expect(editorFor({}, alice)).toBe('legacy');
-		expect(canWriteAtmo({}, alice)).toBe(false);
-		expect(editorFor({ PUBLIC_EDITOR: 'legacy', PUBLIC_ATMO_WRITE: '1' }, alice)).toBe('legacy');
-		// Only the exact values switch anything on.
-		expect(editorFor({ PUBLIC_EDITOR: 'true' }, alice)).toBe('legacy');
-		expect(canWriteAtmo({ PUBLIC_ATMO_WRITE: 'true' }, alice)).toBe(false);
-	});
+it('requires a signed-in owner and an explicit write switch', () => {
+	expect(canWriteAtmo({}, alice)).toBe(false);
+	expect(canWriteAtmo({ PUBLIC_ATMO_WRITE: 'true' }, alice)).toBe(false);
+	expect(canWriteAtmo(enabled, null)).toBe(false);
+	expect(allowedDids(enabled)).toBeNull();
+	expect(canWriteAtmo(enabled, alice)).toBe(true);
+	expect(canWriteAtmo(enabled, bob)).toBe(true);
+});
 
-	it('switches the editor and the write path separately', () => {
-		expect(editorFor({ PUBLIC_EDITOR: 'v3' }, alice)).toBe('v3');
-		expect(canWriteAtmo({ PUBLIC_EDITOR: 'v3' }, alice)).toBe(false);
-		expect(canWriteAtmo({ PUBLIC_EDITOR: 'v3', PUBLIC_ATMO_WRITE: '1' }, alice)).toBe(true);
-		expect(editorFor({ PUBLIC_ATMO_WRITE: '1' }, alice)).toBe('legacy');
-		// The page.atmo editor is gone: its value opens the legacy one.
-		expect(editorFor({ PUBLIC_EDITOR: 'atmo' }, alice)).toBe('legacy');
-	});
-
-	it('with an allowlist, only those accounts get either', () => {
-		const flags = {
-			PUBLIC_EDITOR: 'v3',
-			PUBLIC_ATMO_WRITE: '1',
-			PUBLIC_ATMO_WRITE_DIDS: ` ${alice} , did:plc:carol,`
-		};
-		expect(allowedDids(flags)).toEqual(new Set([alice, 'did:plc:carol']));
-		expect(editorFor(flags, alice)).toBe('v3');
-		expect(canWriteAtmo(flags, alice)).toBe(true);
-		expect(editorFor(flags, bob)).toBe('legacy');
-		expect(canWriteAtmo(flags, bob)).toBe(false);
-		expect(editorFor(flags, null)).toBe('legacy');
-		expect(canWriteAtmo(flags, undefined)).toBe(false);
-		// The list alone switches nothing on.
-		expect(editorFor({ PUBLIC_ATMO_WRITE_DIDS: alice }, alice)).toBe('legacy');
-		expect(canWriteAtmo({ PUBLIC_ATMO_WRITE_DIDS: alice }, alice)).toBe(false);
-	});
-
-	it('a list that is set but names nobody allows nobody', () => {
-		for (const value of ['', ' ', ',', ' , ']) {
-			const flags = {
-				PUBLIC_EDITOR: 'v3',
-				PUBLIC_ATMO_WRITE: '1',
-				PUBLIC_ATMO_WRITE_DIDS: value
-			};
-			expect(allowedDids(flags)).toEqual(new Set());
-			expect(editorFor(flags, bob)).toBe('legacy');
-			expect(canWriteAtmo(flags, bob)).toBe(false);
-			expect(canWriteAtmo(flags, undefined)).toBe(false);
-		}
-		// Not set at all: no list.
-		expect(allowedDids({ PUBLIC_ATMO_WRITE_DIDS: undefined })).toBeNull();
-		expect(canWriteAtmo({ PUBLIC_ATMO_WRITE: '1' }, bob)).toBe(true);
-	});
-
-	it('v3 for everyone without a list', () => {
-		const flags = { PUBLIC_EDITOR: 'v3', PUBLIC_ATMO_WRITE: '1' };
-		expect(editorFor(flags, alice)).toBe('v3');
-		expect(editorFor(flags, bob)).toBe('v3');
-		expect(canWriteAtmo(flags, bob)).toBe(true);
-	});
+it('restricts publishing to the configured DIDs and fails closed for empty lists', () => {
+	const flags = { ...enabled, PUBLIC_ATMO_WRITE_DIDS: ` ${alice}, ${alice}, ` };
+	expect(allowedDids(flags)).toEqual(new Set([alice]));
+	expect(canWriteAtmo(flags, alice)).toBe(true);
+	expect(canWriteAtmo(flags, bob)).toBe(false);
+	for (const list of ['', ' ', ','])
+		expect(canWriteAtmo({ ...enabled, PUBLIC_ATMO_WRITE_DIDS: list }, alice)).toBe(false);
 });

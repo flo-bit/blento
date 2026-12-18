@@ -18,23 +18,11 @@ export type PronounsRecord = {
 	};
 };
 
-export type SectionRecord = {
-	id: string;
-	sectionType: string;
-	page: string;
-	index: number;
-	sectionData: Record<string, any>;
-	name?: string;
-	updatedAt?: string;
-	version?: number;
-};
-
 export type WebsiteData = {
 	page: string;
 	did: string;
 	handle: string;
 
-	cards: Item[];
 	publication: {
 		url?: string;
 		name?: string;
@@ -57,25 +45,14 @@ export type WebsiteData = {
 			// theme colors
 			accentColor?: string;
 			baseColor?: string;
-
-			// layout mirroring: 0/undefined=never edited, 1=desktop only, 2=mobile only, 3=both
-			editedOn?: number;
-
-			// explicit layout sync mode (overrides editedOn when set)
-			layoutMode?: 'desktop-leads' | 'mobile-leads' | 'independent';
 		};
 	};
 	profile: AppBskyActorDefs.ProfileViewDetailed;
 	pronouns?: string;
 	pronounsRecord?: PronounsRecord;
 
-	sections: SectionRecord[];
-
 	additionalData: Record<string, unknown>;
 
 	updatedAt: number;
 	version?: number;
-
-	/** Set by checkData when overlapping cards are detected before fixing. */
-	hasLayoutIssue?: boolean;
 };

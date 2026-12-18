@@ -1,7 +1,7 @@
 import { maxPastedLinks, pastedLinks } from './paste-links.ts';
 import { validImage } from '../page-blocks/media/upload.ts';
 import type { EditorState } from './editor.svelte.ts';
-import { cardOf, cardSection, duplicateCard, revealCard, transfer, type Card } from './compose.ts';
+import { cardOf, duplicateCard, revealCard, transfer, type Card } from './compose.ts';
 
 // A fresh opaque marker only. Neither authored data, task URLs, nor Kit records leave this tab.
 // A different system clipboard (even another editor's marker) never reuses a stale card.
@@ -72,23 +72,25 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 				return ed.say('Paste one PNG, JPEG, GIF or WebP up to 10 MB.');
 		} else if (!links || links.some((link) => link.startsWith('at://') && !ed.detect(link))) return;
 		event.preventDefault();
-		if (ed.section && !cardSection(ed.section))
-			return ed.say('Select a card section to paste here.');
-		ed.slot = null;
-		if (file) {
-			const before = ed.selected;
-			ed.addImageFile(file);
-			if (ed.selected && ed.selected !== before) revealCard(ed, ed.selected);
-		} else if (links) {
-			if (links.length > maxPastedLinks)
-				return ed.say(`Paste up to ${maxPastedLinks} links at once.`);
-			const result = ed.addFromUrls(links);
-			if (!result) ed.say('Choose a section that accepts links.');
-			else if ('error' in result) ed.say(result.error);
-			else {
-				revealCard(ed, result.id);
-				if (links.length > 1) ed.say(`Added ${links.length} cards.`);
+		ed.beginAdd();
+		try {
+			if (file) {
+				const before = ed.selected;
+				ed.addImageFile(file);
+				if (ed.selected && ed.selected !== before) revealCard(ed, ed.selected);
+			} else if (links) {
+				if (links.length > maxPastedLinks)
+					return ed.say(`Paste up to ${maxPastedLinks} links at once.`);
+				const result = ed.addFromUrls(links);
+				if (!result) ed.say('Choose a section that accepts links.');
+				else if ('error' in result) ed.say(result.error);
+				else {
+					revealCard(ed, result.id);
+					if (links.length > 1) ed.say(`Added ${links.length} cards.`);
+				}
 			}
+		} finally {
+			ed.endAdd();
 		}
 	}
 	function duplicate(event: KeyboardEvent) {

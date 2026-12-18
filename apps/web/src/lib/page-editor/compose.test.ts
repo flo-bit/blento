@@ -5,6 +5,8 @@ import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-ed
 import { EditorState } from './editor.svelte.ts';
 import { cellOf, contentOf, openEditor } from './document.ts';
 import { cardOf, duplicateCard, transfer, destinations } from './compose.ts';
+import { readCanvas, refOf } from '../page/canvas.ts';
+import { cardSlot } from '../page/card.ts';
 import { pastedLinks } from './paste-links.ts';
 import { draftImages } from './drafts.ts';
 
@@ -26,6 +28,37 @@ function fixture() {
 	return { ed, repo, open };
 }
 
+it('moves a link from Grid to Canvas and back without orphaning hosts or changing its placement', async () => {
+	const { ed, open } = fixture();
+	const grid = ed.content[0].id;
+	const href = 'https://example.org/studio';
+	ed.addFromUrl(href);
+	const link = cardOf(ed)!;
+	const canvas = ed.addSection('grid', 'canvas');
+	const page = ed.open;
+	expect(transfer(ed, link, { page, section: canvas, point: { x: 120, y: 340 } }, 'move')).toBe(
+		link.node.id
+	);
+	const onBoard = ed.page.value;
+	const hosts = () =>
+		readCanvas(ed.find(canvas)!.node).scene.objects.flatMap((o) =>
+			o.kind === 'host' ? [o.ref] : []
+		);
+	expect(hosts()).toEqual([refOf(link.node.id)]);
+	const back = cardOf(ed)!;
+	expect(destinations(ed, back).map((o) => o.section)).toContain(grid);
+	expect(transfer(ed, back, { page, section: grid }, 'move')).toBe(link.node.id);
+	expect(hosts()).toEqual([]);
+	expect(ed.find(link.node.id)?.node).toEqual(link.node);
+	ed.undo();
+	expect(ed.page.value).toEqual(onBoard);
+	ed.redo();
+	expect(hosts()).toEqual([]);
+	await ed.core.drafts.flush();
+	const restored = open();
+	await restored.restoreDrafts();
+	expect(restored.page.value).toEqual(ed.page.value);
+});
 it('pastes only complete lists of public addresses, not prose or credentials', () => {
 	const url = 'https://example.org/studio';
 	const record = `at://${owner}/example.test.record/123`;
@@ -86,6 +119,21 @@ it.each(['track/trk_', 'album/alb_', 'playlist/pls_'])(
 		expect(next.settingsOf(node).href).toBe(`https://plyr.fm/embed/${path}`);
 	}
 );
+
+it('places standalone batches in a new list and rolls back its wrapper with the links', () => {
+	const { ed } = fixture();
+	const before = ed.page.value;
+	ed.slot = cardSlot(ed.open);
+	expect(ed.addFromUrls(['https://example.org/one', 'at://unsupported'])).toBeNull();
+	expect(ed.page.value).toEqual(before);
+	expect(ed.addFromUrls(['https://example.org/one', 'https://example.org/two'])).toHaveProperty(
+		'id'
+	);
+	expect(ed.content.map((s) => s.preset)).toEqual(['grid', 'links']);
+	expect(ed.section?.children).toHaveLength(2);
+	ed.undo();
+	expect(ed.page.value).toEqual(before);
+});
 
 it('rolls back a batch if a later link cannot be added', () => {
 	const { ed } = fixture();

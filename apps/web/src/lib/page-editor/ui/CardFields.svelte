@@ -3,6 +3,7 @@
 	import { inheritedLook, explicitLook } from '#lib/page/look.ts';
 	import { Input } from '@atmo-dev/kit';
 	import GrainSource from './GrainSource.svelte';
+	import MapPicker from './MapPicker.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
 	import { SettingsField, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -13,8 +14,15 @@
 		ed,
 		node,
 		primary = false,
+		onpreview,
 		onclose = () => (ed.settingsOpen = false)
-	}: { ed: EditorState; node: PageNode; primary?: boolean; onclose?: () => void } = $props();
+	}: {
+		ed: EditorState;
+		node: PageNode;
+		primary?: boolean;
+		onpreview?: (value: Record<string, unknown> | undefined) => void;
+		onclose?: () => void;
+	} = $props();
 	const type = $derived(ed.typeOf(node));
 	const definition = $derived(type && CardDefinitionsByType[type.cardType]);
 	// Components that edit a legacy Item get an isolated copy. Apply only their changed
@@ -71,7 +79,17 @@
 	});
 </script>
 
-{#if type?.cardType === 'grain-gallery'}
+{#if type?.cardType === 'mapLocation' && onpreview}
+	<MapPicker
+		initial={item.cardData}
+		{onpreview}
+		cancel={() => {
+			onpreview?.(undefined);
+			onclose();
+		}}
+		save={onclose}
+	/>
+{:else if type?.cardType === 'grain-gallery'}
 	<GrainSource {ed} {node} {onclose} />
 {:else if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
 	<SourceSettings bind:item {onclose} />

@@ -13,12 +13,11 @@ test.beforeEach(async ({ page, baseURL }) => {
 		return route.continue();
 	});
 	await page.goto('/edit/try');
-	await page.getByRole('button', { name: /^Posts/ }).click({ timeout: 45000 });
-	await button(page, 'Start editing').click();
-	await page.getByRole('button', { name: /Edit feed/ }).click();
-	await add(page, 'Bluesky posts');
-	await button(page, 'Remove source 1').click();
-	await button(page, 'Save changes').click();
+	await button(page, 'Make it yours: edit Blank').click({ timeout: 45000 });
+	await page.locator('[data-plus]').click();
+	await button(page, 'Live').click();
+	await button(page, 'Bluesky posts').click();
+	await button(page, 'Add section').click();
 	await page.getByRole('button', { name: /Edit feed/ }).click();
 });
 

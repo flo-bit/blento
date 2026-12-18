@@ -17,10 +17,11 @@ vi.mock('#lib/cards/index.ts', () => ({ CardDefinitionsByType: {} }));
 vi.mock('./social/SkyboardCard/api.remote', () => ({ fetchSkyboardBoard: vi.fn() }));
 vi.mock('./social/RoomyChatCard/api.remote', () => ({ fetchRoomyRoom: vi.fn() }));
 
-import PlyrFMCard from './media/PlyrFMCard/PlyrFMCard.svelte';
+import PlyrFMCard from '#lib/page/cards/plyr/PlyrView.svelte';
+import { PAGE_HOST } from '#lib/page/context.ts';
 import KickstarterCard from './social/KickstarterCard/KickstarterCard.svelte';
 import BaserowFormCard from './social/BaserowFormCard/BaserowFormCard.svelte';
-import LivestreamEmbedCard from './media/LivestreamCard/LivestreamEmbedCard.svelte';
+import LivestreamEmbedCard from '#lib/page/cards/livestream/LivestreamView.svelte';
 import EmbedCard from './media/EmbedCard/EmbedCard.svelte';
 import SkyboardCard from './social/SkyboardCard/SkyboardCard.svelte';
 import RoomyChatCard from './social/RoomyChatCard/RoomyChatCard.svelte';
@@ -28,7 +29,7 @@ import KichRecipeCard from './social/KichRecipeCard/KichRecipeCard.svelte';
 import KichRecipeCollectionCard from './social/KichRecipeCollectionCard/KichRecipeCollectionCard.svelte';
 import KichCookingLogCard from './social/KichCookingLogCard/KichCookingLogCard.svelte';
 import GermDMCard from './social/GermDMCard/GermDMCard.svelte';
-import BlogEntry from '#lib/page/cards/publication-list/BlogEntry.svelte';
+import Articles from '#lib/page/cards/articles/Articles.svelte';
 import External from '#lib/components/post/embeds/External.svelte';
 import BlogListPage from '../../routes/[[actor=actor]]/blog/+page.svelte';
 import BlogPostPage from '../../routes/[[actor=actor]]/blog/[rkey]/+page.svelte';
@@ -56,6 +57,17 @@ function card(cardType: string, cardData: Record<string, unknown>) {
 }
 
 function renderCard(component: unknown, item: Item) {
+	if (component === PlyrFMCard || component === LivestreamEmbedCard) {
+		return render(component as typeof PlyrFMCard, {
+			props: {
+				node: { id: item.id, kind: 'leaf' },
+				data: { settings: item.cardData },
+				live: undefined,
+				editing: false
+			},
+			context: new Map([[PAGE_HOST, { did: 'did:plc:owner', blobUrl: () => undefined }]])
+		}).body;
+	}
 	return render(component as Component<{ item: Item; isEditing?: boolean }>, {
 		props: { item, isEditing: false }
 	}).body;
@@ -93,7 +105,8 @@ describe('record URLs rendered by cards and pages', () => {
 				renderCard(KichRecipeCollectionCard, card('kich-recipe-collection', { href: url })),
 				renderCard(KichCookingLogCard, card('kich-cooking-log', {})),
 				renderCard(GermDMCard, card('germ', {})),
-				render(BlogEntry, { props: { title: 't', date: '2026-01-01', href: url } }).body,
+				render(Articles, { props: { entries: [{ title: 't', date: '2026-01-01', href: url }] } })
+					.body,
 				render(External, {
 					props: {
 						data: {
@@ -138,7 +151,7 @@ describe('record URLs rendered by cards and pages', () => {
 	it('keeps valid embeds', () => {
 		expect(
 			renderCard(PlyrFMCard, card('plyr-fm', { href: 'https://plyr.fm/embed/track/1' }))
-		).toContain('src="https://plyr.fm/embed/track/1"');
+		).toContain('data-plyr="loading"');
 		expect(
 			renderCard(
 				KickstarterCard,

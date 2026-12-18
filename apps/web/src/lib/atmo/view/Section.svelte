@@ -8,6 +8,7 @@
 	import { blocks, isBlock } from '#lib/page/blocks.ts';
 	import { sectionOf } from '#lib/page/sections.ts';
 	import Board from './Board.svelte';
+	import CanvasView from './CanvasView.svelte';
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
 	import ListSurface from './ListSurface.svelte';
@@ -16,8 +17,15 @@
 	let {
 		node,
 		isMobile,
-		nested = false
-	}: { node: Grid | Flow | Leaf; isMobile: boolean; nested?: boolean } = $props();
+		nested = false,
+		solo = false
+	}: {
+		node: Grid | Flow | Leaf;
+		isMobile: boolean;
+		nested?: boolean;
+		/** The page's only section: a Canvas then owns the wheel and every finger. */
+		solo?: boolean;
+	} = $props();
 
 	const views = import.meta.glob<Component<ViewProps>>('../../page-blocks/*/View.svelte', {
 		eager: true,
@@ -40,7 +48,7 @@
 	{/if}
 {/snippet}
 
-{#if node.type === 'grid' && node.placed && !node.board}
+{#if node.type === 'grid' && node.placed && !node.board && node.sectionKind !== 'canvas'}
 	{@const phoneGrid = isMobile || node.width === 'narrow'}
 	{@const height = node.children.reduce(
 		(max, { item }) => Math.max(max, phoneGrid ? item.mobileY + item.mobileH : item.y + item.h),
@@ -63,7 +71,7 @@
 		{/each}
 		<div style="height: {(height / 8) * 100}cqw;"></div>
 	</div>
-{:else if node.type === 'grid' && !node.board}
+{:else if node.type === 'grid' && !node.board && node.sectionKind !== 'canvas'}
 	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
 		{@render heading(node.label)}
 		<div class="@container/grid">
@@ -130,7 +138,8 @@
 	</div>
 {:else if node.type === 'grid'}
 	<!-- Last, so the markup of every other section keeps its block numbers. -->
-	<Board {node} />
+	{@const Free = node.sectionKind === 'canvas' ? CanvasView : Board}
+	<Free {node} {solo} />
 {:else}
 	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
 		<Row leaf={node} {section} />

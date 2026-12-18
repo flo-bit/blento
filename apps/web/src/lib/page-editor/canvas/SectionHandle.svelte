@@ -9,17 +9,16 @@
 		Palette,
 		Plus,
 		SlidersHorizontal,
-		X
+		Trash2
 	} from '@sketchyicons/svelte';
-	import { blockSettings } from '#lib/page-blocks/editor.ts';
+	import { isConnected } from '../integrations.ts';
+	import SourceControls from '../ui/SourceControls.svelte';
 	import { kindOf } from '../document.ts';
 	import SectionWidth from './SectionWidth.svelte';
 	import { sectionLook, withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
 	import { blockOptions, patchBlock } from '#lib/page/blocks.ts';
 	import SectionSurface from '../ui/SectionSurface.svelte';
-	import SectionSurfaceGap from '../ui/SectionSurfaceGap.svelte';
 	import Sheet from '../ui/Sheet.svelte';
-	import SectionGap from './SectionGap.svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { EditorState } from '../editor.svelte.ts';
 	let {
@@ -39,18 +38,17 @@
 		hidden: boolean;
 		stacked?: boolean;
 		addContent?: () => void;
-		insert: () => void;
+		insert: (before?: boolean) => void;
 	} = $props();
 	const name = $derived(ed.sectionName(section));
-	const look = $derived(sectionLook(section));
-	const hasGap = $derived(ed.content[0]?.id !== section.id);
-	const kind = $derived(kindOf(section));
-	const settings = $derived(
-		(kind === 'list' && addContent) ||
-			(!!blockSettings(kind) && kind !== 'buttons' && kind !== 'webring')
+	// A selected item inside has controls of its own in the same corner.
+	const inner = $derived(
+		!!ed.selected && ed.selected !== section.id && ed.find(ed.selected)?.parent?.id === section.id
 	);
+	const look = $derived(sectionLook(section));
+	const kind = $derived(kindOf(section));
+	const settings = $derived(kind !== 'list' || !!addContent);
 	let paper = $state(false);
-	let gapOnly = $state(false);
 	let anchor = $state<HTMLElement>();
 	function change(patch: SectionLook) {
 		// A Hero's own fill normally covers the entire frame. Painting it directly replaces
@@ -62,8 +60,7 @@
 			ed.replaceBlock(withSectionLook(patchBlock(section, { tone: 'clear' }), patch));
 		} else ed.setSectionLook(section, patch);
 	}
-	function showPaper(target: HTMLElement, gap = false) {
-		gapOnly = gap;
+	function showPaper(target: HTMLElement) {
 		ed.select(null);
 		ed.currentId = section.id;
 		anchor = target;
@@ -136,7 +133,7 @@
 			(box, i) => i !== drag!.from && event.clientY > box.top + box.height / 2
 		).length;
 		drag.to = to;
-		drag.y = to > drag.from ? rows[to].bottom + 12 : rows[to].top - 12;
+		drag.y = (to > drag.from ? rows[to].bottom : rows[to].top) - 2;
 		if (event.clientY < 90) window.scrollBy(0, -16);
 		else if (event.clientY > window.innerHeight - 48) window.scrollBy(0, 16);
 	}
@@ -160,21 +157,11 @@
 </script>
 
 <span class="pointer-events-none absolute size-px" use:paperMenu></span>
-{#if hasGap}
-	<SectionGap
-		{name}
-		gap={look.gapBefore}
-		{touch}
-		visible={current || paper}
-		commit={(gapBefore) => change({ gapBefore })}
-		open={(button) => showPaper(button, true)}
-	/>
-{/if}
 {#if anchor}
 	<Sheet
 		bind:open={paper}
 		{anchor}
-		title={gapOnly ? `Gap above ${name}` : `${name} background`}
+		title="{name} background"
 		side="right"
 		align="start"
 		onCloseAutoFocus={(event) => {
@@ -187,50 +174,38 @@
 		}}
 	>
 		<div class="grid gap-3 text-[.8125rem]">
-			{#if gapOnly}
-				<SectionSurfaceGap {look} {change} />
-			{:else}
-				<SectionSurface {ed} {section} {look} {change} />
-			{/if}
+			<SectionSurface {ed} {section} {look} {change} />
 		</div>
 	</Sheet>
 {/if}
-<SectionWidth
-	{name}
-	width={look.width}
-	narrow={section.style?.width === 'narrow'}
-	visible={current || touch}
-	commit={(width) => change({ width })}
-/>
-<button
-	type="button"
-	aria-label="Delete {name} section"
-	title="Delete section"
-	class={[
-		'remove bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 absolute z-10 grid size-7 cursor-pointer place-items-center rounded-full border shadow-sm hover:text-red-500',
-		!current &&
-			!hidden &&
-			!touch &&
-			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
-	]}
-	onclick={(event) => {
-		event.stopPropagation();
-		ed.remove(section.id);
-	}}
->
-	<Icon img={X} size={16} />
-</button>
+{#if !touch || current}
+	<SectionWidth
+		{name}
+		width={look.width}
+		narrow={section.style?.width === 'narrow'}
+		visible={current || touch}
+		commit={(width) => change({ width })}
+	/>
+{/if}
 <div
 	data-section-handle
-	class:with-gap={hasGap}
 	class={[
-		'handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute -top-[31px] left-0 z-10 flex h-7 max-w-[calc(100%-2rem)] items-center rounded-full border shadow-sm motion-safe:transition-opacity',
+		'handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute z-10 flex h-7 items-center rounded-full border shadow-sm motion-safe:transition-opacity',
+		kind === 'canvas' && 'canvas-handle',
 		!current &&
-			!touch &&
+			kind !== 'canvas' &&
 			!hidden &&
 			!paper &&
 			!drag &&
-			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
+			(touch
+				? 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
+				: 'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'),
+		inner &&
+			kind !== 'gallery' &&
+			kind !== 'canvas' &&
+			!paper &&
+			!drag &&
+			'pointer-events-none opacity-0! focus-within:pointer-events-auto focus-within:opacity-100!'
 	]}
 >
 	{#if ed.content.length > 1}
@@ -270,7 +245,9 @@
 			<Icon img={EyeOff} size={15} />
 		</button>
 	{/if}
-	{#if settings}
+	{#if isConnected(section)}
+		<SourceControls {ed} {section} />
+	{:else if settings}
 		<button
 			type="button"
 			title="{name} settings"
@@ -292,18 +269,20 @@
 	{:else}
 		<span class="truncate px-2 text-xs font-medium">{name}</span>
 	{/if}
-	<button
-		type="button"
-		data-paper
-		aria-label="Style {name} background"
-		title="Background"
-		onclick={(event) => {
-			event.stopPropagation();
-			showPaper(event.currentTarget);
-		}}
-	>
-		<Icon img={Palette} size={15} />
-	</button>
+	{#if !touch || current}
+		<button
+			type="button"
+			data-paper
+			aria-label="Style {name} background"
+			title="Background"
+			onclick={(event) => {
+				event.stopPropagation();
+				showPaper(event.currentTarget);
+			}}
+		>
+			<Icon img={Palette} size={15} />
+		</button>
+	{/if}
 	{#if kind === 'split'}
 		{@const label = stacked
 			? ed.arrangement === 'default'
@@ -327,11 +306,11 @@
 		>
 			<Icon img={stacked ? ArrowUpDown : ArrowLeftRight} size={16} />
 		</button>
-	{:else if addContent && kind !== 'list'}
+	{:else if addContent && kind !== 'list' && !isConnected(section)}
 		<button
 			type="button"
-			title="Add to {name}"
-			aria-label="Add to {name}"
+			title={kind === 'gallery' ? 'Add photos' : `Add to ${name}`}
+			aria-label={kind === 'gallery' ? 'Add photos' : `Add to ${name}`}
 			onclick={(e) => {
 				e.stopPropagation();
 				ed.select(null);
@@ -343,26 +322,51 @@
 			<Icon img={Plus} size={16} />
 		</button>
 	{/if}
+	{#if !touch || current}
+		<button
+			type="button"
+			class="hover:text-red-500"
+			aria-label="Delete {name} section"
+			title="Delete section"
+			onclick={(event) => {
+				event.stopPropagation();
+				ed.remove(section.id);
+			}}
+		>
+			<Icon img={Trash2} size={15} />
+		</button>
+	{/if}
 </div>
-<button
-	type="button"
-	class={[
-		'bg-base-50 dark:bg-base-900 border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 absolute top-full left-1/2 z-10 mt-1 flex -translate-x-1/2 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium whitespace-nowrap shadow-sm',
-		touch ? 'h-9' : 'h-7',
-		!current &&
-			!touch &&
-			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
-	]}
-	aria-label="New section after {name}"
-	onclick={(e) => {
-		e.stopPropagation();
-		ed.select(null);
-		ed.currentId = section.id;
-		insert();
-	}}
->
-	<Icon img={Plus} size={15} /> New section
-</button>
+<!-- Where this section meets the next one. Hovering that seam, focusing it or, on touch,
+     the current section shows a plus. It takes no room of its own. -->
+{#each ed.content[0] === section ? [true, false] : [false] as before (before)}
+	<button
+		type="button"
+		data-seam={before ? 'before' : 'after'}
+		class={[
+			'seam absolute inset-x-0 z-20 cursor-pointer',
+			before ? 'top-0' : 'top-full',
+			current && touch && !inner && 'shown'
+		]}
+		aria-label={`New section ${before ? 'before' : 'after'} ${name}`}
+		title="Add a section here"
+		onclick={(e) => {
+			e.stopPropagation();
+			ed.select(null);
+			ed.currentId = section.id;
+			insert(before);
+		}}
+	>
+		<span
+			class="bg-accent-500 dark:bg-accent-400 pointer-events-none absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full"
+		></span>
+		<span
+			class="bg-accent-500 dark:bg-accent-400 pointer-events-none absolute top-1/2 left-1/2 grid size-7 -translate-1/2 place-items-center rounded-full text-white shadow-sm dark:text-black"
+		>
+			<Icon img={Plus} size={16} />
+		</span>
+	</button>
+{/each}
 {#if drag?.y !== undefined && drag.to !== drag.from}
 	<div
 		class="bg-accent-500 pointer-events-none fixed z-50 h-1 rounded-full shadow-sm"
@@ -373,18 +377,55 @@
 {/if}
 
 <style>
-	/* Bridge the small gap above the outline so the handle stays visible while crossing it. */
-	.handle::after {
-		content: '';
-		position: absolute;
-		inset: 100% 0 -6px;
+	.handle {
+		top: -0.25rem;
+		left: 0.75rem;
+		max-width: calc(100% - 1rem);
+		scroll-margin-top: 5rem;
 	}
-	.handle.with-gap {
-		max-width: calc(100% - 6.5rem);
+	.canvas-handle {
+		top: 0.5rem;
 	}
-	.remove {
-		top: -31px;
-		right: -10px;
+	.handle :global(button),
+	.seam {
+		scroll-margin-top: 5rem;
+	}
+	/* Centred on the seam, half over each section. Hidden until hovered or focused. */
+	.seam {
+		height: 1rem;
+		translate: 0 -50%;
+		opacity: 0;
+	}
+	.seam:is(:hover, :focus-visible, .shown) {
+		opacity: 1;
+	}
+	.seam:focus-visible {
+		outline: none;
+	}
+	.seam:focus-visible > span:last-child {
+		outline: 2px solid var(--color-accent-500);
+		outline-offset: 2px;
+	}
+	@media (pointer: coarse), (width < 48rem) {
+		.seam:not(.shown) {
+			pointer-events: none;
+		}
+		/* Only the plus itself takes taps, leaving the section's own controls beside it free. */
+		.seam {
+			height: 2.75rem;
+			left: calc(50% - 1.375rem);
+			right: auto;
+			width: 2.75rem;
+		}
+		.seam[data-seam='before'] {
+			left: auto;
+			right: 0.25rem;
+			top: 0.625rem;
+			height: 1.75rem;
+		}
+		.seam > span:first-child {
+			display: none;
+		}
 	}
 	.handle button {
 		display: flex;
@@ -399,14 +440,8 @@
 		background: color-mix(in srgb, currentColor 9%, transparent);
 	}
 	@media (pointer: coarse) {
-		.remove {
-			width: 2.125rem;
-			height: 2.125rem;
-			top: -2.45rem;
-		}
 		.handle {
-			height: 2.125rem;
-			top: -2.45rem;
+			max-width: calc(100% - 4.25rem);
 		}
 		.handle button {
 			min-width: 2rem;

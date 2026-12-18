@@ -1,13 +1,9 @@
 import type { CardDefinition } from '../../types';
-import BlueskyFeedCard from './BlueskyFeedCard.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
-import { getAuthorFeed, resolveHandle } from '#lib/atproto/methods.ts';
-import type { Did, Handle } from '@atcute/lexicons';
 import { isDid } from '@atcute/lexicons/syntax';
 
 export const BlueskyFeedCardDefinition = {
 	type: 'blueskyFeed',
-	contentComponent: BlueskyFeedCard,
 	settingsComponent: SourceSettings,
 	source: {
 		label: 'Profile URL',
@@ -45,57 +41,6 @@ export const BlueskyFeedCardDefinition = {
 		return item;
 	},
 	urlHandlerPriority: 1,
-
-	loadData: async (items, { did }) => {
-		// Map from original key (handle or did from cardData) to resolved DID
-		const keysToDid = new Map<string, Did>();
-
-		for (const item of items) {
-			if (item.cardData?.did) {
-				const d = item.cardData.did as Did;
-				keysToDid.set(d, d);
-			} else if (item.cardData?.handle) {
-				try {
-					const resolved = await resolveHandle({ handle: item.cardData.handle as Handle });
-					keysToDid.set(item.cardData.handle as string, resolved);
-				} catch {
-					// skip unresolvable handles
-				}
-			} else {
-				keysToDid.set(did, did);
-			}
-		}
-
-		const result: Record<string, unknown> = {};
-		const fetched = new Set<string>();
-
-		await Promise.all(
-			Array.from(keysToDid.entries()).map(async ([key, fetchDid]) => {
-				try {
-					let feedData;
-					if (!fetched.has(fetchDid)) {
-						feedData = await getAuthorFeed({
-							did: fetchDid,
-							filter: 'posts_no_replies',
-							limit: 20
-						});
-						result[fetchDid] = feedData;
-						fetched.add(fetchDid);
-					} else {
-						feedData = result[fetchDid];
-					}
-					// Also store under original key so the component can look it up
-					if (key !== fetchDid) {
-						result[key] = feedData;
-					}
-				} catch {
-					// skip failed fetches
-				}
-			})
-		);
-
-		return result;
-	},
 
 	minW: 4,
 	minH: 4,

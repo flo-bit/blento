@@ -1,6 +1,6 @@
 <script lang="ts">
 	import GridBaseCard from '#lib/cards/_base/BaseCard/GridBaseCard.svelte';
-	import Card from '#lib/cards/_base/Card/Card.svelte';
+	import CardView from '#lib/page/cards/CardView.svelte';
 	import type { Item, WebsiteData } from '#lib/types.ts';
 	import { user } from '#lib/atproto/index.ts';
 
@@ -100,7 +100,7 @@
 
 {#each cards as item (item.id)}
 	<GridBaseCard {item}>
-		<Card {item} />
+		<CardView {item} section={{ kind: 'grid' }} legacy={() => undefined} />
 	</GridBaseCard>
 {/each}
 

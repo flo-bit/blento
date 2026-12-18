@@ -1,15 +1,11 @@
 import type { CardDefinition } from '../../types';
 import RSSFeedSettings from './RSSFeedSettings.svelte';
-import RSSFeedCard from './RSSFeedCard.svelte';
-import { fetchRssFeed } from './api.remote';
 import { normalizeFeedUrl } from './util';
-import type { RssFeedItem } from './types';
 
 const cardType = 'rssFeed';
 
 export const RSSFeedCardDefinition = {
 	type: cardType,
-	contentComponent: RSSFeedCard,
 	source: {
 		label: 'Feed URL',
 		placeholder: 'https://example.com/feed.xml',
@@ -61,51 +57,8 @@ export const RSSFeedCardDefinition = {
 	urlHandlerPriority: 1,
 	settingsComponent: RSSFeedSettings,
 
-	loadData: async (items) => {
-		const feedsByUrl: Record<string, RssFeedItem[]> = {};
-		const uniqueUrls = new Set<string>();
-
-		for (const item of items) {
-			const href = item.cardData.href as string | undefined;
-			const normalized = href ? normalizeFeedUrl(href) : undefined;
-			if (normalized) uniqueUrls.add(normalized);
-		}
-
-		await Promise.all(
-			[...uniqueUrls].map(async (feedUrl) => {
-				feedsByUrl[feedUrl] = await fetchRssFeed(feedUrl);
-			})
-		);
-
-		return feedsByUrl;
-	},
-
 	name: 'RSS Feed',
 	canHaveLabel: true,
-
-	// Server-side loader to preload feeds during SSR (avoids client refresh and CORS issues)
-	loadDataServer: async (items) => {
-		const feedsByUrl: Record<string, RssFeedItem[]> = {};
-		const uniqueUrls = new Set<string>();
-
-		for (const item of items) {
-			const href = item.cardData.href as string | undefined;
-			const normalized = href ? normalizeFeedUrl(href) : undefined;
-			if (normalized) uniqueUrls.add(normalized);
-		}
-
-		await Promise.all(
-			[...uniqueUrls].map(async (feedUrl) => {
-				try {
-					feedsByUrl[feedUrl] = await fetchRssFeed(feedUrl);
-				} catch {
-					feedsByUrl[feedUrl] = [];
-				}
-			})
-		);
-
-		return feedsByUrl;
-	},
 
 	keywords: ['rss', 'feed', 'atom', 'blog', 'posts', 'podcast'],
 	groups: ['Content'],

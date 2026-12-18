@@ -45,6 +45,7 @@
 		headerSlots(view.header, profileNode?.position ?? 'none', view.navigation.length)
 	);
 	const side = $derived(slots.side);
+	const solo = $derived(view.sections.filter((n) => n.type !== 'profile').length === 1);
 	const intro = $derived(view.sections.find((n) => n.type !== 'profile'));
 	const narrowIntro = $derived(
 		intro?.type === 'flow' && !intro.sectionKind && !intro.horizontal && intro.width === 'narrow'
@@ -61,6 +62,7 @@
 	// `?v=`: the page's last edit, when it has one.
 	const image = $derived(
 		view.openGraphImage ??
+			view.shareImage ??
 			`${PUBLIC_DOMAIN}/${view.did}/og-new.png${data.updatedAt ? `?v=${data.updatedAt}` : ''}`
 	);
 
@@ -212,7 +214,7 @@
 									photo={view.sectionPhotos?.find((p) => p.target === node.id)}
 									side={!!side}
 								>
-									<Section {node} {isMobile} />
+									<Section {node} {isMobile} {solo} />
 								</SectionFrame>
 							{/if}
 						{/each}

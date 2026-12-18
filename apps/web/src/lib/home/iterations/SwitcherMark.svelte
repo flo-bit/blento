@@ -3,6 +3,7 @@
 	import type { LayoutId } from './SwitcherLayouts.ts';
 
 	export const edges: Record<LayoutId, [Cut, Cut]> = {
+		blank: ['slope', 'slope'],
 		grid: ['stairs', 'stairs'],
 		music: ['arc', 'swell'],
 		links: ['swell', 'swell'],
@@ -23,7 +24,10 @@
 </script>
 
 <svg viewBox="0 0 52 36" aria-hidden="true" fill="currentColor">
-	{#if id === 'grid'}
+	{#if id === 'blank'}
+		<path d="M13 1h18l8 8v26H13z" />
+		<path fill="var(--detail)" d="M31 1v8h8zM24 13h4v5h5v4h-5v5h-4v-5h-5v-4h5z" />
+	{:else if id === 'grid'}
 		<path d="M2 2h22v20H2zM2 25h22v9H2zM27 14h23v20H27z" />
 		<path fill="var(--detail)" d="M27 2h23v9H27zM2 25h22v9H2z" />
 		<circle cx="13" cy="12" r="6" fill="var(--detail)" />

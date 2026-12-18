@@ -58,15 +58,15 @@
 				ed.pickCard?.(section);
 			}}
 		>
-			<Icon img={Plus} size={17} />Choose a card
+			<Icon img={Plus} size={17} />Choose content
 		</button>
 	{:else if only}
 		{#if ed.selected === only.id}
 			<button
 				type="button"
 				class="card-action absolute -right-3 -bottom-3 z-10"
-				title="Replace card"
-				aria-label="Replace card"
+				title="Replace item"
+				aria-label="Replace item"
 				onclick={(event) => {
 					event.stopPropagation();
 					ed.pickCard?.(section);

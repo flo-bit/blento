@@ -1,0 +1,303 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const plus = (page: Page) => page.locator('[data-plus]');
+const search = (page: Page) => page.getByLabel('Search, or paste a link');
+const sections = (page: Page) => page.locator('[data-section]');
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+async function shot(page: Page, name: string) {
+	if (process.env.PLACEMENT_SHOTS)
+		await page.screenshot({ path: `${process.env.PLACEMENT_SHOTS}/${name}.png` });
+}
+async function add(page: Page, query: string) {
+	await plus(page).click();
+	await search(page).fill(query);
+	await search(page).press('Enter');
+}
+const order = (page: Page) =>
+	sections(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-section')));
+test.use({ reducedMotion: 'reduce' });
+test.beforeEach(async ({ page, context, baseURL }) => {
+	const origin = new URL(baseURL!).origin;
+	await context.route('**/*', (r) =>
+		new URL(r.request().url()).origin === origin && r.request().method() === 'GET'
+			? r.continue()
+			: r.abort()
+	);
+	await page.goto('/?layout=blank');
+	await button(page, 'Make it yours: edit Blank').click({ timeout: 90000 });
+	await page.waitForURL('**/edit/try');
+	await expect(plus(page)).toBeVisible({ timeout: 60000 });
+});
+test('first links, selected collection, clear selection, seam and local picker', async ({
+	page
+}) => {
+	await expect(plus(page)).toHaveText('');
+	await add(page, 'https://example.org/one');
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	await add(page, 'https://example.org/two');
+	await expect(page.locator('[data-row]')).toHaveCount(2);
+	await add(page, 'Grid');
+	await expect.poll(() => order(page)).toEqual(['links', 'grid']);
+	await add(page, 'Clock');
+	await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(1);
+	await plus(page).click();
+	await shot(page, 'selected-grid');
+	await page.getByRole('button', { name: /Adding to Grid, clear selection/ }).click();
+	await search(page).fill('https://example.org/three');
+	await search(page).press('Enter');
+	await expect.poll(() => order(page)).toEqual(['links', 'grid', 'card']);
+	await page.locator('[data-section=links] [data-seam=after]').focus();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('tab', { name: 'Layouts' })).toHaveAttribute('aria-selected', 'true');
+	await button(page, 'Gallery').click();
+	await expect.poll(() => order(page)).toEqual(['links', 'gallery', 'grid', 'card']);
+	const gallery = page.locator('[data-section=gallery]');
+	await gallery.locator('[data-free]').first().click();
+	await expect(page.getByRole('tab', { name: 'Layouts' })).toHaveCount(0);
+	await expect(button(page, 'Bluesky')).toBeVisible();
+	await expect(button(page, 'Grain')).toBeVisible();
+	await shot(page, 'gallery-picker');
+	await search(page).fill('https://example.org/rejected');
+	await expect(page.getByRole('option')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(search(page)).toHaveCount(0);
+	await button(page, 'Undo').click();
+	await expect.poll(() => order(page)).toEqual(['links', 'grid', 'card']);
+});
+test('search and arrows follow the active picker panel and keep the destination in apps', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await add(page, 'Grid');
+	await add(page, 'Clock');
+	await plus(page).click();
+	await expect(search(page)).toBeFocused();
+	await page.keyboard.type('clock');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('[data-transfer-grid] [data-node]')).toHaveCount(2);
+	await plus(page).click();
+	for (const [tab, first, second] of [
+		['Content', 'Link', 'Text'],
+		['Layouts', 'Grid', 'List'],
+		['Content', 'Link', 'Text']
+	]) {
+		await page.getByRole('tab', { name: tab }).click();
+		await search(page).press('ArrowDown');
+		const tile = (name: string) => button(page, name).and(page.locator('[data-tile]'));
+		await expect(tile(first)).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(tile(second)).toBeFocused();
+		await page.keyboard.press('ArrowUp');
+		await expect(search(page)).toBeFocused();
+	}
+	await button(page, 'Bluesky').click();
+	await expect(page.locator('[data-integration]')).toBeVisible();
+	await expect(page.getByRole('button', { name: /Adding to Grid, clear selection/ })).toBeVisible();
+});
+test.describe('touch settings', () => {
+	test.use({ hasTouch: true, viewport: { width: 320, height: 844 } });
+	test('move or copy a List link without dragging and undo', async ({ page }) => {
+		await add(page, 'https://example.org/studio');
+		await add(page, 'Grid');
+		const row = page.locator('[data-row] [data-node]');
+		const cells = page.locator('[data-transfer-grid] [data-node]');
+		const settings = async () => {
+			await row.tap();
+			await row.locator('[data-settings-button]').tap();
+		};
+		await settings();
+		await page.keyboard.press('Escape');
+		await expect(cells).toHaveCount(0);
+		for (const action of ['Move', 'Copy']) {
+			await settings();
+			await button(page, action).tap();
+			await expect(cells).toHaveCount(1);
+			await expect(row).toHaveCount(action === 'Move' ? 0 : 1);
+			await page.getByTitle('Undo', { exact: true }).tap();
+			await expect(cells).toHaveCount(0);
+			await expect(row).toHaveCount(1);
+		}
+	});
+	test('Canvas drawing, section settings and delete remain independently reachable', async ({
+		page
+	}) => {
+		await add(page, 'Canvas');
+		const section = page.locator('[data-section=canvas]');
+		await button(page, 'Draw').tap();
+		await expect(button(page, 'Draw')).toHaveAttribute('aria-pressed', 'true');
+		await section.locator('[data-settings=canvas]').tap();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await button(page, 'Delete Canvas section').tap();
+		await expect(section).toHaveCount(0);
+		await page.getByTitle('Undo', { exact: true }).tap();
+		await expect(section).toHaveCount(1);
+	});
+});
+test('Structure, keyboard page creation and sticker search stay reachable', async ({ page }) => {
+	await button(page, 'Structure').click();
+	await page.getByRole('tab', { name: 'Pages' }).click();
+	await button(page, 'Add page').click();
+	await expect(page.getByLabel('Page title', { exact: true })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await plus(page).click();
+	await expect(button(page, 'New page')).toHaveCount(0);
+	await search(page).fill('Sticker');
+	await expect(page.getByRole('option').first()).toContainText('Sticker');
+	await search(page).fill('Add page');
+	await search(page).press('Enter');
+	await page.getByLabel('Page title', { exact: true }).fill('Studio');
+	await button(page, 'Add page').last().click();
+	await expect(page.getByLabel('Page title', { exact: true })).toHaveCount(0);
+});
+test('RSS is a native updating section and a tile in a grid', async ({ page }) => {
+	async function rss() {
+		await add(page, 'RSS');
+		await page.getByLabel('RSS feed URL').fill('https://example.org/feed.xml');
+		await button(page, 'Add RSS feed').click();
+	}
+	await rss();
+	await expect.poll(() => order(page)).toEqual(['list']);
+	await add(page, 'Grid');
+	await rss();
+	await expect.poll(() => order(page)).toEqual(['list', 'grid']);
+	await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(1);
+	await shot(page, 'rss');
+});
+async function lift(page: Page, name: string, layout = false) {
+	await plus(page).click();
+	if (layout) await page.getByRole('tab', { name: 'Layouts' }).click();
+	const tile = button(page, name);
+	await tile.scrollIntoViewIfNeeded();
+	const r = (await tile.boundingBox())!;
+	await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(r.x + r.width / 2 - 20, r.y + r.height / 2);
+	await expect(page.locator('[data-picker-drag]')).toBeVisible();
+	await expect(search(page)).toHaveCount(0);
+}
+test('drag from Add to grid, cancel setup and Escape, then place a layout at a seam', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 1000 });
+	await add(page, 'Grid');
+	const grid = page.locator('[data-transfer-grid]');
+	const cards = grid.locator('[data-node]');
+	const move = async () => {
+		const r = (await grid.boundingBox())!;
+		await page.mouse.move(r.x + r.width * 0.76, r.y + r.width * 0.18, { steps: 8 });
+	};
+	await lift(page, 'Link');
+	await move();
+	await expect(page.locator('[data-transfer]')).toHaveCount(1);
+	await page.mouse.up();
+	await button(page, 'Cancel').click();
+	await expect(cards).toHaveCount(0);
+	await lift(page, 'Text');
+	await move();
+	await page.keyboard.press('Escape');
+	await page.mouse.up();
+	await expect(cards).toHaveCount(0);
+	await button(page, 'Undo').click();
+	await expect(sections(page)).toHaveCount(0);
+	await button(page, 'Redo').click();
+	await lift(page, 'Clock');
+	await move();
+	await shot(page, 'drop-grid');
+	await page.mouse.up();
+	await expect(cards).toHaveCount(1);
+	const bounds = (await grid.boundingBox())!;
+	expect((await cards.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width * 0.45);
+	await lift(page, 'Gallery', true);
+	const r = (await sections(page).first().boundingBox())!;
+	await page.mouse.move(r.x + r.width * 0.35, r.y + 50, { steps: 9 });
+	await expect(page.locator('[data-drop-side=before]')).toHaveCount(1);
+	await shot(page, 'drop-before');
+	await page.mouse.up();
+	await expect.poll(() => order(page)).toEqual(['gallery', 'grid']);
+	await button(page, 'Undo').click();
+	await expect.poll(() => order(page)).toEqual(['grid']);
+});
+test('drop onto the freeform Canvas and undo the card and host together', async ({ page }) => {
+	await page.setViewportSize({ width: 1320, height: 1000 });
+	await add(page, 'Canvas');
+	const frame = page.locator('.canvas-frame');
+	await expect(frame).toBeVisible();
+	await lift(page, 'Clock');
+	const r = (await frame.boundingBox())!;
+	const x = r.x + r.width * 0.73,
+		y = r.y + r.height * 0.33;
+	await page.mouse.move(x, y, { steps: 10 });
+	await expect(page.locator('[data-transfer]')).toHaveCount(1);
+	await shot(page, 'canvas-target');
+	await page.mouse.up();
+	const card = frame.locator('.placement');
+	await expect(card).toBeVisible();
+	const box = (await card.boundingBox())!;
+	expect(Math.abs(box.x + box.width / 2 - x)).toBeLessThan(4);
+	expect(Math.abs(box.y + box.height / 2 - y)).toBeLessThan(4);
+	await button(page, 'Undo').click();
+	await expect(card).toHaveCount(0);
+	await expect(frame).toBeVisible();
+});
+test('a Grid item can move back through Canvas selection settings', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 950 });
+	await add(page, 'Canvas');
+	await add(page, 'Grid');
+	await add(page, 'https://example.org/studio');
+	const cell = page.locator('[data-transfer-grid] [data-node]');
+	const id = await cell.getAttribute('data-node');
+	const host = page.locator(`[data-canvas-editor] [data-node="${id}"]`);
+	await cell.press('Shift+F10');
+	await button(page, 'Move').press('Enter');
+	await expect(host).toHaveCount(1);
+	await expect(cell).toHaveCount(0);
+	await host.scrollIntoViewIfNeeded();
+	await host.click();
+	await button(page, 'More').click();
+	await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+	await button(page, 'Move').click();
+	await expect(cell).toHaveAttribute('data-node', id!);
+	await expect(host).toHaveCount(0);
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(host).toHaveCount(1);
+});
+test('drag an existing link List to Grid and back with identity, undo, redo and reload', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 1120 });
+	await add(page, 'https://example.org/studio');
+	await add(page, 'Grid');
+	const row = page.locator('[data-row]');
+	const grid = page.locator('[data-transfer-grid]');
+	const id = await row.locator('[data-node]').getAttribute('data-node');
+	const tile = grid.locator(`[data-node="${id}"]`);
+	const box = (await grid.boundingBox())!;
+	await row.locator('> button[aria-hidden]').hover();
+	await page.mouse.down();
+	await page.mouse.move(box.x + 120, box.y + 120, { steps: 12 });
+	await shot(page, 'move-grid');
+	await page.mouse.up();
+	await expect(tile).toBeVisible();
+	await expect(row).toHaveCount(0);
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(row).toHaveCount(1);
+	await button(page, 'Redo').click();
+	await expect(tile).toBeVisible();
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+	await page.reload();
+	await expect(tile).toBeVisible();
+	const list = (await page.locator('[data-list-rows]').boundingBox())!;
+	await tile.hover();
+	await page.mouse.down();
+	await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2, { steps: 15 });
+	await shot(page, 'move-back');
+	await expect(page.locator('[data-section=links]')).toHaveAttribute(
+		'data-transfer',
+		'Move to List'
+	);
+	await page.mouse.up();
+	await expect(row.locator(`[data-node="${id}"]`)).toBeVisible();
+	await button(page, 'Preview').click();
+	await expect(page.locator('a[href="https://example.org/studio"]')).toBeVisible();
+});

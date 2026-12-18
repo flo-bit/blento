@@ -34,7 +34,7 @@
 		}
 	}
 >
-	{#each layouts as layout (layout.kind)}
+	{#each layouts.filter((layout) => layout.fits || layout.kind === current) as layout (layout.kind)}
 		<ToggleGroupItem
 			value={layout.kind}
 			disabled={!layout.fits}
@@ -47,8 +47,3 @@
 		</ToggleGroupItem>
 	{/each}
 </ToggleGroup>
-{#if layouts.some((layout) => !layout.fits)}
-	<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
-		Only layouts that fit all your content are available.
-	</p>
-{/if}

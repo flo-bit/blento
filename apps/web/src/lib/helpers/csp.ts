@@ -27,6 +27,11 @@ export const SYSTEM_MODE_SCRIPT =
 	'(function(){var e=document.documentElement,l=matchMedia("(prefers-color-scheme: light)").matches;' +
 	'e.classList[l?"remove":"add"]("dark");e.style.colorScheme=l?"light":"dark"})()';
 
+/** Remembers a press on the homepage dock before it is hydrated, for Switcher.svelte to replay. */
+export const EARLY_CLICK_SCRIPT =
+	'addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-early]");' +
+	'if(t&&!window.__dock)window.__early=t.dataset.early},true)';
+
 /** Svelte's SSR adds this handler to elements with `onload`/`onerror` to replay early events. */
 export const SVELTE_EVENT_REPLAY = 'this.__e=event';
 
@@ -190,7 +195,9 @@ let configured: Promise<CspDirectives> | undefined;
 /** The configured directives, as vite.config.ts passes them to Kit. */
 function configuredDirectives(): Promise<CspDirectives> {
 	return (configured ??= Promise.all(
-		[THEME_SCRIPT, MODE_SCRIPT, SYSTEM_MODE_SCRIPT, SVELTE_EVENT_REPLAY].map(sha256)
+		[THEME_SCRIPT, MODE_SCRIPT, SYSTEM_MODE_SCRIPT, EARLY_CLICK_SCRIPT, SVELTE_EVENT_REPLAY].map(
+			sha256
+		)
 	).then(reportOnlyDirectives));
 }
 

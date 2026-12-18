@@ -208,13 +208,8 @@ export function blentoHost(options: BlentoHostOptions): PageHost {
 		features: { customDomain: false },
 		...(options.legacy ? { legacy: { migrate: options.legacy } } : {}),
 		forbiddenRecords: (uri) => isPlaceholderTile(uri),
-		drafts: idbDrafts(options.icons, options.onDraftConflict, options.blankSite),
-		afterSave: (result) => {
-			// Only the owner can request bounded regeneration of the preview image.
-			if (result.written.length && session) {
-				fetch(`/${session}/og-new.png`, { method: 'POST' }).catch(() => {});
-			}
-		}
+		// Link previews are drawn from the saved records on request (`lib/og`): nothing to refresh.
+		drafts: idbDrafts(options.icons, options.onDraftConflict, options.blankSite)
 	};
 }
 

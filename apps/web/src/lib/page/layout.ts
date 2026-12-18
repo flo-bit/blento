@@ -26,6 +26,19 @@ const str = (value: unknown): string | undefined =>
 	typeof value === 'string' && value !== '' ? value : undefined;
 const typeOf = (value: unknown) => str(obj(value).$type);
 
+/** Preview and publication must agree on empty sections before assigning Canvas gestures. */
+export function hasSectionContent(
+	kind: string,
+	children: boolean,
+	label?: string,
+	canvas?: unknown
+) {
+	if (kind === 'card') return children;
+	if (kind !== 'grid' && kind !== 'canvas') return true;
+	const objects = obj(canvas).objects;
+	return children || !!label || (kind === 'canvas' && Array.isArray(objects) && objects.length > 0);
+}
+
 export interface LayoutContext {
 	cards: CardRegistry;
 	/** The leaf a node of a matched type is drawn as (bridged types: `readNode`'s). */
@@ -83,6 +96,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 			columns: { narrow, wide: Number(obj(layout.wide).columns) || narrow },
 			placed,
 			...(placed && isBoard(node) && { board: true as const }),
+			...(sectionKind === 'canvas' && { canvas: obj(node.style).canvas ?? {} }),
 			children: (children ?? [])
 				.map((child) => toLeaf(child, ctx))
 				.filter((leaf): leaf is Leaf => leaf !== null),
@@ -115,25 +129,29 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 
 /** The sections of a page as the view draws them. */
 export function pageSections(nodes: AnyNode[], ctx: LayoutContext): ViewNode[] {
-	return (
-		nodes
-			.map((node) => {
-				const look = sectionLook({ style: node.style });
-				if (look.hidden || node.preset === STICKER || node.preset === SECTION_PHOTO) return null;
-				const view = toView(node, ctx, true);
-				const frame = publicLook(look);
-				if (view && view.type !== 'profile' && frame) {
-					view.frame = frame;
-					if (frame.width) view.width = frame.width === 'narrow' ? 'narrow' : undefined;
-				}
-				return view;
-			})
-			.filter((node): node is ViewNode => node !== null)
-			// A grid without cards or a heading draws nothing, as the legacy renderer did.
-			.filter((node) => node.type !== 'grid' || node.children.length > 0 || !!node.label)
-			// A Card section without its card has nothing to show, not even padding.
-			.filter((node) => node.type !== 'flow' || node.sectionKind !== 'card' || node.children.length)
-	);
+	return nodes
+		.map((node) => {
+			const look = sectionLook({ style: node.style });
+			if (look.hidden || node.preset === STICKER || node.preset === SECTION_PHOTO) return null;
+			const view = toView(node, ctx, true);
+			const frame = publicLook(look);
+			if (view && view.type !== 'profile' && frame) {
+				view.frame = frame;
+				if (frame.width) view.width = frame.width === 'narrow' ? 'narrow' : undefined;
+			}
+			return view;
+		})
+		.filter((node): node is ViewNode => node !== null)
+		.filter(
+			(node) =>
+				(node.type !== 'grid' && node.type !== 'flow') ||
+				hasSectionContent(
+					node.sectionKind ?? node.type,
+					!!node.children.length,
+					node.label,
+					node.type === 'grid' ? node.canvas : undefined
+				)
+		);
 }
 
 /** Every leaf of a view tree, in page order. */

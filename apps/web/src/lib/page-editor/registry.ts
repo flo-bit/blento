@@ -81,6 +81,8 @@ export interface Element {
 }
 
 export function fits(kind: SectionKind, element?: Element): boolean {
+	// A Canvas takes every card a Cards grid takes.
+	if (kind === 'canvas') kind = 'grid';
 	if (isBlock(kind)) return !!element && blocks[kind].accept.includes(element.type.cardType);
 	const policy = sections[kind].cards;
 	return policy !== 'none' && (element?.sections?.includes(kind) ?? policy === 'all');
@@ -528,7 +530,7 @@ export const liveFeed: CoreCardType = {
 	size: { default: { width: 8, height: 5 }, wide: { default: { width: 4, height: 5 } } },
 	match: (node) => !!configuredFeed(node),
 	read: (node) => ({ feed: configuredFeed(node) }),
-	write: () => ({ error: 'Use Edit feed to change sources.' })
+	write: () => ({ error: 'Use Edit source to make changes.' })
 };
 const liveElement: Element = {
 	type: liveFeed,

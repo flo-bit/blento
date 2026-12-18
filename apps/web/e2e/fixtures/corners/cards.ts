@@ -402,16 +402,18 @@ export const FIXTURES: Fixture[] = [
 ];
 /** Leaves with their own bodies (`Leaf.body`), not a card component. */
 export const BODIES = [
-	{
-		kind: 'list',
+	...([undefined, 'grid', 'carousel', 'headlines'] as const).map((view) => ({
+		kind: 'list' as const,
+		view,
 		entries: [1, 2, 3].map((i) => ({
 			kind: 'link',
 			href: `https://blog.example/${i}`,
-			title: `Listed ${i}`,
+			title: ['Sketches from Lisbon', 'A weekend in Porto', 'Notes from the ferry'][i - 1],
+			description: 'Travel notes, photographs and drawings.',
 			date: iso(i * 1440),
 			image: art('lisbon')
 		}))
-	},
+	})),
 	{
 		kind: 'document',
 		document: { title: 'A document', html: '<p>Words.</p>', coverImage: art('up') }

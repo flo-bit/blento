@@ -45,7 +45,7 @@ async function open(
 		const url = new URL(request.url());
 		const path = url.pathname;
 		const method = request.method();
-		if (url.origin !== origin) return route.abort();
+		if (url.origin !== origin || path === '/api/csp-report') return route.abort();
 		if (mode !== 'guest' && path === '/src/routes/edit/try/+page.svelte')
 			return route.fulfill({
 				contentType: 'text/javascript',
@@ -265,24 +265,58 @@ test('first visit: owner can sign out before setup and defer the address offer',
 	page,
 	baseURL
 }) => {
+	await page.addInitScript(() => {
+		const transaction = IDBDatabase.prototype.transaction;
+		IDBDatabase.prototype.transaction = function (...args) {
+			if (this.name === 'atmo-page-trial' && args[1] === 'readwrite')
+				sessionStorage.setItem('trial-write', '1');
+			return transaction.apply(this, args);
+		};
+	});
 	const log = await open(page, baseURL, 'blank');
 	await menu(page);
 	await expect(item(page, 'View website')).toHaveCount(0);
 	await expect(item(page, 'Sign out')).toBeVisible();
 	await page.keyboard.press('Escape');
-	await button(page, 'Start editing').click();
+	await expect(page.locator('[data-atmo-site]')).toContainText('owner.example');
+	await button(page, 'Make it yours: edit Blank').click();
 	await button(page, 'Not now').click();
 	await expect(button(page, 'Account menu')).toBeVisible();
 	expect(log.free).toBe('');
+	expect(await page.evaluate(() => sessionStorage.getItem('trial-write'))).toBeNull();
 	expect(log.unexpected).toEqual([]);
 });
+
+for (const use of [true, false])
+	test(`an owner can ${use ? 'import' : 'decline'} a local guest draft without replacing it`, async ({
+		page,
+		baseURL,
+		context
+	}) => {
+		const guest = await context.newPage();
+		await open(guest, baseURL, 'guest');
+		await button(guest, 'Make it yours: edit Blank').click();
+		const name = guest.getByRole('textbox', { name: 'Site name' });
+		await name.fill('Guest garden');
+		await expect(guest.locator('[data-guest-draft=saved]')).toBeAttached();
+		await open(page, baseURL, 'blank');
+		await expect(page.locator('#switcher-layout')).toHaveCount(0);
+		await button(page, use ? 'Use this draft' : 'Start fresh instead').click();
+		if (!use) await button(page, 'Make it yours: edit Blank').click();
+		await button(page, 'Not now').click();
+		await expect(page.getByRole('textbox', { name: 'Site name' })).toHaveValue(
+			use ? 'Guest garden' : 'owner.example'
+		);
+		await guest.reload();
+		await expect(name).toHaveValue('Guest garden');
+	});
 
 test('guest toolbar and settings have no account controls or domain requests', async ({
 	page,
 	baseURL
 }) => {
 	const log = await open(page, baseURL, 'guest');
-	await button(page, 'Start editing').click();
+	await button(page, 'Make it yours: edit Blank').click();
 	await button(page, 'Site settings').click();
 	await expect(page.getByRole('dialog', { name: 'Site settings' })).toBeVisible();
 	await expect(button(page, 'Domains')).toHaveCount(0);

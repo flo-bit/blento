@@ -89,10 +89,20 @@
 	}
 	@media (hover: hover) and (prefers-reduced-motion: no-preference) {
 		img {
-			transition: scale 0.3s ease;
+			transition: scale 180ms ease-out;
 		}
 		button:hover img {
-			scale: 1.035;
+			scale: 1.025;
 		}
+	}
+	button:active img {
+		filter: brightness(0.88);
+	}
+	button:focus-visible::after {
+		content: '';
+		position: absolute;
+		inset: 2px;
+		border: 2px solid white;
+		box-shadow: 0 0 0 2px black;
 	}
 </style>

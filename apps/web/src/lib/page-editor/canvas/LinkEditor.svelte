@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { Button, Icon, Input } from '@atmo-dev/kit';
+	import { Button, Icon } from '@atmo-dev/kit';
 	import { Link, Image } from '@sketchyicons/svelte';
-	import { appLinkUri, toUri, type PageNode } from '@atmo-dev/kit/page';
+	import type { PageNode } from '@atmo-dev/kit/page';
 	import LinkImage from '../ui/LinkImage.svelte';
-	import { buttonAddress } from '../button-address.ts';
+	import Destination from '../ui/Destination.svelte';
+	import { destinationLabel, isPageLink, readDestination } from '../destination.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { cellStyle, imageSrc } from '#lib/page/safe.ts';
 	import { frameStyle, readFrame } from '#lib/page/image-frame.ts';
@@ -27,7 +28,9 @@
 	let data = $derived(ed.settingsOf(node));
 	let title = $derived(String(data[button ? 'text' : 'title'] ?? ''));
 	let href = $derived(String(data.href ?? ''));
-	let domain = $derived(String(data.domain || href));
+	let domain = $derived(
+		isPageLink(ed.did, href) ? destinationLabel(ed, href) : String(data.domain || href)
+	);
 	let background = $derived(!row && !!data.showBackgroundImage && !!data.image);
 	let icon = $derived(imageSrc(data.favicon, host));
 	let file = $state<LinkImage>();
@@ -49,7 +52,7 @@
 		if (message) ed.say(message);
 	}
 	function apply() {
-		const next = button ? buttonAddress(address) : (toUri(address) ?? appLinkUri(address));
+		const next = readDestination(ed, address, { button, app: !button });
 		error = !next ? 'Enter a valid address.' : next === href ? '' : (patch({ href: next }) ?? '');
 		return !error;
 	}
@@ -63,7 +66,7 @@
 		type="button"
 		bind:this={anchor}
 		aria-label="Change URL"
-		title={href}
+		title={domain}
 		class={compact
 			? [
 					'card-action absolute right-3',
@@ -102,7 +105,7 @@
 				file?.pick();
 			}}
 		>
-			{#if icon}<img src={icon} alt="" class="size-6 rounded-lg object-cover" />{:else}<Icon
+			{#if icon}<img src={icon} alt="" class="size-6 rounded-md object-contain" />{:else}<Icon
 					img={row ? Image : Link}
 					size={16}
 				/>{/if}
@@ -168,7 +171,7 @@
 {:else}
 	<div
 		class={[
-			'link-card link-content relative flex h-full flex-col items-start gap-2 p-4',
+			'link-card relative flex h-full flex-col p-4',
 			background && 'with-background justify-end'
 		]}
 	>
@@ -180,22 +183,21 @@
 				alt=""
 			/>
 			<div
-				class="from-base-50/90 via-base-50/40 dark:from-base-950/90 dark:via-base-950/40 absolute inset-0 -z-10 bg-linear-to-t to-transparent"
+				class="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/55 to-transparent"
 			></div>
 		{/if}
-		{@render favicon()}
+		<div class="link-content flex flex-col items-start gap-1">
+			{@render favicon()}
+			{#if background}{@render destination(false)}{/if}
+			{@render line()}
+			{#if !background}{@render destination(false)}{/if}
+		</div>
 		{#if background}
-			{@render destination(false)}
 			<InlineCrop {ed} {node} placement="background" />
-		{/if}
-		{@render line()}
-		{#if !background}
-			{@render destination(false)}
+		{:else}
 			{#if data.image}
 				{@const crop = frameStyle(readFrame(node.style))}
-				<div
-					class="link-image relative mt-auto hidden min-h-0 w-full shrink-0 overflow-hidden rounded-xl"
-				>
+				<div class="link-image relative mt-3 min-h-0 flex-1 overflow-hidden rounded-xl">
 					<img
 						class={['size-full object-cover', crop && 'atmo-framed-image']}
 						style={cellStyle(crop ?? {})}
@@ -216,16 +218,7 @@
 				if (apply()) editing = false;
 			}}
 		>
-			<Input
-				aria-label="URL"
-				inputmode={button ? 'text' : 'url'}
-				autocomplete="off"
-				autocapitalize="off"
-				bind:value={address}
-				oninput={() => (error = '')}
-				onchange={apply}
-			/>
-			{#if button}<p class="mt-2 text-xs">URL, email or phone (+ country code)</p>{/if}
+			<Destination {ed} {button} bind:address invalid={!!error} onchange={apply} />
 			{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
 					{error}
 				</p>{/if}
@@ -248,16 +241,8 @@
 			max-width: calc(100% - 2rem);
 		}
 	}
-	@container card (height >= 18rem) {
-		.link-image {
-			display: block;
-			aspect-ratio: 2;
-		}
-	}
-	@container card (height >= 18rem) and (height < 22rem) {
-		.link-image {
-			aspect-ratio: 2.6;
-			max-height: 4.5rem;
-		}
+	.with-background :global(.link-title),
+	.with-background .link-host {
+		color: white;
 	}
 </style>

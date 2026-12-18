@@ -73,6 +73,7 @@ export type Picked = { design?: Design; colors?: Pick<Choice, 'palette' | 'overr
 
 /** Each layout's own starting style and colors. */
 export const layoutStyles: Record<LayoutId, { theme: string; palette: Palette }> = {
+	blank: { theme: 'Swiss', palette: 'Marble' },
 	grid: { theme: 'Swiss', palette: 'Signal' },
 	music: { theme: 'Midnight', palette: 'Ultraviolet' },
 	links: { theme: 'Wobbly', palette: 'Rainbow' },

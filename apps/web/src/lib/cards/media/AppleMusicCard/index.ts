@@ -1,13 +1,11 @@
 import type { CardDefinition } from '../../types';
 import CreateAppleMusicCardModal from './CreateAppleMusicCardModal.svelte';
-import AppleMusicCard from './AppleMusicCard.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
 
 const cardType = 'apple-music-embed';
 
 export const AppleMusicCardDefinition = {
 	type: cardType,
-	contentComponent: AppleMusicCard,
 	creationModalComponent: CreateAppleMusicCardModal,
 	settingsComponent: SourceSettings,
 	source: {

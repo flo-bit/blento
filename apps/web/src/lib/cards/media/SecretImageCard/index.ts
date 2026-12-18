@@ -1,14 +1,12 @@
 import { uploadBlob } from '#lib/atproto/methods.ts';
 import type { CardDefinition } from '../../types';
 import { createPixelatedPreview, encryptBlob } from './crypto';
-import EditingSecretImageCard from './EditingSecretImageCard.svelte';
 import SecretImageCard from './SecretImageCard.svelte';
 import SecretImageCardSettings from './SecretImageCardSettings.svelte';
 
 export const SecretImageCardDefinition = {
 	type: 'secretImage',
 	contentComponent: SecretImageCard,
-	editingContentComponent: EditingSecretImageCard,
 	settingsComponent: SecretImageCardSettings,
 
 	createNew: (card) => {

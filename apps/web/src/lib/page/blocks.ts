@@ -1,7 +1,9 @@
+import { localProjects } from './projects.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 import {
 	BookOpen,
 	Clock,
+	FolderKanban,
 	Columns2,
 	GalleryHorizontal,
 	Globe,
@@ -69,6 +71,7 @@ export const blocks = {
 	buttons: block('community', 'Website buttons', IdCard),
 	webring: block('community', 'Webring', Globe),
 	guestbook: block('community', 'Guestbook', Heart),
+	projects: block('projects', 'Projects', FolderKanban),
 	now: block('community', 'Now', Clock, [
 		'text',
 		'link',
@@ -81,7 +84,11 @@ export const blocks = {
 } as const;
 export type BlockKind = keyof typeof blocks;
 export function isBlock(kind: unknown): kind is BlockKind {
-	return typeof kind === 'string' && Object.hasOwn(blocks, kind);
+	return (
+		typeof kind === 'string' &&
+		(kind !== 'projects' || localProjects) &&
+		Object.hasOwn(blocks, kind)
+	);
 }
 
 export type BlockOptions = Record<string, unknown>;

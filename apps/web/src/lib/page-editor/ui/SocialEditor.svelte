@@ -36,12 +36,12 @@
 	let width = $state(0);
 	// Reserve no space for editing controls. On a tight line, tuck the plus
 	// onto the last icon instead of shifting the link under the pointer.
-	// Every target is 44px with a 6px gap. Allow for the grid's edge inset.
-	let free = $derived(width - group.links.length * 50 + 6 - (row ? 0 : 24));
-	let space = $derived(
-		group.align === 'center' ? free / 2 : group.align === 'start' ? free - (row ? 0 : 40) : 0
-	);
-	let spare = $derived(space >= 50);
+	function hasSpace(size: number) {
+		const free = width - group.links.length * (size + 6) + 6 - (row ? 0 : 24);
+		const space =
+			group.align === 'center' ? free / 2 : group.align === 'start' ? free - (row ? 0 : 40) : 0;
+		return space >= 50;
+	}
 
 	function choose(i: number, focus = false) {
 		if (loading) return;
@@ -139,7 +139,7 @@
 	class={['editable', !row && 'size-full', selected && 'selected', open && 'editing']}
 >
 	<SocialIcons {group} {row} active={open ? index : undefined} onpick={pick}>
-		{#snippet actions(i, title)}
+		{#snippet actions(i, title, size)}
 			<button
 				type="button"
 				class={[
@@ -156,6 +156,7 @@
 				<Icon img={X} size={12} />
 			</button>
 			{#if i === group.links.length - 1}
+				{@const spare = hasSpace(size)}
 				<button
 					type="button"
 					aria-label="Add another link"

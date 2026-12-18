@@ -40,14 +40,25 @@ function checkIntro(
 const load = async (url: string) =>
 	new Blob([readFileSync(`static${url.slice(origin.length)}`)], { type: 'image/webp' });
 
-describe('eleven layouts for the same homepage', () => {
-	it.each(ids)('%s: starts with the editable homepage identity', (layout) => {
-		const site = siteOf(layout);
-		expect(site.name).toBe('atmo.page');
-		expect(site.description).toContain(copy.what);
-		const profile = ['grid', 'links', 'gallery'].includes(layout) ? site : undefined;
-		checkIntro(stored(layout).slice(0, 2), profile);
+describe('homepage starters', () => {
+	it('Blank opens a real editable page with only a profile', async () => {
+		const { doc } = await copyLayout('blank', suggested(designs[0]), origin, load);
+		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+		expect(ed.blank).toBe(false);
+		expect(ed.profile).toBeTruthy();
+		expect(ed.content).toHaveLength(0);
+		expect(doc.tasks).toHaveLength(0);
 	});
+	it.each(ids.filter((id) => id !== 'blank'))(
+		'%s: starts with the editable homepage identity',
+		(layout) => {
+			const site = siteOf(layout);
+			expect(site.name).toBe('atmo.page');
+			expect(site.description).toContain(copy.what);
+			const profile = ['grid', 'links', 'gallery'].includes(layout) ? site : undefined;
+			checkIntro(stored(layout).slice(0, 2), profile);
+		}
+	);
 
 	it.each(ids)('%s: has no sample identity, placeholder, made-up address or account', (layout) => {
 		expect(strings(stored(layout)).join('\n')).not.toMatch(
@@ -70,7 +81,8 @@ describe('eleven layouts for the same homepage', () => {
 
 	it.each(ids)('%s: a copy keeps its name, words and sections through a draft', async (layout) => {
 		const copied = await copyLayout(layout, suggested(designs[0]), origin, load);
-		expect(copied.doc.site.value).toMatchObject(siteOf(layout));
+		if (layout === 'blank') expect(copied.doc.site.value.name).toBeUndefined();
+		else expect(copied.doc.site.value).toMatchObject(siteOf(layout));
 		// Written and read back as the browser's storage does.
 		const doc = revive(structuredClone(copied.doc), copied.images);
 		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
@@ -100,10 +112,11 @@ describe('eleven layouts for the same homepage', () => {
 			}
 		}
 		expect(draft).toEqual(read(expected));
-		expect(ed.doc.site.value).toMatchObject(siteOf(layout));
+		if (layout === 'blank') expect(ed.doc.site.value.name).toBeUndefined();
+		else expect(ed.doc.site.value).toMatchObject(siteOf(layout));
 		const nodes = () => ed.content as unknown as Node[];
 		const profile = () => (ed.profile ? ed.doc.site.value : undefined);
-		checkIntro(nodes(), profile());
+		if (layout !== 'blank') checkIntro(nodes(), profile());
 
 		// Use the editor's content commands, without moving or rebuilding a single section.
 		const replacement = { name: 'My notebook', what: 'Photographs and field notes.' };

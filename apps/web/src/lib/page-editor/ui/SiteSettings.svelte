@@ -6,6 +6,7 @@
 	import Look from './Look.svelte';
 	import DefaultLooks from './DefaultLooks.svelte';
 	import ThemeDetails from './ThemeDetails.svelte';
+	import ShareCards from './ShareCards.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import { layoutCode } from '../../page/layout-link.ts';
 	import { shareLayout } from '../layout-link.ts';
@@ -20,7 +21,8 @@
 		preparing,
 		pictureError,
 		onphoto,
-		onaddress
+		onaddress,
+		owner = false
 	}: {
 		ed: EditorState;
 		name: string;
@@ -32,15 +34,17 @@
 		pictureError: string;
 		onphoto: () => void;
 		onaddress?: () => void;
+		/** Signed in as the site's owner: generated previews can be drawn. */
+		owner?: boolean;
 	} = $props();
 	const id = $props.id();
 	const tabs = [
+		{ value: 'sharing', label: 'Icons & sharing' },
 		{ value: 'theme', label: 'Themes' },
 		{ value: 'colors', label: 'Colors' },
-		{ value: 'details', label: 'Fonts & corners' },
-		{ value: 'sharing', label: 'Icons & sharing' }
+		{ value: 'details', label: 'Fonts & corners' }
 	];
-	let activeTab = $state('theme');
+	let activeTab = $state('sharing');
 	let sharing = $state(false);
 	const enabled = $derived(
 		(ed.page.value.theme as { shareLayout?: unknown } | undefined)?.shareLayout === true
@@ -115,67 +119,85 @@
 			{#if tab === activeTab}
 				{#if tab === 'sharing'}
 					<div class="grid gap-6">
-						{#each ['favicon', 'openGraphImage'] as key (key)}
-							{@const icon = key === 'favicon'}
-							{@const custom = icon ? favicon : openGraphImage}
-							{@const title = icon ? 'Favicon' : 'Open Graph image'}
-							<div class="flex flex-wrap items-center gap-3 sm:gap-5">
+						<div class="flex flex-wrap items-center gap-3 sm:gap-5">
+							<div
+								class="bg-base-100 dark:bg-base-800 grid aspect-[1.91] w-full place-items-center overflow-hidden rounded-xl max-sm:max-h-16 sm:w-44"
+							>
 								<div
-									class={[
-										'bg-base-100 dark:bg-base-800 grid aspect-[1.91] w-full place-items-center overflow-hidden rounded-xl sm:w-44',
-										icon && 'max-sm:max-h-16'
-									]}
+									class="dark:bg-base-900 flex max-w-[85%] items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs shadow-sm"
 								>
-									{#if icon}
-										<div
-											class="dark:bg-base-900 flex max-w-[85%] items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs shadow-sm"
-										>
-											{#if favicon || avatar}<img
-													src={favicon || avatar}
-													class="size-5 shrink-0 rounded-sm object-contain"
-													alt="Favicon preview"
-												/>{:else}<span class="font-semibold">{name.slice(0, 1)}</span>{/if}
-											<span class="truncate">{name}</span>
-										</div>
-									{:else if custom}
-										<img
-											class="size-full min-h-0 object-cover"
-											src={custom}
-											alt="Open Graph preview"
-										/>
-									{:else}
-										<span class="text-base-600 dark:text-base-400 text-xs">Site screenshot</span>
-									{/if}
-								</div>
-								<div class="min-w-0 flex-1 text-sm">
-									<h3 class="font-semibold">{title}</h3>
-									<p class="text-base-600 dark:text-base-400 mt-1 text-xs">
-										{icon
-											? 'Browser tab. Use a square image.'
-											: 'Link previews. 1200 × 630 works best.'}
-									</p>
-									<div class="mt-2 flex flex-wrap items-center gap-2">
-										<Button
-											variant="secondary"
-											size="sm"
-											disabled={preparing}
-											aria-label={`Choose ${title}`}
-											onclick={() => chooseImage(icon ? 'favicon' : 'openGraphImage')}
-										>
-											{custom ? 'Replace' : 'Upload'}
-										</Button>
-										{#if custom}<Button
-												size="sm"
-												variant="ghost"
-												disabled={preparing}
-												onclick={() => ed.setSharingImage(icon ? 'favicon' : 'openGraphImage')}
-											>
-												{icon ? 'Use profile picture' : 'Use screenshot'}
-											</Button>{/if}
-									</div>
+									{#if favicon || avatar}<img
+											src={favicon || avatar}
+											class="size-5 shrink-0 rounded-sm object-contain"
+											alt="Favicon preview"
+										/>{:else}<span class="font-semibold">{name.slice(0, 1)}</span>{/if}
+									<span class="truncate">{name}</span>
 								</div>
 							</div>
-						{/each}
+							<div class="min-w-0 flex-1 text-sm">
+								<h3 class="font-semibold">Favicon</h3>
+								<p class="text-base-600 dark:text-base-400 mt-1 text-xs">
+									Browser tab. Use a square image.
+								</p>
+								<div class="mt-2 flex flex-wrap items-center gap-2">
+									<Button
+										variant="secondary"
+										size="sm"
+										disabled={preparing}
+										aria-label="Choose Favicon"
+										onclick={() => chooseImage('favicon')}
+									>
+										{favicon ? 'Replace' : 'Upload'}
+									</Button>
+									{#if favicon}<Button
+											size="sm"
+											variant="ghost"
+											disabled={preparing}
+											onclick={() => ed.setSharingImage('favicon')}
+										>
+											Use profile picture
+										</Button>{/if}
+								</div>
+							</div>
+						</div>
+						<div class="grid gap-3 text-sm">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<h3 class="font-semibold">Link preview</h3>
+								<div class="flex flex-wrap items-center gap-2">
+									<Button
+										variant="secondary"
+										size="sm"
+										disabled={preparing}
+										aria-label="Choose Open Graph image"
+										onclick={() => chooseImage('openGraphImage')}
+									>
+										{openGraphImage ? 'Replace image' : 'Upload image'}
+									</Button>
+									{#if openGraphImage}<Button
+											size="sm"
+											variant="ghost"
+											disabled={preparing}
+											onclick={() => ed.setSharingImage('openGraphImage')}
+										>
+											Use a layout
+										</Button>{/if}
+								</div>
+							</div>
+							{#if openGraphImage}
+								<img
+									class="aspect-[1.91] w-full rounded-xl object-cover"
+									src={openGraphImage}
+									alt="Open Graph preview"
+								/>
+							{:else if owner}
+								<ShareCards {ed} />
+							{:else}
+								<p class="text-base-600 dark:text-base-400 text-xs">
+									Published sites get a preview made from their page. Upload an image to use your
+									own.
+								</p>
+							{/if}
+						</div>
 					</div>
 				{:else if tab === 'details'}
 					<ThemeDetails {ed} />
@@ -185,7 +207,7 @@
 			{/if}
 		{/snippet}
 	</Tabs>
-	{#if trialEnabled}
+	{#if trialEnabled && !ed.projects}
 		<details bind:open={sharing} class="text-sm">
 			<summary class="cursor-pointer font-medium">Share this page’s layout</summary>
 			<div class="mt-3 grid gap-3">

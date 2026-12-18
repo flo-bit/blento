@@ -93,7 +93,8 @@ export interface Leaf {
 				entries: ListEntry[];
 				events?: FeedEvents;
 				/** The binding's view hint, when it changes how entries look. */
-				view?: 'card' | 'compact';
+				view?: 'card' | 'compact' | import('./feed.ts').Presentation;
+				postCarousel?: { more?: string };
 		  }
 		| { kind: 'document'; document: DocumentData | null }
 		| { kind: 'fallback'; title: string; description?: string };
@@ -124,6 +125,8 @@ export interface Grid {
 	placed: boolean;
 	/** Shown as an endless board (`board.ts`). */
 	board?: true;
+	/** A Canvas section's stored `style.canvas`, read by `canvas.ts`. */
+	canvas?: unknown;
 	children: Leaf[];
 	width?: 'narrow' | 'full';
 }
@@ -171,6 +174,8 @@ export interface AtmoView {
 	description: string;
 	icon?: string;
 	openGraphImage?: string;
+	/** The generated share card (`lib/og`), when there is no uploaded image. */
+	shareImage?: string;
 	canonical?: string;
 	theme: ThemeView;
 	navigation: NavItem[];

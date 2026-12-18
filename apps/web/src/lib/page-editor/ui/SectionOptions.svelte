@@ -20,21 +20,6 @@
 	);
 </script>
 
-{#if kindOf(node) === 'grid'}
-	<div class="grid gap-1 text-[.8125rem]">
-		<Label>
-			<Checkbox
-				checked={isBoard(node)}
-				onchange={(e) => ed.setBoard(node, e.currentTarget.checked)}
-			/>Endless board
-		</Label>
-		{#if isBoard(node)}
-			<p class="text-base-600 dark:text-base-400 text-xs leading-relaxed">
-				Visitors drag and zoom. Open Preview to try it.
-			</p>
-		{/if}
-	</div>
-{/if}
 {#if kindOf(node) === 'links'}
 	<Label>
 		<Checkbox

@@ -1,5 +1,4 @@
 import type { CardDefinition } from '../../types';
-import CountdownCard from './CountdownCard.svelte';
 import CountdownCardSettings from './CountdownCardSettings.svelte';
 
 export type CountdownCardData = {
@@ -8,7 +7,6 @@ export type CountdownCardData = {
 
 export const CountdownCardDefinition = {
 	type: 'countdown',
-	contentComponent: CountdownCard,
 	settingsComponent: CountdownCardSettings,
 
 	createNew: (card) => {

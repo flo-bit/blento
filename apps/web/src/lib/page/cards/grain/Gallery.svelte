@@ -208,6 +208,17 @@
 		filter: brightness(0.93);
 		pointer-events: none;
 	}
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		.stack .behind {
+			transition: transform 160ms ease-out;
+		}
+		.stack:has(:global(button.picture:hover)) .behind {
+			transform: rotate(-4deg);
+		}
+		.stack:has(:global(button.picture:hover)) .behind:first-child {
+			transform: rotate(4deg);
+		}
+	}
 	.behind img {
 		position: absolute;
 		inset: var(--border) var(--border) var(--foot);

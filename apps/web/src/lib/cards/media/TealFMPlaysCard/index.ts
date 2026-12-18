@@ -1,26 +1,13 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '#lib/atproto/index.ts';
-import TealFMPlaysCard from './TealFMPlaysCard.svelte';
 
 export const TealFMPlaysCardDefinition = {
 	type: 'recentTealFMPlays',
-	contentComponent: TealFMPlaysCard,
 	createNew: (card) => {
 		card.w = 4;
 		card.mobileW = 8;
 		card.h = 3;
 		card.mobileH = 6;
 	},
-	loadData: async (items, { did }) => {
-		const data = await listRecords({
-			did,
-			collection: 'fm.teal.alpha.feed.play',
-			limit: 99
-		});
-
-		return data;
-	},
-	cacheLoadData: true,
 	minW: 4,
 	canHaveLabel: true,
 	canAdd: ({ collections }) => collections.includes('fm.teal.alpha.feed.play'),

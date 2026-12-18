@@ -15,12 +15,14 @@
 	let {
 		layout,
 		choice,
+		profile,
 		path = '/',
 		href,
 		meta
 	}: {
 		layout: LayoutId;
 		choice: Choice;
+		profile?: { name: string; description?: string; avatar?: string };
 		/** The page of the starter being shown, `/` for its home page. */
 		path?: string;
 		/** The homepage address of a page of the starter. */
@@ -33,6 +35,11 @@
 	const doc = $derived.by(() => {
 		const made = layoutDocument(layout, choice, SITE);
 		applyLayout(made, layout);
+		if (layout === 'blank') made.site.value.name = 'Your name';
+		if (profile) {
+			made.site.value.name = profile.name;
+			made.site.value.description = profile.description ?? '';
+		}
 		return made;
 	});
 	const picture = $derived(layoutAvatar(layout));
@@ -41,7 +48,7 @@
 		const options = {
 			media: (url) => url.replace(SITE, page.url.origin),
 			link: href,
-			icon: picture && page.url.origin + picture,
+			icon: profile ? profile.avatar : picture && page.url.origin + picture,
 			postHref: (slug) => {
 				const item = doc.pages.find(({ value }) => String(value.path).includes(':rkey'));
 				return href(String(item?.value.path ?? '/posts/:rkey').replace(':rkey', slug));
@@ -67,5 +74,9 @@
 	/* Room below the last section for the fixed dock. */
 	.starter {
 		padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+	}
+	/* Leave the last link reachable above the raised samples while browsing styles. */
+	:global(body:has([data-fan][aria-expanded='true'])) .starter {
+		padding-bottom: calc(19rem + env(safe-area-inset-bottom));
 	}
 </style>

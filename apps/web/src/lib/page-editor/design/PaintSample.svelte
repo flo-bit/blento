@@ -159,6 +159,7 @@
 >
 	{#if role}
 		<button
+			type="button"
 			class="single"
 			{...controls}
 			aria-label={`${name}, ${labels[role]} #${colors[0]}`}
@@ -209,6 +210,7 @@
 		{/each}
 		{#each wheelIds as id, index (id)}
 			<button
+				type="button"
 				class={id}
 				data-role={id}
 				{...controls}
@@ -225,6 +227,7 @@
 		{#each ids as id, index (id)}
 			{@const fill = fills[id]}
 			<button
+				type="button"
 				class={id}
 				data-role={id}
 				{...controls}
@@ -250,6 +253,7 @@
 	{/if}
 	{#if apply && active}
 		<button
+			type="button"
 			class="apply"
 			data-role="apply"
 			tabindex="0"
@@ -265,6 +269,7 @@
 
 {#snippet select()}
 	<button
+		type="button"
 		class="select"
 		aria-hidden={active}
 		{...controls}

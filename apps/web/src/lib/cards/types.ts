@@ -22,8 +22,8 @@ export type ContentComponentProps = {
 
 export type CardDefinition = {
 	type: string; // should be unique
-	contentComponent: Component<ContentComponentProps>; // content of card
-	editingContentComponent?: Component<ContentComponentProps>; // optional content of card in editing mode
+	// Bridge only. Cards registered in page/cards/views.ts have no second renderer.
+	contentComponent?: Component<ContentComponentProps>;
 
 	createNew?: (item: Item) => void; // set some custom cardData stuff here (or custom default sizes)
 

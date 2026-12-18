@@ -6,7 +6,7 @@ test('OAuth login survives reload; logout removes editor access', async ({ page,
 	await expect(page).toHaveURL(/\/login$/);
 	await signIn(page, person);
 	await page.reload({ waitUntil: 'networkidle' });
-	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Saving is off', exact: true })).toBeDisabled();
 	// The editor avatar opens the account menu.
 	await page.getByRole('button', { name: 'Account menu', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
@@ -32,30 +32,24 @@ test('a session cookie from the previous sign-in is dropped and explained once',
 	await expect(page.getByText('We updated how sign-in works.')).toHaveCount(0);
 });
 
-test('editing a card saves to the PDS and survives a fresh page load', async ({ page, person }) => {
+test('outside the write allowlist, native edits survive reload only in this browser', async ({
+	page,
+	person
+}) => {
+	const original = await records(person, 'app.blento.card');
 	await signIn(page, person);
-	const editor = page
-		.locator('[contenteditable=true]')
-		.filter({ hasText: 'Original browser text' });
-	await editor.fill('Saved through the browser');
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible();
-	await expect
-		.poll(async () => {
-			const card = (await records(person, 'app.blento.card')).find((record) =>
-				record.uri.endsWith('/browser-text')
-			);
-			return (card?.value.cardData as { text?: string })?.text;
-		})
-		.toContain('Saved through the browser');
+	const card = page.locator('[data-node="browser-text"]');
+	await card.getByText('Original browser text').click();
+	await card.locator('[contenteditable=true]').fill('Draft in this browser');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('button', { name: 'Saving is off' })).toBeDisabled();
 	await page.reload();
-	await expect(
-		page.locator('[contenteditable=true]').filter({ hasText: 'Saved through the browser' })
-	).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-	await page.goto(`/${person.handle}`);
-	await expect(page.getByText('Saved through the browser', { exact: true })).toBeVisible();
-	await expect(page.getByText('Original browser text', { exact: true })).toHaveCount(0);
+	await expect(card.getByText('Draft in this browser')).toBeVisible();
+	expect(await records(person, 'page.atmo.site')).toEqual([]);
+	expect(await records(person, 'page.atmo.page')).toEqual([]);
+	expect(await records(person, 'app.blento.card')).toEqual(original);
+	await page.goto(`/p/${person.handle}`);
+	await expect(page.getByText('Original browser text', { exact: true })).toBeVisible();
 });
 
 test('event date, time menu and keyboard time segments use compatible date objects', async ({

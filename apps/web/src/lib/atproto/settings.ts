@@ -45,11 +45,10 @@ export const scopes = [
 	'include:app.bsky.authCreatePosts'
 ];
 
-// Collections the server will accept in putRecord/createRecord/deleteRecord: `collections`, the
-// page.atmo records (gated and validated, see above) and app.bsky.feed.post, which the
-// authCreatePosts permission set covers.
+// Keep the existing grant for separately confirmed website deletion, not ordinary edits.
+// Blog posts are documents, not modifications to the original Blento publication.
 export const writableCollections = [
-	...collections,
+	...collections.filter((c) => !c.startsWith('app.blento.') && c !== 'site.standard.publication'),
 	...atmoCollections,
 	'app.bsky.feed.post'
 ] as const;

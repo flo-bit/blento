@@ -113,6 +113,7 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await expect(input('Site name')).toHaveValue('Lucent Press');
 	await button('Structure').click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
+	await page.getByRole('radio', { name: 'Advanced' }).click();
 	await page.getByRole('radio', { name: 'Hero', exact: true }).click();
 	await button('Structure').click();
 	await input('Hero title').fill('Where the dunes begin');

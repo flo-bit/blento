@@ -31,7 +31,8 @@ export const magazine = (): Section[] => [
 			place(line('deck', copy.what), [0, 2, 8, 2], [0, 2, 5, 1]),
 			place({ ...photo('architecture'), id: 'preview-cover-photo' }, [0, 4, 8, 5], [5, 0, 3, 3])
 		],
-		{ width: 'full', space: 'flush', surface: 'accent' }
+		// The transparent masthead uses page ink, so tint the page rather than filling it with accent.
+		{ width: 'full', space: 'flush', surface: 'wash' }
 	),
 	// Ordinary heading and text rows grow with their copy. No markup to preserve while typing.
 	block(

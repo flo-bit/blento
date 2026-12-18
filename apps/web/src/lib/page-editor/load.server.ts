@@ -1,7 +1,6 @@
 /**
  * Loads a site for the v3 editor as the kit's `PageDocument`: the stored `page.atmo` records with
- * their CIDs, a legacy site through `migrate()` (`origin: 'legacy'`, pages keyed by their legacy
- * page, `StoredPage.key`), or a blank document for an account with neither. Always from the
+ * their CIDs or a blank document. Only an explicit import converts Blento records. Read from the
  * owner's PDS through a strict reader: a failed read stops the load, it never looks like "no site".
  *
  * Plus the profile and the card data of every page, as the published site draws them, so the
@@ -78,13 +77,30 @@ async function storedDocument(did: Did, read: Reader): Promise<PageDocument | nu
 }
 
 /**
- * A legacy site as `migrate()` converts it (`host.legacy.migrate`), or null when it has to stay
- * with the legacy editor: an unmapped card type, or a placeholder tile (never written).
+ * Convert once for a local draft. Never turn unsupported or missing content into a blank page.
  */
-export async function legacyDocument(did: Did, read: Reader): Promise<PageDocument | null> {
-	const result = migrate(await legacyRecords(did, undefined, read));
-	if (!result) return null;
-	if (result.unmapped.length || hasPlaceholderTile(result.pages)) return null;
+export async function importBlento(did: Did, read: Reader) {
+	if (await read.get(SITE, 'self')) throw new Error('Already published');
+	const records = await legacyRecords(did, undefined, read);
+	const result = migrate(records);
+	if (!result || !hasCards(records.cards, records.nodes)) throw new Error('Blento changed');
+	if (result.unmapped.length || hasPlaceholderTile(result.pages))
+		return {
+			problem: 'Some cards or games aren’t supported yet. You can try again later or start fresh.'
+		} as const;
+	if (
+		result.notes.some(
+			(note) =>
+				/dropped|only the first/.test(note.message) && !note.message.startsWith('hero section')
+		) ||
+		!result.pages.some((page) =>
+			sectionsOf(page.value as unknown as Data).some((section) => section.children?.length)
+		)
+	)
+		return {
+			problem:
+				'Some cards are incomplete or missing media. Check your Blento and try again, or start fresh.'
+		} as const;
 	const doc: PageDocument = {
 		did,
 		origin: 'legacy',
@@ -111,26 +127,28 @@ export async function legacyDocument(did: Did, read: Reader): Promise<PageDocume
 			}
 		}
 	}
-	return doc;
+	return { doc, review: result.notes.length > 0 || doc.tasks.length > 0 } as const;
 }
 
-export type Loaded =
-	| { kind: 'document'; doc: PageDocument }
-	/** A legacy site v3 cannot open yet: the legacy editor keeps it. */
-	| { kind: 'legacy-only' };
+function hasCards(cards: { value: Data }[], nodes: { value: Data }[]) {
+	return cards.length > 0 || nodes.some((node) => node.value.kind !== 'container');
+}
+
+export type Loaded = { kind: 'document'; doc: PageDocument; offerBlento?: boolean };
 
 export async function loadDocument(did: Did, read?: Reader): Promise<Loaded> {
 	read ??= strictReader(await getClient({ did }), did);
 	const stored = await storedDocument(did, read);
 	if (stored) return { kind: 'document', doc: stored };
-	const hasLegacy =
-		(await read.list('app.blento.page')).length > 0 ||
-		(await read.list('app.blento.card')).length > 0;
-	if (hasLegacy) {
-		const doc = await legacyDocument(did, read);
-		return doc ? { kind: 'document', doc } : { kind: 'legacy-only' };
-	}
-	return { kind: 'document', doc: blankDocument(did, TID.now()) };
+	const [cards, nodes] = await Promise.all([
+		read.list('app.blento.card'),
+		read.list('app.blento.node')
+	]);
+	return {
+		kind: 'document',
+		doc: blankDocument(did, TID.now()),
+		offerBlento: hasCards(cards, nodes)
+	};
 }
 
 /** How the published site draws one page: its sections, profile data and card data. */
@@ -182,15 +200,4 @@ export async function loadPageViews(
 		if (result) views[page.rkey] = { atmo: result.view, data: result.data };
 	});
 	return { views, pds: pds?.replace(/\/$/, '') };
-}
-
-/** Used by the legacy editor to warn when its changes won't appear on the published site. */
-export async function hasStoredSite(did: Did, read?: Reader): Promise<boolean | null> {
-	try {
-		read ??= strictReader(await getClient({ did }), did);
-		return (await read.get(SITE, 'self')) !== null;
-	} catch (cause) {
-		console.warn('hasStoredSite:', cause);
-		return null;
-	}
 }

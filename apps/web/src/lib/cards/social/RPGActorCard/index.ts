@@ -1,14 +1,9 @@
 import type { CardDefinition } from '../../types';
-import { getRecord, getBlobURL } from '#lib/atproto/index.ts';
-import RPGActorCard from './RPGActorCard.svelte';
-import type { Did } from '@atcute/lexicons';
 
 export type { RpgActorData, RpgSpriteRecord } from '#lib/page/cards/rpg/types.ts';
-import type { RpgActorData, RpgSpriteRecord } from '#lib/page/cards/rpg/types.ts';
 
 export const RPGActorCardDefinition = {
 	type: 'rpgActor',
-	contentComponent: RPGActorCard,
 
 	createNew: (item) => {
 		item.w = 4;
@@ -16,26 +11,6 @@ export const RPGActorCardDefinition = {
 		item.mobileW = 8;
 		item.mobileH = 2;
 	},
-
-	loadData: async (_items, { did }) => {
-		try {
-			const record = await getRecord({
-				did: did as Did,
-				collection: 'actor.rpg.sprite',
-				rkey: 'self'
-			});
-			const value = record?.value as RpgSpriteRecord | undefined;
-			if (!value?.spriteSheet) return null;
-			const url = await getBlobURL({
-				did: did as Did,
-				blob: value.spriteSheet
-			});
-			return { sprite: value, url } satisfies RpgActorData;
-		} catch {
-			return null;
-		}
-	},
-	cacheLoadData: true,
 
 	minW: 2,
 	minH: 1,

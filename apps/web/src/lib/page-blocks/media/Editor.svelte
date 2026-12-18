@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Icon } from '@atmo-dev/kit';
+	import { isConnected } from '#lib/page-editor/integrations.ts';
 	import {
 		Images,
 		Plus,
@@ -20,6 +21,7 @@
 	import CardActions from '#lib/page-editor/canvas/CardActions.svelte';
 	import InlineCrop from '#lib/page-editor/canvas/InlineCrop.svelte';
 	import { controlsFor } from '#lib/page-editor/canvas/controls.ts';
+	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { photo, preferences } from './media.ts';
 	import { album } from './grain.ts';
@@ -76,7 +78,7 @@
 	let origin: { page: string; id: string; replace?: string } | undefined;
 	const cell = { x: 0, y: 0, width: 1, height: 1 };
 	export function addContent() {
-		if (kind === 'gallery') choose();
+		if (kind === 'gallery' && !isConnected(section)) onslot(section, cell);
 	}
 	function choose(replace?: string) {
 		origin = { page: ed.open, id: section.id, replace };
@@ -91,6 +93,10 @@
 			if (old && validImage(files[0])) ed.addImageFile(files[0], old);
 			else ed.say('Choose an image up to 10 MB.');
 		} else upload(ed, section, Array.from(files));
+	}
+	function swap(node: PageNode, file: File) {
+		if (validImage(file)) ed.addImageFile(file, node);
+		else ed.say('Choose an image up to 10 MB.');
 	}
 	function drop(event: DragEvent) {
 		over = false;
@@ -154,14 +160,32 @@
 			move(node, by);
 		}
 	}
+	let scroller = 0;
 	function drag(e: PointerEvent) {
 		if (!dragging) return;
+		// A slideshow or filmstrip shows few photos: scroll the rail near its edges.
+		const rail = wrapper.querySelector<HTMLElement>('.rail');
+		cancelAnimationFrame(scroller);
+		if (rail) {
+			const box = rail.getBoundingClientRect();
+			const edge = Math.min(64, box.width / 5);
+			const by = e.clientX < box.left + edge ? -1 : e.clientX > box.right - edge ? 1 : 0;
+			if (by) {
+				const step = () => {
+					if (!dragging) return;
+					rail.scrollBy({ left: by * 14 });
+					scroller = requestAnimationFrame(step);
+				};
+				scroller = requestAnimationFrame(step);
+			}
+		}
 		const hover = document
 			.elementFromPoint(e.clientX, e.clientY)
 			?.closest<HTMLElement>('[data-media-id]');
 		target = hover && wrapper.contains(hover) ? (hover.dataset.mediaId ?? null) : null;
 	}
 	function finish(cancel = false) {
+		cancelAnimationFrame(scroller);
 		const from = nodes.findIndex((node) => node.id === dragging),
 			to = nodes.findIndex((node) => node.id === target);
 		dragging = target = null;
@@ -314,6 +338,49 @@
 				{@const item = photos[i]}
 				{@const selectedHere = selected === i}
 				{@const controls = controlsFor(ed.typeOf(node), false, touch)}
+				{#snippet tileActions()}
+					<button
+						type="button"
+						class="card-action"
+						aria-label="Replace photo"
+						title="Replace photo"
+						onclick={(e) => {
+							e.stopPropagation();
+							ed.select(node.id);
+							choose(node.id);
+						}}
+					>
+						<Icon img={Image} size={16} />
+					</button>
+					<button
+						type="button"
+						class="card-action"
+						aria-label={`Delete ${ed.nameOf(node)} ${i + 1}`}
+						title="Delete"
+						onclick={(e) => {
+							e.stopPropagation();
+							ed.remove(node.id);
+						}}
+					>
+						<Icon img={Trash2} size={16} />
+					</button>
+					{#if selectedHere && controls.settings}
+						<button
+							class="card-action"
+							type="button"
+							aria-label="Settings"
+							title="Settings"
+							data-settings-button
+							aria-expanded={ed.settingsOpen}
+							onclick={(e) => {
+								e.stopPropagation();
+								ed.settingsOpen = !ed.settingsOpen;
+							}}
+						>
+							<Icon img={Ellipsis} size={16} />
+						</button>
+					{/if}
+				{/snippet}
 				{#snippet caption()}
 					<EditLine
 						label="Caption"
@@ -346,6 +413,11 @@
 						ed.select(node.id);
 					}}
 					onkeydown={(e) => keys(e, node)}
+					use:photoDrop={{
+						disabled: kind !== 'gallery',
+						replace: albums[i] ? undefined : (file) => swap(node, file),
+						add: (files) => upload(ed, section, files)
+					}}
 				>
 					{#if kind === 'gallery' && item}
 						<Picture
@@ -363,7 +435,12 @@
 									? `${source.photos.length} photos`
 									: source.message}
 							</span>
-						{:else if item.src}<InlineCrop {ed} {node} placement="tile" />{/if}
+						{:else if item.src}<InlineCrop
+								{ed}
+								{node}
+								placement="tile"
+								actions={tileActions}
+							/>{/if}
 					{:else if kind === 'marquee' && leaf}
 						<div
 							class:line={controls.text || controls.link}
@@ -430,7 +507,7 @@
 							{/if}
 						</BaseCard>
 					{:else}<span class="text-sm opacity-60">{ed.nameOf(node)}</span>{/if}
-					{#if selectedHere}
+					{#if selectedHere && !(kind === 'gallery' && item?.src && !albums[i])}
 						{#if controls.settings}
 							<button
 								class="tool settings"
@@ -470,113 +547,108 @@
 			{/snippet}
 		</Layout>
 	{/if}
-	<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
-		{#if active}
-			{@const image = ed.typeOf(active)?.cardType === 'image'}
-			<!-- Only the buttons act; don't let a click in this group deselect their target. -->
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-			<div
-				class="actions"
-				role="group"
-				aria-label={`${ed.nameOf(active)} ${selected + 1}`}
-				onclick={(e) => e.stopPropagation()}
-			>
-				{#if kind === 'gallery'}
-					{@const src = photos[selected]?.src}
-					<span class="selection">
-						{#if src}<img {src} alt="" draggable="false" />{/if}
-						#{selected + 1}
-					</span>
-				{/if}
-				{#if kind === 'marquee' && controlsFor(ed.typeOf(active), false).link}
-					{#key active.id}<TickerUrl {ed} node={active} />{/key}
-				{/if}
-				{#if image}
+	<!-- A populated gallery uses the add action in its section handle. -->
+	{#if kind !== 'gallery' || !nodes.length}
+		<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
+			{#if active}
+				{@const image = ed.typeOf(active)?.cardType === 'image'}
+				<!-- Only the buttons act; don't let a click in this group deselect their target. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+				<div
+					class="actions"
+					role="group"
+					aria-label={`${ed.nameOf(active)} ${selected + 1}`}
+					onclick={(e) => e.stopPropagation()}
+				>
+					{#if kind === 'gallery'}
+						{@const src = photos[selected]?.src}
+						<span class="selection">
+							{#if src}<img {src} alt="" draggable="false" />{/if}
+							#{selected + 1}
+						</span>
+					{/if}
+					{#if kind === 'marquee' && controlsFor(ed.typeOf(active), false).link}
+						{#key active.id}<TickerUrl {ed} node={active} />{/key}
+					{/if}
+					{#if image}
+						<button
+							type="button"
+							aria-label="Replace image"
+							title="Replace image"
+							onclick={() => choose(active.id)}
+						>
+							<Icon img={Image} size={17} />
+						</button>
+					{/if}
 					<button
 						type="button"
-						aria-label="Replace image"
-						title="Replace image"
-						onclick={() => choose(active.id)}
+						aria-label={`Delete ${ed.nameOf(active)}`}
+						title="Delete"
+						onclick={() => ed.remove(active.id)}
 					>
-						<Icon img={Image} size={17} />
+						<Icon img={Trash2} size={17} />
+					</button>
+				</div>
+			{/if}
+			<div class="add" class:empty={!nodes.length}>
+				{#if kind === 'marquee'}
+					<button
+						type="button"
+						data-free
+						onclick={(e) => {
+							e.stopPropagation();
+							onslot(section, cell, 'text');
+						}}
+					>
+						<Icon img={Type} size={17} /><span>Text</span>
+					</button>
+					<button
+						type="button"
+						data-free
+						onclick={(e) => {
+							e.stopPropagation();
+							onslot(section, cell, 'link');
+						}}
+					>
+						<Icon img={Link} size={17} /><span>Link</span>
+					</button>
+				{/if}
+				{#if kind === 'carousel'}
+					<button
+						type="button"
+						data-free
+						onclick={(e) => {
+							e.stopPropagation();
+							onslot(section, cell);
+						}}
+					>
+						<Icon img={Plus} size={18} /><span>Add content</span>
 					</button>
 				{/if}
 				<button
 					type="button"
-					aria-label={`Delete ${ed.nameOf(active)}`}
-					title="Delete"
-					onclick={() => ed.remove(active.id)}
+					data-free
+					onclick={(e) => {
+						e.stopPropagation();
+						if (kind === 'gallery') addContent();
+						else choose();
+					}}
 				>
-					<Icon img={Trash2} size={17} />
+					<Icon
+						img={kind === 'gallery' ? Plus : Images}
+						size={kind === 'gallery' && !nodes.length ? 26 : 18}
+					/>
+					<span>
+						{kind === 'marquee'
+							? 'Images'
+							: kind === 'gallery' && !nodes.length && !touch
+								? 'Choose or drop photos'
+								: 'Add photos'}
+					</span>
 				</button>
 			</div>
-		{/if}
-		<div class="add" class:empty={!nodes.length}>
-			{#if kind === 'gallery'}
-				<button
-					type="button"
-					data-free
-					onclick={(e) => {
-						e.stopPropagation();
-						onslot(section, cell, 'grain-gallery');
-					}}
-				>
-					<Icon img={Link} size={nodes.length ? 18 : 24} /><span>Link Grain gallery</span>
-				</button>
-			{/if}
-			{#if kind === 'marquee'}
-				<button
-					type="button"
-					data-free
-					onclick={(e) => {
-						e.stopPropagation();
-						onslot(section, cell, 'text');
-					}}
-				>
-					<Icon img={Type} size={17} /><span>Text</span>
-				</button>
-				<button
-					type="button"
-					data-free
-					onclick={(e) => {
-						e.stopPropagation();
-						onslot(section, cell, 'link');
-					}}
-				>
-					<Icon img={Link} size={17} /><span>Link</span>
-				</button>
-			{/if}
-			{#if kind === 'carousel'}
-				<button
-					type="button"
-					data-free
-					onclick={(e) => {
-						e.stopPropagation();
-						onslot(section, cell);
-					}}
-				>
-					<Icon img={Plus} size={18} /><span>Add card</span>
-				</button>
-			{/if}
-			<button
-				type="button"
-				data-free
-				onclick={(e) => {
-					e.stopPropagation();
-					choose();
-				}}
-			>
-				<Icon img={Images} size={kind === 'gallery' && !nodes.length ? 26 : 18} />
-				<span>
-					{kind === 'marquee'
-						? 'Images'
-						: kind === 'gallery' && !nodes.length && !touch
-							? 'Choose or drop photos'
-							: 'Add photos'}
-				</span>
-			</button>
 		</div>
-	</div>
+	{/if}
 </div>
 
 <style>
@@ -758,6 +830,16 @@
 			outline-style: solid;
 			outline-width: 2px;
 		}
+	}
+	/* Narrow tiles wrap the photo actions downward and keep the grip clear. */
+	.gallery :global(.photo-actions) {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		max-width: calc(100% - 46px);
+	}
+	/* In edit mode the same corner belongs to Crop. Preview keeps the link badge. */
+	.gallery :global(.jump) {
+		display: none;
 	}
 	.media-tools {
 		display: flex;

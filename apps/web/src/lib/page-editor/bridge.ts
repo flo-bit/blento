@@ -22,6 +22,15 @@ export function repositoryPreviews(leaves: Iterable<Leaf | null>): string[] {
 	return ids;
 }
 
+/** Empty lists offer a direct source action. Stored events still have their browser time cut. */
+export function feedMessage(leaf: Leaf | null | undefined) {
+	const body = leaf?.body;
+	if (body?.kind === 'fallback') return body.description || 'Preview unavailable.';
+	if (body?.kind === 'list' && !body.entries?.length && !body.events)
+		return 'No entries to show yet.';
+	return undefined;
+}
+
 /** A node as the published page draws it, with what the server read for it (`published`). */
 export function leafOf(
 	node: PageNode,
@@ -65,7 +74,7 @@ export function leafOf(
 		};
 		const title = feed ? feedTitle(feed) : legacy[read.kind];
 		if (title)
-			leaf.body = { kind: 'fallback', title, description: 'Sign in to preview live content.' };
+			leaf.body = { kind: 'fallback', title, description: 'Your content appears after sign-in.' };
 	}
 	return leaf;
 }

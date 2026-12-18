@@ -60,7 +60,7 @@
 	</div>
 {:else if settings.showBackgroundImage && settings.image}
 	{@const crop = frameStyle(settings.imageFrame)}
-	<div class="link-card relative flex h-full flex-col justify-end p-4">
+	<div class="link-card relative isolate flex h-full flex-col justify-end p-4">
 		<img
 			class={['absolute inset-0 -z-10 size-full object-cover', crop && 'atmo-framed-image']}
 			style={cellStyle(crop ?? {})}
@@ -68,13 +68,13 @@
 			alt=""
 		/>
 		<div
-			class="from-base-50/90 via-base-50/40 dark:from-base-950/90 dark:via-base-950/40 absolute inset-0 -z-10 bg-linear-to-t to-transparent"
+			class="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/55 to-transparent"
 		></div>
-		<div class="link-host text-accent-600 dark:text-accent-400 text-xs font-semibold">
+		<div class="link-host truncate text-xs font-medium text-white">
 			{settings.domain}
 		</div>
-		<div class="link-title text-base-900 dark:text-base-50 text-lg font-bold">
-			{settings.title}
+		<div class="link-title text-lg font-bold text-white!">
+			{settings.title || settings.href}
 		</div>
 		{#if settings.href && !isEditing}
 			<a
@@ -115,13 +115,13 @@
 	</div>
 {:else}
 	<div class="link-card flex h-full flex-col p-4">
-		<div class="link-content min-h-0">
+		<div class="link-content">
 			<div
 				class="link-icon bg-base-100 border-base-300 accent:bg-accent-100/50 accent:border-accent-200 dark:border-base-800 dark:bg-base-900 mb-2 inline-flex size-8 items-center justify-center rounded-xl border"
 			>
 				{#if settings.favicon && !faviconHasError}
 					<img
-						class="size-6 rounded-lg object-cover"
+						class="size-6 rounded-md object-contain"
 						onerror={() => (faviconHasError = true)}
 						src={imageSrc(settings.favicon, host)}
 						alt=""
@@ -144,24 +144,18 @@
 				{/if}
 			</div>
 			<div class="link-title text-base-900 dark:text-base-50 text-lg font-bold">
-				{settings.title}
+				{settings.title || settings.domain || settings.href}
 			</div>
-			<!-- <div class="text-base-800 dark:text-base-100 mt-2 text-xs">{settings.description}</div> -->
-			<div
-				class="link-host text-accent-600 accent:text-accent-950 dark:text-accent-400 mt-2 text-xs font-semibold"
-			>
-				{settings.domain}
-			</div>
+			{#if settings.domain && settings.title && settings.domain !== settings.title}
+				<div class="link-host mt-1 truncate text-xs font-medium">{settings.domain}</div>
+			{/if}
 		</div>
 
 		{#if settings.image}
 			{@const crop = frameStyle(settings.imageFrame)}
-			<div class="link-preview-wrap link-image mt-auto mb-2 shrink-0 overflow-hidden rounded-xl">
+			<div class="link-image mt-3 min-h-0 flex-1 overflow-hidden rounded-xl">
 				<img
-					class={[
-						'link-preview aspect-2/1 w-full object-cover opacity-100 transition-opacity duration-100 starting:opacity-0',
-						crop && 'atmo-framed-image'
-					]}
+					class={['size-full object-cover', crop && 'atmo-framed-image']}
 					style={cellStyle(crop ?? {})}
 					src={imageSrc(settings.image, host)}
 					alt=""
@@ -214,60 +208,18 @@
 		overflow: hidden;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		line-height: 1.18;
+		overflow-wrap: anywhere;
 	}
 
-	.link-preview {
-		display: none;
-		width: 100%;
-		object-fit: cover;
+	.link-card > a > div {
+		top: var(--link-inset, 0.75rem);
+		right: var(--link-inset, 0.75rem);
+		background: rgb(0 0 0 / 0.58);
+		border: none;
 	}
-
-	.link-preview-wrap {
-		display: none;
-		padding-top: 1rem;
-	}
-
-	@container card (height >= 18rem) {
-		.link-title {
-			display: block;
-			line-clamp: unset;
-			overflow: visible;
-			-webkit-line-clamp: unset;
-		}
-
-		.link-preview-wrap,
-		.link-preview {
-			display: block;
-		}
-	}
-
-	@container card (height >= 18rem) and (height < 22rem) {
-		.link-content {
-			padding-bottom: 1rem;
-		}
-
-		.link-preview-wrap {
-			padding-top: 0;
-		}
-
-		.link-preview {
-			aspect-ratio: 2.6 / 1;
-			max-height: 4.5rem;
-		}
-	}
-
-	@container card (height >= 22rem) {
-		.link-content {
-			padding-bottom: 0.5rem;
-		}
-
-		.link-preview-wrap {
-			padding-top: 0;
-		}
-
-		.link-preview {
-			aspect-ratio: 2 / 1;
-			max-height: none;
-		}
+	.link-card:has(.link-content) > a > div {
+		background: none;
+		color: inherit;
 	}
 </style>

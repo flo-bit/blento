@@ -2,6 +2,7 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { safeSrc, safeHref } from '../../safe.ts';
 	import Pager from '../fit/Pager.svelte';
+	import LiveStatus from '../LiveStatus.svelte';
 	import ImageGrid from '../../components/ImageGrid.svelte';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
@@ -64,13 +65,9 @@
 </script>
 
 {#if !owner || !repo}
-	{#if canEdit()}
-		<div class="flex h-full w-full items-center justify-center">
-			<span class="text-base-400 dark:text-base-500 accent:text-accent-300 text-sm">
-				Enter a repository
-			</span>
-		</div>
-	{/if}
+	<div class="grid h-full place-items-center p-3 text-center text-sm">
+		{canEdit() ? 'Enter a repository' : 'Repository unavailable'}
+	</div>
 {:else if settings.look === 'repository'}
 	<a
 		class="flex h-full flex-col justify-center gap-2 p-4"
@@ -88,7 +85,20 @@
 					</span>{/if}{#if details.forks != null}<span>{details.forks} forks</span>{/if}
 			</div>{/if}
 	</a>
-{:else if settings.look === 'people' && namedContributors.length}
+{:else if !namedContributors.length}
+	<div class="flex h-full flex-col items-center justify-center gap-1 p-3 text-center">
+		<strong class="max-w-full truncate">{owner}/{repo}</strong>
+		<div class="text-sm">
+			<LiveStatus
+				pending={!editing && live.pending}
+				loading="Loading contributors…"
+				unavailable={live.value || Array.isArray(data?.loaded)
+					? 'No public contributors'
+					: 'Contributors unavailable'}
+			/>
+		</div>
+	</div>
+{:else if settings.look === 'people'}
 	<Pager label="Contributors">
 		{#each namedContributors as person (person.username)}<div role="listitem">
 				<a

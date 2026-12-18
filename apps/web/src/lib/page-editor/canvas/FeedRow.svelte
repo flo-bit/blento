@@ -6,8 +6,9 @@
 		feed,
 		edit,
 		guest,
+		message,
 		grid = false
-	}: { feed: Feed; edit: () => void; guest: boolean; grid?: boolean } = $props();
+	}: { feed: Feed; edit: () => void; guest: boolean; message?: string; grid?: boolean } = $props();
 	const icons = { blog: Newspaper, events: CalendarDays, posts: MessageCircle, rss: Rss };
 </script>
 
@@ -34,10 +35,19 @@
 		<Icon img={icons[feed.sources[0].kind]} size={20} />
 	</span>
 	<span class="grid min-w-0 gap-1">
+		<span class="sr-only">Edit source:</span>
 		<span class="line-clamp-2 font-semibold">{feedTitle(feed)}</span>
 		<span class={['text-sm opacity-70', grid && '[@container(height<8rem)]:hidden']}>
-			{guest ? 'Sign in to preview live content.' : 'No entries to show yet.'}
+			{message ?? (guest ? 'Your content appears after sign-in.' : 'No entries to show yet.')}
 		</span>
-		<span class="mt-1 text-sm font-medium group-hover/feed:underline">Edit feed</span>
+		<span class="mt-1 text-sm font-medium group-hover/feed:underline">
+			{guest &&
+			feed.sources.length === 1 &&
+			!feed.sources[0].authorDid &&
+			!feed.sources[0].publication &&
+			['blog', 'posts'].includes(feed.sources[0].kind)
+				? 'Choose account'
+				: 'Edit sources'}
+		</span>
 	</span>
 </button>

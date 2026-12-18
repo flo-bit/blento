@@ -48,6 +48,18 @@
 			60
 		)}
 		{@render tile(13, 42, 27, 28)}{@render tile(44, 42, 26, 28)}{@render tile(74, 42, 27, 28, true)}
+	{:else if kind === 'canvas'}
+		<g transform="rotate(-6 40 34)">{@render tile(22, 16, 36, 30, true)}</g>
+		<g transform="rotate(5 92 26)">{@render tile(76, 12, 32, 26)}</g>
+		<g transform="rotate(3 78 58)">{@render tile(64, 46, 30, 22)}</g>
+		<path
+			d="M24 62q14-10 26-2t24-4M104 46q8 6 14 18"
+			stroke="currentColor"
+			stroke-width="2.5"
+			stroke-linecap="round"
+			fill="none"
+			opacity=".6"
+		/>
 	{:else if kind === 'accordion'}
 		{@render tile(19, 11, 106, 36)}
 		{@render tile(27, 18, 52, 5, true)}{@render tile(27, 29, 76, 3)}{@render tile(27, 36, 57, 3)}
@@ -214,6 +226,13 @@
 		>
 			{#each [0, 1, 2, 3] as i (i)}{@render tile(6 + i * 49, 30, 44, 18, i % 2 === 0)}{/each}
 		</g>
+	{:else if kind === 'projects'}
+		{#each [0, 1, 2] as i (i)}{@render tile(13 + i * 41, 12, 36, 22, i === 0)}{@render tile(
+				13 + i * 41,
+				38,
+				22,
+				4
+			)}{@render tile(13 + i * 41, 46, 33, 3)}{/each}
 	{:else if kind === 'text'}
 		{@render tile(24, 12, 57, 8, true)}{@render lines(24, 26, 94)}{@render lines(24, 49, 87)}
 	{:else}

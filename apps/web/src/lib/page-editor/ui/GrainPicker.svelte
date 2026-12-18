@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { Button, Input, Label, Select } from '@atmo-dev/kit';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { grainAddress, type GrainAddress } from '#lib/page/cards/grain/grain.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	let {
 		ed,
 		current,
+		initial = '',
 		choose,
 		cancel
 	}: {
 		ed: EditorState;
 		current?: string;
+		initial?: string;
 		choose: (address: GrainAddress) => void;
 		cancel?: () => void;
 	} = $props();
@@ -18,7 +20,7 @@
 	let options = $state<(GrainAddress & { name: string })[]>();
 	let failed = $state(false);
 	let selected = $state('');
-	let input = $state('');
+	let input = $state(untrack(() => initial));
 	let invalid = $state(false);
 	const address = $derived(grainAddress(selected || input));
 	async function load() {
@@ -77,7 +79,7 @@
 		{/if}
 	{:else}<p class="text-sm">Sign in to choose from your Grain galleries, or paste a link.</p>{/if}
 	<div class="grid min-w-0 gap-1.5">
-		<Label for={`${id}-url`}>Grain gallery URL or at:// link</Label>
+		<Label for={`${id}-url`}>Grain gallery link</Label>
 		<Input
 			id={`${id}-url`}
 			inputmode="url"
@@ -92,7 +94,7 @@
 			aria-invalid={invalid && !address}
 		/>
 		{#if invalid && !address}<p role="alert" class="text-sm">
-				Enter a grain.social gallery URL or gallery at:// link.
+				Enter a grain.social gallery link.
 			</p>{/if}
 	</div>
 	<div class="flex flex-wrap justify-end gap-2">

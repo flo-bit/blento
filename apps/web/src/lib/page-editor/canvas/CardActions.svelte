@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
+	import { untrack } from 'svelte';
 	import { Image, PenLine, Tag } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Item } from '#lib/types.ts';
@@ -11,7 +12,17 @@
 	import InlineCrop from './InlineCrop.svelte';
 	import { controlsFor } from './controls.ts';
 
-	let { ed, node, row }: { ed: EditorState; node: PageNode; row: boolean } = $props();
+	let {
+		ed,
+		node,
+		row,
+		mapDraft = $bindable()
+	}: {
+		ed: EditorState;
+		node: PageNode;
+		row: boolean;
+		mapDraft?: Record<string, unknown>;
+	} = $props();
 	let controls = $derived(controlsFor(ed.typeOf(node), !row));
 	let selected = $derived(ed.selected === node.id);
 	let identity = $derived(
@@ -27,8 +38,25 @@
 	// In List the timer caption sits inside a BaseCard stacking context. Keep
 	// the invisible hit area underneath so the label still receives clicks.
 	let timer = $derived(row && ['clock', 'countdown'].includes(controls.kind));
+	const wholeCard = $derived(controls.target && controls.kind !== 'mapLocation');
+	let editingNode: PageNode | undefined;
+	function previewPin(value?: Record<string, unknown>) {
+		// The sheet can remain mounted during its closing animation.
+		if (untrack(() => open)) mapDraft = value;
+	}
+	function setOpen(next: boolean) {
+		if (next) editingNode = node;
+		else if (open && mapDraft && editingNode === ed.find(node.id)?.node) {
+			// Click-away and Done commit the last valid pin once. Cancel clears the
+			// preview first; history changes must never write a stale pin back.
+			const message = ed.editCard(node, { ...ed.settingsOf(node), ...mapDraft });
+			if (message) ed.say(message);
+		}
+		if (!next) mapDraft = undefined;
+		open = next;
+	}
 	$effect(() => {
-		if (!selected || ed.settingsOpen) open = false;
+		if (!selected || ed.settingsOpen) untrack(() => setOpen(false));
 	});
 	function activate(event: MouseEvent) {
 		event.stopPropagation();
@@ -53,7 +81,7 @@
 			};
 			definition.createNew?.(item);
 			replacement = item;
-		} else open = !open;
+		} else setOpen(!open);
 	}
 	function replace(image?: File) {
 		if (!image) return;
@@ -89,15 +117,15 @@
 	<button
 		type="button"
 		bind:this={anchor}
-		data-draggable={controls.target ? '' : undefined}
+		data-draggable={wholeCard ? '' : undefined}
 		aria-label={action}
 		title={action}
-		class={controls.target
+		class={wholeCard
 			? ['absolute inset-0 cursor-pointer rounded-[inherit]', timer && '-z-1']
 			: ['card-action absolute bottom-3', identity ? 'right-3' : 'left-3', !selected && 'on-hover']}
 		onclick={activate}
 	>
-		{#if !controls.target}<Icon img={controls.image ? Image : PenLine} size={16} />{/if}
+		{#if !wholeCard}<Icon img={controls.image ? Image : PenLine} size={16} />{/if}
 	</button>
 	{#if replacement && controls.replace}
 		{@const Modal = controls.replace}
@@ -115,7 +143,7 @@
 			title={action}
 			{anchor}
 			toggleAnchor
-			bind:open
+			bind:open={() => open, setOpen}
 			side={controls.target && !row ? 'right' : 'bottom'}
 		>
 			<div class="grid gap-3">
@@ -123,7 +151,8 @@
 						{ed}
 						{node}
 						primary
-						onclose={() => (open = false)}
+						onpreview={controls.kind === 'mapLocation' ? previewPin : undefined}
+						onclose={() => setOpen(false)}
 					/>{/key}
 			</div>
 		</Sheet>

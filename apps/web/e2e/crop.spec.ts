@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { start } from './fixtures/start.ts';
 
 async function addPhoto(page: Page) {
 	const [chooser] = await Promise.all([
@@ -28,8 +29,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 		return route.continue();
 	});
 	await page.goto('/edit/try');
-	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
-	await page.getByRole('button', { name: 'Start editing' }).click();
+	await start(page, 'Grid');
 });
 
 test('dragging the photo pans in Crop and moves the card again after Done', async ({ page }) => {

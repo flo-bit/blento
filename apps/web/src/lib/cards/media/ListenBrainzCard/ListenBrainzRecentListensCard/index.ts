@@ -1,45 +1,14 @@
-import ListenBrainzRecentListensCard from './ListenBrainzRecentListensCard.svelte';
 import CreateListenBrainzCardModal from '../CreateListenBrainzCardModal.svelte';
-import { recentListens } from './listens.remote';
 import type { CardDefinition } from '../../../types';
 
 export const ListenBrainzRecentListensCardDefinition = {
 	type: 'listenbrainzRecentListens',
-	contentComponent: ListenBrainzRecentListensCard,
 	creationModalComponent: CreateListenBrainzCardModal,
 	createNew: (card) => {
 		card.w = 4;
 		card.mobileW = 8;
 		card.h = 3;
 		card.mobileH = 6;
-	},
-	loadData: async (items) => {
-		const allData: Record<string, unknown> = {};
-		for (const item of items) {
-			const username = item.cardData.username;
-			if (!username) continue;
-			try {
-				const data = await recentListens(username);
-				if (data) allData[`listenbrainzRecentListens:${username}`] = data ?? [];
-			} catch (error) {
-				console.error('Failed to fetch ListenBrainz recent listens:', error);
-			}
-		}
-		return allData;
-	},
-	loadDataServer: async (items) => {
-		const allData: Record<string, unknown> = {};
-		for (const item of items) {
-			const username = item.cardData.username;
-			if (!username) continue;
-			try {
-				const data = await recentListens(username);
-				if (data) allData[`listenbrainzRecentListens:${username}`] = data ?? [];
-			} catch (error) {
-				console.error('Failed to fetch ListenBrainz recent listens:', error);
-			}
-		}
-		return allData;
 	},
 
 	migrate: (item) => {
