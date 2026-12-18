@@ -1,4 +1,5 @@
 import { safeHttpUrl, safeLinkHref } from '@atmo-dev/kit/urls';
+import { hasModerationLabel } from '@atmo-dev/kit/social';
 import type { ListEntry } from './types.ts';
 import { safeSrc } from './safe.ts';
 
@@ -61,7 +62,11 @@ export function summarize(entry: ListEntry): EntrySummary {
 	const author = obj(post.author);
 	const record = obj(post.record);
 	const text = str(record.text)?.trim() ?? '';
-	const { src, alt } = postImage(obj(post.embed));
+	// The same gate as the fitted cards (`fit/adapt.ts`): a labeled post keeps its words and
+	// leaves its media, and the media's alt text, to Bluesky.
+	const { src, alt } = hasModerationLabel(post)
+		? { src: undefined, alt: '' }
+		: postImage(obj(post.embed));
 	const name = str(author.displayName) ?? str(author.handle) ?? 'Bluesky';
 	return {
 		title: text ? clip(text.split('\n')[0], 140) : alt || name,

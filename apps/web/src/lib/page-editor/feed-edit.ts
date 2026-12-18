@@ -10,9 +10,23 @@ const sum = (sources: FeedSource[]) =>
 /** Whether the total follows the sources (no cap of its own). */
 const automatic = (feed: Feed) => feed.sources.length === 1 || feed.count >= sum(feed.sources);
 
+/** What a source actually contributes: a single source never shows more than the total. */
+export const shownCount = (feed: Feed, index: number) =>
+	feed.sources.length === 1
+		? Math.min(feed.sources[0].count, feed.count)
+		: (feed.sources[index]?.count ?? 0);
+
 function finish(feed: Feed, sources: FeedSource[], count?: number): Feed {
-	const total = count ?? (automatic(feed) ? sum(sources) : Math.min(feed.count, sum(sources)));
-	const next = validateFeed({ ...feed, sources, count: Math.max(1, total) });
+	let total = count ?? (automatic(feed) ? sum(sources) : Math.min(feed.count, sum(sources)));
+	total = Math.max(1, total);
+	// A lone source has no Total control, so an older or leftover cap becomes its own count.
+	// Published output is unchanged: the list showed min(source, total) already.
+	if (sources.length === 1 && sources[0].count !== total) {
+		const effective = Math.min(sources[0].count, total);
+		sources = [{ ...sources[0], count: effective }];
+		total = effective;
+	}
+	const next = validateFeed({ ...feed, sources, count: total });
 	const presentation = fitPresentation({ ...next, presentation: feed.presentation });
 	if (next.sources.some((s) => (s.pins?.length ?? 0) > Math.min(s.count, next.count)))
 		throw new Error('Show at least as many as the pinned events.');
@@ -32,7 +46,10 @@ export function withSource(feed: Feed, index: number, patch: Partial<FeedSource>
 }
 
 export function withCount(feed: Feed, index: number, count: number): Feed {
-	return withSource(feed, index, { count: Math.max(1, Math.min(20, Math.round(count))) });
+	const n = Math.max(1, Math.min(20, Math.round(count)));
+	// A capped single source starts from what it shows, then follows its own count.
+	const single = feed.sources.length === 1 ? { ...feed, count: Math.max(feed.count, n) } : feed;
+	return withSource(single, index, { count: n });
 }
 
 export function withTotal(feed: Feed, count: number): Feed {

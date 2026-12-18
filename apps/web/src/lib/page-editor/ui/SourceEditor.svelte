@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, Icon, IconButton, Input, Select } from '@atmo-dev/kit';
 	import { ChevronLeft, Minus, Plus, Trash2 } from '@sketchyicons/svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { layoutsFor, readFeed, type Feed, type FeedSource } from '../../page/feed.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import {
@@ -11,6 +11,7 @@
 	} from '../integrations.ts';
 	import {
 		sameSource,
+		shownCount,
 		sourceLimit,
 		withAdded,
 		withCount,
@@ -81,10 +82,12 @@
 			ed.say('Gallery only shows photos, so this now uses Grid.');
 		return !message;
 	}
-	/** A lookup's result applies only to the source it started from. */
-	function replace(patch: Partial<FeedSource>) {
-		const started = changing;
-		if (!started) return;
+	/** A lookup's result applies only to the edit session it started in, and only while that
+	 * session is still open: Back, closing or changing another source ends it. */
+	let closed = false;
+	onDestroy(() => (closed = true));
+	function replace(started: typeof changing, patch: Partial<FeedSource>) {
+		if (closed || !started || changing !== started) return;
 		const ok = apply((current) => {
 			if (!sameSource(current.sources[started.index], started.source))
 				throw new Error('This changed meanwhile. Open it again.');
@@ -168,75 +171,80 @@
 			{/each}
 		</div>
 	{:else if changing}
-		{@const { index, source } = changing}
-		{@render back(appNames[source.kind], () => {
-			changing = undefined;
-			error = '';
-		})}
-		{#if source.kind === 'posts'}
-			<LiveAccount
-				did=""
-				owner={ownerDid ? 'My account' : undefined}
-				onchoose={(did) => replace({ authorDid: did })}
-			/>
-		{:else if source.kind === 'blog'}
-			<LivePublication
-				{owner}
-				{ownerDid}
-				value={source.publication}
-				{index}
-				{available}
-				taken={(uri) =>
-					feed.sources.some((s, i) => i !== index && s.kind === 'blog' && s.publication === uri)}
-				onchange={(uri) => {
-					// An empty value means a publication is still to be chosen.
-					if (uri !== '') replace({ publication: uri });
-				}}
-			/>
-		{:else if source.kind === 'rss'}
-			<form
-				class="flex min-w-0 gap-2"
-				onsubmit={(event) => {
-					event.preventDefault();
-					if (rss.trim()) replace({ url: rss.trim() });
-				}}
-			>
-				<Input
-					aria-label="RSS feed URL"
-					class="min-w-0 flex-1"
-					placeholder="https://example.com/feed.xml"
-					inputmode="url"
-					autocomplete="off"
-					autocapitalize="off"
-					bind:value={rss}
-					oninput={() => (error = '')}
+		<!-- One block per edit session: a new session remounts its lookups, and a callback from an
+		     earlier one keeps its own session, which no longer matches. -->
+		{#each [changing] as session (session)}
+			{@const { index, source } = session}
+			{@render back(appNames[source.kind], () => {
+				changing = undefined;
+				error = '';
+			})}
+			{#if source.kind === 'posts'}
+				<LiveAccount
+					did=""
+					owner={ownerDid ? 'My account' : undefined}
+					onchoose={(did) => replace(session, { authorDid: did })}
 				/>
-				<Button type="submit" size="sm" variant="secondary" disabled={!rss.trim()}>Use</Button>
-			</form>
-		{:else}
-			<LiveEvents
-				owner={ownerDid}
-				pins={pins ?? source.pins}
-				canAdd={sourceLimit(feed)}
-				onchange={(next) => {
-					pins = next;
-					// Apply once every pin is a whole event link; keep typing otherwise.
-					const ok = apply((current) => {
-						if (!sameSource(current.sources[index], changing?.source))
-							throw new Error('This changed meanwhile. Open it again.');
-						return withSource(current, index, {
-							pins: next.length ? next : undefined,
-							count: Math.max(source.count, next.length)
+			{:else if source.kind === 'blog'}
+				<LivePublication
+					{owner}
+					{ownerDid}
+					value={source.publication}
+					{index}
+					{available}
+					taken={(uri) =>
+						feed.sources.some((s, i) => i !== index && s.kind === 'blog' && s.publication === uri)}
+					onchange={(uri) => {
+						// An empty value means a publication is still to be chosen.
+						if (uri !== '') replace(session, { publication: uri });
+					}}
+				/>
+			{:else if source.kind === 'rss'}
+				<form
+					class="flex min-w-0 gap-2"
+					onsubmit={(event) => {
+						event.preventDefault();
+						if (rss.trim()) replace(session, { url: rss.trim() });
+					}}
+				>
+					<Input
+						aria-label="RSS feed URL"
+						class="min-w-0 flex-1"
+						placeholder="https://example.com/feed.xml"
+						inputmode="url"
+						autocomplete="off"
+						autocapitalize="off"
+						bind:value={rss}
+						oninput={() => (error = '')}
+					/>
+					<Button type="submit" size="sm" variant="secondary" disabled={!rss.trim()}>Use</Button>
+				</form>
+			{:else}
+				<LiveEvents
+					owner={ownerDid}
+					pins={pins ?? source.pins}
+					canAdd={sourceLimit(feed)}
+					onchange={(next) => {
+						if (changing !== session) return;
+						pins = next;
+						// Apply once every pin is a whole event link; keep typing otherwise.
+						const ok = apply((current) => {
+							if (!sameSource(current.sources[index], session.source))
+								throw new Error('This changed meanwhile. Open it again.');
+							return withSource(current, index, {
+								pins: next.length ? next : undefined,
+								count: Math.max(source.count, next.length)
+							});
 						});
-					});
-					if (ok) {
-						const updated = readFeed(ed.find(id)!.node) ?? ed.cardFeed(ed.find(id)!.node);
-						if (updated) changing = { index, source: updated.sources[index] };
-						pins = undefined;
-					} else if (next.some((pin) => !pin)) error = '';
-				}}
-			/>
-		{/if}
+						if (ok) {
+							const updated = readFeed(ed.find(id)!.node) ?? ed.cardFeed(ed.find(id)!.node);
+							if (updated) changing = { index, source: updated.sources[index] };
+							pins = undefined;
+						} else if (next.some((pin) => !pin)) error = '';
+					}}
+				/>
+			{/if}
+		{/each}
 	{:else}
 		<ul class="grid min-w-0 gap-1" aria-label="Sources">
 			{#each feed.sources as source, i (i)}
@@ -302,8 +310,11 @@
 								<option value="newest">Latest first</option>
 							</Select>
 						{:else}<span></span>{/if}
-						{@render count(`Items from ${sourceLabel(source, known)}`, source.count, 20, (n) =>
-							apply((current) => withCount(current, i, n), `count:${i}`)
+						{@render count(
+							`Items from ${sourceLabel(source, known)}`,
+							shownCount(feed, i),
+							20,
+							(n) => apply((current) => withCount(current, i, n), `count:${i}`)
 						)}
 					</div>
 				</li>

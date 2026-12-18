@@ -4,7 +4,14 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { layoutsFor, readFeed, withFeed, type Feed } from '../page/feed.ts';
-import { withAdded, withCount, withoutSource, withSource, withTotal } from './feed-edit.ts';
+import {
+	shownCount,
+	withAdded,
+	withCount,
+	withoutSource,
+	withSource,
+	withTotal
+} from './feed-edit.ts';
 import { sourceLabel, sourcesDescription, sourcesLabel } from './source-labels.ts';
 import { summarize } from '../page/feed-entry.ts';
 
@@ -198,5 +205,107 @@ describe('editing a connected section in place', () => {
 		const stale = node();
 		ed.remove(stale.id);
 		expect(ed.editFeed(stale, posts)).toBeTruthy();
+	});
+});
+
+describe('correction pass', () => {
+	const labeled = {
+		kind: 'post' as const,
+		post: {
+			uri: `at://${other}/app.bsky.feed.post/nsfw`,
+			cid: 'x',
+			author: { did: other, handle: 'river.example', displayName: 'River' },
+			labels: [
+				{ src: 'did:plc:moderator', uri: `at://${other}/app.bsky.feed.post/nsfw`, val: 'porn' }
+			],
+			record: { text: 'Words stay', createdAt: '2026-04-01T10:00:00Z' },
+			embed: {
+				$type: 'app.bsky.embed.images#view',
+				images: [
+					{
+						thumb: 'https://cdn.bsky.app/secret.jpg',
+						fullsize: 'https://cdn.bsky.app/secret-full.jpg',
+						alt: 'Secret alt'
+					}
+				]
+			},
+			indexedAt: '2026-04-01T10:00:00Z'
+		} as never
+	};
+	it('leaves labeled media and its alt text out of summaries, List, Featured and layout previews', async () => {
+		expect(summarize(labeled)).toMatchObject({ title: 'Words stay', image: undefined, alt: '' });
+		const { render } = await import('svelte/server');
+		const { default: List } = await import('../atmo/view/List.svelte');
+		const { default: LayoutPicker } = await import('./ui/LayoutPicker.svelte');
+		for (const view of ['list', 'featured'] as const) {
+			const { body } = render(List, { props: { entries: [labeled], view } });
+			expect(body).toContain('Words stay');
+			expect(body).not.toContain('secret');
+			expect(body).not.toContain('Secret alt');
+		}
+		const { body } = render(LayoutPicker, {
+			props: {
+				entries: [labeled],
+				options: ['list', 'featured', 'grid'],
+				current: 'list',
+				onselect: () => {}
+			}
+		});
+		expect(body).not.toContain('secret');
+		// A self-applied non-moderation label does not hide anything.
+		const own = {
+			...labeled,
+			post: {
+				...(labeled.post as object),
+				labels: [{ src: other, uri: `at://${other}/app.bsky.feed.post/nsfw`, val: 'bot' }]
+			} as never
+		};
+		expect(summarize(own).image).toBe('https://cdn.bsky.app/secret.jpg');
+	});
+	it('folds a leftover cap into the remaining source and keeps Undo', () => {
+		const { ed, node } = (() => {
+			const doc = blankDocument(did, '3lcqwrgw7yy22');
+			const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+			ed.addList(posts);
+			const id = ed.content[0].id;
+			return { ed, node: () => ed.find(id)!.node as PageNode };
+		})();
+		const two = withTotal(
+			withAdded(readFeed(node())!, { kind: 'rss', url: 'https://e.org/rss', count: 5 }),
+			2
+		);
+		ed.editFeed(node(), two);
+		expect(readFeed(node())).toMatchObject({ count: 2, sources: [{ count: 5 }, { count: 5 }] });
+		const one = withoutSource(readFeed(node())!, 1);
+		expect(one).toMatchObject({ count: 2, sources: [{ count: 2 }] });
+		ed.editFeed(node(), one);
+		// Show more raises what is shown by one, not to the old source count.
+		expect(withCount(readFeed(node())!, 0, 3)).toMatchObject({ count: 3, sources: [{ count: 3 }] });
+		ed.undo();
+		expect(readFeed(node())).toMatchObject({ count: 2, sources: [{ count: 5 }, { count: 5 }] });
+	});
+	it('reads a saved single source with its own cap as what it shows, keeping pins', () => {
+		const pin = `at://${did}/community.lexicon.calendar.event/one`;
+		const saved: Feed = {
+			sources: [{ kind: 'events', count: 6, soonest: true, pins: [pin] }],
+			count: 3
+		};
+		expect(shownCount(saved, 0)).toBe(3);
+		expect(withCount(saved, 0, 2)).toEqual({
+			sources: [{ kind: 'events', count: 2, soonest: true, pins: [pin] }],
+			count: 2
+		});
+		expect(withCount(saved, 0, 4)).toMatchObject({
+			count: 4,
+			sources: [{ count: 4, pins: [pin] }]
+		});
+		expect(() =>
+			withCount(
+				{ ...saved, sources: [{ ...saved.sources[0], pins: [pin, pin.replace('one', 'two')] }] },
+				0,
+				1
+			)
+		).toThrow(/pinned/);
+		expect(shownCount(posts, 0)).toBe(5);
 	});
 });
