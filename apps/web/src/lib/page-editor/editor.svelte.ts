@@ -200,6 +200,10 @@ export class EditorState {
 	#load: () => Promise<PageDocument>;
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string; url?: string }[]>;
+	/** The signed-in owner's handle, for naming their own sources. */
+	ownerHandle = $state<string>();
+	/** What a connected list currently shows on the canvas, for labels and layout thumbnails. */
+	listEntries?: (id: string) => import('../page/types.ts').ListEntry[] | undefined;
 
 	constructor(
 		core: CorePageEditor,
@@ -1510,24 +1514,40 @@ export class EditorState {
 		}
 	}
 	feedDraft = $state.raw<{ feed: Feed; node?: PageNode; section: boolean; profile?: string }>();
+	/** An existing list being edited in place: its id. */
+	sourceEditing = $state<string>();
 	openFeed(feed: Feed, node?: PageNode, section = false, profile?: string) {
 		this.settingsOpen = false;
+		// An existing list is edited where it is; only a new one goes through the form.
+		if (node && this.find(node.id)) {
+			this.feedDraft = undefined;
+			this.sourceEditing = node.id;
+			return;
+		}
 		this.feedDraft = { feed, node, section, profile };
 	}
 	addFeedRow(feed: Feed = { sources: [{ kind: 'posts', count: 5 }], count: 5 }) {
 		return this.addNode(liveFeed, {}, { feed });
 	}
-	editFeed(node: PageNode, feed: Feed) {
+	/** One history step per edit. Edits with the same `key` in quick succession (a stepper
+	 * pressed several times) join one step. */
+	editFeed(node: PageNode, feed: Feed, key?: string) {
 		const current = this.find(node.id)?.node;
 		if (!current || !(readFeed(current) || this.cardFeed(current)))
 			return 'This feed is no longer available.';
 		try {
-			const result = this.core.run('replaceNode', {
+			const args = {
 				page: this.open,
 				node: withFeed(current, feed),
 				tasks: tasksOf(this.doc, this.page, everyId([current]))
-			});
-			if ('error' in result) return result.error.message;
+			};
+			const tx = key ? this.core.transaction({ key: `feed:${node.id}:${key}` }) : undefined;
+			const result = tx ? tx.run('replaceNode', args) : this.core.run('replaceNode', args);
+			if ('error' in result) {
+				tx?.cancel();
+				return result.error.message;
+			}
+			tx?.commit();
 		} catch (error) {
 			return error instanceof Error ? error.message : 'Could not change the feed.';
 		}

@@ -402,7 +402,7 @@ export const FIXTURES: Fixture[] = [
 ];
 /** Leaves with their own bodies (`Leaf.body`), not a card component. */
 export const BODIES = [
-	...([undefined, 'grid', 'carousel', 'headlines'] as const).map((view) => ({
+	...([undefined, 'grid', 'carousel', 'headlines', 'list', 'featured'] as const).map((view) => ({
 		kind: 'list' as const,
 		view,
 		entries: [1, 2, 3].map((i) => ({

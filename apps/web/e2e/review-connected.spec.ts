@@ -1,0 +1,262 @@
+import { start } from './fixtures/start.ts';
+import { expect, test, type Page } from '@playwright/test';
+
+// Editing a connected section in place: every valid choice changes the page at once.
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const actor = {
+	did: 'did:plc:abcdefghijklmnopqrstuvwx',
+	handle: 'river.example',
+	displayName: 'River Lane'
+};
+const second = {
+	did: 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb',
+	handle: 'harbor.example',
+	displayName: 'Harbor'
+};
+const origin = 'https://journal.example';
+const photo = 'https://cdn.bsky.app/studio.webp';
+const items = [
+	'A walk through Kyoto',
+	'Notes from the ferry',
+	'Spring in the studio',
+	'A quiet afternoon',
+	'Late trains'
+].map((title, i) => ({
+	title,
+	link: `${origin}/entry/${i}`,
+	date: `2026-04-0${9 - i}T00:00:00Z`,
+	summary: 'A pocket sketchbook and a camera, just before sunset.',
+	...(i < 3 && { image: photo })
+}));
+const shots = '/tmp/atmo-connected-layouts';
+const shot = (page: Page, name: string) =>
+	page.screenshot({ path: `${shots}/${name}.png` }).catch(() => {});
+
+function post(who: typeof actor, i: number, media: boolean) {
+	return {
+		post: {
+			uri: `at://${who.did}/app.bsky.feed.post/p${i}${media ? 'm' : ''}`,
+			cid: 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy',
+			author: who,
+			embed: media
+				? {
+						$type: 'app.bsky.embed.images#view',
+						images: [{ thumb: photo, fullsize: photo, alt: `Photo ${i}` }]
+					}
+				: undefined,
+			record: {
+				$type: 'app.bsky.feed.post',
+				text: `${media ? 'Photo' : 'Post'} ${i} from ${who.displayName}`,
+				createdAt: `2026-04-0${5 - i}T10:00:00Z`
+			},
+			indexedAt: `2026-04-0${5 - i}T10:00:00Z`
+		}
+	};
+}
+
+test.skip(!!process.env.E2E_PDS, 'Offline guest suite only.');
+test.beforeEach(async ({ page, baseURL }) => {
+	if (new URL(baseURL!).hostname !== '127.0.0.1') throw Error('Local Vite only');
+	await page.routeWebSocket('**/*', (socket) => socket.close());
+	await page.route('**/*', (route) => {
+		const request = route.request(),
+			url = new URL(request.url());
+		if (request.method() !== 'GET') return route.abort();
+		if (url.origin === new URL(baseURL!).origin) return route.continue();
+		if (url.href === photo)
+			return route.fulfill({ path: 'static/home/lisbon.webp', contentType: 'image/webp' });
+		if (url.pathname.endsWith('getRssFeed'))
+			return route.fulfill({ json: { feed: { url: `${origin}/rss` }, items } });
+		if (url.pathname.endsWith('searchActorsTypeahead'))
+			return route.fulfill({
+				json: { actors: url.searchParams.get('q')?.startsWith('har') ? [second] : [actor] }
+			});
+		if (url.pathname.endsWith('getProfile')) {
+			const id = url.searchParams.get('actor');
+			return route.fulfill({
+				json: id === second.did || id === second.handle ? second : actor
+			});
+		}
+		if (url.pathname.endsWith('getAuthorFeed')) {
+			const who = url.searchParams.get('actor') === second.did ? second : actor;
+			const media = url.searchParams.get('filter') === 'posts_with_media';
+			return route.fulfill({ json: { feed: [0, 1, 2, 3].map((i) => post(who, i, media)) } });
+		}
+		return route.abort();
+	});
+	await page.goto('/edit/try');
+	await start(page, 'Blank');
+});
+
+/** A Bluesky section for River, made through the existing creation flow. */
+async function blueskySection(page: Page) {
+	await page.locator('[data-plus]').click();
+	await button(page, 'Bluesky').click();
+	const input = page.getByPlaceholder(/Handle/);
+	await input.fill(actor.handle);
+	await input.press('Enter');
+	await button(page, 'Recent posts').click();
+	const section = page.locator('[data-section]').first();
+	await expect(section).toContainText('Post 0 from River');
+	return section;
+}
+
+async function openSources(page: Page, section: ReturnType<Page['locator']>) {
+	await section.hover().catch(() => {});
+	await section.locator('[data-source-button]').click();
+	return page.locator('[data-source-editor]');
+}
+
+for (const size of [
+	{ name: 'desktop', viewport: { width: 1360, height: 900 } },
+	{ name: 'phone-390', viewport: { width: 390, height: 844 }, touch: true },
+	{ name: 'phone-320', viewport: { width: 320, height: 640 }, touch: true }
+])
+	test.describe(size.name, () => {
+		test.use({
+			viewport: size.viewport,
+			hasTouch: !!size.touch,
+			isMobile: !!size.touch,
+			colorScheme: size.name === 'phone-390' ? 'dark' : 'light'
+		});
+		test('source and layout change the page at once, with Undo', async ({ page }) => {
+			const section = await blueskySection(page);
+			await section.click({ position: { x: 20, y: 40 } });
+			const trigger = section.locator('[data-source-button]');
+			await expect(trigger).toContainText('@river.example');
+			await expect(trigger).toHaveAccessibleName('Source: Bluesky @river.example');
+			const handle = section.locator('[data-section-handle]');
+			expect((await handle.boundingBox())!.width).toBeLessThanOrEqual(size.viewport.width);
+			await shot(page, `${size.name}-handle`);
+
+			// Layout: visual choices drawn from the current posts.
+			await section.locator('[data-layout-button]').click();
+			const layouts = page.locator('[data-layout-choice]');
+			await expect(layouts).toHaveCount(5);
+			await expect(page.locator('[data-layout-choice=gallery]')).toHaveCount(0);
+			await shot(page, `${size.name}-layouts`);
+			await page.locator('[data-layout-choice=list]').click();
+			await expect(section.locator('[data-feed-layout=list]')).toBeVisible();
+			await page.locator('[data-layout-choice=featured]').click();
+			await expect(section.locator('[data-feed-layout=featured]')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(section.locator('[data-layout-button]')).toHaveAccessibleName(
+				'Layout: Featured'
+			);
+			await shot(page, `${size.name}-featured`);
+
+			// Source: count and kind apply at once; Undo restores each step.
+			const editor = await openSources(page, section);
+			await expect(editor).toContainText('@river.example');
+			await editor.getByRole('button', { name: 'Show fewer' }).first().click();
+			await editor.getByRole('button', { name: 'Show fewer' }).first().click();
+			await expect(editor.locator('output').first()).toHaveText('3');
+			await expect(section.locator('[data-feed-layout=featured] article')).toHaveCount(3);
+			await editor.getByRole('button', { name: 'Photos', exact: true }).click();
+			await expect(section).toContainText('Photo 0 from River');
+			await shot(page, `${size.name}-sources`);
+			await page.keyboard.press('Escape');
+			await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+			await expect(section).toContainText('Post 0 from River');
+			await expect(section.locator('[data-feed-layout=featured] article')).toHaveCount(3);
+			await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+			await expect(section.locator('[data-feed-layout=featured] article')).toHaveCount(4);
+		});
+	});
+
+test('change account: cancelling keeps the original, choosing replaces it', async ({ page }) => {
+	const section = await blueskySection(page);
+	const editor = await openSources(page, section);
+	await editor.getByRole('button', { name: 'Change @river.example' }).click();
+	const field = editor.getByPlaceholder(/Handle/);
+	await field.fill('harbor');
+	await editor.getByRole('button', { name: 'Back' }).click();
+	await expect(section).toContainText('Post 0 from River');
+	await editor.getByRole('button', { name: 'Change @river.example' }).click();
+	await editor.getByPlaceholder(/Handle/).fill(second.handle);
+	await editor.getByRole('button', { name: 'Use' }).click();
+	await expect(section).toContainText('Post 0 from Harbor');
+	await expect(editor).toContainText('@harbor.example');
+	await page.keyboard.press('Escape');
+	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+	await page.reload();
+	await expect(section.locator('[data-source-button]')).toContainText('@harbor.example');
+});
+
+test('add another source, remove it, and keep Gallery protected', async ({ page }) => {
+	const section = await blueskySection(page);
+	let editor = await openSources(page, section);
+	await editor.getByRole('button', { name: 'Add another source' }).click();
+	await editor.getByRole('button', { name: 'RSS', exact: true }).click();
+	await editor.getByLabel('RSS feed URL').fill(`${origin}/rss`);
+	await editor.getByRole('button', { name: 'Add RSS feed' }).click();
+	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
+	await expect(section).toContainText(items[0].title);
+	await expect(editor).toContainText('Total');
+	await shot(page, 'desktop-mixed');
+	await page.keyboard.press('Escape');
+	await section.locator('[data-layout-button]').click();
+	await expect(page.locator('[data-layout-choice=gallery]')).toHaveCount(0);
+	await expect(page.locator('[data-layout-choice=headlines]')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	editor = await openSources(page, section);
+	await editor.getByRole('button', { name: /^Remove @river/ }).click();
+	await expect(section.locator('[data-source-button]')).toContainText('journal.example');
+	await expect(section).not.toContainText('Post 0 from River');
+	await page.keyboard.press('Escape');
+	await section.locator('[data-layout-button]').click();
+	await page.locator('[data-layout-choice=headlines]').click();
+	await page.keyboard.press('Escape');
+	await button(page, 'Preview').click();
+	await expect(page.locator('[data-preview]')).toContainText(items[0].title);
+	await expect(page.locator('[data-preview]')).not.toContainText(items[0].summary);
+	await button(page, 'Edit').click();
+	// Undo brings River back with the mixed list.
+	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
+});
+
+test('a photo gallery switches to Grid only when photos are turned off', async ({ page }) => {
+	const section = await blueskySection(page);
+	let editor = await openSources(page, section);
+	await editor.getByRole('button', { name: 'Photos', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await section.locator('[data-layout-button]').click();
+	await page.locator('[data-layout-choice=gallery]').click();
+	await page.keyboard.press('Escape');
+	await expect(section.locator('img[alt="Photo 0"]')).toBeVisible();
+	editor = await openSources(page, section);
+	await editor.getByRole('button', { name: 'Posts', exact: true }).click();
+	await expect(section.locator('[data-layout-button]')).toHaveAccessibleName('Layout: Grid');
+	await expect(page.getByText('Gallery only shows photos')).toBeVisible();
+});
+
+test('a connected tile edits its source and layout in place', async ({ page }) => {
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await page.locator('[data-tile]').and(button(page, 'Grid')).click();
+	await page.locator('[data-section=grid] [data-free]').first().click();
+	await button(page, 'Bluesky').click();
+	const input = page.getByPlaceholder(/Handle/);
+	await input.fill(actor.handle);
+	await input.press('Enter');
+	await button(page, 'Recent posts').click();
+	const card = page.locator('[data-node]').filter({ hasText: 'Post 0 from River' });
+	await expect(card).toBeVisible();
+	await card.hover();
+	await button(page, 'Edit live content').click();
+	const editor = page.locator('[data-source-editor]');
+	await expect(editor).toContainText('@river.example');
+	await editor.locator('[data-layout-choice=list]').click();
+	await expect(card.locator('[data-feed-layout=list]')).toBeVisible();
+	await editor.getByRole('button', { name: 'Show fewer' }).click();
+	await expect(card.locator('[data-feed-layout=list] li')).toHaveCount(4);
+	await shot(page, 'desktop-tile');
+	await page.keyboard.press('Escape');
+	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+	await page.reload();
+	await expect(card.locator('[data-feed-layout=list] li')).toHaveCount(4);
+	await button(page, 'Preview').click();
+	await expect(page.locator('[data-preview] [data-feed-layout=list] li')).toHaveCount(4);
+});

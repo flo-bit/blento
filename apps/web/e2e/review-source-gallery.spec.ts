@@ -82,9 +82,11 @@ test('Bluesky Media stays a photo gallery through guest reload and Preview', asy
 	await expect(section.locator('[data-free]')).toHaveCount(0);
 	await section.hover();
 	await expect(button('Layout: Gallery')).toBeVisible();
-	await button('Bluesky').click();
-	await page.getByLabel('Limit for source 1').selectOption('3');
-	await button('Save changes').click();
+	await section.locator('[data-source-button]').click();
+	const editor = page.locator('[data-source-editor]');
+	for (let i = 0; i < 3; i++) await editor.getByRole('button', { name: 'Show fewer' }).click();
+	await expect(editor.locator('output')).toHaveText('3');
+	await page.keyboard.press('Escape');
 	await expect(button('Layout: Gallery')).toHaveCount(1);
 	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
 	await page.reload();

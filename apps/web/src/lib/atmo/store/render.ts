@@ -61,8 +61,9 @@ import { safePath } from './links.ts';
  * 29: link previews point at the page's designed share card (`lib/og`) instead of a screenshot.
  * 30: render freeform Canvas sections with drawings and positioned cards.
  * 31: link to share cards that exclude hidden sections and their backgrounds.
+ * 32: List and Featured layouts for connected lists, with RSS and article images.
  */
-export const RENDER_VERSION = 31;
+export const RENDER_VERSION = 32;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */
