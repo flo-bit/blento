@@ -48,6 +48,7 @@ test('List social icons wrap like Preview and stay editable at phone width', asy
 	await button('Add a card').tap();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Social icons' }).tap();
+	await dialog.getByRole('button', { name: 'Row of icons' }).tap();
 	const icons = page.locator('[data-social-icons]');
 	for (let i = 0; i < 6; i++) {
 		if (i) await button('Add another link').tap();

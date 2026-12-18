@@ -154,7 +154,7 @@ test('RSS is a native updating section and a tile in a grid', async ({ page }) =
 	async function rss() {
 		await add(page, 'RSS');
 		await page.getByLabel('RSS feed URL').fill('https://example.org/feed.xml');
-		await button(page, 'Add RSS feed').click();
+		await page.getByRole('button', { name: /^Recent items/ }).click();
 	}
 	await rss();
 	await expect.poll(() => order(page)).toEqual(['list']);
