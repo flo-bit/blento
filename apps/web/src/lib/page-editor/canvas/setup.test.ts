@@ -1,0 +1,71 @@
+import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
+import { render } from 'svelte/server';
+import { expect, it } from 'vitest';
+import Body from '../../atmo/view/Body.svelte';
+import { PAGE_HOST } from '../../page/context.ts';
+import { leafOf } from '../bridge.ts';
+import { openEditor } from '../document.ts';
+import { EditorState } from '../editor.svelte.ts';
+import { elementOf } from '../registry.ts';
+import Leaf from './Leaf.svelte';
+import { controlsFor } from './controls.ts';
+
+const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const context = new Map([[PAGE_HOST, { did }]]);
+function add(kind: string, settings?: Record<string, unknown>) {
+	const doc = blankDocument(did, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+	ed.start('bento');
+	const added = ed.addElement(elementOf(kind)!, settings);
+	if ('error' in added) throw new Error(added.error);
+	const node = ed.find(added.id)!.node;
+	const leaf = leafOf(node, ed.doc, undefined, undefined, true)!;
+	const editor = () =>
+		render(Leaf, { context, props: { ed, node, leaf, section: { kind: 'grid' } } }).body;
+	const preview = () => render(Body, { context, props: { leaf } }).body;
+	return { ed, editor, preview };
+}
+
+it.each([
+	['vcard', 'Edit contact'],
+	['countdown', 'Choose a date'],
+	['fluid-text', 'Add text']
+])('keeps the empty %s example out of the draft and preview', (kind, action) => {
+	const { ed, editor, preview } = add(kind);
+	const before = structuredClone(ed.page.value);
+	const html = editor();
+	expect(html).toMatch(/data-card-example[^>]*inert[^>]*aria-hidden="true"/);
+	expect(html).toContain(`aria-label="${action}"`);
+	expect(ed.page.value).toEqual(before);
+	expect(preview()).not.toContain('data-card-example');
+});
+
+it('keeps real and unreadable contacts distinct from blank cards', () => {
+	for (const vcard of ['BEGIN:VCARD\nVERSION:4.0\nFN:Ada\nEND:VCARD', 'broken']) {
+		const html = add('vcard', { vcard, displayName: 'Ada' }).editor();
+		expect(html).not.toContain('data-card-example');
+		expect(html).toContain('Ada');
+	}
+});
+
+it('gives the editor a single location and keeps map links in Preview', () => {
+	const { editor, preview } = add('mapLocation', {
+		lat: '52.5',
+		lon: '13.4',
+		name: 'Berlin',
+		linkToGoogleMaps: true
+	});
+	const html = editor();
+	expect(html.match(/Berlin/g)).toHaveLength(1);
+	expect(html).toContain('aria-label="Edit location"');
+	expect(html).not.toContain('https://maps.google.com/');
+	expect(preview()).toContain('https://maps.google.com/');
+});
+
+it.each(['draw', 'friends', 'webtile', 'mapLocation', 'bigsocial'])(
+	'has a direct action for %s',
+	(kind) => {
+		const controls = controlsFor(elementOf(kind)!.type, true);
+		expect(controls.target || controls.replace || controls.setup || controls.source).toBeTruthy();
+	}
+);

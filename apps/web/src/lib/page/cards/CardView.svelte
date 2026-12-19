@@ -9,10 +9,12 @@
 	// is still bridged. The markup is the legacy `Card`'s, so a page renders the same bytes.
 	let {
 		item,
+		editing = false,
 		section,
 		legacy
 	}: {
 		item: Item;
+		editing?: boolean;
 		section: CardSection;
 		/** The app's component for a bridged card type (Blento: `CardDefinitionsByType`). */
 		legacy: (cardType: string) => Component<{ item: Item; isEditing?: boolean }> | undefined;
@@ -42,9 +44,9 @@
 							: undefined
 					},
 					live: undefined,
-					editing: false
+					editing
 				}
-			: { isEditing: false, item, section }
+			: { isEditing: editing, item, section }
 	);
 </script>
 

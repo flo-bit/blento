@@ -23,6 +23,7 @@
 
 {#if body.kind === 'card'}
 	<CardView
+		{editing}
 		{section}
 		item={leaf.item}
 		legacy={(type) => CardDefinitionsByType[type]?.contentComponent}

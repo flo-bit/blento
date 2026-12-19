@@ -14,6 +14,9 @@
 	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
+	import SetupExample from './SetupExample.svelte';
+	import CardExample from '#lib/page/cards/CardExample.svelte';
+	import { ATMOCHI } from '#lib/page/cards/atmochi/pet.ts';
 	import './context-action.css';
 	import FeedRow from './FeedRow.svelte';
 	import { feedMessage } from '../bridge.ts';
@@ -69,6 +72,15 @@
 	let kind = $derived(type?.type);
 	let controls = $derived(controlsFor(type, !row));
 	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
+	// Only Kit's blank contact is unconfigured. Don't mask malformed or partial imports.
+	const setup = $derived(
+		(controls.fluid && !String(data.text ?? '').trim()) ||
+			(controls.kind === 'countdown' && !data.targetDate) ||
+			(controls.kind === 'vcard' &&
+				(!data.displayName || data.displayName === 'Contact') &&
+				(!data.vcard ||
+					/^BEGIN:VCARD\r?\nVERSION:[\d.]+\r?\nEND:VCARD\s*$/.test(String(data.vcard))))
+	);
 	let editing = $state(false);
 	let headingInput = $state<HTMLInputElement>();
 	let linkEditor = $state<LinkEditor>();
@@ -197,14 +209,25 @@
 		]}
 		onclick={start}
 	>
-		{#if row}
-			{#if String(data.text ?? '').trim() && leaf}<div class="pointer-events-none">
-					<Row {leaf} {section} />
-				</div>{:else}<span class="opacity-55">Write something…</span>{/if}
-		{:else if String(data.text ?? '').trim() && leaf}
+		{#if !String(data.text ?? '').trim()}
+			<div
+				class={['flex h-full flex-col justify-center gap-2 overflow-hidden', !row && 'px-5 py-3']}
+			>
+				<span class="font-medium">{data.look === 'code' ? 'Write code' : 'Write something'}</span>
+				<div class="h-7 shrink-0">
+					<CardExample>
+						<div class="grid gap-1.5 opacity-50">
+							<div class="h-1 w-4/5 rounded bg-current"></div>
+							<div class="h-1 w-full rounded bg-current"></div>
+							<div class="h-1 w-1/2 rounded bg-current"></div>
+						</div>
+					</CardExample>
+				</div>
+			</div>
+		{:else if row && leaf}
+			<div class="pointer-events-none"><Row {leaf} {section} /></div>
+		{:else if leaf}
 			<TextView {node} data={{ settings: data }} live={undefined} editing />
-		{:else}
-			<p class="px-6 py-5 text-lg opacity-45">Write something</p>
 		{/if}
 	</div>
 {:else if kind === 'section'}
@@ -247,11 +270,11 @@
 					row
 						? 'line-clamp-1 w-full'
 						: 'line-clamp-1 min-w-0 wrap-anywhere [@container(height>=2lh)]:line-clamp-2 [@container(height>=3lh)]:line-clamp-3',
-					!data.text && 'opacity-45'
+					!data.text && 'opacity-80'
 				]}
 				onclick={start}
 			>
-				{data.text || 'Heading'}
+				{data.text || 'Add heading'}
 			</span>
 		{/if}
 	</div>
@@ -272,8 +295,15 @@
 		{row}
 		group={leaf?.body.kind === 'social' ? leaf.body.group : readSocial(node)}
 	/>
+{:else if setup}
+	<SetupExample kind={controls.kind} {row} />
 {:else if leaf}
-	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
+	{@const ownerApp = controls.kind === 'atmochiPet' || controls.kind === 'rpgActor'}
+	<div
+		class:ownerCard={ownerApp}
+		inert={ownerApp || controls.kind === 'vcard'}
+		class="pointer-events-none contents [&_iframe]:pointer-events-none"
+	>
 		{#if row}
 			<Row {leaf} {section} editing>
 				{#snippet caption(label)}
@@ -290,7 +320,19 @@
 			<Body {leaf} {section} editing />
 		{/if}
 	</div>
-	{#if contextual && controls.link && !ed.settingsOpen}
+	{#if ownerApp}
+		<!-- Only the view knows whether the account has a character. Keep the link
+		     outside its inert content and out of the tab order until setup applies. -->
+		<a
+			class="ownerSetup card-action context-action setup-action absolute bottom-3 left-1/2 -translate-x-1/2"
+			href={controls.kind === 'atmochiPet' ? ATMOCHI : 'https://rpg.actor'}
+			target="_blank"
+			rel="noopener noreferrer"
+			onclick={(event) => event.stopPropagation()}
+		>
+			{controls.kind === 'atmochiPet' ? 'Open Atmochi' : 'Open rpg.actor'}
+		</a>
+	{:else if contextual && controls.link && !ed.settingsOpen}
 		<!-- A styled link switches to the inline editor on selection. Open its URL in the same gesture. -->
 		<button
 			type="button"
@@ -336,5 +378,15 @@
 		{node}
 		{row}
 		{contextual}
+		{setup}
 		bind:mapDraft
 	/>{/if}
+
+<style>
+	.ownerCard :global([data-owner-setup]) {
+		padding-bottom: 2.75rem;
+	}
+	.ownerCard:not(:has(:global([data-owner-setup]))) + .ownerSetup.card-action {
+		display: none;
+	}
+</style>

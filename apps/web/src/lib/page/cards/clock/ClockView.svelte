@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import type { CardData } from '../../context.ts';
 
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 
 	let cardData = $derived((data?.settings ?? {}) as { timezone?: string; targetDate?: string });
 
@@ -14,6 +14,7 @@
 	let now = $state(browser ? new Date() : new Date(0));
 
 	onMount(() => {
+		if (editing) return;
 		const interval = setInterval(() => {
 			// eslint-disable-next-line no-restricted-syntax -- after mount, in the browser
 			now = new Date();
@@ -105,7 +106,7 @@
 		{:else}
 			<NumberFlowGroup>
 				<div
-					class="text-base-900 dark:text-base-100 accent:text-base-900 flex items-center text-3xl font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
+					class="text-base-900 dark:text-base-100 accent:text-base-900 flex items-center text-[min(18cqw,1.875rem)] font-bold @xs:text-4xl @sm:text-5xl @md:text-6xl @lg:text-7xl"
 					style="font-variant-numeric: tabular-nums;"
 				>
 					<NumberFlow value={clockHours} format={{ minimumIntegerDigits: 2 }} />

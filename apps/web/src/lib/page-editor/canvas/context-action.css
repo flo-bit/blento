@@ -30,7 +30,7 @@
 	outline-offset: 2px;
 }
 @media (hover: none), (pointer: coarse) {
-	[data-atmo-site='editor'] [data-node] .context-action.on-hover {
+	[data-atmo-site='editor'] [data-node] button.context-action.on-hover {
 		opacity: 1;
 		pointer-events: auto;
 	}
@@ -43,11 +43,33 @@
 	}
 }
 @container card (width < 9rem) or (height < 5rem) {
-	[data-atmo-site='editor'] .card-action.context-action {
+	[data-atmo-site='editor'] .card-action.context-action:not(.setup-action) {
 		width: 2rem;
 		padding-inline: 0;
 	}
-	.context-action > .action-label {
+	.context-action:not(.setup-action) > .action-label {
+		display: none;
+	}
+}
+
+/* Keep the attribution toggle clear of the grid's resize grip. */
+@media (pointer: fine) {
+	[data-atmo-site='editor'] [data-node] [data-map-credits] {
+		right: 1.75rem;
+		max-width: calc(100% - 2.25rem);
+	}
+}
+/* A narrow map still needs a clear strip for the attribution and its hit target. */
+@container card (width >= 17rem) {
+	.map-action {
+		bottom: 0.75rem;
+	}
+}
+[data-atmo-site='editor'] .card-action.context-action.setup-action {
+	max-width: calc(100% - 0.5rem);
+}
+@container card (width < 10rem) {
+	.setup-action > svg {
 		display: none;
 	}
 }
