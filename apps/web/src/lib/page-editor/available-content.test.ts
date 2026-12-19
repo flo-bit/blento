@@ -134,6 +134,11 @@ it('uses one anonymous read of the owner to identify exact, selectable tiles wit
 	expect(ed.doc).toBe(before);
 });
 
+it('suggests teal.fm plays for an account that only has the renamed collection', async () => {
+	offline().mockResolvedValueOnce(describe(['fm.teal.feed.play']));
+	expect(await availableContent(editor(), signal())).toContain('recentTealFMPlays');
+});
+
 it('keeps standalone documents and an active Bufo distinct from a Statusphere match', async () => {
 	const request = offline()
 		.mockResolvedValueOnce(describe(['site.standard.document', bufo]))

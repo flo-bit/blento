@@ -146,7 +146,7 @@ function answer(url: URL): unknown {
 				]
 			};
 		}
-		if (collection === 'fm.teal.alpha.feed.play') {
+		if (collection === 'fm.teal.feed.play') {
 			return {
 				records: [
 					record('3kpl', {

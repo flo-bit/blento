@@ -72,7 +72,7 @@ const post = (i: number, image?: string) => ({
 });
 const tracks = (n: number) =>
 	Array.from({ length: n }, (_, i) => ({
-		uri: `at://${DID}/fm.teal.alpha.feed.play/${i}`,
+		uri: `at://${DID}/fm.teal.feed.play/${i}`,
 		value: {
 			trackName: `Song ${i + 1}`,
 			artists: [{ artistName: 'Band' }],

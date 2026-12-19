@@ -13,7 +13,7 @@ const tiles: [string, ...string[]][] = [
 	['app-bluesky', 'app.bsky.feed.post'],
 	['app-grain', galleryCollection],
 	['app-events', 'community.lexicon.calendar.event'],
-	['recentTealFMPlays', 'fm.teal.alpha.feed.play'],
+	['recentTealFMPlays', 'fm.teal.feed.play', 'fm.teal.alpha.feed.play'],
 	['recentRockskyPlays', 'app.rocksky.scrobble'],
 	['latestLivestream', 'place.stream.livestream'],
 	['sembleCollection', 'network.cosmik.collection'],
