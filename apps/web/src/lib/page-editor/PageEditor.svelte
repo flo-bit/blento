@@ -9,6 +9,7 @@
 	import NewLink from './ui/NewLink.svelte';
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
+	import { resolveTheme } from '@atmo-dev/kit/page-theme';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
@@ -45,6 +46,7 @@
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
+	import SourceEditor from './ui/SourceEditor.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
@@ -80,7 +82,7 @@
 	import { previewPage } from './preview.remote.ts';
 	import { myGalleries } from './grain.remote.ts';
 	import GrainPicker from './ui/GrainPicker.svelte';
-	import { elementOf, type Element } from './registry.ts';
+	import { elementOf, familyOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import { pickerDrag, type PickerItem } from './picker-drag.ts';
@@ -343,6 +345,14 @@
 		walk(ed.sections);
 		return out;
 	});
+	ed.listEntries = (id) => {
+		const body = leaves.get(id)?.body;
+		return body?.kind === 'list' ? body.entries : undefined;
+	};
+	$effect(() => {
+		ed.ownerHandle =
+			!guest && data.handle && data.handle !== 'handle.invalid' ? data.handle : undefined;
+	});
 	let stickers = $derived(stickerViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	const photos = $derived(photoViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	let pageRoot = $state<HTMLDivElement>();
@@ -470,6 +480,17 @@
 			ed.page.value.theme
 		)
 	);
+	// What Customize starts from for the site's own theme.
+	const designStored = $derived.by(() => {
+		const resolved = resolveTheme(storedTheme);
+		return {
+			headingFont: resolved.headingFont.id ?? 'geist',
+			bodyFont: resolved.bodyFont.id ?? 'geist',
+			cardRadius: resolved.cardRadius,
+			buttonRadius: resolved.buttonRadius,
+			surface: resolved.surface
+		};
+	});
 	let priorSidebar = false;
 	function showDesign() {
 		ed.select(null);
@@ -563,6 +584,8 @@
 	let siteOpen = $state(false);
 	let siteButton = $state<HTMLButtonElement | null>(null);
 	let newLink = $state.raw<Element>();
+	/** The address a new link dialog starts with (a platform picked by name). */
+	let linkPrefill = $state<string>();
 	let filePicker = $state<HTMLInputElement>();
 	function cancelPick() {
 		newLink = undefined;
@@ -815,7 +838,12 @@
 		if (id === 'text')
 			root?.querySelector<HTMLElement>('[contenteditable=true], textarea')?.focus();
 	}
-	let appDrop = $state.raw<{ id: string; initial?: string; target: Placement }>();
+	let appDrop = $state.raw<{
+		id?: string;
+		family?: string;
+		initial?: string;
+		target: Placement;
+	}>();
 	let stopDrag: (() => void) | undefined;
 	onDestroy(() => stopDrag?.());
 	function lift(event: PointerEvent, name: string, item: PickerItem) {
@@ -837,8 +865,16 @@
 				ed.insertion = target;
 				ed.slot = target.collection ? null : cardSlot(ed.open);
 				if ('layout' in item) void insertLayout(item.layout);
-				else if ('element' in item) pick(item.element, item.settings);
-				else {
+				else if ('element' in item) pick(item.element, item.settings, item.prefill);
+				else if ('family' in item) {
+					// Choose the variant for the destination it was dropped on, if there is a choice.
+					const fit = ed.fitting.filter((entry) => familyOf(entry) === item.family);
+					if (fit.length === 1) pick(fit[0]);
+					else {
+						appDrop = { family: item.family, target };
+						adding = 'elements';
+					}
+				} else {
 					appDrop = { id: item.app, initial: item.initial, target };
 					adding = 'elements';
 				}
@@ -846,8 +882,9 @@
 		);
 	}
 	/** An element was picked in the chooser: added now, or after its creation dialog. */
-	function pick(element: Element, settings?: Record<string, unknown>) {
+	function pick(element: Element, settings?: Record<string, unknown>, prefill?: string) {
 		const kind = element.type.cardType;
+		linkPrefill = prefill;
 		if (
 			!settings &&
 			kind === 'text' &&
@@ -1342,6 +1379,7 @@
 						}
 					: undefined}
 				bigIcon={newLink.type.type === 'bigsocial'}
+				initial={linkPrefill}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
 				button={newLink.type.cardType === 'button'}
@@ -1868,6 +1906,40 @@
 			{/if}
 		</ContextProvider>
 
+		{#if ed.sourceEditing}
+			{@const id = ed.sourceEditing}
+			{@const key = CSS.escape(id)}
+			{@const anchor = [
+				`[data-node="${key}"] [data-settings-button]`,
+				`[data-node="${key}"]`,
+				`[data-section="${key}"] [data-source-button]`,
+				`[data-section="${key}"]`
+			]
+				.map((selector) => document.querySelector<HTMLElement>(selector))
+				.find(Boolean)}
+			{#if anchor}
+				<Sheet
+					title="Sources"
+					{anchor}
+					align="start"
+					side={ed.find(id)?.parent ? 'right' : 'bottom'}
+					bind:open={
+						() => true,
+						(value) => {
+							if (!value) ed.sourceEditing = undefined;
+						}
+					}
+				>
+					<SourceEditor
+						{ed}
+						{id}
+						layout={!!ed.find(id)?.parent}
+						onclose={() => (ed.sourceEditing = undefined)}
+					/>
+				</Sheet>
+			{/if}
+		{/if}
+
 		{#if ed.feedDraft}
 			{@const draft = ed.feedDraft}
 			<FeedSettings
@@ -2005,6 +2077,10 @@
 					onlayout={insertLayout}
 					onlift={lift}
 					initialApp={appDrop?.target === ed.insertion ? appDrop : undefined}
+					onclose={() => {
+						adding = null;
+						ed.endAdd();
+					}}
 					ondone={() => {
 						added = true;
 						adding = null;
@@ -2083,6 +2159,7 @@
 {#if original && audition}
 	<DesignPicker
 		current={original}
+		stored={designStored}
 		bind:choice={() => audition!, (value) => (audition = value)}
 		finish={finishDesign}
 	/>

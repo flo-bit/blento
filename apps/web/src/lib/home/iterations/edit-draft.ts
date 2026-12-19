@@ -1,24 +1,16 @@
 /** A homepage layout as an ordinary guest draft: the same nodes, with its photos as uploads. */
 import { pageIssues, siteIssues, type PageNode } from '@atmo-dev/kit/page';
-import * as TID from '@atcute/tid';
 import {
-	addPage,
-	openPostsHere,
 	pageProblems,
 	locate,
-	pageUri,
-	postLists,
 	profileNode,
-	setTitle,
-	toggleNavigation,
 	toDraft,
 	type DraftDoc,
 	type PageDocument,
 	type PageTask
 } from '@atmo-dev/kit/page-editor/core';
-import { patchBlock } from '#lib/page/blocks.ts';
 import { newGuest } from '#lib/page-editor/guest.ts';
-import { inheritHeader, setProfileStyle } from '#lib/page-editor/header.ts';
+import { setProfileStyle } from '#lib/page-editor/header.ts';
 import { SiteIcons } from '#lib/page-editor/site-icons.ts';
 import { isSimpleLayout } from '#lib/page-editor/recipes.ts';
 import type { Choice } from '#lib/page-editor/design/catalog.ts';
@@ -26,7 +18,6 @@ import { canvasSections } from './CanvasDeck.ts';
 import { avatar, siteOf, todo } from './preview-content.ts';
 import { isPreviewLayout, previewSections } from './preview-layouts.ts';
 import { media } from './preview-media.ts';
-import { projectPages } from './preview-projects.ts';
 import { simpleSections } from './preview-simple.ts';
 import { storedTheme } from './preview-theme.ts';
 import type { LayoutId } from './SwitcherLayouts.ts';
@@ -36,7 +27,7 @@ export function editSections(layout: LayoutId, origin: string): PageNode[] | und
 	if (layout === 'blank') return [];
 	const id: string = layout;
 	if (id === 'canvas') return canvasSections(origin);
-	if (isPreviewLayout(id)) return previewSections(id, origin);
+	if (isPreviewLayout(id)) return previewSections(id);
 	if (isSimpleLayout(id)) return simpleSections(id, origin);
 }
 
@@ -66,14 +57,15 @@ export function layoutDocument(layout: LayoutId, choice: Choice, origin: string)
 	const page = doc.pages[0];
 	const tasks: PageTask[] = [];
 
-	function adopt(node: PageNode, key: string, ids: Set<string>) {
+	const ids = new Set<string>();
+	function adopt(node: PageNode) {
 		if (ids.has(node.id)) throw new Error(`Two nodes are called ${node.id}`);
 		ids.add(node.id);
-		for (const child of (node.children ?? []) as PageNode[]) adopt(child, key, ids);
+		for (const child of (node.children ?? []) as PageNode[]) adopt(child);
 		const content = node.content as Content | undefined;
 		const link = content?.image?.ref?.$link;
 		if (!link) return;
-		const at = { page: key, node: node.id, field: 'content.image' };
+		const at = { page: page.rkey, node: node.id, field: 'content.image' };
 		const drawing = todo.find((task) => task.kind === 'uploadDrawing' && task.cid === link);
 		if (drawing?.kind === 'uploadDrawing') {
 			tasks.push({ kind: 'uploadDrawing', ...at, cid: link, svg: drawing.svg });
@@ -90,42 +82,13 @@ export function layoutDocument(layout: LayoutId, choice: Choice, origin: string)
 
 	const draft = toDraft(doc);
 	dress(draft, layout, choice);
-	if (layout === 'carousel') {
-		const home = draft.pages[0];
-		setTitle(home, 'Projects');
-		toggleNavigation(draft, home, true);
-		inheritHeader(draft, home);
-		for (const project of projectPages) {
-			const { slug, title, cover } = project;
-			const study = addPage(draft, { kind: 'sections', path: `/${slug}`, title }, TID.now());
-			inheritHeader(draft, study);
-			study.value.sections = JSON.parse(JSON.stringify(project.sections()));
-			// Replacing a Split photo creates a new child. Keep its destination on the Split.
-			const index = sections.findIndex((section) =>
-				section.children?.some((child) => child.id === cover)
-			);
-			if (index < 0) throw new Error(`Missing project cover: ${cover}`);
-			sections[index] = patchBlock(sections[index], { projectPage: pageUri(doc, study.rkey) });
-		}
-	}
 	const home = draft.pages[0].value;
 	home.sections = [...(home.sections as PageNode[]), ...sections] as typeof home.sections;
-	for (const { rkey, value } of draft.pages) {
-		const ids = new Set<string>();
-		for (const section of value.sections as PageNode[]) adopt(section, rkey, ids);
-	}
-	// Posts open on a page of the copy, made the way the editor makes it.
-	if (layout === 'blog')
-		for (const list of postLists(draft.pages[0]))
-			openPostsHere(draft, draft.pages[0], list, TID.now());
+	for (const section of home.sections as PageNode[]) adopt(section);
 	const made: PageDocument = {
 		...doc,
 		site: { cid: null, value: draft.site.value as typeof doc.site.value },
-		pages: draft.pages.map(({ rkey, value }, i) =>
-			i
-				? { rkey, key: rkey, cid: null, value: value as typeof page.value }
-				: { ...page, value: home as typeof page.value }
-		),
+		pages: [{ ...page, value: home as typeof page.value }],
 		tasks
 	};
 	const problems = issues(made);
@@ -186,10 +149,7 @@ function dress(draft: DraftDoc, layout: LayoutId, choice: Choice) {
 		draft.site.value.name = name;
 		draft.site.value.description = description;
 	}
-	draft.site.value.theme = {
-		...storedTheme(choice, choice.scheme),
-		...(layout === 'carousel' && { menuHeader: { layout: 'bar', separate: true } })
-	};
+	draft.site.value.theme = storedTheme(choice, choice.scheme);
 	page.value.preset = layout === 'grid' ? 'bento' : layout === 'links' ? 'links' : 'sections';
 	const profile = layout === 'grid' || layout === 'blank' ? 'side' : centered ? 'top' : undefined;
 	page.value.sections = (profile ? [profileNode(profile)] : []) as typeof page.value.sections;

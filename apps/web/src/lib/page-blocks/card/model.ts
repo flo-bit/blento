@@ -79,6 +79,7 @@ const shapes: Record<string, number[]> = {
 	blueskyFeed: feed,
 	rssFeed: feed,
 	blueskyPost: [2, 1],
+	pinnedPost: [2, 1],
 	latestPost: [2, 1],
 	event: [2, 1],
 	recentPopfeedReviews: [2.6667, 1.3333]

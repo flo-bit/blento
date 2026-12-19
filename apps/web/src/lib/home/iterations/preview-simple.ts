@@ -6,9 +6,8 @@ import {
 	cards,
 	clock,
 	copy,
-	filled,
-	GITHUB,
 	github,
+	GITHUB,
 	grid,
 	map,
 	photo,
@@ -21,65 +20,85 @@ import {
 } from './preview-content.ts';
 
 const layouts: Record<SimpleLayout, (origin: string) => Section> = {
-	// Classic Blento: one day in one place. The map, its local time, the ride and the picture belong
-	// together; the main link comes first on a phone and sits under the map on a wide page.
-	grid: (origin) =>
+	// A night ride and a destination. Lead with the photograph on both screens, but keep
+	// directions first in the tab order, ahead of the interactive map.
+	grid: () =>
 		grid('section', [
-			place(filled('try', origin), [0, 0, 8, 2], [0, 4, 4, 1]),
-			place(map('Osaka', '34.6525', '135.5063', 12), [0, 2, 8, 6], [0, 0, 4, 4]),
-			place(clock('Asia/Tokyo', 'Local time'), [0, 8, 5, 4], [4, 0, 2, 2]),
-			place(cards.drawing, [5, 8, 3, 4], [6, 0, 2, 2]),
-			place(
-				{ ...photo('city', { ratio: 'original', x: 520, y: 500, zoom: 100 }), label: 'Shinsekai' },
-				[0, 12, 8, 8],
-				[4, 2, 4, 5]
-			),
 			place(
 				written(
-					'note',
-					'text',
-					{ text: 'Osaka by bike.' },
-					{ style: { surface: 'base', look: 'display', verticalAlign: 'center' } }
+					'ride',
+					'button',
+					{
+						text: 'Ride to Osaka Castle',
+						href: 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_bike&route=34.6525%2C135.5063%3B34.6867%2C135.5262'
+					},
+					{ style: { surface: 'accent', look: 'filled' } }
 				),
-				[0, 20, 4, 4],
-				[0, 5, 2, 2]
+				[0, 5, 8, 2],
+				[4, 3, 4, 1]
 			),
 			place(
-				written(
-					'github',
-					'bigsocial',
-					{ platform: 'github', href: GITHUB },
-					{ style: { look: 'brand' } }
-				),
-				[4, 20, 4, 4],
-				[2, 5, 2, 2]
+				{ ...photo('city', { ratio: 'original', x: 565, y: 630, zoom: 108 }), label: 'Shinsekai' },
+				[0, 0, 8, 5],
+				[0, 0, 4, 4]
+			),
+			place(map('Osaka', '34.6525', '135.5063', 12), [0, 7, 5, 6], [4, 0, 4, 3]),
+			place(cards.drawing, [5, 7, 3, 3], [0, 4, 2, 2]),
+			// The horizontal time would clip in the three-column phone slot on digital themes.
+			place(
+				written('clock', 'clock', { timezone: 'Asia/Tokyo' }, { style: { look: 'stacked' } }),
+				[5, 10, 3, 3],
+				[2, 4, 2, 2]
+			),
+			place(
+				{
+					...photo('fuji', { ratio: 'original', x: 500, y: 810, zoom: 100 }),
+					label: 'Next ride: Mount Fuji'
+				},
+				[0, 13, 8, 4],
+				[4, 4, 4, 2]
 			)
 		]),
 
-	// Four rows, nothing else.
-	links: (origin) =>
+	// Give each bookmark a reason to visit, even with no fetched metadata.
+	links: () =>
 		block(
 			'section',
 			'links',
 			[
-				written('try', 'link', { href: `${origin}/edit/try`, title: copy.try }),
-				written('bluesky', 'link', { href: 'https://bsky.app', title: 'Bluesky' }),
 				written('apps', 'link', {
 					href: 'https://apps.atmo.tools',
-					title: 'Atmosphere apps'
+					title: 'App directory',
+					description: 'Explore the Atmosphere'
 				}),
-				github('github', 'link')
+				written('bluesky', 'link', {
+					href: 'https://bsky.app',
+					title: 'Bluesky',
+					description: 'Find people to follow'
+				}),
+				written('protocol', 'link', {
+					href: 'https://atproto.com',
+					title: 'Developer docs',
+					description: 'Build your first app'
+				}),
+				written('github', 'link', {
+					href: GITHUB,
+					title: 'Page source',
+					description: 'Read the code on GitHub'
+				})
 			],
 			undefined,
 			{ width: 'narrow' }
 		),
 
-	// Photos only, edge to edge. Quiet, gray-blue pictures, a wide one beside a tall one in each row.
+	// From a ripple to the horizon. Alternate wide shots and verticals in the opening pairs.
 	gallery: () =>
 		block(
 			'section',
 			'gallery',
-			(['coast', 'architecture', 'portrait', 'detail'] as const).map((key) => photo(key)),
+			(['detail', 'portrait', 'architecture', 'shallows', 'headland', 'sunset'] as const).map(
+				(key) => photo(key)
+			),
 			{ layout: 'Justified', columns: 2, gap: 'Small', rounded: false },
 			{ width: 'full', space: 'compact' }
 		),

@@ -5,6 +5,7 @@ import { BlueskyMediaCardDefinition } from './media/BlueskyMediaCard';
 import { BlueskyPostCardDefinition } from './social/BlueskyPostCard';
 import { BlueskyFeedCardDefinition } from './social/BlueskyFeedCard';
 import { LatestBlueskyPostCardDefinition } from './social/LatestBlueskyPostCard';
+import { PinnedBlueskyPostCardDefinition } from './social/PinnedBlueskyPostCard';
 import { DinoGameCardDefinition } from './games/DinoGameCard';
 import { EmbedCardDefinition } from './media/EmbedCard';
 import { TetrisCardDefinition } from './games/TetrisCard';
@@ -91,6 +92,7 @@ export const AllCardDefinitions = [
 	YoutubeCardDefinition,
 	BlueskyPostCardDefinition,
 	LatestBlueskyPostCardDefinition,
+	PinnedBlueskyPostCardDefinition,
 	BlueskyFeedCardDefinition,
 	LivestreamCardDefitition,
 	LivestreamEmbedCardDefitition,

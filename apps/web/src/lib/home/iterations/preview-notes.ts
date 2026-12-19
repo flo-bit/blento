@@ -2,7 +2,7 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import { withSectionLook } from '#lib/page/section-look.ts';
 import {
 	block,
-	copy,
+	siteOf,
 	grid,
 	photo,
 	place,
@@ -23,7 +23,7 @@ export const prose = (id: string, text: string): Section =>
 		{ width: 'wide', space: 'compact' }
 	) as Section;
 
-/** Working notes, newest first. Based on the homepage and editor changes in #449, #440 and #438. */
+const diary = siteOf('strip');
 export const journal = (): Section[] => [
 	grid(
 		'masthead',
@@ -32,7 +32,7 @@ export const journal = (): Section[] => [
 				written(
 					'name-atmo',
 					'text',
-					{ text: copy.name },
+					{ text: diary.name },
 					{ style: { surface: 'transparent', look: 'display', verticalAlign: 'center' } }
 				),
 				[0, 0, 8, 2],
@@ -42,7 +42,7 @@ export const journal = (): Section[] => [
 				written(
 					'notebook',
 					'text',
-					{ text: copy.what },
+					{ text: diary.description },
 					{ style: { surface: 'transparent', look: 'auto', verticalAlign: 'center' } }
 				),
 				[0, 2, 8, 2],
@@ -55,33 +55,42 @@ export const journal = (): Section[] => [
 		'paint',
 		'split',
 		[
-			words('paint-date', '15 December 2026'),
+			words('paint-date', '15 December'),
 			words(
 				'paint-entry',
-				'Tried painting this homepage the yellow of the church on Procida. On the whole page it was too much. On a few letters, with the blue of the harbor beside it, I liked it.\n\nI’m glad I can try colors on the page now. I can never tell from the little squares.'
+				'I tried to mix the yellow of the church this morning. By the time I had it right, the sun had moved and the whole wall was pink.\n\nThe ferry ticket is still in my sketchbook, stuck to a patch of wet blue paint.'
 			),
 			photo('harbor')
 		],
-		{ side: 'right', photoWidth: 39, shape: 'landscape', position: 3, order: 'text' },
-		{ width: 'wide', corners: 'square' }
+		{ side: 'right', photoWidth: 51, shape: 'landscape', position: 3 },
+		{ width: 'wide', corners: 'square', space: 'compact' }
 	),
-	prose(
+	block(
 		'fold',
-		'## 14 December 2026\n\nOn the big screen I put a photograph beside a paragraph. On my phone the photograph came first, and I had to scroll to find out why I was looking at it. I moved the words up. Now the top of the dome just peeks out below the last line.'
+		'hero',
+		[
+			words('fold-date', '14 December'),
+			words(
+				'fold-entry',
+				'I took the steps up to the old prison before breakfast. From there you can see the backs of all the houses on the harbor. Almost every roof has a little terrace, and almost every terrace has a lemon tree.'
+			)
+		],
+		{ height: 'compact', tone: 'clear', position: 0 },
+		{ width: 'normal', space: 'compact' }
 	),
 	block(
 		'island',
 		'split',
 		[
-			words('island-date', '13 December 2026'),
+			words('island-date', '13 December'),
 			words(
 				'island-entry',
-				'Made a little travel diary for the homepage. Two pictures of the same harbor, one from up by the dome and one almost level with the boats. I wrote about a woman at a bakery drawing a map on a paper bag.\n\nI made up the trip, but I did spend the afternoon building the diary in the guest editor. Never had to sign in.'
+				'The woman at the bakery drew me a map on the bag my pastry came in. She marked the church with a tiny dome and the way down to the boats with a zigzag.\n\nBy the time I got to the water, the butter had soaked through to the other side.'
 			),
 			photo('quay')
 		],
-		{ side: 'left', photoWidth: 36, shape: 'landscape', position: 3, order: 'text' },
-		{ width: 'wide', corners: 'square' }
+		{ side: 'left', photoWidth: 51, shape: 'landscape', position: 3 },
+		{ width: 'wide', corners: 'square', space: 'compact' }
 	),
 	prose(
 		'credits',

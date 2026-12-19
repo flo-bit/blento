@@ -49,7 +49,7 @@ describe('Studio in the editor', () => {
 	it('has the whole name in one card', () => {
 		const { ed } = open();
 		const texts = ed.content[0].children!.map(({ content }) => (content as { text?: string }).text);
-		expect(texts.filter((text) => text?.includes('atmo'))).toEqual(['atmo.page']);
+		expect(texts.filter((text) => text === 'Still Studio')).toHaveLength(1);
 	});
 
 	it('swaps name, crops, sections and order through a save', async () => {

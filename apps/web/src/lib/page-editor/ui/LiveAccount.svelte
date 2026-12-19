@@ -17,10 +17,13 @@
 		onchoose,
 		onsearch,
 		onpost,
-		profile
+		profile,
+		ownerDid
 	}: {
 		did?: string;
 		owner?: string;
+		/** The owner's DID, to show their name and picture instead of `owner`. */
+		ownerDid?: string;
 		profile?: string;
 		onchoose: (did?: string) => void;
 		onsearch?: (searching: boolean) => void;
@@ -45,11 +48,17 @@
 			)?.[1];
 		return handle(value);
 	}
+	let alive = true;
 	onMount(() => {
 		if (profile && did === '') {
 			query = address(profile);
 			void exact();
 		}
+		// A lookup still running when this field goes (Back, another source) never reports back.
+		return () => {
+			alive = false;
+			request++;
+		};
 	});
 	function handle(value: string) {
 		return value
@@ -65,17 +74,20 @@
 			.catch(() => undefined);
 		if (res?.ok && isDid(res.data.did) && (!isDid(name) || name === res.data.did)) return res.data;
 	}
+	const shown = $derived(did || (did === undefined ? ownerDid : undefined));
 	$effect(() => {
-		if (!did || actor?.did === did) return;
+		const target = shown;
+		if (!target || actor?.did === target) return;
 		let active = true;
-		void lookup(did).then((result) => {
-			if (active && result) actor = result;
+		void lookup(target).then((result) => {
+			if (active && alive && result) actor = result;
 		});
 		return () => {
 			active = false;
 		};
 	});
 	function choose(result?: ActorSummary) {
+		if (!alive) return;
 		request++;
 		loading = false;
 		onpost?.(result ? postKey : undefined);
@@ -110,7 +122,7 @@
 		const requested = query;
 		loading = true;
 		const result = await lookup(requested);
-		if (request !== key || query !== requested) return;
+		if (!alive || request !== key || query !== requested) return;
 		loading = false;
 		if (result) choose(result);
 		else error = 'Account not found. Check the handle or profile link.';
@@ -163,12 +175,17 @@
 		</Button>{/if}
 	{#if error}<p role="alert" class="text-sm">{error}</p>{/if}
 {:else}
-	{@const profile = actor?.did === did ? actor : undefined}
+	{@const profile = shown && actor?.did === shown ? actor : undefined}
 	{@const name = profile?.handle ?? (did ? 'Selected account' : (owner ?? 'My account'))}
-	<div class="flex min-w-0 items-center gap-2">
-		<Avatar {name} src={profile?.avatar} size={32} />
-		<span class="min-w-0 flex-1 truncate text-sm font-medium">
-			{profile || (!did && owner && owner !== 'My account') ? '@' : ''}{name}
+	<div class="flex min-w-0 items-center gap-3" data-account={profile?.did}>
+		<Avatar name={profile?.displayName || name} src={profile?.avatar} size={36} />
+		<span class="grid min-w-0 flex-1">
+			{#if profile}<span class="truncate text-sm font-medium">
+					{profile.displayName || profile.handle}
+				</span><span class="text-base-500 truncate text-xs">@{profile.handle}</span>
+			{:else}<span class="truncate text-sm font-medium">
+					{!did && owner && owner !== 'My account' ? '@' : ''}{name}
+				</span>{/if}
 		</span>
 		<Button type="button" size="sm" variant="ghost" onclick={() => (changing = true)}>
 			Change

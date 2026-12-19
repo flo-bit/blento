@@ -3,8 +3,15 @@
 	import { isCanonicalResourceUri } from '@atcute/lexicons/syntax';
 	import { untrack } from 'svelte';
 	import { eventUri } from '../../page/feed.ts';
-	import { allowedCard, type IntegrationTarget, type IntegrationChoice } from '../integrations.ts';
+	import {
+		allowedCard,
+		eventFeed,
+		type IntegrationTarget,
+		type IntegrationChoice
+	} from '../integrations.ts';
 	import LiveAccount from './LiveAccount.svelte';
+	import ActionRow from './ActionRow.svelte';
+	import Skeleton from './Skeleton.svelte';
 	let {
 		owner,
 		initial,
@@ -17,6 +24,7 @@
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
 	const entry = $derived(allowedCard(target, 'event'));
+	const rsvps = $derived(allowedCard(target, 'upcomingRsvps'));
 	let input = $state(untrack(() => initial));
 	let error = $state('');
 	let did = $state<string>();
@@ -64,59 +72,72 @@
 			settings: { uri, href: `https://atmo.rsvp/p/${repo}/e/${key}` }
 		});
 	}
+	// Automatic lists follow the page's own account, never a searched one.
+	const own = $derived(!did || did === owner);
+	const feeds = $derived(own && !!owner && target.feeds);
+	const date = (value: string) => new Date(value);
 </script>
 
-{#if entry}<LiveAccount
+{#if (feeds || rsvps) && own}
+	<div class="grid gap-0.5">
+		<p class="text-base-500 px-2 text-xs">Updates automatically</p>
+		{#if feeds}
+			<ActionRow
+				label="Next event"
+				hint="The soonest event you host"
+				onclick={() => onchoose({ kind: 'feed', feed: eventFeed(1) })}
+			/>
+			<ActionRow
+				label="Upcoming events"
+				hint="The next 5 events you host"
+				onclick={() => onchoose({ kind: 'feed', feed: eventFeed(5) })}
+			/>
+		{/if}
+		{#if rsvps}<ActionRow
+				label="My RSVPs"
+				hint={owner ? 'Events you’re going to' : 'Shows your RSVPs after sign-in'}
+				onclick={() => rsvps && onchoose({ kind: 'card', element: rsvps, settings: {} })}
+			/>{/if}
+	</div>
+{/if}
+{#if entry}
+	<LiveAccount
 		{did}
 		owner={owner ? 'My account' : undefined}
 		onchoose={(id) => (did = id)}
 		onsearch={(value) => (searching = value)}
-	/>{/if}
-{#if actor && actor === owner && target.feeds}
-	<div class="grid gap-1.5">
-		<p class="text-base-500 text-xs">Updates automatically</p>
-		<div class="flex flex-wrap gap-2">
-			{#each [1, 5] as count (count)}<Button
-					size="sm"
-					variant="secondary"
-					onclick={() =>
-						onchoose({
-							kind: 'feed',
-							feed: { sources: [{ kind: 'events', count, soonest: true }], count }
-						})}
-				>
-					{count === 1 ? 'Next event' : 'Upcoming events'}
-				</Button>{/each}
-		</div>
-	</div>
-{/if}
-{#if entry}
-	{#if actor}<h4 class="text-sm font-medium">Choose an event</h4>
-		{#if failed}<p role="alert" class="text-sm">
-				Couldn’t load events. <Button variant="ghost" size="sm" onclick={() => retry++}>
-					Retry
-				</Button>
-			</p>
-		{:else if !events}<p role="status" class="text-sm">Loading events…</p>
-		{:else}<div class="grid max-h-64 min-w-0 gap-1 overflow-y-auto">
+	/>
+	{#if actor}
+		<div class="grid gap-0.5">
+			<p class="text-base-500 px-2 text-xs">Choose an event</p>
+			{#if failed}<p role="alert" class="px-2 text-sm">
+					Couldn’t load events. <Button variant="ghost" size="sm" onclick={() => retry++}>
+						Retry
+					</Button>
+				</p>
+			{:else if !events}<Skeleton rows={3} label="Loading events" />
+			{:else}
 				{#each events as event (event.uri)}
-					<button
-						class="hover:bg-base-100 dark:hover:bg-base-800 grid min-w-0 cursor-pointer rounded-lg p-2 text-left text-sm"
-						type="button"
+					{@const when = date(event.date)}
+					<ActionRow
+						label={event.name}
+						hint={when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
 						onclick={() => choose(event.uri)}
 					>
-						<span class="truncate font-medium">{event.name}</span><time
-							class="text-base-500 text-xs"
-							datetime={event.date}
-						>
-							{new Date(event.date).toLocaleString(undefined, {
-								dateStyle: 'medium',
-								timeStyle: 'short'
-							})}
-						</time>
-					</button>
-				{:else}<p role="status" class="text-sm">No events found.</p>{/each}
-			</div>{/if}
+						{#snippet leading()}<span
+								aria-hidden="true"
+								class="bg-base-100 dark:bg-base-800 grid size-11 shrink-0 place-content-center rounded-lg text-center leading-none"
+							>
+								<span
+									class="text-accent-600 dark:text-accent-400 text-[.625rem] font-semibold uppercase"
+								>
+									{when.toLocaleString(undefined, { month: 'short' })}
+								</span><span class="text-base font-semibold">{when.getDate()}</span>
+							</span>{/snippet}
+					</ActionRow>
+				{:else}<p role="status" class="px-2 text-sm">No events found.</p>{/each}
+			{/if}
+		</div>
 	{/if}
 	<form
 		class="flex min-w-0 gap-2"

@@ -2,15 +2,23 @@
 	import { Button, Select } from '@atmo-dev/kit';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { publicationLabels, type Publication } from '../publication-labels.ts';
-	import type { IntegrationChoice } from '../integrations.ts';
+	import { allowedCard, type IntegrationChoice, type IntegrationTarget } from '../integrations.ts';
 	import type { Feed } from '../../page/feed.ts';
 	import LiveAccount from './LiveAccount.svelte';
-	import LivePreview from './LivePreview.svelte';
+	import ActionRow from './ActionRow.svelte';
+	import FeedItems from './FeedItems.svelte';
+	import Skeleton from './Skeleton.svelte';
 	let {
 		ed,
 		owner,
+		target,
 		onchoose
-	}: { ed: EditorState; owner?: string; onchoose: (choice: IntegrationChoice) => void } = $props();
+	}: {
+		ed: EditorState;
+		owner?: string;
+		target: IntegrationTarget;
+		onchoose: (choice: IntegrationChoice) => void;
+	} = $props();
 	let did = $state<string>();
 	let searching = $state(false);
 	let selected = $state('');
@@ -18,6 +26,8 @@
 	let failed = $state(false);
 	let retry = $state(0);
 	const actor = $derived(searching ? undefined : (did ?? owner));
+	// A single article is an ordinary Link to it.
+	const link = $derived(allowedCard(target, 'link'));
 	$effect(() => {
 		const account = actor;
 		void retry;
@@ -47,6 +57,8 @@
 			count
 		};
 	}
+	const name = $derived(publications?.find((p) => p.uri === selected)?.name);
+	const ready = $derived(!!selected || (publications?.length === 0 && actor === owner));
 </script>
 
 <LiveAccount
@@ -61,7 +73,7 @@
 				Retry
 			</Button>
 		</p>
-	{:else if !publications}<p role="status" class="text-sm">Loading publications…</p>
+	{:else if !publications}<Skeleton rows={2} label="Loading publications" />
 	{:else}
 		{#if publications.length > 1}
 			<Select aria-label="Publication" bind:value={selected}>
@@ -72,22 +84,36 @@
 						{publication.label}
 					</option>{/each}
 			</Select>
-		{:else if publications.length === 1}<p class="truncate text-sm font-medium">
-				{publications[0].name}
-			</p>
-		{:else}<p class="text-sm" role="status">No publications found.</p>{/if}
-		{#if selected || (!publications.length && actor === owner)}
-			<p class="text-base-500 text-xs">Updates automatically</p>
-			<div class="flex flex-wrap gap-2">
-				{#each [1, 5] as count (count)}<Button
-						size="sm"
-						variant="secondary"
-						onclick={() => onchoose({ kind: 'feed', feed: articles(count) })}
-					>
-						{count === 1 ? 'Latest article' : 'Recent articles'}
-					</Button>{/each}
+		{:else if !publications.length}<p class="text-sm" role="status">No publications found.</p>{/if}
+		{#if ready && target.feeds}
+			<div class="grid gap-0.5">
+				<p class="text-base-500 px-2 text-xs">Updates automatically</p>
+				<ActionRow
+					label="Latest article"
+					hint={name ? `The newest from ${name}` : 'Your newest article'}
+					onclick={() => onchoose({ kind: 'feed', feed: articles(1) })}
+				/>
+				<ActionRow
+					label="Recent articles"
+					hint={name ? `The last 5 from ${name}` : 'Your last 5 articles'}
+					onclick={() => onchoose({ kind: 'feed', feed: articles(5) })}
+				/>
 			</div>
-			<LivePreview feed={articles(5)} {owner} />
+		{/if}
+		{#if ready && link}
+			<FeedItems
+				feed={articles(12)}
+				{owner}
+				label="Choose an article"
+				empty="No articles yet."
+				onpick={(entry) =>
+					link &&
+					onchoose({
+						kind: 'card',
+						element: link,
+						settings: { href: entry.href, title: entry.title }
+					})}
+			/>
 		{/if}
 	{/if}
 {/if}

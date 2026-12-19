@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Button, Input, Label, Select } from '@atmo-dev/kit';
+	import { Button, Input, Label } from '@atmo-dev/kit';
+	import ActionRow from './ActionRow.svelte';
+	import Skeleton from './Skeleton.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { grainAddress, type GrainAddress } from '#lib/page/cards/grain/grain.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -19,10 +21,9 @@
 	const id = $props.id();
 	let options = $state<(GrainAddress & { name: string })[]>();
 	let failed = $state(false);
-	let selected = $state('');
 	let input = $state(untrack(() => initial));
 	let invalid = $state(false);
-	const address = $derived(grainAddress(selected || input));
+	const address = $derived(grainAddress(input));
 	async function load() {
 		failed = false;
 		try {
@@ -56,25 +57,17 @@
 					Retry
 				</Button>
 			</div>
-		{:else if !options}<p class="text-sm" role="status">Loading your galleries…</p>
+		{:else if !options}<Skeleton rows={2} label="Loading your galleries" />
 		{:else if !options.length}<p class="text-sm">No Grain galleries found.</p>
 		{:else}
-			<div class="grid min-w-0 gap-1.5">
-				<Label for={`${id}-self`}>Your Grain galleries</Label>
-				<Select
-					id={`${id}-self`}
-					value={selected}
-					onchange={(e) => {
-						selected = e.currentTarget.value;
-						if (selected) input = '';
-						invalid = false;
-					}}
-				>
-					<option value="">Choose a gallery</option>
-					{#each options as option, i (i)}<option value={option.galleryUri}>
-							{option.name}
-						</option>{/each}
-				</Select>
+			<div class="grid min-w-0 gap-0.5">
+				<p class="text-base-500 px-2 text-xs">Your Grain galleries</p>
+				{#each options as option, i (i)}
+					{#if option.galleryUri !== current}<ActionRow
+							label={option.name}
+							onclick={() => choose(option)}
+						/>{/if}
+				{/each}
 			</div>
 		{/if}
 	{:else}<p class="text-sm">Sign in to choose from your Grain galleries, or paste a link.</p>{/if}
@@ -87,10 +80,7 @@
 			autocapitalize="off"
 			placeholder="https://grain.social/profile/…"
 			bind:value={input}
-			oninput={() => {
-				selected = '';
-				invalid = false;
-			}}
+			oninput={() => (invalid = false)}
 			aria-invalid={invalid && !address}
 		/>
 		{#if invalid && !address}<p role="alert" class="text-sm">

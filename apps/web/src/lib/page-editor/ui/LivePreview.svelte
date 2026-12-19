@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@atmo-dev/kit';
 	import {
-		gallerySources,
+		layoutsFor,
 		validateFeed,
 		feedView,
 		postCarousel,
@@ -10,6 +10,7 @@
 	} from '../../page/feed.ts';
 	import type { LiveResult } from '../live.ts';
 	import List from '../../atmo/view/List.svelte';
+	import LayoutPicker from './LayoutPicker.svelte';
 	let {
 		feed,
 		binding,
@@ -21,13 +22,6 @@
 		owner?: string;
 		onchange?: (layout: Presentation) => void;
 	} = $props();
-	const options = [
-		{ key: 'stack', name: 'List' },
-		{ key: 'headlines', name: 'Titles' },
-		{ key: 'grid', name: 'Grid' },
-		{ key: 'gallery', name: 'Gallery' },
-		{ key: 'carousel', name: 'Carousel' }
-	] as const;
 	let result = $state.raw<LiveResult>();
 	let retry = $state(0);
 	const request = $derived.by(() => {
@@ -65,64 +59,12 @@
 </script>
 
 <div class="grid min-w-0 gap-3 md:sticky md:top-0">
-	{#if onchange}<div class="flex gap-1" role="group" aria-label="Layout">
-			{#each options.filter((option) => (option.key !== 'headlines' || !feed.sources.some((s) => s.kind === 'posts')) && (option.key !== 'gallery' || gallerySources(feed.sources))) as option (option.key)}
-				<Button
-					type="button"
-					class="aria-pressed:ring-accent-500 h-auto min-w-0 flex-1 flex-col gap-1 px-1 py-2 text-xs aria-pressed:ring-1"
-					variant={(feed.presentation ?? 'stack') === option.key ? 'secondary' : 'ghost'}
-					aria-pressed={(feed.presentation ?? 'stack') === option.key}
-					onclick={() => onchange?.(option.key)}
-				>
-					<svg
-						aria-hidden="true"
-						viewBox="0 0 64 34"
-						class="h-8 w-full max-w-16"
-						fill="currentColor"
-					>
-						{#if option.key === 'stack'}{#each [1, 13, 25] as y (y)}<rect
-									x="3"
-									{y}
-									width="10"
-									height="8"
-									rx="2"
-									class="fill-accent-500"
-								/><rect x="17" {y} width="40" height="3" rx="1" opacity=".7" /><rect
-									x="17"
-									y={y + 5}
-									width="24"
-									height="2.5"
-									rx="1"
-									opacity=".3"
-								/>{/each}
-						{:else if option.key === 'headlines'}{#each [1, 10, 19, 28] as y, i (y)}<rect
-									x="3"
-									{y}
-									width={i % 2 ? 40 : 55}
-									height="4"
-									rx="2"
-									opacity=".65"
-								/>{/each}
-						{:else if option.key === 'grid' || option.key === 'gallery'}{#each [0, 1, 2, 3] as i (i)}<rect
-									x={3 + (i % 2) * 31}
-									y={1 + Math.floor(i / 2) * 18}
-									width="27"
-									height="14"
-									rx="3"
-									class={i === 0 ? 'fill-accent-500' : 'opacity-25'}
-								/>{/each}
-						{:else}{#each [0, 1, 2] as i (i)}<rect
-									x={3 + i * 26}
-									y="2"
-									width="22"
-									height="30"
-									rx="3"
-									class={i === 0 ? 'fill-accent-500' : 'opacity-25'}
-								/>{/each}{/if}
-					</svg>{option.name}
-				</Button>
-			{/each}
-		</div>{/if}
+	{#if onchange}<LayoutPicker
+			entries={result?.entries}
+			options={layoutsFor(feed.sources)}
+			current={feed.presentation ?? 'stack'}
+			onselect={onchange}
+		/>{/if}
 	<div
 		class={[
 			'bg-base-100 dark:bg-base-950 relative grid max-h-[34dvh] min-h-32 min-w-0 items-center overflow-auto rounded-xl md:max-h-[48dvh] md:min-h-56',

@@ -142,6 +142,11 @@ const ADAPTERS: Record<string, Adapter> = {
 		return value && { key, value };
 	},
 
+	async pinnedPost(node, item, { ctx, did }) {
+		const value = await loads.pinnedPost(node as never, reader(ctx));
+		return value && { key: str(item.cardData.did) ?? did, value };
+	},
+
 	async blueskyPost(node, item, { ctx }) {
 		const value = await loads.blueskyPost(node as never, reader(ctx));
 		return value && { key: String(item.cardData.uri), value };

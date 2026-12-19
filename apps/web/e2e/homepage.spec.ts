@@ -14,7 +14,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 test('Blank opens the editor with just a profile and stays open on reload', async ({ page }) => {
 	await page.goto('/?layout=blank');
-	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click();
+	await page.getByRole('button', { name: 'Start editing: Blank' }).click();
 	await page.waitForURL('**/edit/try');
 	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached({ timeout: 60000 });
 	await page.reload();
@@ -60,11 +60,11 @@ test('the last link scrolls above the open picker on phones and desktop', async 
 	for (const width of [390, 1280]) {
 		await page.setViewportSize({ width, height: 680 });
 		await page.goto('/?layout=links', { waitUntil: 'networkidle' });
-		await fan(page, /^Layout/);
+		await fan(page, /^Templates/);
 		const raised = page.locator('#switcher-layout [data-raised]');
 		await expect(raised).toBeVisible();
 		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-		const github = page.getByRole('link', { name: /GitHub/ });
+		const github = page.getByRole('link', { name: /Page source/ });
 		await expect(github).toBeInViewport({ ratio: 0.99 });
 		expect(await github.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
 			await raised.evaluate((el) => el.getBoundingClientRect().top)
@@ -72,12 +72,32 @@ test('the last link scrolls above the open picker on phones and desktop', async 
 	}
 });
 
-test('a first visit opens the layouts, signs in in one tap, and keeps picks across layouts', async ({
+test('a first visit opens the templates, signs in in one tap, and keeps a theme across templates', async ({
 	page
 }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await expect(page.locator('.dock .bar')).toBeHidden();
+	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+	await page.evaluate(() => scrollTo(0, 300));
+	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(11);
+	await expect(page.locator('#switcher-layout [aria-label="Blank"]')).toHaveCount(0);
+	await page.evaluate(() => scrollTo(0, 0));
+	await expect(page.locator('.dock .bar')).toBeHidden();
+	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+	await expect(
+		page.getByRole('heading', { name: 'Make a website that feels like you.' })
+	).toBeInViewport();
+	await page.getByRole('link', { name: 'Choose a template' }).click();
+	await expect
+		.poll(() =>
+			page.locator('.starter').evaluate((el) => Math.round(el.getBoundingClientRect().top))
+		)
+		.toBe(0);
 	await expect(page.locator('#switcher-layout')).toBeVisible();
-	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(12);
+	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');
+	await expect
+		.poll(() => page.locator('.profile-avatar').evaluate((el) => el.getBoundingClientRect().top))
+		.toBeLessThan(80);
 	await expect(
 		page.locator('#switcher-layout').getByRole('button', { name: 'Canvas' })
 	).toHaveCount(0);
@@ -87,9 +107,10 @@ test('a first visit opens the layouts, signs in in one tap, and keeps picks acro
 
 	await page.goto('/?layout=links', { waitUntil: 'networkidle' });
 	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Choose a template' })).toHaveCount(0);
 	expect(await heading(page)).toBe('Nunito Variable');
-	// Each style's name is set in its own type, whatever the page has.
-	await fan(page, /^Style/);
+	// Each theme's name is set in its own type, whatever the page has.
+	await fan(page, /^Themes/);
 	await page.evaluate(() => document.fonts.ready);
 	const faces = await page
 		.locator('#switcher-theme .design-sample .label')
@@ -104,46 +125,61 @@ test('a first visit opens the layouts, signs in in one tap, and keeps picks acro
 		'Geist Mono Variable'
 	]);
 	await page.locator('#switcher-theme').getByRole('button', { name: 'Terminal' }).click();
-	await expect(page).toHaveURL(/theme=Terminal/);
+	// A theme brings its own colors.
+	await expect(page).toHaveURL(/theme=Terminal&colors=Phosphor/);
 	await expect.poll(() => heading(page)).toBe('Geist Mono Variable');
-	await page.keyboard.press('Escape');
-
-	// Colors alone keep the type.
-	await fan(page, /^Colors/);
-	await page.keyboard.press('ArrowRight');
-	await expect(page).toHaveURL(/colors=/);
+	// One of its alternatives keeps the type.
+	await page.locator('#switcher-theme').getByRole('button', { name: 'Voltage' }).click();
+	await expect(page).toHaveURL(/theme=Terminal&colors=Voltage/);
 	await page.keyboard.press('Escape');
 	expect(await heading(page)).toBe('Geist Mono Variable');
 
-	// Another layout keeps both picks; one without picks opens in its own style.
-	await fan(page, /^Layout/);
+	// Another template keeps the theme and its colors; one without picks opens in its own.
+	await fan(page, /^Templates/);
 	await page
 		.locator('#switcher-layout')
 		.getByRole('button', { name: 'Music', exact: true })
 		.click();
-	await expect(page).toHaveURL(/layout=music&theme=Terminal&colors=/);
+	await expect(page).toHaveURL(/layout=music&theme=Terminal&colors=Voltage/);
 	await page.goto('/?layout=music', { waitUntil: 'networkidle' });
 	expect(await heading(page)).toBe('Geist Variable');
 	await page.goBack();
 	await expect(page).toHaveURL(/theme=Terminal/);
 });
 
-test('Projects pages are native links, and Make it yours opens every page in the guest editor', async ({
-	page
-}) => {
-	await page.goto('/?layout=carousel&theme=Candy', { waitUntil: 'networkidle' });
-	// Pages of a starter load whole, as a published site's do.
-	await page.locator('a.project-cover').first().click();
-	await expect(page).toHaveURL(/page=%2Ftoucan/);
-	await page.waitForLoadState('networkidle');
-	await expect(
-		page.getByRole('navigation', { name: 'Pages' }).locator('[aria-current="page"]')
-	).toHaveText('Toucan');
-	await page.getByRole('button', { name: /Make it yours/ }).click();
+test('a short template keeps the dock reachable after closing the fan', async ({ page }) => {
+	await page.setViewportSize({ width: 1360, height: 1200 });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'Choose a template' }).click();
+	const wheel = page.locator('#switcher-layout');
+	await expect(wheel).toHaveAttribute('data-ready', '');
+	await wheel.getByRole('button', { name: 'Music', exact: true }).click();
+	await expect(page).toHaveURL(/layout=music/);
+	await wheel.getByRole('button', { name: 'Links', exact: true }).click();
+	await expect(page).toHaveURL(/layout=links/);
+	await page.keyboard.press('Escape');
+	await expect(wheel).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Start editing: Links' })).toBeInViewport();
+	await expect
+		.poll(() =>
+			page.locator('.starter').evaluate((el) => Math.round(el.getBoundingClientRect().top))
+		)
+		.toBeCloseTo(0);
+	await page.goto('/edit/try', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('button', { name: 'Start editing: Blank' })).toBeVisible();
+});
+
+test('Projects opens as one editable page, including from old project URLs', async ({ page }) => {
+	await page.goto('/?layout=carousel&theme=Candy&page=%2Ftoucan', { waitUntil: 'networkidle' });
+	await expect(page.getByText('Paper Zoo', { exact: true })).toBeVisible();
+	await expect(page.locator('a.project-cover')).toHaveCount(0);
+	await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
+	await page.getByRole('button', { name: /Start editing/ }).click();
 	await page.waitForURL('**/edit/try');
 	const editor = page.locator('[data-atmo-site="editor"]');
 	await expect(editor).toBeVisible({ timeout: 60_000 });
-	await expect(editor.getByText('Fold line', { exact: true }).first()).toBeVisible();
+	const lastPrint = editor.getByRole('heading', { name: 'Half a beetle' });
+	await expect(lastPrint).toBeVisible();
 	const photos = () =>
 		editor
 			.locator('img')
@@ -156,64 +192,61 @@ test('Projects pages are native links, and Make it yours opens every page in the
 	// The style's type, not the editor's.
 	expect(
 		await editor
-			.getByText('atmo.page', { exact: true })
-			.first()
+			.getByRole('heading', { name: 'Paper Zoo' })
+			.getByRole('textbox')
 			.evaluate((el) => getComputedStyle(el).fontFamily)
 	).toContain('Nunito');
 	await page.reload();
 	await expect(editor).toBeVisible({ timeout: 60_000 });
 	await expect.poll(photos).toContain('blob:');
-	await expect(editor.getByText('Fold line', { exact: true }).first()).toBeVisible();
+	await expect(lastPrint).toBeVisible();
 
 	// A second starter asks before it replaces the draft.
 	await page.goto('/?layout=music', { waitUntil: 'networkidle' });
-	await page.getByRole('button', { name: /Make it yours/ }).click();
+	await page.getByRole('button', { name: /Start editing/ }).click();
 	await expect(page.getByRole('dialog', { name: 'Replace your draft?' })).toBeVisible();
 	await page.getByRole('link', { name: 'Open my draft' }).click();
 	await page.waitForURL('**/edit/try');
-	await expect(editor.getByText('Fold line', { exact: true }).first()).toBeVisible({
+	await expect(lastPrint).toBeVisible({
 		timeout: 60_000
 	});
 });
 
-test('a phone gets the starter, the dock and a post page', async ({ page }) => {
+test('a phone gets the single-page blog, the dock and original article links', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/?layout=blog', { waitUntil: 'networkidle' });
-	await page.getByRole('link', { name: 'New colors, same page' }).click();
-	await expect(page).toHaveURL(/page=%2Fposts%2Fnew-colors-same-page/);
-	await page.waitForLoadState('networkidle');
-	await expect(page.getByRole('heading', { name: 'New colors, same page' })).toBeVisible();
-	await page.goBack();
-	await expect(page.getByRole('link', { name: 'New colors, same page' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Svelte 5 is alive' })).toHaveAttribute(
+		'href',
+		'https://svelte.dev/blog/svelte-5-is-alive'
+	);
+	await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
 	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	await page.goto('/?layout=webspace', { waitUntil: 'networkidle' });
-	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
-	// Canvas is not offered for now: its links open Blento.
+	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');
+	// Canvas is not offered for now: its links open Bento.
 	await page.goto('/?layout=canvas', { waitUntil: 'networkidle' });
-	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
+	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');
 });
 
-test('Sign in and Replace take the first click with the layouts open, and Replace never overwrites another tab', async ({
+test('Sign in and Replace take the first click with the templates open, and Replace never overwrites another tab', async ({
 	page,
 	context
 }) => {
 	await page.goto('/edit/try');
-	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click({ timeout: 60000 });
+	await page.getByRole('button', { name: 'Start editing: Blank' }).click({ timeout: 60000 });
 	await page.getByRole('textbox', { name: 'Site name' }).fill('Mine');
 	await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached({ timeout: 30_000 });
 
-	// A first visit opens the layouts; the dialog still takes the first click.
+	// Start editing works from any fan and the dialog takes the first click.
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'Choose a template' }).click();
 	await expect(page.locator('#switcher-layout')).toBeVisible();
-	// The arrow leads from Layout to Style to Colors, then makes the copy.
-	await page.getByRole('button', { name: 'Set style' }).click();
+	await page.getByRole('button', { name: /^Themes/ }).click();
 	await expect(page.locator('#switcher-theme')).toBeVisible();
-	await page.getByRole('button', { name: 'Set colors' }).click();
-	await expect(page.locator('#switcher-colors')).toBeVisible();
-	await page.getByRole('button', { name: /Make it yours/ }).click();
+	await page.getByRole('button', { name: 'Start editing: Bento' }).click();
 	const ask = page.getByRole('dialog', { name: 'Replace your draft?' });
 	await expect(ask).toBeVisible();
-	await expect(page.locator('#switcher-colors')).toHaveCount(0);
+	await expect(page.locator('#switcher-theme')).toHaveCount(0);
 
 	// Another tab changes the draft while the question is open.
 	const other = await context.newPage();
@@ -250,29 +283,29 @@ test('a signed-in visitor gets their own editor, not Sign in', async ({
 
 test.describe('touch', () => {
 	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-	test('taps choose a layout and a style, and the cards show each layout’s own look', async ({
+	test('taps choose a template and a theme, and the cards show each template’s own look', async ({
 		page
 	}) => {
 		await page.goto('/', { waitUntil: 'networkidle' });
-		// The fan is drawn on the server; taps count once the page has hydrated.
-		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
-		await page.waitForTimeout(1000);
+		await expect(page.locator('.dock .bar')).toBeHidden();
+		await page.getByRole('link', { name: 'Choose a template' }).tap();
+		await expect(page.locator('#switcher-layout')).toHaveAttribute('data-ready', '');
 		const cards = page.locator('#switcher-layout .design-sample');
 		const paper = (name: string) =>
 			cards
 				.filter({ has: page.locator(`text=${name}`) })
 				.first()
 				.evaluate((el) => getComputedStyle(el).getPropertyValue('--paper'));
-		expect(await paper('Links')).not.toBe(await paper('Blento'));
+		expect(await paper('Links')).not.toBe(await paper('Bento'));
 		await expect(async () => {
 			await cards.filter({ hasText: 'Music' }).first().tap();
 			await expect(page).toHaveURL(/layout=music/, { timeout: 2000 });
 		}).toPass();
-		await page.getByRole('button', { name: /^Style/ }).tap();
-		// The wheel opens on Music's own style, Midnight; Postcard sits next to it.
+		await page.getByRole('button', { name: /^Themes/ }).tap();
+		// The wheel opens on Music's own theme, Midnight; Postcard sits next to it.
 		await page.locator('#switcher-theme').getByRole('button', { name: 'Postcard' }).tap();
-		await expect(page).toHaveURL(/theme=Postcard/);
-		await page.getByRole('button', { name: /^Layout/ }).tap();
+		await expect(page).toHaveURL(/theme=Postcard&colors=Riviera/);
+		await page.getByRole('button', { name: /^Templates/ }).tap();
 		const face = await cards
 			.filter({ hasText: 'Links' })
 			.first()
@@ -321,7 +354,8 @@ test.describe('first paint of the open picker', () => {
 		}) => {
 			await page.setViewportSize({ width, height });
 			const release = await hold(page, /\.woff2(\?|$)/);
-			await page.goto('/', { waitUntil: 'commit' });
+			await page.goto('/', { waitUntil: 'domcontentloaded' });
+			await page.evaluate(() => scrollTo(0, 300));
 			const fan = page.locator('#switcher-layout');
 			await expect(fan.locator('[data-picker][data-measured]')).toBeAttached();
 			const before = await probe(page);
@@ -342,9 +376,9 @@ test.describe('first paint of the open picker', () => {
 		// Paperback sets its heading in italic Source Serif: hold only that file back.
 		const release = await hold(page, /source-serif.*italic.*\.woff2/i);
 		await page.goto('/?layout=essay', { waitUntil: 'commit' });
-		await expect(page.getByRole('button', { name: /^Layout/ })).toBeVisible();
+		await expect(page.getByRole('button', { name: /^Templates/ })).toBeVisible();
 		await expect(async () => {
-			await page.getByRole('button', { name: /^Layout/ }).click();
+			await page.getByRole('button', { name: /^Templates/ }).click();
 			await expect(page.locator('#switcher-layout')).toBeAttached({ timeout: 1000 });
 		}).toPass();
 		const fan = page.locator('#switcher-layout');
@@ -367,8 +401,11 @@ test.describe('first paint of the open picker', () => {
 		page
 	}) => {
 		await hold(page, /\.woff2(\?|$)/);
-		await page.goto('/', { waitUntil: 'commit' });
-		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+		await page.goto('/', { waitUntil: 'domcontentloaded' });
+		// Tab from the hero into the example, not back up to the hero (which hides the dock).
+		await page.getByRole('link', { name: 'Choose a template' }).focus();
+		await page.evaluate(() => scrollTo(0, 300));
+		await expect(page.locator('#switcher-layout')).toBeAttached();
 		// Tab before the picker can show: its focus must not come back later.
 		await page.keyboard.press('Tab');
 		expect(await page.locator('#switcher-layout').getAttribute('data-ready')).toBeNull();
@@ -386,6 +423,7 @@ test.describe('first paint of the open picker', () => {
 	test('without fonts at all the picker still shows', async ({ page }) => {
 		await page.route(/\.woff2(\?|$)/, (route) => route.abort());
 		await page.goto('/', { waitUntil: 'networkidle' });
+		await page.evaluate(() => scrollTo(0, 300));
 		await expect(page.locator('#switcher-layout')).toHaveAttribute('data-ready', '');
 		expect((await probe(page)).hit).toBe(true);
 	});

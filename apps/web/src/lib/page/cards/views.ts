@@ -36,6 +36,7 @@ import BlueskyMediaView from './bluesky-media/BlueskyMediaView.svelte';
 import VideoView from './video/VideoView.svelte';
 import CollectionsView from './collections/CollectionsView.svelte';
 import BlueskyPostView from './bluesky-post/BlueskyPostView.svelte';
+import PinnedPostView from './pinned-post/PinnedPostView.svelte';
 import TealView from './teal/TealView.svelte';
 import RockskyView from './rocksky/RockskyView.svelte';
 import NpmxView from './npmx/NpmxView.svelte';
@@ -84,6 +85,7 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	video: VideoView,
 	atprotocollections: CollectionsView,
 	blueskyPost: BlueskyPostView,
+	pinnedPost: PinnedPostView,
 	recentTealFMPlays: TealView,
 	recentRockskyPlays: RockskyView,
 	npmxLikes: NpmxView,
@@ -116,6 +118,7 @@ export const LOADED_KEYS: Readonly<
 	blueskyFeed: (settings, did) => settings.did || settings.handle || did,
 	atprotocollections: () => undefined,
 	blueskyPost: (settings) => String(settings.uri),
+	pinnedPost: (settings, did) => settings.did || did,
 	recentTealFMPlays: () => undefined,
 	recentRockskyPlays: () => undefined,
 	npmxLikes: () => undefined,
@@ -162,6 +165,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	video: () => import('./video/VideoView.svelte'),
 	atprotocollections: () => import('./collections/CollectionsView.svelte'),
 	blueskyPost: () => import('./bluesky-post/BlueskyPostView.svelte'),
+	pinnedPost: () => import('./pinned-post/PinnedPostView.svelte'),
 	recentTealFMPlays: () => import('./teal/TealView.svelte'),
 	recentRockskyPlays: () => import('./rocksky/RockskyView.svelte'),
 	npmxLikes: () => import('./npmx/NpmxView.svelte'),

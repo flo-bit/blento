@@ -13,7 +13,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 		return route.continue();
 	});
 	await page.goto('/edit/try');
-	await button(page, 'Make it yours: edit Blank').click({ timeout: 45000 });
+	await button(page, 'Start editing: Blank').click({ timeout: 45000 });
 	await page.locator('[data-plus]').click();
 	await button(page, 'Live').click();
 	await button(page, 'Bluesky posts').click();

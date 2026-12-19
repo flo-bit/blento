@@ -151,6 +151,19 @@ const curated: Record<string, Example[]> = {
 			saved: { feed: posts(['Spent the afternoon on the harbor. More photos soon.']) }
 		}
 	],
+	pinnedPost: [
+		{
+			id: 'flo',
+			live: true,
+			name: 'flo-bit.dev',
+			owner: FLO,
+			settings: {},
+			saved: {
+				post: posts(['Everything I make lives at atmo.page. Say hi!'])[0].post,
+				state: 'pinned'
+			}
+		}
+	],
 	blueskyPost: [
 		{
 			id: 'bluesky',

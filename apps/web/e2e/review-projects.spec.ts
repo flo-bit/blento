@@ -28,7 +28,7 @@ test('Projects share one guest document, order, layouts and page history', async
 	context
 }) => {
 	await page.goto('/edit/try');
-	await button(page, 'Make it yours: edit Blank').click({ timeout: 60000 });
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 	await add(page);
 	await field(page).fill('alpha.example beta.example');
 	await field(page).press('Enter');
@@ -84,7 +84,7 @@ test('a failed write keeps the edit in memory, then retries without touching the
 	page
 }) => {
 	await page.goto('/edit/try');
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await add(page);
 	await expect(saved(page)).toBeVisible();
 	await page.evaluate(() => {
@@ -125,7 +125,7 @@ test('a failed write keeps the edit in memory, then retries without touching the
 });
 test('drag cancels on an intervening reorder and measures the final drop', async ({ page }) => {
 	await page.goto('/edit/try');
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await add(page);
 	await field(page).fill('alpha.example beta.example gamma.example');
 	await field(page).press('Enter');

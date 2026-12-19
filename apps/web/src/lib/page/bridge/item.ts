@@ -452,6 +452,11 @@ function view(node: AnyNode): Mapped {
 	if (at(source, TOOLS) && source.method === 'tools.atmo.api.getListenbrainzNowPlaying') {
 		return card('listenbrainzNowPlaying', { username: str(params.user), href });
 	}
+	if (at(source, BSKY) && source.method === 'app.bsky.actor.getProfile') {
+		if (isOwner(params.actor)) return card('pinnedPost');
+		const actor = str(params.actor);
+		if (actor?.startsWith('did:')) return card('pinnedPost', { did: actor });
+	}
 	return fallbackOf(node);
 }
 

@@ -1,0 +1,47 @@
+<script lang="ts">
+	// The header of a choice inside the Content picker: Back, the service and Close in one row.
+	// It replaces the sheet's own title (see the Add sheet's class in PageEditor).
+	import type { Snippet } from 'svelte';
+	import { Button, Icon } from '@atmo-dev/kit';
+	import { ChevronLeft, X, type IconNode } from '@sketchyicons/svelte';
+	import type { TileLogo } from '../tile-logos.ts';
+	import TileMark from './TileMark.svelte';
+	let {
+		title,
+		icon,
+		logo,
+		onback,
+		onclose,
+		children
+	}: {
+		title: string;
+		icon: IconNode;
+		logo?: TileLogo;
+		onback: () => void;
+		onclose: () => void;
+		/** Where it is added, under the title. */
+		children?: Snippet;
+	} = $props();
+</script>
+
+<div data-picker-header class="mb-2 flex min-w-0 items-center gap-1.5">
+	<Button size="sm" variant="ghost" class="size-9 shrink-0 p-0" aria-label="Back" onclick={onback}>
+		<Icon img={ChevronLeft} size={18} />
+	</Button>
+	<span class="grid size-7 shrink-0 place-items-center" aria-hidden="true">
+		<TileMark {icon} {logo} size={20} />
+	</span>
+	<div class="grid min-w-0 flex-1">
+		<h3 class="truncate leading-tight font-medium">{title}</h3>
+		{@render children?.()}
+	</div>
+	<Button
+		size="sm"
+		variant="ghost"
+		class="size-9 shrink-0 p-0"
+		aria-label="Close"
+		onclick={onclose}
+	>
+		<Icon img={X} size={18} />
+	</Button>
+</div>

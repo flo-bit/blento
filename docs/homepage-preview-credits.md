@@ -17,4 +17,4 @@ The photos were resized proportionally and encoded as lossy WebP without croppin
 
 ## Profile picture
 
-`avatar.webp` (640 × 640), Blento's profile picture, is not a photo and has no outside source. Claude drew it for this preview on 15 December 2026 as a flat SVG of simple shapes, and it was exported to WebP with sharp at quality 88. It shows an invented cyclist in front of a tower silhouette that echoes the Osaka photo. It is not a portrait of a real person, and no stock art or image generator was used. Only the WebP is in the repository, not the SVG.
+`mina.webp` (640 × 640) is a crop of bust 16 from Pablo Stanley’s [Open Peeps](https://www.openpeeps.com/) (CC0), on a yellow background. Mina Mori is a fictional cyclist in the Bento starter.

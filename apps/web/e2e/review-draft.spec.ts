@@ -29,7 +29,7 @@ async function failStartup(page: Page) {
 
 test('a startup retry can reopen an existing draft before editing', async ({ page }) => {
 	await page.goto('/edit/try');
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await name(page).fill('Existing');
 	await expect(saved(page)).toBeVisible();
 	await failStartup(page);
@@ -40,7 +40,7 @@ test('a startup retry can reopen an existing draft before editing', async ({ pag
 test('retry from the banner saves in-memory edits only if storage is empty', async ({ page }) => {
 	await failStartup(page);
 	await button(page, 'Continue without saving').click();
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await name(page).fill('In memory');
 	await page.getByRole('alert').getByRole('button', { name: 'Retry reading' }).click();
 	await expect(saved(page)).toBeVisible();
@@ -52,12 +52,12 @@ test('Publish retry cannot overwrite an unread draft or drop edits without conse
 	page
 }) => {
 	await page.goto('/edit/try');
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await name(page).fill('Original');
 	await expect(saved(page)).toBeVisible();
 	await failStartup(page);
 	await button(page, 'Continue without saving').click();
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await name(page).fill('In memory');
 	await button(page, 'Publish').click();
 	await button(page, 'Retry reading').click();

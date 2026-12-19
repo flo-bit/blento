@@ -22,13 +22,37 @@ export type FeedSource = {
 	pins?: string[];
 	soonest?: boolean;
 };
-export const presentations = ['stack', 'headlines', 'grid', 'carousel', 'gallery'] as const;
+export const presentations = [
+	'stack',
+	'list',
+	'headlines',
+	'grid',
+	'featured',
+	'carousel',
+	'gallery'
+] as const;
 export type Presentation = (typeof presentations)[number];
 export type Feed = { sources: FeedSource[]; count: number; presentation?: Presentation };
 
 /** Gallery is opt-in. Existing posts-with-media lists, grids and carousels keep their view. */
 export function gallerySources(sources: FeedSource[]) {
 	return sources.length > 0 && sources.every((s) => s.kind === 'posts' && s.mediaOnly === true);
+}
+
+/** The layouts these sources can fill: Gallery needs photos, Titles needs titled entries. */
+export function layoutsFor(sources: FeedSource[]): Presentation[] {
+	return presentations.filter(
+		(name) =>
+			(name !== 'gallery' || gallerySources(sources)) &&
+			(name !== 'headlines' || !sources.some((s) => s.kind === 'posts'))
+	);
+}
+
+/** The closest layout the sources can still fill, so a source change never strands a view. */
+export function fitPresentation(feed: Feed): Presentation | undefined {
+	const current = feed.presentation;
+	if (!current || layoutsFor(feed.sources).includes(current)) return current;
+	return current === 'gallery' ? 'grid' : 'stack';
 }
 
 export const feedNames = {

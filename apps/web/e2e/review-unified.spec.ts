@@ -24,7 +24,7 @@ test('a layout gift takes precedence over selecting a new starter', async ({ pag
 
 test('a gallery starter keeps real images through guest reload', async ({ page }) => {
 	await page.goto('/edit/try?layout=gallery');
-	await page.getByRole('button', { name: 'Make it yours: edit Gallery' }).click({ timeout: 45000 });
+	await page.getByRole('button', { name: 'Start editing: Gallery' }).click({ timeout: 45000 });
 	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
 	await page.reload();
 	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
@@ -57,7 +57,7 @@ for (const first of ['url', 'picker'])
 			}
 		}
 		await page.goto('/edit/try');
-		await button('Make it yours: edit Blank').click({ timeout: 45000 });
+		await button('Start editing: Blank').click({ timeout: 45000 });
 		await link(first, 'a');
 		await expect(sections).toHaveAttribute('data-section', 'links');
 		await button('Undo').click();
@@ -88,7 +88,7 @@ for (const width of [1280, 390])
 		const add = () => page.locator('[data-plus]').click();
 		const tile = (name: string) => button(name).and(page.locator('[data-tile]')).click();
 		await page.goto('/edit/try');
-		await button('Make it yours: edit Blank').click({ timeout: 45000 });
+		await button('Start editing: Blank').click({ timeout: 45000 });
 		await expect(sections).toHaveCount(0);
 		await add();
 		await button('Layouts').click();
@@ -124,18 +124,18 @@ for (const width of [1280, 390])
 		await add();
 		await button('New page').click();
 		await page.getByLabel('Page title').fill('Work');
-		await expect(button('Projects')).toHaveCount(0);
-		await expect(button('Blog')).toHaveCount(0);
+		await expect(button('Projects')).toHaveCount(1);
+		await expect(button('Blog')).toHaveCount(1);
 		await button('Blank').press('ArrowRight');
 		await button('Music').press('ArrowRight');
-		await expect(page.locator('[data-page-sample]')).toContainText('Atmosphere apps');
+		await expect(page.locator('[data-page-sample]')).toContainText('App directory');
 		await button('Add page').click();
 		await expect(sections).toHaveCount(1);
-		await expect(sections.first()).toContainText('Atmosphere apps');
+		await expect(sections.first()).toContainText('App directory');
 		await page.waitForTimeout(1000);
 		await page.reload();
 		await expect(sections.nth(1)).toHaveAttribute('data-section', 'accordion');
 		await expect(sections.last().getByRole('button', { name: 'Clock', exact: true })).toBeVisible();
 		await page.getByText('Work', { exact: true }).first().click();
-		await expect(sections.first()).toContainText('Atmosphere apps');
+		await expect(sections.first()).toContainText('App directory');
 	});

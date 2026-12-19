@@ -11,6 +11,18 @@ import type { FeedEvents, ListEntry } from './types.ts';
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
 const str = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
+const web = (value: unknown) => {
+	const href = str(value);
+	return href && href.length <= 2048 && /^https:\/\/[^\s"'<>]+$/i.test(href) ? href : undefined;
+};
+/** A document's cover, through the public image CDN (only for a blob of the repo itself). */
+function cover(repo: string, value: unknown) {
+	const link = obj(obj(value).ref).$link;
+	if (obj(value).$type !== 'blob' || typeof link !== 'string' || !/^b[a-z2-7]{20,100}$/.test(link))
+		return;
+	if (!/^did:[a-z]+:[a-zA-Z0-9._:%-]{1,2000}$/.test(repo)) return;
+	return `https://cdn.bsky.app/img/feed_thumbnail/plain/${repo}/${link}@jpeg`;
+}
 
 /** The editor and published lists share the conversion, including post labels and embeds. */
 export async function listEntry(
@@ -33,7 +45,8 @@ export async function listEntry(
 				href,
 				title,
 				description: compact ? undefined : str(item.summary),
-				date: str(item.publishedAt) ?? str(item.date)
+				date: str(item.publishedAt) ?? str(item.date),
+				...(web(item.image) && { image: web(item.image) })
 			};
 		return;
 	}
@@ -62,7 +75,10 @@ export async function listEntry(
 		internal: !!internal,
 		title: str(value.title) ?? 'Untitled',
 		description,
-		date: str(value.publishedAt)
+		date: str(value.publishedAt),
+		...(cover(entry.record.repo, value.coverImage) && {
+			image: cover(entry.record.repo, value.coverImage)
+		})
 	};
 }
 

@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { designs, family } from '#lib/page-editor/design/catalog.ts';
 import Preview from './Preview.svelte';
-import { avatar, copy } from './preview-content.ts';
+import { avatar, siteOf } from './preview-content.ts';
 import { layoutDefault } from './preview-choice.ts';
 import { homeTheme } from './home-state.ts';
 import { editSections } from './edit-draft.ts';
@@ -15,7 +15,6 @@ import { layouts as entries, readLayout, type LayoutId } from './SwitcherLayouts
 const page = vi.hoisted(() => ({ url: new URL('https://atmo.page/'), data: {} }));
 vi.mock('$app/state', () => ({ page }));
 
-const href = (path: string) => (path === '/' ? '/?layout=x' : `/?layout=x&page=${path}`);
 /** Don't count links' addresses or the board's screen-reader heading. */
 const visibleText = (body: string) =>
 	body
@@ -33,16 +32,17 @@ const meta = {
 	canonical: 'https://atmo.page/',
 	openGraphImage: 'https://atmo.page/atmo/og-home.png'
 };
-const draw = (layout: LayoutId, choice = layoutDefault(layout), path = '/') =>
-	render(Preview, { props: { layout, choice, path, href, meta } });
+const draw = (layout: LayoutId, choice = layoutDefault(layout)) =>
+	render(Preview, { props: { layout, choice, meta } });
 
 describe('the homepage draws the starter as it would be published', () => {
 	it.each(entries.filter(({ id }) => id !== 'blank'))(
 		'$id: names the site and says what it is, once',
 		({ id }) => {
 			const lines = visibleText(draw(id).body);
-			expect(lines.filter((line) => line === copy.name)).toHaveLength(1);
-			expect(lines.join(' ').split(copy.what)).toHaveLength(2);
+			const site = siteOf(id);
+			expect(lines.filter((line) => line === site.name)).toHaveLength(1);
+			expect(lines.join(' ').split(site.description)).toHaveLength(2);
 			expect(lines.join(' ')).not.toMatch(/\b(pulp|issue|salt air|warm keyboard|lorem ipsum)\b/i);
 		}
 	);
@@ -102,23 +102,12 @@ describe('the homepage draws the starter as it would be published', () => {
 		}
 	});
 
-	it('Projects: links each print to its own page, and opens a page from the address', () => {
-		const index = draw('carousel').body;
-		expect(index).toContain(`href="${href('/toucan').replace('&', '&amp;')}"`);
-		expect(index.match(/class="project-cover"/g)).toHaveLength(3);
-		const study = draw('carousel', layoutDefault('carousel'), '/toucan').body;
-		expect(study).toContain('aria-current="page"');
-		expect(visibleText(study).join(' ')).toContain('Toucan');
-	});
-
-	it('opens the home page for a page the layout does not have', () => {
-		const body = draw('grid', layoutDefault('grid'), '/toucan').body;
-		expect(body).toContain('profile-name');
-		expect(body).not.toContain('Toucan');
+	it.each(entries)('$id: has no page switcher or links to nested template pages', ({ id }) => {
+		expect(draw(id).body).not.toMatch(/class="project-cover"|aria-label="Pages"|&amp;page=/);
 	});
 
 	it('has the homepage’s title and sharing image, once, and no guest identity', () => {
-		const { head } = draw('carousel', layoutDefault('carousel'), '/toucan');
+		const { head } = draw('carousel');
 		expect(head.match(/<title>/g)).toHaveLength(1);
 		expect(head).toContain('<title>atmo.page</title>');
 		expect(head.match(/property="og:image"/g)).toHaveLength(1);
@@ -140,16 +129,6 @@ describe('the homepage draws the starter as it would be published', () => {
 			}
 		}
 	);
-
-	it('Blog: opens a sample post on the starter’s own post page', () => {
-		const list = draw('blog').body;
-		const link = /href="(\/\?layout=x&amp;page=\/posts\/[\w-]+)"/.exec(list)?.[1];
-		expect(link).toBeTruthy();
-		const path = new URLSearchParams(link!.replaceAll('&amp;', '&').split('?')[1]).get('page')!;
-		const post = draw('blog', layoutDefault('blog'), path).body;
-		expect(post).toContain('<article');
-		expect(post).not.toContain('Not found.');
-	});
 
 	it('offers Blank and eleven layouts, and still opens old Hero, Collage, Webspace and Canvas links', () => {
 		expect(entries).toHaveLength(12);

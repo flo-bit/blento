@@ -67,7 +67,7 @@ test('Bluesky Media stays a photo gallery through guest reload and Preview', asy
 		await expect(page.getByText('Post body')).toHaveCount(0);
 	}
 	await page.goto('/?layout=blank');
-	await button('Make it yours: edit Blank').click({ timeout: 90000 });
+	await button('Start editing: Blank').click({ timeout: 90000 });
 	await plus.click({ timeout: 60000 });
 	await page.getByRole('tab', { name: 'Layouts' }).click();
 	await button('Gallery').click();
@@ -77,14 +77,19 @@ test('Bluesky Media stays a photo gallery through guest reload and Preview', asy
 	const input = page.getByPlaceholder('Handle, profile or post link');
 	await input.fill('https://bsky.app/profile/studio.example');
 	await input.press('Enter');
-	await button('Media').click();
+	// An empty gallery offers photos only: no Posts and Photos filter, no single posts.
+	await expect(page.getByRole('group', { name: 'Show' })).toHaveCount(0);
+	await expect(page.locator('[data-post]')).toHaveCount(0);
+	await button('Recent photos').click();
 	await checkPhoto();
 	await expect(section.locator('[data-free]')).toHaveCount(0);
 	await section.hover();
 	await expect(button('Layout: Gallery')).toBeVisible();
-	await button('Bluesky').click();
-	await page.getByLabel('Limit for source 1').selectOption('3');
-	await button('Save changes').click();
+	await section.locator('[data-source-button]').click();
+	const editor = page.locator('[data-source-editor]');
+	for (let i = 0; i < 3; i++) await editor.getByRole('button', { name: 'Show fewer' }).click();
+	await expect(editor.locator('output')).toHaveText('3');
+	await page.keyboard.press('Escape');
 	await expect(button('Layout: Gallery')).toHaveCount(1);
 	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
 	await page.reload();

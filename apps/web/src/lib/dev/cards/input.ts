@@ -14,6 +14,7 @@ const DID = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/i;
 /** Cards that read the page owner's own records: an account is all they need. */
 export const OWNER_CARDS = new Set([
 	'latestPost',
+	'pinnedPost',
 	'blueskyFeed',
 	'recentTealFMPlays',
 	'recentRockskyPlays',

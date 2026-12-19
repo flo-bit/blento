@@ -13,6 +13,7 @@ import { layoutCode, readLayout } from '../page/layout-link.ts';
 import { useLayout } from './layout-link.ts';
 import { setType } from './appearance.ts';
 import { starter } from '#lib/home/iterations/starter.ts';
+import { legacyProjects } from '#lib/home/iterations/legacy-projects.fixture.ts';
 import { revive } from '#lib/home/iterations/revive.ts';
 import { layoutDefault } from '#lib/home/iterations/preview-choice.ts';
 
@@ -45,6 +46,7 @@ it('adds Blank or a native starter and its media without replacing the site or t
 	const first = ed.page.value.path;
 	const load = async () => new Blob(['test'], { type: 'image/webp' });
 	const projects = await starter('carousel', layoutDefault('carousel'), 'https://atmo.page', load);
+	legacyProjects(projects.doc);
 	expect(addMenuPage(ed, 'Work', projects.doc)).toBeUndefined();
 	const copy = await starter('gallery', layoutDefault('gallery'), 'https://atmo.page', load);
 	const added = addMenuPage(ed, 'Work', revive(copy.doc, copy.images));
@@ -63,6 +65,30 @@ it('adds Blank or a native starter and its media without replacing the site or t
 	expect(ed.pages).toHaveLength(3);
 	expect(ed.doc.tasks).toHaveLength(copy.doc.tasks.length);
 });
+
+it.each(['carousel', 'blog'] as const)(
+	'adds %s as a single page in one undo step',
+	async (layout) => {
+		const doc = blankDocument('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', '3lcqwrgw7yy22');
+		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+		const copy = await starter(
+			layout,
+			layoutDefault(layout),
+			'https://atmo.page',
+			async () => new Blob(['test'], { type: 'image/webp' })
+		);
+		const key = addMenuPage(ed, 'Work', revive(copy.doc, copy.images));
+		expect(key).toBeTruthy();
+		expect(ed.pages).toHaveLength(2);
+		expect(ed.content.map((node) => node.preset)).toContain(
+			layout === 'carousel' ? 'split' : 'list'
+		);
+		expect(ed.doc.tasks.every((task) => task.page === key)).toBe(true);
+		ed.undo();
+		expect(ed.pages).toHaveLength(1);
+		expect(ed.doc.tasks).toHaveLength(0);
+	}
+);
 
 it('only reads supported header presentation fields', () => {
 	expect(readHeader({ header: { layout: 'unknown', fade: true } })).toBeUndefined();

@@ -22,7 +22,7 @@ test.beforeEach(async ({ context, page, baseURL }) => {
 		return route.continue();
 	});
 	await page.goto('/edit/try');
-	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click({ timeout: 60000 });
+	await page.getByRole('button', { name: 'Start editing: Blank' }).click({ timeout: 60000 });
 	await siteName(page).fill('Shared start');
 	await expect(saved(page)).toBeVisible();
 });
@@ -110,7 +110,7 @@ test('starter Undo and Redo keep one writer through toolbar remount and Preview'
 	const redo = page.getByRole('button', { name: 'Redo', exact: true });
 	await undo.click();
 	await undo.click();
-	await expect(page.getByRole('button', { name: 'Make it yours: edit Blank' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start editing: Blank' })).toBeVisible();
 	await redo.click();
 	await redo.click();
 	await expect(siteName(page)).toHaveValue('Shared start');

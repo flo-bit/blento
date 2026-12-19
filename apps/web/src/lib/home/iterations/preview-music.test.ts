@@ -3,7 +3,6 @@ import { validateRecord } from '@atmo-dev/kit/page';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { cellOf, openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
-import { copy } from './preview-content.ts';
 import { music } from './preview-music.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -23,27 +22,24 @@ const node = (ed: EditorState, id: string) => ed.find(`preview-${id}`)!.node;
 
 describe('Music', () => {
 	it('keeps the sleeve and the list independently editable', () => {
-		const [sleeve, list, liner, credits, resources] = music('https://local.test');
+		const [sleeve, list, liner, credits] = music();
 		expect(sleeve.id).toBe('preview-release');
 		expect(sleeve.preset).toBe('grid');
 		expect(sleeve.children?.map((node) => node.content)).toMatchObject([
-			{ text: copy.name },
-			{ text: copy.what },
 			{ image: { ref: { $link: 'orbit' } } },
 			{ text: 'Orbit' },
-			{ text: 'Three electronic instrumentals' }
+			{ text: 'Lumen' },
+			{ text: 'Electronic music from Kyoto' }
 		]);
-		expect(sleeve.children?.[2].id).toBe('preview-orbit');
+		expect(sleeve.children?.[0].id).toBe('preview-orbit');
 		expect(list).toMatchObject({ id: 'preview-tracks', preset: 'links' });
 		expect(list.children?.map((node) => node.content)).toMatchObject([
-			{ title: 'Near Side', uri: 'https://atmo.page/home/preview/music/near-side.mp3' },
-			{ title: 'Transit', uri: 'https://atmo.page/home/preview/music/transit.mp3' },
-			{ title: 'Afterglow', uri: 'https://atmo.page/home/preview/music/afterglow.mp3' }
+			{ title: 'Near Side · 0:38', uri: 'https://atmo.page/home/preview/music/near-side.mp3' },
+			{ title: 'Transit · 0:38', uri: 'https://atmo.page/home/preview/music/transit.mp3' },
+			{ title: 'Afterglow · 0:31', uri: 'https://atmo.page/home/preview/music/afterglow.mp3' }
 		]);
 		expect([liner.preset, credits.preset]).toEqual(['text', 'text']);
-		expect(resources.children?.map((node) => node.content)).toMatchObject([
-			{ title: copy.try, uri: 'https://local.test/edit/try' }
-		]);
+		expect(JSON.stringify(music())).not.toContain('/edit/try');
 	});
 
 	it.each(['wide', 'default'] as const)('locks its cards together: %s', (arrangement) => {
@@ -85,7 +81,7 @@ describe('Music', () => {
 			'https://local.test/new.mp3',
 			'near-side.mp3',
 			'afterglow.mp3',
-			'/edit/try'
+			'Music & artwork'
 		])
 			expect(text).toContain(kept);
 		expect(text).not.toContain('transit.mp3');

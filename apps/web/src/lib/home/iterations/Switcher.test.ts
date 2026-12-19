@@ -1,13 +1,23 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import Samples from '#lib/page-editor/design/Samples.svelte';
-import { designs, family, palettes, swatch, type Swatch } from '#lib/page-editor/design/catalog.ts';
+import { contrast } from '@atmo-dev/kit/page-theme';
+import {
+	designs,
+	family,
+	palettes,
+	rgb,
+	swatch,
+	type Swatch
+} from '#lib/page-editor/design/catalog.ts';
 import {
 	effective,
 	layoutDefault,
 	paletteNames,
+	colorsOf,
 	pickColor,
 	pickPalette,
+	pickTheme,
 	readStyle,
 	writeStyle
 } from './preview-choice.ts';
@@ -118,15 +128,17 @@ describe('the dock', () => {
 			const picked = pickColor({ ...choice, design }, 'accent', { r: 1, g: 2, b: 3 });
 			const body = wheel(fan, picked);
 			const items = fan === 'layout' ? layouts : homeDesigns;
-			const cards = body.match(/<button\b.*?<\/button>/gs)!;
+			const cards = body.match(/<button\b[^>]*class="design-sample.*?<\/button>/gs)!;
 			expect(cards).toHaveLength(items.length);
 			expect(body.match(/data-raised=/g)).toHaveLength(1);
 			expect(body).toContain(`--palette-font: ${family(design.heading).replaceAll('"', '&quot;')}`);
 			cards.forEach((card, i) => {
 				const { name } = items[i];
 				expect(card).toContain(`aria-label="${name}"`);
-				expect(card).toContain(`--paper: #${swatch(picked)[0]}`);
-				expect(card).toContain('--pop: #010203');
+				// A theme's card is in its own colors; a template's in what is on the page.
+				const own = fan === 'theme' ? swatch(pickTheme(picked, homeDesigns[i])) : swatch(picked);
+				expect(card).toContain(`--paper: #${own[0]}`);
+				expect(card).toContain(`--pop: #${own[3]}`);
 				expect(card.match(/clip-path: polygon/g)).toHaveLength(2);
 				const text = card.replace(/<[^>]*>|\s/g, '');
 				expect(text).toBe(
@@ -139,6 +151,9 @@ describe('the dock', () => {
 					);
 					expect(card).toContain(`--weight: ${candidate.weight}`);
 					expect(card).toContain(`--case: ${candidate.casing ?? 'none'}`);
+					const tracking = { tight: '-0.045em', regular: '0em', open: '0.045em' };
+					expect(card).toContain(`--tracking: ${tracking[candidate.headingTracking ?? 'regular']}`);
+					if (candidate.outline) expect(card).toContain(`data-outline="${candidate.outline}"`);
 				}
 			});
 		}
@@ -162,13 +177,62 @@ describe('the dock', () => {
 			expect(flat.detail).not.toBe('var(--pop)');
 		}
 	);
-	it('starts closed, with Make it yours beside the three choices', () => {
+	it.each(['light', 'dark'] as const)(
+		'keeps %s body text and small sample labels legible',
+		(scheme) => {
+			for (const palette of paletteNames) {
+				const colors = swatch({ ...choice, scheme, palette });
+				const [paper, panel, text, accent, field = accent] = colors;
+				const { index, name, primary } = printInks(colors);
+				for (const bg of [paper, panel])
+					expect(contrast(rgb(text), rgb(bg)), palette).toBeGreaterThanOrEqual(7);
+				for (const [fg, bg] of [
+					[index, accent],
+					[name, paper],
+					[primary, field]
+				])
+					expect(contrast(rgb(fg), rgb(bg)), palette).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	);
+	it('starts closed, with Start editing beside Templates and Themes', () => {
 		const { body } = render(Switcher, {
 			props: { layout: 'links', choice, onlayout: nothing, onchoice: nothing, ontry: nothing }
 		});
 		expect(body).not.toContain('role="dialog"');
-		expect(body).toContain('aria-label="Make it yours: edit Links"');
+		expect(body).toContain('aria-label="Start editing: Links"');
+		expect(body).toContain('aria-label="Templates: Links"');
+		expect(body).toContain('aria-label="Themes: Swiss"');
+		expect(body).not.toContain('data-fan="colors"');
+		expect(body).not.toMatch(/Make it yours|Set style|Set colors|>\s*Layout\s*</);
 		expect(designs).toContain(choice.design);
+	});
+	it('names an alternative palette with its theme', () => {
+		const { body } = render(Switcher, {
+			props: {
+				layout: 'grid',
+				choice: pickPalette(choice, 'Cobalt'),
+				onlayout: nothing,
+				onchoice: nothing,
+				ontry: nothing
+			}
+		});
+		expect(body).toContain('aria-label="Themes: Swiss, Cobalt"');
+	});
+	it('offers the raised theme’s curated colors as small swatches', () => {
+		const body = wheel('theme', effective('grid', {}));
+		const group = /aria-label="Colors for Swiss"(.*?)<\/div>/s.exec(body)![1];
+		const names = [...group.matchAll(/data-swatch="([^"]+)"/g)].map(([, name]) => name);
+		expect(names).toEqual(colorsOf(homeDesigns[0]));
+		expect(group.match(/aria-pressed="true"/g)).toHaveLength(1);
+		// A palette from elsewhere (an old link) is offered too, as the current one.
+		const other = wheel('theme', pickPalette(choice, 'Bonbon'));
+		expect(other).toContain('data-swatch="Bonbon"');
+		expect(wheel('layout')).not.toContain('data-swatch');
+	});
+	it('calls Bento by its name for new visitors', () => {
+		expect(layouts[0]).toMatchObject({ id: 'grid', name: 'Bento' });
+		expect(layouts.map(({ name }) => name)).not.toContain('Blento');
 	});
 	it('prints each layout card in the style and colors selecting it shows', () => {
 		const resolve = (id: (typeof layouts)[number]['id']) => effective(id, {});
@@ -227,11 +291,11 @@ describe('the dock', () => {
 		});
 		expect(body).toContain('id="switcher-layout"');
 		expect(body).toContain('aria-expanded="true"');
-		// The arrow leads on to the next choice while one is open.
-		expect(body).toContain('aria-label="Set style"');
-		expect(body).not.toContain('Make it yours');
+		// Start editing stays one press away while a fan is open.
+		expect(body).toContain('aria-label="Start editing: Bento"');
+		expect(body).not.toContain('Set style');
 	});
-	it('offers only Style and Colors in the editor, with Done at the end', () => {
+	it('offers Themes and Customize in the editor, with Done at the end', () => {
 		const { body } = render(Switcher, {
 			props: {
 				layout: 'blank',
@@ -245,6 +309,8 @@ describe('the dock', () => {
 			}
 		});
 		expect(body).not.toContain('data-fan="layout"');
+		expect(body).toContain('data-fan="theme"');
+		expect(body).toContain('data-fan="colors"');
 		expect(body).toContain('aria-label="Done"');
 		expect(body).not.toContain('Cancel');
 		expect(body).not.toContain('addEventListener');

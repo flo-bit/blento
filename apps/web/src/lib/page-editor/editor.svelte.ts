@@ -82,6 +82,7 @@ import {
 import { isSticker } from '../page/stickers.ts';
 import { newTile, webTile } from './webtile.ts';
 import { atmochiPet, newPet } from './atmochi.ts';
+import { newPinned, pinnedPost } from './pinned.ts';
 import { tileAddress } from '../page/webtile.ts';
 import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
@@ -100,7 +101,7 @@ import {
 } from '../page/canvas.ts';
 import { sectionLook, withSectionLook, type SectionLook } from '../page/section-look.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
-import { isSocialGroup, lookKey, type SocialGroup } from '../page/social.ts';
+import { isSocialGroup, lookKey, SOCIAL_PRESET, type SocialGroup } from '../page/social.ts';
 import { bigSocialSettings, socialBatch, socialNode } from './social.ts';
 import { replaceSide, splitPanel, splitSide, type SplitSlot } from '../page/split.ts';
 import {
@@ -200,6 +201,10 @@ export class EditorState {
 	#load: () => Promise<PageDocument>;
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string; url?: string }[]>;
+	/** The signed-in owner's handle, for naming their own sources. */
+	ownerHandle = $state<string>();
+	/** What a connected list currently shows on the canvas, for labels and layout thumbnails. */
+	listEntries?: (id: string) => import('../page/types.ts').ListEntry[] | undefined;
 
 	constructor(
 		core: CorePageEditor,
@@ -319,6 +324,7 @@ export class EditorState {
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return elementOf(plyr.cardType)?.type;
 		if (atmochiPet.match(node)) return atmochiPet;
+		if (pinnedPost.match(node)) return pinnedPost;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
@@ -615,13 +621,15 @@ export class EditorState {
 							}
 						: type === atmochiPet
 							? newPet(this.did, this.page.key ?? this.open, id, placement)
-							: newCardNode(type, settings, {
-									id,
-									page: this.page.key ?? this.open,
-									did: this.did,
-									...(type.defaultColor ? { color: type.defaultColor } : {}),
-									...(placement ? { placement } : {})
-								});
+							: type === pinnedPost
+								? newPinned(settings, this.did, this.page.key ?? this.open, id, placement)
+								: newCardNode(type, settings, {
+										id,
+										page: this.page.key ?? this.open,
+										did: this.did,
+										...(type.defaultColor ? { color: type.defaultColor } : {}),
+										...(placement ? { placement } : {})
+									});
 		if ('error' in made) return made;
 		if (target) {
 			if (made.node.content?.$type !== 'page.atmo.content#link')
@@ -928,6 +936,74 @@ export class EditorState {
 			if (Object.keys(theme).length) target.value.theme = theme;
 			else delete target.value.theme;
 		});
+	}
+
+	/** One large icon and a row of icons hold the same link. Switch between them in one undoable
+	 * edit that keeps the card's id, placement, link, title, colour and icon image. */
+	setSocialShape(node: PageNode, shape: 'single' | 'row'): string | undefined {
+		const type = this.typeOf(node);
+		const { id } = node;
+		// What belongs to the link itself; everything else (caption, placement, colour, unknown
+		// fields) belongs to the card and stays on the card in either shape.
+		const LINK = ['content', 'presentation', 'fallback'] as const;
+		const SHAPE = ['kind', 'preset', 'layout', 'children', 'generatedChildren', 'inputs'] as const;
+		const cardOf = (from: PageNode) => {
+			const rest: Record<string, unknown> = { ...from };
+			for (const key of [...LINK, ...SHAPE]) delete rest[key];
+			return rest as Partial<PageNode>;
+		};
+		let next: PageNode;
+		let from = id,
+			to = id;
+		if (shape === 'row' && type?.type === 'bigsocial') {
+			if (node.content?.$type !== 'page.atmo.content#link') return 'Select a social icon.';
+			const taken = everyId(this.sections);
+			let child = `social-1`;
+			for (let n = 2; taken.has(child); n++) child = `social-${n}`;
+			to = child;
+			const card = cardOf(node);
+			// Looks differ by shape: the icon's own Look waits on the link for the way back.
+			const { look, ...style } = (node.style ?? {}) as Record<string, unknown>;
+			const link: PageNode = { id: child, kind: 'leaf' };
+			for (const key of LINK)
+				if (node[key] !== undefined) Object.assign(link, { [key]: node[key] });
+			if (look !== undefined) link.style = { look } as PageNode['style'];
+			next = {
+				...card,
+				id,
+				kind: 'container',
+				preset: SOCIAL_PRESET,
+				layout: {
+					$type: 'page.atmo.layout#flow',
+					direction: 'horizontal',
+					wrap: true,
+					align: 'center'
+				},
+				style: { ...style, align: 'center', verticalAlign: 'center' } as PageNode['style'],
+				children: [link]
+			};
+		} else if (shape === 'single' && isSocialGroup(node) && node.children!.length === 1) {
+			const [link] = node.children!;
+			from = link.id;
+			const card = cardOf(node);
+			const { align, verticalAlign, look, ...rest } = (node.style ?? {}) as Record<string, unknown>;
+			void align;
+			void verticalAlign;
+			void look;
+			const style = { ...link.style, ...rest };
+			next = { ...cardOf(link), ...card, id, kind: 'leaf' };
+			delete next.style;
+			for (const key of LINK)
+				if (link[key] !== undefined) Object.assign(next, { [key]: link[key] });
+			if (Object.keys(style).length) next.style = style as PageNode['style'];
+		} else return 'Choose a single icon.';
+		// Tasks such as a pending icon upload follow the link to its new id.
+		const tasks = tasksOf(this.doc, this.page, everyId([node])).map((task): PageTask =>
+			task.node === from ? ({ ...task, node: to } as PageTask) : task
+		);
+		const result = this.core.run('replaceNode', { page: this.open, node: next, tasks });
+		if ('error' in result) return result.error.message;
+		this.select(id);
 	}
 
 	/** The group is one card for placement and history, but every link is a real child node. */
@@ -1455,24 +1531,40 @@ export class EditorState {
 		}
 	}
 	feedDraft = $state.raw<{ feed: Feed; node?: PageNode; section: boolean; profile?: string }>();
+	/** An existing list being edited in place: its id. */
+	sourceEditing = $state<string>();
 	openFeed(feed: Feed, node?: PageNode, section = false, profile?: string) {
 		this.settingsOpen = false;
+		// An existing list is edited where it is; only a new one goes through the form.
+		if (node && this.find(node.id)) {
+			this.feedDraft = undefined;
+			this.sourceEditing = node.id;
+			return;
+		}
 		this.feedDraft = { feed, node, section, profile };
 	}
 	addFeedRow(feed: Feed = { sources: [{ kind: 'posts', count: 5 }], count: 5 }) {
 		return this.addNode(liveFeed, {}, { feed });
 	}
-	editFeed(node: PageNode, feed: Feed) {
+	/** One history step per edit. Edits with the same `key` in quick succession (a stepper
+	 * pressed several times) join one step. */
+	editFeed(node: PageNode, feed: Feed, key?: string) {
 		const current = this.find(node.id)?.node;
 		if (!current || !(readFeed(current) || this.cardFeed(current)))
 			return 'This feed is no longer available.';
 		try {
-			const result = this.core.run('replaceNode', {
+			const args = {
 				page: this.open,
 				node: withFeed(current, feed),
 				tasks: tasksOf(this.doc, this.page, everyId([current]))
-			});
-			if ('error' in result) return result.error.message;
+			};
+			const tx = key ? this.core.transaction({ key: `feed:${node.id}:${key}` }) : undefined;
+			const result = tx ? tx.run('replaceNode', args) : this.core.run('replaceNode', args);
+			if ('error' in result) {
+				tx?.cancel();
+				return result.error.message;
+			}
+			tx?.commit();
 		} catch (error) {
 			return error instanceof Error ? error.message : 'Could not change the feed.';
 		}

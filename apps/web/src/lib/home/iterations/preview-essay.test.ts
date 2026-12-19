@@ -62,8 +62,8 @@ describe('Photo essay in the editor', () => {
 	});
 
 	it('keeps the sample credits in the source notes, not in someone’s new site', () => {
-		const text = JSON.stringify(essay('https://local.test'));
-		expect(text.match(/https?:\/\/[^)"]+/g)).toEqual(['https://local.test/edit/try']);
+		const text = JSON.stringify(essay());
+		expect(text).not.toMatch(/https?:\/\//);
 		const doc = readFileSync(file('../../docs/homepage-essay-credits.md'), 'utf8');
 		expect(doc.match(/https:\/\/unsplash\.com\/photos\//g)).toHaveLength(6);
 		for (const [, photo] of text.matchAll(/"\$link":"([^"]+)"/g))

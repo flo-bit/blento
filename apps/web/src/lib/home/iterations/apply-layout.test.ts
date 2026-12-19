@@ -11,7 +11,7 @@ import { importTrial } from '#lib/page-editor/guest.ts';
 import { openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { projectTarget } from '#lib/page-editor/cover-links.ts';
-import { projectPages } from './preview-projects.ts';
+import { legacyProjects, projectPages } from './legacy-projects.fixture.ts';
 
 vi.mock('$app/state', () => ({
 	page: { data: {}, params: {}, url: new URL('https://example.org/') }
@@ -43,6 +43,7 @@ it.each(['links', 'gallery', 'music', 'carousel'] as const)(
 			async () => pixel
 		);
 		applyLayout(copy.doc, layout);
+		if (layout === 'carousel') legacyProjects(copy.doc);
 		expect(issues(copy.doc)).toEqual([]);
 		const doc = structuredClone(copy.doc);
 		const urls: string[] = [];

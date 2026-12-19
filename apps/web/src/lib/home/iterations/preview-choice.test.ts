@@ -3,6 +3,7 @@ import {
 	applyChoice,
 	designs,
 	palettes,
+	readChoice,
 	rgb,
 	suggested,
 	swatch,
@@ -19,6 +20,7 @@ import {
 	effective,
 	layoutDefault,
 	pickColor,
+	colorsOf,
 	readPicked,
 	record,
 	writePicked,
@@ -38,56 +40,68 @@ const write = (choice: Choice, query = '') => {
 };
 const accent = { r: 12, g: 34, b: 56 };
 
-describe('theme and colors', () => {
-	it('starts neutral, and a theme never brings colors', () => {
+describe('themes', () => {
+	it('starts on the first theme, and each theme brings its own colors', () => {
 		let choice = read();
 		expect(choice).toMatchObject({ design: homeDesigns[0], palette: 'Signal' });
-		for (const design of homeDesigns) {
-			choice = pickTheme(choice, design);
-			expect(choice).toMatchObject({ design, palette: 'Signal', locked: true });
+		for (const design of homeDesigns.slice(1)) {
+			choice = pickTheme(pickPalette(choice, 'Voltage'), design);
+			expect(choice).toMatchObject({ design, palette: design.palette });
+			expect(choice.overrides).toBeUndefined();
+			expect(choice.locked).toBeFalsy();
 		}
-		for (const design of homeDesigns.slice(1))
-			expect(read(`theme=${design.name}`)).toMatchObject({ design, palette: 'Signal' });
+	});
+	it('picking the theme in use keeps its colors', () => {
+		const choice = pickPalette(read(), 'Cobalt');
+		expect(pickTheme(choice, choice.design)).toBe(choice);
 	});
 	it('colors never bring a theme', () => {
 		for (const palette of paletteNames)
 			expect(pickPalette(read('theme=Museum'), palette).design.name).toBe('Museum');
 	});
-
-	it.each(paletteNames)('%s stays through every theme once picked', (palette) => {
-		// Includes the palette the first theme suggests anyway.
-		let choice = pickPalette(read(), palette);
-		for (const design of designs) {
-			choice = pickTheme(choice, design);
-			expect(choice).toMatchObject({ design, palette, locked: true });
-		}
+	it.each(homeDesigns)('$name offers its own palette first and two others', (design) => {
+		const colors = colorsOf(design);
+		expect(colors[0]).toBe(design.palette);
+		expect(colors).toHaveLength(3);
+		expect(new Set(colors).size).toBe(3);
+		for (const palette of colors) expect(paletteNames).toContain(palette);
 	});
-
-	it('changed colors stay through every theme, and back', () => {
-		const mix = { palette: 'Cobalt', overrides: { accent } } as const;
-		const start: Choice = { ...pickMix(read(), mix), custom: { accent } };
-		const end = [...designs, start.design].reduce(pickTheme, start);
-		expect(end).toEqual(start);
-	});
-
-	it('a theme changes type, finish and shapes, and not the picked colors', () => {
-		const color = ['base', 'accent', 'designPalette', 'scheme'];
+	it('a theme changes type, finish, shapes and colors together', () => {
 		const start = pickPalette(read(), 'Bonbon');
-		const before = storedTheme(start);
 		const after = storedTheme(pickTheme(start, designs[2]));
-		for (const [key, value] of Object.entries(before)) {
-			if (color.includes(key)) expect(after).toHaveProperty(key, value);
-		}
-		expect(after).not.toHaveProperty('designName', designs[0].name);
-		expect(after).not.toHaveProperty('cardRadius', designs[0].cardRadius);
+		expect(after).toMatchObject(storedTheme(suggested(designs[2])));
+		expect(after).toHaveProperty('designName', designs[2].name);
 	});
-
 	it('goes back to the colors of the theme in use, when asked', () => {
 		const picked = { ...pickPalette(read('theme=Candy'), 'Cobalt'), custom: { accent } };
 		const choice = resetColors(picked);
 		expect(choice).toMatchObject({ palette: 'Bonbon', custom: { accent } });
 		expect(choice.overrides).toBeUndefined();
-		expect(pickTheme(choice, designs[1]).palette).toBe('Bonbon');
+	});
+	it('keeps a saved finish and its original palette when the catalog changes', () => {
+		const old = read('theme=Blueprint&colors=Cobalt');
+		const saved = {
+			...storedTheme(old),
+			cardRadius: 'sm',
+			designFinish: { weight: 550, border: 1, casing: 'uppercase', texture: 'grid', rule: 'none' }
+		};
+		const current = readChoice(saved, false);
+		expect(current).toMatchObject({ design: old.design, palette: 'Cobalt', overrides: undefined });
+		const changed = applyChoice(saved, current, pickPalette(current, 'Diazo'));
+		expect(changed).toMatchObject({
+			cardRadius: 'sm',
+			designFinish: saved.designFinish,
+			designPalette: { name: 'Diazo' }
+		});
+		expect(saved).toMatchObject({ designPalette: { name: 'Cobalt' } });
+	});
+	it('keeps a hand-made mix when its theme is picked again', () => {
+		const mix = { palette: 'Cobalt', overrides: { accent } } as const;
+		const start: Choice = { ...pickMix(read(), mix), custom: { accent } };
+		expect(pickTheme(start, start.design)).toEqual(start);
+		const other = pickTheme(start, designs[2]);
+		expect(other).toMatchObject({ custom: { accent }, palette: designs[2].palette });
+		expect(other.overrides).toBeUndefined();
 	});
 });
 
@@ -140,33 +154,57 @@ describe('light and dark', () => {
 	});
 });
 
-describe('each layout’s own style until one is picked', () => {
+describe('each template’s own theme until one is picked', () => {
 	const ids = layouts.map(({ id }) => id);
 	const candy = homeDesigns.find(({ name }) => name === 'Candy')!;
 	it('opens every layout in its own style and colors', () => {
 		for (const id of ids) expect(effective(id, {})).toMatchObject(layoutDefault(id));
 	});
-	it('a picked style follows every layout, and the colors keep following each layout', () => {
+	it('a picked theme follows every template with its colors', () => {
 		let picked: Picked = {};
 		picked = record('grid', picked, pickTheme(effective('grid', picked), candy));
-		expect(picked).toEqual({ design: candy });
-		for (const id of ids) {
-			const shown = effective(id, picked);
-			expect(shown.design).toBe(candy);
-			expect(shown.palette).toBe(layoutDefault(id).palette);
-		}
-	});
-	it('picked colors follow every layout, and the style keeps following each layout', () => {
-		let picked: Picked = {};
-		picked = record('links', picked, pickPalette(effective('links', picked), 'Ochre'));
 		expect(picked).toEqual({
-			colors: { palette: 'Ochre', overrides: undefined, custom: undefined }
+			design: candy,
+			colors: { palette: 'Bonbon', overrides: undefined, custom: undefined }
 		});
+		for (const id of ids)
+			expect(effective(id, picked)).toMatchObject({ design: candy, palette: 'Bonbon' });
+	});
+	it('a theme picked after another template still brings its own colors', () => {
+		let picked: Picked = {};
+		picked = record('music', picked, pickTheme(effective('music', picked), candy));
+		// Swiss is Blank's own theme: picking it on purpose brings Signal, not Marble.
+		const swiss = homeDesigns[0];
+		picked = record('blank', picked, pickTheme(effective('blank', picked), swiss));
+		expect(effective('blank', picked)).toMatchObject({ design: swiss, palette: 'Signal' });
+		expect(effective('music', picked)).toMatchObject({ design: swiss, palette: 'Signal' });
+	});
+	it('an alternative palette stays with its theme across templates', () => {
+		let picked: Picked = {};
+		picked = record('links', picked, pickTheme(effective('links', picked), candy));
+		picked = record('links', picked, pickPalette(effective('links', picked), 'Ultraviolet'));
+		for (const id of ids)
+			expect(effective(id, picked)).toMatchObject({
+				design: candy,
+				palette: 'Ultraviolet',
+				locked: true
+			});
+	});
+	it('old links with colors alone keep each template’s theme', () => {
+		const picked = readPicked(new URLSearchParams('colors=Ochre'));
 		for (const id of ids) {
 			const shown = effective(id, picked);
 			expect(shown.palette).toBe('Ochre');
 			expect(shown.design).toBe(layoutDefault(id).design);
 		}
+	});
+	it('old links with a theme alone keep each template’s colors', () => {
+		const picked = readPicked(new URLSearchParams('theme=Candy'));
+		for (const id of ids)
+			expect(effective(id, picked)).toMatchObject({
+				design: candy,
+				palette: layoutDefault(id).palette
+			});
 	});
 	it('a mixed color is kept with its palette', () => {
 		const start = effective('grid', {});
@@ -174,7 +212,7 @@ describe('each layout’s own style until one is picked', () => {
 		expect(effective('music', picked)).toMatchObject({
 			palette: start.palette,
 			overrides: { accent },
-			design: layoutDefault('music').design
+			design: start.design
 		});
 	});
 	it('puts only what was picked in the address, and reads it back', () => {
@@ -203,19 +241,15 @@ describe('each layout’s own style until one is picked', () => {
 			colors: { palette: 'Ochre' }
 		});
 	});
-	it('reads the address of a page in a starter, and refuses any other', () => {
+	it('opens old page links on the single template and drops the stale page when picking', () => {
 		const read = (query: string) => readHome(new URLSearchParams(query));
-		expect(read('')).toMatchObject({ layout: 'grid', path: '/', chosen: false, picked: {} });
-		expect(read('layout=carousel&page=/toucan')).toMatchObject({ path: '/toucan', chosen: true });
-		expect(read('layout=blog&page=/posts/new-colors-same-page').path).toBe(
-			'/posts/new-colors-same-page'
-		);
-		for (const bad of ['//evil.example', 'https://x', '/a/b/c', '/../x', 'javascript:x'])
-			expect(read(`page=${encodeURIComponent(bad)}`).path).toBe('/');
+		expect(read('')).toEqual({ layout: 'grid', chosen: false, picked: {} });
+		expect(read('layout=carousel&page=/toucan')).toEqual(read('layout=carousel'));
+		expect(read('layout=blog&page=/posts/new-colors-same-page')).toEqual(read('layout=blog'));
 		const href = homeHref(
-			{ pathname: '/', search: '?utm=1' },
-			{ layout: 'carousel', picked: { design: candy }, path: '/toucan' }
+			{ pathname: '/', search: '?utm=1&page=/toucan' },
+			{ layout: 'carousel', picked: { design: candy } }
 		);
-		expect(href).toBe('/?utm=1&layout=carousel&theme=Candy&page=%2Ftoucan');
+		expect(href).toBe('/?utm=1&layout=carousel&theme=Candy');
 	});
 });

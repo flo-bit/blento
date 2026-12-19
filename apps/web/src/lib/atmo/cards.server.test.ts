@@ -421,3 +421,34 @@ describe('card adapters', () => {
 		expect(data).toBeUndefined();
 	});
 });
+
+it("loads the profile's current pin for the published page, and nothing frozen", async () => {
+	const { nodeFor } = await import('#lib/page/cards/live.svelte.ts');
+	const pinned = (key: string) =>
+		network({
+			'app.bsky.actor.getProfile': {
+				did: DID,
+				handle: 'alice.example.com',
+				pinnedPost: { uri: `at://${DID}/app.bsky.feed.post/3k${key}`, cid: CID }
+			},
+			'app.bsky.feed.getPosts': (url: URL) => ({
+				posts: [post(Number(url.searchParams.get('uris')!.slice(-1)))]
+			})
+		});
+	const node = { ...nodeFor('pinnedPost', {}, DID), id: 'pin' } as never;
+	const item = { id: 'pin', cardType: 'pinnedPost', cardData: {} } as Item;
+	for (const key of ['1', '2']) {
+		const { fetch } = pinned(key);
+		const ctx = { ...sourceContext({ did: DID }), fetch };
+		const data = await loadCardData([{ item, node }], { ctx, did: DID });
+		const value = (data.pinnedPost as Record<string, { post: { uri: string } }>)[DID];
+		expect(value.post.uri).toBe(`at://${DID}/app.bsky.feed.post/3k${key}`);
+	}
+	const { fetch, calls } = network({
+		'app.bsky.actor.getProfile': { did: DID, handle: 'alice.example.com' }
+	});
+	const ctx = { ...sourceContext({ did: DID }), fetch };
+	const data = await loadCardData([{ item, node }], { ctx, did: DID });
+	expect(data.pinnedPost).toEqual({ [DID]: { post: null, state: 'none' } });
+	expect(calls.some((call) => call.includes('getAuthorFeed'))).toBe(false);
+});

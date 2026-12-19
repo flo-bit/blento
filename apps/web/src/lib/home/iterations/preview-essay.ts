@@ -3,16 +3,7 @@
  * Sources and photographer credits: docs/homepage-essay-credits.md.
  */
 import type { ImageFrame } from '#lib/page/image-frame.ts';
-import {
-	block,
-	button,
-	copy,
-	photo,
-	SITE,
-	words,
-	type Photo,
-	type Section
-} from './preview-content.ts';
+import { block, siteOf, photo, words, type Photo, type Section } from './preview-content.ts';
 
 /**
  * Each crop puts the horizon 45% down its plate, so one line runs through the whole strip. Zoomed
@@ -25,16 +16,19 @@ const plates: [key: Photo, caption: string, frame: Omit<ImageFrame, 'ratio'>][] 
 	['sunset', '04  Last light', { x: 930, y: 1000, zoom: 114 }]
 ];
 
-export const essay = (origin = SITE): Section[] => [
+const title = siteOf('essay');
+export const essay = (): Section[] => [
 	block(
 		'opening',
 		'hero',
-		[words('essay-title', copy.name), words('essay-text', copy.what), photo('coast')],
+		[words('essay-title', title.name), words('essay-text', title.description), photo('coast')],
 		{
-			position: 6,
-			overlay: 80,
+			// Set the title in the pale sky and leave the beach at its natural contrast.
+			position: 0,
+			ink: 'dark',
+			overlay: 0,
 			height: 'viewport',
-			phoneFrame: { x: 600, y: 500, zoom: 100 }
+			phoneFrame: { x: 540, y: 500, zoom: 100 }
 		},
 		{ width: 'full', space: 'flush' }
 	),
@@ -52,15 +46,14 @@ export const essay = (origin = SITE): Section[] => [
 		'field-note',
 		'split',
 		[
-			words('note-title', 'One horizon, four shores'),
+			words('note-title', 'One long shore'),
 			words(
 				'note-text',
-				'Crop a row of photographs so the water meets the sky at the same height. Open any frame to see the whole picture.'
+				'I lined up the prints on the kitchen table until the sea ran straight across them. For a moment I could walk from the headland to the dunes.'
 			),
-			button('try', origin),
 			photo('detail')
 		],
-		{ side: 'right', shape: 'square', position: 6 },
-		{ width: 'wide', space: 'compact' }
+		{ side: 'right', photoWidth: 55, shape: 'landscape', position: 3, order: 'text' },
+		{ width: 'wide', corners: 'square', space: 'airy' }
 	)
 ];

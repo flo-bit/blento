@@ -189,6 +189,11 @@ export const FIXTURES: Fixture[] = [
 		loaded: { feed: [{ post: post(2, art('rumours')) }] }
 	},
 	{
+		type: 'pinnedPost',
+		cardData: {},
+		loaded: { post: post(4, art('abbey-road')), state: 'pinned' }
+	},
+	{
 		type: 'blueskyPost',
 		cardData: { uri: `at://${DID}/app.bsky.feed.post/p3` },
 		loaded: post(3, art('abbey-road'))
@@ -402,7 +407,7 @@ export const FIXTURES: Fixture[] = [
 ];
 /** Leaves with their own bodies (`Leaf.body`), not a card component. */
 export const BODIES = [
-	...([undefined, 'grid', 'carousel', 'headlines'] as const).map((view) => ({
+	...([undefined, 'grid', 'carousel', 'headlines', 'list', 'featured'] as const).map((view) => ({
 		kind: 'list' as const,
 		view,
 		entries: [1, 2, 3].map((i) => ({

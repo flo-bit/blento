@@ -21,7 +21,10 @@ for (const layout of ['Bento', 'Links']) {
 		async function add(name: string) {
 			await b('Add').click();
 			await b('Card').click();
-			await dialog.getByRole('button', { name, exact: true }).click();
+			await dialog.getByRole('button', { name: 'Social icons', exact: true }).click();
+			await dialog
+				.getByRole('button', { name: name === 'Social icons' ? 'Row of icons' : 'One large icon' })
+				.click();
 			await dialog.getByLabel('URL').fill('github.com/sol-example');
 			await dialog.getByRole('button', { name: 'Add link', exact: true }).click();
 		}

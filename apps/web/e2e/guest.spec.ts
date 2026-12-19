@@ -22,17 +22,20 @@ test.beforeEach(async ({ page, baseURL }) => {
 	});
 });
 
-test('the design brush opens themes and colors and regains focus on Escape', async ({ page }) => {
+test('the design brush opens themes and customize and regains focus on Escape', async ({
+	page
+}) => {
 	await start(page);
 	const brush = page.getByRole('button', { name: 'Design', exact: true });
 	await brush.click();
 	const panel = page.getByRole('dialog', { name: 'Design' });
-	// The homepage's Style and Colors, without Layout or Cancel; the arrow leads on and finishes.
-	await expect(panel.getByRole('button', { name: /^Style/ })).toBeVisible();
-	await expect(panel.getByRole('button', { name: /^Layout/ })).toHaveCount(0);
+	// The homepage's Themes with Customize, without Templates or Cancel; the arrow is Done.
+	await expect(panel.getByRole('button', { name: /^Themes/ })).toBeVisible();
+	await expect(panel.getByRole('button', { name: /^Templates/ })).toHaveCount(0);
 	await expect(panel.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-	await panel.getByRole('button', { name: 'Set colors' }).click();
+	await panel.getByRole('button', { name: /^Customize/ }).click();
 	await expect(panel.locator('#switcher-colors')).toBeVisible();
+	await expect(panel.getByRole('combobox', { name: 'Headings' })).toBeVisible();
 	await expect(panel.getByRole('button', { name: 'Done' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(brush).toBeFocused();
@@ -479,7 +482,7 @@ test('a live RSS card has an explicit source action and display settings', async
 	await page.getByRole('option').first().click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('RSS feed URL').fill('https://example.org/feed.xml');
-	await dialog.getByRole('button', { name: 'Add card' }).click();
+	await dialog.getByRole('button', { name: /^Recent items/ }).click();
 	await expect(dialog).toHaveCount(0);
 	const card = page.locator('[data-node]');
 	await card.hover();
@@ -668,7 +671,8 @@ test('big social icon stays a single tile beside a one-link social list', async 
 	const dialog = page.getByRole('dialog');
 	await start(page, 'Grid');
 	await button('Add a card').click();
-	await button('Big social icon').click();
+	await button('Social icons').click();
+	await button('One large icon').click();
 	await dialog.getByLabel('URL').fill('github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const tile = page.locator('[data-node][aria-label="Big social icon"]');
@@ -690,6 +694,7 @@ test('big social icon stays a single tile beside a one-link social list', async 
 	await button('Add').click();
 	await button('Card').click();
 	await button('Social icons').click();
+	await button('Row of icons').click();
 	await dialog.getByLabel('URL').fill('github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const icons = page.locator('[data-social-icons]');
@@ -716,6 +721,7 @@ test('social cards keep ordered links, custom icons and position, with settings 
 	const dialog = page.getByRole('dialog');
 	const button = (name: string) => dialog.getByRole('button', { name, exact: true });
 	await button('Social icons').click();
+	await button('Row of icons').click();
 	await dialog.getByLabel('URL').fill('github.com/example');
 	await button('Add link').click();
 	const icons = page.locator('[data-social-icons]');
@@ -842,6 +848,7 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await url.fill('example.org/write');
 	await url.press('Enter');
 	await add('Social icons');
+	await dialog.getByRole('button', { name: 'Row of icons' }).click();
 	await dialog.getByLabel('URL').fill('https://github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const icons = page.locator('[data-social-icons]');
@@ -976,17 +983,28 @@ test.describe('small screen', () => {
 		await start(page, 'Grid');
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
 		const picker = page.getByRole('dialog');
-		await expect(picker.getByRole('button', { name: 'Visual', exact: true })).toBeInViewport({
-			ratio: 1
-		});
+		await expect(picker.getByRole('button', { name: 'Countdown', exact: true })).toBeVisible();
 		const sample = picker
 			.getByRole('button', { name: 'Countdown', exact: true })
 			.locator('span[aria-hidden=true]')
 			.first();
 		await expect(sample).toBeVisible();
 		expect(await sample.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-		await picker.getByRole('button', { name: 'Visual', exact: true }).tap();
-		await expect(picker.locator('[data-group]')).toHaveAttribute('data-group', 'Visual');
+		const groups = await picker
+			.locator('[data-group]')
+			.evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.group));
+		expect(groups).toEqual([
+			'Basics',
+			'Photos & video',
+			'Music',
+			'Social',
+			'Writing & reading',
+			'Developer',
+			'Widgets',
+			'Creative'
+		]);
+		for (const tile of await picker.locator('[data-tile]').all())
+			expect(await tile.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 	});
 	test('only Preview offers desktop on a phone and Edit restores phone sizing', async ({
 		page
@@ -1052,6 +1070,7 @@ test.describe('small screen', () => {
 		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByRole('button', { name: 'Social icons' }).tap();
+		await dialog.getByRole('button', { name: 'Row of icons' }).tap();
 		const add = async (url: string) => {
 			await dialog.getByLabel('URL').fill(url);
 			await dialog.getByRole('button', { name: 'Add link' }).tap();

@@ -16,7 +16,7 @@ import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { importTrial, newGuest } from '#lib/page-editor/guest.ts';
 import { copyLayout, editSections, issues } from './edit-draft.ts';
 import { projectTarget } from '#lib/page-editor/cover-links.ts';
-import { projectPages } from './preview-projects.ts';
+import { legacyProjects, projectPages } from './legacy-projects.fixture.ts';
 import { revive } from './revive.ts';
 import { siteOf } from './preview-content.ts';
 import { media } from './preview-media.ts';
@@ -57,6 +57,9 @@ describe('editable copies of the homepage', () => {
 		const { doc, images } = await make(layout);
 		expect(issues(doc)).toEqual([]);
 		expect(isBlank(doc)).toBe(false);
+		expect(doc.pages).toHaveLength(1);
+		expect(doc.site.value.navigation ?? []).toHaveLength(0);
+		expect(JSON.stringify(doc)).not.toMatch(/"(?:projectPage|itemPage|menuHeader)"/);
 		expect(JSON.stringify(doc)).not.toContain('did:web:atmo.page');
 		for (const name of Object.keys(media))
 			expect(JSON.stringify(doc)).not.toContain(`"$link":"${name}"`);
@@ -92,8 +95,9 @@ describe('editable copies of the homepage', () => {
 		}
 	});
 
-	it('Projects: native navigation and each page’s own uploads survive a draft round trip', async () => {
+	it('Legacy Projects: navigation and each page’s own uploads survive a draft round trip', async () => {
 		const { doc, images } = await make('carousel');
+		legacyProjects(doc);
 		const ed = open(revive(structuredClone(doc), images));
 		const header = { layout: 'bar', separate: true };
 		expect(ed.doc.site.value.theme).toMatchObject({ menuHeader: header });
@@ -107,7 +111,7 @@ describe('editable copies of the homepage', () => {
 			ed.openPage(page.rkey);
 			expect(ed.profile).toBeFalsy();
 			expect(page.value.theme).toMatchObject({ header });
-			expect(ed.pageTasks).toHaveLength(page === ed.home ? 3 : 4);
+			expect(ed.pageTasks).toHaveLength(page === ed.home ? 3 : 1);
 			for (const task of ed.pageTasks) {
 				expect(task.kind).toBe('uploadImage');
 				if (task.kind === 'uploadImage')
@@ -116,8 +120,9 @@ describe('editable copies of the homepage', () => {
 		}
 	});
 
-	it('Projects: covers follow renamed pages, not menu order, and keep their links on replacement', async () => {
+	it('Legacy Projects: covers follow renamed pages and keep their links on replacement', async () => {
 		const { doc, images } = await make('carousel');
+		legacyProjects(doc);
 		const ed = open(revive(structuredClone(doc), images));
 		const { cover } = projectPages[0];
 		const study = ed.pages[1];
@@ -151,9 +156,10 @@ describe('editable copies of the homepage', () => {
 		expect(issues(reopened.doc)).toEqual([]);
 	});
 
-	it('links: offers the editor once, as the preview does', async () => {
+	it('links: copies the example links without any editor call to action', async () => {
 		const { doc } = await make('links');
-		expect(JSON.stringify(doc).match(/\/edit\/try/g)).toHaveLength(1);
+		expect(JSON.stringify(doc)).not.toContain('/edit/try');
+		expect(JSON.stringify(doc)).toContain('https://atproto.com');
 		expect(doc.site.value.description).not.toContain('](');
 	});
 

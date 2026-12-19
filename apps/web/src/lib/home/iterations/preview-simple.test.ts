@@ -89,11 +89,20 @@ describe('preview layouts', () => {
 		expect(view(layout)).toHaveLength(1);
 	});
 
-	it('uses ordinary link cards for every Links row, including Try the editor', () => {
+	it.each(['wide', 'default'] as const)('Bento: fills every grid cell on %s screens', (size) => {
+		const cells = cellsOf(simpleSections('grid')[0]).map((item) => cellOf(item, size));
+		const rows = Math.max(...cells.map(({ y = 0, height = 1 }) => y + height));
+		expect(cells.reduce((area, { width = 8, height = 1 }) => area + width * height, 0)).toBe(
+			rows * 8
+		);
+	});
+
+	it('uses ordinary link cards for every Links row', () => {
 		const rows = edited('links').content[0].children!;
 		expect(rows).toHaveLength(4);
 		for (const row of rows) {
 			expect(bridge.leaf(row)?.item.cardType).toBe('link');
+			expect(row.content).toMatchObject({ description: expect.stringMatching(/\S/) });
 			expect(row.style ?? {}).toEqual({});
 		}
 	});
@@ -102,7 +111,7 @@ describe('preview layouts', () => {
 		for (const layout of pages) {
 			const kinds = edited(layout).content.map(kindOf);
 			expect(kinds).toEqual(stored(layout).map(kindOf));
-			// The index repeats the same split for each cover. The carousels live on the studies.
+			// Projects uses one Split per print.
 			if (layout === 'carousel page') expect(kinds).toEqual(['split', 'split', 'split']);
 			else expect(new Set(kinds).size).toBeGreaterThanOrEqual(2);
 		}

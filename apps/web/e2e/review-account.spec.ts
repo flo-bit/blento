@@ -279,7 +279,7 @@ test('first visit: owner can sign out before setup and defer the address offer',
 	await expect(item(page, 'Sign out')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.locator('[data-atmo-site]')).toContainText('owner.example');
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await button(page, 'Not now').click();
 	await expect(button(page, 'Account menu')).toBeVisible();
 	expect(log.free).toBe('');
@@ -295,14 +295,14 @@ for (const use of [true, false])
 	}) => {
 		const guest = await context.newPage();
 		await open(guest, baseURL, 'guest');
-		await button(guest, 'Make it yours: edit Blank').click();
+		await button(guest, 'Start editing: Blank').click();
 		const name = guest.getByRole('textbox', { name: 'Site name' });
 		await name.fill('Guest garden');
 		await expect(guest.locator('[data-guest-draft=saved]')).toBeAttached();
 		await open(page, baseURL, 'blank');
 		await expect(page.locator('#switcher-layout')).toHaveCount(0);
 		await button(page, use ? 'Use this draft' : 'Start fresh instead').click();
-		if (!use) await button(page, 'Make it yours: edit Blank').click();
+		if (!use) await button(page, 'Start editing: Blank').click();
 		await button(page, 'Not now').click();
 		await expect(page.getByRole('textbox', { name: 'Site name' })).toHaveValue(
 			use ? 'Guest garden' : 'owner.example'
@@ -316,7 +316,7 @@ test('guest toolbar and settings have no account controls or domain requests', a
 	baseURL
 }) => {
 	const log = await open(page, baseURL, 'guest');
-	await button(page, 'Make it yours: edit Blank').click();
+	await button(page, 'Start editing: Blank').click();
 	await button(page, 'Site settings').click();
 	await expect(page.getByRole('dialog', { name: 'Site settings' })).toBeVisible();
 	await expect(button(page, 'Domains')).toHaveCount(0);
