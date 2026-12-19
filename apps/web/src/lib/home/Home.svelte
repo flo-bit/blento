@@ -208,7 +208,7 @@
 	}
 	@media (width >= 700px) {
 		.intro h1 {
-			font-size: clamp(2.375rem, 5.2vw, 4.75rem);
+			font-size: clamp(2.75rem, 5.2vw, 4.75rem);
 		}
 	}
 	.intro p {

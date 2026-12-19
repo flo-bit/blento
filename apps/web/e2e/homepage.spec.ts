@@ -314,6 +314,36 @@ test.describe('touch', () => {
 	});
 });
 
+test('the exposed ends of desktop cards select without stealing clicks from the dock', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'Choose a template' }).click();
+	const wheel = page.locator('#switcher-layout');
+	await expect(wheel).toHaveAttribute('data-ready', '');
+	// Below the short button box, on the visible paper to the right of Start editing.
+	await page.mouse.click(900, 790);
+	await expect(page).toHaveURL(/layout=links/);
+	await expect(wheel.getByRole('button', { name: 'Links', exact: true })).toBeFocused();
+	// The same strip on the left should now select Bento, two cards back.
+	await page.mouse.click(380, 790);
+	await expect(page).toHaveURL(/layout=grid/);
+	await expect(wheel).toBeVisible();
+	await fan(page, /^Themes/);
+	await expect(page.locator('#switcher-theme [data-raised]')).toBeFocused();
+});
+
+test('the homepage heading does not shrink at tablet width', async ({ page }) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	const size = async (width: number) => {
+		await page.setViewportSize({ width, height: 800 });
+		return page.locator('.intro h1').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+	};
+	const before = await size(699);
+	expect(await size(700)).toBeGreaterThanOrEqual(before);
+});
+
 test('the narrowest showcase keeps the adjacent card and its theme colors tappable', async ({
 	page
 }) => {
