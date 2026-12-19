@@ -63,10 +63,16 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 			texture: pick(finish.texture, surfaces),
 			rule: pick(finish.rule, ['solid', 'double', 'dashed']),
 			outline: pick(finish.outline, ['ink', 'secondary', 'muted']),
-			shadow: pick(finish.shadow, ['block', 'lift', 'halo'])
+			// The Cards control changes the surface, not the saved design finish.
+			// Keep the shadow available if they switch back, but not on Flat or Border.
+			shadow:
+				name && theme.surface !== 'elevated'
+					? undefined
+					: pick(finish.shadow, ['block', 'lift', 'halo'])
 		};
 		for (const [key, value] of Object.entries(hints)) if (value) attributes[`data-${key}`] = value;
-		const border = [0, 1, 2, 3].find((n) => n === finish.border) ?? 0;
+		const border =
+			[1, 2, 3].find((n) => n === finish.border) ?? (name && theme.surface === 'bordered' ? 1 : 0);
 		css += `${selector} { --theme-heading-weight: ${weight}; --theme-title-weight: ${weight}; --design-case: ${pick(finish.casing, ['lowercase', 'uppercase']) ?? 'none'}; --design-slant: ${finish.italic === true ? 'italic' : 'normal'}; --theme-card-border-width: ${border}px; }\n`;
 	}
 	const original = object(palette.source === 'dark' ? palette.dark : palette.light);

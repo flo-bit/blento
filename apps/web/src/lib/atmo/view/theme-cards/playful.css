@@ -170,10 +170,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-	:is(
-			[data-atmo-site='stored'],
-			[data-atmo-site='converted']
-		)[data-card-theme='Wobbly'][data-shaped-cards]:not([data-surface='flat'])
+	[data-atmo-site][data-card-theme='Wobbly'][data-shaped-cards]:not(
+			[data-editing],
+			[data-surface='flat']
+		)
 		:is(
 			.grid-card > .card:has(.link-card > a[href], > .card-inner > button.cursor-zoom-in),
 			a.row-card:not([data-track])
@@ -222,7 +222,8 @@
 	.card:not([data-card-surface='transparent']):has(
 			> .card-inner > img,
 			> .card-inner > button.cursor-zoom-in > img,
-			> .card-inner > .contents > img
+			> .card-inner > .contents > img,
+			> .card-inner > .contents > button.cursor-zoom-in > img
 		) {
 		> .card-inner::after {
 			content: '';

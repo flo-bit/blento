@@ -150,7 +150,12 @@
 }
 [data-atmo-site]:is([data-card-theme='Museum'], [data-card-theme='Postcard'])
 	.card:not([data-card-surface='transparent'])
-	> .card-inner:has(> img.object-cover, > .cursor-zoom-in > img.object-cover)::after {
+	> .card-inner:has(
+		> img.object-cover,
+		> .cursor-zoom-in > img.object-cover,
+		> .contents > img.object-cover,
+		> .contents > .cursor-zoom-in > img.object-cover
+	)::after {
 	content: '';
 	position: absolute;
 	inset: 0;

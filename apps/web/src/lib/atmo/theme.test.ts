@@ -53,6 +53,21 @@ describe('siteTheme', () => {
 		}
 	});
 
+	it('keeps the selected card surface when a design still carries its original finish', () => {
+		const theme = {
+			designName: 'Wobbly',
+			surface: 'elevated',
+			designFinish: { weight: 900, shadow: 'lift', border: 0 }
+		};
+		for (const view of [siteTheme, editorTheme]) {
+			expect(view(theme, { surface: 'flat' }).attributes).not.toHaveProperty('data-shadow');
+			const bordered = view(theme, { surface: 'bordered' });
+			expect(bordered.attributes).not.toHaveProperty('data-shadow');
+			expect(bordered.css).toContain('--theme-card-border-width: 1px;');
+			expect(view(theme).attributes['data-shadow']).toBe('lift');
+		}
+	});
+
 	it('knows every palette name the migration writes', () => {
 		for (const name of Object.keys(palette)) {
 			const css = siteTheme({ accent: toColor(name), base: toColor(name) }).css;
