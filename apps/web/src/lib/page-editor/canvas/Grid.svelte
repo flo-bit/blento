@@ -8,6 +8,7 @@
 	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
+	import { sortItems } from '#lib/helpers/items.ts';
 	import { isBoard, OPENING_ROWS } from '#lib/page/board.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { cellOf, kindOf, type Cell } from '../document.ts';
@@ -54,6 +55,12 @@
 	);
 	let unit = $derived(width / COLS);
 	let cards = $derived(section.children ?? []);
+	// Section renders in desktop placement order, even on a phone. Match its
+	// repeating card details without reordering editable nodes or their focus.
+	const positions = $derived.by(() => {
+		const items = cards.flatMap((node) => leaves.get(node.id)?.item ?? []);
+		return new Map(items.sort(sortItems).map((item, index) => [item.id, index + 1]));
+	});
 	let context = $derived({ kind: kindOf(section) });
 	let cells = $derived(cards.map((node) => cellOf(node, arrangement)));
 	const board = $derived(isBoard(section));
@@ -417,8 +424,11 @@
 	{#each cards as node (node.id)}
 		{@const selected = ed.selected === node.id}
 		{@const leaf = leaves.get(node.id) ?? null}
+		{@const position = positions.get(node.id)}
 		<div
 			data-node={node.id}
+			data-grid-even={(position && position % 2 === 0) || undefined}
+			data-grid-third={(position && position % 3 === 0) || undefined}
 			data-sticker-card={node.id}
 			role="button"
 			tabindex="0"
