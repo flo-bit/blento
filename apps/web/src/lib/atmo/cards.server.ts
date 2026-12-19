@@ -206,7 +206,7 @@ const ADAPTERS: Record<string, Adapter> = {
 	},
 
 	async recentTealFMPlays(node, _item, { ctx }) {
-		const value = await loads.recordList(node as never, reader(ctx));
+		const value = await loads.tealPlays(node as never, reader(ctx));
 		return value && { value };
 	},
 

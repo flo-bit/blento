@@ -10,7 +10,7 @@ const did = 'did:plc:alice';
 const blob = { $type: 'blob', ref: { $link: 'bafkrei' }, mimeType: 'image/png', size: 10 };
 let counter = 0;
 
-function back(cardType: string, cardData: object, extra: object = {}) {
+function nodeOf(cardType: string, cardData: object, extra: object = {}) {
 	const rkey = `3mcard${String(++counter).padStart(7, '2')}`;
 	const record: LegacyRecord = {
 		uri: `at://${did}/app.blento.card/${rkey}`,
@@ -40,7 +40,11 @@ function back(cardType: string, cardData: object, extra: object = {}) {
 		platformHex: (platform) => ({ github: '181717', germ: '7EE35A' })[platform],
 		detectPlatform: () => null
 	};
-	const node = grid.children?.[0];
+	return { node: grid.children?.[0], ctx };
+}
+
+function back(cardType: string, cardData: object, extra: object = {}) {
+	const { node, ctx } = nodeOf(cardType, cardData, extra);
 	return node ? toLeaf(node, ctx) : null;
 }
 
@@ -168,6 +172,15 @@ describe('migrate() and back', () => {
 		'blueskyFeed'
 	])('%s keeps its card', (type) => {
 		expect(back(type, {})).toMatchObject({ body: { kind: 'card' }, item: { cardType: type } });
+	});
+
+	it('reads a teal.fm list under its current collection as the same card', () => {
+		const { ctx, node } = nodeOf('recentTealFMPlays', {});
+		const saved = JSON.parse(
+			JSON.stringify(node).replace('fm.teal.alpha.feed.play', 'fm.teal.feed.play')
+		);
+		expect(saved).not.toEqual(node);
+		expect(toLeaf(saved, ctx)).toMatchObject({ item: { cardType: 'recentTealFMPlays' } });
 	});
 
 	it('keeps the grid cell, colour and id', () => {

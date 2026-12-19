@@ -25,16 +25,19 @@ export function playTime(value: unknown): number | undefined {
 	return Number.isFinite(at) ? at : undefined;
 }
 
-const cover = (release: unknown) =>
-	/^[0-9a-f-]{36}$/i.test(str(release))
-		? `https://coverartarchive.org/release/${str(release)}/front-250`
+/** The front cover of a MusicBrainz release: its id, bare or as teal.fm's `mbid:<id>`. */
+const cover = (release: unknown) => {
+	const id = str(release).replace(/^mbid:/, '');
+	return /^[0-9a-f-]{36}$/i.test(id)
+		? `https://coverartarchive.org/release/${id}/front-250`
 		: undefined;
+};
 const link = (value: unknown) => {
 	const src = safeSrc(value);
 	return src && /^https?:/.test(src) ? src : undefined;
 };
 
-/** `fm.teal.alpha.feed.play` records. */
+/** `fm.teal.feed.play` records, and the older `fm.teal.alpha.feed.play` (`originUrl`). */
 export function tealTracks(records: unknown): FitTrack[] {
 	return (Array.isArray(records) ? records : []).flatMap((record, index) => {
 		const value = obj(obj(record).value);
@@ -50,7 +53,7 @@ export function tealTracks(records: unknown): FitTrack[] {
 					.filter(Boolean)
 					.join(', '),
 				art: cover(value.releaseMbid ?? value.releaseMbId),
-				href: link(value.originUrl),
+				href: link(value.originUri ?? value.originUrl),
 				playedAt: playTime(value.playedTime)
 			}
 		];

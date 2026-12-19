@@ -30,6 +30,23 @@ const post = (i: number) => ({
 	indexedAt: '2026-12-01T00:00:00Z'
 });
 
+const tealPlay = (collection: string, rkey: string, playedTime: string) => ({
+	uri: `at://${DID}/${collection}/${rkey}`,
+	cid: CID,
+	value: {
+		$type: collection,
+		trackName: 'Song',
+		artists: [{ artistName: 'Band' }],
+		playedTime
+	}
+});
+const MOVED = [
+	tealPlay('fm.teal.feed.play', '3kmoved', '2026-12-01T00:00:00.000Z'),
+	tealPlay('fm.teal.feed.play', '3knew', '2026-12-06T00:00:00Z')
+];
+/** What the account has under teal.fm's current name. */
+let tealRecords = MOVED;
+
 /** The fake network: PLC, the PDS, the AppView and api.atmo.tools. */
 async function network(input: RequestInfo | URL): Promise<Response> {
 	const url = new URL(String(input));
@@ -183,17 +200,17 @@ async function network(input: RequestInfo | URL): Promise<Response> {
 				record('dev.npmx.feed.like', `key${i}`, { subjectRef: `https://npmx.dev/package/${name}` })
 			)
 		});
+	if (method === 'com.atproto.repo.listRecords' && p.get('collection') === 'fm.teal.feed.play')
+		return jsonResponse({ records: tealRecords });
 	if (
 		method === 'com.atproto.repo.listRecords' &&
 		p.get('collection') === 'fm.teal.alpha.feed.play'
 	) {
 		return jsonResponse({
 			records: [
-				record('fm.teal.alpha.feed.play', '3kplay', {
-					trackName: 'Song',
-					artists: [{ artistName: 'Band' }],
-					playedTime: '2026-12-01T00:00:00.000Z'
-				})
+				// Written again under the new name when the account moved.
+				tealPlay('fm.teal.alpha.feed.play', '3kmoved', '2026-12-01T00:00:00.000Z'),
+				tealPlay('fm.teal.alpha.feed.play', '3kold', '2026-08-01T00:00:00.000Z')
 			]
 		});
 	}
@@ -343,15 +360,33 @@ describe('load through sources only', () => {
 		`);
 	});
 
-	it('recentTealFMPlays', async () => {
-		const { data, deps } = await load('recentTealFMPlays', {}, loads.recordList);
-		expect(data?.map((play) => play.uri)).toEqual([`at://${DID}/fm.teal.alpha.feed.play/3kplay`]);
+	it('recentTealFMPlays: current plays, filled up with those from before the rename', async () => {
+		const { data, deps } = await load('recentTealFMPlays', {}, loads.tealPlays);
+		expect(data?.map((play) => play.uri)).toEqual([
+			`at://${DID}/fm.teal.feed.play/3knew`,
+			`at://${DID}/fm.teal.feed.play/3kmoved`,
+			`at://${DID}/fm.teal.alpha.feed.play/3kold`
+		]);
 		expect(deps).toMatchInlineSnapshot(`
 			[
 			  "records self #identity",
 			  "records self fm.teal.alpha.feed.play",
+			  "records self fm.teal.feed.play",
 			]
 		`);
+	});
+
+	it('recentTealFMPlays: a full list does not read the alpha collection', async () => {
+		tealRecords = Array.from({ length: 99 }, (_, i) =>
+			tealPlay('fm.teal.feed.play', `3k${i}`, '2026-12-06T00:00:00Z')
+		);
+		try {
+			const { data, deps } = await load('recentTealFMPlays', {}, loads.tealPlays);
+			expect(data).toHaveLength(99);
+			expect(deps).not.toContain('records self fm.teal.alpha.feed.play');
+		} finally {
+			tealRecords = MOVED;
+		}
 	});
 
 	it('bufoStatus', async () => {
