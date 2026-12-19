@@ -133,6 +133,38 @@ for (const fixed of [true, false])
 		await shot(page, fixed ? 'mixed-fixed' : 'mixed-endless');
 	});
 
+test('vertical wheel reaches tools, artwork and active cards, not just the page', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 900, height: 600 });
+	await add(page, 'Clock');
+	const surface = editor(page);
+	const paper = surface.locator('.stage > .paper');
+	const wheel = (target: ReturnType<typeof card>) =>
+		target.evaluate((el) => {
+			let received = false;
+			el.addEventListener('wheel', () => (received = true), { once: true });
+			const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 });
+			el.dispatchEvent(event);
+			return { received, consumed: event.defaultPrevented };
+		});
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.scrollHeight > innerHeight))
+		.toBe(true);
+	// Only vertical wheel over blank Select paper may scroll the page.
+	expect((await wheel(paper)).consumed).toBe(false);
+	expect(await wheel(card(page))).toEqual({ received: true, consumed: true });
+	await surface.getByRole('button', { name: 'Draw', exact: true }).click();
+	expect(await wheel(paper)).toEqual({ received: true, consumed: true });
+	await surface.getByRole('button', { name: 'Select', exact: true }).click();
+	await card(page).press('Enter');
+	await expect(surface.getByRole('button', { name: 'Done' })).toBeVisible();
+	expect(await wheel(card(page).locator('[data-host]'))).toEqual({
+		received: true,
+		consumed: false
+	});
+});
+
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 	test('Select lets the page scroll from blank paper without moving objects', async ({
@@ -157,6 +189,90 @@ test.describe('on a phone', () => {
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 20);
 		expect(await card(page).evaluate((el) => el.style.transform)).toBe(transform);
+	});
+	test('Select pans and pinches from paper, then keeps the navigated view on rotation', async ({
+		page,
+		context
+	}) => {
+		await add(page, 'Clock');
+		const frame = editor(page).locator('.canvas-frame');
+		await frame.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		const box = (await frame.boundingBox())!;
+		const state = () =>
+			card(page).evaluate((el) => {
+				const r = el.getBoundingClientRect();
+				const f = el.closest('.canvas-frame')!.getBoundingClientRect();
+				return {
+					x: (r.left + r.right - f.left - f.right) / 2,
+					y: (r.top + r.bottom - f.top - f.bottom) / 2,
+					width: r.width,
+					scrollY,
+					scale: visualViewport!.scale
+				};
+			});
+		const before = await state();
+		const cdp = await context.newCDPSession(page);
+		const points = (dx: number, dy: number, spread: number) =>
+			[-1, 1].map((sign, id) => ({
+				x: box.x + box.width / 2 + dx + sign * spread,
+				y: box.y + box.height * 0.23 + dy,
+				id: id + 1
+			}));
+		// The second finger arrives separately, after the first was reserved for page scroll.
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: points(0, 0, 40).slice(0, 1)
+		});
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: points(0, 0, 40)
+		});
+		for (let i = 1; i <= 8; i++)
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: points(i * 5, i * 4, 40)
+			});
+		const pan = await state();
+		for (let i = 1; i <= 8; i++)
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: points(40, 32, 40 + i * 4)
+			});
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		const pinch = await state();
+		expect(pan.x - before.x).toBeCloseTo(40, 0);
+		expect(pan.y - before.y).toBeCloseTo(32, 0);
+		expect(pinch.width / before.width).toBeCloseTo(1.8, 1);
+		expect(pinch.scrollY).toBe(before.scrollY);
+		expect(pinch.scale).toBe(before.scale);
+		await page.setViewportSize({ width: 820, height: 1180 });
+		await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(box.width);
+		await expect
+			.poll(async () => {
+				const rotated = await state();
+				return Math.max(
+					Math.abs(rotated.x - pinch.x),
+					Math.abs(rotated.y - pinch.y),
+					Math.abs(rotated.width - pinch.width)
+				);
+			})
+			.toBeLessThan(1);
+	});
+	test('a paper tap deselects even without a pointer click', async ({ page }) => {
+		await add(page, 'Clock');
+		const more = editor(page).getByRole('button', { name: 'More' });
+		await expect(more).toBeVisible();
+		const frame = editor(page).locator('.canvas-frame');
+		await frame.evaluate((el) => {
+			el.scrollIntoView({ block: 'center' });
+			el.addEventListener('click', (event) => event.stopImmediatePropagation(), {
+				capture: true,
+				once: true
+			});
+		});
+		const box = (await frame.boundingBox())!;
+		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.23);
+		await expect(more).toHaveCount(0, { timeout: 2000 });
 	});
 	test('opening view stays centered and fits after rotation', async ({ page }) => {
 		await add(page, 'Clock');
