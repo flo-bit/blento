@@ -38,7 +38,9 @@
 	const landing = $derived(!onpick && first);
 	let introHeight = $state(0);
 	// Let the example stand on its own until the visitor scrolls past the headline.
-	const browsing = $derived(!landing || (scrollY.current ?? 0) > introHeight / 2);
+	const browsing = $derived(
+		!landing || (introHeight > 0 && (scrollY.current ?? 0) > introHeight / 2)
+	);
 	function seeTemplate(behavior: 'instant' | 'smooth' = 'instant') {
 		scrollTo({ top: landing ? introHeight : 0, behavior });
 	}
@@ -68,7 +70,8 @@
 	function arrange(layout: LayoutId) {
 		tried = undefined;
 		go({ layout, picked: home.picked });
-		seeTemplate();
+		// A pending selection may settle while the visitor scrolls back to the hero.
+		if (browsing) seeTemplate();
 	}
 </script>
 
@@ -90,8 +93,8 @@
 			href="#templates"
 			onclick={(event) => {
 				event.preventDefault();
+				event.currentTarget.blur();
 				dock.showTemplates();
-				if (event.detail === 0) event.currentTarget.blur();
 				seeTemplate(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 			}}
 		>
@@ -124,7 +127,12 @@
 	{/key}
 </div>
 
-<nav class="account atmo-theme zinc light" aria-label="Account" data-dock-through>
+<nav
+	class="account atmo-theme zinc light"
+	class:showcase={!onpick}
+	aria-label="Account"
+	data-dock-through
+>
 	{#if actions}{@render actions(home.layout)}
 	{:else if user.isLoggedIn && actor}
 		<Button size="sm" class="rounded-full" href="/{actor}/edit">Edit your website</Button>
@@ -170,7 +178,8 @@
 	}
 	.intro {
 		position: relative;
-		padding: clamp(68px, 10svh, 112px) 20px clamp(32px, 6svh, 76px);
+		padding: calc(clamp(68px, 9svh, 104px) + env(safe-area-inset-top)) 16px
+			clamp(26px, 4.5svh, 64px);
 		text-align: center;
 		font-family: system-ui, sans-serif;
 		background: white;
@@ -179,30 +188,43 @@
 	}
 	.brand {
 		position: absolute;
-		top: max(14px, env(safe-area-inset-top));
-		left: 18px;
+		top: max(16px, env(safe-area-inset-top));
+		left: max(16px, env(safe-area-inset-left));
 		display: flex;
 		gap: 8px;
 		align-items: center;
 		font-size: 20px;
-		font-weight: 750;
-		letter-spacing: -0.05em;
+		font-weight: 700;
+		letter-spacing: -0.025em;
 	}
 	.intro h1 {
 		margin: 0 auto;
-		max-width: 16em;
+		max-width: 18em;
 		text-wrap: balance;
-		font-size: clamp(36px, 5.2vw, 78px);
-		font-weight: 760;
-		letter-spacing: -0.045em;
-		line-height: 1.02;
+		font-size: clamp(2rem, 9.7vw, 2.75rem);
+		font-weight: 700;
+		letter-spacing: -0.025em;
+		line-height: 1.08;
+	}
+	@media (width >= 700px) {
+		.intro h1 {
+			font-size: clamp(2.375rem, 5.2vw, 4.75rem);
+		}
 	}
 	.intro p {
-		margin: 16px auto 22px;
+		margin: 14px auto 20px;
 		text-wrap: balance;
 		color: #52525b;
 		font-size: clamp(16px, 1.35vw, 20px);
 		line-height: 1.4;
+	}
+	@media (orientation: landscape) and (height < 460px) {
+		.intro h1 {
+			font-size: clamp(1.75rem, 5vw, 2.5rem);
+		}
+		.intro p {
+			margin: 10px auto 16px;
+		}
 	}
 	@media (prefers-color-scheme: dark) {
 		.intro {
@@ -220,5 +242,12 @@
 		top: max(12px, env(safe-area-inset-top));
 		right: 12px;
 		filter: drop-shadow(0 1px 2px #09090b1f) drop-shadow(0 4px 10px #09090b1f);
+	}
+	.account.showcase {
+		top: max(10px, env(safe-area-inset-top));
+		right: max(12px, env(safe-area-inset-right));
+	}
+	.account.showcase :global(:is(button, a)) {
+		min-height: 42px;
 	}
 </style>

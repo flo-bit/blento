@@ -69,6 +69,12 @@
 	);
 	// On the homepage the arrow always starts editing. In the editor it is Done.
 	const step = $derived(finish && { label: 'Done', go: finish });
+	const showcase = $derived(!finish && !onpick);
+	// Scrolling reveals the cards, but only opening them deliberately moves focus.
+	let requested = $state(false);
+	$effect(() => {
+		if (!visible) requested = false;
+	});
 	let fan = $state<FanView>();
 	let editing = $state(false);
 	let dock = $state<HTMLDivElement>();
@@ -112,6 +118,11 @@
 	/** Opens the templates, for a link on the page. */
 	export function showTemplates() {
 		show('layout');
+		// The hero can still be on screen after scrolling far enough to reveal the wheel.
+		if (visible)
+			dock
+				?.querySelector<HTMLElement>('#switcher-layout [data-raised]')
+				?.focus({ preventScroll: true });
 	}
 
 	// A press made while the page was still loading is not lost: it happens once the dock can.
@@ -128,6 +139,7 @@
 
 	function show(fan: Fan | undefined) {
 		ontry(undefined);
+		requested = !!fan;
 		open = fan;
 	}
 	async function close() {
@@ -282,6 +294,8 @@
 		{#if visible && open}
 			<FanView
 				bind:this={fan}
+				{showcase}
+				focusOnOpen={!showcase || requested}
 				layouts={templates}
 				fan={open}
 				{layout}
