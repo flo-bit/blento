@@ -221,6 +221,11 @@
 		untrack(() => contentFirst)
 	);
 	editorCoverLinks(ed);
+	// Let Settings close during compression, but never carry a replacement
+	// into Preview, another page, or past the lifetime of this editor.
+	$effect(() => {
+		if (ed.open && !ed.preview) return ed.imageChanges.clear;
+	});
 	if (guest && localProjects && untrack(() => !v3.write)) {
 		ed.projects = guestProjects(ed);
 		setProjects({ projects: () => ed.projects?.views });

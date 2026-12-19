@@ -87,6 +87,7 @@ import { tileAddress } from '../page/webtile.ts';
 import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
+import { imageChanges } from './image-changes.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
 import { isPageLink } from './destination.ts';
@@ -138,6 +139,7 @@ const SEVERAL_KEY = 'page-editor:several-sections';
 export class EditorState {
 	projects?: ReturnType<typeof import('./projects.ts').guestProjects>;
 	core: CorePageEditor;
+	readonly imageChanges = imageChanges(this);
 	snap = $state.raw<EditorSnapshot>(null!);
 	/** Record key of the page shown. */
 	open = $state('');
@@ -216,9 +218,11 @@ export class EditorState {
 		this.snap = core.get();
 		this.open = this.home?.rkey ?? core.get().doc.pages[0].rkey;
 		core.subscribe((snapshot) => {
+			const changed = snapshot.doc !== this.snap.doc;
 			// A deletion's Undo must never undo a different, more recent edit.
-			if (snapshot.doc !== this.snap.doc && this.note?.action?.label === 'Undo') this.note = null;
+			if (changed && this.note?.action?.label === 'Undo') this.note = null;
 			this.snap = snapshot;
+			if (changed) this.imageChanges.prune(PAGE_STAND_IN);
 			if (!pageOf(snapshot.doc, this.open))
 				this.open = this.home?.rkey ?? snapshot.doc.pages[0].rkey;
 		});

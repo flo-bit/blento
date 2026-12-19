@@ -4,6 +4,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { accepts, validImage } from '#lib/page-blocks/media/upload.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import type { ImageChange } from '../image-changes.ts';
 	import LinkImage from '../ui/LinkImage.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import { photoDrop } from './photo-drop.ts';
@@ -26,7 +27,7 @@
 	let link = $state<LinkImage>();
 	let open = $state(false);
 	let cropping = false;
-	let picking: PageNode | undefined;
+	let picking: ImageChange | undefined;
 	const preview = $derived(ed.typeOf(node)?.type === 'link');
 	const selected = $derived(ed.selected === node.id);
 	$effect(() => {
@@ -35,8 +36,14 @@
 
 	function replace(file: File) {
 		if (preview) return link?.upload(file);
+		apply(ed.imageChanges.begin(node), file);
+	}
+	function apply(change: ImageChange, file?: File) {
+		const target = change.current();
+		change.cancel();
+		if (!file || !target) return;
 		if (!validImage(file)) return ed.say('Choose a PNG, JPEG, GIF, WebP or SVG up to 10 MB.');
-		ed.addImageFile(file, node);
+		ed.addImageFile(file, target);
 	}
 	function alt(value: string) {
 		const current = ed.find(node.id)?.node;
@@ -88,10 +95,13 @@
 		accept={accepts}
 		bind:this={picker}
 		aria-label="Choose replacement image"
+		oncancel={() => {
+			picking?.cancel();
+			picking = undefined;
+		}}
 		onchange={(event) => {
-			const file = event.currentTarget.files?.[0];
-			if (file && picking === node) replace(file);
-			else if (file) ed.say('This image changed. Choose it again.');
+			if (picking) apply(picking, event.currentTarget.files?.[0]);
+			picking = undefined;
 		}}
 	/>
 {/if}
@@ -115,7 +125,7 @@
 						open = false;
 						if (preview) link?.pick();
 						else if (picker) {
-							picking = node;
+							picking = ed.imageChanges.begin(node);
 							picker.value = '';
 							picker.click();
 						}
