@@ -380,6 +380,23 @@ describe('card mapping', () => {
 		expect(uri('livestreamEmbed')).toBe('https://stream.place/ada.example.com');
 	});
 
+	it('recovers Apple Music user playlist ids cut to `pl.u` from the pasted link', () => {
+		const uri = (href?: string) => {
+			const data = {
+				href,
+				appleMusicStorefront: 'es',
+				appleMusicType: 'playlist',
+				appleMusicId: 'pl.u'
+			};
+			const node = only(run({ cards: [card('apple-music-embed', data)] }));
+			return (node.content as { uri: string }).uri;
+		};
+		expect(uri('https://music.apple.com/es/playlist/my-mix/pl.u-8aAVZkzXsjA2r?l=en')).toBe(
+			'https://music.apple.com/es/playlist/pl.u-8aAVZkzXsjA2r'
+		);
+		expect(uri()).toBe('https://music.apple.com/es/playlist/pl.u');
+	});
+
 	it('turns retired types into link cards', () => {
 		const result = run({
 			cards: [card('producthunt', SAMPLES.producthunt), card('blueskyProfile')]
