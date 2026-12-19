@@ -76,8 +76,13 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 	page
 }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
-	await expect(page.locator('#switcher-layout')).toBeVisible();
+	await expect(page.locator('.dock .bar')).toBeHidden();
+	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+	await page.evaluate(() => scrollTo(0, 300));
 	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(12);
+	await page.evaluate(() => scrollTo(0, 0));
+	await expect(page.locator('.dock .bar')).toBeHidden();
+	await expect(page.locator('#switcher-layout')).toHaveCount(0);
 	await expect(
 		page.getByRole('heading', { name: 'Make a website that feels like you.' })
 	).toBeInViewport();
@@ -211,9 +216,9 @@ test('Sign in and Replace take the first click with the templates open, and Repl
 	await page.getByRole('textbox', { name: 'Site name' }).fill('Mine');
 	await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached({ timeout: 30_000 });
 
-	// A first visit opens the templates; Start editing is there from any fan, and the dialog still
-	// takes the first click.
+	// Start editing works from any fan and the dialog takes the first click.
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'Choose a template' }).click();
 	await expect(page.locator('#switcher-layout')).toBeVisible();
 	await page.getByRole('button', { name: /^Themes/ }).click();
 	await expect(page.locator('#switcher-theme')).toBeVisible();
@@ -261,9 +266,9 @@ test.describe('touch', () => {
 		page
 	}) => {
 		await page.goto('/', { waitUntil: 'networkidle' });
-		// The fan is drawn on the server; taps count once the page has hydrated.
-		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
-		await page.waitForTimeout(1000);
+		await expect(page.locator('.dock .bar')).toBeHidden();
+		await page.getByRole('link', { name: 'Choose a template' }).tap();
+		await expect(page.locator('#switcher-layout')).toHaveAttribute('data-ready', '');
 		const cards = page.locator('#switcher-layout .design-sample');
 		const paper = (name: string) =>
 			cards
@@ -328,7 +333,8 @@ test.describe('first paint of the open picker', () => {
 		}) => {
 			await page.setViewportSize({ width, height });
 			const release = await hold(page, /\.woff2(\?|$)/);
-			await page.goto('/', { waitUntil: 'commit' });
+			await page.goto('/', { waitUntil: 'domcontentloaded' });
+			await page.evaluate(() => scrollTo(0, 300));
 			const fan = page.locator('#switcher-layout');
 			await expect(fan.locator('[data-picker][data-measured]')).toBeAttached();
 			const before = await probe(page);
@@ -374,8 +380,9 @@ test.describe('first paint of the open picker', () => {
 		page
 	}) => {
 		await hold(page, /\.woff2(\?|$)/);
-		await page.goto('/', { waitUntil: 'commit' });
-		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+		await page.goto('/', { waitUntil: 'domcontentloaded' });
+		await page.evaluate(() => scrollTo(0, 300));
+		await expect(page.locator('#switcher-layout')).toBeAttached();
 		// Tab before the picker can show: its focus must not come back later.
 		await page.keyboard.press('Tab');
 		expect(await page.locator('#switcher-layout').getAttribute('data-ready')).toBeNull();
@@ -393,6 +400,7 @@ test.describe('first paint of the open picker', () => {
 	test('without fonts at all the picker still shows', async ({ page }) => {
 		await page.route(/\.woff2(\?|$)/, (route) => route.abort());
 		await page.goto('/', { waitUntil: 'networkidle' });
+		await page.evaluate(() => scrollTo(0, 300));
 		await expect(page.locator('#switcher-layout')).toHaveAttribute('data-ready', '');
 		expect((await probe(page)).hit).toBe(true);
 	});

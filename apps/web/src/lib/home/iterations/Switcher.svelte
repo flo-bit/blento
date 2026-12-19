@@ -25,6 +25,7 @@
 		onchoice,
 		ontry,
 		initial,
+		visible = true,
 		resolve,
 		only,
 		styles,
@@ -38,6 +39,7 @@
 		choice: Choice;
 		/** A fan open from the start: Templates on a first visit. */
 		initial?: Fan;
+		visible?: boolean;
 		/** The style and colors a layout shows once selected, for its card. */
 		resolve?: (layout: LayoutId) => Choice;
 		onlayout: (layout: LayoutId) => void;
@@ -130,7 +132,7 @@
 		dock?.querySelector<HTMLElement>(`[data-fan="${last}"]`)?.focus({ preventScroll: true });
 	}
 	function keydown(event: KeyboardEvent) {
-		if (!open || event.isComposing || event.key !== 'Escape') return;
+		if (!visible || !open || event.isComposing || event.key !== 'Escape') return;
 		event.preventDefault();
 		void close();
 	}
@@ -153,7 +155,8 @@
 		spent = false;
 		// Sign in stays one tap away while a fan is open.
 		const through = (event.target as Element | null)?.closest?.('[data-dock-through]');
-		const outside = open && event.isPrimary && !through && !dock?.contains(event.target as Node);
+		const outside =
+			visible && open && event.isPrimary && !through && !dock?.contains(event.target as Node);
 		press = outside ? { x: event.clientX, y: event.clientY } : undefined;
 	}
 	function up(event: PointerEvent) {
@@ -192,7 +195,7 @@
 	onpointermove={hover}
 	bind:this={dock}
 >
-	<div class={['bar', { editing }]}>
+	<div class={['bar', { editing }]} style:display={visible ? undefined : 'none'}>
 		<div class="pill" role="group" aria-label="Templates and themes" inert={editing}>
 			{#each shown as { id, label } (id)}
 				<Button
@@ -271,7 +274,7 @@
 		/>
 	</div>
 	{#key open}
-		{#if open}
+		{#if visible && open}
 			<FanView
 				bind:this={fan}
 				fan={open}

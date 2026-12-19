@@ -5,6 +5,7 @@
 	import { Button } from '@atmo-dev/kit';
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { scrollY } from 'svelte/reactivity/window';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import Preview from './iterations/Preview.svelte';
@@ -35,9 +36,11 @@
 	);
 	const first = untrack(() => !home.chosen);
 	const landing = $derived(!onpick && first && home.path === '/');
-	let intro: HTMLElement | undefined = $state();
+	let introHeight = $state(0);
+	// Let the example stand on its own until the visitor scrolls past the headline.
+	const browsing = $derived(!landing || (scrollY.current ?? 0) > introHeight / 2);
 	function seeTemplate(behavior: ScrollBehavior = 'instant') {
-		scrollTo({ top: intro?.offsetHeight ?? 0, behavior });
+		scrollTo({ top: landing ? introHeight : 0, behavior });
 	}
 	onMount(() => {
 		if (onpick) return;
@@ -104,7 +107,7 @@
 </svelte:head>
 
 {#if landing}
-	<header class="intro atmo-theme zinc light" bind:this={intro} data-dock-through>
+	<header class="intro atmo-theme zinc light" bind:offsetHeight={introHeight} data-dock-through>
 		<div class="brand"><img src="/atmo/favicon.svg" alt="" width="26" height="26" />atmo.page</div>
 		<h1>Make a website that feels like you.</h1>
 		<p>Pick a template, add your photos and links, and publish for free.</p>
@@ -115,6 +118,7 @@
 			onclick={(event) => {
 				event.preventDefault();
 				dock.showTemplates();
+				if (event.detail === 0) event.currentTarget.blur();
 				seeTemplate(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 			}}
 		>
@@ -166,6 +170,7 @@
 
 <Switcher
 	bind:this={dock}
+	visible={browsing}
 	{onpick}
 	layout={home.layout}
 	choice={shown}
