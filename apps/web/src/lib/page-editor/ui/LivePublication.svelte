@@ -10,6 +10,7 @@
 		onchange,
 		index,
 		available,
+		prefillSingle = false,
 		taken
 	}: {
 		owner?: string;
@@ -18,6 +19,8 @@
 		onchange: (uri?: string) => void;
 		index: number;
 		available?: Publication[];
+		/** Only prefill a draft with a separate Save step. Inline changes write immediately. */
+		prefillSingle?: boolean;
 		taken: (uri?: string) => boolean;
 	} = $props();
 	let account = $state(
@@ -43,7 +46,8 @@
 			.then((result) => {
 				if (controller.signal.aborted) return;
 				other = result;
-				if (!selected && result.length === 1 && !taken(result[0].uri)) onchange(result[0].uri);
+				if (prefillSingle && !selected && result.length === 1 && !taken(result[0].uri))
+					onchange(result[0].uri);
 			})
 			.catch(() => {
 				if (!controller.signal.aborted) failed = true;

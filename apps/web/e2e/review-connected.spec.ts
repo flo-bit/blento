@@ -192,8 +192,8 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 	await search.press('Enter');
 	await button(page, 'Back').click();
 	await expect(search).toHaveValue('rss');
-	await expect(page.getByRole('option', { selected: true }).getByRole('button')).toBeFocused();
-	await search.press('Enter');
+	await expect(search).toBeFocused();
+	await page.keyboard.press('Enter');
 	await page.getByLabel('RSS feed URL').fill(`${origin}/rss`);
 	await button(page, 'Recent items').click();
 	const section = page.locator('[data-section]').first();
@@ -218,6 +218,94 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 	for (let i = 1; i < 20; i++) await more.click();
 	await expect(more).toBeDisabled();
 	await expect(editor.locator('output')).toHaveText('20');
+});
+
+test('Back returns keyboard navigation to the active search result', async ({ page }) => {
+	await page.locator('[data-plus]').click();
+	const search = page.getByLabel('Search, or paste a link');
+	await search.fill('feed');
+	await page.locator('[data-choice="app-rss"]').click();
+	await expect(page.getByLabel('RSS feed URL')).toBeFocused();
+	await button(page, 'Back').click();
+	await expect(search).toBeFocused();
+	const selected = page.getByRole('option', { selected: true });
+	await expect(selected).toContainText('RSS');
+	await page.keyboard.press('ArrowDown');
+	await expect(selected).not.toContainText('RSS');
+	await page.keyboard.press('ArrowUp');
+	await expect(selected).toContainText('RSS');
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('RSS feed URL')).toBeFocused();
+});
+
+test('a single publication is suggested on add but replacing a source needs an explicit choice', async ({
+	page
+}) => {
+	const uri = (did: string) => `at://${did}/site.standard.publication/notes`;
+	for (const who of [actor, second]) {
+		const endpoint = `https://pds.${who.handle}`;
+		await page.route(`https://plc.directory/${who.did}`, (route) =>
+			route.fulfill({
+				json: {
+					id: who.did,
+					service: [{ id: '#atproto_pds', serviceEndpoint: endpoint }]
+				}
+			})
+		);
+		await page.route(`${endpoint}/**`, (route) => {
+			const url = new URL(route.request().url());
+			const publication = {
+				cid: 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy',
+				uri: uri(who.did),
+				value: { $type: 'site.standard.publication', name: who.displayName, url: origin }
+			};
+			return route.fulfill({
+				json: url.pathname.endsWith('getRecord')
+					? publication
+					: {
+							records:
+								url.searchParams.get('collection') === 'site.standard.publication'
+									? [publication]
+									: []
+						}
+			});
+		});
+	}
+	await page.locator('[data-plus]').click();
+	await button(page, 'Articles').click();
+	const handle = page.getByPlaceholder(/Handle/);
+	await handle.fill(actor.handle);
+	await handle.press('Enter');
+	await expect(button(page, 'Recent articles')).toBeVisible();
+	await expect(page.locator('[data-section]')).toHaveCount(0);
+	await button(page, 'Recent articles').click();
+	const section = page.locator('[data-section]').first();
+	const editor = await openSources(page, section);
+	const change = editor.locator('[data-change]');
+	const publication = editor.getByLabel('Publication 1');
+	async function switchAccount() {
+		await change.click();
+		await expect(publication).toHaveValue(uri(actor.did));
+		await button(page, 'Change').click();
+		await handle.fill(second.handle);
+		await handle.press('Enter');
+		await expect(publication.locator('option')).toHaveText([
+			'Choose a publication',
+			second.displayName
+		]);
+		await expect(publication).toHaveValue('');
+	}
+	await switchAccount();
+	await button(page, 'Back').click();
+	await switchAccount();
+	await publication.selectOption(uri(second.did));
+	await expect(change).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+	await page.reload();
+	await openSources(page, section);
+	await change.click();
+	await expect(publication).toHaveValue(uri(second.did));
 });
 
 test('change account: cancelling keeps the original, choosing replaces it', async ({ page }) => {

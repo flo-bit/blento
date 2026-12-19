@@ -80,6 +80,7 @@
 
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
+	let appPanel = $state<HTMLElement>();
 	let returnTo: { key: string; top: number } | undefined;
 	async function choose(entry: Result, index?: number) {
 		if (index !== undefined) active = index;
@@ -88,7 +89,11 @@
 		entry.run();
 		if (!family && !app) return;
 		await tick();
-		document.getElementById(`${resultsId}-back`)?.focus({ preventScroll: true });
+		// Honor the app's preferred field without summoning a touch keyboard on open.
+		const preferred = matchMedia('(pointer: fine)').matches
+			? appPanel?.querySelector<HTMLElement>('[data-autofocus]')
+			: null;
+		(preferred ?? document.getElementById(`${resultsId}-back`))?.focus({ preventScroll: true });
 	}
 	async function back() {
 		app = family = undefined;
@@ -99,7 +104,9 @@
 			returnTo &&
 			scroller.querySelector<HTMLElement>(`[data-choice="${CSS.escape(returnTo.key)}"]`);
 		if (returnTo) scroller.scrollTop = returnTo.top;
-		(trigger ?? field?.querySelector('input'))?.focus({ preventScroll: true });
+		// Search owns the active descendant and handles arrows and Enter.
+		const focus = resultsList || !trigger ? field?.querySelector('input') : trigger;
+		focus?.focus({ preventScroll: true });
 		trigger?.scrollIntoView({ block: 'nearest' });
 	}
 	let app = $state<{ id: string; initial?: string } | undefined>(
@@ -623,7 +630,7 @@
 {:else if app}
 	{@const entry = apps.find((e) => e.key === `app-${app!.id}`)}
 	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo)}
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+	<div bind:this={appPanel} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 		{#key app}<Integration
 				{ed}
 				app={app.id}
