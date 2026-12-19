@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MediaExample from '../music/MediaExample.svelte';
 	import EmbedGate from '../EmbedGate.svelte';
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import type { CardData } from '../../context.ts';
@@ -32,8 +33,10 @@
 				></iframe>
 			</div>
 		</EmbedGate>{/key}
+{:else if isEditing && !settings.href}
+	<MediaExample message="Add a SoundCloud link" />
 {:else}
-	<div class="flex h-full items-center justify-center p-4 text-center opacity-50">
-		Missing SoundCloud URL
+	<div class="flex h-full items-center justify-center p-4 text-center text-sm">
+		SoundCloud unavailable
 	</div>
 {/if}

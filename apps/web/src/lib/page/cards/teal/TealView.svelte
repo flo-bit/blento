@@ -4,18 +4,20 @@
 	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
+	import MediaExample from '../music/MediaExample.svelte';
 	import MusicCard from '../music/MusicCard.svelte';
 	import { newestFirst, playingNow, tealTracks } from '../music/tracks.ts';
 
 	// `data.loaded`: what `load` read; in the browser only when the render had none.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
+	const guest = did === 'did:example:atmo-guest';
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
 		(sources) => loads.recordList(nodeFor('recentTealFMPlays', settings, did), sources),
-		() => !!data?.loaded
+		() => guest || !!data?.loaded
 	);
 	const feed = $derived((data?.loaded ?? live.value) as unknown[] | undefined);
 	const tracks = $derived(newestFirst(tealTracks(feed)));
@@ -26,6 +28,7 @@
 	// tab comes back.
 	let playing = $state(false);
 	$effect(() => {
+		if (editing || !tracks.length) return;
 		const newest = tracks[0];
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		function check() {
@@ -47,6 +50,12 @@
 <div class={['h-full', settings.label && 'pt-8']}>
 	{#if tracks.length}
 		<MusicCard {tracks} look={settings.look} live={playing} />
+	{:else if editing && guest && !feed}
+		<MediaExample
+			layout="history"
+			look={settings.look}
+			message="Sign in to show your teal.fm plays"
+		/>
 	{:else if feed}
 		<div class="flex h-full items-center justify-center text-center text-sm opacity-75">
 			No recent plays

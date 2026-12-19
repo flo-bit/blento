@@ -203,7 +203,10 @@ test("hands a provider-only track to plyr.fm's player and falls back when unread
 	await add(page, 'missing');
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	const [provider, missing] = [card(page).first(), card(page).last()];
-	// An unreadable link shows plyr.fm's own player straight away, without autoplay.
+	// An unreadable link never loads a third-party frame without a press.
+	await expect(missing).toHaveAttribute('data-plyr', 'fallback');
+	await expect(missing.locator('iframe')).toHaveCount(0);
+	await missing.getByRole('button', { name: 'Load plyr.fm player' }).click();
 	await expect(missing).toHaveAttribute('data-plyr', 'frame');
 	const frame = missing.locator('iframe');
 	await expect(frame).toHaveAttribute('src', `https://plyr.fm/embed/track/${TRACK('missing')}`);
