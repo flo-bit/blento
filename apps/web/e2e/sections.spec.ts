@@ -92,10 +92,40 @@ test('the starter offers redo and standalone writing follows the same history as
 	await expect(page.locator('[data-preview]')).not.toContainText('coast');
 });
 
+async function startSections(page: Page) {
+	const layout = Buffer.from(
+		JSON.stringify({ version: 1, parts: [{ kind: 'text' }, { kind: 'grid' }] })
+	).toString('base64url');
+	await page.goto(`/edit/try#layout=${layout}`);
+	await button(page, 'Use this layout').click();
+}
+
+test('section tools stay at the edge and empty grids still offer direct insertion', async ({
+	page
+}) => {
+	await startSections(page);
+	const grid = page.locator('[data-grid-canvas]');
+	const tools = grid.locator('[data-section-handle]');
+	await grid.hover({ position: { x: 10, y: 12 } });
+	await expect(tools).toHaveCSS('opacity', '1');
+	await button(page, 'Edit grid').hover();
+	await expect(tools).toHaveCSS('opacity', '1');
+	const add = grid.getByRole('button', { name: 'Add content', exact: true });
+	await add.hover();
+	await expect(tools).toHaveCSS('opacity', '0');
+	await add.click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await button(page, 'More actions for Grid').press('Enter');
+	await page.getByRole('menuitem', { name: 'Duplicate section' }).click();
+	await expect(page.locator('[data-section]')).toHaveCount(3);
+	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(page.locator('[data-section]')).toHaveCount(2);
+});
+
 test('insert between sections, style, resize, delete, reorder and undo', async ({ page }) => {
 	const b = (name: string) => button(page, name);
-	await page.getByRole('button', { name: /^Sections/ }).click();
-	await b('Start editing').click();
+	await startSections(page);
 	await b('New section after Text').click();
 	await b('Quote').click();
 	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
@@ -104,26 +134,35 @@ test('insert between sections, style, resize, delete, reorder and undo', async (
 		page
 			.locator('[data-section]')
 			.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-section')));
-	expect(await ids()).toEqual(['intro', 'quote', 'grid']);
-	await b('Quote, section settings').click();
+	expect(await ids()).toEqual(['section-1', 'quote', 'section-2']);
+	const edit = b('Edit quote');
+	await edit.focus();
+	await expect(page.locator('[data-section=quote] [data-section-handle] button')).toHaveCount(2);
+	await edit.press('Enter');
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText('Serif')).toBeVisible();
 	await expect(
 		dialog.getByText(/Section style|Section name|Duplicate section|Hide on site|Delete section/)
 	).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	await b('Style Quote background').click();
+	await expect(dialog.getByText('Background', { exact: true })).toBeVisible();
 	await dialog.getByRole('radio', { name: 'Gradient' }).click();
 	await page.keyboard.press('Escape');
+	await expect(edit).toBeFocused();
 	await b('Resize Quote section from right').press('ArrowRight');
-	await b('Delete Quote section').click();
+	const more = b('More actions for Quote');
+	await more.press('Enter');
+	await expect(page.getByRole('menuitem', { name: 'Duplicate section' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(more).toBeFocused();
+	await more.press('Enter');
+	await page.getByRole('menuitem', { name: 'Delete section' }).click();
 	await expect(quote).toHaveCount(0);
 	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(quote).toBeVisible();
-	await b('Move Quote section').press('ArrowUp');
+	await edit.press('ArrowUp');
 	expect((await ids())[0]).toBe('quote');
 	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
-	expect((await ids())[0]).toBe('intro');
+	expect((await ids())[0]).toBe('section-1');
 	await b('Preview').click();
 	await expect(page.locator('blockquote')).toHaveCount(1);
 	await expect(page.locator('[data-section-handle]')).toHaveCount(0);

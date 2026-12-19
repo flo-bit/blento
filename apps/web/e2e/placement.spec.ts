@@ -128,7 +128,8 @@ test.describe('touch settings', () => {
 		await section.locator('[data-settings=canvas]').tap();
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await page.keyboard.press('Escape');
-		await button(page, 'Delete Canvas section').tap();
+		await button(page, 'More actions for Canvas').tap();
+		await page.getByRole('menuitem', { name: 'Delete section' }).tap();
 		await expect(section).toHaveCount(0);
 		await page.getByTitle('Undo', { exact: true }).tap();
 		await expect(section).toHaveCount(1);

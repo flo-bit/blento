@@ -61,5 +61,5 @@
 {#if fixed}
 	<!-- Simple mode has no canvas handles. -->
 	<WidthChoice width={look.width} commit={(width) => ed.setSectionLook(node, { width })} />
-	<SectionSurface {ed} section={node} {look} change={(patch) => ed.setSectionLook(node, patch)} />
 {/if}
+<SectionSurface {ed} section={node} {look} />

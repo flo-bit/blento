@@ -73,7 +73,7 @@ test('neighbors and ring use portable links and keep their order after reload', 
 	await expect(button(page, 'Move neighbor').first()).toBeFocused();
 	await button(page, 'Edit Ash Lee').click();
 	await button(page, 'Save').click();
-	await button(page, 'Neighbors, section settings').click();
+	await button(page, 'Edit neighbors').click();
 	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('scraps');
 	await page.keyboard.press('Escape');
 	await section(page, 'Webring');

@@ -72,7 +72,7 @@ test('Gallery crop works on natural, scrolling and slideshow frames', async ({ p
 	const group = page.getByRole('group', { name: 'gallery editor' });
 	await group.getByLabel('Upload images').setInputFiles(photos);
 	for (const layout of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
-		await button(page, 'Gallery, section settings').click();
+		await button(page, 'Edit gallery').click();
 		await page.getByRole('combobox', { name: 'Gallery layout', exact: true }).selectOption(layout);
 		await page.keyboard.press('Escape');
 		const tile = group.locator(`[data-layout=${layout}] [data-node]`).first();
@@ -163,7 +163,7 @@ test('Short masonry galleries fill the available columns at the original aspect 
 		.getByLabel('Upload images')
 		.setInputFiles(['static/og-default.png', 'static/atmo/og-home.png', 'static/home/up.webp']);
 	await expect(group.locator('img[data-photo]')).toHaveCount(3);
-	await button(page, 'Gallery, section settings').click();
+	await button(page, 'Edit gallery').click();
 	await page.getByRole('combobox', { name: 'Gallery layout', exact: true }).selectOption('Masonry');
 	await page.keyboard.press('Escape');
 	const tiles = page.locator('[data-layout=Masonry] [data-media-id]');
@@ -202,7 +202,7 @@ test('Gallery accepts drops and adapts every layout without changing the album',
 		el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
 	});
 	await expect(group.locator('img[data-photo]')).toHaveCount(6);
-	await button(page, 'Gallery, section settings').click();
+	await button(page, 'Edit gallery').click();
 	const layout = page.getByRole('combobox', { name: 'Gallery layout', exact: true });
 	for (const value of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
 		await layout.selectOption(value);
@@ -222,7 +222,7 @@ test('Gallery accepts drops and adapts every layout without changing the album',
 			await page.keyboard.press('Escape');
 			await expect(layout).toBeHidden();
 			await group.screenshot({ path: testInfo.outputPath('justified.png') });
-			await button(page, 'Gallery, section settings').click();
+			await button(page, 'Edit gallery').click();
 		}
 	}
 	await page.keyboard.press('Escape');
@@ -317,7 +317,7 @@ test.describe('Narrow media editor', () => {
 				)
 			};
 			await group.getByLabel('Upload images').setInputFiles([banner, banner, banner, banner]);
-			await button(page, 'Gallery, section settings').click();
+			await button(page, 'Edit gallery').click();
 			await page
 				.getByRole('combobox', { name: 'Gallery layout', exact: true })
 				.selectOption('Masonry');

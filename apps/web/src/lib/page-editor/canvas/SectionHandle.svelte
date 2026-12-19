@@ -1,23 +1,24 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Icon } from '@atmo-dev/kit';
+	import { Icon, Menu, MenuItem, MenuSeparator } from '@atmo-dev/kit';
 	import {
 		ArrowLeftRight,
 		ArrowUpDown,
-		EyeOff,
-		GripVertical,
-		Palette,
+		ArrowUp,
+		ArrowDown,
+		Copy,
+		Ellipsis,
+		Eye,
 		PenLine,
 		Plus,
-		SlidersHorizontal,
+		Move,
 		Trash2
 	} from '@sketchyicons/svelte';
-	import { isConnected } from '../integrations.ts';
-	import SourceControls from '../ui/SourceControls.svelte';
+	import { sections } from '#lib/page/sections.ts';
 	import { kindOf } from '../document.ts';
 	import SectionWidth from './SectionWidth.svelte';
-	import { sectionLook, withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
-	import { blockOptions, patchBlock } from '#lib/page/blocks.ts';
+	import { sectionLook } from '#lib/page/section-look.ts';
+	import { blockOptions } from '#lib/page/blocks.ts';
 	import SectionSurface from '../ui/SectionSurface.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
@@ -29,7 +30,6 @@
 		touch,
 		hidden,
 		stacked,
-		addContent,
 		insert
 	}: {
 		ed: EditorState;
@@ -38,7 +38,6 @@
 		touch: boolean;
 		hidden: boolean;
 		stacked?: boolean;
-		addContent?: () => void;
 		insert: (before?: boolean) => void;
 	} = $props();
 	const name = $derived(ed.sectionName(section));
@@ -48,19 +47,36 @@
 	);
 	const look = $derived(sectionLook(section));
 	const kind = $derived(kindOf(section));
-	const settings = $derived(kind !== 'list' || !!addContent);
+	// Use the layout's public name, not a custom heading or an internal preset key.
+	const labels: Partial<Record<typeof kind, string>> = {
+		grid: 'grid',
+		links: 'list',
+		buttons: 'badges',
+		guestbook: 'guestbook wall',
+		card: 'section',
+		other: 'section',
+		now: 'section'
+	};
+	const label = $derived(labels[kind] ?? sections[kind].name.toLowerCase());
+	const index = $derived(ed.content.indexOf(section));
+	let menuOpen = $state(false);
+	let editButton = $state<HTMLButtonElement>();
+	let moved = false;
+	function reorder(by: number) {
+		ed.moveSection(section, by);
+		void tick().then(() => editButton?.focus({ preventScroll: true }));
+	}
+	function swap() {
+		const options = blockOptions(section);
+		ed.setBlock(
+			section,
+			stacked
+				? { order: options.order === 'text' ? 'photo' : 'text' }
+				: { side: options.side === 'right' ? 'left' : 'right' }
+		);
+	}
 	let paper = $state(false);
 	let anchor = $state<HTMLElement>();
-	function change(patch: SectionLook) {
-		// A Hero's own fill normally covers the entire frame. Painting it directly replaces
-		// that fill in the same history entry. Leave Hero photos untouched.
-		if (
-			('surface' in patch || patch.texture) &&
-			anchor?.closest('section')?.querySelector('.story-feature.hero:is(.gradient,.accent)')
-		) {
-			ed.replaceBlock(withSectionLook(patchBlock(section, { tone: 'clear' }), patch));
-		} else ed.setSectionLook(section, patch);
-	}
 	function showPaper(target: HTMLElement) {
 		ed.select(null);
 		ed.currentId = section.id;
@@ -104,7 +120,8 @@
 		width: number;
 	}>();
 	function start(event: PointerEvent) {
-		if (event.button !== 0 || !event.isPrimary) return;
+		moved = false;
+		if (event.button !== 0 || !event.isPrimary || ed.content.length < 2) return;
 		const button = event.currentTarget as HTMLButtonElement;
 		const rect = button.closest('section')!.getBoundingClientRect();
 		const from = ed.content.indexOf(section);
@@ -126,6 +143,7 @@
 			(Math.abs(drag.start - event.clientY) < 4 && drag.y === undefined)
 		)
 			return;
+		moved = true;
 		const rows = [
 			...document.querySelectorAll<HTMLElement>('[data-atmo-site="editor"] [data-section]')
 		].map((e) => e.getBoundingClientRect());
@@ -144,6 +162,7 @@
 			if (event.key !== 'Escape') return;
 			event.preventDefault();
 			event.stopPropagation();
+			moved = true;
 			drag = undefined;
 		}
 		window.addEventListener('keydown', escape, true);
@@ -167,15 +186,11 @@
 		align="start"
 		onCloseAutoFocus={(event) => {
 			event.preventDefault();
-			const trigger =
-				anchor instanceof HTMLButtonElement
-					? anchor
-					: anchor?.closest('section')?.querySelector<HTMLButtonElement>('[data-paper]');
-			trigger?.focus({ preventScroll: true });
+			editButton?.focus({ preventScroll: true });
 		}}
 	>
 		<div class="grid gap-3 text-[.8125rem]">
-			<SectionSurface {ed} {section} {look} {change} />
+			<SectionSurface {ed} {section} {look} />
 		</div>
 	</Sheet>
 {/if}
@@ -184,161 +199,105 @@
 		{name}
 		width={look.width}
 		narrow={section.style?.width === 'narrow'}
-		visible={current || touch}
-		commit={(width) => change({ width })}
+		visible={current && !inner}
+		commit={(width) => ed.setSectionLook(section, { width })}
 	/>
 {/if}
 <div
 	data-section-handle
-	class={[
-		'handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute z-10 flex h-7 items-center rounded-full border shadow-sm motion-safe:transition-opacity',
-		kind === 'canvas' && 'canvas-handle',
-		!current &&
-			kind !== 'canvas' &&
-			!hidden &&
-			!paper &&
-			!drag &&
-			!touch &&
-			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100',
-		kind !== 'canvas' && !paper && !drag && !hidden && !touch && 'contextual',
-		touch && !current && !hidden && kind !== 'canvas' && 'quiet',
-		inner &&
-			kind !== 'gallery' &&
-			kind !== 'canvas' &&
-			!paper &&
-			!drag &&
-			'pointer-events-none opacity-0! focus-within:pointer-events-auto focus-within:opacity-100!'
-	]}
+	class="handle border-base-300 bg-base-50 text-base-700 dark:border-base-700 dark:bg-base-900 dark:text-base-200 absolute z-10 flex items-center rounded-full border shadow-sm motion-safe:transition-opacity"
+	class:active={(current && !inner) || hidden || paper || !!drag || menuOpen}
+	class:pinned={paper || !!drag || menuOpen || (ed.settingsOpen && ed.selected === section.id)}
+	class:compact={touch && (!current || inner)}
+	class:canvas={kind === 'canvas'}
 >
-	{#if ed.content.length > 1}
-		<button
-			type="button"
-			class="cursor-grab! touch-none active:cursor-grabbing!"
-			aria-label="Move {name} section"
-			title="Drag or use ↑ and ↓"
-			onpointerdown={start}
-			onpointermove={move}
-			onpointerup={end}
-			onlostpointercapture={() => (drag = undefined)}
-			onkeydown={(e) => {
-				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-					e.preventDefault();
-					e.stopPropagation();
-					const button = e.currentTarget;
-					ed.moveSection(section, e.key === 'ArrowUp' ? -1 : 1);
-					void tick().then(() => button.focus({ preventScroll: true }));
-				}
-			}}
-			onclick={(e) => e.stopPropagation()}
-		>
-			<Icon img={GripVertical} size={15} />
-		</button>
-	{/if}
-	{#if hidden}
-		<button
-			type="button"
-			title="Show on site"
-			aria-label="Show {name} on site"
-			onclick={(event) => {
-				event.stopPropagation();
-				change({ hidden: undefined });
-			}}
-		>
-			<Icon img={EyeOff} size={15} />
-		</button>
-	{/if}
-	{#if isConnected(section)}
-		<SourceControls {ed} {section} />
-	{:else if settings}
-		<button
-			type="button"
-			title="{name} settings"
-			class="min-w-0! gap-1.5 px-2 text-xs font-medium"
-			data-settings={section.id}
-			aria-label="{name}, section settings"
-			onclick={(event) => {
-				event.stopPropagation();
-				if (kind === 'list') addContent?.();
-				else ed.select(section.id, true);
-			}}
-		>
-			{#if kind === 'canvas'}
-				<span class="truncate">{name}</span><Icon img={SlidersHorizontal} size={14} />
-			{:else}
-				<Icon img={PenLine} size={14} class="shrink-0" />
-				<span class="truncate">{kind === 'list' ? 'Edit source' : 'Edit section'}</span>
-			{/if}
-		</button>
-	{:else}
-		<span class="truncate px-2 text-xs font-medium">{name}</span>
-	{/if}
-	{#if !touch || current}
-		<button
-			type="button"
-			data-paper
-			aria-label="Style {name} background"
-			title="Background"
-			onclick={(event) => {
-				event.stopPropagation();
-				showPaper(event.currentTarget);
-			}}
-		>
-			<Icon img={Palette} size={15} />
-		</button>
-	{/if}
-	{#if kind === 'split'}
-		{@const label = stacked
-			? ed.arrangement === 'default'
-				? 'Swap phone order'
-				: 'Swap stack order'
-			: 'Swap sides'}
-		<button
-			type="button"
-			title={label}
-			aria-label={label}
-			onclick={(event) => {
-				event.stopPropagation();
-				const options = blockOptions(section);
-				ed.setBlock(
-					section,
-					stacked
-						? { order: options.order === 'text' ? 'photo' : 'text' }
-						: { side: options.side === 'right' ? 'left' : 'right' }
-				);
-			}}
-		>
-			<Icon img={stacked ? ArrowUpDown : ArrowLeftRight} size={16} />
-		</button>
-	{:else if addContent && kind !== 'list' && !isConnected(section)}
-		<button
-			type="button"
-			title={kind === 'gallery' ? 'Add photos' : `Add to ${name}`}
-			aria-label={kind === 'gallery' ? 'Add photos' : `Add to ${name}`}
-			onclick={(e) => {
+	<button
+		bind:this={editButton}
+		type="button"
+		class="min-w-0! gap-1.5 px-2.5 text-xs font-medium"
+		class:movable={ed.content.length > 1}
+		data-settings={section.id}
+		aria-label="Edit {label}"
+		aria-haspopup="dialog"
+		aria-expanded={ed.settingsOpen && ed.selected === section.id}
+		title={ed.content.length > 1 ? `Edit ${label} · Drag or use ↑ and ↓ to move` : `Edit ${label}`}
+		onpointerdown={start}
+		onpointermove={move}
+		onpointerup={end}
+		onlostpointercapture={() => (drag = undefined)}
+		onkeydown={(e) => {
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				e.preventDefault();
 				e.stopPropagation();
-				ed.select(null);
-				ed.slot = null;
-				ed.currentId = section.id;
-				addContent?.();
+				reorder(e.key === 'ArrowUp' ? -1 : 1);
+			}
+		}}
+		onclick={(event) => {
+			event.stopPropagation();
+			if (event.detail && moved) return;
+			ed.select(section.id, true);
+		}}
+	>
+		<Icon img={PenLine} size={14} class="shrink-0" />
+		<span class="truncate">Edit {label}</span>
+	</button>
+	<Menu
+		label="Section actions"
+		align="start"
+		class="max-h-[70dvh] overflow-y-auto"
+		bind:open={menuOpen}
+	>
+		{#snippet trigger({ props })}
+			<button
+				{...props}
+				type="button"
+				aria-label="More actions for {name}"
+				title="More section actions"
+			>
+				<Icon img={Ellipsis} size={16} />
+			</button>
+		{/snippet}
+		{#if hidden}
+			<MenuItem icon={Eye} onselect={() => ed.setSectionLook(section, { hidden: undefined })}>
+				Show on site
+			</MenuItem>
+		{/if}
+		{#if kind === 'split'}
+			<MenuItem icon={stacked ? ArrowUpDown : ArrowLeftRight} onselect={swap}>
+				{stacked
+					? ed.arrangement === 'default'
+						? 'Swap phone order'
+						: 'Swap stack order'
+					: 'Swap sides'}
+			</MenuItem>
+		{/if}
+		<MenuItem
+			icon={Copy}
+			onselect={() => {
+				ed.transferSection(section);
 			}}
 		>
-			<Icon img={Plus} size={16} />
-		</button>
-	{/if}
-	{#if !touch || current}
-		<button
-			type="button"
-			class="hover:text-red-500"
-			aria-label="Delete {name} section"
-			title="Delete section"
-			onclick={(event) => {
-				event.stopPropagation();
-				ed.remove(section.id);
-			}}
-		>
-			<Icon img={Trash2} size={15} />
-		</button>
-	{/if}
+			Duplicate section
+		</MenuItem>
+		{#if index > 0}<MenuItem icon={ArrowUp} onselect={() => reorder(-1)}>Move up</MenuItem>{/if}
+		{#if index < ed.content.length - 1}<MenuItem icon={ArrowDown} onselect={() => reorder(1)}>
+				Move down
+			</MenuItem>{/if}
+		{#each ed.pages.filter((page) => page.rkey !== ed.open) as page (page.rkey)}
+			<MenuItem
+				icon={Move}
+				onselect={() => {
+					ed.transferSection(section, page);
+				}}
+			>
+				Move to {ed.pageTitle(page)}
+			</MenuItem>
+		{/each}
+		<MenuSeparator />
+		<MenuItem icon={Trash2} destructive onselect={() => ed.remove(section.id)}>
+			Delete section
+		</MenuItem>
+	</Menu>
 </div>
 <!-- Where this section meets the next one. Hovering that seam, focusing it or, on touch,
      the current section shows a plus. It takes no room of its own. -->
@@ -381,46 +340,84 @@
 
 <style>
 	.handle {
-		top: -0.25rem;
+		top: -0.5rem;
 		left: 0.75rem;
-		max-width: calc(100% - 1rem);
+		height: 1.875rem;
+		max-width: calc(100% - 1.5rem);
 		scroll-margin-top: 5rem;
 	}
-	/* The selected card or field has its own controls. Do not mask them with the section tools. */
+	/* Only the section's own padding reveals its tools. The handle is itself a
+	   continuous hover target so the pointer can travel from the edge to either action. */
+	:global(section[data-section]:not(:hover)) .handle:not(.active, .compact, :hover, :focus-within),
+	:global(section[data-section]:has(> :hover:not([data-section-handle])))
+		.handle:not(.active, .compact, :hover, :focus-within) {
+		opacity: 0;
+	}
 	:global(
 			section[data-section]:has(
 					:is(
 						[data-node],
-						[data-project],
 						[contenteditable],
-						textarea,
-						input,
+						[data-photo],
+						[data-project],
 						[data-press],
-						[data-action='crop'],
-						.story-action,
 						.media,
-						[data-photo]
+						.story-action,
+						input,
+						textarea
 					):hover
 				)
 		)
-		.contextual:not(:hover, :focus-within) {
+		.handle:not(.pinned, .compact, :hover, :focus-within) {
 		opacity: 0;
-		pointer-events: none;
 	}
-	/* Keep a single direct touch target on inactive sections. */
-	.quiet > button:not([data-settings]) {
-		display: none;
+	.handle.canvas {
+		top: 0.375rem;
 	}
-	.canvas-handle {
-		top: 0.5rem;
+	.handle .movable {
+		cursor: grab;
+		touch-action: none;
 	}
-	.handle :global(button),
+	.handle .movable:active {
+		cursor: grabbing;
+	}
+	.handle button,
 	.seam {
 		scroll-margin-top: 5rem;
+	}
+	.handle button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+		min-width: 2rem;
+		height: 100%;
+		border-radius: 999px;
+	}
+	.handle button:hover {
+		background: color-mix(in srgb, currentColor 9%, transparent);
+	}
+	.handle button:focus-visible {
+		outline: 2px solid var(--color-accent-500);
+	}
+	@media (pointer: coarse), (width < 48rem) {
+		.handle {
+			top: -0.875rem;
+			height: 2.25rem;
+			max-width: calc(100% - 4.25rem);
+		}
+		.handle button {
+			min-width: 2.25rem;
+		}
+		.handle.compact:not(.pinned) span {
+			display: none;
+		}
 	}
 	/* Centred on the seam, half over each section. Hidden until hovered or focused. */
 	.seam {
 		height: 1rem;
+		left: 35%;
+		right: 35%;
 		translate: 0 -50%;
 		opacity: 0;
 	}
@@ -453,26 +450,6 @@
 		}
 		.seam > span:first-child {
 			display: none;
-		}
-	}
-	.handle button {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-		min-width: 1.9rem;
-		height: 100%;
-		border-radius: 999px;
-	}
-	.handle button:hover {
-		background: color-mix(in srgb, currentColor 9%, transparent);
-	}
-	@media (pointer: coarse) {
-		.handle {
-			max-width: calc(100% - 4.25rem);
-		}
-		.handle button {
-			min-width: 2rem;
 		}
 	}
 </style>

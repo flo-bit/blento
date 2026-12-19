@@ -117,18 +117,6 @@
 	{/if}
 	<button
 		type="button"
-		class={[control, 'shrink-0']}
-		data-settings={section.id}
-		aria-label="Layout: Gallery"
-		onclick={(event) => {
-			event.stopPropagation();
-			ed.select(section.id, true);
-		}}
-	>
-		Gallery <Icon img={ChevronDown} size={12} />
-	</button>
-	<button
-		type="button"
 		class={control}
 		title="Edit source"
 		aria-label="Source: Grain"

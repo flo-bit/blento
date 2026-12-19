@@ -66,7 +66,7 @@ test('Projects share one guest document, order, layouts and page history', async
 	const rejected = 'x'.repeat(101);
 	await names(page).first().fill(rejected);
 	await names(page).first().press('Enter');
-	await button(page, 'Projects, section settings').click();
+	await button(page, 'Edit projects').click();
 	await page.getByRole('radio', { name: 'Showcase', exact: true }).click();
 	await expect(page.locator('[data-projects]')).toHaveAttribute('data-layout', 'showcase');
 	await expect(names(page).first()).toHaveValue(rejected);
