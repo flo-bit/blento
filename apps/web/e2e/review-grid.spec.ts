@@ -9,7 +9,7 @@ test('themed grid cards and their paper keep their width in Preview', async ({ p
 			: route.abort()
 	);
 	await page.goto('/?layout=grid', { waitUntil: 'networkidle' });
-	await page.getByRole('button', { name: /Make it yours/ }).click();
+	await page.getByRole('button', { name: /Start editing/ }).click();
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	const cards = page.locator('#preview-map, #preview-clock, #preview-drawing');

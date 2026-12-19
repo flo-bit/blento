@@ -67,7 +67,7 @@ test('Bluesky Media stays a photo gallery through guest reload and Preview', asy
 		await expect(page.getByText('Post body')).toHaveCount(0);
 	}
 	await page.goto('/?layout=blank');
-	await button('Make it yours: edit Blank').click({ timeout: 90000 });
+	await button('Start editing: Blank').click({ timeout: 90000 });
 	await plus.click({ timeout: 60000 });
 	await page.getByRole('tab', { name: 'Layouts' }).click();
 	await button('Gallery').click();

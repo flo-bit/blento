@@ -23,7 +23,7 @@ test.beforeEach(async ({ context, baseURL, page }) => {
 			: route.abort();
 	});
 	await page.goto('/?layout=blank');
-	await button(page, 'Make it yours: edit Blank').click({ timeout: 60000 });
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 	await page.waitForURL('**/edit/try');
 	await add(page, 'Canvas');
 	await expect(editor(page).getByRole('toolbar', { name: 'Canvas tools' })).toBeVisible();

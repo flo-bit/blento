@@ -22,17 +22,20 @@ test.beforeEach(async ({ page, baseURL }) => {
 	});
 });
 
-test('the design brush opens themes and colors and regains focus on Escape', async ({ page }) => {
+test('the design brush opens themes and customize and regains focus on Escape', async ({
+	page
+}) => {
 	await start(page);
 	const brush = page.getByRole('button', { name: 'Design', exact: true });
 	await brush.click();
 	const panel = page.getByRole('dialog', { name: 'Design' });
-	// The homepage's Style and Colors, without Layout or Cancel; the arrow leads on and finishes.
-	await expect(panel.getByRole('button', { name: /^Style/ })).toBeVisible();
-	await expect(panel.getByRole('button', { name: /^Layout/ })).toHaveCount(0);
+	// The homepage's Themes with Customize, without Templates or Cancel; the arrow is Done.
+	await expect(panel.getByRole('button', { name: /^Themes/ })).toBeVisible();
+	await expect(panel.getByRole('button', { name: /^Templates/ })).toHaveCount(0);
 	await expect(panel.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-	await panel.getByRole('button', { name: 'Set colors' }).click();
+	await panel.getByRole('button', { name: /^Customize/ }).click();
 	await expect(panel.locator('#switcher-colors')).toBeVisible();
+	await expect(panel.getByRole('combobox', { name: 'Headings' })).toBeVisible();
 	await expect(panel.getByRole('button', { name: 'Done' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(brush).toBeFocused();

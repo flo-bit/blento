@@ -56,7 +56,7 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 	await page.goto('/edit/try?owner=carol');
 	await page.getByRole('button', { name: 'Start fresh' }).click();
 	await expect(page.locator('[data-atmo-site=stored]')).toContainText('carol.example');
-	await page.getByRole('button', { name: 'Make it yours: edit Blank' }).click();
+	await page.getByRole('button', { name: 'Start editing: Blank' }).click();
 	const name = page.getByRole('textbox', { name: 'Site name' });
 	await expect(name).toHaveValue('carol.example');
 	await expect(page.locator('[data-section]')).toHaveCount(0);

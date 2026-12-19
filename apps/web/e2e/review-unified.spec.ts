@@ -24,7 +24,7 @@ test('a layout gift takes precedence over selecting a new starter', async ({ pag
 
 test('a gallery starter keeps real images through guest reload', async ({ page }) => {
 	await page.goto('/edit/try?layout=gallery');
-	await page.getByRole('button', { name: 'Make it yours: edit Gallery' }).click({ timeout: 45000 });
+	await page.getByRole('button', { name: 'Start editing: Gallery' }).click({ timeout: 45000 });
 	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
 	await page.reload();
 	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
@@ -57,7 +57,7 @@ for (const first of ['url', 'picker'])
 			}
 		}
 		await page.goto('/edit/try');
-		await button('Make it yours: edit Blank').click({ timeout: 45000 });
+		await button('Start editing: Blank').click({ timeout: 45000 });
 		await link(first, 'a');
 		await expect(sections).toHaveAttribute('data-section', 'links');
 		await button('Undo').click();
@@ -88,7 +88,7 @@ for (const width of [1280, 390])
 		const add = () => page.locator('[data-plus]').click();
 		const tile = (name: string) => button(name).and(page.locator('[data-tile]')).click();
 		await page.goto('/edit/try');
-		await button('Make it yours: edit Blank').click({ timeout: 45000 });
+		await button('Start editing: Blank').click({ timeout: 45000 });
 		await expect(sections).toHaveCount(0);
 		await add();
 		await button('Layouts').click();

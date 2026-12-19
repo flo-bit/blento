@@ -80,7 +80,7 @@ test('Canvas: a canceled pan does not swallow the next WebTile Stop or Start', a
 }) => {
 	await offlineTile(page, baseURL!);
 	await page.goto('/?layout=blank');
-	await button(page, 'Make it yours: edit Blank').click({ timeout: 60000 });
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 	await page.waitForURL('**/edit/try');
 	const search = page.getByLabel('Search, or paste a link');
 	await page.locator('[data-plus]').click();

@@ -24,7 +24,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 			: r.abort()
 	);
 	await page.goto('/?layout=blank');
-	await button(page, 'Make it yours: edit Blank').click({ timeout: 90000 });
+	await button(page, 'Start editing: Blank').click({ timeout: 90000 });
 	await page.waitForURL('**/edit/try');
 	await expect(plus(page)).toBeVisible({ timeout: 60000 });
 });
