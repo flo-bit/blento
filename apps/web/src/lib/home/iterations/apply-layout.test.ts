@@ -134,7 +134,7 @@ it.each(['links', 'gallery', 'music', 'carousel'] as const)(
 			});
 		const props = await published();
 		const { body } = await render(Site, { props });
-		expect(body).toContain('data-wobbly');
+		expect(body).toContain('data-card-theme="Wobbly"');
 		if (layout === 'links' || layout === 'gallery') {
 			expect(body).not.toContain('profile-avatar');
 			expect(body).toContain('profile-name');

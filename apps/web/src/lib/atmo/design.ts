@@ -24,6 +24,20 @@ function rgb({ r, g, b }: ThemeColor) {
 const white = { r: 255, g: 255, b: 255 },
 	black = { r: 0, g: 0, b: 0 };
 const surfaces = ['grid', 'dots', 'lines', 'grain', 'glow'];
+// Keep the editor catalog out of the renderer. A preset can back several designs.
+const cardThemes = [
+	'Swiss',
+	'Paperback',
+	'Candy',
+	'Terminal',
+	'Blueprint',
+	'Scrapbook',
+	'Brutalist',
+	'Museum',
+	'Midnight',
+	'Postcard',
+	'Wobbly'
+];
 function object(value: unknown) {
 	return (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<
 		string,
@@ -39,6 +53,8 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 	const finish = object(merged.designFinish),
 		palette = object(merged.designPalette);
 	const attributes: Record<string, string> = {};
+	const name = pick(merged.designName, cardThemes);
+	if (name) attributes['data-card-theme'] = name;
 	let css = '';
 	const weight = finish.weight;
 	if (typeof weight === 'number' && Number.isInteger(weight) && weight >= 100 && weight <= 900) {
@@ -47,10 +63,16 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 			texture: pick(finish.texture, surfaces),
 			rule: pick(finish.rule, ['solid', 'double', 'dashed']),
 			outline: pick(finish.outline, ['ink', 'secondary', 'muted']),
-			shadow: pick(finish.shadow, ['block', 'lift', 'halo'])
+			// The Cards control changes the surface, not the saved design finish.
+			// Keep the shadow available if they switch back, but not on Flat or Border.
+			shadow:
+				name && theme.surface !== 'elevated'
+					? undefined
+					: pick(finish.shadow, ['block', 'lift', 'halo'])
 		};
 		for (const [key, value] of Object.entries(hints)) if (value) attributes[`data-${key}`] = value;
-		const border = [0, 1, 2, 3].find((n) => n === finish.border) ?? 0;
+		const border =
+			[1, 2, 3].find((n) => n === finish.border) ?? (name && theme.surface === 'bordered' ? 1 : 0);
 		css += `${selector} { --theme-heading-weight: ${weight}; --theme-title-weight: ${weight}; --design-case: ${pick(finish.casing, ['lowercase', 'uppercase']) ?? 'none'}; --design-slant: ${finish.italic === true ? 'italic' : 'normal'}; --theme-card-border-width: ${border}px; }\n`;
 	}
 	const original = object(palette.source === 'dark' ? palette.dark : palette.light);
@@ -81,7 +103,7 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 				? selector
 				: `${selector}.dark, .dark ${selector}:not(.light)`;
 		attributes['data-design-colors'] = '';
-		if (merged.designName === 'Wobbly') {
+		if (name === 'Wobbly') {
 			const onSecondary =
 				contrast(black, secondary) > contrast(white, secondary) ? 'black' : 'white';
 			css += `${target} { --design-on-secondary: ${onSecondary}; }\n`;
@@ -89,8 +111,7 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 		css += `${target} { --design-paper: ${rgb(paper)}; --design-panel: ${rgb(card)}; --design-ink: ${rgb(ink)}; --design-accent: ${rgb(accent)}; --design-secondary: ${rgb(secondary)}; --design-on: ${on}; --theme-page-bg: ${rgb(paper)}; --theme-text: ${rgb(ink)}; }\n`;
 	}
 	if ('data-design-colors' in attributes) {
-		if (merged.designName === 'Wobbly') {
-			attributes['data-wobbly'] = '';
+		if (name === 'Wobbly') {
 			// A different radius chosen in the editor replaces the irregular grid edges.
 			if (merged.cardRadius === 'xl' || !merged.cardRadius) attributes['data-shaped-cards'] = '';
 		}

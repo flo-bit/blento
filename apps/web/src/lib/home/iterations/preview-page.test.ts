@@ -50,6 +50,7 @@ describe('the homepage draws the starter as it would be published', () => {
 	it.each(entries)('$id: through the published renderer, with no homepage styles', ({ id }) => {
 		const { body, head } = draw(id);
 		expect(body).toContain('data-atmo-site="stored"');
+		expect(body).toContain(`data-card-theme="${layoutDefault(id).design.name}"`);
 		expect(body).not.toMatch(/data-layout-preview|data-home-theme|home-preview/);
 		expect(head).not.toContain('data-home-preview');
 		expect(body).not.toContain('Card unavailable');

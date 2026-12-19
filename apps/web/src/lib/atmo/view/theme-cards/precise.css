@@ -1,0 +1,140 @@
+/* The paper sits behind the content, never above media, labels or hit targets.
+ * List links have their own paper unless the author chose a local surface. */
+[data-atmo-site]:is(
+	[data-card-theme='Swiss'],
+	[data-card-theme='Terminal'],
+	[data-card-theme='Blueprint'],
+	[data-card-theme='Brutalist']
+) {
+	.card:is([data-card-surface='base'], [data-card-surface='accent'])
+		> .card-inner:not(:has(.button-stage)),
+	.row-card:not([data-track], [data-card-surface='transparent'] *) {
+		background-image: var(--paper-marks, none);
+		background-position: var(--mark-position, left top);
+		background-size: var(--mark-size, auto);
+		background-repeat: no-repeat;
+	}
+
+	.row-card:not([data-track]) > span:first-of-type,
+	.row-card:not([data-track]) > .flex-1 > :first-child {
+		font-family: var(--theme-font-heading);
+		font-weight: var(--theme-title-weight);
+		letter-spacing: var(--theme-heading-tracking);
+	}
+}
+
+/* Swiss: lead each column with the same short rule. Align the metadata and
+ * title to the left edge of the mark, leaving the rest of the line open. */
+[data-atmo-site][data-card-theme='Swiss'] {
+	&[data-rule='solid'] {
+		--paper-marks: linear-gradient(currentColor 0 0);
+		--mark-size: 2rem 4px;
+		.card-inner {
+			--mark-position: var(--theme-card-padding) top;
+		}
+		.row-card {
+			--mark-position: 1.25rem top;
+		}
+	}
+	.section-heading {
+		padding-inline: 0;
+	}
+	.link-content .link-host {
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.045em;
+	}
+	@container card (width >= 19rem) and (height >= 10rem) {
+		.link-card:not(.with-background, :has(.link-image)) .link-content {
+			display: flex;
+			flex-direction: column;
+			align-items: start;
+			flex: 1;
+			min-height: 0;
+			.link-title {
+				margin-block-start: auto;
+			}
+			.link-host {
+				max-width: 100%;
+			}
+		}
+		.link-card:not(.with-background) .link-content .link-title {
+			font-size: clamp(1.25rem, min(6.5cqw, 14cqh), 2rem);
+		}
+	}
+}
+
+/* Terminal: a short run of character cells followed by a solid cursor. */
+[data-atmo-site][data-card-theme='Terminal'] {
+	&[data-texture='lines'] {
+		--paper-marks:
+			repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px),
+			linear-gradient(currentColor 0 0);
+		--mark-position: left 12px top 0, left 40px top 0;
+		--mark-size: 24px 5px, 8px 5px;
+	}
+	.section-heading {
+		font-size: clamp(1.375rem, 5cqw, 2.75rem);
+	}
+	.section-heading::after {
+		content: '';
+		display: inline-block;
+		width: 0.55em;
+		height: 0.85em;
+		background: currentColor;
+		vertical-align: baseline;
+		margin-inline-start: 0.3em;
+	}
+	.link-card:not(.with-background) .link-content .link-title {
+		font-size: clamp(1rem, 5cqw, 1.25rem);
+	}
+	.row-card:not([data-track]) {
+		row-gap: 0;
+		padding-block: 0.75rem;
+	}
+}
+
+/* Blueprint: interrupted dimension lines, with major and minor divisions. */
+[data-atmo-site][data-card-theme='Blueprint'] {
+	&[data-texture='grid'] {
+		--paper-marks:
+			repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 24px),
+			repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 6px),
+			linear-gradient(currentColor 0 0), linear-gradient(currentColor 0 0);
+		--mark-position: center top, center top, left 5px bottom 5px, left 5px bottom 5px;
+		--mark-size: calc(100% - 24px) 7px, calc(100% - 24px) 3px, 10px 1px, 1px 10px;
+	}
+	.section-heading {
+		font-size: clamp(1.25rem, 5.5cqw, 3rem);
+	}
+	.link-card:not(.with-background) .link-content .link-title {
+		text-transform: var(--design-case);
+		font-size: clamp(0.9375rem, 4.5cqw, 1.25rem);
+	}
+	.link-content .link-host {
+		font-family: var(--theme-font-heading);
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+/* Brutalist: a weighty spine and a tightly set display face against the
+ * lighter body. The shell still owns the actual border and block shadow. */
+[data-atmo-site][data-card-theme='Brutalist'] {
+	&[data-shadow='block']:not([data-surface='flat']) {
+		--paper-marks: linear-gradient(currentColor 0 0);
+		--mark-size: 5px 100%;
+	}
+	.link-card:not(.with-background) .link-content .link-title {
+		text-transform: var(--design-case);
+		font-size: clamp(1.0625rem, min(6cqw, 14cqh), 2.125rem);
+		line-height: 1.06;
+	}
+	.link-content .link-host {
+		font-weight: 700;
+	}
+	.row-card:not([data-track]) > span:first-of-type,
+	.row-card:not([data-track]) > .flex-1 > :first-child {
+		text-transform: var(--design-case);
+		font-size: 1.25rem;
+		line-height: 1.1;
+	}
+}
