@@ -15,18 +15,12 @@ test.beforeEach(async ({ page, baseURL }) => {
 			throw new Error(`Unexpected request: ${request.url()}`);
 	});
 	await page.goto('/edit/try');
-	await expect(button(page, 'Start editing')).toBeVisible({ timeout: 60_000 });
-	await button(page, 'Start editing').click();
-	await button(page, 'Structure').click();
-	await page.getByRole('radio', { name: 'Advanced' }).click();
-	await button(page, 'Structure').click();
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 });
 async function add(page: Page, name: string) {
-	await button(page, 'Add').click();
-	await button(page, 'Sections').click();
-	const search = page.getByRole('searchbox', { name: 'Search sections' });
-	await search.fill(name);
-	await page.locator('[data-tile]').getByText(name, { exact: true }).first().click();
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await button(page, name).and(page.locator('[data-tile]')).click();
 }
 
 for (const kind of ['Gallery', 'Carousel', 'Marquee']) {

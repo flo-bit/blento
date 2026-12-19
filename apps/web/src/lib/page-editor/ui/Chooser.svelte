@@ -3,6 +3,8 @@
 	import { tick, untrack } from 'svelte';
 	import { Button, Icon, Input, Tabs } from '@atmo-dev/kit';
 	import {
+		CircleUser,
+		PanelTop,
 		FilePlus,
 		Sticker,
 		LayoutTemplate,
@@ -13,6 +15,7 @@
 		type IconNode
 	} from '@sketchyicons/svelte';
 	import { layouts } from '../add-layouts.ts';
+	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks } from '../paste-links.ts';
 	import { contactAddress, countNames, typedLinks } from '../add-search.ts';
 	import SectionSample from './SectionSample.svelte';
@@ -181,20 +184,62 @@
 			}
 		}))
 	);
+	async function reveal(part: 'profile' | 'header') {
+		if (!ed.validAdd) ed.say(changed);
+		else if (part === 'profile') showProfile(ed);
+		else showHeader(ed);
+		ondone();
+		await tick();
+		const selector =
+			part === 'profile'
+				? '[data-profile-editor] [aria-label="Edit profile"]'
+				: '[data-menu-action]';
+		const button = document.querySelector<HTMLElement>(selector);
+		button?.scrollIntoView({ block: 'center' });
+		button?.focus({ preventScroll: true });
+	}
+	const fixed = $derived.by((): Result[] => {
+		// These are unique, fixed-position page components, not draggable sections.
+		if (target?.entry !== 'global' || ed.contentOnly) return [];
+		const { hasProfile, hasHeader } = masthead(ed);
+		const entries: Result[] = [];
+		if (!hasProfile)
+			entries.push({
+				key: 'layout-profile',
+				name: 'Profile',
+				keywords: 'layout name bio avatar restore',
+				icon: CircleUser,
+				hint: 'Layout',
+				run: () => reveal('profile')
+			});
+		if (!hasHeader)
+			entries.push({
+				key: 'layout-header',
+				name: 'Header',
+				keywords: 'layout navigation menu restore',
+				icon: PanelTop,
+				hint: 'Layout',
+				run: () => reveal('header')
+			});
+		return entries;
+	});
 	const layoutEntries = $derived(
 		locked
 			? []
-			: layouts
-					.filter(({ id }) => id !== 'projects' || ed.projects)
-					.map((layout) => ({
-						key: `layout-${layout.id}`,
-						name: layout.name,
-						keywords: layout.keywords,
-						drag: { layout },
-						icon: LayoutTemplate,
-						hint: 'Layout',
-						run: () => onlayout(layout)
-					}))
+			: [
+					...fixed,
+					...layouts
+						.filter(({ id }) => id !== 'projects' || ed.projects)
+						.map((layout) => ({
+							key: `layout-${layout.id}`,
+							name: layout.name,
+							keywords: layout.keywords,
+							drag: { layout },
+							icon: LayoutTemplate,
+							hint: 'Layout',
+							run: () => onlayout(layout)
+						}))
+				]
 	);
 	const extras = $derived(
 		target?.entry !== 'global'

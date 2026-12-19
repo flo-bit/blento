@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
-test.beforeEach(async ({ page, baseURL, isMobile }) => {
+test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(150_000);
 	const origin = new URL(baseURL!).origin;
 	await page.routeWebSocket('**/*', (socket) => socket.close());
@@ -19,24 +19,16 @@ test.beforeEach(async ({ page, baseURL, isMobile }) => {
 			throw new Error(`Unexpected request: ${req.url()}`);
 	});
 	await page.goto('/edit/try');
-	if (isMobile) {
-		await page.getByRole('button', { name: /^Sections Mix layouts/ }).tap({ timeout: 60000 });
-		await button(page, 'Start editing').tap();
-		return;
-	}
-	await button(page, 'Start editing').click({ timeout: 60000 });
-	await button(page, 'Structure').click();
-	await page.getByRole('radio', { name: 'Advanced' }).click();
-	await button(page, 'Structure').click();
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 });
 async function add(page: Page, name: string) {
-	await button(page, 'Add').click();
-	await button(page, 'Sections').click();
-	const search = page.getByRole('searchbox', { name: 'Search sections' });
-	await search.fill(name);
-	await page.getByRole('dialog').locator('[data-tile]').getByText(name, { exact: true }).click();
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await button(page, name).and(page.locator('[data-tile]')).click();
 }
 async function changeCard(page: Page, side: string) {
+	await page.mouse.move(10, 10);
+	await page.keyboard.press('Escape');
 	await button(page, 'Split, section settings').click();
 	await button(page, `Change ${side} card`).click();
 }
@@ -81,12 +73,17 @@ test('hero: pending image, section settings, validated action and Preview', asyn
 	await expect(page.getByRole('alert')).toContainText('valid address');
 	await field(page, 'URL').fill('example.org/tickets');
 	await save.click();
-	await button(page, 'Crop image').click();
+	await hero.getByRole('button', { name: 'Edit image' }).click({ position: { x: 16, y: 80 } });
+	const imageTools = page.getByRole('dialog', { name: 'Edit image' });
+	await expect(imageTools.getByRole('button', { name: 'Replace' })).toBeVisible();
+	await expect(imageTools.getByLabel('Alt text')).toHaveCount(0);
+	await imageTools.getByRole('button', { name: 'Crop' }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
 	await button(page, 'Reposition image').press('ArrowLeft');
 	await expect(hero.locator('img')).not.toHaveCSS('object-position', '50% 50%');
 	await button(page, 'Done').click();
+	await page.keyboard.press('Escape');
 	await button(page, 'Hero, section settings').click();
 	await button(page, 'Bottom left').click();
 	await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveCount(0);

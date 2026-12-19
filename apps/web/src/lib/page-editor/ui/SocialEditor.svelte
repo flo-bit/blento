@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { iconOrder } from './icon-order.ts';
 	import { Button, Icon, IconButton, Input } from '@atmo-dev/kit';
-	import { ArrowLeft, ArrowRight, Image, Undo2, Plus, X } from '@sketchyicons/svelte';
+	import { ArrowLeft, ArrowRight, Image, PenLine, Undo2, Plus, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { tick } from 'svelte';
 	import SocialMark from '../../page/cards/bigsocial/SocialMark.svelte';
@@ -17,8 +17,10 @@
 		ed,
 		node,
 		group,
-		row
-	}: { ed: EditorState; node: PageNode; group: SocialGroup; row: boolean } = $props();
+		row,
+		contextual
+	}: { ed: EditorState; node: PageNode; group: SocialGroup; row: boolean; contextual: boolean } =
+		$props();
 	// Keep the popover local to this row. The card's own dots control the group.
 	let anchor = $state<HTMLButtonElement | null>(null);
 	let index = $state(-1);
@@ -140,6 +142,16 @@
 >
 	<SocialIcons {group} {row} active={open ? index : undefined} onpick={pick}>
 		{#snippet actions(i, title, size)}
+			{#if contextual && !open}
+				<!-- Each mark is already a button for the whole strip. Keep the hint
+				     inside its hit area rather than adding a second competing button. -->
+				<span
+					aria-hidden="true"
+					class="link-hint pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto w-fit items-center gap-1 rounded-full bg-zinc-950/85 px-1.5 py-1 font-sans text-xs font-medium whitespace-nowrap text-white shadow-sm ring-1 ring-white/30"
+				>
+					<Icon img={PenLine} size={12} />Edit links
+				</span>
+			{/if}
 			<button
 				type="button"
 				class={[
@@ -189,7 +201,7 @@
 		{anchor}
 		toggleAnchor
 		side="bottom"
-		title={adding ? 'Add a social link' : 'Edit social link'}
+		title={adding ? 'Add a social link' : contextual ? 'Edit links' : 'Edit social link'}
 		bind:open={
 			() => open,
 			(value) => {
@@ -358,6 +370,20 @@
 	@media (prefers-reduced-motion: no-preference) {
 		.editable:has(:global([data-lifted])) :global([data-icon-index]:not([data-lifted])) {
 			transition: translate 150ms ease-out;
+		}
+	}
+	.link-hint {
+		display: none;
+		left: 50%;
+		right: auto;
+		translate: -50% 0;
+	}
+	:global([data-icon-index]:focus-visible) + .link-hint {
+		display: inline-flex;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		:global([data-icon-index]:hover:not([data-lifted])) + .link-hint {
+			display: inline-flex;
 		}
 	}
 	.action {

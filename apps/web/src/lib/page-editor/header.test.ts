@@ -259,8 +259,7 @@ it('shares navigation but not profiles, including page exceptions, new pages and
 	expect(readHeader(ed.page.value.theme)).toEqual({ layout: 'none', separate: true });
 });
 
-it('saves independent presentation and renders a single menu on the server', async () => {
-	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+function offlineProfile(did: string) {
 	vi.stubGlobal('fetch', async (request: RequestInfo | URL) => {
 		const url = new URL(request instanceof Request ? request.url : String(request));
 		if (url.hostname === 'plc.directory')
@@ -279,6 +278,56 @@ it('saves independent presentation and renders a single menu on the server', asy
 			return Response.json({ did, handle: 'press.example.org' });
 		return Response.json({ error: 'RecordNotFound' }, { status: 404 });
 	});
+}
+
+it.each(['links', 'bento'] as const)(
+	'adds the real home page to an empty %s menu in one undo step and renders the saved link',
+	async (starter) => {
+		const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+		offlineProfile(did);
+		const doc = blankDocument(did, '3lcqwrgw7yy22');
+		const repo = new FakeRepo(did);
+		const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
+		ed.start(starter);
+		const home = ed.open;
+		const uri = pageUri(ed.doc, home);
+		const sections = ed.sections;
+		// Choosing presentation alone could never create the missing navigation.
+		setHeader(ed, { layout: 'center', fade: true });
+		expect(ed.menu).toEqual([]);
+		showHeader(ed);
+		expect(ed.menu).toEqual([{ label: 'Home', uri }]);
+		ed.undo();
+		expect(ed.menu).toEqual([]);
+		ed.redo();
+		ed.edit((draft) => renameNavigation(draft, 0, 'Studio'));
+		setHeader(ed, { layout: 'none', fade: true }, false);
+		showHeader(ed);
+		showHeader(ed);
+		expect(ed.pages).toHaveLength(1);
+		expect(ed.sections).toEqual(sections);
+		expect(ed.menu).toEqual([{ label: 'Studio', uri }]);
+		expect(readHeader(ed.page.value.theme)).toMatchObject({ layout: 'center', fade: true });
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		const site = repo.records.get('page.atmo.site/self')!.value;
+		const pages = [{ uri, value: repo.records.get(`page.atmo.page/${home}`)!.value }];
+		const props = await loadView({
+			did,
+			path: '/',
+			base: '',
+			loaded: { site, pages, known: [], todo: [], migrated: true, complete: true }
+		});
+		const { body } = await render(Site, { props });
+		expect(body.match(/<nav\b/g)).toHaveLength(1);
+		expect(body).toMatch(/<nav[^>]*>[^]*?href="\/"[^]*?Studio[^]*?<\/nav>/);
+		expect(body).not.toContain('Edit header');
+	}
+);
+
+it('saves independent presentation and renders a single menu on the server', async () => {
+	const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	offlineProfile(did);
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
 	const repo = new FakeRepo(did);
 	const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);

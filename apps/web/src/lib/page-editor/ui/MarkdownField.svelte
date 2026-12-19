@@ -10,7 +10,7 @@
 	 *
 	 * Moves to `@atmo-dev/kit/page-editor` with the v3 UI (spec §4.5).
 	 */
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { Editor } from '@tiptap/core';
 	import { Selection } from '@tiptap/pm/state';
 	import StarterKit from '@tiptap/starter-kit';
@@ -79,16 +79,11 @@
 		linkDraft = '';
 	}
 
-	onMount(async () => {
+	onMount(() => {
 		if (!element) return;
 		if (!fitsRichEditor(value ?? '')) {
 			asMarkdown = true;
 			mounted = true;
-			if (focus) {
-				await tick();
-				source?.focus({ preventScroll: true });
-				source?.setSelectionRange(plain.length, plain.length);
-			}
 			return;
 		}
 		editor = new Editor({
@@ -131,16 +126,23 @@
 			}
 		});
 		mounted = true;
-		if (focus) {
-			await tick();
-			if (editor && !editor.isDestroyed) {
+	});
+
+	// Focus as soon as the mounted field is visible. In async Svelte, tick() can
+	// wait until the next frame and lose the first keystroke or tap activation.
+	$effect(() => {
+		if (!mounted) return;
+		queueMicrotask(() => {
+			if (!focus) return;
+			if (source) {
+				source.focus({ preventScroll: true });
+				source.setSelectionRange(plain.length, plain.length);
+			} else if (editor && !editor.isDestroyed) {
 				const pos = hit && editor.view.posAtCoords(hit)?.pos;
-				// TipTap's focus command waits for an animation frame. A fast first
-				// keystroke then goes to the card, and iOS can lose the tap activation.
 				editor.commands.setTextSelection(pos ?? Selection.atEnd(editor.state.doc).to);
 				editor.view.focus();
 			}
-		}
+		});
 	});
 
 	onDestroy(() => editor?.destroy());

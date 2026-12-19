@@ -197,7 +197,6 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 	await page.getByLabel('RSS feed URL').fill(`${origin}/rss`);
 	await button(page, 'Recent items').click();
 	const section = page.locator('[data-section]').first();
-	await section.click({ position: { x: 20, y: 40 } });
 	const editor = await openSources(page, section);
 	await button(page, 'Add another source').click();
 	await button(page, 'RSS').click();
@@ -209,9 +208,16 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 	await page.keyboard.press('Escape');
 	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
 	await page.reload();
-	await section.click({ position: { x: 20, y: 40 } });
 	await openSources(page, section);
 	await expect(editor.locator('output')).toHaveText('4');
+	const fewer = editor.getByRole('button', { name: 'Show fewer' });
+	const more = editor.getByRole('button', { name: 'Show more' });
+	for (let i = 4; i > 1; i--) await fewer.click();
+	await expect(fewer).toBeDisabled();
+	await expect(editor.locator('output')).toHaveText('1');
+	for (let i = 1; i < 20; i++) await more.click();
+	await expect(more).toBeDisabled();
+	await expect(editor.locator('output')).toHaveText('20');
 });
 
 test('change account: cancelling keeps the original, choosing replaces it', async ({ page }) => {

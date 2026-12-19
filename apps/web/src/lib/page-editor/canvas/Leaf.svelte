@@ -267,6 +267,7 @@
 	/>
 {:else if leaf?.body.kind === 'social' || controls.social}
 	<SocialEditor
+		{contextual}
 		{ed}
 		{node}
 		{row}

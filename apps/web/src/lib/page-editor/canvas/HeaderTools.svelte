@@ -33,9 +33,7 @@
 		profile = false,
 		structure = false
 	}: { ed: EditorState; profile?: boolean; structure?: boolean } = $props();
-	const label = $derived(
-		profile ? 'Edit profile' : structure && !ed.menu.length ? 'Add header' : 'Edit header'
-	);
+	const label = $derived(profile ? 'Edit profile' : 'Edit header');
 	const choices = [
 		['bar', 'Horizontal'],
 		['center', 'Centered'],
@@ -112,11 +110,11 @@
 			? 'hover:bg-base-100 dark:hover:bg-base-800 flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[.8125rem] font-medium focus-visible:outline-2'
 			: 'context-action inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-zinc-950/85 px-3 font-sans text-xs font-medium whitespace-nowrap text-white shadow-sm ring-1 ring-white/30 hover:bg-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2'}
 	>
-		{#if structure && (profile || ed.menu.length)}
+		{#if structure}
 			<Icon img={profile ? CircleUser : PanelTop} size={16} />{profile ? 'Profile' : 'Header'}
 			<Icon img={Pencil} size={14} class="ml-auto opacity-70" />
 		{:else}
-			<Icon img={structure ? Plus : Pencil} size={14} />{label}
+			<Icon img={Pencil} size={14} />{label}
 		{/if}
 	</button>
 {/snippet}

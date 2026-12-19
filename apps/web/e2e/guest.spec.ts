@@ -721,7 +721,7 @@ test('social cards keep ordered links, custom icons and position, with settings 
 	page
 }) => {
 	await start(page, 'Grid');
-	await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+	await page.locator('[data-plus]').click();
 	const dialog = page.getByRole('dialog');
 	const button = (name: string) => dialog.getByRole('button', { name, exact: true });
 	await button('Social icons').click();
@@ -736,6 +736,7 @@ test('social cards keep ordered links, custom icons and position, with settings 
 	await expect(add).toBeHidden();
 	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
 	await links.first().hover();
+	await expect(icons.getByText('Edit links')).toBeVisible();
 	await expect(remove).toBeVisible();
 	await add.click();
 	await dialog.getByLabel('URL').fill('example.org/song');
@@ -1076,7 +1077,7 @@ test.describe('small screen', () => {
 		page
 	}) => {
 		await start(page, 'List');
-		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
+		await page.locator('[data-plus]').tap();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByRole('button', { name: 'Social icons' }).tap();
 		await dialog.getByRole('button', { name: 'Row of icons' }).tap();
@@ -1089,6 +1090,7 @@ test.describe('small screen', () => {
 		await icons.getByRole('button', { name: 'Add another link' }).tap();
 		await add('example.org/one');
 		await icons.locator('[data-icon-index]').last().tap();
+		await expect(dialog).toHaveAccessibleName('Edit links');
 		await dialog.getByLabel('URL').fill('example.org/two');
 		await dialog.getByLabel('URL').press('Enter');
 		await icons.getByRole('button', { name: /Remove icon 1:/ }).tap();

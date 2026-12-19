@@ -3,8 +3,7 @@
 	import { ChevronDown, House, Trash2, Plus, FileText, EyeOff } from '@sketchyicons/svelte';
 	import { navPage, setDraftNavigation } from '@atmo-dev/kit/page-editor/core';
 	import ProfileLayout from './ProfileLayout.svelte';
-	import { readHeader } from '#lib/page/header.ts';
-	import { setHeader, showHeader, showProfile } from '../header.ts';
+	import { masthead, setHeader } from '../header.ts';
 	import HeaderTools from '../canvas/HeaderTools.svelte';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
@@ -33,12 +32,7 @@
 		onopen: () => void;
 	} = $props();
 
-	const look = $derived(readHeader(ed.page.value.theme));
-	const hasHeader = $derived(ed.menu.length > 0 && look?.layout !== 'none');
-	const combined = $derived(
-		look && !look.separate && look.layout !== 'none' && look.layout !== 'floating'
-	);
-	const hasProfile = $derived(combined || ed.profileOf(ed.page) !== 'none');
+	const { look, hasHeader, combined, hasProfile } = $derived(masthead(ed));
 	const id = $props.id();
 	const items = [
 		{ value: 'pages', label: 'Pages' },
@@ -173,20 +167,6 @@
 						{/if}
 					</div>
 				{/each}
-				{#if !hasHeader}
-					{#if look?.layout === 'none'}
-						<Button variant="ghost" size="sm" class="justify-start" onclick={() => showHeader(ed)}>
-							<Icon img={Plus} size={16} />Restore header
-						</Button>
-					{:else}
-						<HeaderTools {ed} structure />
-					{/if}
-				{/if}
-				{#if !hasProfile}
-					<Button variant="ghost" size="sm" class="justify-start" onclick={() => showProfile(ed)}>
-						<Icon img={Plus} size={16} />{ed.profile ? 'Restore profile' : 'Add profile'}
-					</Button>
-				{/if}
 				<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}>
 					<Icon img={Plus} size={16} />Add section
 				</Button>

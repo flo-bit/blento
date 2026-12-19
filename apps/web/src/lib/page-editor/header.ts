@@ -87,31 +87,45 @@ export function restoreHeader(ed: EditorState) {
 	});
 }
 
+export function masthead(ed: EditorState) {
+	const look = readHeader(ed.page.value.theme);
+	const combined = !!look && !look.separate && look.layout !== 'none' && look.layout !== 'floating';
+	return {
+		look,
+		combined,
+		hasHeader: ed.menu.length > 0 && look?.layout !== 'none',
+		hasProfile: combined || ed.profileOf(ed.page) !== 'none'
+	};
+}
+
+/** A layout alone does not render a menu. Explicitly adding one starts with
+ * the site's real home page, just like creating a second page does. */
 export function showHeader(ed: EditorState) {
-	const theme = obj(ed.page.value.theme);
-	const header = obj(theme.header);
-	const previous = readHeader({ header: { ...header, layout: header.previousLayout } });
-	const fallback = readHeader({ header: obj(ed.doc.site.value.theme).menuHeader });
-	if (
-		header.previousDefault === true &&
-		fallback?.fade === previous?.fade &&
-		(fallback?.layout ?? 'classic') === (previous?.layout ?? 'classic')
-	)
-		return restoreHeader(ed);
-	return setHeader(
-		ed,
-		{
-			layout:
-				previous?.layout ??
-				(fallback?.layout === 'none' ? undefined : fallback?.layout) ??
-				'classic',
-			fade: readHeader(theme)?.fade
-		},
-		false
-	);
+	const { look, hasHeader } = masthead(ed);
+	if (hasHeader || ed.contentOnly || ed.preview) return;
+	return ed.edit((draft) => {
+		const page = draft.pages.find((entry) => entry.rkey === ed.open)!;
+		if (!ed.menu.length) {
+			startMenu(ed, draft);
+			const home = draft.pages.find((entry) => entry.rkey === ed.home?.rkey);
+			toggleNavigation(draft, home ?? page, true);
+		}
+		if (look?.layout !== 'none') return;
+		const header = obj(obj(page.value.theme).header);
+		const previous = readHeader({ header: { ...header, layout: header.previousLayout } });
+		const fallback = siteHeader(draft);
+		const inherit =
+			header.previousDefault === true &&
+			fallback?.fade === previous?.fade &&
+			(fallback?.layout ?? 'classic') === (previous?.layout ?? 'classic');
+		const layout =
+			previous?.layout ?? (fallback?.layout === 'none' ? undefined : fallback?.layout) ?? 'classic';
+		writeHeader(page, { layout, fade: look.fade }, !inherit, profileStyle(look));
+	});
 }
 
 export function showProfile(ed: EditorState) {
+	if (masthead(ed).hasProfile || ed.contentOnly || ed.preview) return;
 	const previous = obj(obj(ed.page.value.theme).header).previousProfile;
 	ed.setProfile(
 		ed.page,
