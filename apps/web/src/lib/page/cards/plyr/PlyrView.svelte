@@ -13,6 +13,7 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { safeEmbedSrc } from '../../embeds.ts';
+	import MediaExample from '../music/MediaExample.svelte';
 	import { onMount } from 'svelte';
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
@@ -24,6 +25,7 @@
 	// The native player cannot read this link (an older id, a list it does not support, or
 	// plyr.fm is unreachable): plyr.fm's own player shows it instead.
 	let failed = $state(false);
+	let requested = $state<string>();
 
 	onMount(() => {
 		let disposed = false;
@@ -58,6 +60,7 @@
 			api = kit;
 		item = undefined;
 		failed = false;
+		requested = undefined;
 		if (!shared || !api || !url) return;
 		const controller = new AbortController();
 		void (async () => {
@@ -77,6 +80,7 @@
 	// whole list, so the queue stays) replaces the card, instead of Kit's extra "Load" button.
 	// Like Kit's own fallback, it closes again when another card starts playing.
 	const handoff = $derived(!!item && session?.player.item === item && session.player.providerOnly);
+	const showFrame = $derived(!editing && (handoff || (failed && requested === src)));
 </script>
 
 <!-- Kit's player draws its own rounded panel inside the card. Its radius is cleared so the card's
@@ -85,10 +89,31 @@
 <div
 	class="plyr-card size-full"
 	inert={editing}
-	data-plyr={!src ? 'missing' : failed || handoff ? 'frame' : item ? 'native' : 'loading'}
+	data-plyr={!src
+		? 'missing'
+		: showFrame
+			? 'frame'
+			: failed
+				? 'fallback'
+				: item
+					? 'native'
+					: 'loading'}
 >
-	{#if !src}<div class="grid h-full place-items-center text-sm opacity-70">Missing plyr.fm URL</div>
-	{:else if failed || handoff}
+	{#if editing && !settings.href}
+		<MediaExample message="Add a plyr.fm link" look={settings.look} />
+	{:else if !src}
+		<div class="grid h-full place-items-center text-sm">Invalid plyr.fm link</div>
+	{:else if failed && editing}
+		<div class="grid h-full place-items-center text-sm">plyr.fm preview unavailable</div>
+	{:else if failed && requested !== src}
+		<button
+			type="button"
+			class="size-full cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-4"
+			onclick={() => (requested = src)}
+		>
+			Load plyr.fm player
+		</button>
+	{:else if showFrame}
 		<!-- No autoplay: plyr.fm's player starts only when its own play button is pressed. -->
 		<iframe
 			class="block size-full"
@@ -110,7 +135,7 @@
 					: 'compact'}
 		/>
 	{:else}
-		<span class="sr-only" role="status">Loading plyr.fm</span>
+		<span class="grid h-full place-items-center text-sm" role="status">Loading plyr.fm…</span>
 	{/if}
 </div>
 

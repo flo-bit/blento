@@ -39,7 +39,7 @@
 			href={item.internal ? safeLinkHref(item.href) : safeHttpUrl(item.href)}
 			target={item.internal ? undefined : '_blank'}
 			rel={item.internal ? undefined : 'noopener noreferrer'}
-			class="focus-visible:outline-accent-500 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2"
+			class="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2"
 		>
 			{item.title}
 		</a>{:else}{item.title}{/if}
@@ -47,11 +47,10 @@
 {#snippet meta(item: EntrySummary)}
 	{@const date = day(item.date)}
 	{#if item.byline || date}<p
-			class="text-base-500 dark:text-base-400 accent:text-accent-950 flex min-w-0 items-center gap-1.5 text-xs"
+			class="text-base-500 dark:text-base-400 accent:text-accent-950 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs"
 		>
 			{#if item.byline}<span class="truncate">{item.byline}</span>{/if}
-			{#if item.byline && date}<span aria-hidden="true">·</span>{/if}
-			{#if date}<time class="shrink-0" datetime={date.toISOString()}>{short(date)}</time>{/if}
+			{#if date}<time class="min-w-0" datetime={date.toISOString()}>{short(date)}</time>{/if}
 		</p>{/if}
 {/snippet}
 {#snippet thumb(item: EntrySummary, cls: string)}
@@ -64,8 +63,10 @@
 		/>{/if}
 {/snippet}
 
-{#if entries.length === 0 || posts?.length === 0}
-	<p class="text-base-500 dark:text-base-400 text-sm">Nothing here yet.</p>
+{#if entries.length === 0}
+	<p class="text-sm">Nothing here yet.</p>
+{:else if posts?.length === 0}
+	<p class="text-sm">Posts unavailable</p>
 {:else if posts}
 	<div
 		data-post-carousel
@@ -115,7 +116,12 @@
 	{@const [lead, ...rest] = summaries}
 	<div data-feed-layout="featured" class="grid min-w-0 gap-4 wrap-anywhere">
 		<article class="group/lead relative grid min-w-0 gap-2 rounded-2xl">
-			{@render thumb(lead, 'aspect-[16/9] w-full rounded-2xl')}
+			{@render thumb(
+				lead,
+				fill
+					? 'aspect-[16/9] max-h-[min(35cqh,12rem)] w-full rounded-2xl'
+					: 'aspect-[16/9] w-full rounded-2xl'
+			)}
 			{@render meta(lead)}
 			<h3
 				class="text-base-900 dark:text-base-50 line-clamp-3 text-xl leading-tight font-semibold group-hover/lead:underline"

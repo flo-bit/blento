@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import type { CardData } from '../../context.ts';
 
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 
 	let cardData = $derived((data?.settings ?? {}) as { timezone?: string; targetDate?: string });
 
@@ -14,6 +14,7 @@
 	let now = $state(browser ? new Date() : new Date(0));
 
 	onMount(() => {
+		if (editing) return;
 		const interval = setInterval(() => {
 			// eslint-disable-next-line no-restricted-syntax -- after mount, in the browser
 			now = new Date();
@@ -78,7 +79,7 @@
 </script>
 
 {#if browser}
-	<div class="@container flex h-full w-full flex-col items-center justify-center p-4">
+	<div class="countdown @container flex h-full w-full flex-col items-center justify-center p-4">
 		{#if eventDiff !== null && ['calendar', 'type'].includes(data?.settings?.look ?? '')}
 			{@const diff = elapsedDiff ?? eventDiff}
 			{@const unit =
@@ -219,7 +220,32 @@
 				</div>
 			</NumberFlowGroup>
 		{:else}
-			<div class="text-base-500 text-sm">Choose a date</div>
+			<div class="text-sm opacity-75">{cardData.targetDate ? 'Invalid date' : 'Choose a date'}</div>
 		{/if}
 	</div>
 {/if}
+
+<style>
+	/* At narrow sizes keep the most significant units instead of clipping the ends. */
+	@container (width < 24rem) {
+		.countdown .items-baseline {
+			gap: 3cqw;
+		}
+		.countdown .items-baseline :global(.text-3xl) {
+			font-size: min(11cqw, 2rem);
+		}
+	}
+	@container (width < 16rem) {
+		.countdown .items-baseline > div:nth-child(n + 4) {
+			display: none;
+		}
+	}
+	@container (width < 10rem) {
+		.countdown .items-baseline > div:nth-child(n + 3) {
+			display: none;
+		}
+		.countdown .items-baseline :global(.text-3xl) {
+			font-size: 15cqw;
+		}
+	}
+</style>

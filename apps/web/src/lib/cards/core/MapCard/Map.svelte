@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Item } from '#lib/types.ts';
+	import { hidePlaceLabels } from '#lib/page/cards/atlas/card-labels.ts';
 	import { MapLibre, Projection, Marker } from 'svelte-maplibre-gl';
 	import { setWorkerUrl, type Map as MapLibreMap } from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
@@ -54,6 +55,9 @@
 			boxZoom={false}
 			pitchWithRotate={false}
 			touchPitch={false}
+			onload={() => {
+				if (map && (item.cardData.name || item.cardData.label)) hidePlaceLabels(map);
+			}}
 			onzoom={handleZoom}
 		>
 			<Projection type="globe" />

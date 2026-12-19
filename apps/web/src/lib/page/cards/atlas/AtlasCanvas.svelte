@@ -7,6 +7,7 @@
 	import style from './watercolor.json';
 	import { WatercolorLayer } from './watercolor.ts';
 	import MapCredits from './MapCredits.svelte';
+	import { hidePlaceLabels } from './card-labels.ts';
 	// Florian’s Watercolor Atlas: Liberty with the Watercolor palette baked in,
 	// then one geographic pigment pass below the labels. Same public tiles as Map.
 	let {
@@ -16,6 +17,7 @@
 		interactive = false,
 		watercolor = true,
 		credits = true,
+		captioned = false,
 		onpick
 	}: {
 		lat: number;
@@ -25,6 +27,7 @@
 		watercolor?: boolean;
 		/** Off where the card draws the credits above its own link overlay. */
 		credits?: boolean;
+		captioned?: boolean;
 		onpick?: (lat: number, lon: number, zoom: number) => void;
 	} = $props();
 	setWorkerUrl(workerUrl);
@@ -49,7 +52,9 @@
 		untrack(() => onpick?.(point.lat, point.lng, zoom));
 	}
 	function loaded() {
-		if (!map || !watercolor) return;
+		if (!map) return;
+		if (captioned) hidePlaceLabels(map);
+		if (!watercolor) return;
 		try {
 			map.addLayer(
 				new WatercolorLayer(),

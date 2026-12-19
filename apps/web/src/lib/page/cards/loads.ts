@@ -302,11 +302,12 @@ export async function bufoStatus(_node: PageNode, sources: SourceReader) {
 /** The owner's RPG sprite and its sheet, from the PDS that answered; null without one. */
 export async function rpgActor(node: PageNode, sources: SourceReader) {
 	const { record } = await sources.resolveNode(node);
-	if (!record || record.status === 'unavailable') return null;
+	if (!record || record.status === 'unavailable')
+		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;
 	const data = record.data as RecordEntry;
 	const sprite = obj(data.value);
 	const blob = obj(obj(sprite.spriteSheet).ref).$link;
-	if (typeof blob !== 'string') return null;
+	if (typeof blob !== 'string') return undefined;
 	const endpoint = (record as { endpoint?: string }).endpoint;
 	return {
 		sprite,
@@ -323,9 +324,10 @@ export async function atmochiPet(node: PageNode, sources: SourceReader) {
 	const did = sources.context.ownerDid;
 	if (!isDid(did) || obj(node.content).uri !== petUri(did)) return null;
 	const { record } = await sources.resolveNode(node);
-	if (!record || record.status === 'unavailable') return null;
+	if (!record || record.status === 'unavailable')
+		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;
 	const data = record.data as RecordEntry;
-	return readPet(data.value, did, (record as { endpoint?: string }).endpoint);
+	return readPet(data.value, did, (record as { endpoint?: string }).endpoint) ?? undefined;
 }
 
 /** The record an event card names (its value), or undefined. */

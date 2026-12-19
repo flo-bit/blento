@@ -1,7 +1,11 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { Modal } from '@atmo-dev/kit';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import LiveStatus from '../LiveStatus.svelte';
+	import SpriteExample from '../apps/SpriteExample.svelte';
+	import artwork from './example.png?inline';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { cssUrl, safeHref } from '../../safe.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
@@ -23,16 +27,16 @@
 	// card: a tap makes hearts and writes nothing.
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
+	const guest = host.did === 'did:example:atmo-guest';
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
 		(sources) => loads.atmochiPet(nodeFor('atmochiPet', settings, host.did), sources),
-		() => data?.loaded !== undefined
+		() => guest || data?.loaded !== undefined
 	);
 	const loaded = $derived(data?.loaded !== undefined || !live.pending);
-	const pet = $derived<AtmochiPetData>(
-		checkedPet(data?.loaded !== undefined ? data.loaded : live.value)
-	);
+	const record = $derived(data?.loaded !== undefined ? data.loaded : live.value);
+	const pet = $derived<AtmochiPetData>(checkedPet(record));
 
 	let width = $state(0);
 	let height = $state(0);
@@ -86,6 +90,8 @@
 	let clock = 0;
 	let walked = 0;
 	let nextId = 0;
+	const timers = new SvelteSet<ReturnType<typeof setTimeout>>();
+	onDestroy(() => timers.forEach((timer) => clearTimeout(timer)));
 
 	function rest(min = 1400, spread = 2200) {
 		const until = clock + min + chance() * spread;
@@ -144,7 +150,11 @@
 		if (!pet) return;
 		const id = nextId++;
 		hearts = [...hearts.slice(-5), { id, left: 22 + ((id * 37) % 5) * 14 }];
-		setTimeout(() => (hearts = hearts.filter((heart) => heart.id !== id)), 1300);
+		const timer = setTimeout(() => {
+			hearts = hearts.filter((heart) => heart.id !== id);
+			timers.delete(timer);
+		}, 1300);
+		timers.add(timer);
 		said = '';
 		queueMicrotask(() => (said = `${pet.name} liked that`));
 		facing = 'down';
@@ -185,7 +195,7 @@
 	let visible = $state(false);
 	let shown = $state(true);
 	$effect(() => {
-		if (!root) return;
+		if (!root || editing || !sheet) return;
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
 		observer.observe(root);
 		const onShown = () => (shown = !document.hidden);
@@ -308,7 +318,10 @@
 			<button
 				type="button"
 				bind:this={trigger}
-				class={['max-w-full cursor-pointer truncate rounded-md font-semibold', strong]}
+				class={[
+					'min-h-6 max-w-full cursor-pointer truncate rounded-md font-semibold hover:underline focus-visible:underline',
+					strong
+				]}
 				class:text-lg={!tiny}
 				class:text-sm={tiny}
 				aria-haspopup="dialog"
@@ -324,7 +337,13 @@
 				<p class={['text-xs', quiet]}>Atmochi pet</p>
 			{/if}
 		</div>
-	{:else if loaded}
+	{:else if editing && ((guest && record === undefined) || record === null)}
+		<div class="h-full" data-owner-setup="atmochiPet">
+			<SpriteExample {artwork} pet hint="Hatch a pet on Atmochi" />
+		</div>
+	{:else if record !== null && (!guest || record !== undefined)}
+		<LiveStatus pending={!loaded} loading="Loading pet…" unavailable="Pet unavailable" />
+	{:else}
 		<div
 			class={[
 				'flex h-full w-full items-center justify-center p-3 text-center',

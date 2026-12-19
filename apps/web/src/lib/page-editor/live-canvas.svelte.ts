@@ -1,4 +1,5 @@
 import type { PageNode } from '@atmo-dev/kit/page';
+import { emptyFeed } from './feed-status.ts';
 import type { Leaf } from '../page/types.ts';
 import { bindingView, readFeed, feedTitle, type Feed } from '../page/feed.ts';
 
@@ -79,7 +80,7 @@ export function liveCanvas(
 										? 'Preview unavailable.'
 										: result.state === 'partial'
 											? 'Your own content appears after sign-in.'
-											: 'No entries yet.'
+											: emptyFeed
 								);
 					} catch {
 						body = fallback(feed, 'Preview unavailable.');

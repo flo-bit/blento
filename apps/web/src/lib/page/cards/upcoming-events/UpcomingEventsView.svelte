@@ -4,6 +4,7 @@
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { isUpcoming } from '../../upcoming.ts';
 	import { useNow } from '../event/clock.svelte.ts';
+	import FeedExample from '../articles/FeedExample.svelte';
 	import Invite from '../event/Invite.svelte';
 	import { toInvite } from '../event/invite.ts';
 	import Pager from '../fit/Pager.svelte';
@@ -18,13 +19,14 @@
 	// invitation a page, and compact rows once the card is tall; List is always rows; Split,
 	// Poster and Ticket are one invitation a page in that look. An event that ends leaves the
 	// card at the next minute, and the next one takes its place.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
 	const settings = $derived(data?.settings ?? {});
 	const look = $derived(String(settings.look ?? 'auto'));
 
 	let pending = $state(true);
+	let failed = $state(false);
 	type Entry = Record<string, unknown> & { rkey: string; startsAt?: string; endsAt?: string };
 
 	// svelte-ignore state_referenced_locally
@@ -32,7 +34,7 @@
 
 	// "Upcoming" by the time it is shown, never by the time the page was rendered: until then the
 	// card shows its loading state, and the page's HTML is the same whenever it is rendered.
-	const now = useNow();
+	const now = useNow(() => !editing && !guest);
 	const upcoming = $derived(
 		now.value === undefined
 			? []
@@ -46,19 +48,26 @@
 					})
 	);
 
-	onMount(() => refreshEvents());
+	const guest = did === 'did:example:atmo-guest';
+	onMount(() => {
+		if (guest) pending = false;
+		else void refreshEvents();
+	});
 
 	let isOwner = $derived(host.isOwner?.() ?? false);
 	async function refreshEvents() {
 		pending = true;
+		failed = false;
 		try {
 			const sources = host.liveSources?.();
 			if (!sources) return;
 			const result = await loads.upcomingEvents(nodeFor('upcomingEvents', settings, did), sources);
 			// An empty result supersedes the stored list, including deleted events.
-			events = result?.events as Entry[] | undefined;
+			if (result) events = result.events as Entry[];
+			else failed = true;
 		} catch {
-			events = undefined;
+			// A failed refresh must not erase the last successfully loaded events.
+			failed = true;
 		} finally {
 			pending = false;
 		}
@@ -76,14 +85,22 @@
 				</div>
 			{/each}
 		</Pager>
-	{:else if events && now.value !== undefined}
+	{:else if failed}
+		<LiveStatus pending={false} loading="Loading events…" unavailable="Events unavailable" />
+	{:else if editing && ((!events && guest) || (events && now.value !== undefined && !pending))}
+		<FeedExample
+			kind="events"
+			{look}
+			hint={guest ? 'Sign in to show your events' : 'No upcoming events'}
+		/>
+	{:else if (events || guest) && now.value !== undefined}
 		<div class="flex h-full items-center justify-center text-center text-sm opacity-75">
 			No upcoming events
 		</div>
 	{:else}
 		<LiveStatus {pending} loading="Loading events…" unavailable="Events unavailable" />
 	{/if}
-	{#if isOwner}
+	{#if isOwner && !editing}
 		<div class="absolute top-2 right-2 z-50 flex items-center gap-1">
 			<button
 				type="button"

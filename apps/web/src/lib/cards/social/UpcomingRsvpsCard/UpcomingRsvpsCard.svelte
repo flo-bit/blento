@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { isUpcoming } from '#lib/events/upcoming.ts';
+	import FeedExample from '#lib/page/cards/articles/FeedExample.svelte';
 	import Badge from '#lib/page/components/Badge.svelte';
 	import {
 		getAdditionalUserData,
@@ -12,11 +13,13 @@
 	import type { ResolvedRsvp } from '#lib/events/fetch-attendees.ts';
 	import { qrOverlay } from '#lib/components/qr/qrOverlay.svelte.ts';
 
-	let { item }: ContentComponentProps = $props();
+	let { item, isEditing }: ContentComponentProps = $props();
 
 	let isLoaded = $state(false);
 	const data = getAdditionalUserData();
 	const did = getDidContext();
+	const guest = did === 'did:example:atmo-guest';
+	let failed = $state(false);
 	const handle = getHandleContext();
 
 	let rsvps = $state<ResolvedRsvp[]>(
@@ -31,27 +34,26 @@
 	);
 
 	onMount(() => {
+		if (guest) return;
 		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 60_000);
 		return () => clearInterval(timer);
 	});
 
 	onMount(async () => {
+		if (guest) return;
 		try {
 			const loaded = await UpcomingRsvpsCardDefinition.loadData?.([item], {
 				did,
 				handle
 			});
 			const result = loaded as { rsvps?: ResolvedRsvp[] } | undefined;
-			const freshRsvps = result?.rsvps ?? [];
-
-			if (freshRsvps.length > 0) {
-				rsvps = freshRsvps;
-			}
-
-			data['upcomingRsvps'] = { rsvps };
-		} catch (e) {
-			console.error('Failed to load RSVPs', e);
+			if (result) {
+				rsvps = result.rsvps ?? [];
+				data['upcomingRsvps'] = { rsvps };
+			} else failed = true;
+		} catch {
+			failed = true;
 		}
 
 		isLoaded = true;
@@ -163,7 +165,14 @@
 					</a>
 				{/each}
 			</div>
-		{:else if isLoaded && now !== undefined}
+		{:else if failed}
+			<div class="grid h-full place-items-center text-center text-sm">RSVPs unavailable</div>
+		{:else if isEditing && (guest || isLoaded)}
+			<FeedExample
+				kind="events"
+				hint={guest ? 'Sign in to show your RSVPs' : 'No upcoming RSVPs'}
+			/>
+		{:else if guest || (isLoaded && now !== undefined)}
 			<div
 				class="text-base-500 dark:text-base-400 accent:text-white/60 flex h-full items-center justify-center text-center text-sm"
 			>

@@ -12,6 +12,7 @@
 	import { nodeFor } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 	import type { ViewProps } from '../views.ts';
+	import AppExample from '../apps/AppExample.svelte';
 	import Entry from './Entry.svelte';
 
 	// `data.loaded`: the replies `load` read, newest first. Read again in the browser on mount,
@@ -20,7 +21,7 @@
 	// The book pages sideways through whole replies instead of scrolling: each page holds as many
 	// rows as the card has room for, in up to three columns. A reply opens in the reader, which
 	// has the whole message, its links and its media.
-	let { data, section }: ViewProps = $props();
+	let { data, section, editing }: ViewProps = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
 	const href = $derived(safeHref(settings.href));
@@ -45,7 +46,7 @@
 	const count = $derived(`${posts.length} ${posts.length === 1 ? 'reply' : 'replies'}`);
 
 	onMount(async () => {
-		const sources = host.liveSources?.();
+		const sources = settings.uri ? host.liveSources?.() : undefined;
 		if (!settings.uri || !sources) {
 			unavailable = !stored;
 			pending = false;
@@ -126,9 +127,23 @@
 				{/each}
 			</Pager>
 		</div>
+	{:else if editing && !replies.length && (!settings.uri || stored || (!pending && !unavailable))}
+		<div class="min-h-0 flex-1" class:min-h-36={auto}>
+			<AppExample hint={settings.uri ? 'No replies yet' : 'Choose a Bluesky post'}>
+				<div class="absolute inset-0 flex items-center justify-center gap-2 text-left text-sm">
+					<img alt="" src="/home/corgi.webp" class="size-8 shrink-0 rounded-full object-cover" />
+					<div class="min-w-0">
+						<strong>Sam</strong>
+						<p class="line-clamp-2">Love your page!</p>
+					</div>
+				</div>
+			</AppExample>
+		</div>
 	{:else if stored || (!pending && !unavailable)}
 		<div class="empty">
-			<p class="text-base-500 dark:text-base-400 accent:text-accent-950/70">No replies yet</p>
+			<p class="text-base-600 dark:text-base-300 accent:text-accent-950/80">
+				{replies.length ? 'Replies unavailable' : 'No replies yet'}
+			</p>
 			{@render reply()}
 		</div>
 	{:else}

@@ -1,5 +1,6 @@
 import type { CoreCardType } from '@atmo-dev/kit/page-editor/core';
 import { CardDefinitionsByType } from '#lib/cards/index.ts';
+import NewDrawing from '../ui/NewDrawing.svelte';
 import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
 import { SOCIAL_PRESET } from '../../page/social.ts';
 import { elementOf } from '../registry.ts';
@@ -9,7 +10,7 @@ import { elementOf } from '../registry.ts';
 const targets: Record<string, string> = {
 	clock: 'Change timezone',
 	countdown: 'Choose a date',
-	mapLocation: 'Change location',
+	mapLocation: 'Edit location',
 	vcard: 'Edit contact'
 };
 
@@ -30,12 +31,21 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch
 	const generic = editable && !(text || social || link || image || fluid || target);
 	const source =
 		generic &&
-		(component === SourceSettings ||
+		// Streamplace's URL only changes the fallback. The actual source is always the owner.
+		kind !== 'latestLivestream' &&
+		(kind === 'pinnedPost' ||
+			component === SourceSettings ||
 			!!definition?.onUrlHandler ||
 			['rssFeed', 'gif', 'blueskyMedia', 'githubContributors', 'margin', 'statusphere'].includes(
 				kind
 			));
-	const replace = generic && !source && !component && definition?.creationModalComponent;
+	const replace =
+		generic &&
+		!source &&
+		!component &&
+		(kind === 'draw' ? NewDrawing : definition?.creationModalComponent);
+	// These have a dedicated settings path rather than a URL editor.
+	const setup = generic && ['friends', 'webtile', 'latestLivestream'].includes(kind);
 	const extra = generic && !!component && (!source || kind === 'rssFeed');
 	const sizes = grid && touch && type?.size?.resizable !== false;
 	return {
@@ -48,6 +58,7 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch
 		target,
 		source,
 		replace,
+		setup,
 		label,
 		color,
 		extra,

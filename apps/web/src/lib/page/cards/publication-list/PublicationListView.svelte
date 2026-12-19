@@ -4,6 +4,7 @@
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 	import LiveStatus from '../LiveStatus.svelte';
+	import FeedExample from '../articles/FeedExample.svelte';
 	import Articles from '../articles/Articles.svelte';
 
 	type Entry = { href: string; title: string; description?: string; date: string };
@@ -11,19 +12,26 @@
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
+	const guest = $derived(host.did === 'did:example:atmo-guest');
 	const live = useLive(
 		host,
 		(sources) => loads.publicationList(nodeFor('publicationList', settings, host.did), sources),
-		() => !!data?.loaded
+		() => guest || !!data?.loaded
 	);
 	const feed = $derived((data?.loaded ?? live.value) as Entry[] | undefined);
 	const canEdit = () => editing || !!host.canEdit?.();
 </script>
 
-<div class={['flex h-full flex-col', !feed?.length && 'p-4', settings.label && 'pt-8']}>
+<div class={['flex h-full flex-col', !feed?.length && !editing && 'p-4', settings.label && 'pt-8']}>
 	{#if feed && feed.length > 0}
 		<Articles entries={feed} look={settings.look} />
-	{:else if feed}
+	{:else if editing && (guest || feed)}
+		<FeedExample
+			kind="blog"
+			look={settings.look}
+			hint={guest ? 'Choose a publication' : 'No published articles yet'}
+		/>
+	{:else if feed || guest}
 		<div class="m-auto grid gap-2 text-center text-sm">
 			No blog posts
 			{#if canEdit()}

@@ -4,6 +4,7 @@
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 	import LiveStatus from '../LiveStatus.svelte';
+	import AppExample from '../apps/AppExample.svelte';
 	import Feature from './Feature.svelte';
 	import type { MediaMap } from './media.ts';
 	import { toReviews, type Review } from './review.ts';
@@ -16,11 +17,12 @@
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
+	const guest = did === 'did:example:atmo-guest';
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
 		(sources) => loads.recordList(nodeFor('recentPopfeedReviews', settings, did), sources),
-		() => !!data?.loaded
+		() => guest || !!data?.loaded
 	);
 	const feed = $derived((data?.loaded ?? live.value) as unknown[] | undefined);
 	const reviews = $derived(toReviews(feed, (owner, blob) => host.blobUrl(owner, blob)));
@@ -39,10 +41,26 @@
 		{:else}
 			<Shelf {reviews} {read} />
 		{/if}
-	{:else if feed}
+	{:else if editing && (feed?.length === 0 || (guest && !feed))}
+		{@const poster = 'aspect-2/3 max-h-full min-w-0 rounded-md object-cover'}
+		<AppExample hint="Review on Popfeed">
+			<div class="absolute inset-0 flex items-center justify-center gap-2 overflow-hidden">
+				<img class={poster} src="/home/up.webp" alt="" />
+				{#if look === 'auto'}
+					<img class={poster} src="/home/spirited-away.webp" alt="" />
+					<img class={poster} src="/home/toy-story.webp" alt="" />
+				{:else}<div class="text-left text-sm font-medium">Up<br />★★★★☆</div>{/if}
+			</div>
+		</AppExample>
+	{:else if feed?.length}
+		<div class="grid h-full place-content-center p-2 text-center text-sm">
+			<p>No reviews to show</p>
+			{#if editing}<p>Review on Popfeed</p>{/if}
+		</div>
+	{:else if feed || guest}
 		<div class="flex h-full w-full flex-col items-center justify-center gap-2 text-center text-sm">
 			No reviews to show
-			{#if editing || host.canEdit?.()}
+			{#if host.canEdit?.()}
 				<a
 					class="underline"
 					href="https://popfeed.social/"
