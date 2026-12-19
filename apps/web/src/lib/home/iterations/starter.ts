@@ -4,18 +4,16 @@
  * stylesheet, no layout identity, nothing the records do not carry.
  */
 import type { PageNode } from '@atmo-dev/kit/page';
-import { listOf, pageHref, route } from '@atmo-dev/kit/page';
 import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import { siteTheme } from '#lib/atmo/theme.ts';
 import { bridgeCards } from '#lib/page/bridge/cards.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { readHeader } from '#lib/page/header.ts';
-import { leaves, pageSections } from '#lib/page/layout.ts';
+import { pageSections } from '#lib/page/layout.ts';
 import { detectPlatform, platformsData } from '#lib/page/platforms.ts';
 import { createCardRegistry } from '#lib/page/registry.ts';
-import { photoLeaf } from '#lib/page-blocks/story/story.ts';
 import type { Choice } from '#lib/page-editor/design/catalog.ts';
-import type { AtmoView, DocumentData, NavItem, ViewNode } from '#lib/page/types.ts';
+import type { AtmoView, ViewNode } from '#lib/page/types.ts';
 import type { WebsiteData } from '#lib/types.ts';
 import { applyLayout } from './apply-layout.ts';
 import { copyLayout, type Copy } from './edit-draft.ts';
@@ -23,7 +21,6 @@ import { withUpdates } from './preview-feed.ts';
 import { withPosts } from './preview-blog.ts';
 import type { LayoutId } from './SwitcherLayouts.ts';
 
-const PAGE = 'page.atmo.page';
 const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
 /** The exact records "Make it yours" stores: the layout's nodes, the theme, native settings. */
@@ -38,36 +35,12 @@ export async function starter(
 	return copy;
 }
 
-/** The published view of a starter's page at `path`, as `loadView` builds it for a stored site. */
+/** The starter's single page with local media and sample feed entries. */
 export function starterView(
 	doc: PageDocument,
-	path: string,
-	{
-		media,
-		link,
-		icon,
-		postHref,
-		post
-	}: {
-		/** The address a pending upload shows at, in place of the one in the draft. */
-		media: (url: string) => string;
-		/** The address of a site path (`/`, `/toucan`) where this page is shown. */
-		link: (path: string) => string;
-		/** The site icon's address, for an icon the draft keeps as bytes. */
-		icon?: string;
-		postHref?: (slug: string) => string;
-		/** The sample post an item page shows, by its record key. */
-		post?: (rkey: string, back?: { href: string; label: string }) => DocumentData | null;
-	}
-): { view: AtmoView; data: WebsiteData } | undefined {
-	const entries = doc.pages.map(({ rkey, value }) => ({
-		uri: `at://${doc.did}/${PAGE}/${rkey}`,
-		value: value as unknown as Record<string, unknown>
-	}));
-	const home = String(doc.site.value.home);
-	const match = route(entries, home, path);
-	if (!match) return;
-	const page = match.page.value;
+	{ media, icon }: { media: (url: string) => string; icon?: string }
+): { view: AtmoView; data: WebsiteData } {
+	const page = doc.pages[0].value;
 	const site = doc.site.value as unknown as Record<string, unknown>;
 	// What the draft still uploads, at the address the page can load it from.
 	const todo = doc.tasks.map((task) =>
@@ -98,45 +71,7 @@ export function starterView(
 	});
 	// Lists the server fills from an account: the sample entries the homepage stands in with.
 	sections = withUpdates(sections, stored as PageNode[]);
-	if (postHref) sections = withPosts(sections, stored as PageNode[], postHref);
-	if (post)
-		for (const leaf of leaves(sections))
-			if (leaf.body.kind === 'document') {
-				const back = listOf(entries, home, '', match.page.uri);
-				leaf.body.document = post(
-					match.params.rkey ?? '',
-					back && { href: link(back.href), label: back.label }
-				);
-			}
-
-	const navigation: NavItem[] = [];
-	const here = pageHref(entries, home, '', match.page.uri);
-	for (const item of (Array.isArray(site.navigation) ? site.navigation : []) as Record<
-		string,
-		unknown
-	>[]) {
-		const uri = str(item.uri);
-		const label = str(item.label);
-		if (!uri || !label) continue;
-		const path = pageHref(entries, home, '', uri);
-		if (!path) continue;
-		navigation.push({ label, href: link(path), external: false, current: path === here });
-	}
-	const covers: NonNullable<AtmoView['covers']> = {};
-	for (const section of sections) {
-		if (section.type !== 'flow' || section.sectionKind !== 'split') continue;
-		const uri = str(section.options?.projectPage);
-		const path = uri && pageHref(entries, home, '', uri);
-		if (!uri || !path) continue;
-		const href = link(path);
-		const title =
-			navigation.find((item) => item.href === href)?.label ??
-			str(entries.find((entry) => entry.uri === uri)?.value.title) ??
-			href;
-		for (const child of section.children)
-			if (child.type === 'leaf' && !child.splitSide && photoLeaf(child))
-				covers[child.id] = { href, title };
-	}
+	sections = withPosts(sections, stored as PageNode[]);
 
 	const name = str(site.name) ?? '';
 	const title = str(page.title);
@@ -168,9 +103,8 @@ export function starterView(
 			title: title ? `${title} · ${name}` : name,
 			description: str(site.description) ?? '',
 			theme: siteTheme(site.theme, page.theme),
-			navigation,
+			navigation: [],
 			...(header && { header }),
-			...(Object.keys(covers).length && { covers }),
 			sections,
 			empty: false
 		}

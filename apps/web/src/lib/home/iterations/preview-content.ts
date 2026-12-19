@@ -69,7 +69,7 @@ const examples = {
 	carousel: {
 		name: 'Paper Zoo',
 		description:
-			'I cut animals out of colored paper. Here’s how I made the toucan, the fish and the beetle.'
+			'I cut animals out of colored paper. This toucan started with a big red beak and a tiny scrap of white.'
 	},
 	essay: { name: 'Waterline', description: 'Four coasts, one horizon.' },
 	mosaic: { name: 'Still Studio', description: 'A study of light, in four photographs.' },

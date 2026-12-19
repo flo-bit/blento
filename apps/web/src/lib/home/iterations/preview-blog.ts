@@ -1,68 +1,35 @@
-/**
- * Blog: Kit's own Posts list and the page its posts open on, under a short introduction. The list
- * reads the owner's `site.standard.document` records, so a site made from it shows their posts and
- * has nothing to take out first. Nobody owns this preview: the articles below stand in for what the
- * server would have read, and are never written into a page or a draft.
- */
+/** A single page of articles. Only the preview supplies example links; a draft uses the owner's feed. */
 import type { PageNode } from '@atmo-dev/kit/page';
-import { marked } from 'marked';
 import { readFeed, withFeed } from '#lib/page/feed.ts';
-import { sanitize } from '#lib/page/sanitize.ts';
 import { withSectionLook } from '#lib/page/section-look.ts';
-import type { DocumentData, ListEntry, ViewNode } from '#lib/page/types.ts';
+import type { ListEntry, ViewNode } from '#lib/page/types.ts';
 import { block, siteOf, type Section } from './preview-content.ts';
 
-type Post = { slug: string; date: string; title: string; description: string; body: string };
-
-/** Newest first, about changes in this repository. Each has the date of the commit it names. */
-export const posts: Post[] = [
+export const posts = [
 	{
-		// e125828
-		slug: 'new-colors-same-page',
-		date: '2026-12-15',
-		title: 'New colors, same page',
-		description: 'Themes now try themselves on your own page, and every palette can be changed.',
-		body: `A theme sample only says so much. What you want to know is how *your* page looks in it, with your photo and your too-long headline.
-
-So Design now puts the theme on the page while you browse. The samples fan out at the bottom and the page behind them changes with each one. Nothing is kept until you apply it.
-
-## Three colors to change
-
-A palette opens into an accent, a secondary and a base color. Swap one for a ready-made color, or mix your own in the picker. The other two stay where they were.
-
-Your words, photos and layout are not part of a theme. They stay as they are.`
+		href: 'https://svelte.dev/blog/svelte-5-is-alive',
+		date: '2024-10-22',
+		title: 'Svelte 5 is alive',
+		description: 'The Svelte team on rewriting the framework and bringing existing apps along.'
 	},
 	{
-		// c08fe62
-		slug: 'crop-the-view',
-		date: '2026-12-13',
-		title: 'Crop the view, keep the photo',
-		description: 'Reframing a picture no longer means cutting a piece off the original.',
-		body: `Drag a photo to move it inside its frame. Pinch or scroll to get closer. It looks like cropping, but the file is never touched.
-
-What the page stores is how to look at it: a shape, a zoom and a position across and down. All of them are whole numbers. Reset puts the first view back, because it never went anywhere.
-
-It also means the same photo can be a wide banner on one page and a square on another. Open it full screen and you still get the whole picture.`
+		href: 'https://svelte.dev/blog/runes',
+		date: '2023-09-20',
+		title: 'Introducing runes',
+		description: 'How Svelte tracks changes to state, inside and outside components.'
 	},
 	{
-		// f356d83
-		slug: 'a-guestbook-made-of-replies',
-		date: '2026-01-30',
-		title: 'A guestbook made of replies',
-		description: 'Leave a note on a page by answering a post.',
-		body: `The Guestbook card has no storage of its own. The notes in it are the replies under a Bluesky post.
-
-Pick one of your posts and put the card on your page. Replies to that post show up there as entries.
-
-There is no separate form and no second inbox. People sign with the account they already have, and the conversation can carry on under the post.`
+		href: 'https://svelte.dev/blog/streaming-snapshots-sveltekit',
+		date: '2023-02-21',
+		title: 'Streaming, snapshots, and other new features since SvelteKit 1.0',
+		description: 'Loading a page in pieces and keeping your place when you come back.'
 	}
 ];
 
-export const POSTS = 'preview-posts';
+const POSTS = 'preview-posts';
 const narrow = { width: 'narrow' } as const;
 const notebook = siteOf('blog');
 
-/** The page as stored: an introduction, a line and the list. */
 export const blog = (): Section[] => [
 	withSectionLook(
 		{
@@ -92,44 +59,23 @@ export const blog = (): Section[] => [
 	) as Section
 ];
 
-/**
- * The articles as entries of a list, and only of the one this layout starts with: all posts of the
- * page's owner. Any other source would show something else, so it gets none.
- */
-export function entriesOf(node: PageNode, href: (slug: string) => string): ListEntry[] | undefined {
+export function entriesOf(node: PageNode): ListEntry[] | undefined {
 	const feed = node.id === POSTS ? readFeed(node) : undefined;
 	const [source, more] = feed?.sources ?? [];
 	if (!feed || more || source.kind !== 'blog' || source.publication) return;
 	return posts.slice(0, Math.min(feed.count, source.count)).map((post) => ({
 		kind: 'link',
-		href: href(post.slug),
-		internal: true,
-		title: post.title,
-		description: post.description,
+		...post,
 		date: `${post.date}T12:00:00Z`
 	}));
 }
 
-/** The page's sections with those entries, as the server fills in a real list. */
-export function withPosts(
-	sections: ViewNode[],
-	stored: PageNode[],
-	href: (slug: string) => string
-): ViewNode[] {
+export function withPosts(sections: ViewNode[], stored: PageNode[]): ViewNode[] {
 	return sections.map((section) => {
 		const node = stored.find(({ id }) => id === section.id);
-		const entries = node && entriesOf(node, href);
+		const entries = node && entriesOf(node);
 		return entries && section.type === 'leaf' && section.body.kind === 'list'
 			? { ...section, body: { ...section.body, entries } }
 			: section;
 	});
 }
-
-/** What the server would read for the page a post opens on. */
-export const documentOf = (post: Post, back: string): DocumentData => ({
-	title: post.title,
-	description: post.description,
-	publishedAt: `${post.date}T12:00:00Z`,
-	html: sanitize(marked.parse(post.body, { async: false })),
-	back: { href: back, label: notebook.name }
-});

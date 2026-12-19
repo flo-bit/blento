@@ -19,8 +19,7 @@ function reader(doc: PageDocument) {
 	const home = doc.pages[0];
 	return (node?: PageNode) => {
 		home.value.sections = (node ? [node] : []) as typeof home.value.sections;
-		const [section] = starterView(doc, '/', { media: (url) => url, link: (path) => path })!.view
-			.sections;
+		const [section] = starterView(doc, { media: (url) => url }).view.sections;
 		return section?.type === 'leaf' && section.body.kind === 'list' && section.body.entries?.length
 			? section.body.entries
 			: undefined;

@@ -12,28 +12,22 @@ import { homeDesigns } from './wobbly.ts';
 
 vi.mock('$app/state', () => ({ page: { data: {}, url: new URL('https://atmo.page/') } }));
 
-const link = (path: string) => `/?layout=blog&page=${path}`;
-const draw = (design = homeDesigns[0], path = '/') =>
+const draw = (design = homeDesigns[0]) =>
 	render(Preview, {
 		props: {
 			layout: 'blog',
 			choice: suggested(design),
-			path,
-			href: link,
 			meta: { title: 'atmo.page', description: '' }
 		}
 	}).body;
-const href = (slug: string) => `#${slug}`;
 const list = () => blog().at(-1)!;
 const copied = async () =>
 	(await copyLayout('blog', suggested(homeDesigns[0]), 'https://atmo.page', async () => new Blob()))
 		.doc;
 const shown = (doc: PageDocument) => {
-	const section = starterView(doc, '/', {
-		media: (url) => url,
-		link,
-		postHref: href
-	})?.view.sections.find((node) => node.type === 'leaf' && node.body.kind === 'list');
+	const section = starterView(doc, { media: (url) => url }).view.sections.find(
+		(node) => node.type === 'leaf' && node.body.kind === 'list'
+	);
 	return section?.type === 'leaf' && section.body.kind === 'list' && section.body.entries?.length
 		? section.body.entries
 		: undefined;
@@ -51,9 +45,9 @@ async function changed(change: (node: PageNode) => PageNode | undefined) {
 describe('Blog', () => {
 	it('is the real list of the owner’s posts, with no writing in it', () => {
 		expect(readFeed(list())).toMatchObject({ sources: [{ kind: 'blog' }] });
-		for (const { title, body } of posts) {
+		for (const { title, href } of posts) {
 			expect(JSON.stringify(blog())).not.toContain(title);
-			expect(JSON.stringify(blog())).not.toContain(body.slice(0, 30));
+			expect(JSON.stringify(blog())).not.toContain(href);
 		}
 	});
 
@@ -68,26 +62,19 @@ describe('Blog', () => {
 		expect(body).not.toContain('/edit/try');
 	});
 
-	it('opens a post on the starter’s own post page, and leads back to the list', () => {
-		const [post] = posts;
-		expect(draw()).toContain(`href="${link(`/posts/${post.slug}`).replaceAll('&', '&amp;')}"`);
-		const body = draw(homeDesigns[0], `/posts/${post.slug}`);
-		expect(body).toContain(post.title);
-		expect(body).toContain('<article');
-		expect(body).toContain(`href="${link('/').replaceAll('&', '&amp;')}"`);
-	});
-
-	it('says so for a post it does not have', () => {
-		expect(draw(homeDesigns[0], '/posts/constructor')).toContain('Not found.');
+	it('links straight to the original articles', () => {
+		const body = draw();
+		for (const { href } of posts) expect(body).toContain(`href="${href}"`);
 	});
 });
 
 describe('an editable copy of Blog', () => {
-	it('has the list and the page its posts open on, and no example writing', async () => {
+	it('has just the list, no article page and no example writing', async () => {
 		const doc = await copied();
-		expect(doc.pages).toHaveLength(2);
+		expect(doc.pages).toHaveLength(1);
 		const [found] = postLists(doc.pages[0] as never);
-		expect(itemPageOf(doc as never, found)?.value.path).toBe('/posts/:rkey');
+		expect(found).toBeDefined();
+		expect(itemPageOf(doc as never, found)).toBeFalsy();
 		for (const { title } of posts) expect(JSON.stringify(doc)).not.toContain(title);
 		expect(shown(doc)).toHaveLength(posts.length);
 	});
@@ -114,6 +101,6 @@ describe('an editable copy of Blog', () => {
 
 	it('shows none for a removed or another list', async () => {
 		expect(shown(await changed(() => undefined))).toBeUndefined();
-		expect(entriesOf({ ...list(), id: 'other' }, href)).toBeUndefined();
+		expect(entriesOf({ ...list(), id: 'other' })).toBeUndefined();
 	});
 });

@@ -223,19 +223,15 @@ describe('each template’s own theme until one is picked', () => {
 			colors: { palette: 'Ochre' }
 		});
 	});
-	it('reads the address of a page in a starter, and refuses any other', () => {
+	it('opens old page links on the single template and drops the stale page when picking', () => {
 		const read = (query: string) => readHome(new URLSearchParams(query));
-		expect(read('')).toMatchObject({ layout: 'grid', path: '/', chosen: false, picked: {} });
-		expect(read('layout=carousel&page=/toucan')).toMatchObject({ path: '/toucan', chosen: true });
-		expect(read('layout=blog&page=/posts/new-colors-same-page').path).toBe(
-			'/posts/new-colors-same-page'
-		);
-		for (const bad of ['//evil.example', 'https://x', '/a/b/c', '/../x', 'javascript:x'])
-			expect(read(`page=${encodeURIComponent(bad)}`).path).toBe('/');
+		expect(read('')).toEqual({ layout: 'grid', chosen: false, picked: {} });
+		expect(read('layout=carousel&page=/toucan')).toEqual(read('layout=carousel'));
+		expect(read('layout=blog&page=/posts/new-colors-same-page')).toEqual(read('layout=blog'));
 		const href = homeHref(
-			{ pathname: '/', search: '?utm=1' },
-			{ layout: 'carousel', picked: { design: candy }, path: '/toucan' }
+			{ pathname: '/', search: '?utm=1&page=/toucan' },
+			{ layout: 'carousel', picked: { design: candy } }
 		);
-		expect(href).toBe('/?utm=1&layout=carousel&theme=Candy&page=%2Ftoucan');
+		expect(href).toBe('/?utm=1&layout=carousel&theme=Candy');
 	});
 });

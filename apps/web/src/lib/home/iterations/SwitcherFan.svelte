@@ -25,7 +25,7 @@
 	import { colorsOf, pickMix, pickPalette, pickTheme, type Mix } from './preview-choice.ts';
 	import Colors from './SwitcherColors.svelte';
 	import Face, { printInks } from './SwitcherFace.svelte';
-	import { layouts as allLayouts, pageLayouts, type LayoutId } from './SwitcherLayouts.ts';
+	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 	import { homeDesigns } from './wobbly.ts';
 
 	// One of the dock's fans, all on the editor's wheel. A template or theme applies when it is
@@ -62,7 +62,6 @@
 		customize?: Snippet;
 	} = $props();
 
-	const layouts = $derived(embedded ? pageLayouts : allLayouts);
 	const type = $derived(choice.design);
 	const colors = $derived(swatch(choice));
 	const inks = $derived(printInks(colors));

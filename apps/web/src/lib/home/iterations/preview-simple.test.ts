@@ -102,7 +102,7 @@ describe('preview layouts', () => {
 		for (const layout of pages) {
 			const kinds = edited(layout).content.map(kindOf);
 			expect(kinds).toEqual(stored(layout).map(kindOf));
-			// The index repeats the same split for each cover. The carousels live on the studies.
+			// Projects uses one Split per print.
 			if (layout === 'carousel page') expect(kinds).toEqual(['split', 'split', 'split']);
 			else expect(new Set(kinds).size).toBeGreaterThanOrEqual(2);
 		}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { PUBLIC_DOMAIN } from '$app/env/public';
-	import { pushState, replaceState } from '$app/navigation';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Button } from '@atmo-dev/kit';
 	import { onMount, untrack, type Snippet } from 'svelte';
@@ -35,7 +35,7 @@
 		})
 	);
 	const first = untrack(() => !home.chosen);
-	const landing = $derived(!onpick && first && home.path === '/');
+	const landing = $derived(!onpick && first);
 	let introHeight = $state(0);
 	// Let the example stand on its own until the visitor scrolls past the headline.
 	const browsing = $derived(!landing || (scrollY.current ?? 0) > introHeight / 2);
@@ -48,12 +48,10 @@
 		addEventListener('popstate', back);
 		return () => removeEventListener('popstate', back);
 	});
-	function go(next: Omit<HomeState, 'chosen'>, push = false) {
+	function go(next: Omit<HomeState, 'chosen'>) {
 		home = { ...next, chosen: true };
 		if (onpick) return;
-		const href = homeHref(location, next);
-		if (push) pushState(href, {});
-		else replaceState(href, {});
+		replaceState(homeHref(location, next), {});
 	}
 
 	const dark = new MediaQuery('prefers-color-scheme: dark', false);
@@ -66,35 +64,10 @@
 	const shown = $derived(tried ?? choice);
 	const actor = $derived(user.profile?.handle ?? user.did);
 
-	// The starters' own "Try the editor" links start this starter, here as in the dock.
 	let dock: Switcher;
-	function trial(event: MouseEvent) {
-		if (event.defaultPrevented || event.button > 1) return;
-		const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement);
-		if (
-			onpick &&
-			link &&
-			link.origin === location.origin &&
-			link.pathname === location.pathname &&
-			new URL(link.href).searchParams.has('layout')
-		) {
-			event.preventDefault();
-			go({ ...home, path: readHome(new URL(link.href).searchParams).path });
-			scrollTo({ top: 0, behavior: 'instant' });
-			return;
-		}
-		if (
-			!link ||
-			!/^https:\/\/atmo\.page\/edit\/try$|^\/edit\/try$/.test(link.getAttribute('href') ?? '')
-		)
-			return;
-		if (link.origin !== location.origin && link.origin !== 'https://atmo.page') return;
-		event.preventDefault();
-		void dock.edit();
-	}
 	function arrange(layout: LayoutId) {
 		tried = undefined;
-		go({ layout, picked: home.picked, path: '/' });
+		go({ layout, picked: home.picked });
 		seeTemplate();
 	}
 </script>
@@ -129,22 +102,17 @@
 {:else}
 	<h1 class="sr-only">atmo.page: make a website that feels like you</h1>
 {/if}
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	onclick={trial}
-	onauxclick={trial}
 	class="example"
 	style:--intro-bottom={landing && introHeight
 		? `${Math.max(0, introHeight - (scrollY.current ?? 0))}px`
 		: undefined}
 >
-	{#key `${home.layout}${home.path}`}
+	{#key home.layout}
 		<Preview
 			layout={home.layout}
 			choice={shown}
 			{profile}
-			path={home.path}
-			href={(path) => homeHref(page.url, { ...home, path })}
 			meta={{
 				title: 'atmo.page · Make a website that feels like you',
 				description:

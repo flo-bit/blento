@@ -1,15 +1,13 @@
 import { readFileSync } from 'node:fs';
 import type { PageNode } from '@atmo-dev/kit/page';
-import { FakeRepo, pageUri } from '@atmo-dev/kit/page-editor/core';
+import { FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { describe, expect, it } from 'vitest';
-import { patchBlock } from '#lib/page/blocks.ts';
 import { designs, suggested } from '#lib/page-editor/design/catalog.ts';
 import { openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { copyLayout, editSections } from './edit-draft.ts';
 import { revive } from './revive.ts';
 import { siteOf } from './preview-content.ts';
-import { projectPages } from './preview-projects.ts';
 import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 
 const origin = 'https://atmo.page';
@@ -101,19 +99,8 @@ describe('homepage starters', () => {
 		const draft = read(ed.content as unknown as Node[]).map((node) =>
 			JSON.stringify(node.content ?? '').includes('blob:') ? { ...node, content: undefined } : node
 		);
-		const expected = stored(layout);
-		if (layout === 'carousel') {
-			for (const { cover, slug } of projectPages) {
-				const target = ed.pages.find(({ value }) => value.path === `/${slug}`)!;
-				const split = expected.find(({ children }) =>
-					children?.some((child) => child.id === cover)
-				)!;
-				split.style = patchBlock(split as unknown as PageNode, {
-					projectPage: pageUri(doc, target.rkey)
-				}).style;
-			}
-		}
-		expect(draft).toEqual(read(expected));
+		expect(ed.pages).toHaveLength(1);
+		expect(draft).toEqual(read(stored(layout)));
 		if (layout === 'blank') expect(ed.doc.site.value.name).toBeUndefined();
 		else expect(ed.doc.site.value).toMatchObject(siteOf(layout));
 		const nodes = () => ed.content as unknown as Node[];

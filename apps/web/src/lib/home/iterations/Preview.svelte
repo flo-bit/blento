@@ -4,7 +4,6 @@
 	import type { Choice } from '#lib/page-editor/design/catalog.ts';
 	import { layoutAvatar, layoutDocument } from './edit-draft.ts';
 	import { applyLayout } from './apply-layout.ts';
-	import { documentOf, posts } from './preview-blog.ts';
 	import { SITE } from './preview-content.ts';
 	import { starterView } from './starter.ts';
 	import { page } from '$app/state';
@@ -16,17 +15,11 @@
 		layout,
 		choice,
 		profile,
-		path = '/',
-		href,
 		meta
 	}: {
 		layout: LayoutId;
 		choice: Choice;
 		profile?: { name: string; description?: string; avatar?: string };
-		/** The page of the starter being shown, `/` for its home page. */
-		path?: string;
-		/** The homepage address of a page of the starter. */
-		href: (path: string) => string;
 		/** The homepage's own title, description, address and sharing image, not the starter's. */
 		meta: Pick<AtmoView, 'title' | 'description' | 'canonical' | 'openGraphImage'>;
 	} = $props();
@@ -43,25 +36,12 @@
 		return made;
 	});
 	const picture = $derived(layoutAvatar(layout));
-	// A page the starter does not have (an old or edited address) opens its home page.
-	const shown = $derived.by(() => {
-		const options = {
+	const shown = $derived(
+		starterView(doc, {
 			media: (url) => url.replace(SITE, page.url.origin),
-			link: href,
-			icon: profile ? profile.avatar : picture && page.url.origin + picture,
-			postHref: (slug) => {
-				const item = doc.pages.find(({ value }) => String(value.path).includes(':rkey'));
-				return href(String(item?.value.path ?? '/posts/:rkey').replace(':rkey', slug));
-			},
-			post: (rkey, back) => {
-				const post = posts.find(({ slug }) => slug === rkey);
-				return post
-					? { ...documentOf(post, back?.href ?? href('/')), ...(back && { back }) }
-					: null;
-			}
-		} satisfies Parameters<typeof starterView>[2];
-		return starterView(doc, path, options) ?? starterView(doc, '/', options);
-	});
+			icon: profile ? profile.avatar : picture && page.url.origin + picture
+		})
+	);
 </script>
 
 {#if shown}

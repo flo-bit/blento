@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { siteOf } from './preview-content.ts';
 import { previewSections } from './preview-layouts.ts';
-import { projectPages } from './preview-projects.ts';
 
 type Node = {
 	id: string;
@@ -33,42 +32,19 @@ describe('Projects, Studio and Journal as starters', () => {
 			expect(section.children?.filter(({ content }) => content?.image)).toHaveLength(1);
 		}
 	});
-	it('Projects: one image per destination in menu order, no duplicate title fields', () => {
+	it('Projects: shows the three prints inline without links to extra pages', () => {
 		const index = read('carousel');
 		expect(index.at(-1)?.id).toBe('preview-mirror');
 		const covers = index.flatMap(
 			({ children }) => children?.filter((item) => item.content?.image) ?? []
 		);
-		expect(covers.map(({ id }) => id)).toEqual(projectPages.map(({ cover }) => cover));
+		expect(JSON.stringify(index)).not.toContain('projectPage');
 		expect(covers.map(({ content }) => content?.image?.ref.$link)).toEqual([
 			'toucan',
 			'shoal',
 			'beetle'
 		]);
-		for (const { title } of projectPages) expect(index.flatMap(texts)).not.toContain(title);
 	});
-	it.each(projectPages)(
-		'$title: the print, an editable note and three separate process images',
-		({ sections, slug, title }) => {
-			const page = sections() as unknown as Node[];
-			expect(page.map(({ preset }) => preset)).toEqual(['split', 'carousel']);
-			const [print, process] = page;
-			expect(texts(print)).toHaveLength(2);
-			expect(texts(print)).not.toContain(title);
-			expect(print.children?.find(({ content }) => content?.image)?.content?.image?.ref.$link).toBe(
-				slug
-			);
-			const proofs = process.children?.map(({ content }) => content?.image?.ref.$link);
-			expect(proofs).toEqual(
-				{
-					toucan: ['vermilion', 'ultramarine', 'key'],
-					shoal: ['shoal-one', 'shoal-turn', 'shoal-offset'],
-					beetle: ['beetle-half', 'beetle-pair', 'beetle-seam']
-				}[slug]
-			);
-			expect(process.children?.every(({ label }) => label?.trim())).toBe(true);
-		}
-	);
 	it('Journal: the dated entries are readable inline, including the one with no illustration', () => {
 		const [, ...sections] = read('strip');
 		const entries = sections.slice(0, 3);

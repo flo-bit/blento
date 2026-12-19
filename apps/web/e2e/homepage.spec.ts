@@ -146,22 +146,17 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 	await expect(page).toHaveURL(/theme=Terminal/);
 });
 
-test('Projects pages are native links, and Start editing opens every page in the guest editor', async ({
-	page
-}) => {
-	await page.goto('/?layout=carousel&theme=Candy', { waitUntil: 'networkidle' });
-	// Pages of a starter load whole, as a published site's do.
-	await page.locator('a.project-cover').first().click();
-	await expect(page).toHaveURL(/page=%2Ftoucan/);
-	await page.waitForLoadState('networkidle');
-	await expect(
-		page.getByRole('navigation', { name: 'Pages' }).locator('[aria-current="page"]')
-	).toHaveText('Toucan');
+test('Projects opens as one editable page, including from old project URLs', async ({ page }) => {
+	await page.goto('/?layout=carousel&theme=Candy&page=%2Ftoucan', { waitUntil: 'networkidle' });
+	await expect(page.getByText('Paper Zoo', { exact: true })).toBeVisible();
+	await expect(page.locator('a.project-cover')).toHaveCount(0);
+	await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
 	await page.getByRole('button', { name: /Start editing/ }).click();
 	await page.waitForURL('**/edit/try');
 	const editor = page.locator('[data-atmo-site="editor"]');
 	await expect(editor).toBeVisible({ timeout: 60_000 });
-	await expect(editor.getByText('Fold line', { exact: true }).first()).toBeVisible();
+	const lastPrint = editor.getByRole('heading', { name: 'Half a beetle' });
+	await expect(lastPrint).toBeVisible();
 	const photos = () =>
 		editor
 			.locator('img')
@@ -174,14 +169,14 @@ test('Projects pages are native links, and Start editing opens every page in the
 	// The style's type, not the editor's.
 	expect(
 		await editor
-			.getByText('Paper Zoo', { exact: true })
-			.first()
+			.getByRole('heading', { name: 'Paper Zoo' })
+			.getByRole('textbox')
 			.evaluate((el) => getComputedStyle(el).fontFamily)
 	).toContain('Nunito');
 	await page.reload();
 	await expect(editor).toBeVisible({ timeout: 60_000 });
 	await expect.poll(photos).toContain('blob:');
-	await expect(editor.getByText('Fold line', { exact: true }).first()).toBeVisible();
+	await expect(lastPrint).toBeVisible();
 
 	// A second starter asks before it replaces the draft.
 	await page.goto('/?layout=music', { waitUntil: 'networkidle' });
@@ -189,20 +184,19 @@ test('Projects pages are native links, and Start editing opens every page in the
 	await expect(page.getByRole('dialog', { name: 'Replace your draft?' })).toBeVisible();
 	await page.getByRole('link', { name: 'Open my draft' }).click();
 	await page.waitForURL('**/edit/try');
-	await expect(editor.getByText('Fold line', { exact: true }).first()).toBeVisible({
+	await expect(lastPrint).toBeVisible({
 		timeout: 60_000
 	});
 });
 
-test('a phone gets the starter, the dock and a post page', async ({ page }) => {
+test('a phone gets the single-page blog, the dock and original article links', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/?layout=blog', { waitUntil: 'networkidle' });
-	await page.getByRole('link', { name: 'New colors, same page' }).click();
-	await expect(page).toHaveURL(/page=%2Fposts%2Fnew-colors-same-page/);
-	await page.waitForLoadState('networkidle');
-	await expect(page.getByRole('heading', { name: 'New colors, same page' })).toBeVisible();
-	await page.goBack();
-	await expect(page.getByRole('link', { name: 'New colors, same page' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Svelte 5 is alive' })).toHaveAttribute(
+		'href',
+		'https://svelte.dev/blog/svelte-5-is-alive'
+	);
+	await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
 	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	await page.goto('/?layout=webspace', { waitUntil: 'networkidle' });
 	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');

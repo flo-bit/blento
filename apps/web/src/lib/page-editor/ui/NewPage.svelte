@@ -33,9 +33,8 @@
 		applyLayout(doc, selected);
 		doc.site.value.theme = theme;
 		// Its data too: card views read their page host from context, as on a published page.
-		return starterView(doc, '/', {
-			media: (url) => url.replace(SITE, page.url.origin),
-			link: (path) => path
+		return starterView(doc, {
+			media: (url) => url.replace(SITE, page.url.origin)
 		});
 	});
 	async function create() {
