@@ -26,18 +26,17 @@ describe('Music', () => {
 		expect(sleeve.id).toBe('preview-release');
 		expect(sleeve.preset).toBe('grid');
 		expect(sleeve.children?.map((node) => node.content)).toMatchObject([
-			{ text: 'Lumen' },
-			{ text: 'Electronic music from Kyoto' },
 			{ image: { ref: { $link: 'orbit' } } },
 			{ text: 'Orbit' },
-			{ text: 'Three electronic instrumentals' }
+			{ text: 'Lumen' },
+			{ text: 'Electronic music from Kyoto' }
 		]);
-		expect(sleeve.children?.[2].id).toBe('preview-orbit');
+		expect(sleeve.children?.[0].id).toBe('preview-orbit');
 		expect(list).toMatchObject({ id: 'preview-tracks', preset: 'links' });
 		expect(list.children?.map((node) => node.content)).toMatchObject([
-			{ title: 'Near Side', uri: 'https://atmo.page/home/preview/music/near-side.mp3' },
-			{ title: 'Transit', uri: 'https://atmo.page/home/preview/music/transit.mp3' },
-			{ title: 'Afterglow', uri: 'https://atmo.page/home/preview/music/afterglow.mp3' }
+			{ title: 'Near Side · 0:38', uri: 'https://atmo.page/home/preview/music/near-side.mp3' },
+			{ title: 'Transit · 0:38', uri: 'https://atmo.page/home/preview/music/transit.mp3' },
+			{ title: 'Afterglow · 0:31', uri: 'https://atmo.page/home/preview/music/afterglow.mp3' }
 		]);
 		expect([liner.preset, credits.preset]).toEqual(['text', 'text']);
 		expect(JSON.stringify(music())).not.toContain('/edit/try');
