@@ -226,6 +226,7 @@ exports[`flo-bit.dev > records the expected dependencies 1`] = `
     "records self community.lexicon.calendar.rsvp",
     "records self dev.npmx.feed.like",
     "records self fm.teal.alpha.feed.play",
+    "records self fm.teal.feed.play",
     "records self page.atmo.site self",
     "records self site.standard.document",
     "records self site.standard.publication 3mjsbb57vz62h",

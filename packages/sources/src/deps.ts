@@ -127,6 +127,7 @@ export const FRESHNESS: Freshness = {
 		'app.bsky.feed.post': 6 * HOUR,
 		'app.bsky.feed.repost': 6 * HOUR,
 		// Many records a day.
+		'fm.teal.feed.play': 3 * HOUR,
 		'fm.teal.alpha.feed.play': 3 * HOUR,
 		'app.rocksky.scrobble': 3 * HOUR
 	},

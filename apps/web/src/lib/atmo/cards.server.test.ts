@@ -368,15 +368,17 @@ describe('card adapters', () => {
 
 	it('record lists: the records as listRecords gave them', async () => {
 		const play = {
-			uri: `at://${DID}/fm.teal.alpha.feed.play/3kp`,
+			uri: `at://${DID}/fm.teal.feed.play/3kp`,
 			cid: CID,
 			value: { trackName: 'x' }
 		};
 		const { data, calls } = await load(card('recentTealFMPlays'), {
-			'collection=fm.teal.alpha.feed.play': { records: [play] }
+			'collection=fm.teal.feed.play': { records: [play] },
+			'collection=fm.teal.alpha.feed.play': { records: [] }
 		});
 		expect(data).toEqual([play]);
-		expect(calls.filter((url) => url.includes('listRecords'))).toHaveLength(1);
+		// The short list also asks for plays from before the rename.
+		expect(calls.filter((url) => url.includes('listRecords'))).toHaveLength(2);
 	});
 
 	it('statusphere and upcomingEvents', async () => {

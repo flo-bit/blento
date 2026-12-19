@@ -14,7 +14,7 @@
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
-		(sources) => loads.recordList(nodeFor('recentTealFMPlays', settings, did), sources),
+		(sources) => loads.tealPlays(nodeFor('recentTealFMPlays', settings, did), sources),
 		() => !!data?.loaded
 	);
 	const feed = $derived((data?.loaded ?? live.value) as unknown[] | undefined);

@@ -367,7 +367,9 @@ function recordRef(node: AnyNode, ctx: ItemContext): Mapped {
 }
 
 const REPO_LISTS: Record<string, string> = {
+	// Stored under the alpha name, which Kit's editor matches; `tealPlays` reads the current one.
 	'fm.teal.alpha.feed.play': 'recentTealFMPlays',
+	'fm.teal.feed.play': 'recentTealFMPlays',
 	'app.rocksky.scrobble': 'recentRockskyPlays',
 	'community.lexicon.calendar.event': 'upcomingEvents',
 	'community.lexicon.calendar.rsvp': 'upcomingRsvps',
