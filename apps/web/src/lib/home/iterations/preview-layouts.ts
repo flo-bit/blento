@@ -1,6 +1,6 @@
 /** Pages of several different sections, for the Advanced editor. */
 import { blog } from './preview-blog.ts';
-import { SITE, type Section } from './preview-content.ts';
+import type { Section } from './preview-content.ts';
 import { essay } from './preview-essay.ts';
 import { feed } from './preview-feed.ts';
 import { magazine } from './preview-magazine.ts';
@@ -24,7 +24,7 @@ export type PreviewLayout = (typeof previewLayouts)[number];
 export const isPreviewLayout = (id: string): id is PreviewLayout =>
 	previewLayouts.some((layout) => layout === id);
 
-const layouts: Record<PreviewLayout, (origin: string) => Section[]> = {
+const layouts: Record<PreviewLayout, () => Section[]> = {
 	carousel: projects,
 	mosaic: studio,
 	strip: journal,
@@ -36,4 +36,4 @@ const layouts: Record<PreviewLayout, (origin: string) => Section[]> = {
 };
 
 /** The page's sections, as an editor would store them. */
-export const previewSections = (layout: PreviewLayout, origin = SITE) => layouts[layout](origin);
+export const previewSections = (layout: PreviewLayout) => layouts[layout]();

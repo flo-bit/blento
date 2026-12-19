@@ -1,13 +1,18 @@
 /** Three digital cut-paper prints. The menu names the work; the sheets show how it was made. */
-import { block, copy, photo, words, type Photo, type Section } from './preview-content.ts';
+import { block, siteOf, photo, words, type Photo, type Section } from './preview-content.ts';
 
+const portfolio = siteOf('carousel');
 const sheet = { width: 'wide', corners: 'square' } as const;
 
 export const projects = (): Section[] => [
 	block(
 		'intro',
 		'split',
-		[words('print-title', copy.name), words('print-text', copy.what), photo('toucan')],
+		[
+			words('print-title', portfolio.name),
+			words('print-text', portfolio.description),
+			photo('toucan')
+		],
 		{ side: 'left', photoWidth: 55, shape: 'square', position: 3, order: 'text' },
 		sheet
 	),

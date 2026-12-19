@@ -8,7 +8,7 @@ import { openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { copyLayout, editSections } from './edit-draft.ts';
 import { revive } from './revive.ts';
-import { copy, siteOf } from './preview-content.ts';
+import { siteOf } from './preview-content.ts';
 import { projectPages } from './preview-projects.ts';
 import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 
@@ -27,15 +27,15 @@ const strings = (value: unknown): string[] =>
 /** Count only the editable fields that supply the page, not URLs, alt text or hidden metadata. */
 function checkIntro(
 	nodes: Node[],
-	profile?: { name?: string; description?: string },
-	{ name, what }: Pick<typeof copy, 'name' | 'what'> = copy
+	profile: { name?: string; description?: string } | undefined,
+	{ name, description }: ReturnType<typeof siteOf>
 ) {
 	const text = flat(nodes).map(({ id, content, label }) =>
 		id === 'preview-kitty' ? label : ((content as { text?: string })?.text ?? '')
 	);
 	const lines = [profile?.name, profile?.description, ...text].join('\n').split('\n');
 	expect(lines.filter((line) => line.replace(/^#+\s+/, '') === name)).toHaveLength(1);
-	expect(lines.join('\n').split(what)).toHaveLength(2);
+	expect(lines.join('\n').split(description)).toHaveLength(2);
 }
 const load = async (url: string) =>
 	new Blob([readFileSync(`static${url.slice(origin.length)}`)], { type: 'image/webp' });
@@ -50,17 +50,19 @@ describe('homepage starters', () => {
 		expect(doc.tasks).toHaveLength(0);
 	});
 	it.each(ids.filter((id) => id !== 'blank'))(
-		'%s: starts with the editable homepage identity',
+		'%s: starts with its own editable identity, without marketing or editor links',
 		(layout) => {
 			const site = siteOf(layout);
-			expect(site.name).toBe('atmo.page');
-			expect(site.description).toContain(copy.what);
+			expect(site.name).not.toBe('atmo.page');
+			expect(JSON.stringify([site, stored(layout)])).not.toMatch(
+				/Free personal websites|Try the editor|\/edit\/try/
+			);
 			const profile = ['grid', 'links', 'gallery'].includes(layout) ? site : undefined;
-			checkIntro(stored(layout).slice(0, 2), profile);
+			checkIntro(stored(layout).slice(0, 2), profile, site);
 		}
 	);
 
-	it.each(ids)('%s: has no sample identity, placeholder, made-up address or account', (layout) => {
+	it.each(ids)('%s: has no placeholder, made-up address or account', (layout) => {
 		expect(strings(stored(layout)).join('\n')).not.toMatch(
 			/\.example\b|example\.(com|org|net)|\.(test|invalid)\b|localhost|your[ -]?(name|handle)|href="#"|\b(pulp|issue|salt air|warm keyboard|lorem|placeholder)\b/i
 		);
@@ -116,10 +118,11 @@ describe('homepage starters', () => {
 		else expect(ed.doc.site.value).toMatchObject(siteOf(layout));
 		const nodes = () => ed.content as unknown as Node[];
 		const profile = () => (ed.profile ? ed.doc.site.value : undefined);
-		if (layout !== 'blank') checkIntro(nodes(), profile());
+		const original = siteOf(layout);
+		if (layout !== 'blank') checkIntro(nodes(), profile(), original);
 
 		// Use the editor's content commands, without moving or rebuilding a single section.
-		const replacement = { name: 'My notebook', what: 'Photographs and field notes.' };
+		const replacement = { name: 'My notebook', description: 'Photographs and field notes.' };
 		const structure = () =>
 			read(nodes()).map(({ id, preset, style, placement, layout }) => ({
 				id,
@@ -132,7 +135,7 @@ describe('homepage starters', () => {
 		const before = structure();
 		if (ed.profile) {
 			ed.setSiteText('name', replacement.name);
-			ed.setSiteText('description', replacement.what);
+			ed.setSiteText('description', replacement.description);
 		} else {
 			for (const node of flat(nodes())) {
 				if (node.id === 'preview-kitty') {
@@ -142,8 +145,8 @@ describe('homepage starters', () => {
 				const text = (node.content as { text?: string })?.text;
 				if (!text) continue;
 				const next = text
-					.replace(/^(#+\s+)?atmo\.page$/m, `$1${replacement.name}`)
-					.replace(copy.what, replacement.what);
+					.replace(original.name, replacement.name)
+					.replace(original.description, replacement.description);
 				if (next !== text) ed.setText(node as unknown as PageNode, next);
 			}
 		}

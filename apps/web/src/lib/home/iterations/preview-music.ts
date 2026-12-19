@@ -1,5 +1,14 @@
 /** Orbit: a sleeve, the three recordings, and the notes on the reverse. */
-import { block, copy, grid, photo, place, SITE, written, type Section } from './preview-content.ts';
+import {
+	block,
+	siteOf,
+	grid,
+	photo,
+	place,
+	SITE,
+	written,
+	type Section
+} from './preview-content.ts';
 import { prose } from './preview-notes.ts';
 
 const display = (id: string, text: string) =>
@@ -12,12 +21,13 @@ const display = (id: string, text: string) =>
 const row = (id: string, title: string, href: string) => written(id, 'link', { href, title });
 const track = (id: string, title: string) => row(id, title, `${SITE}/home/preview/music/${id}.mp3`);
 
-export const music = (origin = SITE): Section[] => [
+const sleeve = siteOf('music');
+export const music = (): Section[] => [
 	grid(
 		'release',
 		[
-			place(display('name-page', copy.name), [0, 0, 4, 2], [4, 0, 4, 1]),
-			place(display('intro', copy.what), [4, 0, 4, 2], [4, 1, 4, 1]),
+			place(display('name-page', sleeve.name), [0, 0, 4, 2], [4, 0, 4, 1]),
+			place(display('intro', sleeve.description), [4, 0, 4, 2], [4, 1, 4, 1]),
 			place(photo('orbit'), [0, 2, 8, 8], [0, 0, 4, 4]),
 			place(display('record', 'Orbit'), [0, 10, 4, 2], [4, 2, 4, 1]),
 			place(display('edition', 'Three electronic instrumentals'), [4, 10, 4, 2], [4, 3, 4, 1])
@@ -38,9 +48,5 @@ export const music = (origin = SITE): Section[] => [
 	prose(
 		'sleeve',
 		'## Music & artwork\n\nAll three pieces were written for this sleeve and synthesized without samples. The cover was drawn in code, with fifteen fine lines tracing each planet’s path.'
-	),
-	block('resources', 'links', [row('try', copy.try, `${origin}/edit/try`)], undefined, {
-		width: 'wide',
-		space: 'compact'
-	})
+	)
 ];

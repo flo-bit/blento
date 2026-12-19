@@ -10,7 +10,7 @@ import { readFeed, withFeed } from '#lib/page/feed.ts';
 import { sanitize } from '#lib/page/sanitize.ts';
 import { withSectionLook } from '#lib/page/section-look.ts';
 import type { DocumentData, ListEntry, ViewNode } from '#lib/page/types.ts';
-import { block, copy, SITE, type Section } from './preview-content.ts';
+import { block, siteOf, type Section } from './preview-content.ts';
 
 type Post = { slug: string; date: string; title: string; description: string; body: string };
 
@@ -60,9 +60,10 @@ There is no separate form and no second inbox. People sign with the account they
 
 export const POSTS = 'preview-posts';
 const narrow = { width: 'narrow' } as const;
+const notebook = siteOf('blog');
 
 /** The page as stored: an introduction, a line and the list. */
-export const blog = (origin = SITE): Section[] => [
+export const blog = (): Section[] => [
 	withSectionLook(
 		{
 			id: 'preview-intro',
@@ -71,7 +72,7 @@ export const blog = (origin = SITE): Section[] => [
 			content: {
 				$type: 'page.atmo.content#text',
 				format: 'markdown',
-				text: `## ${copy.name}\n\n${copy.what} Notes from making it.\n\n[${copy.try}](${origin}/edit/try)`
+				text: `## ${notebook.name}\n\n${notebook.description}`
 			}
 		} as PageNode,
 		narrow
@@ -130,5 +131,5 @@ export const documentOf = (post: Post, back: string): DocumentData => ({
 	description: post.description,
 	publishedAt: `${post.date}T12:00:00Z`,
 	html: sanitize(marked.parse(post.body, { async: false })),
-	back: { href: back, label: copy.name }
+	back: { href: back, label: notebook.name }
 });

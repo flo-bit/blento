@@ -1,8 +1,9 @@
 /** Studio: one locked spread and one photograph that runs off the page. No open cells above
  * a card in either arrangement: the editor would move the cards up when one was replaced. */
-import { block, copy, grid, photo, place, written, type Section } from './preview-content.ts';
+import { block, siteOf, grid, photo, place, written, type Section } from './preview-content.ts';
 import { prose } from './preview-notes.ts';
 
+const spread = siteOf('mosaic');
 const note = (id: string, text: string) =>
 	written(id, 'text', { text }, { style: { surface: 'transparent', look: 'auto' } });
 
@@ -14,13 +15,13 @@ export const studio = (): Section[] => [
 				written(
 					'name-atmo',
 					'text',
-					{ text: copy.name },
+					{ text: spread.name },
 					{ style: { surface: 'transparent', look: 'display', verticalAlign: 'bottom' } }
 				),
 				[0, 0, 8, 3],
 				[3, 0, 5, 2]
 			),
-			place(note('what', copy.what), [0, 3, 8, 2], [3, 2, 5, 1]),
+			place(note('what', spread.description), [0, 3, 8, 2], [3, 2, 5, 1]),
 			place(photo('portrait'), [0, 5, 6, 9], [0, 0, 3, 4]),
 			place(note('lily', '**01**  Lily, Maria Lupan'), [0, 14, 8, 2], [0, 4, 3, 1]),
 			place(

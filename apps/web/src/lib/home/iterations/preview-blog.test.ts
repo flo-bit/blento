@@ -65,7 +65,7 @@ describe('Blog', () => {
 		expect(body.match(/<article/g)).toHaveLength(posts.length);
 		expect([...posts].sort((a, b) => b.date.localeCompare(a.date))).toEqual(posts);
 		expect(body).not.toMatch(/Nothing here yet|Sign in|github\.com|sign.?up/i);
-		expect(body.match(/\/edit\/try/g)).toHaveLength(1);
+		expect(body).not.toContain('/edit/try');
 	});
 
 	it('opens a post on the starter’s own post page, and leads back to the list', () => {

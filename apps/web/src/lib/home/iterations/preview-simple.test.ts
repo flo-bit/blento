@@ -89,7 +89,7 @@ describe('preview layouts', () => {
 		expect(view(layout)).toHaveLength(1);
 	});
 
-	it('uses ordinary link cards for every Links row, including Try the editor', () => {
+	it('uses ordinary link cards for every Links row', () => {
 		const rows = edited('links').content[0].children!;
 		expect(rows).toHaveLength(4);
 		for (const row of rows) {

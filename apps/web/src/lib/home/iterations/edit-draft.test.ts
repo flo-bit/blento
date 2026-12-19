@@ -151,9 +151,10 @@ describe('editable copies of the homepage', () => {
 		expect(issues(reopened.doc)).toEqual([]);
 	});
 
-	it('links: offers the editor once, as the preview does', async () => {
+	it('links: copies the example links without any editor call to action', async () => {
 		const { doc } = await make('links');
-		expect(JSON.stringify(doc).match(/\/edit\/try/g)).toHaveLength(1);
+		expect(JSON.stringify(doc)).not.toContain('/edit/try');
+		expect(JSON.stringify(doc)).toContain('https://atproto.com');
 		expect(doc.site.value.description).not.toContain('](');
 	});
 

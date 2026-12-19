@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copy } from './preview-content.ts';
+import { siteOf } from './preview-content.ts';
 import { previewSections } from './preview-layouts.ts';
 import { projectPages } from './preview-projects.ts';
 
@@ -11,8 +11,7 @@ type Node = {
 	children?: Node[];
 };
 const pages = ['carousel', 'mosaic', 'strip'] as const;
-const read = (layout: (typeof pages)[number]) =>
-	previewSections(layout, 'https://atmo.page') as unknown as Node[];
+const read = (layout: (typeof pages)[number]) => previewSections(layout) as unknown as Node[];
 const texts = (node: Node) =>
 	[node, ...(node.children ?? [])].flatMap(({ content }) => content?.text ?? []);
 
@@ -22,8 +21,9 @@ describe('Projects, Studio and Journal as starters', () => {
 		(layout) => {
 			const page = read(layout);
 			const words = page.flatMap(texts);
-			expect(words.filter((text) => text === copy.name)).toHaveLength(1);
-			expect(words.filter((text) => text.includes(copy.what))).toHaveLength(1);
+			const site = siteOf(layout);
+			expect(words.filter((text) => text === site.name)).toHaveLength(1);
+			expect(words.filter((text) => text.includes(site.description))).toHaveLength(1);
 			expect(JSON.stringify(page)).not.toMatch(/edit\/try|github\.com/);
 		}
 	);

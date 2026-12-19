@@ -36,7 +36,7 @@ export function editSections(layout: LayoutId, origin: string): PageNode[] | und
 	if (layout === 'blank') return [];
 	const id: string = layout;
 	if (id === 'canvas') return canvasSections(origin);
-	if (isPreviewLayout(id)) return previewSections(id, origin);
+	if (isPreviewLayout(id)) return previewSections(id);
 	if (isSimpleLayout(id)) return simpleSections(id, origin);
 }
 

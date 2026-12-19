@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { designs, suggested } from '#lib/page-editor/design/catalog.ts';
 import { iconCid, SiteIcons } from '#lib/page-editor/site-icons.ts';
 import { copyLayout } from './edit-draft.ts';
-import { avatar, copy, description, type Fields } from './preview-content.ts';
+import { avatar, siteOf, type Fields } from './preview-content.ts';
 import { simpleSections } from './preview-simple.ts';
 
 const origin = 'https://atmo.page';
@@ -14,20 +14,20 @@ const draft = (layout: 'grid' | 'links' | 'gallery') =>
 
 describe('what the simple layouts say', () => {
 	it.each(['grid', 'links'] as const)('%s: offers each address once', (layout) => {
-		const page = JSON.stringify(simpleSections(layout, origin)) + description(layout);
+		const page = JSON.stringify(simpleSections(layout, origin)) + siteOf(layout).description;
 		const links = page.match(/https:\/\/[^")]*/g)!;
 		expect(new Set(links).size).toBe(links.length);
 		expect(page).not.toMatch(/sign.?up|Get a Bluesky/i);
 	});
 
 	it('gallery: is one line and photos, without a link', () => {
-		expect(description('gallery')).toBe(copy.what);
+		expect(siteOf('gallery').description).toBe('A collection of quiet blues.');
 		expect(JSON.stringify(simpleSections('gallery', origin))).not.toMatch(/https?:/);
 	});
 
 	it.each(['grid', 'links', 'gallery'] as const)('%s: the copy keeps the text', async (layout) => {
 		const { doc } = await draft(layout);
-		expect(doc.site.value.description).toBe(description(layout));
+		expect(doc.site.value.description).toBe(siteOf(layout).description);
 	});
 
 	it('Blento: the main link comes before the map on a phone, and first for a keyboard', () => {
@@ -36,8 +36,9 @@ describe('what the simple layouts say', () => {
 			placement: { default: { y: number } };
 		})[];
 		const top = (id: string) => cards.find((card) => card.id === id)!.placement.default.y;
-		expect(cards[0].id).toBe('preview-try');
-		expect(top('preview-try')).toBeLessThan(top('preview-map'));
+		expect(cards[0].id).toBe('preview-ride');
+		expect(JSON.stringify(cards[0])).toContain('openstreetmap.org/directions');
+		expect(top('preview-ride')).toBeLessThan(top('preview-map'));
 	});
 
 	it('Blento: the copy has the profile picture as an uploaded file, the others none', async () => {

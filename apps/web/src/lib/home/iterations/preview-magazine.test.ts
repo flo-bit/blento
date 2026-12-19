@@ -1,4 +1,3 @@
-import { copy } from './preview-content.ts';
 import { describe, expect, it } from 'vitest';
 import { validateRecord } from '@atmo-dev/kit/page';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
@@ -31,8 +30,8 @@ describe('Magazine in the editor', () => {
 			['preview-contents', 'links']
 		]);
 		expect(ed.content[0].children).toMatchObject([
-			{ id: 'preview-name-page', content: { text: copy.name } },
-			{ id: 'preview-deck', content: { text: copy.what } },
+			{ id: 'preview-name-page', content: { text: 'Off Hours' } },
+			{ id: 'preview-deck', content: { text: 'A magazine about cities on foot.' } },
 			{ id: 'preview-cover-photo', content: { alt: media.architecture.alt } }
 		]);
 	});

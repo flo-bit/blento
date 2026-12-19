@@ -7,8 +7,9 @@ import type { ImageFrame } from '#lib/page/image-frame.ts';
 import { withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
 import { bicycle } from './preview-drawing.ts';
 import { media } from './preview-media.ts';
+import type { LayoutId } from './SwitcherLayouts.ts';
 
-/** Every sentence that appears in more than one layout. */
+/** Shared copy for the older standalone section and canvas examples. */
 export const copy = {
 	name: 'atmo.page',
 	what: 'Free personal websites, edited right on the page.',
@@ -55,20 +56,38 @@ export function photoUrl(origin: string, link: string) {
 	return Object.hasOwn(media, link) ? origin + media[link].src : undefined;
 }
 
-/**
- * The profile text, for the preview and its copy alike. Short where cards or rows say the rest. The
- * site's legal links stay outside: this is copied into drafts.
- */
-export function description(layout: string) {
-	return layout === 'grid' || layout === 'links'
-		? `${copy.what}\n\nPublish with your Atmosphere account.`
-		: copy.what;
-}
+/** Each starter's editable identity, shared by its preview, header and new drafts. */
+const examples = {
+	grid: {
+		name: 'Mina Mori',
+		description: 'I ride my bike around Osaka and photograph the city after dark.'
+	},
+	links: { name: 'Open Web Club', description: 'A few of our favorite places on the social web.' },
+	gallery: { name: 'Blue Hour', description: 'A collection of quiet blues.' },
+	music: { name: 'Lumen', description: 'Electronic music from Kyoto' },
+	magazine: { name: 'Off Hours', description: 'A magazine about cities on foot.' },
+	carousel: {
+		name: 'Paper Zoo',
+		description:
+			'I cut animals out of colored paper. Here’s how I made the toucan, the fish and the beetle.'
+	},
+	essay: { name: 'Waterline', description: 'Four coasts, one horizon.' },
+	mosaic: { name: 'Still Studio', description: 'A study of light, in four photographs.' },
+	strip: { name: 'Procida', description: 'Three days on an island in the Bay of Naples.' },
+	blog: {
+		name: 'Build Notes',
+		description: 'A developer’s notebook on making things for the web.'
+	},
+	feed: { name: 'In Passing', description: 'Short notes and experiments from Bluesky.' }
+} satisfies Record<Exclude<LayoutId, 'blank' | 'canvas'>, { name: string; description: string }>;
 
-export const siteOf = (layout: string) => ({ name: copy.name, description: description(layout) });
+export const siteOf = (layout: LayoutId) =>
+	layout === 'blank' || layout === 'canvas'
+		? { name: copy.name, description: copy.what }
+		: examples[layout];
 
-/** Blento's profile picture, drawn for this page: a rider in front of the tower on its photo. */
-export const avatar = '/home/preview/avatar.webp';
+/** Open Peeps portrait by Pablo Stanley. See docs/homepage-preview-credits.md. */
+export const avatar = '/home/preview/mina.webp';
 
 export type Fields = Record<string, unknown>;
 export type Section = PageNode & { id: string };
@@ -111,11 +130,6 @@ export const words = (id: string, text: string): Fields => ({
 
 export const button = (id: string, origin: string) =>
 	written(id, 'button', { href: `${origin}/edit/try`, text: copy.try });
-/** The same button as a card or a row, filled whatever button look the design suggests. */
-export const filled = (id: string, origin: string) => ({
-	...button(id, origin),
-	style: { surface: 'accent', look: 'filled' }
-});
 export const github = (id: string, kind: 'button' | 'link') =>
 	written(id, kind, { href: GITHUB, text: 'GitHub', title: 'GitHub' });
 

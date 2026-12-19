@@ -6,8 +6,6 @@ import {
 	cards,
 	clock,
 	copy,
-	filled,
-	GITHUB,
 	github,
 	grid,
 	map,
@@ -23,9 +21,21 @@ import {
 const layouts: Record<SimpleLayout, (origin: string) => Section> = {
 	// Classic Blento: one day in one place. The map, its local time, the ride and the picture belong
 	// together; the main link comes first on a phone and sits under the map on a wide page.
-	grid: (origin) =>
+	grid: () =>
 		grid('section', [
-			place(filled('try', origin), [0, 0, 8, 2], [0, 4, 4, 1]),
+			place(
+				written(
+					'ride',
+					'button',
+					{
+						text: 'Ride to Osaka Castle',
+						href: 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_bike&route=34.6525%2C135.5063%3B34.6867%2C135.5262'
+					},
+					{ style: { surface: 'accent', look: 'filled' } }
+				),
+				[0, 0, 8, 2],
+				[0, 4, 4, 1]
+			),
 			place(map('Osaka', '34.6525', '135.5063', 12), [0, 2, 8, 6], [0, 0, 4, 4]),
 			place(clock('Asia/Tokyo', 'Local time'), [0, 8, 5, 4], [4, 0, 2, 2]),
 			place(cards.drawing, [5, 8, 3, 4], [6, 0, 2, 2]),
@@ -38,31 +48,22 @@ const layouts: Record<SimpleLayout, (origin: string) => Section> = {
 				written(
 					'note',
 					'text',
-					{ text: 'Osaka by bike.' },
+					{ text: 'Next trip: Mount Fuji' },
 					{ style: { surface: 'base', look: 'display', verticalAlign: 'center' } }
 				),
 				[0, 20, 4, 4],
 				[0, 5, 2, 2]
 			),
-			place(
-				written(
-					'github',
-					'bigsocial',
-					{ platform: 'github', href: GITHUB },
-					{ style: { look: 'brand' } }
-				),
-				[4, 20, 4, 4],
-				[2, 5, 2, 2]
-			)
+			place(photo('fuji'), [4, 20, 4, 4], [2, 5, 2, 2])
 		]),
 
 	// Four rows, nothing else.
-	links: (origin) =>
+	links: () =>
 		block(
 			'section',
 			'links',
 			[
-				written('try', 'link', { href: `${origin}/edit/try`, title: copy.try }),
+				written('protocol', 'link', { href: 'https://atproto.com', title: 'AT Protocol' }),
 				written('bluesky', 'link', { href: 'https://bsky.app', title: 'Bluesky' }),
 				written('apps', 'link', {
 					href: 'https://apps.atmo.tools',

@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { designs, family } from '#lib/page-editor/design/catalog.ts';
 import Preview from './Preview.svelte';
-import { avatar, copy } from './preview-content.ts';
+import { avatar, siteOf } from './preview-content.ts';
 import { layoutDefault } from './preview-choice.ts';
 import { homeTheme } from './home-state.ts';
 import { editSections } from './edit-draft.ts';
@@ -41,8 +41,9 @@ describe('the homepage draws the starter as it would be published', () => {
 		'$id: names the site and says what it is, once',
 		({ id }) => {
 			const lines = visibleText(draw(id).body);
-			expect(lines.filter((line) => line === copy.name)).toHaveLength(1);
-			expect(lines.join(' ').split(copy.what)).toHaveLength(2);
+			const site = siteOf(id);
+			expect(lines.filter((line) => line === site.name)).toHaveLength(1);
+			expect(lines.join(' ').split(site.description)).toHaveLength(2);
 			expect(lines.join(' ')).not.toMatch(/\b(pulp|issue|salt air|warm keyboard|lorem ipsum)\b/i);
 		}
 	);

@@ -2,9 +2,10 @@ import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { feedList, readFeed, withFeed } from '#lib/page/feed.ts';
 import type { ListEntry, ViewNode } from '#lib/page/types.ts';
-import { copy, type Section } from './preview-content.ts';
+import { siteOf, type Section } from './preview-content.ts';
 
 const stream = 'preview-stream';
+const byline = siteOf('feed');
 
 /** A regular editable introduction and one native page-owner list. */
 export const feed = (): Section[] => [
@@ -15,7 +16,7 @@ export const feed = (): Section[] => [
 		content: {
 			$type: 'page.atmo.content#text',
 			format: 'markdown',
-			text: `# ${copy.name}\n\n${copy.what}`
+			text: `# ${byline.name}\n\n${byline.description}`
 		}
 	} as Section,
 	withFeed(

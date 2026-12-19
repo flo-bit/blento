@@ -1,4 +1,4 @@
-import { block, copy, grid, photo, place, written, type Section } from './preview-content.ts';
+import { block, siteOf, grid, photo, place, written, type Section } from './preview-content.ts';
 
 const line = (id: string, text: string) =>
 	written(
@@ -8,18 +8,19 @@ const line = (id: string, text: string) =>
 		{ style: { surface: 'transparent', look: 'display', verticalAlign: 'center' } }
 	);
 
+const cover = siteOf('magazine');
 const stories = [
 	[
-		'A first portfolio',
-		'Pick three photographs from the same afternoon. Put the widest shot first, then two details side by side. Add a line about where you were and a link to the rest of the series.'
+		'The long way up',
+		'There are 86 steps to the reading room. Halfway up, the staircase turns and a strip of sky opens between two buildings. There’s a bench there, just wide enough for one person.'
 	],
 	[
-		'On a phone',
-		'Two photographs side by side can tell a different story when one comes first. Switch to the phone view in the editor and stack them. You can keep the pair together on desktop.'
+		'A shortcut through the market',
+		'Before eight, the flower stalls are still setting up. By nine the buckets stretch halfway across the pavement and the shortcut takes twice as long.'
 	],
 	[
 		'The soundtrack',
-		'What was playing in your headphones on that walk? Add the album to the page. For a soundtrack that changes with you, a teal.fm card shows your most recent plays.'
+		'Every morning at seven a piano student on the fourth floor starts practicing scales. On the way home we heard the same few notes, this time in the middle of a waltz.'
 	]
 ];
 
@@ -27,8 +28,8 @@ export const magazine = (): Section[] => [
 	grid(
 		'cover',
 		[
-			place(line('name-page', copy.name), [0, 0, 8, 2], [0, 0, 5, 2]),
-			place(line('deck', copy.what), [0, 2, 8, 2], [0, 2, 5, 1]),
+			place(line('name-page', cover.name), [0, 0, 8, 2], [0, 0, 5, 2]),
+			place(line('deck', cover.description), [0, 2, 8, 2], [0, 2, 5, 1]),
 			place({ ...photo('architecture'), id: 'preview-cover-photo' }, [0, 4, 8, 5], [5, 0, 3, 3])
 		],
 		// The transparent masthead uses page ink, so tint the page rather than filling it with accent.

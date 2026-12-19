@@ -93,6 +93,10 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 		)
 		.toBe(0);
 	await expect(page.locator('#switcher-layout')).toBeVisible();
+	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');
+	await expect
+		.poll(() => page.locator('.profile-avatar').evaluate((el) => el.getBoundingClientRect().top))
+		.toBeLessThan(80);
 	await expect(
 		page.locator('#switcher-layout').getByRole('button', { name: 'Canvas' })
 	).toHaveCount(0);
@@ -170,7 +174,7 @@ test('Projects pages are native links, and Start editing opens every page in the
 	// The style's type, not the editor's.
 	expect(
 		await editor
-			.getByText('atmo.page', { exact: true })
+			.getByText('Paper Zoo', { exact: true })
 			.first()
 			.evaluate((el) => getComputedStyle(el).fontFamily)
 	).toContain('Nunito');
@@ -201,10 +205,10 @@ test('a phone gets the starter, the dock and a post page', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'New colors, same page' })).toBeVisible();
 	expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	await page.goto('/?layout=webspace', { waitUntil: 'networkidle' });
-	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
+	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');
 	// Canvas is not offered for now: its links open Bento.
 	await page.goto('/?layout=canvas', { waitUntil: 'networkidle' });
-	await expect(page.locator('.profile-name')).toHaveText('atmo.page');
+	await expect(page.locator('.profile-name')).toHaveText('Mina Mori');
 });
 
 test('Sign in and Replace take the first click with the templates open, and Replace never overwrites another tab', async ({

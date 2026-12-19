@@ -130,7 +130,14 @@
 	<h1 class="sr-only">atmo.page: make a website that feels like you</h1>
 {/if}
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div onclick={trial} onauxclick={trial} style="display: contents">
+<div
+	onclick={trial}
+	onauxclick={trial}
+	class="example"
+	style:--intro-bottom={landing && introHeight
+		? `${Math.max(0, introHeight - (scrollY.current ?? 0))}px`
+		: undefined}
+>
 	{#key `${home.layout}${home.path}`}
 		<Preview
 			layout={home.layout}
@@ -185,6 +192,14 @@
 />
 
 <style>
+	.example {
+		display: contents;
+	}
+	/* A desktop side profile is fixed to the viewport. Keep it below the visible part
+	   of the hero, not below the hero's original height after scrolling. */
+	.example :global([data-layout='grid'] [data-atmo-site] > :has(> div > .profile-name)) {
+		top: var(--intro-bottom, auto);
+	}
 	.intro {
 		position: relative;
 		padding: clamp(68px, 10svh, 112px) 20px clamp(32px, 6svh, 76px);
