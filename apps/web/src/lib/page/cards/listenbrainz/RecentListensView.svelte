@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
-	import { onMount } from 'svelte';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
@@ -14,6 +13,7 @@
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
+	const username = $derived(String(settings.username ?? '').trim());
 	const live = useLive(
 		host,
 		(sources) =>
@@ -21,25 +21,22 @@
 				nodeFor('listenbrainzRecentListens', settings, host.did),
 				sources
 			),
-		() => !!data?.loaded || !settings.username
+		() => !!data?.loaded || !username,
+		() => username
 	);
 	const feed = $derived((data?.loaded ?? live.value) as Listen[] | undefined);
 	const history = $derived(listenTracks(feed));
 
 	// Artwork and Vinyl lead with one track, so they ask ListenBrainz what is playing: its own
 	// status, once, in the browser. Without an answer the newest listen stays "Last played".
-	let now = $state<Listen | null>(null);
-	onMount(() => {
-		if (!settings.username) return;
-		const look = settings.look;
-		const sources = host.liveSources?.();
-		if (!sources || (look !== 'artwork' && look !== 'vinyl')) return;
-		loads.listenbrainzNowPlaying(sources, String(settings.username)).then(
-			(listen) => (now = listen as Listen | null),
-			() => {}
-		);
-	});
-	const playing = $derived(now ? listenTracks([now])[0] : undefined);
+	const lead = $derived(settings.look === 'artwork' || settings.look === 'vinyl' ? username : '');
+	const now = useLive(
+		host,
+		(sources) => loads.listenbrainzNowPlaying(sources, lead),
+		() => !lead,
+		() => lead
+	);
+	const playing = $derived(now.value ? listenTracks([now.value as Listen])[0] : undefined);
 	const tracks = $derived(
 		playing
 			? [

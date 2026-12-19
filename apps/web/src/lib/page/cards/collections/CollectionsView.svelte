@@ -81,7 +81,7 @@
 		</div>
 	</AppExample>
 {:else}
-	<div class="atmosphere">
+	<div class="atmosphere" inert={editing && !!groups?.length}>
 		<div class="inside">
 			<div class="heading">{look === 'technical' ? 'My collections' : 'My Atmosphere'}</div>
 			{#if groups?.length}
@@ -136,7 +136,7 @@
 		</div>
 	</div>
 {/if}
-{#if groups?.length && open}
+{#if !editing && groups?.length && open}
 	<Modal
 		bind:open
 		title="My Atmosphere"

@@ -25,8 +25,10 @@
 	// Countdown to target date
 	let eventDiff = $derived.by(() => {
 		if (!cardData.targetDate) return null;
-		const target = new Date(cardData.targetDate);
-		return Number.isFinite(target.getTime()) ? Math.max(0, target.getTime() - now.getTime()) : null;
+		const remaining = new Date(cardData.targetDate).getTime() - now.getTime();
+		if (!Number.isFinite(remaining)) return null;
+		// The smallest displayed unit is a second. Never show zero before the target.
+		return remaining > 0 ? Math.max(1000, remaining) : 0;
 	});
 
 	let eventDays = $derived(eventDiff !== null ? Math.floor(eventDiff / (1000 * 60 * 60 * 24)) : 0);
@@ -79,7 +81,10 @@
 </script>
 
 {#if browser}
-	<div class="countdown @container flex h-full w-full flex-col items-center justify-center p-4">
+	<div
+		class="countdown @container flex h-full w-full flex-col items-center justify-center p-4"
+		class:short={(elapsedDiff ?? eventDiff ?? Infinity) < 3600000}
+	>
 		{#if eventDiff !== null && ['calendar', 'type'].includes(data?.settings?.look ?? '')}
 			{@const diff = elapsedDiff ?? eventDiff}
 			{@const unit =
@@ -241,7 +246,9 @@
 		}
 	}
 	@container (width < 10rem) {
-		.countdown .items-baseline > div:nth-child(n + 3) {
+		/* Under an hour the two useful units are minutes and seconds. */
+		.countdown.short .items-baseline > div:first-child,
+		.countdown:not(.short) .items-baseline > div:nth-child(n + 3) {
 			display: none;
 		}
 		.countdown .items-baseline :global(.text-3xl) {

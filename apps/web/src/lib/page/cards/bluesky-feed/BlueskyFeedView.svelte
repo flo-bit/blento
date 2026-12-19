@@ -30,7 +30,7 @@
 	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 </script>
 
-<div class={['h-full', settings.label && 'pt-8']}>
+<div inert={editing && posts.length > 0} class={['h-full', settings.label && 'pt-8']}>
 	{#if posts.length}
 		<PostFeed
 			{posts}

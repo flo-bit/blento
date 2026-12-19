@@ -13,7 +13,8 @@
 	const live = useLive(
 		host,
 		(sources) => loads.listenbrainzNowPlaying(sources, username),
-		() => !username
+		() => !username,
+		() => username
 	);
 	const playing = $derived(live.value as Listen | null | undefined);
 	const release = $derived(playing?.track_metadata.additional_info?.release_mbid);

@@ -21,7 +21,8 @@
 	const live = useLive(
 		host,
 		(sources) => loads.pinnedPost(nodeFor('pinnedPost', settings, host.did), sources),
-		() => sandbox
+		() => sandbox,
+		() => account
 	);
 	type Loaded = Awaited<ReturnType<typeof loads.pinnedPost>>;
 	const current = $derived((live.value ?? data?.loaded) as Loaded);
@@ -30,7 +31,11 @@
 	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 </script>
 
-<div class={['h-full', settings.label && 'pt-8']} data-pinned={post ? 'post' : current?.state}>
+<div
+	inert={editing && !!post}
+	class={['h-full', settings.label && 'pt-8']}
+	data-pinned={post ? 'post' : current?.state}
+>
 	{#if post}
 		<PostCard
 			{post}

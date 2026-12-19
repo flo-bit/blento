@@ -302,7 +302,7 @@
 	{@const ownerApp = controls.kind === 'atmochiPet' || controls.kind === 'rpgActor'}
 	<div
 		class:ownerCard={ownerApp}
-		inert={ownerApp || controls.kind === 'vcard'}
+		inert={ownerApp || controls.kind === 'vcard' || leaf.body.kind === 'list'}
 		class="pointer-events-none contents [&_iframe]:pointer-events-none"
 	>
 		{#if row}
