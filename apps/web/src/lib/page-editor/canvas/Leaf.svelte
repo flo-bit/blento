@@ -82,8 +82,9 @@
 		ed.select(node.id);
 		editing = true;
 	}
-	function leave() {
+	function leave(reason: 'escape' | 'blur' | 'enter') {
 		editing = false;
+		if (reason === 'blur') return;
 		document.querySelector<HTMLElement>(`[data-node="${node.id}"]`)?.focus({ preventScroll: true });
 	}
 	$effect(() => {
@@ -133,8 +134,12 @@
 				class="field-sizing-content w-full resize-none bg-transparent outline-none"
 				value={String(data.text ?? '')}
 				oninput={(event) => text(event.currentTarget.value)}
-				onblur={leave}
-				onkeydown={(event) => event.key === 'Escape' && leave()}></textarea>
+				onblur={() => leave('blur')}
+				onkeydown={(event) => {
+					if (event.key !== 'Escape' || event.isComposing) return;
+					event.stopPropagation();
+					leave('escape');
+				}}></textarea>
 		{:else}
 			<MarkdownField
 				value={String(data.text ?? '')}
@@ -223,7 +228,7 @@
 					event.stopPropagation();
 					if (!event.isComposing && (event.key === 'Enter' || event.key === 'Escape')) {
 						event.preventDefault();
-						leave();
+						leave(event.key === 'Enter' ? 'enter' : 'escape');
 					}
 				}}
 			/>

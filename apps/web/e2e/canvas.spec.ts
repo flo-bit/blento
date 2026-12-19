@@ -135,6 +135,50 @@ for (const fixed of [true, false])
 
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+	test('Select lets the page scroll from blank paper without moving objects', async ({
+		page,
+		context
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await add(page, 'Clock');
+		const toolbar = editor(page).getByRole('toolbar', { name: 'Canvas tools' });
+		await expect(toolbar.getByRole('button', { name: 'More' })).toBeVisible();
+		expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		const frame = editor(page).locator('.canvas-frame');
+		await frame.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		const box = (await frame.boundingBox())!;
+		const cdp = await context.newCDPSession(page);
+		const at = (i: number) => ({ x: box.x + 12, y: box.y + box.height * 0.7 - 12 * i, id: 1 });
+		const before = await page.evaluate(() => scrollY);
+		const transform = await card(page).evaluate((el) => el.style.transform);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] });
+		for (let i = 1; i <= 10; i++)
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(i)] });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 20);
+		expect(await card(page).evaluate((el) => el.style.transform)).toBe(transform);
+	});
+	test('opening view stays centered and fits after rotation', async ({ page }) => {
+		await add(page, 'Clock');
+		await editor(page).getByRole('button', { name: 'Back to the start' }).tap();
+		for (const width of [820, 320]) {
+			await page.setViewportSize({ width, height: width === 820 ? 1180 : 568 });
+			await expect
+				.poll(() =>
+					card(page).evaluate((el) => {
+						const box = el.getBoundingClientRect();
+						const frame = el.closest('.canvas-frame')!.getBoundingClientRect();
+						return (
+							box.left >= frame.left &&
+							box.right <= frame.right &&
+							Math.abs(box.left + box.right - frame.left - frame.right) < 2 &&
+							Math.abs(box.top + box.bottom - frame.top - frame.bottom) < 2
+						);
+					})
+				)
+				.toBe(true);
+		}
+	});
 	test('enters and leaves a card with Done', async ({ page }) => {
 		await add(page, 'Clock');
 		await card(page).press('Enter');

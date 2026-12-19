@@ -12,6 +12,7 @@
 	 */
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { Editor } from '@tiptap/core';
+	import { Selection } from '@tiptap/pm/state';
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import BubbleMenu from '@tiptap/extension-bubble-menu';
@@ -37,12 +38,13 @@
 		/** Pointer location on the rendered text, before the editor mounted. */
 		hit?: { left: number; top: number };
 		/** Escape, or the focus left the field. */
-		onexit?: () => void;
+		onexit?: (reason: 'escape' | 'blur') => void;
 	} = $props();
 
 	let element: HTMLElement | undefined = $state();
 	let menu: HTMLElement | undefined = $state();
 	let editor: Editor | null = null;
+	let source = $state<HTMLTextAreaElement>();
 	// Until the editor runs in the browser: the text as it will look.
 	let mounted = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -82,6 +84,11 @@
 		if (!fitsRichEditor(value ?? '')) {
 			asMarkdown = true;
 			mounted = true;
+			if (focus) {
+				await tick();
+				source?.focus({ preventScroll: true });
+				source?.setSelectionRange(plain.length, plain.length);
+			}
 			return;
 		}
 		editor = new Editor({
@@ -116,7 +123,7 @@
 			onBlur: ({ event }) => {
 				// The format menu keeps the field open.
 				if (menu?.contains(event.relatedTarget as Node)) return;
-				onexit?.();
+				onexit?.('blur');
 			},
 			onUpdate: () => {
 				readMarks();
@@ -128,7 +135,10 @@
 			await tick();
 			if (editor && !editor.isDestroyed) {
 				const pos = hit && editor.view.posAtCoords(hit)?.pos;
-				editor.commands.focus(pos ?? 'end', { scrollIntoView: false });
+				// TipTap's focus command waits for an animation frame. A fast first
+				// keystroke then goes to the card, and iOS can lose the tap activation.
+				editor.commands.setTextSelection(pos ?? Selection.atEnd(editor.state.doc).to);
+				editor.view.focus();
 			}
 		}
 	});
@@ -145,10 +155,16 @@
 		aria-label={label}
 		class="text-base-900 dark:text-base-50 placeholder:text-base-400 field-sizing-content w-full resize-none bg-transparent font-mono text-sm outline-none"
 		{placeholder}
+		bind:this={source}
 		bind:value={plain}
-		oninput={() => onchange(plain)}
-		onblur={() => onexit?.()}
-		onkeydown={(event) => event.key === 'Escape' && onexit?.()}></textarea>
+		oninput={(event) => onchange(event.currentTarget.value)}
+		onblur={() => onexit?.('blur')}
+		onkeydown={(event) => {
+			if (event.key !== 'Escape' || event.isComposing) return;
+			event.stopPropagation();
+			if (onexit) onexit('escape');
+			else event.currentTarget.blur();
+		}}></textarea>
 {:else}
 	{#if !mounted}
 		<div class="w-full">{@html initial}</div>
@@ -160,7 +176,7 @@
 		onkeydown={(event) => {
 			if (event.key !== 'Escape' || event.isComposing) return;
 			event.stopPropagation();
-			if (onexit) onexit();
+			if (onexit) onexit('escape');
 			else editor?.view.dom.blur();
 		}}
 	></div>

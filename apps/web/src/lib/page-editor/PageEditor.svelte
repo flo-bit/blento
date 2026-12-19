@@ -724,6 +724,8 @@
 		'timeline'
 	]);
 	let editingPosition: { page: string; y: number } | undefined;
+	let previewButton = $state<HTMLButtonElement | null>(null);
+	let editButton = $state<HTMLButtonElement | null>(null);
 	function togglePreview() {
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
@@ -746,15 +748,19 @@
 			adding = null;
 			helpOpen = false;
 			siteOpen = false;
-		} else {
-			const previous = editingPosition;
-			void tick().then(() =>
+		}
+		const preview = ed.preview;
+		const previous = editingPosition;
+		void tick().then(() => {
+			if (ed.preview !== preview) return;
+			(preview ? editButton : previewButton)?.focus({ preventScroll: true });
+			if (preview) window.scrollTo({ top: 0, behavior: 'instant' });
+			else
 				requestAnimationFrame(() => {
 					if (!ed.preview && previous?.page === ed.open)
 						window.scrollTo({ top: previous.y, behavior: 'instant' });
-				})
-			);
-		}
+				});
+		});
 	}
 	function showSite() {
 		ed.select(null);
@@ -967,7 +973,11 @@
 		// The chooser may finish closing after focus has already arrived. Escape
 		// puts focus on the card itself; don't reopen its text field in that case.
 		if (node.contains(document.activeElement)) return;
-		node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		node.scrollIntoView({
+			block: 'nearest',
+			behavior:
+				touch || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+		});
 		if (ed.settingsOpen) return;
 		node.focus({ preventScroll: true });
 		const type = ed.selectedNode && ed.typeOf(ed.selectedNode)?.type;
@@ -1313,7 +1323,7 @@
 {/snippet}
 
 <div
-	class="[--atmo-nav-top:3.5rem] [--atmo-sidebar-width:296px]"
+	class="[--atmo-sidebar-width:296px]"
 	data-page-editor="v3"
 	inert={!!original}
 	data-designing={original ? '' : undefined}
@@ -1401,7 +1411,7 @@
 			/>{/if}
 		<header
 			class:hidden={!!original}
-			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
+			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex items-center border-b bg-white/95 backdrop-blur-md sm:gap-1.5"
 		>
 			{#if !ed.preview}
 				{#if !ed.contentOnly}
@@ -1449,7 +1459,12 @@
 				</ToggleGroup>
 				<span class="flex-1"></span>
 			{/if}
-			{#if ed.preview}<Button variant="secondary" size="sm" onclick={togglePreview}>
+			{#if ed.preview}<Button
+					bind:ref={editButton}
+					variant="secondary"
+					size="sm"
+					onclick={togglePreview}
+				>
 					<Icon img={PenLine} size={16} />Edit
 				</Button>
 			{:else}
@@ -1471,7 +1486,7 @@
 				>
 					<Icon img={Gear} size={19} />
 				</IconButton>
-				<IconButton label="Preview" onclick={togglePreview}>
+				<IconButton bind:ref={previewButton} label="Preview" onclick={togglePreview}>
 					<Icon img={Eye} size={19} />
 				</IconButton>
 			{/if}
@@ -2007,9 +2022,7 @@
 		{/if}
 
 		{#if !ed.preview && !ed.contentOnly}
-			<div
-				class="floating-add pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
-			>
+			<div class="floating-add pointer-events-none fixed z-30">
 				<AddButton
 					bind:ref={plus}
 					onchoose={add}
@@ -2183,13 +2196,36 @@
 	.editor-header.hidden {
 		display: none;
 	}
-	@media (max-width: 440px) {
-		.editor-header {
-			gap: 0;
-			padding-inline: 3px;
+	[data-page-editor] {
+		--atmo-nav-top: calc(3.5rem + env(safe-area-inset-top));
+	}
+	.editor-header {
+		--gutter: clamp(6px, 2vw, 16px);
+		height: var(--atmo-nav-top);
+		padding-top: env(safe-area-inset-top);
+		padding-left: max(var(--gutter), env(safe-area-inset-left));
+		padding-right: max(var(--gutter), env(safe-area-inset-right));
+	}
+	.floating-add {
+		--edge: clamp(1rem, 3vw, 1.5rem);
+		right: calc(var(--edge) + env(safe-area-inset-right));
+		bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+	}
+	main :global([data-node]) {
+		scroll-margin-block: calc(var(--atmo-nav-top) + 1.5rem) calc(5rem + env(safe-area-inset-bottom));
+	}
+	@media (width < 48rem) {
+		.editor-header :global(button) {
+			min-height: 42px;
+		}
+		.editor-header :global([role='radio']) {
+			display: grid;
+			place-items: center;
 		}
 		.editor-header :global(button[aria-label]) {
-			width: clamp(28px, 9vw, 38px);
+			width: 44px;
+			min-width: 0;
+			flex-shrink: 1;
 			padding-inline: 0;
 		}
 	}
@@ -2359,7 +2395,7 @@
 				color 120ms;
 		}
 	}
-	@media (width < 48rem) {
+	@media (width < 48rem), (pointer: coarse) {
 		main:has(:global(:is(input:not([type='file']), textarea, [contenteditable='true']):focus))
 			~ .floating-add {
 			visibility: hidden;

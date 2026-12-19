@@ -931,7 +931,7 @@ test('List moves cards by handle and keyboard, and clock labels stay editable', 
 test('List text stays editable and timers fit a row in editor and preview', async ({ page }) => {
 	await start(page, 'List');
 	const add = async (name: string) => {
-		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+		await page.getByRole('button', { name: 'Add to List', exact: true }).click();
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
 	};
 	await add('Text');
@@ -1022,11 +1022,16 @@ test.describe('small screen', () => {
 		const card = page.locator('[data-node]');
 		await card.locator('[contenteditable=true]').fill('Mobile');
 		const size = (await card.boundingBox())!.width;
+		const before = await page.evaluate(() => scrollY);
 		await page.getByRole('button', { name: 'Preview' }).tap();
+		await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+		await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 		await modes.getByRole('radio', { name: 'Desktop' }).tap();
 		await expect(page.locator('[data-atmo-site=editor]')).toHaveCSS('width', '1024px');
 		await page.getByRole('button', { name: 'Edit', exact: true }).tap();
 		await expect(modes).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Preview' })).toBeFocused();
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(before, 0);
 		await expect.poll(async () => (await card.boundingBox())?.width).toBe(size);
 		await page.getByRole('button', { name: 'Preview' }).tap();
 		await expect(modes.getByRole('radio', { name: 'Phone' })).toHaveAttribute(
@@ -1090,6 +1095,39 @@ test.describe('small screen', () => {
 		await page.getByRole('button', { name: 'Preview' }).tap();
 		await expect(icons.locator('a')).toHaveCount(1);
 		await expect(icons.locator('a')).toHaveAttribute('href', 'https://example.org/two');
+	});
+	test('first keystroke lands immediately and direct edits survive undo and reload', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await start(page, 'Grid');
+		await page.getByRole('button', { name: 'Write text' }).tap();
+		await page.keyboard.type('First');
+		const field = page.locator('[data-node] [contenteditable=true]');
+		await expect(field).toHaveText('First');
+		await expect(page.locator('[data-plus]')).toBeHidden();
+		await field.press('Escape');
+		// A separate session prevents the next edit from joining the same typing undo step.
+		await page.locator('[data-guest-draft=saved]').waitFor();
+		await page.reload();
+		await expect(page.locator('[data-inline]')).toHaveText('First');
+		// Check before the next paint, without Playwright's focus retry or auto-focus.
+		const focused = await page.locator('[data-node] [data-inline]').evaluate(async (el) => {
+			el.click();
+			await new Promise(requestAnimationFrame);
+			return document.activeElement?.matches('[contenteditable=true]');
+		});
+		expect(focused).toBe(true);
+		await page.keyboard.press('End');
+		await page.keyboard.type('!');
+		await field.press('Escape');
+		await expect(page.locator('[data-node]')).toBeFocused();
+		await page.getByRole('button', { name: 'Undo' }).tap();
+		await expect(page.locator('[data-inline]')).toHaveText('First');
+		await page.getByRole('button', { name: 'Redo' }).tap();
+		await page.locator('[data-guest-draft=saved]').waitFor();
+		await page.reload();
+		await expect(page.locator('[data-inline]')).toHaveText('First!');
 	});
 	test('one tap edits existing text without a toolbar below the card', async ({ page }) => {
 		await start(page, 'Grid');

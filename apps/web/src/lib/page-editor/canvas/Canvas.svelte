@@ -76,14 +76,16 @@
 	// Made once the frame is measured, so it opens on the published page's view (`homeView`).
 	let editor = $state.raw<CanvasEditor>();
 	let snap = $state.raw<EditorSnapshot>();
+	let fitted: Viewport;
 	let offEditor = () => {};
 	const offHistory = history.subscribe(() => (canvas = history.state));
 	$effect(() => {
 		if (!width || !height || editor) return;
 		untrack(() => {
+			fitted = homeView(homeRect(canvas), width, height, PAD);
 			const made = createEditor({
 				history,
-				initialViewport: homeView(homeRect(canvas), width, height, PAD),
+				initialViewport: fitted,
 				tools: ['select', 'pan', 'draw', 'text', 'rectangle', 'ellipse', 'arrow'],
 				defaults: {
 					textColor: INK,
@@ -107,6 +109,24 @@
 		offHistory();
 		editor?.destroy();
 		history.destroy();
+	});
+
+	// Refit on rotation or sidebar resize. If the user navigated away from home,
+	// preserve their zoom and the world point under the center instead.
+	let previousSize: { width: number; height: number } | undefined;
+	$effect(() => {
+		if (!editor || !width || !height) return;
+		const view = editor.snapshot.viewport;
+		if (previousSize && view.x === fitted.x && view.y === fitted.y && view.scale === fitted.scale) {
+			untrack(goHome);
+		} else if (previousSize) {
+			editor.setViewport({
+				...view,
+				x: view.x + (width - previousSize.width) / 2,
+				y: view.y + (height - previousSize.height) / 2
+			});
+		}
+		previousSize = { width, height };
 	});
 
 	// New cards go to the middle of what the editor shows.
@@ -150,9 +170,10 @@
 	$effect(() => {
 		const id = ed.selected;
 		untrack(() => {
-			if (!id || id === selectedCard?.id || !snap || !editor) return;
+			if (id === selectedCard?.id || !snap || !editor) return;
 			const object = snap.objects.find((o) => o.kind === 'host' && idOf(o.ref) === id);
 			if (object) editor.select([object.id]);
+			else if (selectedCard) editor.select([]);
 		});
 	});
 
@@ -175,7 +196,10 @@
 				Math.min(3, Math.max(0.1, snap.viewport.scale * factor))
 			)
 		);
-	const goHome = () => editor?.setViewport(homeView(homeRect(canvas), width, height, PAD));
+	function goHome() {
+		fitted = homeView(homeRect(canvas), width, height, PAD);
+		editor?.setViewport(fitted);
+	}
 	function setStart() {
 		if (!snap) return;
 		history.setOptions({ ...canvas.options, home: visibleRect(snap.viewport, width, height, PAD) });
@@ -189,6 +213,36 @@
 	function layer(direction: number) {
 		editor?.layer(direction);
 	}
+	// Free navigation normally captures every contact. In Select, leave a gesture
+	// that starts on empty paper to the page, even if it crosses a card or handle.
+	const scrollable = $derived(snap?.tool === 'select' && !snap.interacting);
+	const artwork = '[data-element], [data-handle], [data-handle-hit]';
+	let scrolling = false;
+	function paperTouch(event: TouchEvent) {
+		if (event.type === 'touchstart' && event.touches.length === event.changedTouches.length) {
+			scrolling =
+				scrollable &&
+				Array.from(event.changedTouches).every(
+					(point) =>
+						point.target instanceof Element &&
+						!point.target.closest(artwork) &&
+						!('touchType' in point && point.touchType === 'stylus')
+				);
+		}
+		if (scrolling) event.stopPropagation();
+		if (!event.touches.length) scrolling = false;
+	}
+	function paperWheel(event: WheelEvent) {
+		if (
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.shiftKey &&
+			Math.abs(event.deltaY) > Math.abs(event.deltaX) &&
+			document.documentElement.scrollHeight > innerHeight + 1
+		)
+			event.stopPropagation();
+	}
+
 	/** Keys inside a card being used are the card's; the page's shortcuts wait. */
 	function keydown(event: KeyboardEvent) {
 		if (snap?.interacting || snap?.editing) event.stopPropagation();
@@ -228,7 +282,7 @@
 	{#if editor && snap}
 		{@const shape = shapes.find((entry) => entry.tool === snap!.tool)}
 		<div
-			class="bg-base-50/90 dark:bg-base-900/90 border-base-200 dark:border-base-800 sticky top-16 z-20 flex items-center gap-1 rounded-2xl border p-1 backdrop-blur"
+			class="canvas-tools bg-base-50/90 dark:bg-base-900/90 border-base-200 dark:border-base-800 sticky z-20 flex items-center gap-1 rounded-2xl border p-1 backdrop-blur"
 			role="toolbar"
 			aria-label="Canvas tools"
 		>
@@ -326,6 +380,12 @@
 			'canvas-frame rounded-card relative overflow-hidden',
 			canvas.options.surface.kind === 'fixed' && 'fixed-surface'
 		]}
+		class:scrollable
+		ontouchstartcapture={paperTouch}
+		ontouchmovecapture={paperTouch}
+		ontouchendcapture={paperTouch}
+		ontouchcancelcapture={paperTouch}
+		onwheelcapture={paperWheel}
 		bind:clientWidth={width}
 		bind:clientHeight={height}
 		onkeydown={keydown}
@@ -333,6 +393,14 @@
 			// The section must not clear the card selection the canvas just made.
 			event.stopPropagation();
 			ed.currentId = section.id;
+			if (
+				scrollable &&
+				event.target instanceof Element &&
+				!event.target.closest(artwork) &&
+				event instanceof PointerEvent &&
+				event.pointerType === 'touch'
+			)
+				editor?.select([]);
 		}}
 	>
 		{#if editor && snap}
@@ -351,6 +419,19 @@
 </div>
 
 <style>
+	.canvas-tools {
+		top: calc(var(--atmo-nav-top) + 0.5rem);
+	}
+	.canvas-tools :global(button) {
+		min-width: 0;
+		flex-shrink: 1;
+	}
+	.scrollable :global(.stage) {
+		touch-action: pan-y pinch-zoom;
+	}
+	.scrollable :global(:is([data-element], [data-handle], [data-handle-hit])) {
+		touch-action: none;
+	}
 	.canvas-frame {
 		height: min(72svh, 44rem);
 		background: color-mix(in srgb, currentColor 4%, var(--theme-page-bg, transparent));
