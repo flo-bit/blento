@@ -175,6 +175,45 @@ for (const size of [
 		});
 	});
 
+test('Back keeps the selected tile, search and nested source controls in reach', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.locator('[data-plus]').click();
+	const tile = page.locator('[data-tile="app-rss"]');
+	await tile.scrollIntoViewIfNeeded();
+	const top = (await tile.boundingBox())!.y;
+	await tile.click();
+	await button(page, 'Back').click();
+	await expect(tile).toBeFocused();
+	expect(Math.abs((await tile.boundingBox())!.y - top)).toBeLessThan(2);
+	const search = page.getByLabel('Search, or paste a link');
+	await search.fill('rss');
+	await search.press('Enter');
+	await button(page, 'Back').click();
+	await expect(search).toHaveValue('rss');
+	await expect(page.getByRole('option', { selected: true }).getByRole('button')).toBeFocused();
+	await search.press('Enter');
+	await page.getByLabel('RSS feed URL').fill(`${origin}/rss`);
+	await button(page, 'Recent items').click();
+	const section = page.locator('[data-section]').first();
+	await section.click({ position: { x: 20, y: 40 } });
+	const editor = await openSources(page, section);
+	await button(page, 'Add another source').click();
+	await button(page, 'RSS').click();
+	await button(page, 'Back').click();
+	await expect(button(page, 'RSS')).toBeFocused();
+	await button(page, 'Back').click();
+	await expect(button(page, 'Add another source')).toBeFocused();
+	await editor.getByRole('button', { name: 'Show fewer' }).click();
+	await page.keyboard.press('Escape');
+	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+	await page.reload();
+	await section.click({ position: { x: 20, y: 40 } });
+	await openSources(page, section);
+	await expect(editor.locator('output')).toHaveText('4');
+});
+
 test('change account: cancelling keeps the original, choosing replaces it', async ({ page }) => {
 	const section = await blueskySection(page);
 	const editor = await openSources(page, section);

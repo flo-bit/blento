@@ -138,6 +138,27 @@ for (const width of [1280, 390, 320]) {
 	});
 }
 
+test('searching never offers the wrong pin and account changes can be cancelled', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openBluesky(page);
+	const input = page.getByPlaceholder('Handle, profile or post link');
+	await input.fill(actor.handle);
+	await expect(button(page, 'My pinned post')).toHaveCount(0);
+	await input.press('Enter');
+	await button(page, 'Change').click();
+	await expect(input).toBeFocused();
+	await input.fill('not a handle');
+	await button(page, 'Use').click();
+	await expect(page.getByRole('alert')).toContainText('Account not found');
+	await expect(button(page, 'Pinned post')).toHaveCount(0);
+	await button(page, 'Cancel').click();
+	await expect(button(page, 'Change')).toBeFocused();
+	await expect(button(page, 'Pinned post')).toBeVisible();
+	await expect(page.locator('[data-account]')).toContainText('@river.example');
+});
+
 test('a pasted post link lists just that post, and Show all goes back', async ({ page }) => {
 	await openBluesky(page);
 	const input = page.getByPlaceholder('Handle, profile or post link');

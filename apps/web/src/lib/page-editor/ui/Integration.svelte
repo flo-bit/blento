@@ -57,10 +57,7 @@
 	}
 </script>
 
-<div
-	data-integration={app}
-	class="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-1"
->
+<div data-integration={app} class="grid min-h-0 min-w-0 grid-cols-1 content-start gap-3 p-1">
 	{#if !entry}<p role="alert">Choose another place for this content.</p>
 	{:else if app === 'grain'}<GrainPicker
 			{ed}
@@ -83,6 +80,10 @@
 				aria-label="RSS feed URL"
 				placeholder="https://example.com/feed.xml"
 				inputmode="url"
+				autocapitalize="off"
+				autocomplete="off"
+				spellcheck={false}
+				class="max-md:text-base"
 				data-autofocus
 				bind:value={rss}
 				oninput={() => (error = '')}

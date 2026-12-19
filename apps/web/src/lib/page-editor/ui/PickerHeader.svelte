@@ -10,6 +10,7 @@
 		title,
 		icon,
 		logo,
+		backId,
 		onback,
 		onclose,
 		children
@@ -17,6 +18,7 @@
 		title: string;
 		icon: IconNode;
 		logo?: TileLogo;
+		backId: string;
 		onback: () => void;
 		onclose: () => void;
 		/** Where it is added, under the title. */
@@ -24,8 +26,15 @@
 	} = $props();
 </script>
 
-<div data-picker-header class="mb-2 flex min-w-0 items-center gap-1.5">
-	<Button size="sm" variant="ghost" class="size-9 shrink-0 p-0" aria-label="Back" onclick={onback}>
+<div data-picker-header class="-mx-2 mb-2 flex min-w-0 shrink-0 items-center gap-1">
+	<Button
+		id={backId}
+		size="sm"
+		variant="ghost"
+		class="size-11 shrink-0 p-0"
+		aria-label="Back"
+		onclick={onback}
+	>
 		<Icon img={ChevronLeft} size={18} />
 	</Button>
 	<span class="grid size-7 shrink-0 place-items-center" aria-hidden="true">
@@ -38,7 +47,7 @@
 	<Button
 		size="sm"
 		variant="ghost"
-		class="size-9 shrink-0 p-0"
+		class="size-11 shrink-0 p-0"
 		aria-label="Close"
 		onclick={onclose}
 	>

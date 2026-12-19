@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PickerItem } from '../picker-drag.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Button, Icon, Input, Tabs } from '@atmo-dev/kit';
 	import {
 		FilePlus,
@@ -77,6 +77,28 @@
 
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
+	let returnTo: { key: string; top: number } | undefined;
+	async function choose(entry: Result, index?: number) {
+		if (index !== undefined) active = index;
+		const scroller = field?.querySelector('[data-choices]');
+		returnTo = { key: entry.key, top: scroller?.scrollTop ?? 0 };
+		entry.run();
+		if (!family && !app) return;
+		await tick();
+		document.getElementById(`${resultsId}-back`)?.focus({ preventScroll: true });
+	}
+	async function back() {
+		app = family = undefined;
+		await tick();
+		const scroller = field?.querySelector('[data-choices]');
+		if (!scroller) return;
+		const trigger =
+			returnTo &&
+			scroller.querySelector<HTMLElement>(`[data-choice="${CSS.escape(returnTo.key)}"]`);
+		if (returnTo) scroller.scrollTop = returnTo.top;
+		(trigger ?? field?.querySelector('input'))?.focus({ preventScroll: true });
+		trigger?.scrollIntoView({ block: 'nearest' });
+	}
 	let app = $state<{ id: string; initial?: string } | undefined>(
 		untrack(() => (initialApp?.id ? { id: initialApp.id, initial: initialApp.initial } : undefined))
 	);
@@ -473,10 +495,11 @@
 		{#each entries as entry (entry.key)}
 			<button
 				data-tile={entry.key}
+				data-choice={entry.key}
 				type="button"
 				class="hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-xl px-1 py-2 text-center text-xs"
 				onpointerdown={(e) => !locked && entry.drag && onlift(e, entry.name, entry.drag)}
-				onclick={entry.run}
+				onclick={() => choose(entry)}
 			>
 				<span
 					aria-hidden="true"
@@ -497,13 +520,17 @@
 {/snippet}
 {#snippet browse(value: string)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" onkeydown={tileKeys}>
+	<div
+		data-choices
+		class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]"
+		onkeydown={tileKeys}
+	>
 		{#if value === 'layouts'}{@render tiles(layoutEntries, true)}
 		{:else}
 			{#each groups as group, index (group.name)}
 				<section data-group={group.name} aria-label={group.name}>
 					{#if index || group.name !== 'Basics'}<h3
-							class="text-base-500 px-1 pt-3 pb-0.5 text-xs font-medium"
+							class="text-base-600 dark:text-base-400 px-1 pt-3 pb-0.5 text-xs font-medium"
 						>
 							{group.name}
 						</h3>{/if}
@@ -542,17 +569,15 @@
 		</div>
 	{/if}
 {/snippet}
-{#snippet header(title: string, icon: IconNode, logo: TileLogo | undefined, back: () => void)}
-	<PickerHeader {title} {icon} {logo} onback={back} {onclose}>
+{#snippet header(title: string, icon: IconNode, logo: TileLogo | undefined)}
+	<PickerHeader {title} {icon} {logo} backId={`${resultsId}-back`} onback={back} {onclose}>
 		{@render destinationLabel(true)}
 	</PickerHeader>
 {/snippet}
 {#if kind === 'page'}<NewPage {ed} {ondone} />
 {:else if app}
 	{@const entry = apps.find((e) => e.key === `app-${app!.id}`)}
-	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo, () => {
-		app = undefined;
-	})}
+	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo)}
 	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 		{#key app}<Integration
 				{ed}
@@ -564,15 +589,11 @@
 	</div>
 {:else if family && members.length}
 	{@const first = members[0]}
-	{@render header(
-		FAMILIES[family.key] ?? tileName(first),
-		first.icon,
-		TILE_LOGOS[family.key],
-		() => {
-			family = undefined;
-		}
-	)}
-	<div data-family={family.key} class="grid min-h-0 content-start gap-0.5 overflow-y-auto p-1">
+	{@render header(FAMILIES[family.key] ?? tileName(first), first.icon, TILE_LOGOS[family.key])}
+	<div
+		data-family={family.key}
+		class="grid min-h-0 content-start gap-0.5 overflow-y-auto overscroll-contain p-1"
+	>
 		{#each members as member (member.type.type)}
 			<ActionRow
 				label={member.variant ?? member.name}
@@ -601,7 +622,7 @@
 				if (event.isComposing) return;
 				if (event.key === 'Enter' && results[active]) {
 					event.preventDefault();
-					results[active].run();
+					void choose(results[active]);
 				} else if (text && results.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
 					event.preventDefault();
 					active =
@@ -616,10 +637,11 @@
 		{#if text}
 			<ul
 				id={resultsId}
+				data-choices
 				bind:this={resultsList}
 				role="listbox"
 				aria-label="Results"
-				class="grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain"
+				class="grid min-h-0 flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]"
 			>
 				{#each results as result, index (result.key)}
 					<li id={`${resultsId}-${index}`} role="option" aria-selected={index === active}>
@@ -630,17 +652,22 @@
 								index === active && 'bg-base-100 dark:bg-base-900'
 							]}
 							onpointerdown={(e) => !locked && result.drag && onlift(e, result.name, result.drag)}
-							onclick={result.run}
+							data-choice={result.key}
+							onclick={() => choose(result, index)}
 						>
 							<span class="grid size-[18px] shrink-0 place-items-center" aria-hidden="true">
 								<TileMark icon={result.icon} logo={result.logo} size={17} />
-							</span><span class="truncate">
+							</span><span class="min-w-0 wrap-anywhere">
 								{result.name}
-							</span><span class="text-base-500 ml-auto truncate text-xs">{result.hint}</span>
+							</span><span
+								class="text-base-600 dark:text-base-400 ml-auto max-w-[42%] truncate text-xs"
+							>
+								{result.hint}
+							</span>
 							{#if index === active}<Icon
 									img={CornerDownLeft}
 									size={14}
-									class="shrink-0 opacity-50"
+									class="shrink-0 opacity-50 pointer-coarse:hidden"
 								/>{/if}
 						</button>
 					</li>

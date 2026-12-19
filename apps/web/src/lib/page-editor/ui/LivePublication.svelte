@@ -26,6 +26,9 @@
 	let other = $state.raw<Publication[]>();
 	let failed = $state(false);
 	let retry = $state(0);
+	// The inline editor keeps its saved value until a complete replacement is chosen.
+	// Never display that old publication under a newly selected account.
+	const selected = $derived(account && value?.split('/')[2] !== account ? '' : value);
 	const loaded = $derived(account ? other : available);
 	const choices = $derived(loaded && publicationLabels(loaded));
 	$effect(() => {
@@ -40,7 +43,7 @@
 			.then((result) => {
 				if (controller.signal.aborted) return;
 				other = result;
-				if (!value && result.length === 1 && !taken(result[0].uri)) onchange(result[0].uri);
+				if (!selected && result.length === 1 && !taken(result[0].uri)) onchange(result[0].uri);
 			})
 			.catch(() => {
 				if (!controller.signal.aborted) failed = true;
@@ -61,9 +64,9 @@
 {#if account || owner || value}
 	<Select
 		aria-label="Publication {index + 1}"
-		class="min-h-10 py-2 pr-8 pl-3 text-sm"
+		class="min-h-11 py-2 pr-8 pl-3 text-sm max-md:text-base"
 		wrapperClass="min-w-0"
-		value={value ?? ''}
+		value={selected ?? ''}
 		onchange={(e) => onchange(e.currentTarget.value || undefined)}
 	>
 		{#if !account}<option value="" disabled={value !== undefined && taken()}>My articles</option>
@@ -76,12 +79,12 @@
 							? 'Choose a publication'
 							: 'No publications found'}
 			</option>{/if}
-		{#if value && !choices?.some((p) => p.uri === value)}<option {value}>
+		{#if selected && !choices?.some((p) => p.uri === selected)}<option value={selected}>
 				Selected publication
 			</option>{/if}
 		{#each choices ?? [] as pub (pub.uri)}<option
 				value={pub.uri}
-				disabled={value !== pub.uri && taken(pub.uri)}
+				disabled={selected !== pub.uri && taken(pub.uri)}
 			>
 				{pub.label}
 			</option>{/each}

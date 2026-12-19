@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, Icon, IconButton, Input, Select } from '@atmo-dev/kit';
-	import { ChevronLeft, Minus, Plus, Trash2 } from '@sketchyicons/svelte';
-	import { onDestroy, untrack } from 'svelte';
+	import { ChevronLeft, Minus, Plus, Trash2, X } from '@sketchyicons/svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { layoutsFor, readFeed, type Feed, type FeedSource } from '../../page/feed.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import {
@@ -45,6 +45,18 @@
 		feed ? sourceNames(feed.sources, ed.ownerHandle, ownerDid, ed.publications) : {}
 	);
 	let error = $state('');
+	let panel = $state<HTMLDivElement>();
+	async function focusControl(selector: string) {
+		await tick();
+		const control = panel?.querySelector<HTMLElement>(selector);
+		control?.focus({ preventScroll: true });
+		control?.scrollIntoView({ block: 'nearest' });
+	}
+	function finishChange(index: number) {
+		changing = undefined;
+		error = '';
+		void focusControl(`[data-change="${index}"]`);
+	}
 	let changing = $state.raw<{ index: number; source: FeedSource }>();
 	let adding = $state<string>();
 	let rss = $state('');
@@ -93,7 +105,7 @@
 				throw new Error('This changed meanwhile. Open it again.');
 			return withSource(current, started.index, patch);
 		});
-		if (ok) changing = undefined;
+		if (ok) finishChange(started.index);
 	}
 	const target = $derived<IntegrationTarget>({
 		kind: 'standalone',
@@ -106,10 +118,13 @@
 	function added(choice: IntegrationChoice) {
 		if (choice.kind !== 'feed') return;
 		const source = choice.feed.sources[0];
-		if (apply((current) => withAdded(current, source))) adding = undefined;
+		if (apply((current) => withAdded(current, source))) {
+			adding = undefined;
+			void focusControl('li:last-child [data-change]');
+		}
 	}
 	const stepper =
-		'grid size-8 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-current/10 disabled:cursor-default disabled:opacity-30 focus-visible:outline-accent-500 focus-visible:outline-2';
+		'grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-current/5 hover:bg-current/10 disabled:cursor-default disabled:opacity-30 focus-visible:outline-accent-500 focus-visible:outline-2';
 </script>
 
 {#snippet count(label: string, value: number, max: number, set: (n: number) => void)}
@@ -137,31 +152,52 @@
 {/snippet}
 
 {#snippet back(label: string, close: () => void)}
-	<div class="flex items-center gap-1">
-		<IconButton type="button" size="sm" label="Back" onclick={close}>
+	<div data-picker-header class="-mx-2 flex items-center gap-1">
+		<IconButton
+			type="button"
+			data-source-back
+			class="size-11 shrink-0"
+			label="Back"
+			onclick={close}
+		>
 			<Icon img={ChevronLeft} size={16} />
 		</IconButton>
-		<h3 class="truncate text-sm font-medium">{label}</h3>
+		<h3 class="flex-1 truncate font-medium max-md:text-base">{label}</h3>
+		<IconButton type="button" class="size-11 shrink-0 md:hidden" label="Close" onclick={onclose}>
+			<Icon img={X} size={18} />
+		</IconButton>
 	</div>
 {/snippet}
 
-<div class="grid min-w-0 gap-3 text-sm" data-source-editor>
+<div
+	bind:this={panel}
+	class="grid min-w-0 grid-cols-1 gap-3 text-sm [&_button]:scroll-mt-16"
+	data-source-editor
+>
 	{#if !feed}
 		<p role="status">This content changed.</p>
 	{:else if adding && adding !== 'apps'}
 		{@render back(apps.find((app) => app.id === adding)?.name ?? 'Add another source', () => {
+			void focusControl(`[data-app="${adding}"]`);
 			adding = 'apps';
 			error = '';
 		})}
 		<Integration {ed} app={adding} {target} onchoose={added} />
 	{:else if adding === 'apps'}
-		{@render back('Add another source', () => (adding = undefined))}
+		{@render back('Add another source', () => {
+			adding = undefined;
+			void focusControl('[data-add-source]');
+		})}
 		<div class="grid gap-1">
 			{#each apps as app (app.id)}
 				<button
 					type="button"
 					class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 text-left font-medium hover:bg-current/5"
-					onclick={() => (adding = app.id)}
+					data-app={app.id}
+					onclick={() => {
+						adding = app.id;
+						void focusControl('[data-source-back]');
+					}}
 				>
 					<span class="grid size-8 place-items-center rounded-lg bg-current/5">
 						<SourceLogo kinds={[kindOf[app.id as keyof typeof kindOf]]} size={16} />
@@ -175,10 +211,7 @@
 		     earlier one keeps its own session, which no longer matches. -->
 		{#each [changing] as session (session)}
 			{@const { index, source } = session}
-			{@render back(appNames[source.kind], () => {
-				changing = undefined;
-				error = '';
-			})}
+			{@render back(appNames[source.kind], () => finishChange(index))}
 			{#if source.kind === 'posts'}
 				<LiveAccount
 					did=""
@@ -209,7 +242,8 @@
 				>
 					<Input
 						aria-label="RSS feed URL"
-						class="min-w-0 flex-1"
+						class="min-w-0 flex-1 max-md:text-base"
+						spellcheck={false}
 						placeholder="https://example.com/feed.xml"
 						inputmode="url"
 						autocomplete="off"
@@ -258,13 +292,15 @@
 							type="button"
 							size="sm"
 							variant="ghost"
-							class="shrink-0 px-2"
+							class="min-h-11 shrink-0 px-2"
+							data-change={i}
 							aria-label="Change {sourceLabel(source, known)}"
 							onclick={() => {
 								error = '';
 								rss = source.url ?? '';
 								pins = undefined;
 								changing = { index: i, source };
+								void focusControl('[data-source-back]');
 							}}
 						>
 							{source.kind === 'events' ? 'Pins' : 'Change'}
@@ -273,8 +309,12 @@
 							<IconButton
 								type="button"
 								size="sm"
+								class="size-11 shrink-0"
 								label="Remove {sourceLabel(source, known)}"
-								onclick={() => apply((current) => withoutSource(current, i))}
+								onclick={() => {
+									const next = Math.min(i, feed!.sources.length - 2);
+									if (apply((current) => withoutSource(current, i))) finishChange(next);
+								}}
 							>
 								<Icon img={Trash2} size={14} />
 							</IconButton>
@@ -287,7 +327,7 @@
 									<button
 										type="button"
 										aria-pressed={!!source.mediaOnly === media}
-										class="aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 min-h-8 cursor-pointer rounded-full px-2.5 text-xs font-medium hover:bg-current/5"
+										class="aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 min-h-10 cursor-pointer rounded-full px-2.5 text-xs font-medium hover:bg-current/5"
 										onclick={() =>
 											!!source.mediaOnly !== media &&
 											apply((current) => withSource(current, i, { mediaOnly: media || undefined }))}
@@ -309,7 +349,7 @@
 								<option value="soonest">Soonest first</option>
 								<option value="newest">Latest first</option>
 							</Select>
-						{:else}<span></span>{/if}
+						{:else}<span>Items</span>{/if}
 						{@render count(
 							`Items from ${sourceLabel(source, known)}`,
 							shownCount(feed, i),
@@ -342,10 +382,12 @@
 				type="button"
 				size="sm"
 				variant="secondary"
-				class="justify-self-start"
+				class="min-h-11 justify-self-start"
+				data-add-source
 				onclick={() => {
 					error = '';
 					adding = 'apps';
+					void focusControl('[data-source-back]');
 				}}
 			>
 				<Icon img={Plus} size={14} />Add another source
