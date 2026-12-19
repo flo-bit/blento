@@ -302,8 +302,7 @@
 		translate: -50% 0;
 		pointer-events: none;
 	}
-	/* Only the printed part is a button. A full-length card puts the center of the
-	   touch target under the bar and can scroll the page when focused. */
+	/* Keep the button's center above the bar for focus and touch targeting. */
 	.showcase :global([data-picker].lifts) {
 		--tail: -85px;
 	}
@@ -318,6 +317,11 @@
 		bottom: -180px;
 		border-radius: inherit;
 		overflow: hidden;
+	}
+	/* The extended rim belongs to the button, so its exposed tail is clickable
+	   without changing the wheel's stacking order or the button's bounds. */
+	.showcase :global(.design-sample)::after {
+		pointer-events: auto;
 	}
 	/* Keep some of the example visible in landscape by using the compact wheel. */
 	@media (height < 460px) {

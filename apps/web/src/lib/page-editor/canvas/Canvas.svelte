@@ -213,27 +213,85 @@
 	function layer(direction: number) {
 		editor?.layer(direction);
 	}
-	// Free navigation normally captures every contact. In Select, leave a gesture
-	// that starts on empty paper to the page, even if it crosses a card or handle.
 	const scrollable = $derived(snap?.tool === 'select' && !snap.interacting);
-	const artwork = '[data-element], [data-handle], [data-handle-hit]';
-	let scrolling = false;
-	function paperTouch(event: TouchEvent) {
-		if (event.type === 'touchstart' && event.touches.length === event.changedTouches.length) {
-			scrolling =
-				scrollable &&
-				Array.from(event.changedTouches).every(
-					(point) =>
-						point.target instanceof Element &&
-						!point.target.closest(artwork) &&
-						!('touchType' in point && point.touchType === 'stylus')
-				);
+	const paper = (target: EventTarget | null) =>
+		scrollable &&
+		target instanceof Element &&
+		!target.closest('[data-element], [data-handle], [data-handle-hit], [data-canvas-control]');
+
+	// The free canvas consumes every touchstart. Reserve one finger on blank Select
+	// paper for native page scroll. If another joins, the surface never saw the
+	// first contact, so navigate from the pair here rather than forwarding half a gesture.
+	function paperGestures(frame: HTMLElement) {
+		let start: Touch | undefined;
+		let tap = false;
+		let pinch: { view: Viewport; anchor: ReturnType<typeof grip> } | undefined;
+		function grip([a, b]: TouchList) {
+			const rect = frame.getBoundingClientRect();
+			return {
+				x: (((a.clientX + b.clientX) / 2 - rect.left) * width) / rect.width,
+				y: (((a.clientY + b.clientY) / 2 - rect.top) * height) / rect.height,
+				spread: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+			};
 		}
-		if (scrolling) event.stopPropagation();
-		if (!event.touches.length) scrolling = false;
+		function touch(event: TouchEvent) {
+			const { type, touches, changedTouches } = event;
+			if (type === 'touchstart' && touches.length === changedTouches.length) {
+				const first = touches[0];
+				start =
+					touches.length === 1 &&
+					paper(first.target) &&
+					!('touchType' in first && first.touchType === 'stylus')
+						? first
+						: undefined;
+				tap = true;
+				pinch = undefined;
+			}
+			if (!start) return;
+			event.stopPropagation();
+			if (touches.length >= 2 && editor) {
+				tap = false;
+				// A second contact outside the frame belongs to the browser. Only
+				// take over if we also received its touchstart here.
+				if (!pinch && type !== 'touchstart') return;
+				if (event.cancelable) event.preventDefault();
+				const now = grip(touches);
+				if (!pinch || type !== 'touchmove') pinch = { view: editor.snapshot.viewport, anchor: now };
+				else {
+					const { view, anchor } = pinch;
+					editor.setViewport(zoomAt(view, anchor, (view.scale * now.spread) / anchor.spread, now));
+				}
+				return;
+			}
+			const point = changedTouches[0];
+			if (Math.hypot(point.clientX - start.clientX, point.clientY - start.clientY) > 8) tap = false;
+			if (!touches.length) {
+				if (tap && type === 'touchend') editor?.select([]);
+				start = undefined;
+				pinch = undefined;
+			}
+		}
+		const controller = new AbortController();
+		// Safari also emits gesture events for the same fingers. Keep the surface's
+		// trackpad handler from applying the pinch a second time.
+		frame.addEventListener(
+			'gesturestart',
+			(event) => {
+				if (start) event.stopPropagation();
+			},
+			{ capture: true, signal: controller.signal }
+		);
+		for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const)
+			frame.addEventListener(name, touch, {
+				capture: true,
+				passive: false,
+				signal: controller.signal
+			});
+		return () => controller.abort();
 	}
 	function paperWheel(event: WheelEvent) {
 		if (
+			paper(event.target) &&
 			!event.ctrlKey &&
 			!event.metaKey &&
 			!event.shiftKey &&
@@ -381,10 +439,7 @@
 			canvas.options.surface.kind === 'fixed' && 'fixed-surface'
 		]}
 		class:scrollable
-		ontouchstartcapture={paperTouch}
-		ontouchmovecapture={paperTouch}
-		ontouchendcapture={paperTouch}
-		ontouchcancelcapture={paperTouch}
+		{@attach paperGestures}
 		onwheelcapture={paperWheel}
 		bind:clientWidth={width}
 		bind:clientHeight={height}
@@ -393,14 +448,6 @@
 			// The section must not clear the card selection the canvas just made.
 			event.stopPropagation();
 			ed.currentId = section.id;
-			if (
-				scrollable &&
-				event.target instanceof Element &&
-				!event.target.closest(artwork) &&
-				event instanceof PointerEvent &&
-				event.pointerType === 'touch'
-			)
-				editor?.select([]);
 		}}
 	>
 		{#if editor && snap}
