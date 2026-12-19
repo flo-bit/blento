@@ -39,7 +39,7 @@
 	let introHeight = $state(0);
 	// Let the example stand on its own until the visitor scrolls past the headline.
 	const browsing = $derived(!landing || (scrollY.current ?? 0) > introHeight / 2);
-	function seeTemplate(behavior: ScrollBehavior = 'instant') {
+	function seeTemplate(behavior: 'instant' | 'smooth' = 'instant') {
 		scrollTo({ top: landing ? introHeight : 0, behavior });
 	}
 	onMount(() => {

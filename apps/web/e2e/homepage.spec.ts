@@ -64,7 +64,7 @@ test('the last link scrolls above the open picker on phones and desktop', async 
 		const raised = page.locator('#switcher-layout [data-raised]');
 		await expect(raised).toBeVisible();
 		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-		const github = page.getByRole('link', { name: /GitHub/ });
+		const github = page.getByRole('link', { name: /Page source/ });
 		await expect(github).toBeInViewport({ ratio: 0.99 });
 		expect(await github.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
 			await raised.evaluate((el) => el.getBoundingClientRect().top)
