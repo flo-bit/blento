@@ -210,6 +210,7 @@
 	class:pinned={paper || !!drag || menuOpen || (ed.settingsOpen && ed.selected === section.id)}
 	class:compact={touch && (!current || inner)}
 	class:canvas={kind === 'canvas'}
+	class:bleed={kind === 'card' && blockOptions(section).frame === 'bleed'}
 >
 	<button
 		bind:this={editButton}
@@ -374,6 +375,13 @@
 	.handle.canvas {
 		top: 0.375rem;
 	}
+	/* A full-bleed card has no top inset. Reserve the pill's height in the editor
+	   and clear the child delete handle, even while the child is selected. */
+	.handle.bleed {
+		position: relative;
+		width: fit-content;
+		left: 1.75rem;
+	}
 	.handle .movable {
 		cursor: grab;
 		touch-action: none;
@@ -409,7 +417,9 @@
 		.handle button {
 			min-width: 2.25rem;
 		}
-		.handle.compact:not(.pinned) span {
+		/* The menu opens on pointerdown. Expanding the label here would move the
+		   overflow trigger out from under the finger before the click arrives. */
+		.handle.compact span {
 			display: none;
 		}
 	}

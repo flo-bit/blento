@@ -620,7 +620,9 @@
 	let insertionTrigger: HTMLElement | null = null;
 	function rememberInsertionTrigger() {
 		insertionTrigger =
-			document.activeElement?.closest<HTMLElement>('[data-seam], [data-free]') ?? null;
+			document.activeElement?.closest<HTMLElement>(
+				'[data-seam], [data-free], [data-insertion-trigger]'
+			) ?? null;
 	}
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);

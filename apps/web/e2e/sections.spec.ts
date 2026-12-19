@@ -92,13 +92,58 @@ test('the starter offers redo and standalone writing follows the same history as
 	await expect(page.locator('[data-preview]')).not.toContainText('coast');
 });
 
-async function startSections(page: Page) {
-	const layout = Buffer.from(
-		JSON.stringify({ version: 1, parts: [{ kind: 'text' }, { kind: 'grid' }] })
-	).toString('base64url');
+async function startSections(
+	page: Page,
+	parts: { kind: string; options?: Record<string, string> }[] = [{ kind: 'text' }, { kind: 'grid' }]
+) {
+	const layout = Buffer.from(JSON.stringify({ version: 1, parts })).toString('base64url');
 	await page.goto(`/edit/try#layout=${layout}`);
 	await button(page, 'Use this layout').click();
 }
+
+test('Escape from Now card insertion returns to the local trigger', async ({ page }) => {
+	await startSections(page, [{ kind: 'now' }]);
+	const add = button(page, '+ Card');
+	await add.press('Enter');
+	await expect(page.getByRole('searchbox')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(add).toBeFocused();
+});
+
+test.describe('full-bleed Card section', () => {
+	test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true });
+	test('touch keeps the label and section actions independently reachable', async ({
+		page
+	}, info) => {
+		await startSections(page, [{ kind: 'card', options: { frame: 'bleed' } }]);
+		await button(page, 'Choose content').tap();
+		await page.getByRole('searchbox').fill('Clock');
+		await page.getByRole('option', { name: /^Clock/ }).tap();
+		const card = page.locator('[data-solo][data-frame=bleed] [data-node]');
+		await expect(card).toHaveAttribute('aria-pressed', 'true');
+		// A sized clock puts its own label action in the top left rather than the middle.
+		await card.getByRole('button', { name: 'Settings', exact: true }).tap();
+		await page.getByRole('radio', { name: 'Analog' }).tap();
+		await page.keyboard.press('Escape');
+		const label = card.getByRole('button', { name: 'Add label' });
+		await expect(label).toBeVisible();
+		await page.screenshot({ path: info.outputPath('bleed.png'), animations: 'disabled' });
+		const bounds = await card.boundingBox();
+		const tools = await page.locator('[data-section-handle]').boundingBox();
+		expect((await label.boundingBox())!.x).toBeLessThan(bounds!.x + 22);
+		expect(tools!.y + tools!.height).toBeLessThanOrEqual(bounds!.y);
+		await label.tap({ position: { x: 8, y: 4 } });
+		await expect(page.getByRole('textbox', { name: 'Label' })).toBeFocused();
+		await page.keyboard.press('Escape');
+		await button(page, 'More actions for Clock').tap();
+		await expect(page.getByRole('menuitem', { name: 'Delete section' })).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await button(page, 'Edit section').tap();
+		await expect(page.getByRole('radio', { name: 'Full bleed' })).toBeChecked();
+	});
+});
 
 test('section tools stay at the edge and empty grids still offer direct insertion', async ({
 	page
@@ -283,7 +328,7 @@ test('the sheet only tilts pinned originals while Tilt stickers is on', async ({
 	expect(await turned()).toContain('rotate');
 	const sheet = page.locator('[data-section=stickers]');
 	await sheet.hover();
-	await sheet.getByRole('button', { name: /section settings$/ }).click();
+	await sheet.getByRole('button', { name: 'Edit stickers', exact: true }).click();
 	await page.getByRole('checkbox', { name: 'Tilt stickers' }).uncheck();
 	await page.keyboard.press('Escape');
 	await saved(page);

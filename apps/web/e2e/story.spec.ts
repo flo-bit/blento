@@ -200,7 +200,8 @@ test('split: a narrow desktop stack swaps the visible order and keeps wide sides
 		await page.keyboard.press('Escape');
 	};
 	await checkSide('top', 'Photo panel');
-	await button(page, 'Swap stack order').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap stack order' }).click();
 	await checkSide('top', 'Title & buttons');
 	await expect
 		.poll(async () => (await copy.boundingBox())!.y < (await media.boundingBox())!.y)
