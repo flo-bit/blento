@@ -62,6 +62,11 @@
 	} = $props();
 	let open = $state<Fan | undefined>(untrack(() => initial));
 	const shown = $derived(fans.filter(({ id }) => (only ?? ['layout', 'theme']).includes(id)));
+	// Keep Blank in creation pickers and explicit blank links, not the public showcase.
+	// Keep the wheel's indices stable for the whole visit.
+	const templates = untrack(() =>
+		onpick || layout === 'blank' ? layouts : layouts.filter(({ id }) => id !== 'blank')
+	);
 	// On the homepage the arrow always starts editing. In the editor it is Done.
 	const step = $derived(finish && { label: 'Done', go: finish });
 	let fan = $state<FanView>();
@@ -277,6 +282,7 @@
 		{#if visible && open}
 			<FanView
 				bind:this={fan}
+				layouts={templates}
 				fan={open}
 				{layout}
 				{choice}

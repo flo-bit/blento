@@ -25,7 +25,7 @@
 	import { colorsOf, pickMix, pickPalette, pickTheme, type Mix } from './preview-choice.ts';
 	import Colors from './SwitcherColors.svelte';
 	import Face, { printInks } from './SwitcherFace.svelte';
-	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
+	import { layouts as allLayouts, type LayoutId } from './SwitcherLayouts.ts';
 	import { homeDesigns } from './wobbly.ts';
 
 	// One of the dock's fans, all on the editor's wheel. A template or theme applies when it is
@@ -33,6 +33,7 @@
 	// a few alternatives as small swatches, each applied only when pressed.
 	let {
 		fan,
+		layouts = allLayouts,
 		embedded = false,
 		layout,
 		choice,
@@ -46,6 +47,7 @@
 		customize
 	}: {
 		fan: Fan;
+		layouts?: typeof allLayouts;
 		embedded?: boolean;
 		layout: LayoutId;
 		choice: Choice;

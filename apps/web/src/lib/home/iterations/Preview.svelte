@@ -51,8 +51,9 @@
 {/if}
 
 <style>
-	/* Room below the last section for the fixed dock. */
+	/* Short templates must still let the hero scroll away, or the dock hides itself. */
 	.starter {
+		min-height: 100dvh;
 		padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 	}
 	/* Leave the last link reachable above the raised samples while browsing styles. */

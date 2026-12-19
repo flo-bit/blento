@@ -79,7 +79,8 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 	await expect(page.locator('.dock .bar')).toBeHidden();
 	await expect(page.locator('#switcher-layout')).toHaveCount(0);
 	await page.evaluate(() => scrollTo(0, 300));
-	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(12);
+	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(11);
+	await expect(page.locator('#switcher-layout [aria-label="Blank"]')).toHaveCount(0);
 	await page.evaluate(() => scrollTo(0, 0));
 	await expect(page.locator('.dock .bar')).toBeHidden();
 	await expect(page.locator('#switcher-layout')).toHaveCount(0);
@@ -144,6 +145,28 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 	expect(await heading(page)).toBe('Geist Variable');
 	await page.goBack();
 	await expect(page).toHaveURL(/theme=Terminal/);
+});
+
+test('a short template keeps the dock reachable after closing the fan', async ({ page }) => {
+	await page.setViewportSize({ width: 1360, height: 1200 });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'Choose a template' }).click();
+	const wheel = page.locator('#switcher-layout');
+	await expect(wheel).toHaveAttribute('data-ready', '');
+	await wheel.getByRole('button', { name: 'Music', exact: true }).click();
+	await expect(page).toHaveURL(/layout=music/);
+	await wheel.getByRole('button', { name: 'Links', exact: true }).click();
+	await expect(page).toHaveURL(/layout=links/);
+	await page.keyboard.press('Escape');
+	await expect(wheel).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Start editing: Links' })).toBeInViewport();
+	await expect
+		.poll(() =>
+			page.locator('.starter').evaluate((el) => Math.round(el.getBoundingClientRect().top))
+		)
+		.toBeCloseTo(0);
+	await page.goto('/edit/try', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('button', { name: 'Start editing: Blank' })).toBeVisible();
 });
 
 test('Projects opens as one editable page, including from old project URLs', async ({ page }) => {
