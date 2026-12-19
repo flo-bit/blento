@@ -257,6 +257,9 @@
 				data-index={i}
 				data-raised={i === raised ? '' : undefined}
 				data-texture={d.texture}
+				data-corners={d.cardRadius}
+				data-shadow={d.shadow}
+				data-border={d.border}
 				aria-label={name + (current ? ', current' : '')}
 				aria-pressed={i === selected}
 				aria-hidden={opacity <= 0}

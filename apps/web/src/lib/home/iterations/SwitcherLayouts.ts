@@ -38,7 +38,7 @@ const top = [title(28, 7, 24), line(32, 14.5, 16)];
 export const layouts: { id: LayoutId; name: string; blocks?: Block[] }[] = [
 	{
 		id: 'grid',
-		name: 'Blento',
+		name: 'Bento',
 		blocks: [
 			title(6, 7, 15),
 			line(6, 15, 14),
@@ -137,7 +137,7 @@ export const pageLayouts = layouts.filter(({ id }) => id !== 'carousel' && id !=
 
 /**
  * Links made while Hero was a layout of its own open Journal, the page that starts with it.
- * Canvas is not offered for now; its links open Blento.
+ * Canvas is not offered for now; its links open Bento.
  */
 const moved: Record<string, LayoutId> = { hero: 'strip', webspace: 'grid', canvas: 'grid' };
 

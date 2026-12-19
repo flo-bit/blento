@@ -15,8 +15,8 @@
 	import FanView, { fans, type Fan } from './SwitcherFan.svelte';
 	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 
-	// What there is to choose on the homepage, docked below it: three buttons, one fan at a time.
-	// Beside them, a way to edit a copy of what was chosen.
+	// What there is to choose on the homepage, docked below it: a template and a theme, one fan at a
+	// time. Beside them, Start editing a copy of exactly what is selected, from any state.
 	let {
 		layout,
 		choice,
@@ -31,11 +31,12 @@
 		restyle,
 		finish,
 		extra,
-		mix: started
+		mix: started,
+		customize
 	}: {
 		layout: LayoutId;
 		choice: Choice;
-		/** A fan open from the start: Layout on a first visit. */
+		/** A fan open from the start: Templates on a first visit. */
 		initial?: Fan;
 		/** The style and colors a layout shows once selected, for its card. */
 		resolve?: (layout: LayoutId) => Choice;
@@ -44,29 +45,24 @@
 		onchoice: (choice: Choice) => void;
 		/** Colors to show on the page while they are looked at; none when the fan closes. */
 		ontry: (choice: Choice | undefined) => void;
-		/** The fans offered, in order; all three on the homepage. */
+		/** The fans offered, in order: Templates and Themes on the homepage. */
 		only?: Fan[];
 		styles?: Design[];
 		restyle?: (choice: Choice, design: Design) => Choice;
-		/** In the editor: the arrow finishes instead of opening a copy. */
+		/** In the editor: the arrow is Done instead of opening a copy. */
 		finish?: () => void;
 		/** More controls at the end of the pill. */
 		extra?: Snippet;
 		/** Colors changed by hand before the dock opened, offered first among the palettes. */
 		mix?: Mix;
+		/** In the editor, Customize's fine edits under the colors. */
+		customize?: Snippet;
 	} = $props();
 	let open = $state<Fan | undefined>(untrack(() => initial));
-	const shown = $derived(only ? fans.filter(({ id }) => only.includes(id)) : fans);
-	// On the homepage the arrow leads through the fans in order, then on to the editor. In the
-	// editor it finishes; its own starter picker (onpick) hands off at once.
-	const step = $derived.by(() => {
-		if (onpick) return undefined;
-		const at = shown.findIndex(({ id }) => id === open);
-		const next = at < 0 ? undefined : shown[at + 1];
-		if (next) return { label: `Set ${next.label.toLowerCase()}`, go: () => show(next.id) };
-		if (finish) return { label: 'Done', go: finish, keep: true };
-		return undefined;
-	});
+	const shown = $derived(fans.filter(({ id }) => (only ?? ['layout', 'theme']).includes(id)));
+	// On the homepage the arrow always starts editing. In the editor it is Done.
+	const step = $derived(finish && { label: 'Done', go: finish, keep: true });
+	let fan = $state<FanView>();
 	let editing = $state(false);
 	let dock = $state<HTMLDivElement>();
 	let mix = $state.raw<Mix | undefined>(untrack(() => started));
@@ -87,7 +83,13 @@
 	const current = $derived(layouts.find(({ id }) => id === layout) ?? layouts[0]);
 	const value = $derived({
 		layout: current.name,
-		theme: choice.design.name,
+		theme:
+			choice.design.name +
+			(choice.overrides
+				? ', Mix'
+				: choice.palette !== choice.design.palette
+					? `, ${choice.palette}`
+					: ''),
 		colors: choice.overrides ? 'Mix' : choice.palette
 	});
 
@@ -100,6 +102,10 @@
 	export function dismiss() {
 		show(undefined);
 	}
+	/** Opens the templates, for a link on the page. */
+	export function showTemplates() {
+		show('layout');
+	}
 
 	// A press made while the page was still loading is not lost: it happens once the dock can.
 	onMount(() => {
@@ -108,8 +114,8 @@
 		const pressed = early.__early;
 		delete early.__early;
 		if (finish || !pressed) return;
-		if (pressed === 'edit') void (step ? step.go() : editor.edit());
-		else if (fans.some(({ id }) => id === pressed))
+		if (pressed === 'edit') void editor.edit();
+		else if (shown.some(({ id }) => id === pressed))
 			show(open === pressed ? undefined : (pressed as Fan));
 	});
 
@@ -187,7 +193,7 @@
 	bind:this={dock}
 >
 	<div class={['bar', { editing }]}>
-		<div class="pill" role="group" aria-label="Page style" inert={editing}>
+		<div class="pill" role="group" aria-label="Templates and themes" inert={editing}>
 			{#each shown as { id, label } (id)}
 				<Button
 					variant="ghost"
@@ -254,6 +260,7 @@
 			{layout}
 			{choice}
 			{step}
+			settle={() => fan?.settle()}
 			bind:busy={
 				() => editing,
 				(busy) => {
@@ -266,6 +273,7 @@
 	{#key open}
 		{#if open}
 			<FanView
+				bind:this={fan}
 				fan={open}
 				{layout}
 				{choice}
@@ -275,6 +283,7 @@
 				{resolve}
 				{styles}
 				{restyle}
+				{customize}
 				ontry={(next) => {
 					// A wheel may come to rest while its fan is already closing.
 					if (open === 'colors') ontry(next);

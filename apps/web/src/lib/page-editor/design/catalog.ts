@@ -310,7 +310,16 @@ export type Choice = {
 	overrides?: Partial<Record<ColorRole, ThemeColor>>;
 	// Session-only memory for the three Custom swatches, not part of Kit inline data.
 	custom?: Partial<Record<ColorRole, ThemeColor>>;
+	/** Fine edits made under Customize, written over the theme's own. */
+	tweaks?: Tweaks;
 };
+export type Tweaks = Partial<{
+	headingFont: FontId;
+	bodyFont: FontId;
+	cardRadius: Radius;
+	buttonRadius: Radius;
+	surface: Surface;
+}>;
 export function suggested(design: Design): Choice {
 	return { design, palette: design.palette, scheme: design.scheme };
 }
@@ -454,6 +463,8 @@ export function applyChoice(
 		if (bodyLeading) theme.bodyLeading = bodyLeading;
 		else delete theme.bodyLeading;
 	}
+	for (const [key, tweak] of Object.entries(choice.tweaks ?? {}))
+		theme[key] = key === 'headingFont' || key === 'bodyFont' ? face(tweak as FontId) : tweak;
 	const pair = palettes[palette];
 	const [paper, , , accent] = pair[scheme];
 	Object.assign(theme, {

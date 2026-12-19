@@ -9,6 +9,7 @@
 	import NewLink from './ui/NewLink.svelte';
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
+	import { resolveTheme } from '@atmo-dev/kit/page-theme';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
@@ -479,6 +480,17 @@
 			ed.page.value.theme
 		)
 	);
+	// What Customize starts from for the site's own theme.
+	const designStored = $derived.by(() => {
+		const resolved = resolveTheme(storedTheme);
+		return {
+			headingFont: resolved.headingFont.id ?? 'geist',
+			bodyFont: resolved.bodyFont.id ?? 'geist',
+			cardRadius: resolved.cardRadius,
+			buttonRadius: resolved.buttonRadius,
+			surface: resolved.surface
+		};
+	});
 	let priorSidebar = false;
 	function showDesign() {
 		ed.select(null);
@@ -2147,6 +2159,7 @@
 {#if original && audition}
 	<DesignPicker
 		current={original}
+		stored={designStored}
 		bind:choice={() => audition!, (value) => (audition = value)}
 		finish={finishDesign}
 	/>

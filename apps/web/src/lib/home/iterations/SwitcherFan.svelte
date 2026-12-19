@@ -1,28 +1,36 @@
 <script lang="ts" module>
 	export type Fan = 'layout' | 'theme' | 'colors';
+	// Internal ids stay as they were: the editor's Customize is the old Colors fan.
 	export const fans: { id: Fan; label: string }[] = [
-		{ id: 'layout', label: 'Layout' },
-		{ id: 'theme', label: 'Style' },
-		{ id: 'colors', label: 'Colors' }
+		{ id: 'layout', label: 'Templates' },
+		{ id: 'theme', label: 'Themes' },
+		{ id: 'colors', label: 'Customize' }
 	];
 </script>
 
 <script lang="ts">
 	/** How long the cards wait for their fonts before showing in the fallback type. */
 	const FONT_PATIENCE = 2500;
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
 	import Samples from '#lib/page-editor/design/Samples.svelte';
-	import { family, swatch, type Choice, type Design } from '#lib/page-editor/design/catalog.ts';
-	import { pickTheme, type Mix } from './preview-choice.ts';
+	import {
+		family,
+		swatch,
+		type Choice,
+		type Design,
+		type Palette
+	} from '#lib/page-editor/design/catalog.ts';
+	import { colorsOf, pickMix, pickPalette, pickTheme, type Mix } from './preview-choice.ts';
 	import Colors from './SwitcherColors.svelte';
 	import Face, { printInks } from './SwitcherFace.svelte';
 	import { layouts as allLayouts, pageLayouts, type LayoutId } from './SwitcherLayouts.ts';
 	import { homeDesigns } from './wobbly.ts';
 
-	// One of the dock's three fans, all on the editor's wheel. A layout or theme applies when it is
-	// clicked or settled on, and stands above the others.
+	// One of the dock's fans, all on the editor's wheel. A template or theme applies when it is
+	// clicked or settled on, and stands above the others. The raised theme offers its own colors and
+	// a few alternatives as small swatches, each applied only when pressed.
 	let {
 		fan,
 		embedded = false,
@@ -34,7 +42,8 @@
 		ontry,
 		resolve,
 		styles = homeDesigns,
-		restyle = pickTheme
+		restyle = pickTheme,
+		customize
 	}: {
 		fan: Fan;
 		embedded?: boolean;
@@ -49,6 +58,8 @@
 		/** The styles to show, and what picking one does to the colors: the editor's own rules. */
 		styles?: Design[];
 		restyle?: (choice: Choice, design: Design) => Choice;
+		/** Fine edits beside the colors, under Customize in the editor. */
+		customize?: Snippet;
 	} = $props();
 
 	const layouts = $derived(embedded ? pageLayouts : allLayouts);
@@ -137,8 +148,39 @@
 		if (embedded) arrive();
 		else arrival = setTimeout(arrive, 120);
 	}
-	onDestroy(() => {
+	/** Applies a template still on its way, so what starts editing is what is raised. */
+	export function settle() {
 		if (arrival && fan === 'layout') arrive();
+		arrival = undefined;
+	}
+	onDestroy(settle);
+
+	// The raised theme's colors: its own palette, two curated alternatives, and a mix made by hand.
+	const swatches = $derived.by(() => {
+		if (fan !== 'theme') return [];
+		const own = colorsOf(choice.design).map((palette) => ({
+			name: palette as string,
+			pick: (): Choice => pickPalette(choice, palette),
+			on: !choice.overrides && choice.palette === palette,
+			colors: swatch({ ...choice, palette, overrides: undefined })
+		}));
+		const listed = (palette: Palette) => colorsOf(choice.design).includes(palette);
+		const kept =
+			mix ??
+			(choice.overrides ? { palette: choice.palette, overrides: choice.overrides } : undefined);
+		const extra = kept
+			? [
+					{
+						name: 'Mix',
+						pick: () => pickMix(choice, kept),
+						on: !!choice.overrides,
+						colors: swatch(pickMix(choice, kept))
+					}
+				]
+			: !listed(choice.palette)
+				? [{ name: choice.palette as string, pick: () => choice, on: true, colors: swatch(choice) }]
+				: [];
+		return [...own, ...extra];
 	});
 	function style(index: number) {
 		raised = index;
@@ -167,8 +209,27 @@
 	     visibility, a card cannot override its wrapper's opacity or inert. -->
 	<div class="cards" inert={!ready}>
 		{#if fan === 'colors'}
+			{#if customize}<div class="customize">{@render customize()}</div>{/if}
 			<Colors {choice} bind:mix {onchoice} {ontry} />
 		{:else}
+			{#if fan === 'theme' && swatches.length > 1}
+				<div class="swatches" role="group" aria-label="Colors for {choice.design.name}">
+					{#each swatches as { name, pick, on, colors: [paper, , text, accent, second = accent] } (name)}
+						<button
+							type="button"
+							aria-pressed={on}
+							aria-label={name}
+							title={name}
+							data-swatch={name}
+							style:--a={'#' + paper}
+							style:--b={'#' + accent}
+							style:--c={'#' + second}
+							style:--d={'#' + text}
+							onclick={() => !on && onchoice(pick())}
+						></button>
+					{/each}
+				</div>
+			{/if}
 			<Samples {items} initial={raised} {raised} onactivate={fan === 'layout' ? arrange : style}>
 				{#snippet card(index)}
 					<Face
@@ -284,9 +345,84 @@
 				transparent 45%
 			);
 	}
+	/* A theme's card has its corners, its border and its shadow, as its cards on a page do. */
+	.theme :global(.design-sample[data-corners='none']) {
+		border-radius: 3px;
+	}
+	.theme :global(.design-sample[data-corners='xl']) {
+		border-radius: 18px;
+	}
+	.theme :global(.design-sample[data-corners='full']) {
+		border-radius: 30px;
+	}
+	.theme :global(.design-sample[data-border])::after {
+		box-shadow:
+			inset 0 0 0 calc(var(--line) * 1px) var(--ink),
+			inset 0 1px 2px #fff6;
+	}
+	.theme :global(.design-sample[data-border='1']) {
+		--line: 1;
+	}
+	.theme :global(.design-sample[data-border='2']) {
+		--line: 2;
+	}
+	.theme :global(.design-sample[data-border='3']) {
+		--line: 3;
+	}
+	.theme :global(.design-sample[data-shadow='block'][data-raised]) {
+		box-shadow:
+			5px 5px 0 var(--ink),
+			0 18px 40px #0004;
+	}
+	.theme :global(.design-sample[data-shadow='halo'][data-raised]) {
+		box-shadow:
+			0 0 28px color-mix(in srgb, var(--pop) 60%, transparent),
+			0 18px 40px #0006;
+	}
 	@media (width < 560px) {
 		.fan {
 			--raise: 46px;
 		}
+	}
+	/* On the raised theme, just above the dock: one dot per palette, in its paper and two inks. */
+	.swatches {
+		position: absolute;
+		z-index: 1002;
+		bottom: 10px;
+		left: 50%;
+		translate: -50% 0;
+		display: flex;
+		gap: 6px;
+		padding: 5px;
+		border-radius: 99px;
+		background: #fff;
+		box-shadow:
+			0 0 0 0.5px #18181b80,
+			0 2px 8px #09090b2e;
+		pointer-events: auto;
+	}
+	.swatches button {
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		background: conic-gradient(var(--b) 0 33%, var(--c) 0 66%, var(--a) 0);
+		box-shadow: inset 0 0 0 1px #18181b33;
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.swatches button[aria-pressed='true'] {
+		outline: 2px solid #18181b;
+		outline-offset: 2px;
+	}
+	.swatches button:focus-visible {
+		outline: 2px solid #2563eb;
+		outline-offset: 2px;
+	}
+	.customize {
+		display: flex;
+		justify-content: center;
+		margin-bottom: 8px;
+		pointer-events: auto;
 	}
 </style>

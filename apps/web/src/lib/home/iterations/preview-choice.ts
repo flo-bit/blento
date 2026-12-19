@@ -1,8 +1,8 @@
 /**
- * Layout, theme and colors on the homepage are three separate choices: changing one leaves the other
- * two as they are. `locked` says the colors stand on their own, so the editor keeps them too; it is
- * only off while they are the theme's own, at the start or after "Use theme colors".
- * Light and dark are never a choice: both follow the device.
+ * A template and a theme are the homepage's two choices. A theme is its type, shapes and finish
+ * together with its colors: picking one brings its own palette, and one of a few curated
+ * alternatives can replace that palette. `locked` says the colors stand on their own, so the
+ * editor keeps them too. Light and dark are never a choice: both follow the device.
  */
 import type { ThemeColor } from '@atmo-dev/kit/page-theme';
 import {
@@ -37,11 +37,30 @@ export function writeStyle(params: URLSearchParams, { design, palette }: Choice)
 	params.delete('mode');
 }
 
-export const pickTheme = (choice: Choice, design: Design): Choice => ({
-	...choice,
-	design,
-	locked: true
-});
+/** A theme with its own colors. The current theme keeps the colors it has. */
+export const pickTheme = (choice: Choice, design: Design): Choice =>
+	design === choice.design
+		? choice
+		: { ...suggested(design), scheme: choice.scheme, custom: choice.custom };
+
+/**
+ * Each theme's own palette first, then two that keep its character. Only existing palettes: a
+ * stored site names one of these, never a theme's variant.
+ */
+const themeColors: Record<string, Palette[]> = {
+	Swiss: ['Signal', 'Cobalt', 'Marble'],
+	Wobbly: ['Rainbow', 'Bonbon', 'Apricot'],
+	Paperback: ['Ochre', 'Marble', 'Riviera'],
+	Candy: ['Bonbon', 'Rainbow', 'Ultraviolet'],
+	Terminal: ['Phosphor', 'Voltage', 'Ultraviolet'],
+	Blueprint: ['Cobalt', 'Ultraviolet', 'Phosphor'],
+	Scrapbook: ['Apricot', 'Ochre', 'Bonbon'],
+	Brutalist: ['Voltage', 'Signal', 'Rainbow'],
+	Museum: ['Marble', 'Ochre', 'Signal'],
+	Midnight: ['Ultraviolet', 'Cobalt', 'Bonbon'],
+	Postcard: ['Riviera', 'Apricot', 'Cobalt']
+};
+export const colorsOf = (design: Design): Palette[] => themeColors[design.name] ?? [design.palette];
 export const pickPalette = (choice: Choice, palette: Palette): Choice => ({
 	...choice,
 	palette,
@@ -66,12 +85,13 @@ export const resetColors = (choice: Choice): Choice => ({
 });
 
 /**
- * What the visitor picked on purpose. Until a style or colors are picked, each layout opens in its
- * own; a picked style stays across layouts, and so do picked colors, each on its own.
+ * What the visitor picked on purpose. Until a theme is picked, each template opens in its own; a
+ * picked theme stays across templates with its colors. Old links may still name colors alone, or a
+ * theme alone, and open as they did.
  */
 export type Picked = { design?: Design; colors?: Pick<Choice, 'palette' | 'overrides' | 'custom'> };
 
-/** Each layout's own starting style and colors. */
+/** Each template's own starting theme and colors. */
 export const layoutStyles: Record<LayoutId, { theme: string; palette: Palette }> = {
 	blank: { theme: 'Swiss', palette: 'Marble' },
 	grid: { theme: 'Swiss', palette: 'Signal' },
@@ -104,21 +124,24 @@ export function effective(layout: LayoutId, picked: Picked): Choice {
 		palette: colors.palette,
 		overrides: colors.overrides,
 		custom: colors.custom,
-		// The palette is part of the choice whenever it is not the design's own.
+		// The palette is part of the choice whenever it was picked or is not the theme's own.
 		locked: !!picked.colors || colors.palette !== design.palette
 	};
 }
 
-/** A change made in the dock, recorded as a pick of the dimension it changed. */
+/** A change made in the dock. A theme is recorded with its colors, so both follow every template. */
 export function record(layout: LayoutId, picked: Picked, next: Choice): Picked {
 	const now = effective(layout, picked);
 	const result = { ...picked };
-	if (next.design !== now.design) result.design = next.design;
 	if (
+		next.design !== now.design ||
 		next.palette !== now.palette ||
 		JSON.stringify(next.overrides) !== JSON.stringify(now.overrides)
 	)
-		result.colors = { palette: next.palette, overrides: next.overrides, custom: next.custom };
+		Object.assign(result, {
+			design: next.design,
+			colors: { palette: next.palette, overrides: next.overrides, custom: next.custom }
+		});
 	else if (result.colors && next.custom !== now.custom)
 		result.colors = { ...result.colors, custom: next.custom };
 	return result;

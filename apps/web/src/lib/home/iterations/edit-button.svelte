@@ -9,15 +9,17 @@
 	import { ink, rgb, swatch, type Choice } from '#lib/page-editor/design/catalog.ts';
 	import { layouts, type LayoutId } from './SwitcherLayouts.ts';
 
-	// The dock's second piece, tucked under the round end of the first.
-	// Opens this starter in the guest editor, as an ordinary draft. Nothing is stored before the click.
+	// The dock's second piece, tucked under the round end of the first. Always Start editing:
+	// opens exactly the selected template and theme in the guest editor, as an ordinary draft.
+	// Nothing is stored before the click.
 	let {
 		layout,
 		choice,
 		busy = $bindable(false),
 		onask,
 		onpick,
-		step
+		step,
+		settle
 	}: {
 		layout: LayoutId;
 		choice: Choice;
@@ -26,8 +28,10 @@
 		onpick?: (layout: LayoutId, choice: Choice) => Promise<void>;
 		/** From the click until the editor takes over: the dock's colors are inverted. */
 		busy?: boolean;
-		/** While a fan is open, the arrow leads to the next one instead of the editor. */
+		/** In the editor's Design: Done instead of a copy. */
 		step?: { label: string; go: () => void; keep?: boolean };
+		/** Applies a template still arriving in its fan, before anything is copied. */
+		settle?: () => void;
 	} = $props();
 
 	// A message is about the layout it was shown for.
@@ -50,6 +54,7 @@
 	let confirmed: Trial | undefined;
 	export async function edit(replace = false) {
 		if (busy) return;
+		settle?.();
 		busy = true;
 		failed = undefined;
 		// A copy is often made sooner than the colors have turned; a slower one waits for nothing.
@@ -109,14 +114,14 @@
 <button
 	class={['edit', { busy }]}
 	data-early="edit"
-	aria-label={step ? step.label : `Make it yours: edit ${name}`}
+	aria-label={step ? step.label : `Start editing: ${name}`}
 	aria-busy={busy}
 	aria-describedby={problem ? 'edit-problem' : undefined}
 	style:color={'#' + (busy ? '18181b' : colors.text)}
 	onclick={() => (step ? step.go() : edit())}
 >
 	<span class="piece" style:background={'#' + (busy ? 'ffffff' : colors.fill)}></span>
-	<span class={['label', { keep: step?.keep }]}>{step ? step.label : 'Make it yours'}</span>
+	<span class={['label', { keep: step?.keep }]}>{step ? step.label : 'Start editing'}</span>
 	<svg class="arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true">
 		<path d="M2 10h16M11 3l7 7-7 7" />
 	</svg>
