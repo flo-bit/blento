@@ -631,7 +631,10 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 	},
 	'apple-music-embed'(card, ctx) {
 		// Some records hold the whole pasted <iframe>; rebuild the public URL from the parsed parts.
-		const { appleMusicStorefront: store, appleMusicType: type, appleMusicId: id } = card.data;
+		const { appleMusicStorefront: store, appleMusicType: type, appleMusicId, href } = card.data;
+		// Cards saved before #345 cut user playlist ids (`pl.u-…`) to `pl.u`; the link has the rest.
+		const cut = appleMusicId === 'pl.u' ? /\/(pl\.u-[\w-]+)/.exec(str(href) ?? '') : null;
+		const id = cut?.[1] ?? appleMusicId;
 		const uri =
 			str(store) && str(type) && str(id)
 				? `https://music.apple.com/${store}/${type}/${id}`
