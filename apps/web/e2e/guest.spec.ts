@@ -606,14 +606,17 @@ test('Compact stacks the name and bio without a picture and can restore it local
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	await start(page, 'Grid');
 	const picker = page.waitForEvent('filechooser');
-	await button('Change site picture').click();
+	await button('Add site picture').click();
 	await (await picker).setFiles(picture);
 	const avatar = page.locator('[data-profile] img');
 	await expect(avatar).toHaveAttribute('src', /^blob:/);
 	await page.getByRole('textbox', { name: 'Site name' }).fill('Lucent Press');
 	await page.getByRole('textbox', { name: 'Description' }).fill('Notes on photography.');
-	await button('Profile layout').click();
+	await page.locator('[data-profile]').hover();
+	await button('Edit profile').click();
 	await page.getByRole('radio', { name: 'Compact', exact: true }).click();
+	await page.locator('[data-profile]').hover();
+	await button('Edit profile').click();
 	await page.getByRole('checkbox', { name: 'Show picture' }).uncheck();
 	await page.keyboard.press('Escape');
 	await expect(button('Show site picture')).toBeVisible();
@@ -640,7 +643,7 @@ test('Compact stacks the name and bio without a picture and can restore it local
 test('site picture is local, undoable and shown in preview after reload', async ({ page }) => {
 	await start(page, 'Grid');
 	const picker = page.waitForEvent('filechooser');
-	await page.getByRole('button', { name: 'Change site picture' }).click();
+	await page.getByRole('button', { name: 'Add site picture' }).click();
 	await (await picker).setFiles(picture);
 	const avatar = page.locator('[data-profile] img');
 	await expect(avatar).toHaveAttribute('src', /^blob:/);
@@ -648,6 +651,7 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await expect(avatar).toHaveCount(0);
 	await page.getByRole('button', { name: 'Redo' }).click();
 	await expect(avatar).toBeVisible();
+	await page.locator('[data-profile]').getByRole('button', { name: 'Edit image' }).click();
 	await page.getByRole('button', { name: 'Crop image' }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
 	await page.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
@@ -659,7 +663,7 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await page.getByRole('button', { name: 'Preview' }).click();
 	await expect(avatar).toBeVisible();
 	await expect(avatar).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
-	await expect(page.getByRole('button', { name: 'Change site picture' })).toHaveCount(0);
+	await expect(page.locator('[data-profile] button')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('button', { name: 'Site settings' }).click();
 	await page.getByRole('button', { name: 'Remove site picture' }).click();

@@ -8,7 +8,14 @@ import {
 	renameNavigation
 } from '@atmo-dev/kit/page-editor/core';
 import { readHeader } from '#lib/page/header.ts';
-import { addMenuPage, customHeader, restoreHeader, setHeader } from './header.ts';
+import {
+	addMenuPage,
+	customHeader,
+	restoreHeader,
+	setHeader,
+	showHeader,
+	showProfile
+} from './header.ts';
 import { layoutCode, readLayout } from '../page/layout-link.ts';
 import { useLayout } from './layout-link.ts';
 import { setType } from './appearance.ts';
@@ -87,6 +94,42 @@ it.each(['carousel', 'blog'] as const)(
 		ed.undo();
 		expect(ed.pages).toHaveLength(1);
 		expect(ed.doc.tasks).toHaveLength(0);
+	}
+);
+
+it.each(['compact', 'center', 'side'] as const)(
+	'restores a hidden %s profile and local menu without changing their order or contents',
+	async (style) => {
+		const doc = blankDocument('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', '3lcqwrgw7yy22');
+		const repo = new FakeRepo(doc.did);
+		const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
+		ed.start('links');
+		const home = ed.open;
+		addMenuPage(ed, 'About');
+		ed.openPage(home);
+		if (style === 'side') ed.setProfile(ed.page, 'side');
+		else ed.setProfile(ed.page, 'top', style);
+		ed.showPicture(ed.page, false);
+		setHeader(ed, { layout: 'rail', fade: true }, false);
+		const before = ed.sections;
+		const look = readHeader(ed.page.value.theme);
+		const menu = ed.menu;
+		ed.setProfile(ed.page, 'none');
+		setHeader(ed, { layout: 'none', fade: true }, false);
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		expect(ed.profileOf(ed.page)).toBe('none');
+		showProfile(ed);
+		expect(readHeader(ed.page.value.theme)?.layout).toBe('none');
+		showHeader(ed);
+		expect(ed.sections).toEqual(before);
+		expect(readHeader(ed.page.value.theme)).toEqual(look);
+		expect(customHeader(ed.page)).toBe(true);
+		expect(ed.menu).toEqual(menu);
+		ed.undo();
+		expect(readHeader(ed.page.value.theme)?.layout).toBe('none');
+		ed.undo();
+		expect(ed.profileOf(ed.page)).toBe('none');
 	}
 );
 

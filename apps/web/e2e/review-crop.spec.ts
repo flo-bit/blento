@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 			: route.abort();
 	});
 	await page.goto('/edit/try');
-	await expect(page.locator('[data-atmo-first-page][data-ready]')).toBeVisible({ timeout: 60000 });
+	await expect(page.locator('#switcher-layout[data-ready]')).toBeVisible({ timeout: 60000 });
 });
 
 test.describe('Compact header', () => {
@@ -32,26 +32,22 @@ test.describe('Compact header', () => {
 		colorScheme: 'dark',
 		reducedMotion: 'reduce'
 	});
-	test('corner actions, cancel, pinch and a single undo across reloadable edits', async ({
+	test('image actions, cancel, pinch and a single undo across reloadable edits', async ({
 		page
 	}) => {
-		await page.getByRole('button', { name: /^Several pages/ }).tap();
-		await button(page, 'Start editing').tap();
-		await button(page, 'Profile layout').tap();
+		await button(page, 'Start editing: Blank').tap();
+		await button(page, 'Edit profile').tap();
 		await page.getByRole('radio', { name: 'Compact', exact: true }).tap();
 		await page.keyboard.press('Escape');
-		await photo(page, 'Change site picture');
+		await photo(page, 'Add site picture');
 		const avatar = page.locator('[data-profile] img');
 		await expect(avatar).toBeVisible();
 		const source = await avatar.getAttribute('src');
 		const crop = button(page, 'Crop image');
-		const corner = (await crop.boundingBox())!;
-		const replace = (await button(page, 'Change site picture')
-			.locator('span')
-			.last()
-			.boundingBox())!;
+		const edit = page.locator('[data-profile]').getByRole('button', { name: 'Edit image' });
 		expect((await avatar.boundingBox())!.width).toBeLessThan(60);
-		expect(corner.x + corner.width).toBeLessThan(replace.x);
+		await edit.tap();
+		await expect(button(page, 'Replace image')).toBeInViewport();
 		await expect(crop).toBeInViewport({ ratio: 1 });
 		const initial = await avatar.evaluate((el) => getComputedStyle(el).transform);
 		await crop.tap();
@@ -65,8 +61,9 @@ test.describe('Compact header', () => {
 		await expect(zoom).toHaveValue('100');
 		await zoom.fill('175');
 		await zoom.press('Escape');
-		await expect(crop).toBeFocused();
+		await expect(edit).toBeFocused();
 		await expect(avatar).toHaveCSS('transform', initial);
+		await edit.tap();
 		await crop.tap();
 		const box = (await view.boundingBox())!;
 		expect(box.width).toBeGreaterThan(220);

@@ -53,7 +53,7 @@ for (const width of [1280, 320]) {
 		const avatar = page.locator('[data-profile] img').first();
 		const head = page.locator('head link[rel=icon]').last();
 		await b('Start editing').click();
-		await upload('Change site picture', 80, 80, '#ad5cde');
+		await upload('Add site picture', 80, 80, '#ad5cde');
 		await expect(avatar).toHaveJSProperty('naturalWidth', 80);
 		await open();
 		await expect(icon).toHaveAttribute('src', (await avatar.getAttribute('src'))!);

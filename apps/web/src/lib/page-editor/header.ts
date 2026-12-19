@@ -33,7 +33,20 @@ function writeHeader(
 	style?: ProfileStyle
 ) {
 	const theme = obj(page.value.theme);
+	const previous = readHeader(theme);
 	const header: Data = { ...obj(theme.header), ...navigation(look) };
+	// Keep the last visible choices through saves, undo and independent edits to
+	// the other half of the masthead. The renderer ignores these editor hints.
+	if (look?.layout !== 'none') {
+		delete header.previousLayout;
+		delete header.previousDefault;
+	} else if (previous?.layout !== 'none') {
+		header.previousLayout = previous?.layout ?? 'classic';
+		header.previousDefault = !customHeader(page);
+	}
+	const prior = profileStyle(previous);
+	if (style !== 'hidden') delete header.previousProfile;
+	else if (prior === 'compact' || prior === 'center') header.previousProfile = prior;
 	if (!look?.fade) delete header.fade;
 	if (custom) header.custom = true;
 	else delete header.custom;
@@ -72,6 +85,39 @@ export function restoreHeader(ed: EditorState) {
 		const page = draft.pages.find((entry) => entry.rkey === ed.open)!;
 		writeHeader(page, siteHeader(draft), false, profileStyle(readHeader(page.value.theme)));
 	});
+}
+
+export function showHeader(ed: EditorState) {
+	const theme = obj(ed.page.value.theme);
+	const header = obj(theme.header);
+	const previous = readHeader({ header: { ...header, layout: header.previousLayout } });
+	const fallback = readHeader({ header: obj(ed.doc.site.value.theme).menuHeader });
+	if (
+		header.previousDefault === true &&
+		fallback?.fade === previous?.fade &&
+		(fallback?.layout ?? 'classic') === (previous?.layout ?? 'classic')
+	)
+		return restoreHeader(ed);
+	return setHeader(
+		ed,
+		{
+			layout:
+				previous?.layout ??
+				(fallback?.layout === 'none' ? undefined : fallback?.layout) ??
+				'classic',
+			fade: readHeader(theme)?.fade
+		},
+		false
+	);
+}
+
+export function showProfile(ed: EditorState) {
+	const previous = obj(obj(ed.page.value.theme).header).previousProfile;
+	ed.setProfile(
+		ed.page,
+		obj(ed.profile?.presentation).position === 'side' ? 'side' : 'top',
+		previous === 'center' || previous === 'compact' ? previous : undefined
+	);
 }
 
 export function setProfileStyle(page: DraftPage, style?: ProfileStyle) {

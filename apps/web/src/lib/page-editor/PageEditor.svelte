@@ -1628,7 +1628,6 @@
 						scaled && 'origin-top-left'
 					]}
 				>
-					{#if !ed.preview && !ed.contentOnly}<HeaderTools {ed} />{/if}
 					{#snippet identity()}
 						<Profile
 							{ed}
@@ -1640,7 +1639,7 @@
 							fallbackDescription={site.profile?.description ?? ''}
 						/>
 					{/snippet}
-					{#snippet masthead()}
+					{#snippet navigation()}
 						{#if headerLook}
 							<Header
 								layout={headerLook.layout}
@@ -1654,16 +1653,28 @@
 							>
 								{#snippet links()}<HeaderLinks {ed} />{/snippet}
 							</Header>
+						{:else if ed.menu.length}
+							<HeaderLinks
+								{ed}
+								class={`mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12 ${column} ${narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'}`}
+							/>
 						{/if}
 					{/snippet}
-					{#if headerLook && !slots.rail}
-						{@render masthead()}
-					{:else if !headerLook && ed.menu.length}
-						<HeaderLinks
-							{ed}
-							class={`mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12 ${column} ${narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'}`}
-						/>
-					{/if}
+					{#snippet masthead()}
+						{#if !ed.preview && !ed.contentOnly && ed.menu.length && headerLook?.layout !== 'none'}
+							<div data-edit-region class="relative flow-root">
+								{@render navigation()}
+								<div
+									class="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex max-w-lg justify-end px-3 @5xl/wrapper:max-w-4xl [&_button]:pointer-events-auto"
+								>
+									<HeaderTools {ed} />
+								</div>
+							</div>
+						{:else}
+							{@render navigation()}
+						{/if}
+					{/snippet}
+					{#if !slots.rail}{@render masthead()}{/if}
 					<div
 						data-preview={ed.preview || undefined}
 						data-header-fade={(ed.preview && headerLook?.fade) || undefined}

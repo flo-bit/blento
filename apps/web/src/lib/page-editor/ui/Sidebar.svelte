@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Button, Checkbox, Icon, IconButton, Input, Label, Tabs } from '@atmo-dev/kit';
-	import { ChevronDown, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
+	import { ChevronDown, House, Trash2, Plus, FileText, EyeOff } from '@sketchyicons/svelte';
 	import { navPage, setDraftNavigation } from '@atmo-dev/kit/page-editor/core';
 	import ProfileLayout from './ProfileLayout.svelte';
+	import { readHeader } from '#lib/page/header.ts';
+	import { setHeader, showHeader, showProfile } from '../header.ts';
 	import HeaderTools from '../canvas/HeaderTools.svelte';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
@@ -31,6 +33,12 @@
 		onopen: () => void;
 	} = $props();
 
+	const look = $derived(readHeader(ed.page.value.theme));
+	const hasHeader = $derived(ed.menu.length > 0 && look?.layout !== 'none');
+	const combined = $derived(
+		look && !look.separate && look.layout !== 'none' && look.layout !== 'floating'
+	);
+	const hasProfile = $derived(combined || ed.profileOf(ed.page) !== 'none');
 	const id = $props.id();
 	const items = [
 		{ value: 'pages', label: 'Pages' },
@@ -78,6 +86,22 @@
 	}
 </script>
 
+{#snippet fixedRow(profile: boolean)}
+	<div class={rowHeader}>
+		<HeaderTools {ed} {profile} structure />
+		<IconButton
+			size="sm"
+			label={profile ? 'Hide profile' : 'Hide header'}
+			onclick={() => {
+				if (profile) ed.setProfile(ed.page, 'none');
+				else setHeader(ed, { layout: 'none', fade: look?.fade }, false);
+			}}
+		>
+			<Icon img={EyeOff} size={15} />
+		</IconButton>
+	</div>
+{/snippet}
+
 <Tabs
 	{items}
 	bind:value={view}
@@ -87,6 +111,9 @@
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
+				{#if hasProfile && combined}{@render fixedRow(true)}{/if}
+				{#if hasHeader}{@render fixedRow(false)}{/if}
+				{#if hasProfile && !combined}{@render fixedRow(true)}{/if}
 				{#each ed.content as section, index (section.id)}
 					{@const open = openSection === section.id}
 
@@ -146,13 +173,26 @@
 						{/if}
 					</div>
 				{/each}
+				{#if !hasHeader}
+					{#if look?.layout === 'none'}
+						<Button variant="ghost" size="sm" class="justify-start" onclick={() => showHeader(ed)}>
+							<Icon img={Plus} size={16} />Restore header
+						</Button>
+					{:else}
+						<HeaderTools {ed} structure />
+					{/if}
+				{/if}
+				{#if !hasProfile}
+					<Button variant="ghost" size="sm" class="justify-start" onclick={() => showProfile(ed)}>
+						<Icon img={Plus} size={16} />{ed.profile ? 'Restore profile' : 'Add profile'}
+					</Button>
+				{/if}
 				<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}>
 					<Icon img={Plus} size={16} />Add section
 				</Button>
 			</div>
 		{:else}
 			<div class="grid grid-cols-1 gap-0.5">
-				<HeaderTools {ed} structure />
 				{#each ordered as { page: item, slot }, index (item.rkey)}
 					{@const open = openPage === item.rkey}
 					{@const home = item === ed.home}

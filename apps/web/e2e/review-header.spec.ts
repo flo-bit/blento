@@ -29,6 +29,47 @@ async function drag(page: Page, handle: Locator, target: Locator, cancel = false
 	await expect(page.locator('[data-order-row][data-dragging]')).toHaveCount(0);
 }
 
+test('contextual profile and header actions follow visibility and preserve the draft', async ({
+	page
+}) => {
+	await page.getByRole('button', { name: /^Start editing/ }).click();
+	const profile = page.locator('[data-profile]');
+	const nav = page.getByRole('navigation', { name: 'Pages' });
+	const sections = page.getByRole('tabpanel', { name: 'Sections' });
+	await profile.getByRole('textbox', { name: 'Site name' }).fill('Print Studio');
+	await profile.getByRole('textbox', { name: 'Description' }).fill('Field notes');
+	await profile.hover();
+	await button(page, 'Edit profile').click();
+	await page.getByRole('radio', { name: 'Compact', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await button(page, 'Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await button(page, 'Hide profile').click();
+	await expect(profile).toHaveCount(0);
+	await button(page, 'Restore profile').click();
+	await expect(page.locator('[data-profile-layout="bar"]')).toBeVisible();
+	await button(page, 'Add header').click();
+	const sheet = page.getByRole('dialog', { name: 'Header and menu' });
+	await sheet.getByRole('button', { name: 'Add link', exact: true }).click();
+	await sheet.getByLabel('Link label').fill('Editions');
+	await sheet.getByLabel('Web address').fill('https://example.org');
+	await button(page, 'Add to menu').click();
+	await expect(sections.getByRole('button').first()).toHaveAccessibleName('Edit header');
+	await button(page, 'Hide header').click();
+	await expect(nav).toHaveCount(0);
+	await button(page, 'Restore header').click();
+	await button(page, 'Structure').click();
+	await expect(nav).toContainText('Editions');
+	await nav.hover();
+	await button(page, 'Edit header').click();
+	await expect(sheet.getByLabel('Menu label 1')).toHaveValue('Editions');
+	await page.keyboard.press('Escape');
+	await button(page, 'Preview').click();
+	await expect(profile).toContainText('Field notes');
+	await expect(profile.getByRole('button')).toHaveCount(0);
+	await expect(button(page, 'Edit header')).toHaveCount(0);
+});
+
 test.describe('phone menu', () => {
 	test.use({
 		hasTouch: true,
@@ -43,7 +84,7 @@ test.describe('phone menu', () => {
 		test.skip(browserName !== 'chromium', 'Touch input uses Chromium CDP');
 		await page.getByRole('button', { name: /^Several pages/ }).tap();
 		await button(page, 'Start editing').tap();
-		await button(page, 'Header and menu').tap();
+		await button(page, 'Edit header').tap();
 		const home = button(page, 'Move Home');
 		const about = button(page, 'Move About');
 		await expect(about).toBeInViewport();
@@ -72,7 +113,8 @@ test('menu, page and section handles follow the pointer, cancel and commit once'
 	await page.getByRole('button', { name: /^Several pages/ }).click();
 	await button(page, 'Start editing').click();
 	const nav = page.getByRole('navigation', { name: 'Pages' });
-	await button(page, 'Header and menu').click();
+	await nav.hover();
+	await button(page, 'Edit header').click();
 	const home = button(page, 'Move Home');
 	const about = button(page, 'Move About');
 	await drag(page, home, about, true);
@@ -113,14 +155,15 @@ test('site default, custom header and independent compact profile survive phone 
 		await page.getByRole('radio', { name: value, exact: true }).click();
 		await page.keyboard.press('Escape');
 	};
-	await button(page, 'Start editing').click();
-	await choose('Profile layout', 'Center');
+	await button(page, 'Start editing: Blank').click();
+	await page.locator('[data-profile]').hover();
+	await choose('Edit profile', 'Center');
 	const bio = page.getByRole('textbox', { name: 'Description' });
 	await bio.fill('Small books about big questions');
-	await expect(button(page, 'Header and menu')).toHaveCount(0);
+	await expect(button(page, 'Edit header')).toHaveCount(0);
 	await button(page, 'Structure').click();
-	await page.getByRole('tab', { name: 'Pages' }).click();
-	await button(page, 'Header and menu').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await button(page, 'Add header').click();
 	await button(page, 'Centered').click();
 	await page
 		.getByRole('dialog', { name: 'Header and menu' })
@@ -131,7 +174,8 @@ test('site default, custom header and independent compact profile survive phone 
 	await button(page, 'Structure').click();
 	await expect(page.locator('[data-profile]')).toHaveCount(0);
 	await expect(page.locator('header[data-layout=center]')).toBeVisible();
-	await button(page, 'Header and menu').click();
+	await page.locator('[data-edit-region]').hover();
+	await button(page, 'Edit header').click();
 	await page.getByRole('radio', { name: 'This page' }).click();
 	await button(page, 'Floating').click();
 	await page.keyboard.press('Escape');
@@ -140,14 +184,21 @@ test('site default, custom header and independent compact profile survive phone 
 	await expect(page.locator('[data-profile-layout=center]')).toBeVisible();
 	const nav = page.getByRole('navigation', { name: 'Pages' });
 	expect((await nav.boundingBox())!.y).toBeLessThan((await bio.boundingBox())!.y);
-	await choose('Profile layout', 'Off');
+	await page.locator('[data-profile]').hover();
+	await choose('Edit profile', 'Off');
 	await expect(bio).toHaveCount(0);
 	await expect(nav).toBeVisible();
 	await page.setViewportSize({ width: 320, height: 740 });
 	await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-	await choose('Profile layout', 'Compact');
+	await button(page, 'Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await button(page, 'Restore profile').click();
+	await page.keyboard.press('Escape');
+	await page.locator('[data-profile]').hover();
+	await choose('Edit profile', 'Compact');
 	await expect(bio).toHaveValue('Small books about big questions');
-	await button(page, 'Header and menu').click();
+	await nav.hover();
+	await button(page, 'Edit header').click();
 	await button(page, 'No header').click();
 	await page.keyboard.press('Escape');
 	await expect(nav).toHaveCount(0);
@@ -161,12 +212,20 @@ test('site default, custom header and independent compact profile survive phone 
 	await expect(nav).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath('compact.png'), animations: 'disabled' });
 	await button(page, 'Edit').click();
-	await button(page, 'Header and menu').click();
+	await button(page, 'Structure').click();
+	await page.getByRole('tab', { name: 'Sections' }).click();
+	await button(page, 'Restore header').click();
+	await page.keyboard.press('Escape');
+	await nav.hover();
+	await button(page, 'Edit header').click();
+	// Sections restores this page only. Change the site default explicitly.
+	await page.getByRole('radio', { name: 'Site default' }).click();
 	await button(page, 'Horizontal').click();
 	await page.keyboard.press('Escape');
 	await button(page, 'About').click();
 	await expect(page.locator('header[data-layout=floating]')).toBeVisible();
-	await button(page, 'Header and menu').click();
+	await nav.hover();
+	await button(page, 'Edit header').click();
 	await button(page, 'Use site default').click();
 	await page.keyboard.press('Escape');
 	await expect(page.locator('header[data-layout=bar]')).toBeVisible();

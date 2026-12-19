@@ -37,7 +37,8 @@ test('Structure names a page before adding it and keeps its custom menu label in
 	await expect(current).toHaveText('Studio visits');
 	await button('Studio visits settings').click();
 	await expect(input('Address')).toHaveValue('/studio-visits');
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await input('Menu label 2').fill('Visit');
 	await input('Menu label 2').press('Enter');
 	await page.screenshot({ path: info.outputPath('menu.png') });
@@ -46,7 +47,7 @@ test('Structure names a page before adding it and keeps its custom menu label in
 	await input('Title').pressSequentially('Visiting hours');
 	await expect(input('Title')).toHaveValue('Visiting hours');
 	await expect(current).toHaveText('Visit');
-	await current.dblclick();
+	await current.click();
 	await input('Menu label').fill('Open');
 	await input('Menu label').press('Enter');
 	await expect(current).toHaveText('Open');
@@ -74,22 +75,25 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await page.goto('/edit/try');
 	await page.getByRole('button', { name: /^Several pages/ }).click({ timeout: 60000 });
 	await button('Start editing').click();
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('Centered').click();
 	await page.keyboard.press('Escape');
 	await input('Site name').fill('Lucent Press');
 	await input('Description').fill('An independent publisher of essays and field guides.');
-	await nav.locator('[aria-current=page]').dblclick();
+	await nav.locator('[aria-current=page]').click();
 	await input('Page name').fill('Journal');
 	await input('Page name').press('Enter');
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('Horizontal').click();
 	await sheet.getByRole('button', { name: 'Add page' }).click();
 	await input('New page name').fill('Editions');
 	await button('Create page').click();
 	await expect(nav.locator('[aria-current=page]')).toHaveText('Editions');
 	await expect(page.locator('header[data-layout=bar]')).toBeVisible();
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('Move Editions').press('ArrowUp');
 	await expect(input('Menu label 2')).toHaveValue('Editions');
 	await sheet.getByRole('button', { name: 'Add link', exact: true }).click();
@@ -129,7 +133,8 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await expect(nav).not.toContainText('Editions');
 	await shot('horizontal');
 	await button('Edit').click();
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('Sidebar').click();
 	await page.keyboard.press('Escape');
 	await expect(
@@ -138,7 +143,8 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await button('Preview').click();
 	await shot('rail');
 	await button('Edit').click();
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('No header').click();
 	await page.keyboard.press('Escape');
 	await expect(nav).toHaveCount(0);
@@ -149,7 +155,8 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await expect(nav).toContainText('Store', { timeout: 60000 });
 	await expect(nav).not.toContainText('Editions');
 	await page.setViewportSize({ width: 320, height: 740 });
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('Centered').click();
 	await page.keyboard.press('Escape');
 	await button('Preview').click();
@@ -157,7 +164,8 @@ test('header choices keep page content, menu order, hidden pages and safe links 
 	await expect(page.getByRole('heading', { name: 'Lucent Press' })).toBeVisible();
 	await shot('phone');
 	await button('Edit').click();
-	await button('Header and menu').click();
+	await nav.hover();
+	await button('Edit header').click();
 	await button('Floating').click();
 	await page.getByText('Fade in on arrival').click();
 	await page.keyboard.press('Escape');

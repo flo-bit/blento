@@ -2,8 +2,10 @@
 	// The site's profile as the published page draws it (avatar, name, description), with the name
 	// and the description edited in place. They are the site's (`site.name`, `site.description`);
 	// empty means the Bluesky profile's, as the page shows it.
-	import { Icon } from '@atmo-dev/kit';
-	import { Sparkles, Camera } from '@sketchyicons/svelte';
+	import { Button, Icon } from '@atmo-dev/kit';
+	import { Sparkles, Camera, Crop, ImagePlus, Pencil } from '@sketchyicons/svelte';
+	import HeaderTools from './HeaderTools.svelte';
+	import Sheet from '../ui/Sheet.svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import InlineCrop from './InlineCrop.svelte';
 	import { frameStyle, readFrame } from '#lib/page/image-frame.ts';
@@ -31,6 +33,15 @@
 		separate?: boolean;
 	} = $props();
 
+	let photoButton = $state<HTMLButtonElement>();
+	let photoOpen = $state(false);
+	let cropping = $state(false);
+	const image = () => photoButton?.querySelector('img') ?? null;
+	function finish() {
+		cropping = false;
+		// Return focus after the crop dialog releases its focus trap.
+		requestAnimationFrame(() => photoButton?.focus({ preventScroll: true }));
+	}
 	let site = $derived(ed.doc.site.value);
 	const crop = $derived(frameStyle(readFrame(ed.profile?.style)));
 	let name = $derived(typeof site.name === 'string' ? site.name : '');
@@ -50,9 +61,11 @@
 
 <div
 	data-profile
-	class={header
-		? undefined
-		: ['flex flex-col gap-4 px-8 pt-10', side ? 'items-start' : '@5xl/wrapper:px-12']}
+	data-profile-editor={!ed.preview && !ed.contentOnly ? '' : undefined}
+	class={[
+		!ed.preview && !ed.contentOnly && 'relative',
+		!header && ['flex flex-col gap-4 px-8 pt-10', side ? 'items-start' : '@5xl/wrapper:px-12']
+	]}
 >
 	{#snippet picture()}
 		{#if !avatar && ed.did === 'did:example:atmo-guest'}
@@ -84,30 +97,71 @@
 			</button>{/if}
 	{:else if ed.preview}{@render picture()}
 	{:else}
-		<div class="relative w-fit shrink-0 rounded-full">
-			<button
-				type="button"
-				class="group/photo outline-accent-500 relative block w-fit cursor-pointer rounded-full outline-offset-4 focus-visible:outline-2"
-				aria-label="Change site picture"
-				title="Change site picture"
-				onclick={onphoto}
+		<button
+			bind:this={photoButton}
+			type="button"
+			class="photo outline-accent-500 relative block w-fit shrink-0 cursor-pointer rounded-full outline-offset-4 focus-visible:outline-2"
+			class:filled={!!avatar}
+			aria-label={avatar ? 'Edit image' : 'Add site picture'}
+			aria-haspopup={avatar ? 'dialog' : undefined}
+			aria-expanded={avatar ? photoOpen : undefined}
+			onclick={() => {
+				if (avatar) photoOpen = !photoOpen;
+				else onphoto();
+			}}
+		>
+			{@render picture()}
+			<span
+				class="scrim pointer-events-none absolute inset-0 grid place-items-center rounded-full bg-black/20"
 			>
-				{@render picture()}
 				<span
-					class={[
-						'text-base-800 ring-base-950/10 dark:bg-base-800 absolute right-0 bottom-0 grid size-8 place-items-center rounded-full bg-white shadow-md ring-1 transition-transform group-hover/photo:scale-110 dark:text-white dark:ring-white/20',
-						header === 'bar' && 'translate-x-1/4 translate-y-1/4 scale-75'
-					]}
+					class="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-zinc-950/85 px-2 font-sans text-xs font-medium whitespace-nowrap text-white shadow-sm ring-1 ring-white/30"
 				>
-					<Icon img={Camera} size={16} />
+					<Icon img={avatar ? Pencil : ImagePlus} size={14} />
+					{#if header !== 'bar'}{avatar ? 'Edit image' : 'Add image'}{/if}
 				</span>
-			</button>
-			{#if avatar && ed.profile}{#key avatar}<InlineCrop
-						{ed}
-						node={ed.profile}
-						placement="avatar"
-					/>{/key}{/if}
-		</div>
+			</span>
+		</button>
+		{#if avatar}
+			<Sheet
+				bind:open={photoOpen}
+				anchor={photoButton}
+				toggleAnchor
+				title="Edit image"
+				class="w-fit"
+				onCloseAutoFocus={(event) => {
+					if (cropping) event.preventDefault();
+				}}
+			>
+				<div class="grid gap-1">
+					<Button
+						variant="ghost"
+						class="justify-start"
+						onclick={() => {
+							photoOpen = false;
+							onphoto();
+						}}
+					>
+						<Icon img={ImagePlus} size={16} />Replace image
+					</Button>
+					{#if ed.profile && photoOpen && image()}
+						<Button
+							variant="ghost"
+							class="justify-start"
+							onclick={() => {
+								photoOpen = false;
+								cropping = true;
+							}}
+						>
+							<Icon img={Crop} size={16} />Crop image
+						</Button>
+					{/if}
+				</div>
+			</Sheet>
+			{#if cropping && ed.profile}
+				<InlineCrop {ed} node={ed.profile} placement="avatar" layer={{ angle: 0, image, finish }} />
+			{/if}
+		{/if}
 	{/if}
 	{#if ed.preview}
 		<h1 class="profile-name w-full text-4xl font-bold wrap-anywhere">{name || fallbackName}</h1>
@@ -143,4 +197,28 @@
 				value={description}
 				oninput={(event) => ed.setSiteText('description', event.currentTarget.value)}
 			></textarea>{/if}{/if}
+	{#if !ed.preview && !ed.contentOnly}
+		<div class={['profile-edit absolute z-10', header ? '-top-7 left-0' : 'top-1 right-6']}>
+			<HeaderTools {ed} profile />
+		</div>
+	{/if}
 </div>
+
+<style>
+	@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+		.photo:not(:hover, :focus-visible) .scrim,
+		[data-profile-editor]:not(:hover) .profile-edit:not(:focus-within) {
+			opacity: 0;
+			pointer-events: none;
+		}
+	}
+	@media (any-pointer: coarse), (hover: none) {
+		.photo.filled .scrim {
+			background: transparent;
+			align-items: end;
+		}
+		.photo.filled .scrim > span {
+			transform: translateY(20%);
+		}
+	}
+</style>
