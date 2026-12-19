@@ -51,13 +51,13 @@ const themeColors: Record<string, Palette[]> = {
 	Swiss: ['Signal', 'Cobalt', 'Marble'],
 	Wobbly: ['Rainbow', 'Bonbon', 'Apricot'],
 	Paperback: ['Ochre', 'Marble', 'Riviera'],
-	Candy: ['Bonbon', 'Rainbow', 'Ultraviolet'],
+	Candy: ['Bonbon', 'Rainbow', 'Dusk'],
 	Terminal: ['Phosphor', 'Voltage', 'Ultraviolet'],
-	Blueprint: ['Cobalt', 'Ultraviolet', 'Phosphor'],
+	Blueprint: ['Diazo', 'Cobalt', 'Phosphor'],
 	Scrapbook: ['Apricot', 'Ochre', 'Bonbon'],
-	Brutalist: ['Voltage', 'Signal', 'Rainbow'],
-	Museum: ['Marble', 'Ochre', 'Signal'],
-	Midnight: ['Ultraviolet', 'Cobalt', 'Bonbon'],
+	Brutalist: ['Acid', 'Voltage', 'Rainbow'],
+	Museum: ['Marble', 'Ochre', 'Diazo'],
+	Midnight: ['Dusk', 'Cobalt', 'Apricot'],
 	Postcard: ['Riviera', 'Apricot', 'Cobalt']
 };
 export const colorsOf = (design: Design): Palette[] => themeColors[design.name] ?? [design.palette];
@@ -95,9 +95,9 @@ export type Picked = { design?: Design; colors?: Pick<Choice, 'palette' | 'overr
 export const layoutStyles: Record<LayoutId, { theme: string; palette: Palette }> = {
 	blank: { theme: 'Swiss', palette: 'Marble' },
 	grid: { theme: 'Swiss', palette: 'Signal' },
-	music: { theme: 'Midnight', palette: 'Ultraviolet' },
+	music: { theme: 'Midnight', palette: 'Dusk' },
 	links: { theme: 'Wobbly', palette: 'Rainbow' },
-	magazine: { theme: 'Brutalist', palette: 'Voltage' },
+	magazine: { theme: 'Brutalist', palette: 'Acid' },
 	gallery: { theme: 'Museum', palette: 'Marble' },
 	carousel: { theme: 'Scrapbook', palette: 'Apricot' },
 	essay: { theme: 'Paperback', palette: 'Ochre' },

@@ -79,6 +79,9 @@
 		Ultraviolet: ['nunito', 900, 'swell', 'swell'],
 		Riviera: ['source-serif-4', 800, 'swell', 'peak'],
 		Rainbow: ['nunito', 900, 'arc', 'swell'],
+		Diazo: ['geist-mono', 550, 'peak', 'stairs'],
+		Acid: ['geist', 900, 'notch', 'peak'],
+		Dusk: ['geist', 550, 'arc', 'peak'],
 		Mix: ['geist', 700, 'peak', 'arc']
 	};
 	const design = $derived(print[name] ?? print.Mix);
@@ -332,6 +335,17 @@
 		{:else if name === 'Rainbow'}<path d="M1 34a25 25 0 0 1 50 0h-8a17 17 0 0 0-34 0Z" /><path
 				fill="var(--spot)"
 				d="M13 34a13 13 0 0 1 26 0h-7a6 6 0 0 0-12 0Z"
+			/>
+		{:else if name === 'Diazo'}<path fill-rule="evenodd" d="M3 33 46 2v31Zm17-6h20V13Z" />
+		{:else if name === 'Acid'}<path d="M2 32 16 4h9L11 32zm14 0L30 4h9L25 32z" /><path
+				fill="var(--spot)"
+				d="M30 32 44 4h8L38 32Z"
+			/>
+		{:else if name === 'Dusk'}<path d="M37 29A16 16 0 1 1 19 2a16 16 0 0 0 18 27" /><circle
+				cx="37"
+				cy="11"
+				r="6"
+				fill="var(--spot)"
 			/>
 		{:else}<circle cx="18" cy="18" r="15" /><circle
 				cx="34"

@@ -3,6 +3,7 @@ import {
 	applyChoice,
 	designs,
 	palettes,
+	readChoice,
 	rgb,
 	suggested,
 	swatch,
@@ -76,6 +77,23 @@ describe('themes', () => {
 		const choice = resetColors(picked);
 		expect(choice).toMatchObject({ palette: 'Bonbon', custom: { accent } });
 		expect(choice.overrides).toBeUndefined();
+	});
+	it('keeps a saved finish and its original palette when the catalog changes', () => {
+		const old = read('theme=Blueprint&colors=Cobalt');
+		const saved = {
+			...storedTheme(old),
+			cardRadius: 'sm',
+			designFinish: { weight: 550, border: 1, casing: 'uppercase', texture: 'grid', rule: 'none' }
+		};
+		const current = readChoice(saved, false);
+		expect(current).toMatchObject({ design: old.design, palette: 'Cobalt', overrides: undefined });
+		const changed = applyChoice(saved, current, pickPalette(current, 'Diazo'));
+		expect(changed).toMatchObject({
+			cardRadius: 'sm',
+			designFinish: saved.designFinish,
+			designPalette: { name: 'Diazo' }
+		});
+		expect(saved).toMatchObject({ designPalette: { name: 'Cobalt' } });
 	});
 	it('keeps a hand-made mix when its theme is picked again', () => {
 		const mix = { palette: 'Cobalt', overrides: { accent } } as const;

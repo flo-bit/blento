@@ -348,7 +348,13 @@
 	}
 	/* A theme's card has its corners, its border and its shadow, as its cards on a page do. */
 	.theme :global(.design-sample[data-corners='none']) {
-		border-radius: 3px;
+		border-radius: 0;
+	}
+	.theme :global(.design-sample[data-corners='sm']) {
+		border-radius: 4px;
+	}
+	.theme :global(.design-sample[data-corners='lg']) {
+		border-radius: 14px;
 	}
 	.theme :global(.design-sample[data-corners='xl']) {
 		border-radius: 18px;
@@ -356,9 +362,15 @@
 	.theme :global(.design-sample[data-corners='full']) {
 		border-radius: 30px;
 	}
+	.theme :global(.design-sample[data-outline='secondary']) {
+		--stroke: var(--spot);
+	}
+	.theme :global(.design-sample[data-outline='muted']) {
+		--stroke: color-mix(in srgb, var(--ink) 32%, transparent);
+	}
 	.theme :global(.design-sample[data-border])::after {
 		box-shadow:
-			inset 0 0 0 calc(var(--line) * 1px) var(--ink),
+			inset 0 0 0 calc(var(--line) * 1px) var(--stroke, var(--ink)),
 			inset 0 1px 2px #fff6;
 	}
 	.theme :global(.design-sample[data-border='1']) {
@@ -372,7 +384,7 @@
 	}
 	.theme :global(.design-sample[data-shadow='block'][data-raised]) {
 		box-shadow:
-			5px 5px 0 var(--ink),
+			4px 5px 0 var(--stroke, var(--ink)),
 			0 18px 40px #0004;
 	}
 	.theme :global(.design-sample[data-shadow='halo'][data-raised]) {

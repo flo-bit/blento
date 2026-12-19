@@ -260,6 +260,7 @@
 				data-corners={d.cardRadius}
 				data-shadow={d.shadow}
 				data-border={d.border}
+				data-outline={d.outline}
 				aria-label={name + (current ? ', current' : '')}
 				aria-pressed={i === selected}
 				aria-hidden={opacity <= 0}
@@ -276,6 +277,11 @@
 				style:--heading={family(d.heading)}
 				style:--body={family(d.body)}
 				style:--weight={d.weight}
+				style:--tracking={d.headingTracking === 'open'
+					? '0.045em'
+					: d.headingTracking === 'tight'
+						? '-0.045em'
+						: '0em'}
 				style:--case={d.casing ?? 'none'}
 				style:--slant={d.italic ? 'italic' : 'normal'}
 				style:--wide={d.casing === 'uppercase' && d.heading !== 'geist-mono' ? 0.7 : 0.57}
@@ -353,7 +359,7 @@
 	.print {
 		font: var(--slant) var(--weight) 42px/1.1 var(--heading);
 		text-transform: var(--case);
-		letter-spacing: -0.065em;
+		letter-spacing: var(--tracking);
 	}
 	.print span {
 		color: var(--pop);
