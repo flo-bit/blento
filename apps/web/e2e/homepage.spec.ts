@@ -381,6 +381,8 @@ test.describe('first paint of the open picker', () => {
 	}) => {
 		await hold(page, /\.woff2(\?|$)/);
 		await page.goto('/', { waitUntil: 'domcontentloaded' });
+		// Tab from the hero into the example, not back up to the hero (which hides the dock).
+		await page.getByRole('link', { name: 'Choose a template' }).focus();
 		await page.evaluate(() => scrollTo(0, 300));
 		await expect(page.locator('#switcher-layout')).toBeAttached();
 		// Tab before the picker can show: its focus must not come back later.
