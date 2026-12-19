@@ -846,7 +846,13 @@ export class EditorState {
 			? where?.parent?.preset === 'split' && splitSide(replace.style)
 			: this.splitSlot;
 		const solo = replace ? where?.parent?.preset === 'card' : !!this.cardSlot;
-		if (!image || (!split && !solo && !fits(kindOf(where?.parent ?? section), image))) {
+		const story =
+			!split && (where?.parent?.preset === 'split' || where?.parent?.preset === 'hero')
+				? where.parent
+				: undefined;
+		if (replace && (where?.node !== replace || this.typeOf(replace)?.cardType !== 'image'))
+			return this.say('This image changed. Choose it again.');
+		if (!image || (!story && !split && !solo && !fits(kindOf(where?.parent ?? section), image))) {
 			this.say('Could not add an image here.');
 			return;
 		}
@@ -866,31 +872,49 @@ export class EditorState {
 				{
 					...replace,
 					...call.args.node,
-					...(split && { style: { ...replace.style, ...call.args.node.style } }),
+					...(replace.presentation?.$type === 'page.atmo.presentation#image' && {
+						presentation: replace.presentation
+					}),
+					style: { ...replace.style, ...call.args.node.style },
 					id: replace.id
 				},
 				{ ...centered, ratio: readFrame(replace.style).ratio }
 			);
 			const href = toUri(settings.href);
-			if (href && node.content?.$type === 'page.atmo.content#link')
-				node.content = { ...node.content, uri: href as `${string}:${string}` };
-			this.#run([
-				{
-					name: 'replaceNode',
-					args: {
-						page: this.open,
-						node,
-						tasks: (call.args.tasks ?? []).map(
-							(task) =>
-								({
-									...task,
-									node: replace.id,
-									...(settings.alt ? { alt: settings.alt } : {})
-								}) as PageTask
-						)
+			if (node.content?.$type === 'page.atmo.content#link') {
+				const prior =
+					replace.content?.$type === 'page.atmo.content#link' ? { ...replace.content } : {};
+				if ('image' in prior) delete prior.image;
+				node.content = {
+					...prior,
+					...node.content,
+					...(href && { uri: href as `${string}:${string}` })
+				};
+			}
+			// Only the photo and its crop change. Keep sibling uploads (and any icon
+			// on this link), placement, labels and extension fields in the same edit.
+			const tasks = tasksOf(this.doc, this.page, everyId([story ?? replace])).filter(
+				(t) =>
+					t.node !== replace.id ||
+					!('field' in t) ||
+					(t.field !== 'content.image' && t.field !== 'content')
+			);
+			for (const task of call.args.tasks ?? [])
+				tasks.push({
+					...task,
+					node: replace.id,
+					...(settings.alt ? { alt: settings.alt } : {})
+				} as PageTask);
+			const updated = story
+				? {
+						...patchBlock(story, { phoneFrame: undefined }),
+						children: story.children?.map((child) => (child.id === replace.id ? node : child))
 					}
-				}
-			]);
+				: node;
+			if (!this.#run([{ name: 'replaceNode', args: { page: this.open, node: updated, tasks } }])) {
+				URL.revokeObjectURL(url);
+				this.say('Could not replace the image.');
+			}
 			return;
 		}
 		const result = this.addNode(image.type, {}, { file, url });

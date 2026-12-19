@@ -23,6 +23,8 @@ export function attachPhoto(
 		ed.say('Choose a PNG, JPEG, GIF, WebP or SVG up to 10 MB.');
 		return;
 	}
+	const previous = current.children?.find(photoNode);
+	if (previous) return ed.addImageFile(file, previous);
 	const url = URL.createObjectURL(file);
 	const call = pasteFile(ed.doc, file, url, { page: ed.open, id: `photo-${crypto.randomUUID()}` });
 	if (!call || call.name !== 'insertNode') {
@@ -30,8 +32,7 @@ export function attachPhoto(
 		ed.say('Choose an image file.');
 		return;
 	}
-	const previous = current.children?.find(photoNode);
-	const kept = (current.children ?? []).filter((node) => node !== previous);
+	const kept = current.children ?? [];
 	const tasks = tasksOf(ed.doc, ed.page, everyId(kept));
 	if (
 		!ed.replaceBlock(

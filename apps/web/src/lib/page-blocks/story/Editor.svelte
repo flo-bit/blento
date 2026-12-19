@@ -408,6 +408,7 @@
 						{ed}
 						node={photo}
 						placement="feature"
+						decorative={kind === 'hero'}
 						phone={phone ? { frame: look.phoneFrame, change: changePhone } : undefined}
 						actions={photoActions}
 					/>{/key}

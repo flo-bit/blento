@@ -8,7 +8,7 @@
 		file.value = '';
 		file.click();
 	}
-	async function upload(image?: File) {
+	export async function upload(image?: File) {
 		if (!image) return;
 		if (!/^image\/(png|jpeg|webp|gif)$/.test(image.type) || image.size > 10 * 1024 * 1024)
 			return ed.say('Choose a PNG, JPEG, WebP or GIF under 10 MB.');

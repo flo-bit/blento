@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { Button, Icon, Input, Menu, MenuItem, MenuSeparator, Modal, Select } from '@atmo-dev/kit';
 	import { Ellipsis, ImagePlus, Link, Plus, Trash2, X } from '@sketchyicons/svelte';
+	import { createAttachmentKey } from 'svelte/attachments';
+	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import type { FieldDraft } from './field.ts';
 	import {
 		LIMITS,
@@ -74,8 +76,20 @@
 		event.currentTarget.value = '';
 		const target = picking;
 		picking = null;
-		if (!file || !target || !store) return;
-		if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type))
+		if (file && target) replaceImage(target, file);
+	}
+	const dropKey = createAttachmentKey();
+	function imageProps(p: ProjectView, kind: 'icon' | 'cover') {
+		return {
+			[dropKey]: (element: HTMLElement) =>
+				photoDrop(element, {
+					replace: (file) => replaceImage({ id: p.id, kind }, file)
+				}).destroy
+		};
+	}
+	function replaceImage(target: { id: string; kind: 'icon' | 'cover' }, file: File) {
+		if (!store) return;
+		if (!file.size || !/^image\/(png|jpeg|webp|gif)$/.test(file.type))
 			return ed.say('Choose a PNG, JPEG, WebP or GIF.');
 		if (file.size > 512 * 1024) return ed.say('Choose an image under 512 KB.');
 		const before = store.project(target.id);
@@ -225,6 +239,7 @@
 				{selected}
 				keep={Object.keys(editing).filter((id) => editing[id])}
 				editing
+				{imageProps}
 				onimage={(p, kind) => chooseImage(p, kind)}
 				ondetails={(p, event) => openDetails(p, event.currentTarget as HTMLElement)}
 			>
@@ -424,6 +439,26 @@
 </Modal>
 
 <style>
+	[data-projects-editor] :global(:is(.icon, .cover)[data-press]) {
+		position: relative;
+	}
+	[data-projects-editor] :global(.cover[data-press]:not(.empty):is(:hover, :focus-visible))::after {
+		content: 'Edit image';
+		pointer-events: none;
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		translate: -50% -50%;
+		background: white;
+		color: #18181b;
+		padding: 0.75rem 1.25rem;
+		border-radius: 999px;
+		font:
+			600 1rem system-ui,
+			sans-serif;
+		white-space: nowrap;
+		box-shadow: 0 2px 6px #0003;
+	}
 	/* Tools sit on the card's corner and appear only on hover, focus or selection. */
 	.tools {
 		position: absolute;

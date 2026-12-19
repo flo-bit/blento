@@ -40,7 +40,7 @@ for (const kind of ['Gallery', 'Carousel', 'Marquee']) {
 		await first.click();
 		const track = group.locator('[data-layout]');
 		const scroll = await track.evaluate((el) => el.scrollLeft);
-		await first.getByRole('button', { name: 'Crop image' }).click();
+		await button(page, 'Crop').click();
 		const dialog = page.getByRole('dialog', { name: 'Crop image' });
 		await expect(dialog).toHaveCount(kind === 'Marquee' ? 1 : 0);
 		const surface = kind === 'Marquee' ? dialog.locator('img') : image;
@@ -110,12 +110,14 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await expect(images).toHaveCount(0);
 	await button(page, 'Redo').click();
 	await expect(images).toHaveCount(3);
-	await images.first().click();
+	await button(page, 'Edit image').first().click();
+	await page.keyboard.press('Escape');
 	await button(page, 'Add caption').click();
 	const caption = page.getByRole('textbox', { name: 'Caption' });
 	await caption.fill('On the trail');
 	await caption.press('Enter');
-	await images.last().click();
+	await button(page, 'Edit image').last().click();
+	await page.keyboard.press('Escape');
 	const overlay = group.locator('[data-node]').first().locator('.caption');
 	await overlay.getByText('On the trail').click();
 	await expect(overlay.getByRole('textbox', { name: 'Caption' })).toBeFocused();
@@ -124,7 +126,7 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await expect(overlay).toContainText('On the trail');
 	await group.locator('[data-node]').first().press('ArrowRight');
 	await expect(group.locator('[data-node]').nth(1)).toContainText('On the trail');
-	await group.locator('[aria-pressed=true] .grip').dragTo(images.first());
+	await group.locator('[aria-pressed=true] .grip').dragTo(button(page, 'Edit image').first());
 	await expect(group.locator('[data-node]').first()).toContainText('On the trail');
 	await group.locator('[data-node]').first().press('ArrowRight');
 	await expect(group.locator('[data-node]').nth(1)).toContainText('On the trail');
@@ -329,6 +331,7 @@ test.describe('Narrow media editor', () => {
 			await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
 			const tile = group.locator('[data-node]').first();
 			await tile.tap();
+			await button(page, 'Close dialog').tap();
 			const caption = tile.getByRole('button', { name: 'Add caption' });
 			await caption.tap();
 			await tile.getByRole('textbox', { name: 'Caption' }).press('Enter');
@@ -362,6 +365,7 @@ test.describe('Narrow media editor', () => {
 		await tile.scrollIntoViewIfNeeded();
 		const height = await group.evaluate((el) => el.offsetHeight);
 		await tile.tap();
+		await button(page, 'Close dialog').tap();
 		const replace = tile.getByRole('button', { name: 'Replace photo' });
 		await expect(replace).toBeVisible();
 		await expect(tile.getByRole('button', { name: 'Delete Image 3' })).toBeVisible();

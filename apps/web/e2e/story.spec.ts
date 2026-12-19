@@ -418,8 +418,9 @@ test.describe('small screen', () => {
 			if (kind === 'Split') await photo(page);
 			else {
 				await section.getByLabel('Upload images').setInputFiles('static/home/corgi.webp');
-				await section.locator('img[data-photo]').tap();
 			}
+			await section.getByRole('button', { name: 'Edit image' }).tap();
+			await button(page, 'Close dialog').tap();
 			const image = section.locator(kind === 'Gallery' ? 'img[data-photo]' : 'img');
 			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 			const toggle = section.getByRole('button', { name: 'Crop image' });

@@ -17,6 +17,7 @@
 	} from '#lib/page/image-frame.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { cropZoom } from './crop-zoom.ts';
+	import ImageAction from './ImageAction.svelte';
 
 	const positions = {
 		card: 'bottom-3 left-[3.25rem]',
@@ -35,11 +36,13 @@
 		placement = 'card',
 		phone,
 		layer,
+		decorative = false,
 		actions
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		placement?: keyof typeof positions;
+		decorative?: boolean;
 		// Only Story offers a phone override. All other crops stay on the leaf.
 		phone?: {
 			frame?: ImageFrame;
@@ -52,6 +55,14 @@
 	} = $props();
 	let cluster = $state<HTMLDivElement>();
 	let selected = $derived(ed.selected === node.id);
+	const direct = $derived(
+		!layer &&
+			placement !== 'avatar' &&
+			(placement !== 'feature' || !!actions) &&
+			!node.generatedChildren &&
+			!ed.cardFeed(node) &&
+			(ed.typeOf(node)?.cardType === 'image' || ed.typeOf(node)?.type === 'link')
+	);
 	let active = $state(false);
 	let trigger = $state<HTMLButtonElement>();
 	let viewport = $state<HTMLButtonElement>();
@@ -537,11 +548,21 @@
 		<Icon img={active ? Check : Crop} size={16} />
 	</button>
 {/snippet}
+{#if direct && !active}
+	<ImageAction
+		{ed}
+		{node}
+		{decorative}
+		externalDrop={placement === 'feature' || placement === 'tile'}
+		crop={() => (active = true)}
+	/>
+{/if}
 {#if !layer && actions}
 	<div
 		bind:this={cluster}
 		class={[
 			'photo-actions absolute flex items-center gap-1.5',
+			direct && !selected && 'quiet',
 			positions[placement],
 			active && 'z-40!',
 			!['feature', 'portrait', 'avatar'].includes(placement) && !selected && 'on-hover'
@@ -556,6 +577,14 @@
 {/if}
 
 <style>
+	.photo-actions.quiet:not(:focus-within, :hover) {
+		opacity: 0 !important;
+	}
+	@media (hover: none) {
+		.photo-actions.quiet:not(:focus-within) {
+			pointer-events: none !important;
+		}
+	}
 	/* Extreme banners and tall strips still have a two-finger touch target.
 	   Keep the frame and thus the pan and pinch geometry unchanged. */
 	.stage .reposition::after {
