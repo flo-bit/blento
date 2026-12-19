@@ -79,6 +79,16 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 	await expect(page.locator('#switcher-layout')).toBeVisible();
 	await expect(page.locator('#switcher-layout .design-sample')).toHaveCount(12);
 	await expect(
+		page.getByRole('heading', { name: 'Make a website that feels like you.' })
+	).toBeInViewport();
+	await page.getByRole('link', { name: 'Choose a template' }).click();
+	await expect
+		.poll(() =>
+			page.locator('.starter').evaluate((el) => Math.round(el.getBoundingClientRect().top))
+		)
+		.toBe(0);
+	await expect(page.locator('#switcher-layout')).toBeVisible();
+	await expect(
 		page.locator('#switcher-layout').getByRole('button', { name: 'Canvas' })
 	).toHaveCount(0);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -87,6 +97,7 @@ test('a first visit opens the templates, signs in in one tap, and keeps a theme 
 
 	await page.goto('/?layout=links', { waitUntil: 'networkidle' });
 	await expect(page.locator('#switcher-layout')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Choose a template' })).toHaveCount(0);
 	expect(await heading(page)).toBe('Nunito Variable');
 	// Each theme's name is set in its own type, whatever the page has.
 	await fan(page, /^Themes/);

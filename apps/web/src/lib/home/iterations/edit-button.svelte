@@ -29,7 +29,7 @@
 		/** From the click until the editor takes over: the dock's colors are inverted. */
 		busy?: boolean;
 		/** In the editor's Design: Done instead of a copy. */
-		step?: { label: string; go: () => void; keep?: boolean };
+		step?: { label: string; go: () => void };
 		/** Applies a template still arriving in its fan, before anything is copied. */
 		settle?: () => void;
 	} = $props();
@@ -121,7 +121,7 @@
 	onclick={() => (step ? step.go() : edit())}
 >
 	<span class="piece" style:background={'#' + (busy ? 'ffffff' : colors.fill)}></span>
-	<span class={['label', { keep: step?.keep }]}>{step ? step.label : 'Start editing'}</span>
+	<span class="label">{step ? step.label : 'Start editing'}</span>
 	<svg class="arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true">
 		<path d="M2 10h16M11 3l7 7-7 7" />
 	</svg>
@@ -206,17 +206,14 @@
 		stroke-linejoin: round;
 		transition: translate 250ms ease-in-out;
 	}
-	/* On a narrow screen only the arrow shows; its name stays for assistive technology. */
+	/* The action is more useful on a phone than the arrow. */
 	@media (width < 520px) {
 		.edit {
-			padding-inline: 39px 14px;
+			padding-inline: 36px 13px;
+			font-size: 13px;
 		}
-		.label:not(.keep) {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
+		.arrow {
+			display: none;
 		}
 	}
 	/* Off it goes, while the colors turn. */
