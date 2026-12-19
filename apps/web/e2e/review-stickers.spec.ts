@@ -151,7 +151,7 @@ test('pin follows the moving section, its final layout and Preview', async ({ pa
 		observer.observe(sticker, { attributeFilter: ['style'] });
 		return { samples, observer };
 	});
-	await button(page, 'Move Text section').press('ArrowDown');
+	await button(page, 'Edit text').press('ArrowDown');
 	await expect(page.locator('[data-section]').last()).toHaveAttribute('data-section', 'intro');
 	await expect
 		.poll(() => tracking.evaluate(({ samples }) => new Set(samples.map((f) => f.y)).size))

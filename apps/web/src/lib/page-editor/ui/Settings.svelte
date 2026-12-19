@@ -39,12 +39,14 @@
 		split,
 		fixed = false,
 		structure = false,
+		onCanvas = false,
 		touch = false
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		split: import('#lib/page-blocks/types.ts').SplitControls;
 		structure?: boolean;
+		onCanvas?: boolean;
 		fixed?: boolean;
 		touch?: boolean;
 	} = $props();
@@ -110,7 +112,7 @@
 			>
 				Made in another app. It stays as it is.
 			</p>{/if}
-		{#if structure && kind !== 'profile' && kind !== 'other'}
+		{#if structure && kind !== 'profile'}
 			<SectionOptions {ed} {node} {fixed} />
 		{/if}
 		{#if structure && ed.content[0]?.id !== node.id}
@@ -119,7 +121,7 @@
 				change={(patch) => ed.setSectionLook(node, patch)}
 			/>
 		{/if}
-		{#if structure && !fixed}
+		{#if structure && !fixed && !onCanvas}
 			<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
 				<Button
 					size="sm"

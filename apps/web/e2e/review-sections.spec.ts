@@ -97,10 +97,10 @@ test('side grips preview continuously around a fixed center, cancel and commit o
 test('only section types in the picker; selection stays put and reordering respects reduced motion', async ({
 	page
 }) => {
-	await expect(button(page, 'Grid, section settings')).toHaveCount(0);
-	await expect(button(page, 'Text, section settings')).toHaveCount(0);
+	await expect(button(page, 'Edit grid')).toHaveCount(1);
+	await expect(button(page, 'Edit text')).toHaveCount(1);
 	const insert = button(page, 'New section after Text');
-	await expect(insert).toHaveText('New section');
+	await expect(insert).toHaveAccessibleName('New section after Text');
 	await insert.click();
 	const list = page.locator('[data-section-browser]');
 	await expect(list).toBeVisible();
@@ -111,11 +111,11 @@ test('only section types in the picker; selection stays put and reordering respe
 	}
 	await page.keyboard.press('Escape');
 	const first = page.locator('[data-section]').first();
-	const move = button(page, 'Move Grid section');
+	const move = button(page, 'Edit grid');
 	await move.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 	const initial = await first.boundingBox();
-	await button(page, 'Move Text section').click();
-	await move.click();
+	await button(page, 'Edit text').focus();
+	await move.focus();
 	expect(await first.boundingBox()).toEqual(initial);
 	await page.evaluate(() => {
 		const animate = Element.prototype.animate;
@@ -171,8 +171,9 @@ test.describe('small touch screen', () => {
 				})
 		);
 		await page.reload();
-		const show = button(page, 'Show Legacy on site');
-		await show.tap({ timeout: 30000 });
+		await button(page, 'More actions for Legacy').tap({ timeout: 30000 });
+		const show = page.getByRole('menuitem', { name: 'Show on site' });
+		await show.tap();
 		await expect(show).toHaveCount(0);
 		const grip = button(page, 'Resize Legacy section from left');
 		await grip.evaluate((el) => el.scrollIntoView({ block: 'center' }));

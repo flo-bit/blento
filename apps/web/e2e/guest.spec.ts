@@ -932,7 +932,10 @@ test('List moves cards by handle and keyboard, and clock labels stay editable', 
 test('List text stays editable and timers fit a row in editor and preview', async ({ page }) => {
 	await start(page, 'List');
 	const add = async (name: string) => {
-		await page.getByRole('button', { name: 'Add to List', exact: true }).click();
+		await page
+			.locator('[data-list-rows]')
+			.getByRole('button', { name: 'Add content', exact: true })
+			.click();
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
 	};
 	await add('Text');

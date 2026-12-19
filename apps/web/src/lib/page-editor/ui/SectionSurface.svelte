@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, Checkbox, Label, ToggleGroup, ToggleGroupItem } from '@atmo-dev/kit';
-	import { surfaces, textures, type SectionLook } from '#lib/page/section-look.ts';
+	import { patchBlock } from '#lib/page/blocks.ts';
+	import { surfaces, textures, withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { photoFor } from '../section-photo.ts';
@@ -9,14 +10,24 @@
 	let {
 		ed,
 		section,
-		look,
-		change
+		look
 	}: {
 		ed: EditorState;
 		section: PageNode;
 		look: SectionLook;
-		change: (patch: SectionLook) => void;
 	} = $props();
+	function change(patch: SectionLook) {
+		// Replace a covering Hero fill in the same history entry, but never its photo.
+		if (
+			section.preset === 'hero' &&
+			('surface' in patch || patch.texture) &&
+			document.querySelector(
+				`[data-section="${CSS.escape(section.id)}"] .story-feature.hero:is(.gradient,.accent)`
+			)
+		) {
+			ed.replaceBlock(withSectionLook(patchBlock(section, { tone: 'clear' }), patch));
+		} else ed.setSectionLook(section, patch);
+	}
 	const photo = $derived(photoFor(ed, section.id));
 	const panel = $derived(splitPanel(section));
 	const names = {

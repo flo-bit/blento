@@ -145,6 +145,7 @@
 		<Button
 			size="sm"
 			variant="ghost"
+			data-insertion-trigger
 			onclick={(e) => {
 				e.stopPropagation();
 				onslot(section, { x: 0, y: 0, width: 1, height: 1 });

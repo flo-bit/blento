@@ -28,7 +28,7 @@ for (const width of [1200, 320]) {
 			await split
 				.getByRole('textbox', { name: 'Description' })
 				.fill('A field guide to the night sky.');
-			const style = button('Style Split background');
+			const style = button('Edit split');
 			await style.click();
 			const sheet = page.getByRole('dialog');
 			const file = page.waitForEvent('filechooser');

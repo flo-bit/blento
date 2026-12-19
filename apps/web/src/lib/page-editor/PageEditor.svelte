@@ -111,6 +111,7 @@
 	import { headerSlots, readHeader } from '#lib/page/header.ts';
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
+	import SourceControls from './ui/SourceControls.svelte';
 	import { sectionMotion } from './canvas/section-motion.ts';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
@@ -616,32 +617,16 @@
 	let adding = $state<AddKind | null>(null);
 	let plus = $state<HTMLButtonElement | null>(null);
 	let added = false;
+	let insertionTrigger: HTMLElement | null = null;
+	function rememberInsertionTrigger() {
+		insertionTrigger =
+			document.activeElement?.closest<HTMLElement>(
+				'[data-seam], [data-free], [data-insertion-trigger]'
+			) ?? null;
+	}
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<
-		Record<string, { editText?(id: string): void; addContent?(): void; stacked?(): boolean }>
-	>({});
-	function contentAction(section: PageNode) {
-		const kind = kindOf(section);
-		if (['grid', 'links', 'canvas', 'carousel', 'marquee', 'now'].includes(kind))
-			return () => addLocal(section);
-		if (kind === 'list' && readFeed(section)) return () => ed.openFeed(readFeed(section)!, section);
-		if (kind === 'guestbook' && section.children?.length) return;
-		if (
-			[
-				'gallery',
-				'accordion',
-				'timeline',
-				'hero',
-				'neighbors',
-				'webring',
-				'buttons',
-				'stickers',
-				'guestbook'
-			].includes(kind)
-		)
-			return () => grids[section.id]?.addContent?.();
-	}
+	let grids = $state<Record<string, { editText?(id: string): void; stacked?(): boolean }>>({});
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
 		element: Element;
@@ -814,11 +799,16 @@
 		}
 	}
 	function addLocal(section: PageNode) {
+		rememberInsertionTrigger();
+		ed.select(null);
+		ed.slot = null;
+		ed.currentId = section.id;
 		ed.beginAdd('local', section);
 		adding = 'elements';
 	}
 	function add(to: AddKind, after?: PageNode, before = false) {
 		if (ed.contentOnly) return;
+		rememberInsertionTrigger();
 		if (to === 'elements' || to === 'sections')
 			ed.beginAdd(before ? 'before' : after ? 'seam' : 'global', after);
 		else ed.endAdd();
@@ -989,7 +979,9 @@
 	function closeFocus(event: Event) {
 		const id = ed.selected;
 		event.preventDefault();
-		if (!added && !id) return plus?.focus({ preventScroll: true });
+		const origin = insertionTrigger;
+		insertionTrigger = null;
+		if (!added && !id) return (origin?.isConnected ? origin : plus)?.focus({ preventScroll: true });
 		if (added) {
 			added = false;
 			return void setTimeout(() => {
@@ -1000,7 +992,12 @@
 				if (ed.selected === id && !ed.settingsOpen) focusAdded();
 			}, 60);
 		}
-		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
+		if (!id) return;
+		const key = CSS.escape(id);
+		const trigger =
+			document.querySelector<HTMLElement>(`[data-section-handle] [data-settings="${key}"]`) ??
+			document.querySelector<HTMLElement>(`[data-node="${key}"]`);
+		trigger?.focus({ preventScroll: true });
 	}
 	const split: import('../page-blocks/types.ts').SplitControls = {
 		stacked: (id) => grids[id]?.stacked?.() ?? ed.arrangement === 'default',
@@ -1015,6 +1012,7 @@
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) {
 		if (ed.contentOnly && !quick) return;
+		rememberInsertionTrigger();
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.beginAdd(
@@ -1788,6 +1786,8 @@
 												// Raised while in use, so its seam control paints over the next section.
 												'group/section relative scroll-mt-20 -outline-offset-2 focus-within:z-[1] hover:z-[1]',
 												current && 'z-[1]',
+												// Leave the first boundary accessible below the sticky editor bar.
+												!ed.contentOnly && ed.content[0] === section && 'mt-5',
 												kind === 'grid'
 													? 'px-2 pt-4 pb-8 lg:px-8 lg:pt-8'
 													: (isBlock(kind) || kind === 'links') &&
@@ -1820,9 +1820,16 @@
 													{touch}
 													stacked={kind === 'split' && split.stacked(section.id)}
 													hidden={!!look.hidden}
-													addContent={contentAction(section)}
 													insert={(before) => add('sections', section, before)}
 												/>
+											{/if}
+											{#if !ed.contentOnly && isConnected(section)}
+												<div
+													class="bg-base-50 text-base-700 dark:bg-base-900 dark:text-base-200 relative mx-auto mb-2 flex h-8 w-fit max-w-full items-center rounded-full"
+													class:mt-6={kind === 'list'}
+												>
+													<SourceControls {ed} {section} />
+												</div>
 											{/if}
 											{#if isBlock(kind) && Block}
 												<Block
@@ -1886,6 +1893,20 @@
 														Made in another app. It stays as it is.
 													</p>
 												{/if}
+											{/if}
+											{#if !ed.contentOnly && (kind === 'canvas' || kind === 'marquee' || (kind === 'grid' && section.children?.length))}
+												<Button
+													size="sm"
+													variant="ghost"
+													data-free
+													class="mx-auto mt-2 flex gap-1"
+													onclick={(event) => {
+														event.stopPropagation();
+														addLocal(section);
+													}}
+												>
+													<Icon img={Plus} size={15} />Add content
+												</Button>
 											{/if}
 										</section>
 									</SectionFrame>
@@ -2015,6 +2036,7 @@
 							node={selected}
 							{touch}
 							{split}
+							onCanvas
 							structure={!selectedCard && !ed.contentOnly}
 						/>{/if}
 				{/key}

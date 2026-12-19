@@ -266,7 +266,7 @@ test('Now > Bluesky offers the own Latest post even after another account was ch
 	const now = page.locator('[data-section=now]');
 	await expect(now).toBeVisible();
 	await now.hover();
-	await now.getByRole('button', { name: /^Add to Now/ }).click();
+	await now.getByRole('button', { name: '+ Card', exact: true }).click();
 	await button(page, 'Bluesky').click();
 	const panel = page.locator('[data-integration=bluesky]');
 	// Now takes only the owner's own Latest post: no account switch, no other rows.

@@ -122,7 +122,7 @@ test('explicit section corners also clip each gallery picture', async ({ page })
 	await open(page, 'court');
 	const image = page.locator('.picture').first();
 	await expect(image).toHaveCSS('border-radius', '0px');
-	await button(page, 'Style Gallery background').click();
+	await button(page, 'Edit gallery').click();
 	const style = page.getByRole('dialog');
 	await style.getByRole('radio', { name: 'Plain', exact: true }).click();
 	const corners = style.getByText('Rounded corners', { exact: true });

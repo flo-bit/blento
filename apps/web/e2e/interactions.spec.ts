@@ -48,20 +48,20 @@ test('List header adjusts the width, adds a live row and inserts another section
 	await page.getByRole('radio', { name: 'Advanced' }).click();
 	await b(page, 'Structure').click();
 	const dialog = page.getByRole('dialog');
-	await expect(b(page, 'List, section settings')).toHaveCount(0);
+	await expect(b(page, 'Edit list')).toHaveCount(1);
 	await b(page, 'Resize List section from right').click();
 	await dialog.getByLabel('Width', { exact: true }).selectOption('narrow');
 	await b(page, 'New section after List').click();
 	await dialog.getByRole('button', { name: 'Grid', exact: true }).click();
 	await expect(page.locator('[data-section]')).toHaveCount(2);
-	await b(page, 'Add to List').click();
+	const first = page.locator('[data-section]').first();
+	await first.getByRole('button', { name: 'Add content', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Live', exact: true }).click();
 	await b(page, 'Upcoming events').click();
 	await b(page, 'Add card').click();
-	const first = page.locator('[data-section]').first();
 	await expect(first.getByRole('button', { name: /Edit feed/ })).toContainText('Upcoming events');
 	await expect(page.locator('[data-section]').last().locator('[data-row]')).toHaveCount(0);
-	await b(page, 'Add to List').click();
+	await first.getByRole('button', { name: 'Add content', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Heading', exact: true }).click();
 	await expect(first.locator('[data-row]')).toHaveCount(2);
 	await page.keyboard.press('Escape');
@@ -94,7 +94,10 @@ test('List rows follow the section without jumping back when the width snaps', a
 	await b(page, 'Structure').click();
 	await page.getByRole('radio', { name: 'Advanced' }).click();
 	await b(page, 'Structure').click();
-	await b(page, 'Add to List').click();
+	await page
+		.locator('[data-list-rows]')
+		.getByRole('button', { name: 'Add content', exact: true })
+		.click();
 	await b(page, 'Heading').click();
 	await page.keyboard.press('Escape');
 	const grip = b(page, 'Resize List section from right');

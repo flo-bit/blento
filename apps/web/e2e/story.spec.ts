@@ -29,7 +29,7 @@ async function add(page: Page, name: string) {
 async function changeCard(page: Page, side: string) {
 	await page.mouse.move(10, 10);
 	await page.keyboard.press('Escape');
-	await button(page, 'Split, section settings').click();
+	await button(page, 'Edit split').click();
 	await button(page, `Change ${side} card`).click();
 }
 async function photo(page: Page) {
@@ -84,7 +84,7 @@ test('hero: pending image, section settings, validated action and Preview', asyn
 	await expect(hero.locator('img')).not.toHaveCSS('object-position', '50% 50%');
 	await button(page, 'Done').click();
 	await page.keyboard.press('Escape');
-	await button(page, 'Hero, section settings').click();
+	await button(page, 'Edit hero').click();
 	await button(page, 'Bottom left').click();
 	await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveCount(0);
 	await page.getByRole('combobox', { name: 'Height', exact: true }).selectOption('compact');
@@ -138,14 +138,16 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 	const before = (await media.boundingBox())!.width;
 	await split.getByRole('slider', { name: 'Column width' }).press('ArrowRight');
 	await expect.poll(async () => (await media.boundingBox())!.width).toBeGreaterThan(before);
-	await button(page, 'Swap sides').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap sides' }).click();
 	await expect
 		.poll(async () => (await media.boundingBox())!.x > (await copy.boundingBox())!.x)
 		.toBe(true);
 	await split.hover();
 	await page.screenshot({ path: info.outputPath('desktop.png') });
 	await page.getByRole('radio', { name: 'Phone' }).click();
-	await button(page, 'Swap phone order').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap phone order' }).click();
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	await page.reload();
 	await page.setViewportSize({ width: 320, height: 780 });
@@ -153,7 +155,7 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 	await expect(split.locator('[data-node]')).toHaveCount(2);
 	await split.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: info.outputPath('phone.png') });
-	await button(page, 'Split, section settings').click();
+	await button(page, 'Edit split').click();
 	await expect(page.getByText('Panel color', { exact: true })).toHaveCount(0);
 	await expect(button(page, 'Change top card')).toContainText('Button');
 	await expect(button(page, 'Change bottom card')).toContainText('Clock');
@@ -193,12 +195,13 @@ test('split: a narrow desktop stack swaps the visible order and keeps wide sides
 	const copy = split.locator('[data-split-side=copy]');
 	await grip.press('Home');
 	const checkSide = async (side: string, content: string) => {
-		await button(page, 'Split, section settings').click();
+		await button(page, 'Edit split').click();
 		await expect(button(page, `Change ${side} card`)).toContainText(content);
 		await page.keyboard.press('Escape');
 	};
 	await checkSide('top', 'Photo panel');
-	await button(page, 'Swap stack order').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap stack order' }).click();
 	await checkSide('top', 'Title & buttons');
 	await expect
 		.poll(async () => (await copy.boundingBox())!.y < (await media.boundingBox())!.y)
@@ -307,7 +310,7 @@ test('split: photo, alt text, responsive ordering and undo remove', async ({ pag
 	await expect(img).not.toHaveCSS('object-position', '50% 50%');
 	const position = await img.evaluate((el) => getComputedStyle(el).objectPosition);
 	await button(page, 'Done').click();
-	await button(page, 'Split, section settings').click();
+	await button(page, 'Edit split').click();
 	await field(page, 'Alt text').fill('Two color swatches');
 	await page.getByRole('radio', { name: 'Right', exact: true }).click();
 	await page.getByRole('radio', { name: 'Photo first', exact: true }).click();
@@ -387,15 +390,16 @@ test.describe('small screen', () => {
 		page
 	}, info) => {
 		await add(page, 'Split');
-		await button(page, 'Split, section settings').tap();
+		await button(page, 'Edit split').tap();
 		await button(page, 'Change bottom card').tap();
 		await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).tap();
 		const split = page.locator('[data-story=split]');
 		await expect(split.getByRole('button', { name: 'Clock', exact: true })).toBeVisible();
-		await button(page, 'Swap phone order').tap();
+		await button(page, 'More actions for Split').tap();
+		await page.getByRole('menuitem', { name: 'Swap phone order' }).tap();
 		await split.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: info.outputPath('touch.png') });
-		await button(page, 'Split, section settings').tap();
+		await button(page, 'Edit split').tap();
 		await button(page, 'Change top card').tap();
 		await button(page, 'Title & buttons').tap();
 		await expect(field(page, 'Split title')).toBeVisible();

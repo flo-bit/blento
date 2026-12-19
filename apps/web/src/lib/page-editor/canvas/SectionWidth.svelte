@@ -217,10 +217,7 @@
 		class={[
 			'grip absolute z-10 grid touch-none place-items-center rounded-full',
 			side === 1 ? 'right-0' : 'left-0',
-			!visible &&
-				!open &&
-				!drag &&
-				'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'
+			!visible && !open && !drag && 'opacity-0 hover:opacity-100 focus-visible:opacity-100'
 		]}
 		style:top={drag ? `${drag.top}px` : '50%'}
 		style:translate="0 -50%"
