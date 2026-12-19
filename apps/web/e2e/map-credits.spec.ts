@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { start } from './fixtures/start.ts';
 
 // Map credits: one small notice per card that opens to the full list, on both looks, in the
 // editor and in preview. External tiles are blocked, so only the credits are under test.
@@ -24,7 +25,7 @@ const cardBox = (credits: Locator) =>
 
 async function addMap(page: Page, look: 'Watercolor' | 'Standard', link = false) {
 	const b = (name: string) => page.getByRole('button', { name, exact: true });
-	await b('Add a card').tap();
+	await page.locator('[data-plus]').tap();
 	await b('Map').tap();
 	await page.getByRole('textbox', { name: 'City or public place' }).fill('Berlin');
 	await b('Find').tap();
@@ -49,7 +50,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 		return route.request().method() === 'GET' ? route.continue() : route.abort();
 	});
 	await page.goto('/edit/try');
-	await page.getByRole('button', { name: 'Start editing', exact: true }).tap();
+	await start(page, 'Grid');
 });
 
 for (const look of ['Watercolor', 'Standard'] as const) {

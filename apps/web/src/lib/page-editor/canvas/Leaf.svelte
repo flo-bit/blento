@@ -328,6 +328,7 @@
 			href={controls.kind === 'atmochiPet' ? ATMOCHI : 'https://rpg.actor'}
 			target="_blank"
 			rel="noopener noreferrer"
+			onpointerdown={(event) => event.stopPropagation()}
 			onclick={(event) => event.stopPropagation()}
 		>
 			{controls.kind === 'atmochiPet' ? 'Open Atmochi' : 'Open rpg.actor'}

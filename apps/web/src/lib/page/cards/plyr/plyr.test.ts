@@ -54,7 +54,7 @@ describe('plyr.fm card', () => {
 			undefined
 		]) {
 			const html = await draw('plyr-fm', href);
-			expect(html).toContain('Missing plyr.fm URL');
+			expect(html).toContain('Invalid plyr.fm link');
 			expect(html).not.toContain('evil.example');
 			expect(html).not.toContain('<iframe');
 		}

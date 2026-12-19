@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { start } from './fixtures/start.ts';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
 
@@ -28,7 +29,7 @@ test('new map picker follows the site style, page override and reset', async ({
 	}
 	async function checkDefault(name: string) {
 		await page.keyboard.press('Escape');
-		await b('Add a card').tap();
+		await page.locator('[data-plus]').tap();
 		await b('Map').tap();
 		await expect(dialog.getByRole('group', { name: 'Map style' })).toHaveCount(0);
 		await dialog.getByRole('textbox', { name: 'City or public place' }).fill('Berlin');
@@ -38,7 +39,7 @@ test('new map picker follows the site style, page override and reset', async ({
 		await expect(dialog.getByText(/default/i)).toHaveCount(0);
 	}
 	await page.goto('/edit/try');
-	await b('Start editing').tap();
+	await start(page, 'Grid');
 	await settings();
 	await radio('Whole site').tap();
 	await radio('Standard').tap();
@@ -107,8 +108,8 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	const map = preview.locator('canvas');
 	const style = (name: string) => page.getByRole('radio', { name, exact: true });
 	await page.goto('/edit/try');
-	await b('Start editing').tap();
-	await b('Add a card').tap();
+	await start(page, 'Grid');
+	await page.locator('[data-plus]').tap();
 	await b('Map').tap();
 	for (const [text, reason] of [
 		['x', 'Enter a city'],
