@@ -335,6 +335,7 @@
 			<span class="field">
 				<span aria-hidden="true">{value || hint}&#8203;</span>
 				<textarea
+					class="inline-copy"
 					data-first={col === 0 ? '' : undefined}
 					aria-label={name}
 					rows="1"
@@ -376,12 +377,12 @@
 						</span>
 					</ActionLabel><button
 						type="button"
-						class="card-action absolute -top-3 -right-3 z-10 size-8 group-focus-within/action:opacity-100! group-hover/action:opacity-100! pointer-fine:opacity-0"
+						class="card-action context-action compact edit-link absolute -top-3 -right-3 z-10 group-focus-within/action:opacity-100! group-hover/action:opacity-100! pointer-fine:opacity-0"
 						aria-label="Change URL"
 						title={destinationLabel(ed, href(link))}
 						onclick={() => edit(index, link)}
 					>
-						<Icon img={Link} size={16} />
+						<Icon img={Link} size={15} /><span class="action-label">Edit link</span>
 					</button>
 				</span>
 			{/each}
@@ -684,6 +685,15 @@
 	}
 	textarea:focus {
 		box-shadow: none;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.story-action .edit-link {
+			top: -1.65rem;
+			max-width: none;
+		}
+		.story-action:not(:hover, :focus-within) .edit-link {
+			pointer-events: none;
+		}
 	}
 	textarea:focus-visible {
 		outline: 1px dashed color-mix(in srgb, currentColor 40%, transparent);

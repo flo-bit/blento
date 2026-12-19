@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { Icon } from '@atmo-dev/kit';
-	import { ChevronDown } from '@sketchyicons/svelte';
+	import { ChevronDown, PenLine } from '@sketchyicons/svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { layoutsFor, readFeed } from '../../page/feed.ts';
 	import GrainSource from './GrainSource.svelte';
@@ -68,7 +68,8 @@
 	</button>
 	<button
 		type="button"
-		class={control}
+		class={[control, 'source']}
+		title="Edit source"
 		aria-label={sourcesDescription(feed.sources, known)}
 		aria-haspopup="dialog"
 		aria-expanded={open?.what === 'source'}
@@ -76,10 +77,13 @@
 		onclick={(event) => show(event, 'source')}
 	>
 		<SourceLogo kinds={sourceKinds(feed.sources)} size={13} />
-		<span class="max-w-[9rem] truncate max-sm:max-w-[6.5rem]">
-			{sourcesLabel(feed.sources, known)}
+		<span class="grid max-w-[9rem] min-w-0 max-sm:max-w-[6.5rem]">
+			<span class="summary col-start-1 row-start-1 truncate">
+				{sourcesLabel(feed.sources, known)}
+			</span>
+			<span class="hint col-start-1 row-start-1 truncate">Edit source</span>
 		</span>
-		<Icon img={ChevronDown} size={12} class="shrink-0" />
+		<Icon img={PenLine} size={12} class="shrink-0" />
 	</button>
 	{#if open?.what === 'layout'}
 		{#snippet layouts()}
@@ -126,10 +130,18 @@
 	<button
 		type="button"
 		class={control}
+		title="Edit source"
 		aria-label="Source: Grain"
 		data-source-button
 		onclick={(event) => show(event, 'source')}
 	>
-		<SourceLogo kinds={['grain']} size={13} />Grain<Icon img={ChevronDown} size={12} />
+		<SourceLogo kinds={['grain']} size={13} />Grain<Icon img={PenLine} size={12} />
 	</button>
 {/if}
+
+<style>
+	.source:not(:hover, :focus-visible) .hint,
+	.source:is(:hover, :focus-visible) .summary {
+		visibility: hidden;
+	}
+</style>

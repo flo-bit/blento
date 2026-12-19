@@ -1,0 +1,53 @@
+/* Keep editable copy in the site's type, including over a photo or accent surface. */
+[data-atmo-site='editor']
+	[data-section]
+	:is(.inline-copy, [contenteditable='true'][role='textbox']):is(:hover, :focus-visible),
+[data-atmo-site='editor'] [data-node]:focus-visible .inline-copy {
+	outline: 1px dashed color-mix(in srgb, currentColor 45%, transparent);
+	outline-offset: 2px;
+	border-radius: 0.25rem;
+	background-color: color-mix(in srgb, currentColor 5%, transparent);
+}
+[data-atmo-site='editor'] [data-node] [data-inline].inline-copy {
+	outline-offset: -1px;
+}
+
+/* Reuse the canvas button surface. Only the button itself takes pointer events. */
+[data-atmo-site='editor'] .card-action.context-action {
+	display: inline-flex;
+	justify-content: center;
+	gap: 0.375rem;
+	width: auto;
+	max-width: calc(100% - 1.5rem);
+	padding-inline: 0.625rem;
+	font: 500 0.75rem/1 system-ui;
+	letter-spacing: normal;
+	text-transform: none;
+	white-space: nowrap;
+}
+[data-atmo-site='editor'] .context-action:focus-visible {
+	outline: 2px solid var(--color-accent-500);
+	outline-offset: 2px;
+}
+@media (hover: none), (pointer: coarse) {
+	[data-atmo-site='editor'] [data-node] .context-action.on-hover {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	[data-atmo-site='editor'] .card-action.context-action.compact {
+		width: 2rem;
+		padding-inline: 0;
+	}
+	.context-action.compact > .action-label {
+		display: none;
+	}
+}
+@container card (width < 9rem) or (height < 5rem) {
+	[data-atmo-site='editor'] .card-action.context-action {
+		width: 2rem;
+		padding-inline: 0;
+	}
+	.context-action > .action-label {
+		display: none;
+	}
+}

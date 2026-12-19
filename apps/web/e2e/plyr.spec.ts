@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { start } from './fixtures/start.ts';
 
 // The plyr.fm card in the guest editor and its Preview, against a stubbed plyr.fm: it loads
 // without a gate, plays only on a press, hands provider-only tracks to plyr.fm's own player and
@@ -92,22 +93,62 @@ test.beforeEach(async ({ page, baseURL }) => {
 			return route.abort();
 		}
 	);
-	await page.goto('/edit/try');
-	await page.getByRole('button', { name: 'Start editing' }).click({ timeout: 60_000 });
+});
+
+test('audio rows open the exact track URL and inline text remains editable', async ({ page }) => {
+	await page.goto('/edit/try?layout=music');
+	await page.getByRole('button', { name: 'Start editing: Music' }).click({ timeout: 60000 });
+	const row = page.locator('[data-node]').filter({ hasText: 'Transit · 0:38' }).last();
+	await row.hover();
+	await row.getByRole('button', { name: 'Change music' }).click();
+	await expect(page.getByRole('textbox', { name: 'URL' })).toHaveValue(/\/transit\.mp3$/);
+	await page.keyboard.press('Escape');
+	await row.getByRole('button', { name: 'Edit title: Transit · 0:38' }).click();
+	const title = page.getByRole('textbox', { name: 'Title', exact: true });
+	await expect(title).toBeFocused();
+	await expect(title).toHaveValue('Transit · 0:38');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Change music' })).toHaveCount(0);
+	await expect(page.locator('a[href$="/transit.mp3"]')).toHaveCount(1);
 });
 
 async function add(page: Page, rkey: string) {
+	if (page.url() === 'about:blank') {
+		await page.goto('/edit/try');
+		await start(page, 'Grid');
+	}
 	const first = page.getByRole('button', { name: 'Add a card', exact: true });
 	if (await first.isVisible()) await first.click();
-	else {
-		await page.getByRole('button', { name: 'Add', exact: true }).click();
-		await page.getByRole('button', { name: 'Card', exact: true }).click();
-	}
+	else await page.locator('[data-plus]').click();
 	await page.getByLabel('Search, or paste a link').fill(`https://plyr.fm/track/${TRACK(rkey)}`);
 	await expect(page.getByRole('option').first()).toHaveText(/plyr\.fm song/);
 	await page.keyboard.press('Enter');
 }
 const card = (page: Page) => page.locator('[data-plyr]');
+
+for (const width of [390, 820, 1360]) {
+	test.describe(`Music action at ${width}px`, () => {
+		test.use({ viewport: { width, height: 900 }, hasTouch: width < 1000 });
+		test('opens only the source editor and leaves Preview alone', async ({ page }) => {
+			await add(page, 'one');
+			await page.keyboard.press('Escape');
+			const edit = page.getByRole('button', { name: 'Change music' });
+			if (width < 1000) await edit.tap();
+			else {
+				await card(page).locator('xpath=ancestor::*[@data-node][1]').hover();
+				await expect(edit).toHaveCSS('opacity', '1');
+				await edit.press('Enter');
+			}
+			await expect(page.getByRole('dialog').locator('input[type="url"]')).toBeVisible();
+			await expect(page.locator('audio')).toHaveCount(0);
+			await page.keyboard.press('Escape');
+			await page.getByRole('button', { name: 'Preview', exact: true }).click();
+			await expect(edit).toHaveCount(0);
+			await expect(card(page)).toHaveAttribute('data-plyr', 'native');
+		});
+	});
+}
 
 test('loads at once, plays only when pressed and keeps square and round corners', async ({
 	page

@@ -16,11 +16,13 @@
 		ed,
 		node,
 		row,
+		contextual = true,
 		mapDraft = $bindable()
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		row: boolean;
+		contextual?: boolean;
 		mapDraft?: Record<string, unknown>;
 	} = $props();
 	let controls = $derived(controlsFor(ed.typeOf(node), !row));
@@ -34,7 +36,23 @@
 	let open = $state(false);
 	let file = $state<HTMLInputElement>();
 	let replacement = $state<Item>();
-	let action = $derived(controls.target || (controls.image ? 'Replace image' : 'Change source'));
+	const music = $derived(
+		[
+			'spotify-list-embed',
+			'apple-music-embed',
+			'soundcloud-embed',
+			'bandcamp-embed',
+			'plyr-fm',
+			'plyr-fm-collection'
+		].includes(controls.kind)
+	);
+	const hint = $derived(
+		contextual && (controls.source || controls.replace) && (music ? 'Change music' : 'Edit source')
+	);
+	let action = $derived(
+		controls.target ||
+			(controls.image ? 'Replace image' : music && contextual ? 'Change music' : 'Change source')
+	);
 	// In List the timer caption sits inside a BaseCard stacking context. Keep
 	// the invisible hit area underneath so the label still receives clicks.
 	let timer = $derived(row && ['clock', 'countdown'].includes(controls.kind));
@@ -122,10 +140,17 @@
 		title={action}
 		class={wholeCard
 			? ['absolute inset-0 cursor-pointer rounded-[inherit]', timer && '-z-1']
-			: ['card-action absolute bottom-3', identity ? 'right-3' : 'left-3', !selected && 'on-hover']}
+			: [
+					'card-action absolute bottom-3',
+					hint && 'context-action',
+					row && 'compact',
+					identity ? 'right-3' : 'left-3',
+					!selected && 'on-hover'
+				]}
 		onclick={activate}
 	>
 		{#if !wholeCard}<Icon img={controls.image ? Image : PenLine} size={16} />{/if}
+		{#if hint}<span class="action-label">{hint}</span>{/if}
 	</button>
 	{#if replacement && controls.replace}
 		{@const Modal = controls.replace}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Icon, Input, Menu, MenuItem, MenuSeparator, Modal, Select } from '@atmo-dev/kit';
-	import { Ellipsis, ImagePlus, Link, Plus, Trash2, X } from '@sketchyicons/svelte';
+	import { Ellipsis, ImagePlus, PenLine, Plus, Trash2, X } from '@sketchyicons/svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
 	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import type { FieldDraft } from './field.ts';
@@ -275,24 +275,20 @@
 								onmove={(to) => store?.move(p.id, to)}
 							/>
 						{/if}
+						<button
+							type="button"
+							class="card-action context-action compact"
+							aria-label="Edit project: {p.name}"
+							onclick={(event) => openDetails(p, event.currentTarget)}
+						>
+							<Icon img={PenLine} size={14} /><span class="action-label">Edit project</span>
+						</button>
 						<Menu label="{p.name} options" align="end">
 							{#snippet trigger({ props })}
 								<button {...props} type="button" class="more" aria-label="More for {p.name}">
 									<Icon img={Ellipsis} size={16} />
 								</button>
 							{/snippet}
-							<MenuItem
-								icon={Link}
-								onselect={() =>
-									openDetails(
-										p,
-										root?.querySelector(`[data-project="${p.id}"] [data-project-tools]`) ?? null
-									)}
-							>
-								{p.status || p.links.length || p.href
-									? 'Address, status and links'
-									: 'Add address, status or links'}
-							</MenuItem>
 							<MenuItem icon={ImagePlus} onselect={() => chooseImage(p, 'icon')}>
 								{p.icon ? 'Replace icon' : 'Add icon'}
 							</MenuItem>
@@ -477,11 +473,41 @@
 		opacity: 1;
 		pointer-events: auto;
 	}
-	/* Touch has no hover: tools show only on the selected project. */
-	@media (hover: none) {
-		:global([data-projects] [data-project]:not([data-selected])) .tools {
+	.tools .context-action {
+		height: 1.75rem;
+		max-width: none;
+	}
+	/* Anchor the tools to the copy, not the cover. */
+	:global([data-project]:has(> .cover)) .tools {
+		grid-row: 2;
+	}
+	@container (min-width: 44rem) {
+		:global([data-layout='showcase'] [data-project]) .tools {
+			grid-row: 1;
+			grid-column: 2;
+		}
+		:global([data-layout='showcase'] [data-project]:nth-child(even)) .tools {
+			grid-column: 1;
+		}
+	}
+	@media (hover: hover) {
+		:global([data-project]:has(:is([data-press], textarea):hover)) .tools:not(:focus-within) {
 			opacity: 0;
 			pointer-events: none;
+		}
+	}
+	@media (hover: none), (pointer: coarse) {
+		.tools {
+			opacity: 1;
+			pointer-events: auto;
+		}
+		:global([data-project]:not([data-selected]))
+			.tools:not(:focus-within)
+			:global(:is([data-project-grip], .more)) {
+			display: none;
+		}
+		.tools .context-action {
+			order: 1;
 		}
 	}
 	:global([data-layout='directory']) .tools {

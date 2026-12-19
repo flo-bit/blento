@@ -7,6 +7,7 @@
 		EyeOff,
 		GripVertical,
 		Palette,
+		PenLine,
 		Plus,
 		SlidersHorizontal,
 		Trash2
@@ -197,9 +198,10 @@
 			!hidden &&
 			!paper &&
 			!drag &&
-			(touch
-				? 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
-				: 'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'),
+			!touch &&
+			'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100',
+		kind !== 'canvas' && !paper && !drag && !hidden && !touch && 'contextual',
+		touch && !current && !hidden && kind !== 'canvas' && 'quiet',
 		inner &&
 			kind !== 'gallery' &&
 			kind !== 'canvas' &&
@@ -260,11 +262,12 @@
 				else ed.select(section.id, true);
 			}}
 		>
-			<span class="truncate">{name}</span><Icon
-				img={SlidersHorizontal}
-				size={14}
-				class="shrink-0"
-			/>
+			{#if kind === 'canvas'}
+				<span class="truncate">{name}</span><Icon img={SlidersHorizontal} size={14} />
+			{:else}
+				<Icon img={PenLine} size={14} class="shrink-0" />
+				<span class="truncate">{kind === 'list' ? 'Edit source' : 'Edit section'}</span>
+			{/if}
 		</button>
 	{:else}
 		<span class="truncate px-2 text-xs font-medium">{name}</span>
@@ -382,6 +385,31 @@
 		left: 0.75rem;
 		max-width: calc(100% - 1rem);
 		scroll-margin-top: 5rem;
+	}
+	/* The selected card or field has its own controls. Do not mask them with the section tools. */
+	:global(
+			section[data-section]:has(
+					:is(
+						[data-node],
+						[data-project],
+						[contenteditable],
+						textarea,
+						input,
+						[data-press],
+						[data-action='crop'],
+						.story-action,
+						.media,
+						[data-photo]
+					):hover
+				)
+		)
+		.contextual:not(:hover, :focus-within) {
+		opacity: 0;
+		pointer-events: none;
+	}
+	/* Keep a single direct touch target on inactive sections. */
+	.quiet > button:not([data-settings]) {
+		display: none;
 	}
 	.canvas-handle {
 		top: 0.5rem;

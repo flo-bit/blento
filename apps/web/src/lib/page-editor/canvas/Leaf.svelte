@@ -4,6 +4,7 @@
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { Icon } from '@atmo-dev/kit';
+	import { tick } from 'svelte';
 	import { PenLine } from '@sketchyicons/svelte';
 	import Body from '#lib/atmo/view/Body.svelte';
 	import TextView from '#lib/page/cards/text/TextView.svelte';
@@ -13,6 +14,7 @@
 	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
+	import './context-action.css';
 	import FeedRow from './FeedRow.svelte';
 	import { feedMessage } from '../bridge.ts';
 	import { caretOffset } from './caret.ts';
@@ -61,6 +63,7 @@
 		return { ...stored, item: { ...item, cardData: { ...item.cardData, textSize: size } } };
 	});
 	let row = $derived(sections[section.kind].view === 'flow');
+	const contextual = $derived(section.kind !== 'canvas');
 	const feed = $derived(ed.cardFeed(node));
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
@@ -68,6 +71,7 @@
 	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
 	let editing = $state(false);
 	let headingInput = $state<HTMLInputElement>();
+	let linkEditor = $state<LinkEditor>();
 	let codeInput = $state<HTMLTextAreaElement>();
 	$effect(() => {
 		if (editing && codeInput) codeInput.focus({ preventScroll: true });
@@ -188,6 +192,7 @@
 		data-inline
 		class={[
 			'w-full cursor-text',
+			contextual && 'inline-copy',
 			row ? 'hover:bg-base-500/5 min-h-14 rounded-xl px-2 py-3 break-words' : 'h-full'
 		]}
 		onclick={start}
@@ -238,6 +243,7 @@
 				data-inline
 				class={[
 					'cursor-text',
+					contextual && 'inline-copy',
 					row
 						? 'line-clamp-1 w-full'
 						: 'line-clamp-1 min-w-0 wrap-anywhere [@container(height>=2lh)]:line-clamp-2 [@container(height>=3lh)]:line-clamp-3',
@@ -250,7 +256,15 @@
 		{/if}
 	</div>
 {:else if controls.link && (!data.look || row || (controls.kind === 'button' && buttonLook(data.look)) || (ed.selected === node.id && !ed.settingsOpen))}
-	<LinkEditor {ed} {node} {row} look={data.look} button={controls.kind === 'button'} />
+	<LinkEditor
+		bind:this={linkEditor}
+		{ed}
+		{node}
+		{row}
+		{contextual}
+		look={data.look}
+		button={controls.kind === 'button'}
+	/>
 {:else if leaf?.body.kind === 'social' || controls.social}
 	<SocialEditor
 		{ed}
@@ -276,10 +290,29 @@
 			<Body {leaf} {section} editing />
 		{/if}
 	</div>
-	{#if feed && leaf.body.kind === 'list'}
+	{#if contextual && controls.link && !ed.settingsOpen}
+		<!-- A styled link switches to the inline editor on selection. Open its URL in the same gesture. -->
 		<button
 			type="button"
-			class={['card-action absolute bottom-3 left-3', ed.selected !== node.id && 'on-hover']}
+			aria-label="Edit link"
+			class="card-action context-action compact on-hover absolute right-3 bottom-3"
+			onclick={async (event) => {
+				event.stopPropagation();
+				ed.select(node.id);
+				await tick();
+				if (ed.selected === node.id) linkEditor?.editAddress();
+			}}
+		>
+			<Icon img={PenLine} size={14} /><span class="action-label">Edit link</span>
+		</button>
+	{:else if feed && leaf.body.kind === 'list'}
+		<button
+			type="button"
+			class={[
+				'card-action absolute bottom-3 left-3',
+				contextual && 'context-action',
+				ed.selected !== node.id && 'on-hover'
+			]}
 			aria-label="Edit live content"
 			title="Edit live content"
 			onclick={(event) => {
@@ -288,7 +321,9 @@
 				if (feed) ed.openFeed(feed, node);
 			}}
 		>
-			<Icon img={PenLine} size={16} />
+			<Icon img={PenLine} size={16} />{#if contextual}<span class="action-label">
+					Edit source
+				</span>{/if}
 		</button>
 	{/if}
 {:else}
@@ -296,4 +331,10 @@
 		{type?.meta.name ?? 'Made in another app'}
 	</div>
 {/if}
-{#if !controls.text && !controls.link}<CardActions {ed} {node} {row} bind:mapDraft />{/if}
+{#if !controls.text && !controls.link}<CardActions
+		{ed}
+		{node}
+		{row}
+		{contextual}
+		bind:mapDraft
+	/>{/if}
