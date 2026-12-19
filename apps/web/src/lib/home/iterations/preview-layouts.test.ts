@@ -48,10 +48,10 @@ describe('Projects, Studio and Journal as starters', () => {
 	it('Journal: the dated entries are readable inline, including the one with no illustration', () => {
 		const [, ...sections] = read('strip');
 		const entries = sections.slice(0, 3);
-		expect(entries.map(({ preset }) => preset)).toEqual(['split', 'text', 'split']);
+		expect(entries.map(({ preset }) => preset)).toEqual(['split', 'hero', 'split']);
 		for (const [i, entry] of entries.entries()) {
 			const text = texts(entry).join('\n');
-			expect(text.replace(/^## /, '')).toMatch(new RegExp(`^${15 - i} December 2026\\n`));
+			expect(text).toMatch(new RegExp(`^${15 - i} December\\n`));
 			expect(text.length).toBeGreaterThan(180);
 		}
 	});

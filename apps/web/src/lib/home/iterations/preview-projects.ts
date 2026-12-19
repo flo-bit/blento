@@ -2,7 +2,7 @@
 import { block, siteOf, photo, words, type Section } from './preview-content.ts';
 
 const portfolio = siteOf('carousel');
-const sheet = { width: 'wide', corners: 'square' } as const;
+const sheet = { width: 'wide', corners: 'square', space: 'compact' } as const;
 
 export const projects = (): Section[] => [
 	block(
@@ -13,22 +13,22 @@ export const projects = (): Section[] => [
 			words('print-text', portfolio.description),
 			photo('toucan')
 		],
-		{ side: 'left', photoWidth: 55, shape: 'square', position: 3, order: 'text' },
+		{ side: 'left', photoWidth: 56, shape: 'square', position: 3 },
 		sheet
 	),
 	block(
 		'repeat',
 		'split',
 		[
-			words('repeat-title', 'A shoal from one fish'),
+			words('repeat-title', 'Against the tide'),
 			words(
 				'repeat-text',
-				'Alternating rows swim in opposite directions. A few yellow fish stand out against the deep blue water.'
+				'I traced one fish, flipped the stencil and traced it again. The yellow ones came from the scraps around the toucan.'
 			),
 			photo('shoal')
 		],
-		{ side: 'right', photoWidth: 52, shape: 'square', position: 3 },
-		{ ...sheet, space: 'airy' }
+		{ side: 'right', photoWidth: 56, shape: 'square', position: 3 },
+		sheet
 	),
 	block(
 		'mirror',
@@ -37,11 +37,11 @@ export const projects = (): Section[] => [
 			words('mirror-title', 'Half a beetle'),
 			words(
 				'mirror-text',
-				'Three legs, three spots and one antenna. The other half comes from a fold down the middle.'
+				'Three legs, three spots and one antenna. I opened the fold and there was the other half.'
 			),
 			photo('beetle')
 		],
-		{ side: 'left', photoWidth: 48, shape: 'square', position: 3 },
+		{ side: 'left', photoWidth: 56, shape: 'square', position: 3 },
 		sheet
 	)
 ];

@@ -23,10 +23,12 @@ export const essay = (): Section[] => [
 		'hero',
 		[words('essay-title', title.name), words('essay-text', title.description), photo('coast')],
 		{
-			position: 6,
-			overlay: 80,
+			// Set the title in the pale sky and leave the beach at its natural contrast.
+			position: 0,
+			ink: 'dark',
+			overlay: 0,
 			height: 'viewport',
-			phoneFrame: { x: 600, y: 500, zoom: 100 }
+			phoneFrame: { x: 540, y: 500, zoom: 100 }
 		},
 		{ width: 'full', space: 'flush' }
 	),
@@ -44,14 +46,14 @@ export const essay = (): Section[] => [
 		'field-note',
 		'split',
 		[
-			words('note-title', 'At the edge of the frame'),
+			words('note-title', 'One long shore'),
 			words(
 				'note-text',
 				'I lined up the prints on the kitchen table until the sea ran straight across them. For a moment I could walk from the headland to the dunes.'
 			),
 			photo('detail')
 		],
-		{ side: 'right', shape: 'square', position: 6 },
-		{ width: 'wide', space: 'compact' }
+		{ side: 'right', photoWidth: 55, shape: 'landscape', position: 3, order: 'text' },
+		{ width: 'wide', corners: 'square', space: 'airy' }
 	)
 ];

@@ -65,20 +65,20 @@ const examples = {
 	links: { name: 'Open Web Club', description: 'A few of our favorite places on the social web.' },
 	gallery: { name: 'Blue Hour', description: 'A collection of quiet blues.' },
 	music: { name: 'Lumen', description: 'Electronic music from Kyoto' },
-	magazine: { name: 'Off Hours', description: 'A magazine about cities on foot.' },
+	magazine: { name: 'Off Hours', description: 'No. 01 / The city on foot' },
 	carousel: {
 		name: 'Paper Zoo',
 		description:
-			'I cut animals out of colored paper. This toucan started with a big red beak and a tiny scrap of white.'
+			'Three cut-paper prints. I started with a red beak so big I had to fit the rest of the bird around it.'
 	},
 	essay: { name: 'Waterline', description: 'Four coasts, one horizon.' },
-	mosaic: { name: 'Still Studio', description: 'A study of light, in four photographs.' },
-	strip: { name: 'Procida', description: 'Three days on an island in the Bay of Naples.' },
+	mosaic: { name: 'Still Studio', description: 'Four studies in light.' },
+	strip: { name: 'Procida', description: 'Bay of Naples, 2026' },
 	blog: {
 		name: 'Build Notes',
-		description: 'A developer’s notebook on making things for the web.'
+		description: 'A Svelte reading list.'
 	},
-	feed: { name: 'In Passing', description: 'Short notes and experiments from Bluesky.' }
+	feed: { name: 'In Passing', description: 'What I’m building and where I’ll be.' }
 } satisfies Record<Exclude<LayoutId, 'blank' | 'canvas'>, { name: string; description: string }>;
 
 export const siteOf = (layout: LayoutId) =>

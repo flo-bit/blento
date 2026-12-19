@@ -3,26 +3,28 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import { readFeed, withFeed } from '#lib/page/feed.ts';
 import { withSectionLook } from '#lib/page/section-look.ts';
 import type { ListEntry, ViewNode } from '#lib/page/types.ts';
-import { block, siteOf, type Section } from './preview-content.ts';
+import { block, siteOf, words, type Section } from './preview-content.ts';
 
 export const posts = [
 	{
 		href: 'https://svelte.dev/blog/svelte-5-is-alive',
 		date: '2024-10-22',
 		title: 'Svelte 5 is alive',
-		description: 'The Svelte team on rewriting the framework and bringing existing apps along.'
+		description:
+			'The Svelte team explains what changed in the rewrite and how to upgrade an existing app.'
 	},
 	{
 		href: 'https://svelte.dev/blog/runes',
 		date: '2023-09-20',
 		title: 'Introducing runes',
-		description: 'How Svelte tracks changes to state, inside and outside components.'
+		description: 'Why Svelte moved beyond let to track state outside components.'
 	},
 	{
 		href: 'https://svelte.dev/blog/streaming-snapshots-sveltekit',
 		date: '2023-02-21',
 		title: 'Streaming, snapshots, and other new features since SvelteKit 1.0',
-		description: 'Loading a page in pieces and keeping your place when you come back.'
+		description:
+			'How to show the first part of a page before the rest is ready, then keep your place on the way back.'
 	}
 ];
 
@@ -31,19 +33,13 @@ const narrow = { width: 'narrow' } as const;
 const notebook = siteOf('blog');
 
 export const blog = (): Section[] => [
-	withSectionLook(
-		{
-			id: 'preview-intro',
-			kind: 'leaf',
-			preset: 'text',
-			content: {
-				$type: 'page.atmo.content#text',
-				format: 'markdown',
-				text: `## ${notebook.name}\n\n${notebook.description}`
-			}
-		} as PageNode,
-		narrow
-	) as Section,
+	block(
+		'intro',
+		'hero',
+		[words('blog-title', notebook.name), words('blog-description', notebook.description)],
+		{ height: 'compact', tone: 'clear', position: 4 },
+		{ width: 'normal', space: 'compact' }
+	),
 	block('line', 'divider', [], { accent: true }, { ...narrow, space: 'flush' }),
 	withSectionLook(
 		withFeed(

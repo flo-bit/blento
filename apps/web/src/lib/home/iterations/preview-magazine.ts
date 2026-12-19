@@ -1,11 +1,17 @@
 import { block, siteOf, grid, photo, place, written, type Section } from './preview-content.ts';
 
-const line = (id: string, text: string) =>
+const line = (id: string, text: string, title = false) =>
 	written(
 		id,
 		'text',
 		{ text },
-		{ style: { surface: 'transparent', look: 'display', verticalAlign: 'center' } }
+		{
+			style: {
+				surface: 'transparent',
+				look: title ? 'display' : 'auto',
+				verticalAlign: title ? 'bottom' : 'top'
+			}
+		}
 	);
 
 const cover = siteOf('magazine');
@@ -28,12 +34,12 @@ export const magazine = (): Section[] => [
 	grid(
 		'cover',
 		[
-			place(line('name-page', cover.name), [0, 0, 8, 2], [0, 0, 5, 2]),
-			place(line('deck', cover.description), [0, 2, 8, 2], [0, 2, 5, 1]),
-			place({ ...photo('architecture'), id: 'preview-cover-photo' }, [0, 4, 8, 5], [5, 0, 3, 3])
+			place(line('name-page', cover.name, true), [0, 0, 8, 2], [0, 0, 4, 2]),
+			place(line('deck', cover.description), [0, 2, 8, 2], [0, 2, 4, 1]),
+			place({ ...photo('architecture'), id: 'preview-cover-photo' }, [0, 4, 8, 6], [4, 0, 4, 3])
 		],
 		// The transparent masthead uses page ink, so tint the page rather than filling it with accent.
-		{ width: 'full', space: 'flush', surface: 'wash' }
+		{ width: 'full', space: 'flush', surface: 'wash', corners: 'square' }
 	),
 	// Ordinary heading and text rows grow with their copy. No markup to preserve while typing.
 	block(
@@ -44,6 +50,6 @@ export const magazine = (): Section[] => [
 			written(`story-${i}-text`, 'text', { text }, { style: { surface: 'transparent' } })
 		]),
 		undefined,
-		{ width: 'wide', space: 'compact' }
+		{ width: 'normal', bodyLeading: 'relaxed', textMeasure: 'medium' }
 	)
 ];

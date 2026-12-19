@@ -1,32 +1,40 @@
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { feedList, readFeed, withFeed } from '#lib/page/feed.ts';
+import { withSectionLook } from '#lib/page/section-look.ts';
 import type { ListEntry, ViewNode } from '#lib/page/types.ts';
 import { siteOf, type Section } from './preview-content.ts';
 
 const stream = 'preview-stream';
 const byline = siteOf('feed');
+const column = { width: 'narrow' } as const;
 
 /** A regular editable introduction and one native page-owner list. */
 export const feed = (): Section[] => [
-	{
-		id: 'preview-byline',
-		kind: 'leaf',
-		preset: 'text',
-		content: {
-			$type: 'page.atmo.content#text',
-			format: 'markdown',
-			text: `# ${byline.name}\n\n${byline.description}`
-		}
-	} as Section,
-	withFeed(
+	withSectionLook(
 		{
-			id: stream,
-			kind: 'container',
-			preset: 'list',
-			layout: { $type: 'page.atmo.layout#flow' }
+			id: 'preview-byline',
+			kind: 'leaf',
+			preset: 'text',
+			content: {
+				$type: 'page.atmo.content#text',
+				format: 'markdown',
+				text: `# ${byline.name}\n\n${byline.description}`
+			}
 		} as PageNode,
-		{ sources: [{ kind: 'posts', count: 3 }], count: 3 }
+		{ ...column, surface: 'wash', corners: 'square', headingTracking: 'tight' }
+	) as Section,
+	withSectionLook(
+		withFeed(
+			{
+				id: stream,
+				kind: 'container',
+				preset: 'list',
+				layout: { $type: 'page.atmo.layout#flow' }
+			} as PageNode,
+			{ sources: [{ kind: 'posts', count: 3 }], count: 3 }
+		),
+		{ ...column, space: 'compact' }
 	) as Section
 ];
 

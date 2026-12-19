@@ -31,7 +31,7 @@ describe('Magazine in the editor', () => {
 		]);
 		expect(ed.content[0].children).toMatchObject([
 			{ id: 'preview-name-page', content: { text: 'Off Hours' } },
-			{ id: 'preview-deck', content: { text: 'A magazine about cities on foot.' } },
+			{ id: 'preview-deck', content: { text: 'No. 01 / The city on foot' } },
 			{ id: 'preview-cover-photo', content: { alt: media.architecture.alt } }
 		]);
 	});
