@@ -1,7 +1,15 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import Samples from '#lib/page-editor/design/Samples.svelte';
-import { designs, family, palettes, swatch, type Swatch } from '#lib/page-editor/design/catalog.ts';
+import { contrast } from '@atmo-dev/kit/page-theme';
+import {
+	designs,
+	family,
+	palettes,
+	rgb,
+	swatch,
+	type Swatch
+} from '#lib/page-editor/design/catalog.ts';
 import {
 	effective,
 	layoutDefault,
@@ -143,6 +151,9 @@ describe('the dock', () => {
 					);
 					expect(card).toContain(`--weight: ${candidate.weight}`);
 					expect(card).toContain(`--case: ${candidate.casing ?? 'none'}`);
+					const tracking = { tight: '-0.045em', regular: '0em', open: '0.045em' };
+					expect(card).toContain(`--tracking: ${tracking[candidate.headingTracking ?? 'regular']}`);
+					if (candidate.outline) expect(card).toContain(`data-outline="${candidate.outline}"`);
 				}
 			});
 		}
@@ -164,6 +175,24 @@ describe('the dock', () => {
 			const flat = printInks(['eeeeee', 'ffffff', '111111', 'eeeeee', 'eeeeee']);
 			expect(flat.primary).not.toBe('eeeeee');
 			expect(flat.detail).not.toBe('var(--pop)');
+		}
+	);
+	it.each(['light', 'dark'] as const)(
+		'keeps %s body text and small sample labels legible',
+		(scheme) => {
+			for (const palette of paletteNames) {
+				const colors = swatch({ ...choice, scheme, palette });
+				const [paper, panel, text, accent, field = accent] = colors;
+				const { index, name, primary } = printInks(colors);
+				for (const bg of [paper, panel])
+					expect(contrast(rgb(text), rgb(bg)), palette).toBeGreaterThanOrEqual(7);
+				for (const [fg, bg] of [
+					[index, accent],
+					[name, paper],
+					[primary, field]
+				])
+					expect(contrast(rgb(fg), rgb(bg)), palette).toBeGreaterThanOrEqual(4.5);
+			}
 		}
 	);
 	it('starts closed, with Start editing beside Templates and Themes', () => {

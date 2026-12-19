@@ -66,6 +66,19 @@ export const palettes = {
 	Rainbow: {
 		light: ['ffd34d', 'ffffff', '1b1b1f', 'ff4f9a', '2f55ee'],
 		dark: ['1b1b1f', '302f38', 'ffd34d', 'ff4f9a', '2f55ee']
+	},
+	// Keep the previous pairs addressable, including in hand-mixed and saved designs.
+	Diazo: {
+		light: ['b8e3ff', 'e9f8ff', '092866', '0645cc', '005783'],
+		dark: ['062580', '0b3599', 'f1fdff', '76eeff', 'ffee91']
+	},
+	Acid: {
+		light: ['d5fa43', 'fffffa', '10100e', '171714', '6036bd'],
+		dark: ['131313', '202020', 'dbff53', 'd5fa43', 'b693ff']
+	},
+	Dusk: {
+		light: ['d5ceff', 'f4f3ff', '19143e', '4830aa', 'bc3064'],
+		dark: ['0b0921', '241d4d', 'faf3ff', 'ada7ff', 'ff9ca7']
 	}
 } satisfies Record<string, Record<Mode, Swatch>>;
 export type Palette = keyof typeof palettes;
@@ -103,7 +116,8 @@ export const wobbly: Design = {
 	body: 'nunito',
 	cardRadius: 'xl',
 	buttonRadius: 'full',
-	surface: 'flat',
+	surface: 'elevated',
+	shadow: 'lift',
 	density: 'normal',
 	headingTracking: 'tight',
 	weight: 900,
@@ -123,7 +137,7 @@ export const designs: Design[] = [
 		surface: 'flat',
 		density: 'compact',
 		headingTracking: 'tight',
-		weight: 900,
+		weight: 800,
 		rule: 'solid',
 		cardLooks: { text: 'display', clock: 'stacked', button: 'index' }
 	},
@@ -138,7 +152,7 @@ export const designs: Design[] = [
 		buttonRadius: 'none',
 		surface: 'bordered',
 		density: 'spacious',
-		headingTracking: 'tight',
+		headingTracking: 'regular',
 		bodyLeading: 'relaxed',
 		weight: 550,
 		italic: true,
@@ -159,7 +173,7 @@ export const designs: Design[] = [
 		buttonRadius: 'full',
 		surface: 'elevated',
 		density: 'normal',
-		headingTracking: 'tight',
+		headingTracking: 'regular',
 		weight: 900,
 		casing: 'lowercase',
 		texture: 'dots',
@@ -179,32 +193,34 @@ export const designs: Design[] = [
 		buttonRadius: 'none',
 		surface: 'bordered',
 		density: 'compact',
-		headingTracking: 'regular',
-		weight: 550,
+		headingTracking: 'tight',
+		weight: 700,
 		casing: 'lowercase',
+		bodyLeading: 'relaxed',
 		texture: 'lines',
 		border: 1,
-		outline: 'muted',
+		outline: 'ink',
 		rule: 'dashed',
 		cardLooks: { text: 'code', clock: 'auto', button: 'brackets' }
 	},
 	{
 		name: 'Blueprint',
-		palette: 'Cobalt',
+		palette: 'Diazo',
 		scheme: 'dark',
 		preset: 'mono-1',
 		heading: 'geist-mono',
 		body: 'geist',
-		cardRadius: 'sm',
-		buttonRadius: 'sm',
+		cardRadius: 'none',
+		buttonRadius: 'none',
 		surface: 'bordered',
 		density: 'normal',
 		headingTracking: 'open',
 		weight: 550,
 		casing: 'uppercase',
 		texture: 'grid',
-		border: 1,
+		border: 2,
 		outline: 'ink',
+		rule: 'double',
 		cardLooks: { text: 'display', clock: 'analog', button: 'hairline' }
 	},
 	{
@@ -214,7 +230,7 @@ export const designs: Design[] = [
 		preset: 'playful-1',
 		heading: 'source-serif-4',
 		body: 'nunito',
-		cardRadius: 'sm',
+		cardRadius: 'md',
 		buttonRadius: 'lg',
 		surface: 'elevated',
 		density: 'spacious',
@@ -222,12 +238,14 @@ export const designs: Design[] = [
 		weight: 900,
 		italic: true,
 		texture: 'grain',
+		border: 3,
+		outline: 'muted',
 		shadow: 'lift',
 		cardLooks: { text: 'note', clock: 'analog', button: 'marker' }
 	},
 	{
 		name: 'Brutalist',
-		palette: 'Voltage',
+		palette: 'Acid',
 		scheme: 'light',
 		preset: 'mono-1',
 		heading: 'geist',
@@ -256,14 +274,14 @@ export const designs: Design[] = [
 		surface: 'flat',
 		density: 'spacious',
 		headingTracking: 'open',
-		weight: 350,
+		weight: 450,
 		casing: 'uppercase',
 		bodyLeading: 'airy',
 		cardLooks: { text: 'display', clock: 'auto', button: 'underline' }
 	},
 	{
 		name: 'Midnight',
-		palette: 'Ultraviolet',
+		palette: 'Dusk',
 		scheme: 'dark',
 		preset: 'classic-1',
 		heading: 'geist',
@@ -273,7 +291,8 @@ export const designs: Design[] = [
 		surface: 'elevated',
 		density: 'normal',
 		headingTracking: 'tight',
-		weight: 700,
+		weight: 550,
+		bodyLeading: 'relaxed',
 		texture: 'glow',
 		border: 1,
 		outline: 'muted',
@@ -287,7 +306,7 @@ export const designs: Design[] = [
 		preset: 'classic-1',
 		heading: 'source-serif-4',
 		body: 'geist-mono',
-		cardRadius: 'md',
+		cardRadius: 'lg',
 		buttonRadius: 'sm',
 		surface: 'bordered',
 		density: 'normal',
@@ -296,7 +315,7 @@ export const designs: Design[] = [
 		texture: 'dots',
 		rule: 'dashed',
 		border: 2,
-		outline: 'ink',
+		outline: 'secondary',
 		cardLooks: { text: 'display', clock: 'analog', button: 'stamp' }
 	},
 	wobbly

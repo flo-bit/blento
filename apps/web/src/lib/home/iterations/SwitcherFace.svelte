@@ -22,8 +22,8 @@
 
 	// Keep the paper and accent as the two printing inks. If a custom mix loses the
 	// silhouette, use contrasting ink; for one-color Phosphor use a tint for detail.
-	export function printInks([paper, , , accent, field = accent]: Swatch) {
-		const primary = contrast(rgb(paper), rgb(field)) < 2 ? ink(field) : paper;
+	export function printInks([paper, , text, accent, field = accent]: Swatch) {
+		const primary = contrast(rgb(paper), rgb(field)) < 4.5 ? ink(field) : paper;
 		const close = (other: string) => {
 			const a = rgb(accent);
 			const b = rgb(other);
@@ -31,7 +31,7 @@
 		};
 		return {
 			index: ink(accent),
-			name: ink(paper),
+			name: contrast(rgb(text), rgb(paper)) < 4.5 ? ink(paper) : text,
 			primary,
 			detail:
 				close(field) || close(primary)
@@ -136,7 +136,7 @@
 	.type {
 		font: var(--slant) var(--weight) calc(var(--mark) * 1.1)/1 var(--heading);
 		text-transform: var(--case);
-		letter-spacing: -0.025em;
+		letter-spacing: var(--tracking);
 		text-box: trim-both cap alphabetic;
 	}
 	.type.lowercase {
@@ -165,6 +165,7 @@
 		font: var(--slant) var(--weight)
 			min(var(--type), var(--room) / (var(--letters) * var(--wide, 0.57)))/1.15 var(--heading);
 		text-transform: var(--case);
+		letter-spacing: var(--tracking);
 	}
 	:global(.small) .face {
 		--start: 23px;
