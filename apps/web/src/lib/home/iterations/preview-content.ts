@@ -60,10 +60,10 @@ export function photoUrl(origin: string, link: string) {
 const examples = {
 	grid: {
 		name: 'Mina Mori',
-		description: 'I ride my bike around Osaka and photograph the city after dark.'
+		description: 'I cycle through Osaka after dark, camera in my handlebar bag.'
 	},
-	links: { name: 'Open Web Club', description: 'A few of our favorite places on the social web.' },
-	gallery: { name: 'Blue Hour', description: 'A collection of quiet blues.' },
+	links: { name: 'Open Web Club', description: 'Our bookmarks for the open social web.' },
+	gallery: { name: 'Blue Hour', description: 'Six studies in fading light.' },
 	music: { name: 'Lumen', description: 'Electronic music from Kyoto' },
 	magazine: { name: 'Off Hours', description: 'No. 01 / The city on foot' },
 	carousel: {

@@ -21,7 +21,8 @@ describe('what the simple layouts say', () => {
 	});
 
 	it('gallery: is one line and photos, without a link', () => {
-		expect(siteOf('gallery').description).toBe('A collection of quiet blues.');
+		expect(siteOf('gallery').description).toBe('Six studies in fading light.');
+		expect(simpleSections('gallery')[0].children).toHaveLength(6);
 		expect(JSON.stringify(simpleSections('gallery', origin))).not.toMatch(/https?:/);
 	});
 
@@ -38,6 +39,7 @@ describe('what the simple layouts say', () => {
 		const top = (id: string) => cards.find((card) => card.id === id)!.placement.default.y;
 		expect(cards[0].id).toBe('preview-ride');
 		expect(JSON.stringify(cards[0])).toContain('openstreetmap.org/directions');
+		expect(top('preview-city')).toBe(0);
 		expect(top('preview-ride')).toBeLessThan(top('preview-map'));
 	});
 

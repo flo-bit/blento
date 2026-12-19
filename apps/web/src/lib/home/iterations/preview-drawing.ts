@@ -70,6 +70,32 @@ export const bicycle = {
 			],
 			8
 		),
+		// Mina's camera bag hangs just below the bars.
+		line([
+			[150, 68],
+			[157, 63],
+			[168, 61],
+			[176, 63],
+			[179, 78],
+			[175, 82],
+			[154, 85],
+			[150, 68]
+		]),
+		line(
+			[
+				[152, 72],
+				[163, 72],
+				[177, 69]
+			],
+			3
+		),
+		line(
+			[
+				[165, 69],
+				[166, 75]
+			],
+			4
+		),
 		// Crank, pedals and hubs.
 		ring(...crank, 8),
 		line([[84, 142], crank, [100, 114]]),
