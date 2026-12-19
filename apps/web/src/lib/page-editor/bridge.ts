@@ -9,6 +9,7 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import { detectPlatform, platformsData } from '#lib/page/platforms.ts';
 import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import type { Leaf } from '#lib/page/types.ts';
+import { emptyFeed, guestFeed } from './feed-status.ts';
 import { feedNames, feedTitle, readFeed } from '../page/feed.ts';
 
 /** Only the repository Look changes which GitHub source the server reads. Use the
@@ -26,8 +27,7 @@ export function repositoryPreviews(leaves: Iterable<Leaf | null>): string[] {
 export function feedMessage(leaf: Leaf | null | undefined) {
 	const body = leaf?.body;
 	if (body?.kind === 'fallback') return body.description || 'Preview unavailable.';
-	if (body?.kind === 'list' && !body.entries?.length && !body.events)
-		return 'No entries to show yet.';
+	if (body?.kind === 'list' && !body.entries?.length && !body.events) return emptyFeed;
 	return undefined;
 }
 
@@ -68,13 +68,10 @@ export function leafOf(
 		const feed = readFeed(node);
 		const legacy: Record<string, string> = {
 			publicationList: feedNames.blog,
-			upcomingEvents: feedNames.events,
-			blueskyFeed: feedNames.posts,
-			rssFeed: feedNames.rss
+			upcomingEvents: feedNames.events
 		};
 		const title = feed ? feedTitle(feed) : legacy[read.kind];
-		if (title)
-			leaf.body = { kind: 'fallback', title, description: 'Your content appears after sign-in.' };
+		if (title) leaf.body = { kind: 'fallback', title, description: guestFeed };
 	}
 	return leaf;
 }

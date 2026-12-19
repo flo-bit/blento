@@ -5,6 +5,7 @@
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 	import { useNow } from './clock.svelte.ts';
+	import FeedExample from '../articles/FeedExample.svelte';
 	import EventClassic from './EventClassic.svelte';
 	import Invite from './Invite.svelte';
 	import { parseEventUri, toInvite } from './invite.ts';
@@ -29,10 +30,12 @@
 				)
 			: undefined
 	);
-	const now = useNow();
+	const now = useNow(() => !props.editing && !!settings.uri && !classic);
 </script>
 
-{#if classic}
+{#if props.editing && !settings.uri}
+	<FeedExample kind="events" look={settings.look} hint="Add an event URL" />
+{:else if classic}
 	<EventClassic {...props} />
 {:else if invite}
 	<div class={['h-full', settings.label && 'pt-8']}>

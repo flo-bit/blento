@@ -5,6 +5,7 @@
 	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
+	import FeedExample from '../articles/FeedExample.svelte';
 	import Articles from '../articles/Articles.svelte';
 	import { normalizeFeedUrl } from './util.ts';
 
@@ -23,7 +24,8 @@
 	const settings = $derived(data?.settings ?? {});
 	const canEdit = () => editing || !!host.canEdit?.();
 
-	const feedUrl = $derived(normalizeFeedUrl((settings.href as string | undefined) ?? ''));
+	const address = $derived(typeof settings.href === 'string' ? settings.href.trim() : '');
+	const feedUrl = $derived(normalizeFeedUrl(address));
 	const preloaded = $derived(data?.loaded as RssFeedItem[] | undefined);
 	let feed = $state<RssFeedItem[] | undefined>();
 	let pending = $state(true);
@@ -52,10 +54,12 @@
 </script>
 
 <div class={['flex h-full flex-col', settings.label && 'pt-8']}>
-	{#if !feedUrl}
+	{#if editing && !address}
+		<FeedExample kind="rss" look={settings.look} hint="Add an RSS or Atom URL" />
+	{:else if !feedUrl}
 		<div class="flex h-full items-center justify-center p-4 text-center text-sm opacity-75">
 			{#if canEdit()}
-				Add an RSS feed URL in Source settings.
+				{address ? 'Invalid feed URL' : 'Add an RSS feed URL in Source settings.'}
 			{:else}
 				Feed unavailable
 			{/if}
@@ -78,6 +82,8 @@
 				summaries={settings.showDescription !== false}
 			/>
 		</div>
+	{:else if editing}
+		<FeedExample kind="rss" look={settings.look} hint="No posts in this feed" />
 	{:else}
 		<div class="m-auto grid gap-2 p-4 text-center text-sm">
 			<span>No posts to show</span>
