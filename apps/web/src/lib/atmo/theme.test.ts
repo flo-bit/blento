@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { palette, toColor } from '@atmo-dev/kit/page';
+import { designs, applyChoice, readChoice } from '#lib/page-editor/design/catalog.ts';
 import { nodeColor, sha256, siteTheme, editorTheme, previewTheme } from './theme.ts';
 
 const classic = {
@@ -32,6 +33,24 @@ describe('siteTheme', () => {
 		// Dark follows the class set on <html> (SystemMode.svelte), not the browser preference.
 		expect(theme.css).toContain(":root:where(.dark, [data-theme='dark'])");
 		expect(theme.css).not.toContain('@media');
+	});
+
+	it.each(designs)('exposes $name on the page and canvas, independent of the preset', (design) => {
+		const current = readChoice({}, false);
+		const theme = applyChoice({}, current, { ...current, design });
+		for (const view of [siteTheme, editorTheme]) {
+			expect(view(theme).attributes['data-card-theme']).toBe(design.name);
+			expect(view(theme, { designName: 'Swiss' }).attributes['data-card-theme']).toBe('Swiss');
+			for (const designName of ['Current', 'candy', '<script>', ['Swiss']]) {
+				expect(view(theme, { designName }).attributes).not.toHaveProperty('data-card-theme');
+			}
+			if (design.name === 'Wobbly') {
+				expect(view(theme).attributes).toHaveProperty('data-shaped-cards');
+				expect(view(theme, { cardRadius: 'none' }).attributes).not.toHaveProperty(
+					'data-shaped-cards'
+				);
+			}
+		}
 	});
 
 	it('knows every palette name the migration writes', () => {

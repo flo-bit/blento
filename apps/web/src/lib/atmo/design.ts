@@ -24,6 +24,20 @@ function rgb({ r, g, b }: ThemeColor) {
 const white = { r: 255, g: 255, b: 255 },
 	black = { r: 0, g: 0, b: 0 };
 const surfaces = ['grid', 'dots', 'lines', 'grain', 'glow'];
+// Keep the editor catalog out of the renderer. A preset can back several designs.
+const cardThemes = [
+	'Swiss',
+	'Paperback',
+	'Candy',
+	'Terminal',
+	'Blueprint',
+	'Scrapbook',
+	'Brutalist',
+	'Museum',
+	'Midnight',
+	'Postcard',
+	'Wobbly'
+];
 function object(value: unknown) {
 	return (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<
 		string,
@@ -39,6 +53,8 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 	const finish = object(merged.designFinish),
 		palette = object(merged.designPalette);
 	const attributes: Record<string, string> = {};
+	const name = pick(merged.designName, cardThemes);
+	if (name) attributes['data-card-theme'] = name;
 	let css = '';
 	const weight = finish.weight;
 	if (typeof weight === 'number' && Number.isInteger(weight) && weight >= 100 && weight <= 900) {
@@ -81,7 +97,7 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 				? selector
 				: `${selector}.dark, .dark ${selector}:not(.light)`;
 		attributes['data-design-colors'] = '';
-		if (merged.designName === 'Wobbly') {
+		if (name === 'Wobbly') {
 			const onSecondary =
 				contrast(black, secondary) > contrast(white, secondary) ? 'black' : 'white';
 			css += `${target} { --design-on-secondary: ${onSecondary}; }\n`;
@@ -89,8 +105,7 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 		css += `${target} { --design-paper: ${rgb(paper)}; --design-panel: ${rgb(card)}; --design-ink: ${rgb(ink)}; --design-accent: ${rgb(accent)}; --design-secondary: ${rgb(secondary)}; --design-on: ${on}; --theme-page-bg: ${rgb(paper)}; --theme-text: ${rgb(ink)}; }\n`;
 	}
 	if ('data-design-colors' in attributes) {
-		if (merged.designName === 'Wobbly') {
-			attributes['data-wobbly'] = '';
+		if (name === 'Wobbly') {
 			// A different radius chosen in the editor replaces the irregular grid edges.
 			if (merged.cardRadius === 'xl' || !merged.cardRadius) attributes['data-shaped-cards'] = '';
 		}
