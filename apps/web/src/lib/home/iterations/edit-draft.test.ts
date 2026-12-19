@@ -134,16 +134,28 @@ describe('editable copies of the homepage', () => {
 			{ page: ed.open, id: split.id, kind: 'split' },
 			new File([png], 'replacement.png', { type: 'image/png' })
 		);
+		// Replacing a photo preserves the node and its link. Only this page's upload changes,
+		// even though the study uses the same node ID and original object URL.
 		const replacement = ed.find(split.id)!.node.children!.at(-1)!;
-		expect(replacement.id).not.toBe(cover);
+		expect(replacement.id).toBe(cover);
+		const uploads = ed.pageTasks.filter((task) => task.node === cover);
+		expect(uploads).toHaveLength(1);
+		const [after] = uploads;
+		if (before.kind !== 'uploadImage' || after.kind !== 'uploadImage')
+			throw new Error('Missing cover upload');
+		expect(after.url).not.toBe(before.url);
+		expect(resolveObjectURL(after.url)).toBeTruthy();
+		expect(replacement.content).toMatchObject({ uri: after.url });
+		ed.undo();
+		expect(ed.find(cover)!.node.content).toMatchObject({ uri: before.url });
+		ed.redo();
+		expect(ed.find(cover)!.node.content).toMatchObject({ uri: after.url });
 		ed.openPage(study.rkey);
-		expect(before.kind === 'uploadImage' && resolveObjectURL(before.url)).toBeTruthy();
-		expect(
-			ed.pageTasks.some(
-				(task) =>
-					task.kind === 'uploadImage' && before.kind === 'uploadImage' && task.url === before.url
-			)
-		).toBe(true);
+		expect(resolveObjectURL(before.url)).toBeTruthy();
+		expect(ed.find(cover)!.node.content).toMatchObject({ uri: before.url });
+		expect(ed.pageTasks).toContainEqual(
+			expect.objectContaining({ kind: 'uploadImage', node: cover, url: before.url })
+		);
 		ed.rename(ed.page, 'New name');
 		ed.setPath(ed.page, 'another-slug');
 		ed.edit((draft) => moveNavigation(draft, 1, 3));
