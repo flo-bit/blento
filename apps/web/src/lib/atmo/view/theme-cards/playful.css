@@ -30,16 +30,18 @@
 }
 
 [data-atmo-site][data-card-theme='Wobbly'][data-shaped-cards]:not([data-surface='flat']) {
-	/* Count cards, not the editor's empty cells and guides. Only tilt a bounded
-	   grid face, never its placement, handles, live maps, players or free canvas. */
-	:nth-child(even of .grid-card, .cell, [data-node]) {
+	/* The editor marks desktop placement order without changing its tab order.
+	   Tilt only the bounded grid face, never handles, maps, players or free canvas. */
+	:nth-child(even of .grid-card, .cell),
+	[data-grid-even] {
 		--lean: 1.25deg;
 		> .card,
 		> div > .card {
 			--shape: var(--s) var(--m) var(--l) var(--m) / var(--m) var(--l) var(--m) var(--s);
 		}
 	}
-	:nth-child(3n of .grid-card, .cell, [data-node]) {
+	:nth-child(3n of .grid-card, .cell),
+	[data-grid-third] {
 		--lean: -0.7deg;
 	}
 	:is(.grid-card, .cell, [data-node] > div) > .card:not([data-card-surface='transparent']) {
@@ -82,27 +84,75 @@
 
 	/* Keep the staggered link stack. A chosen local surface supplies the pill's
 	   colors, not a second rectangle behind it. Track rows keep their own layout. */
-	.list-surface:has(a.row-card:not([data-track])) {
+	.list-surface:has(a.row-card:not([data-track]), div.row-card > .flex-1):not(:has(.track-link)),
+	[data-row] div.row-card:has(> .flex-1):not(:has(.track-link)) {
 		background: none;
 		box-shadow: none;
 		border: 0;
+		outline: none;
 	}
-	:is(.flex-col > a.row-card, .flex-col > .list-surface > a.row-card, [data-row] a.row-card):not(
-		[data-track]
-	) {
-		--fill: var(--design-accent);
-		--on: var(--design-on);
+	/* Only the copy gets the pill in Edit. The URL and upload buttons keep
+	   their original, upright positioning context on the full-width row. */
+	[data-row] div.row-card:has(> .flex-1):not(:has(.track-link)) {
+		padding: 0;
+		> .flex-1 {
+			flex: none;
+			display: flex;
+			flex-direction: column;
+			gap: 0.25rem;
+			box-shadow: var(--theme-card-shadow);
+			border: var(--theme-card-border-width) solid var(--theme-card-border);
+		}
+		> .link-icon {
+			z-index: 1;
+		}
+		> .link-icon:has(img) {
+			position: absolute;
+			left: calc(var(--stagger, 2.5%) + 4%);
+			background: none;
+			border: none;
+			img {
+				width: 100%;
+				height: 100%;
+			}
+		}
+	}
+	:is(.flex-col > a.row-card, .flex-col > .list-surface, [data-row]) {
+		&:nth-child(4n + 2) {
+			--stagger: 13%;
+			--pill-fill: var(--design-ink);
+			--pill-text: var(--design-paper);
+			--pill-lean: max(-1.5deg, atan2(-7px, 100cqw));
+		}
+		&:nth-child(4n + 3) {
+			--stagger: 0%;
+			--pill-fill: var(--design-secondary);
+			--pill-text: var(--design-on-secondary);
+		}
+		&:nth-child(4n) {
+			--stagger: 11.5%;
+			--pill-fill: var(--design-panel);
+			--pill-text: var(--design-ink);
+			--pill-lean: max(-1deg, atan2(-7px, 100cqw));
+		}
+	}
+	:is(
+		.flex-col > a.row-card,
+		.flex-col > .list-surface > a.row-card,
+		[data-row] a.row-card,
+		[data-row] div.row-card:not(:has(.track-link)) > .flex-1
+	):not([data-track]) {
 		position: relative;
 		justify-content: center;
 		width: 86%;
 		min-height: clamp(3.125rem, 12svh - 1.125rem, 4.75rem);
-		margin-left: 2.5%;
+		margin-left: var(--stagger, 2.5%);
 		padding: 0.5rem 1.25rem 0.5rem max(3.75rem, 20%);
 		border-radius: 99px;
-		background: var(--fill);
-		color: var(--on);
-		rotate: min(1.35deg, atan2(7px, 100cqw));
-		&:not(:has(img))::before {
+		background: var(--pill-fill, var(--design-accent));
+		color: var(--pill-text, var(--design-on));
+		rotate: var(--pill-lean, min(1.35deg, atan2(7px, 100cqw)));
+		&:not(:has(img), .row-card:has(> .link-icon img) > .flex-1)::before {
 			content: '↗' / '';
 			position: absolute;
 			top: 50%;
@@ -126,35 +176,13 @@
 		& > span {
 			color: inherit;
 		}
-		& > span:first-of-type {
+		& > span:first-of-type,
+		&.flex-1 > :first-child {
 			font-family: var(--theme-font-heading);
 			font-size: clamp(1.0625rem, 4.75cqw, 1.375rem);
 			font-weight: var(--theme-heading-weight);
 			line-height: 1.1;
 			letter-spacing: -0.04em;
-		}
-		&:nth-child(4n + 2),
-		.flex-col > .list-surface:nth-child(4n + 2) > &,
-		[data-row]:nth-child(4n + 2) & {
-			--fill: var(--design-ink);
-			--on: var(--design-paper);
-			margin-left: 13%;
-			rotate: max(-1.5deg, atan2(-7px, 100cqw));
-		}
-		&:nth-child(4n + 3),
-		.flex-col > .list-surface:nth-child(4n + 3) > &,
-		[data-row]:nth-child(4n + 3) & {
-			--fill: var(--design-secondary);
-			--on: var(--design-on-secondary);
-			margin-left: 0;
-		}
-		&:nth-child(4n),
-		.flex-col > .list-surface:nth-child(4n) > &,
-		[data-row]:nth-child(4n) & {
-			--fill: var(--design-panel);
-			--on: var(--design-ink);
-			margin-left: 11.5%;
-			rotate: max(-1deg, atan2(-7px, 100cqw));
 		}
 		.list-surface[data-card-surface='accent'] & {
 			background: var(--c-bg);
@@ -216,7 +244,8 @@
 	--design-shade:
 		0 2px 0 var(--design-panel), 0 3px 0 var(--design-stroke), 1px 5px 4px -2px rgb(0 0 0 / 0.18),
 		2px 10px 16px -8px rgb(0 0 0 / 0.24);
-	:nth-child(even of .grid-card, .cell, [data-node]) {
+	:nth-child(even of .grid-card, .cell),
+	[data-grid-even] {
 		--tape-angle: 4deg;
 	}
 	.card:not([data-card-surface='transparent']):has(
