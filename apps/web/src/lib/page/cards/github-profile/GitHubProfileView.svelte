@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { siGithub } from 'simple-icons';
+	import AppExample from '../apps/AppExample.svelte';
 	import Button from '../../components/Button.svelte';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
 	import { nodeFor, useLive } from '../live.svelte.ts';
@@ -49,63 +50,90 @@
 	const number = new Intl.NumberFormat('en-US');
 </script>
 
-<div class={['profile', look === 'stats' && 'stats', look === 'github' && 'original']}>
-	<div class="head">
-		<svg viewBox="0 0 24 24" class="mark fill-current" role="img" aria-label="GitHub">
-			<path d={siGithub.path} />
-		</svg>
-		<strong class="name" title={String(settings.user ?? '')}>{settings.user}</strong>
-		<span class="follow z-50">
-			<Button href={safeHref(githubUrl)} target="_blank" rel="noopener noreferrer">Follow</Button>
-		</span>
-	</div>
-	<!-- Always one line high, with or without the number. -->
-	<p class="count">
-		{#if total !== undefined}
-			<b>{number.format(total)}</b> contributions in the last year
-		{:else}
-			&nbsp;
-		{/if}
-	</p>
-	<div
-		class="heat"
-		role="img"
-		aria-label={total === undefined
-			? 'Contribution graph'
-			: `${number.format(total)} contributions in the last year`}
-	>
-		<div class="weeks">
-			{#each weeks as week (week.key)}
-				<div class="week">
-					{#each week.days as day (day.date)}
-						<i
-							class="l{day.level}"
-							style={cellStyle({ 'grid-row': day.row })}
-							title="{day.date}: {day.count} contribution{day.count === 1 ? '' : 's'}"
-						></i>
-					{/each}
-				</div>
-			{/each}
+{#if !settings.user && !profile}
+	{#if isEditing}
+		<AppExample hint="Enter a GitHub username">
+			<div class="absolute inset-0 flex flex-col items-center justify-center gap-2">
+				<svg viewBox="0 0 24 24" class="size-6 fill-current"><path d={siGithub.path} /></svg>
+				{#if look === 'stats'}<strong class="text-xl">324 contributions</strong>{:else}
+					<svg viewBox="0 0 99 34" class="min-h-0 w-full max-w-64 fill-current">
+						{#each Array(140) as _, i (i)}
+							<rect
+								x={Math.floor(i / 7) * 5}
+								y={(i % 7) * 5}
+								width="4"
+								height="4"
+								rx="0.8"
+								opacity={0.15 + ((i * 3 + Math.floor(i / 5)) % 7) / 9}
+							/>
+						{/each}
+					</svg>
+				{/if}
+			</div>
+		</AppExample>
+	{:else}<div class="grid h-full place-items-center text-sm">Profile unavailable</div>{/if}
+{:else}
+	<div class={['profile', look === 'stats' && 'stats', look === 'github' && 'original']}>
+		<div class="head">
+			<svg viewBox="0 0 24 24" class="mark fill-current" role="img" aria-label="GitHub">
+				<path d={siGithub.path} />
+			</svg>
+			<strong class="name" title={String(settings.user ?? '')}>{settings.user}</strong>
+			<span class="follow z-50">
+				<Button href={safeHref(githubUrl)} target="_blank" rel="noopener noreferrer">Follow</Button>
+			</span>
+		</div>
+		<!-- Always one line high, with or without the number. -->
+		<p class="count">
+			{#if total !== undefined}
+				<b>{number.format(total)}</b>
+				{total === 1 ? 'contribution' : 'contributions'}<span class="period">
+					in the last year
+				</span>
+			{:else}
+				{live.pending && !profile ? 'Loading activity…' : 'Activity unavailable'}
+			{/if}
+		</p>
+		<div
+			class="heat"
+			role="img"
+			aria-label={total === undefined
+				? 'Contribution graph'
+				: `${number.format(total)} contributions in the last year`}
+		>
+			<div class="weeks">
+				{#each weeks as week (week.key)}
+					<div class="week">
+						{#each week.days as day (day.date)}
+							<i
+								class="l{day.level}"
+								style={cellStyle({ 'grid-row': day.row })}
+								title="{day.date}: {day.count} contribution{day.count === 1 ? '' : 's'}"
+							></i>
+						{/each}
+					</div>
+				{/each}
+			</div>
 		</div>
 	</div>
-</div>
 
-{#if (settings.href || settings.user) && !isEditing}
-	<a
-		href={safeHref(settings.href || githubUrl)}
-		class="absolute inset-0 h-full w-full"
-		target="_blank"
-		rel="noopener noreferrer"
-		use:qrOverlay={{
-			context: {
-				title: settings.user,
-				icon: siGithub.svg,
-				iconColor: siGithub.hex
-			}
-		}}
-	>
-		<span class="sr-only">Show on github</span>
-	</a>
+	{#if (settings.href || settings.user) && !isEditing}
+		<a
+			href={safeHref(settings.href || githubUrl)}
+			class="absolute inset-0 h-full w-full focus-visible:outline-2 focus-visible:-outline-offset-2"
+			target="_blank"
+			rel="noopener noreferrer"
+			use:qrOverlay={{
+				context: {
+					title: settings.user,
+					icon: siGithub.svg,
+					iconColor: siGithub.hex
+				}
+			}}
+		>
+			<span class="sr-only">View {settings.user ?? 'profile'} on GitHub</span>
+		</a>
+	{/if}
 {/if}
 
 <style>
@@ -230,8 +258,8 @@
 		}
 	}
 	@container github (width < 13rem) {
-		.profile {
-			padding: 0.75rem;
+		.period {
+			display: none;
 		}
 		.name {
 			font-size: 1.0625rem;
@@ -242,8 +270,11 @@
 		.heat {
 			display: none;
 		}
-		.profile {
-			justify-content: center;
+		.head {
+			margin-top: auto;
+		}
+		.count {
+			margin-bottom: auto;
 		}
 	}
 	/* Numbers: no graph at any size, the count set large. */

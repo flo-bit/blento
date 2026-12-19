@@ -2,6 +2,7 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { safeHref } from '../../safe.ts';
+	import AppExample from '../apps/AppExample.svelte';
 	import Pager from '../fit/Pager.svelte';
 	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
@@ -11,14 +12,15 @@
 	// `data.loaded`: the owner's liked packages; in the browser only when the render had none.
 	// The card pages through whole rows. A row always has the package's name and when it was
 	// liked; the registry's version, description and downloads show where the page has them.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
+	const guest = did === 'did:example:atmo-guest';
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
 		host,
 		(sources) => loads.npmxLikes(nodeFor('npmxLikes', settings, did), sources),
-		() => !!data?.loaded
+		() => guest || !!data?.loaded
 	);
 	interface NpmxLike {
 		uri: string;
@@ -52,7 +54,9 @@
 						target="_blank"
 						rel="noopener noreferrer"
 					>
-						<span class="name text-accent-500 accent:text-accent-950">{like.name}</span>
+						<span class="name text-accent-700 dark:text-accent-300 accent:text-accent-950">
+							{like.name}
+						</span>
 						{#if like.at}
 							<span class={['when', muted]}><RelativeTime date={like.at} locale="en-US" /></span>
 						{/if}
@@ -71,9 +75,22 @@
 				</div>
 			{/each}
 		</Pager>
-	{:else if feed}
+	{:else if editing && (feed?.length === 0 || (guest && !feed))}
+		<AppExample hint="Like packages on npmx">
+			<div class="absolute inset-0 flex flex-col justify-center gap-2 overflow-hidden text-left">
+				{#each ['svelte', 'vite', 'typescript'].slice(0, settings.look === 'shelf' ? 1 : 3) as name, index (name)}
+					<div class="flex items-center justify-between gap-1 text-xs">
+						<span class="name truncate">{name}</span><span>{index + 1}d</span>
+					</div>
+					{#if settings.look === 'shelf'}<span class="truncate text-xs">
+							Web application framework
+						</span>{/if}
+				{/each}
+			</div>
+		</AppExample>
+	{:else if feed || guest}
 		<div class={['flex h-full items-center justify-center p-4 text-center text-sm', muted]}>
-			No liked packages found.
+			{feed?.length ? 'Likes unavailable' : 'No liked packages yet'}
 		</div>
 	{:else}
 		<LiveStatus pending={live.pending} loading="Loading likes…" unavailable="Likes unavailable" />
@@ -104,6 +121,10 @@
 		padding-inline: 1rem;
 		color: inherit;
 		text-decoration: none;
+	}
+	.row:is(:hover, :focus-visible) .name {
+		text-decoration: underline;
+		text-underline-offset: 0.15em;
 	}
 	.name {
 		grid-area: name;
