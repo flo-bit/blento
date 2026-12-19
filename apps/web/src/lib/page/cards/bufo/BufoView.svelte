@@ -90,6 +90,9 @@
 		target="_blank"
 		rel="noopener noreferrer"
 		class="inline-flex min-h-6 max-w-full items-center px-1 text-[11px] opacity-75 hover:underline hover:opacity-100 focus-visible:-outline-offset-2"
+		class:pointer-events-auto={editing && !status && loaded}
+		onpointerdown={(event) => editing && event.stopPropagation()}
+		onclick={(event) => editing && event.stopPropagation()}
 	>
 		<span class="truncate">status.zzstoatzz.io</span>
 	</a>

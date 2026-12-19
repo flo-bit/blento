@@ -164,12 +164,12 @@ describe('record URLs rendered by cards and pages', () => {
 		expect(
 			renderCard(BaserowFormCard, card('baserow-form', { href: 'https://baserow.io/form/abc' }))
 		).toContain('src="https://baserow.io/form/abc"');
-		expect(
-			renderCard(
-				LivestreamEmbedCard,
-				card('livestreamEmbed', { embed: 'https://stream.place/embed/owner.test' })
-			)
-		).toContain('src="https://stream.place/embed/owner.test"');
+		const stream = renderCard(
+			LivestreamEmbedCard,
+			card('livestreamEmbed', { embed: 'https://stream.place/embed/owner.test' })
+		);
+		expect(stream).toContain('Load stream.place player');
+		expect(stream).not.toContain('<iframe');
 		expect(renderCard(EmbedCard, card('embed', { href: 'https://example.com/' }))).toContain(
 			'src="https://example.com/"'
 		);

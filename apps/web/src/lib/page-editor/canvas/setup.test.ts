@@ -11,7 +11,7 @@ import Leaf from './Leaf.svelte';
 import { controlsFor } from './controls.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
-const context = new Map([[PAGE_HOST, { did }]]);
+const context = new Map([[PAGE_HOST, { did: 'did:example:atmo-guest' }]]);
 function add(kind: string, settings?: Record<string, unknown>) {
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
 	const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
@@ -60,6 +60,25 @@ it('gives the editor a single location and keeps map links in Preview', () => {
 	expect(html).toContain('aria-label="Edit location"');
 	expect(html).not.toContain('https://maps.google.com/');
 	expect(preview()).toContain('https://maps.google.com/');
+});
+
+it.each([
+	['atmochiPet', 'https://atmochi.pet'],
+	['rpgActor', 'https://rpg.actor']
+])('keeps %s setup outside the inert sample and only in the editor', (kind, href) => {
+	const { editor, preview } = add(kind);
+	const html = editor();
+	expect(html).toContain(`data-owner-setup="${kind}"`);
+	expect(html).toContain(`href="${href}"`);
+	expect(html).toContain('ownerSetup');
+	expect(preview()).not.toMatch(/data-owner-setup|ownerSetup|data-card-example/);
+});
+
+it('offers a look, not a misleading URL change, on the owner livestream', () => {
+	const html = add('latestLivestream').editor();
+	expect(html).toContain('aria-label="Edit look"');
+	expect(html).not.toContain('Change source');
+	expect(add('pinnedPost').editor()).toContain('aria-label="Change account"');
 });
 
 it.each(['draw', 'friends', 'webtile', 'mapLocation', 'bigsocial'])(
