@@ -142,7 +142,7 @@
 				"ANALYTICS_DATASET": "atmo_page_pageviews",
 				// "1": public site pages are served from the page store (PAGES), with a live render
 				// on a miss (src/lib/atmo/store/serve.ts); re-rendered by lib/atmo/store/triggers.ts.
-				"PAGE_STORE": "1",
+				"PAGE_STORE": "",
 				// Guest editing and signed-in publishing on atmo.page. Leave PUBLIC_ATMO_WRITE_DIDS
 				// unset for the public rollout; an empty string disables access for everyone.
 				"PUBLIC_ATMO_WRITE": "1"
