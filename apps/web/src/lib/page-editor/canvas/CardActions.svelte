@@ -80,15 +80,25 @@
 			commitPin = commit;
 		}
 	}
-	function setOpen(next: boolean) {
+	$effect(() => {
+		if (!open || !mapDraft) return;
+		const accept = () => setOpen(false, true);
+		ed.mapSnapshots.acceptPreview = accept;
+		return () => {
+			if (ed.mapSnapshots.acceptPreview === accept) ed.mapSnapshots.acceptPreview = undefined;
+		};
+	});
+	function setOpen(next: boolean, immediate = false) {
 		if (next) editingNode = node;
 		else if (open && mapDraft && editingNode === ed.find(node.id)?.node) {
 			// Click-away uses the same bounded capture as Done. If selection is
 			// leaving, commit the pin synchronously before the picker unmounts.
-			if (commitPin && selected && !ed.settingsOpen && !ed.preview) {
+			if (!immediate && commitPin && selected && !ed.settingsOpen && !ed.preview) {
 				commitPin();
 				return;
 			}
+			ed.mapSnapshots.flush();
+			if (!open) return;
 			const message = ed.editCard(node, { ...ed.settingsOf(node), ...mapDraft });
 			if (message) ed.say(message);
 		}

@@ -91,7 +91,7 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { imageChanges } from './image-changes.ts';
-import { MapSnapshots, type MapCapture } from './map-snapshot.ts';
+import { MapSnapshots, type MapCapture } from './map-snapshot.svelte.ts';
 import { snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { drawingReplay } from './drawing-recovery.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
@@ -288,7 +288,9 @@ export class EditorState {
 	}
 	/** Something to publish: an edit, or a site not stored yet (a legacy site migrates on its first save). */
 	get dirty() {
-		return this.snap.dirty || (this.doc.site.cid === null && !this.blank);
+		return (
+			this.mapSnapshots.pending || this.snap.dirty || (this.doc.site.cid === null && !this.blank)
+		);
 	}
 	get blank() {
 		return isBlank(this.doc);
@@ -437,10 +439,12 @@ export class EditorState {
 	// Reset stateful legacy field components when history replaces their values.
 	historyRevision = $state(0);
 	undo() {
+		this.mapSnapshots.flush();
 		this.core.undo();
 		this.historyRevision++;
 	}
 	redo() {
+		this.mapSnapshots.flush();
 		this.core.redo();
 		this.historyRevision++;
 	}
@@ -2141,10 +2145,14 @@ export class EditorState {
 	}
 	async save() {
 		if (this.publish === 'saving' || this.snap.saving) return;
+		// Kit takes its write snapshot synchronously. An accepted pin belongs in
+		// that snapshot even when its optional image is still rendering.
+		this.mapSnapshots.beforePublish();
 		this.publish = 'saving';
 		this.#after(await this.core.save());
 	}
 	async overwrite() {
+		this.mapSnapshots.beforePublish();
 		this.publish = 'saving';
 		this.#after(await this.core.overwrite());
 	}

@@ -49,10 +49,48 @@ export function storedSnapshot(node: PageNode, tasks: PageTask[]) {
 /** Put the optional pixels and upload in the same history entry as the pin.
  * URLs belong to the editor, not the picker: history may still refer to them. */
 export class MapSnapshots {
-	#urls = new Set<string>();
+	#urls: string[] = [];
+	#pending = $state.raw<{ flush(): void; cancel(): void }>();
+	// The inline picker also accepts a changed pin on outside click. The
+	// toolbar click can precede popover dismissal, especially on keyboard.
+	acceptPreview = $state.raw<() => void>();
+	get pending() {
+		return !!this.#pending || !!this.acceptPreview;
+	}
+	beforePublish() {
+		if (this.#pending) this.flush();
+		else this.acceptPreview?.();
+	}
+
+	/** The picker has accepted a pin. Normally we submit it with the pixels in
+	 * one command. Publish (or leaving the picker) can finish the exact same
+	 * command synchronously without them. Never open a Kit transaction across
+	 * an await, or issue a second edit when late pixels arrive. */
+	prepare(camera: Camera, submit: (capture?: MapCapture) => void) {
+		this.flush();
+		const controller = new AbortController();
+		const finish = (capture?: MapCapture) => {
+			if (controller.signal.aborted) return;
+			cancel();
+			submit(capture);
+		};
+		const cancel = () => {
+			if (controller.signal.aborted) return;
+			this.#pending = undefined;
+			controller.abort();
+		};
+		const pending = { flush: () => finish(), cancel };
+		this.#pending = pending;
+		void captureMap(camera, controller.signal).then(finish);
+		return pending;
+	}
+	flush() {
+		this.#pending?.flush();
+	}
 	dispose() {
+		this.#pending?.cancel();
 		for (const url of this.#urls) URL.revokeObjectURL(url);
-		this.#urls.clear();
+		this.#urls.length = 0;
 	}
 	apply(node: PageNode, tasks: PageTask[], page: string, themes: LookThemes, capture?: MapCapture) {
 		const location = node.content;
@@ -83,7 +121,7 @@ export class MapSnapshots {
 			} catch {
 				return { node: { ...node, style }, tasks: next };
 			}
-			this.#urls.add(url);
+			this.#urls.push(url);
 			style.mapSnapshot = { key };
 			next.push({ kind: 'uploadImage', page, node: node.id, field: snapshotField, url });
 		}

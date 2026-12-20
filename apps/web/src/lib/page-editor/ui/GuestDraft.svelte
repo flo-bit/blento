@@ -125,7 +125,10 @@
 <Button
 	size="sm"
 	data-guest-draft={conflict ? 'conflict' : buffered && status !== 'failed' ? 'editing' : status}
-	onclick={() => (open = true)}
+	onclick={() => {
+		ed.mapSnapshots.beforePublish();
+		open = true;
+	}}
 >
 	{ed.projects ? 'Local draft' : 'Publish'}
 </Button>

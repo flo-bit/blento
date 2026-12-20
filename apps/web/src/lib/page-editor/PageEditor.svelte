@@ -102,6 +102,7 @@
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
 	import Sheet, { editorSheets } from './ui/Sheet.svelte';
+	import { MapSnapshots } from './map-snapshot.svelte.ts';
 	import Sidebar from './ui/Sidebar.svelte';
 	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
@@ -223,6 +224,7 @@
 		load,
 		untrack(() => contentFirst)
 	);
+	setContext(MapSnapshots, ed.mapSnapshots);
 	onMount(() => () => ed.mapSnapshots.dispose());
 	editorCoverLinks(ed);
 	// Let Settings close during compression, but never carry a replacement
@@ -507,6 +509,7 @@
 	let priorSidebar = false;
 	function showDesign() {
 		closeSheets();
+		ed.mapSnapshots.flush();
 		ed.select(null);
 		adding = null;
 		priorSidebar = sidebar;
@@ -728,6 +731,7 @@
 	let editButton = $state<HTMLButtonElement | null>(null);
 	function togglePreview() {
 		closeSheets();
+		ed.mapSnapshots.flush();
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
 		ed.preview = !ed.preview;

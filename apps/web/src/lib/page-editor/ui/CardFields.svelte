@@ -4,7 +4,7 @@
 	import { Input } from '@atmo-dev/kit';
 	import GrainSource from './GrainSource.svelte';
 	import MapPicker from './MapPicker.svelte';
-	import { storedSnapshot } from '../map-snapshot.ts';
+	import { storedSnapshot } from '../map-snapshot.svelte.ts';
 	import LiveAccount from './LiveAccount.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
 	import { SettingsField, SettingsToggle } from '#lib/cards/_settings/index.ts';
@@ -93,9 +93,12 @@
 		}}
 		save={(value) => {
 			onpreview?.(undefined);
-			if (ed.find(original.id)?.node === original && !ed.preview) {
-				error = ed.editCard(original, { ...ed.settingsOf(original), ...value }) ?? '';
+			if (ed.find(original.id)?.node !== original || ed.preview) {
+				ed.say('This map changed. Choose it again.');
+				onclose();
+				return;
 			}
+			error = ed.editCard(original, { ...ed.settingsOf(original), ...value }) ?? '';
 			if (!error) onclose();
 		}}
 	/>

@@ -9,9 +9,9 @@
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
 	import { Minus, Plus } from '@sketchyicons/svelte';
-	import { onDestroy, untrack } from 'svelte';
+	import { getContext, onDestroy, untrack } from 'svelte';
 	import { cameraKey, cameraOf } from '#lib/page/cards/atlas/snapshot.ts';
-	import { captureMap, type MapCapture } from '../map-snapshot.ts';
+	import { MapSnapshots, type MapCapture } from '../map-snapshot.svelte.ts';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import {
 		invalidPlace,
@@ -62,7 +62,8 @@
 			linkToGoogleMaps: linked
 		}
 	);
-	const before = untrack(() => JSON.stringify(value));
+	const initialPin = untrack(() => value);
+	const before = JSON.stringify(initialPin);
 	$effect(() => {
 		if (onpreview) onpreview(JSON.stringify(value) === before ? undefined : value, commit);
 	});
@@ -73,22 +74,43 @@
 	let pending = $state(false);
 	let canvas = $state<{ zoomBy: (step: number) => void }>();
 	const controller = new AbortController();
-	onDestroy(() => controller.abort());
+	const snapshots = getContext<MapSnapshots | undefined>(MapSnapshots) ?? new MapSnapshots();
+	let submission: ReturnType<MapSnapshots['prepare']> | undefined;
+	let unavailable = $state(false);
 	let saving = $state(false);
-	async function commit() {
+	onDestroy(() => {
+		controller.abort();
+		// An inspector may unmount while its accepted edit is rendering. A
+		// dismissed creation dialog, in contrast, has no insertion target left.
+		if (creating) submission?.cancel();
+		else submission?.flush();
+	});
+	function commit() {
 		const pin = value;
 		if (!pin || saving) return;
-		saving = true;
+		const changed = JSON.stringify(pin) !== before;
+		const linkOnly =
+			changed &&
+			JSON.stringify({ ...pin, linkToGoogleMaps: initialPin?.linkToGoogleMaps }) === before;
+		const submit = (mapCapture?: MapCapture) => {
+			saving = false;
+			if (JSON.stringify(value) !== JSON.stringify(pin)) return;
+			if (!creating && !mapCapture && !changed) cancel();
+			else save(mapCapture ? { ...pin, mapCapture } : pin);
+		};
 		const camera = cameraOf({ ...pin, look: active });
-		const mapCapture =
-			camera && cameraKey(camera) !== initial.snapshotKey
-				? await captureMap(camera, controller.signal)
-				: undefined;
-		if (controller.signal.aborted) return;
-		saving = false;
-		if (JSON.stringify(pin) !== JSON.stringify(value)) return;
-		if (!creating && !mapCapture && JSON.stringify(pin) === before) cancel();
-		else save(mapCapture ? { ...pin, mapCapture } : pin);
+		if (
+			linkOnly ||
+			unavailable ||
+			typeof WebGL2RenderingContext === 'undefined' ||
+			!camera ||
+			cameraKey(camera) === initial.snapshotKey
+		) {
+			submit();
+			return;
+		}
+		saving = true;
+		submission = snapshots.prepare(camera, submit);
 	}
 	function show(place: Place) {
 		source = place;
@@ -203,7 +225,7 @@
 				]}
 				data-pin-preview={active}
 			>
-				<svelte:boundary>
+				<svelte:boundary onerror={() => (unavailable = true)}>
 					{#key source}
 						{#await import('#lib/page/cards/atlas/AtlasCanvas.svelte') then atlas}
 							<atlas.default
@@ -255,6 +277,7 @@
 		<Button
 			variant="ghost"
 			onclick={() => {
+				submission?.cancel();
 				controller.abort();
 				cancel();
 			}}

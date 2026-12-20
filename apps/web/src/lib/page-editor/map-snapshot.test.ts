@@ -12,7 +12,7 @@ import { openEditor } from './document.ts';
 import { draftImages } from './drafts.ts';
 import { EditorState } from './editor.svelte.ts';
 import { elementOf } from './registry.ts';
-import { captureMap } from './map-snapshot.ts';
+import { captureMap, type MapCapture } from './map-snapshot.svelte.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const pin = { lat: '52.517', lon: '13.39', zoom: 11, name: 'Berlin' };
@@ -165,6 +165,81 @@ it('swaps just the map upload with the pin in one undo step and rejects stale re
 	expect(repo.blobs.size).toBe(0);
 	expect(node().content).toMatchObject({ longitude: '13.405' });
 	ed.mapSnapshots.dispose();
+});
+
+function delayCapture() {
+	let release!: (blob: Blob) => void;
+	const pixels = new Promise<Blob>((resolve) => (release = resolve));
+	const capture = vi.fn(() => pixels);
+	vi.doMock('./map-capture.ts', () => ({ capture }));
+	return { capture, release: () => release(png) };
+}
+
+it('publishes the accepted pin before delayed pixels, even on an otherwise clean page', async ({
+	onTestFinished
+}) => {
+	const { repo, ed, node, data } = setup();
+	const { capture, release } = delayCapture();
+	onTestFinished(() => {
+		vi.doUnmock('./map-capture.ts');
+		ed.mapSnapshots.dispose();
+	});
+	// Start without a pending upload, as on a legacy page.
+	ed.editCard(node(), { ...pin, zoom: 10 });
+	await ed.save();
+	expect(ed.dirty).toBe(false);
+	const original = node();
+	const moved = { ...pin, lat: '48.86', lon: '2.35', zoom: 12, name: 'Paris' };
+	const submit = vi.fn((mapCapture?: MapCapture) => {
+		expect(ed.editCard(original, { ...moved, mapCapture })).toBeUndefined();
+	});
+	ed.mapSnapshots.prepare({ ...moved, watercolor: true }, submit);
+	await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+	expect(ed.dirty).toBe(true);
+	await ed.save();
+	expect(submit).toHaveBeenCalledWith(undefined);
+	const saved = repo.get('page.atmo.page', ed.open) as typeof ed.page.value;
+	const savedMap = saved.sections
+		?.flatMap((section) => section.children ?? [])
+		.find((child) => child.id === original.id);
+	expect(savedMap?.content).toMatchObject({
+		latitude: moved.lat,
+		longitude: moved.lon,
+		zoom: moved.zoom
+	});
+	expect(node()).not.toBe(original);
+	release();
+	await vi.dynamicImportSettled();
+	expect(submit).toHaveBeenCalledOnce();
+	expect(data()).toMatchObject(moved);
+	expect(ed.dirty).toBe(false);
+	expect(ed.doc.tasks).toEqual([]);
+});
+
+it('undo consumes the accepted edit once and late capture cannot resurrect a removed map', async ({
+	onTestFinished
+}) => {
+	const { ed, node, data } = setup();
+	const { capture, release } = delayCapture();
+	onTestFinished(() => {
+		vi.doUnmock('./map-capture.ts');
+		ed.mapSnapshots.dispose();
+	});
+	const id = node().id;
+	const moved = { ...pin, zoom: 13 };
+	const submit = vi.fn(() => ed.editCard(node(), moved));
+	ed.mapSnapshots.prepare({ ...moved, watercolor: true }, submit);
+	await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+	ed.undo();
+	expect(data()).toMatchObject({ ...pin, mapSnapshot: { key: mapCapture.key } });
+	ed.redo();
+	expect(data()).toMatchObject(moved);
+	ed.remove(id);
+	release();
+	await vi.dynamicImportSettled();
+	expect(submit).toHaveBeenCalledOnce();
+	expect(ed.find(id)).toBeFalsy();
+	expect(ed.doc.tasks).toEqual([]);
 });
 
 it('ignores malformed snapshots and never accepts a remote or draft URL from the record', () => {
