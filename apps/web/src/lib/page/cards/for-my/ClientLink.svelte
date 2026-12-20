@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getPageHost } from '../../context.ts';
+	import { getPageHost, noAction } from '../../context.ts';
 	import { safeHref, safeSrc } from '../../safe.ts';
 	import type { Activity } from './activity.ts';
 	import { checkRelayed, clientLink, type ForMyClient } from './client.ts';
@@ -8,6 +8,7 @@
 	// there. From what the page loaded, else asked once through the host.
 	let { activity, editing = false }: { activity?: Activity; editing?: boolean } = $props();
 	const host = getPageHost();
+	const qr = host.qr ?? noAction;
 
 	let asked = $state<ForMyClient>();
 	const stored = $derived(
@@ -39,6 +40,7 @@
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="Open in {client.name}"
+			use:qr={{ context: { title: activity?.title || client.name } }}
 		></a>
 	{/if}
 	{#if logo && !broken}
