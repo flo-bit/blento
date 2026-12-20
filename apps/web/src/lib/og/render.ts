@@ -6,7 +6,7 @@ import { initSync, Renderer } from '@takumi-rs/wasm';
 import type { FontId } from '@atmo-dev/kit/page-theme';
 import { fits, pickLayout, type ImageRef, type ShareCard, type ShareContent } from './card.ts';
 import { cardGraphics, cardImages, HEIGHT, imageKey, layoutNode, WIDTH } from './layouts.ts';
-import { miniatureArt, type Art } from '#lib/page/cards/miniature-art.ts';
+import { iconArt, miniatureArt, type Art } from '#lib/page/cards/miniature-art.ts';
 
 export interface RenderAssets {
 	wasm: WebAssembly.Module | BufferSource;
@@ -79,7 +79,7 @@ export async function drawShareCard(
 				const svg =
 					kind === 'mini'
 						? miniatureArt(name as Art, value, light === '1')
-						: assets.icon(name)?.replace(/<svg\b/, `<svg fill="#${value}"`);
+						: iconArt(assets.icon(name), `#${value}`);
 				return svg ? [{ src, data: new TextEncoder().encode(svg) }] : [];
 			});
 			return renderer.render(root as never, {

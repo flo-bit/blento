@@ -1,15 +1,23 @@
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
-import { miniatureArt } from '#lib/page/cards/miniature-art.ts';
+import { iconArt, miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import type { StoryStyle } from './story-style.ts';
+import { platformSvg } from '#lib/page/platforms.ts';
 
 type Context = CanvasRenderingContext2D;
-type ArtPart = Extract<Part, { kind: 'art' }>;
+type ArtPart = Extract<Part, { kind: 'art' | 'icon' }>;
 
 // Only closed, code-generated art. No markup, colors or URLs from records.
 async function symbol(part: ArtPart) {
 	const image = new Image();
-	const svg = miniatureArt(part.art, part.cid, part.light);
+	const svg =
+		part.kind === 'icon'
+			? iconArt(platformSvg(part.platform), part.color)?.replace(
+					/<svg\b/,
+					'<svg width="256" height="256"'
+				)
+			: miniatureArt(part.art, part.cid, part.light);
+	if (!svg) throw new Error('Missing local icon');
 	const src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
 	try {
 		image.src = src;
@@ -38,10 +46,13 @@ function paint(
 			ctx.globalAlpha = 1;
 			return;
 		case 'image':
+		case 'icon':
 		case 'art': {
 			const media = part.kind === 'image' ? images.get(part.cid) : art.get(part);
 			if (!media) return;
-			const contain = part.kind === 'art' && (part.art === 'drawing' || part.art === 'analog');
+			const contain =
+				part.kind === 'icon' ||
+				(part.kind === 'art' && (part.art === 'drawing' || part.art === 'analog'));
 			const frame = part.kind === 'image' ? part.frame : undefined;
 			const scale =
 				(contain ? Math.min : Math.max)(w / media.width, h / media.height) *
@@ -92,7 +103,7 @@ export async function storyGrid(
 	await Promise.allSettled(
 		cells.flatMap(({ parts }) =>
 			parts.map(async (part) => {
-				if (part.kind === 'art') art.set(part, await symbol(part));
+				if (part.kind === 'art' || part.kind === 'icon') art.set(part, await symbol(part));
 			})
 		)
 	);

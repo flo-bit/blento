@@ -406,6 +406,8 @@ function mark(part: Part, t: ShareTheme): OgNode {
 					fontFamily: family(part.bold ? t.heading : t.body)
 				}
 			};
+		case 'icon':
+			return { type: 'image', src: iconKey(part.platform, part.color), style };
 		case 'art':
 			return {
 				type: 'image',

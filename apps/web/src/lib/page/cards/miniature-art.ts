@@ -3,6 +3,13 @@
  * bundled originals can be matched by exact blob identity, others use a pen mark. */
 import { bundledDrawing } from './image/drawings.ts';
 
+/** Recolor local monochrome marks without duplicating attributes on multicolor logos. */
+export function iconArt(svg: string | undefined, color: string) {
+	return svg
+		?.replaceAll('currentColor', color)
+		.replace(/<svg\b(?![^>]*\sfill=)/, `<svg fill="${color}"`);
+}
+
 const pen = `<path d="M13 68 Q71 -17 47 44 T43 72 Q64 43 63 58 T87 51 M26 83 Q55 71 80 77" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>`;
 const face = `<circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" stroke-width="4"/><path d="M32 40L50 50 72 36" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>`;
 

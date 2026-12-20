@@ -40,6 +40,8 @@ export interface ShareSource {
 	site: unknown;
 	/** The page shown at the shared address. */
 	page: unknown;
+	/** For raw, converted legacy pages only. Never run on migrated records. */
+	repair?: (children: AnyNode[]) => void;
 	/** The owner's Bluesky profile, for what the site leaves to it. */
 	profile?: { displayName?: string; description?: string; avatar?: ImageRef; banner?: ImageRef };
 	handle?: string;
@@ -188,7 +190,8 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 
 	const doc = source.document;
 	const grid =
-		!doc && storedGrid(visible as AnyNode[], { site: site.theme, page: page.theme }, phone);
+		!doc &&
+		storedGrid(visible as AnyNode[], { site: site.theme, page: page.theme }, phone, source.repair);
 	if (
 		grid &&
 		!showsIdentity(

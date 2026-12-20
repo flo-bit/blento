@@ -1,6 +1,7 @@
 /** A single responsive edition of a placed Grid. Cells are in the same eight
  * square tracks as GridBaseCard. No DOM, image bytes, theme CSS or renderer. */
 import { isBoard } from './board.ts';
+import { detectPlatform, platformsData } from './platforms.ts';
 import { profileStyle, type HeaderLook } from './header.ts';
 import { readPlacement, isPlaced, toLeaf, type AnyNode, type ItemContext } from './bridge/item.ts';
 import { miniCard, type MiniCard } from './cards/miniature.ts';
@@ -67,9 +68,24 @@ function minimize<T>(
 		cells.push({ x, y: row, w, h: Math.min(h, depth - row), card });
 		rows = Math.max(rows, Math.min(depth, row + h));
 	}
+	// Drop the entire projection, not just Auto's preference: the previous
+	// layout can itself be Bento, in which case it must draw its useful tiles.
+	const area = (list: Box[]) => list.reduce((sum, cell) => sum + cell.w * cell.h, 0);
 	const left = Math.min(...cells.map((c) => c.x));
 	for (const cell of cells) cell.x -= left;
-	return { phone, columns: Math.max(...cells.map((c) => c.x + c.w)), rows, cells };
+	const columns = Math.max(...cells.map((c) => c.x + c.w));
+	const occupied = area(cells);
+	// Require at least one full track of content, not a few isolated notes.
+	if (cells.length < 3 || occupied < 8 || occupied * 3 < columns * rows) return;
+	const useful = cells.filter(({ card }) => {
+		if (card.kind === 'photo') return !!card.image;
+		if (card.kind === 'link') return !!(card.title || card.host || card.image);
+		if (card.kind === 'text' || card.kind === 'button') return !!card.text;
+		// Most drawings have only a generic pen mark outside the live page.
+		return card.kind !== 'fallback' && card.kind !== 'drawing';
+	});
+	if (useful.length * 2 <= cells.length || area(useful) * 2 <= occupied) return;
+	return { phone, columns, rows, cells };
 }
 
 /** The owner button gets only the existing published view. */
@@ -94,14 +110,15 @@ export function viewGrid(sections: ViewNode[]) {
 export function storedGrid(
 	nodes: AnyNode[],
 	lookThemes: ItemContext['lookThemes'],
-	phone: boolean
+	phone: boolean,
+	repair?: (children: AnyNode[]) => void
 ) {
 	const ctx: ItemContext = {
 		did: '',
 		todo: [],
 		lookThemes,
-		platformHex: () => undefined,
-		detectPlatform: () => null
+		platformHex: (platform) => platformsData[platform]?.hex,
+		detectPlatform
 	};
 	for (const node of nodes) {
 		const { style, preset } = node;
@@ -121,7 +138,14 @@ export function storedGrid(
 		)
 			return;
 		if (!Array.isArray(node.children) || !node.children.length) continue;
-		const children = node.children.filter(
+		// Converted legacy records may overlap. Only the image route starts
+		// with unrepaired placements; the published view already fixed its copy.
+		let placed = node.children;
+		if (repair && placed.every(isPlaced)) {
+			placed = structuredClone(placed);
+			repair(placed);
+		}
+		const children = placed.filter(
 			({ style, preset }) =>
 				!sectionLook({ style }).hidden && !isSticker({ preset }) && !isSectionPhoto({ preset })
 		);

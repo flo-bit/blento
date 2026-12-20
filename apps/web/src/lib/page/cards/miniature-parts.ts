@@ -4,6 +4,7 @@ import type { Box } from '../miniature.ts';
 import type { ImageFrame } from '../image-frame.ts';
 import type { Art } from './miniature-art.ts';
 import type { MiniCard } from './miniature.ts';
+import { foreground } from './bigsocial/marks.ts';
 
 type Palette = { panel: string; ink: string; accent: string; onAccent: string; dark: boolean };
 export type Part = Box &
@@ -11,6 +12,7 @@ export type Part = Box &
 		| { kind: 'rect'; fill: string; radius: number; opacity: number }
 		| { kind: 'image'; cid: string; frame?: ImageFrame }
 		| { kind: 'art'; art: Art; cid: string; light: boolean }
+		| { kind: 'icon'; platform: string; color: '#ffffff' | '#000000' }
 		| {
 				kind: 'line';
 				text: string;
@@ -38,7 +40,7 @@ function wrap(text: string, count: number, limit: number) {
 	if (rest.length)
 		lines[limit - 1] =
 			Array.from(lines[limit - 1])
-				.slice(0, -1)
+				.slice(0, count - 1)
 				.join('') + '…';
 	return lines;
 }
@@ -99,6 +101,30 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 	};
 	if (card.surface !== 'transparent') rect(fill);
 	switch (card.kind) {
+		case 'social': {
+			const size = edge * 0.5;
+			rect(`#${card.hex}`);
+			parts.push({
+				kind: 'icon',
+				platform: card.platform,
+				color: foreground(card.hex) === 'white' ? '#ffffff' : '#000000',
+				x: (w - size) / 2,
+				y: (h - size) / 2,
+				w: size,
+				h: size
+			});
+			break;
+		}
+		case 'link': {
+			const title = card.title || card.host;
+			if (card.image) parts.push({ kind: 'image', ...all, cid: card.image.cid, frame: card.frame });
+			if (!title) break;
+			const size = Math.min(32, h * 0.145, w * 0.115, w / (Math.min(title.length, 23) * 0.635));
+			const caption = card.image ? h - size * 0.98 : h / 2;
+			if (card.image) rect(fill, { x: 0, y: h - size * 1.96, w, h: size * 1.96 });
+			line(wrap(title, 23, 1)[0], size, caption, ink, true, 'center', 1, w * 0.04);
+			break;
+		}
 		case 'photo':
 			if (card.image) parts.push({ kind: 'image', ...all, cid: card.image.cid, frame: card.frame });
 			else rect(theme.ink, all, 0, 0.1);
@@ -183,8 +209,26 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 					);
 				break;
 			}
-			const heading = card.kind === 'fallback' || card.heading;
-			const size = Math.min(heading ? 48 : 32, w * (heading ? 0.135 : 0.11), h * 0.35);
+			if (card.kind === 'fallback' && !card.text.includes(' ')) {
+				line(
+					card.text,
+					Math.min(32, h * 0.25, w / (card.text.length * 0.72)),
+					h / 2,
+					ink,
+					true,
+					'center',
+					1,
+					w * 0.05
+				);
+				break;
+			}
+			const heading = card.kind === 'text' && card.heading;
+			// A long heading gets a third line rather than two oversized fragments.
+			const size = Math.min(
+				heading ? 48 : 32,
+				w * (heading ? 0.135 : 0.11),
+				h * (heading && card.text.length > 40 ? 0.24 : 0.35)
+			);
 			const rows = wrap(
 				card.text,
 				Math.max(2, Math.floor((w * 1.36) / size)),

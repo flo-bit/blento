@@ -5,6 +5,8 @@ import { openEditor } from '#lib/page-editor/document.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { layoutDocument } from '#lib/home/iterations/edit-draft.ts';
 import { layoutDefault } from '#lib/home/iterations/preview-choice.ts';
+import { grid, place, words } from '#lib/home/iterations/preview-content.ts';
+import { repairGrid } from '#lib/atmo/repair.ts';
 import { starterView } from '#lib/home/iterations/starter.ts';
 import { gridPictures, viewStory } from '#lib/components/qr/story.ts';
 import { reviewPage } from '#lib/page-editor/preview-images.ts';
@@ -119,6 +121,148 @@ it('takes the two actual Osaka arrangements from a single section, before and af
 	);
 });
 
+function mixed() {
+	const { doc, site, page } = starter();
+	const social = (id: string, uri: string) => ({
+		id,
+		kind: 'leaf',
+		content: { $type: 'page.atmo.content#link', uri },
+		presentation: { $type: 'page.atmo.presentation#icon' }
+	});
+	page.sections![1] = grid('mixed', [
+		place(social('github', 'https://github.com/mina'), [0, 0, 4, 3], [0, 0, 2, 2]),
+		place(social('sky', 'https://bsky.app/profile/mina.example'), [4, 0, 4, 3], [2, 0, 2, 2]),
+		place(
+			{
+				id: 'blog',
+				kind: 'leaf',
+				content: {
+					$type: 'page.atmo.content#link',
+					uri: 'https://www.example.com/posts?private=1',
+					title: 'My blog about cameras',
+					image: { image: blob(cid('harbor.webp')) }
+				}
+			},
+			[0, 3, 8, 4],
+			[4, 0, 4, 2]
+		),
+		place(
+			words('intro', 'I take photos of night trains and write about them.'),
+			[0, 7, 8, 3],
+			[0, 2, 8, 2]
+		),
+		place(
+			{
+				id: 'video',
+				kind: 'leaf',
+				content: {
+					$type: 'page.atmo.content#embed',
+					provider: 'youtube',
+					uri: 'https://www.youtube.com/watch?v=WhWc3b3KhnY'
+				}
+			},
+			[0, 10, 4, 3],
+			[0, 4, 4, 2]
+		),
+		place(
+			{
+				id: 'post',
+				kind: 'leaf',
+				content: {
+					$type: 'page.atmo.content#recordRef',
+					uri: 'at://did:example:owner/app.bsky.feed.post/abc'
+				}
+			},
+			[4, 10, 4, 3],
+			[4, 4, 4, 2]
+		)
+	]);
+	return { doc, site, page };
+}
+
+it('keeps brand marks and the attached owner photo, without a remote poster or split host', async () => {
+	const { doc, site, page } = mixed();
+	const card = shareCard({ site, page });
+	const phone = readShare({ site, page }, true).grid;
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toEqual(phone);
+	expect(phone?.cells.map((c) => c.card)).toMatchObject([
+		{ kind: 'social', platform: 'github' },
+		{ kind: 'social', platform: 'bluesky', hex: '1185FE' },
+		{
+			kind: 'link',
+			title: 'My blog about cameras',
+			host: 'example.com',
+			image: { cid: cid('harbor.webp') }
+		},
+		{ kind: 'text' },
+		{ kind: 'fallback', text: 'youtube.com' },
+		{ kind: 'fallback', text: 'Bluesky' }
+	]);
+	const tree = JSON.stringify(layoutNode(card));
+	expect(tree).toContain('icon:github:ffffff');
+	expect(tree).toContain('icon:bluesky:ffffff');
+	expect(tree).toContain('"youtube.com"');
+	expect(JSON.stringify(phone)).not.toMatch(/https?:|private=1|ytimg|WhWc3b3KhnY/);
+	expect(cardImages(card)).toContainEqual({ cid: cid('harbor.webp') });
+	expect((await drawShareCard(card, assets())).complete).toBe(true);
+});
+
+it('uses the old template, even when Auto itself chooses Bento, for mostly unsupported grids', () => {
+	const { doc, site, page } = mixed();
+	const children = page.sections![1].children!;
+	const post = children[5];
+	page.sections![1] = grid('thin', [
+		...Array.from({ length: 4 }, (_, x) =>
+			place({ ...children[x % 3], id: `link-${x}` }, [x * 2, 0, 2, 2], [x * 2, 0, 2, 2])
+		),
+		...Array.from({ length: 6 }, (_, i) =>
+			place(
+				{ ...post, id: `post-${i}` },
+				[(i % 2) * 4, 2 + Math.floor(i / 2) * 3, 4, 3],
+				[(i % 2) * 4, 2 + Math.floor(i / 2) * 2, 4, 2]
+			)
+		)
+	]);
+	const card = shareCard({ site, page });
+	expect(card.layout).toBe('bento');
+	expect(card.content.grid).toBeUndefined();
+	expect(JSON.stringify(layoutNode(card))).toContain('icon:github');
+	expect(cardImages(card)).toContainEqual({ cid: cid('harbor.webp') });
+	expect(shareCard({ site, page }, 'bento')).toEqual(card);
+	expect(shareCard({ site, page }, 'links').layout).toBe('links');
+	expect(readShare({ site, page }, true).grid).toBeUndefined();
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toBeUndefined();
+	page.sections![1] = grid('sparse', [
+		place(words('note', 'Just one note'), [0, 0, 4, 2], [0, 0, 2, 1])
+	]);
+	expect(shareCard({ site, page }).layout).toBe('profile');
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toBeUndefined();
+});
+
+it('repairs both legacy arrangements on a copy, matching the published view and its OG key', async () => {
+	const { doc, site, page, nodes } = starter();
+	page.sections![1] = grid('overlap', [
+		place({ ...nodes.find((n) => n.id === 'preview-fuji')!, id: 'c' }, [0, 7, 8, 4], [4, 2, 4, 3]),
+		place({ ...nodes.find((n) => n.id === 'preview-city')!, id: 'a' }, [0, 0, 8, 5], [0, 0, 4, 6]),
+		place({ ...nodes.find((n) => n.id === 'preview-map')!, id: 'b' }, [0, 7, 8, 4], [4, 2, 4, 3])
+	]);
+	const original = structuredClone(page);
+	const source = { site, page, repair: repairGrid };
+	const card = shareCard(source);
+	const phone = readShare(source, true).grid;
+	expect(page).toEqual(original);
+	expect(card.content.grid?.cells.map(({ x, y }) => [x, y])).toEqual([
+		[0, 0],
+		[4, 0],
+		[4, 3]
+	]);
+	expect(phone?.cells.map(({ y }) => y)).toEqual([0, 5, 9]);
+	expect(shareCard({ site, page }).content.grid).not.toEqual(card.content.grid);
+	repairGrid(page.sections![1].children!);
+	expect(await shareVersion(shareCard({ site, page }))).toBe(await shareVersion(card));
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toEqual(phone);
+});
+
 it('keeps unsaved grid changes out of a confirmed owner snapshot', () => {
 	const { doc } = starter();
 	doc.site.cid = cid('mina.webp');
@@ -230,15 +374,23 @@ it('bounds dense, very tall and sparse grids, including unknown and deliberately
 	}));
 	const read = (children: unknown[]) =>
 		shareCard({ site, page: { sections: [{ ...section, children }] } });
-	const dense = read(photos.reverse());
+	// Sixteen different photos would leave a majority of empty cells.
+	expect(read(photos).content.grid).toBeUndefined();
+	const dense = read(
+		photos.reverse().map((node, i) => ({ ...node, content: photos[i % 5].content }))
+	);
 	expect(dense.content.grid?.cells).toHaveLength(16);
 	expect(cardImages(dense)).toHaveLength(5);
 	const one = read([
 		{ ...photos[0], content: { $type: 'unknown' } },
 		{ ...photos[1], style: { section: { hidden: true } }, label: 'PRIVATE' }
 	]);
-	expect(one.content.grid?.cells).toMatchObject([{ x: 0, y: 0, card: { kind: 'fallback' } }]);
+	expect(one.content.grid).toBeUndefined();
 	expect(JSON.stringify(one)).not.toContain('PRIVATE');
+	const unknown = read([...nodes.slice(0, -1), { ...nodes.at(-1), content: { $type: 'unknown' } }]);
+	expect(unknown.content.grid?.cells).toContainEqual(
+		expect.objectContaining({ card: expect.objectContaining({ kind: 'fallback' }) })
+	);
 	const tall = read([
 		{
 			...photos[0],
@@ -246,7 +398,9 @@ it('bounds dense, very tall and sparse grids, including unknown and deliberately
 				$type: 'page.atmo.placement#gridCell',
 				default: { x: 0, y: 10, width: 3, height: 10000 }
 			}
-		}
+		},
+		place({ ...photos[1] }, [3, 10, 2, 2], [3, 10, 2, 2]),
+		place({ ...photos[2] }, [3, 12, 2, 2], [3, 12, 2, 2])
 	]).content.grid!;
 	expect(tall.rows).toBe(10);
 	expect(fitGrid(tall, 760, 560, 8, 14).height).toBe(560);

@@ -3,6 +3,7 @@ import type { Leaf } from '../types.ts';
 import { blobRef, clean, plain, rasterCid } from '../share-content.ts';
 import { readFrame, type ImageFrame } from '../image-frame.ts';
 import { cameraKey, cameraOf } from './atlas/snapshot.ts';
+import { brand, markColor } from './bigsocial/marks.ts';
 
 type Picture = { cid: string };
 export type MiniCard = {
@@ -10,6 +11,8 @@ export type MiniCard = {
 	tint?: { fill: string; ink: string };
 } & (
 	| { kind: 'photo'; image?: Picture; frame: ImageFrame; label: string }
+	| { kind: 'social'; platform: string; hex: string }
+	| { kind: 'link'; image?: Picture; frame: ImageFrame; title: string; host: string }
 	| { kind: 'map'; image?: Picture; label: string; watercolor: boolean }
 	| { kind: 'clock'; face: 'stacked' | 'analog' | 'digital'; zone: string }
 	| { kind: 'drawing'; cid?: string }
@@ -60,6 +63,29 @@ export function miniCard(leaf: Leaf): MiniCard {
 		tint: tint(leaf)
 	};
 	switch (item.cardType) {
+		case 'bigsocial':
+			if (typeof data.platform === 'string' && brand(data.platform)?.svg)
+				return {
+					...base,
+					kind: 'social',
+					platform: data.platform,
+					hex: markColor(data.platform, data.color)
+				};
+			break;
+		case 'link': {
+			const host = words(data.domain, 36).replace(/^www\./i, '');
+			const title = words(data.title, 64);
+			const image = blobRef(data.image);
+			if (!title && !host && !image) break;
+			return {
+				...base,
+				kind: 'link',
+				image,
+				frame: readFrame(data),
+				title: title === data.domain || title === host ? '' : title,
+				host
+			};
+		}
 		case 'image':
 			return { ...base, kind: 'photo', image: blobRef(data.image), frame: readFrame(data), label };
 		case 'mapLocation': {
@@ -118,9 +144,15 @@ export function miniCard(leaf: Leaf): MiniCard {
 			};
 		}
 	}
-	return {
-		...base,
-		kind: 'fallback',
-		text: label || words(body.kind === 'fallback' ? body.title : data.title, 40)
-	};
+	const text =
+		label ||
+		words(body.kind === 'fallback' ? body.title : data.title, 40) ||
+		(item.cardType === 'blueskyPost' ? brand('bluesky')?.title : '');
+	// Never retain an embed URL, query or path, even if it supplies the label.
+	const url =
+		!text && typeof data.href === 'string' && URL.canParse(data.href)
+			? new URL(data.href)
+			: undefined;
+	const host = url && /^https?:$/.test(url.protocol) ? url.hostname : '';
+	return { ...base, kind: 'fallback', text: (text || host).replace(/^www\./i, '').slice(0, 40) };
 }
