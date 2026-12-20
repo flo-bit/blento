@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { publishFragment, publishReturn, takePublish } from './publish-intent.ts';
+import { cancelPublish, publishFragment, publishReturn, takePublish } from './publish-intent.ts';
 import { load } from '../../routes/(auth)/login/+page.server.ts';
 
 vi.mock('#lib/atproto/server/oauth.ts', () => ({ RELOGIN_COOKIE: 'relogin' }));
@@ -74,8 +74,11 @@ it('does not carry a pending publish into a different tab, owner, replacement lo
 	hash();
 	expect(takePublish(previous, did)).toBeUndefined();
 	const cancelled = hash();
-	expect(publishReturn()).toBe('/login');
+	cancelPublish();
 	expect(takePublish(cancelled, did)).toBeUndefined();
+	const replaced = hash();
+	expect(publishReturn()).toBe('/login');
+	expect(takePublish(replaced, did)).toBeUndefined();
 	const used = hash();
 	expect(takePublish('', did)).toBeUndefined();
 	expect(takePublish(used, did)).toBeUndefined();

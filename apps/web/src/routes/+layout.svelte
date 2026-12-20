@@ -7,6 +7,7 @@
 	import { toast } from '#lib/components/ui/toast.ts';
 	import YoutubeVideoPlayer, { videoPlayer } from '#lib/components/YoutubeVideoPlayer.svelte';
 	import { page } from '$app/state';
+	import { cancelPublish } from '#lib/page-editor/publish-intent.ts';
 	import { goto } from '$app/navigation';
 	import LoginModal from '#lib/atproto/LoginModal.svelte';
 	import { PUBLIC_HOMEPAGE } from '$app/env/public';
@@ -36,6 +37,10 @@
 		const url = new URL(page.url.href);
 		url.searchParams.delete('error');
 		url.searchParams.delete('error_code');
+		if (url.pathname === '/login') {
+			cancelPublish();
+			url.searchParams.delete('publish');
+		}
 		goto(url, { replace: true, reset: false });
 	});
 </script>

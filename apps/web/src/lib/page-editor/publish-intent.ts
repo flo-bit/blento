@@ -4,6 +4,14 @@ const key = 'atmo:publish';
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const lifetime = 10 * 60_000;
 
+export function cancelPublish() {
+	try {
+		sessionStorage.removeItem(key);
+	} catch {
+		// No storage access also prevents a handoff.
+	}
+}
+
 export function publishReturn(revision?: string) {
 	try {
 		sessionStorage.removeItem(key);

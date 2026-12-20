@@ -294,11 +294,16 @@
 	const origin = PUBLIC_DOMAIN || 'https://atmo.page';
 	const fallbackAddress = $derived(`${origin}/p/${actor}`);
 	// canonicalSiteUrl also returns the old /<actor> redirect when no domain is bound.
-	const connected = $derived(
-		data.canonicalUrl && new URL(data.canonicalUrl).origin !== new URL(origin).origin
-			? data.canonicalUrl
-			: undefined
-	);
+	const connected = $derived.by(() => {
+		if (!data.canonicalUrl || !URL.canParse(data.canonicalUrl)) return;
+		const url = new URL(data.canonicalUrl);
+		if (
+			url.protocol === 'https:' &&
+			url.href === `${url.origin}/` &&
+			url.origin !== new URL(origin).origin
+		)
+			return data.canonicalUrl;
+	});
 	let registered = $state<string | null>();
 	const publicAddress = $derived(
 		(registered === undefined ? connected : registered) || fallbackAddress
@@ -880,8 +885,18 @@
 		if (links.length) ed.addFromUrls(links);
 		return true;
 	}
+	let active = true;
+	onDestroy(() => (active = false));
 	function pristine() {
-		return owner && v3.write && ed.blank && !ed.snap.dirty && !ed.stale.length && !draftConflict;
+		return (
+			active &&
+			owner &&
+			v3.write &&
+			ed.blank &&
+			!ed.snap.dirty &&
+			!ed.stale.length &&
+			!draftConflict
+		);
 	}
 	async function useTrial(expected?: string) {
 		if (opening || !pristine()) return;
@@ -2320,7 +2335,7 @@
 			{/if}
 		</Sheet>
 
-		{#if ed.note}
+		{#if ed.note && !firstPublish}
 			<div
 				role="status"
 				class="rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed top-16 left-1/2 z-50 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-3 border py-2 pr-2 pl-4 text-sm shadow-sm"

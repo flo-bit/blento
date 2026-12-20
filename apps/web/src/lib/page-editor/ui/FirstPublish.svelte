@@ -4,7 +4,7 @@
 	import { ChevronRight, Globe, Image } from '@sketchyicons/svelte';
 	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
 	import { subdomainRoot } from '#lib/subdomains/host.ts';
-	import { suggestName } from '#lib/subdomains/rules.ts';
+	import { nameProblem, suggestName } from '#lib/subdomains/rules.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import ShareCards from './ShareCards.svelte';
 
@@ -49,7 +49,7 @@
 	let error = $state('');
 	const busy = $derived(ed.publish === 'saving' || ed.snap.saving);
 	const claimed = $derived(href !== defaultHref);
-	const suggestion = $derived(suggestName(handle));
+	const suggestion = $derived(nameProblem(suggestName(handle)) ? '' : suggestName(handle));
 	const display = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 	async function publish() {
@@ -70,6 +70,13 @@
 
 <Modal
 	bind:ref={dialog}
+	onOpenAutoFocus={(event) => {
+		const title = dialog?.querySelector('h2');
+		if (title) {
+			event.preventDefault();
+			title.focus();
+		}
+	}}
 	bind:open={
 		() => !addressOpen,
 		(value) => {
@@ -203,7 +210,7 @@
 					{busy ? 'Publishing…' : error ? 'Try again' : 'Publish'}
 				</Button>
 				<Button variant="ghost" disabled={busy || preparing} onclick={onclose}>
-					Back to editing
+					{ed.preview ? 'Back to preview' : 'Back to editing'}
 				</Button>
 			</div>
 		{/if}
