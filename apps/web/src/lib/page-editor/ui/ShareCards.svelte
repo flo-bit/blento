@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { previewShareCards } from '#lib/og/preview.remote.ts';
 	import { isLayout, type Layout } from '#lib/og/card.ts';
 
 	// Settings > Sharing: the link preview as it will look, and the other layouts to pick from.
-	let { ed }: { ed: EditorState } = $props();
+	let { ed, fallback }: { ed: EditorState; fallback?: Snippet } = $props();
 
 	const NAMES: Record<Layout, string> = {
 		profile: 'Profile',
@@ -30,14 +30,19 @@
 	// Drawn from the open page's records when the tab opens or the page changes; not on every
 	// edit, and not when a layout is picked (all of them are drawn at once).
 	$effect(() => {
-		void ed.open;
+		// The publish link always points home, even when opened from a subpage.
+		if (fallback) void ed.doc.site.cid;
+		else void ed.open;
 		let stale = false;
 		// Untracked: a command updates reactive state of its own while it runs.
 		untrack(() => {
 			preview = undefined;
 			failed = false;
 			const site = $state.snapshot(ed.doc.site.value) as Record<string, unknown>;
-			const page = $state.snapshot(ed.page.value) as Record<string, unknown>;
+			const page = $state.snapshot((fallback && ed.home ? ed.home : ed.page).value) as Record<
+				string,
+				unknown
+			>;
 			previewShareCards({ site, page }).then(
 				(result) => {
 					if (!stale) preview = result as Preview;
@@ -53,18 +58,22 @@
 
 <div class="grid gap-3">
 	<div
-		class="bg-base-100 dark:bg-base-800 aspect-[1.91] w-full overflow-hidden rounded-xl"
+		class="bg-base-100 dark:bg-base-800 aspect-[1.91] w-full overflow-hidden {fallback
+			? ''
+			: 'rounded-xl'}"
 		aria-live="polite"
 	>
 		{#if shown}
 			<img class="size-full object-cover" src={shown.src} alt="Link preview" />
+		{:else if fallback}
+			{@render fallback()}
 		{:else}
 			<div class="text-base-600 dark:text-base-400 grid size-full place-items-center text-xs">
 				{failed ? 'Preview unavailable' : 'Drawing preview…'}
 			</div>
 		{/if}
 	</div>
-	{#if preview}
+	{#if preview && !fallback}
 		<div
 			class="grid grid-cols-3 gap-2 sm:grid-cols-4"
 			role="radiogroup"

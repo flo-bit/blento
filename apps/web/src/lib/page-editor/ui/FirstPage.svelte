@@ -15,6 +15,8 @@
 		account,
 		onredo,
 		trial,
+		opening,
+		problem,
 		onimport,
 		handle,
 		name,
@@ -25,7 +27,9 @@
 		gift: boolean;
 		account?: Snippet;
 		onredo?: () => void;
-		trial?: Trial;
+		trial: boolean;
+		opening: boolean;
+		problem: string;
 		onimport: () => void;
 		handle?: string;
 		name?: string;
@@ -68,12 +72,13 @@
 			<div class="grid max-w-sm gap-4 text-center">
 				<h1 class="font-hand text-3xl font-bold">Pick up where you left off?</h1>
 				<p class="text-base-600 dark:text-base-400 text-sm">
-					This browser has a draft with {trial.doc.pages.length === 1
-						? 'one page'
-						: `${trial.doc.pages.length} pages`}. Review it as {handle} before publishing.
+					Review this browser’s draft as {handle} before publishing.
 				</p>
-				<Button onclick={onimport}>Use this draft</Button>
-				<Button variant="ghost" onclick={() => (fresh = true)}>Start fresh instead</Button>
+				{#if problem}<p role="alert" class="text-sm">{problem}</p>{/if}
+				<Button loading={opening} onclick={onimport}>Use this draft</Button>
+				<Button variant="ghost" disabled={opening} onclick={() => (fresh = true)}>
+					Start fresh instead
+				</Button>
 			</div>
 		</div>
 	{:else if !gift || !page.url.hash.startsWith('#layout=')}

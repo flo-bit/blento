@@ -83,7 +83,8 @@ const revisionOf = (trial?: Trial) => trial && (trial.revision ?? 'legacy');
 function store<T>(
 	mode: IDBTransactionMode,
 	action: (s: IDBObjectStore, saved?: Saved) => T,
-	key = 'draft'
+	key = 'draft',
+	presenceOnly = false
 ): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const open = indexedDB.open('atmo-page-trial', 1);
@@ -95,7 +96,7 @@ function store<T>(
 				const tx = db.transaction('local', mode);
 				tx.onabort = () => reject(tx.error);
 				const local = tx.objectStore('local');
-				const request = local.get(key);
+				const request = presenceOnly ? local.getKey(key) : local.get(key);
 				request.onsuccess = () => {
 					// Check and mutate in the same transaction, before another tab can write.
 					const result = action(local, request.result);
@@ -126,9 +127,12 @@ function changeTrial(
 		key
 	);
 }
-// Presence only. Never unpack guest media or attach it to an owner before consent.
+// Never unpack guest media or attach it to an owner before consent.
 export function hasTrial() {
-	return store('readonly', (_, saved) => !!saved);
+	return store('readonly', (_, saved) => !!saved, 'draft', true);
+}
+export function trialRevision() {
+	return store('readonly', (_, saved) => revisionOf(saved));
 }
 
 // Use the same writer and revision checks, but never offer an experimental draft to an owner
@@ -149,8 +153,12 @@ export async function openProjectTrial() {
 	};
 }
 
-export async function readTrial(key = 'draft'): Promise<Trial | undefined> {
-	const saved = await store('readonly', (_, value) => value, key);
+export async function readTrial(key = 'draft', expected?: string): Promise<Trial | undefined> {
+	const saved = await store(
+		'readonly',
+		(_, value) => (expected === undefined || revisionOf(value) === expected ? value : undefined),
+		key
+	);
 	if (!saved) return;
 	// A separate prototype may own the projects shown by this draft. Do not edit or transfer
 	// a page without its collection, even when the experiment is disabled.
@@ -196,6 +204,9 @@ export function trialWriter(initial?: Trial, change = changeTrial) {
 		return result;
 	}
 	return {
+		get revision() {
+			return revision;
+		},
 		check: () => queue(() => change(revision)),
 		discard: () => queue(() => change(revision, null)),
 		// A starter already has its photos packed. Check consent again inside the transaction:

@@ -16,6 +16,39 @@ function fixture() {
 	return { repo, host, initial, open };
 }
 
+it('publishes without a domain or chosen images and celebrates only the first full write', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('bento');
+	expect(ed.publishLabel).toBe('Publish');
+	expect(repo.log).toEqual([]);
+	const first = ed.save();
+	expect(ed.publishLabel).toBe('Publishing…');
+	expect(await ed.save()).toBeUndefined();
+	expect(await first).toEqual({ details: '' });
+	expect(ed.note).toBeNull();
+	expect(ed.publishLabel).toBe('Published');
+	expect(repo.get('page.atmo.site', 'self')).not.toHaveProperty('canonicalUrl');
+	ed.setSiteText('name', 'Updated');
+	expect(ed.publishLabel).toBe('Publish changes');
+	expect(await ed.save()).toBeUndefined();
+	expect(ed.note?.text).toBe('Changes published');
+	expect(ed.publishLabel).toBe('Published');
+});
+
+it('keeps the first publish retryable after a refused write, without celebrating or a second toast', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('bento');
+	repo.fail = (call) => call.startsWith('putRecord ');
+	expect(await ed.save()).toBeUndefined();
+	expect(ed.snap.lastSave?.error).toBeDefined();
+	expect(ed.note).toBeNull();
+	expect(ed.publishLabel).toBe('Publish');
+	repo.fail = () => false;
+	expect(await ed.save()).toEqual({ details: '' });
+});
+
 it('keeps domain changes in the signed-in draft until publication, including removal', async () => {
 	const { repo, open, host, initial } = fixture();
 	const ed = open();
@@ -63,7 +96,7 @@ it('does not adopt the winning publisher’s page CID after an overlapping first
 	const stale = open();
 	stale.start('bento');
 	stale.addFromUrl('https://stale.test');
-	await stale.save();
+	expect(await stale.save()).toBeUndefined();
 	expect(raced).toBe(true);
 	expect(stale.publish).toBe('conflict');
 	expect(repo.get('page.atmo.page', key)).toEqual(winner.page.value);
@@ -94,7 +127,7 @@ it('warns on a partial first save and can retry its own successful page write', 
 	const ed = open();
 	ed.start('bento');
 	repo.fail = (call) => call === 'putRecord page.atmo.site/self';
-	await ed.save();
+	expect(await ed.save()).toBeUndefined();
 	expect(ed.partialPublish).toBe(true);
 	expect(ed.page.cid).toBeTruthy();
 	repo.fail = () => false;

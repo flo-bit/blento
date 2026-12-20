@@ -12,21 +12,26 @@
 		handle,
 		write,
 		offer,
+		revision,
 		editor
 	}: {
 		doc: PageDocument;
 		handle: string;
 		write: boolean;
 		offer: boolean;
-		editor: Snippet<[PageDocument, BlentoReview]>;
+		revision?: string;
+		editor: Snippet<[PageDocument, BlentoReview, Transfer, boolean]>;
 	} = $props();
+	type Transfer = 'ask' | 'skip' | { revision?: string };
+	let transfer = $state.raw<Transfer>('skip');
+	let choseBlank = $state(false);
 	let ready = $state.raw<StartingPoint>();
 	let busy = $state(true);
 	let problem = $state('');
 	let canChoose = $state(false);
 	let guestDraft = $state(false);
 
-	async function open(action?: 'reuse' | 'fresh') {
+	async function open(action?: 'reuse' | 'fresh' | 'continue') {
 		busy = true;
 		problem = '';
 		const did = doc.did;
@@ -35,6 +40,8 @@
 			const saved = await startingPoint(did, undefined, legacyHome);
 			// Pre-choice Blento edits used the deterministic home as their replay base.
 			if (saved.base || !offer || (saved.existing && !saved.legacyDraft)) {
+				if (write && !saved.base && !saved.existing) transfer = revision ? { revision } : 'ask';
+				choseBlank = saved.base?.doc.origin === 'blank';
 				ready = saved.base ?? { doc };
 				return;
 			}
@@ -54,6 +61,14 @@
 			}
 			const { base } = await startingPoint(did, choice, saved.legacyDraft ? legacyHome : undefined);
 			if (!base) throw new Error('Another draft exists');
+			if (
+				action === 'continue' &&
+				!saved.existing &&
+				base.doc.origin === 'blank' &&
+				base.doc.site.value.home === doc.site.value.home
+			)
+				transfer = { revision };
+			choseBlank = base.doc.origin === 'blank';
 			ready = base;
 		} catch {
 			if (!offer) {
@@ -71,18 +86,23 @@
 </script>
 
 {#if ready}
-	{@render editor(ready.doc, ready.review ?? false)}
+	{@render editor(ready.doc, ready.review ?? false, transfer, choseBlank)}
 {:else}
 	<main class="atmo grid min-h-dvh place-content-center gap-5 p-6 text-center">
 		{#if canChoose}
 			<h1 class="text-xl font-semibold">Your page for @{handle}</h1>
-			<p>
-				{guestDraft
-					? 'Choose Start fresh to review your browser draft.'
-					: 'Nothing changes until you publish.'}
-			</p>
-			<div class="flex flex-wrap justify-center gap-2">
-				<Button disabled={busy} onclick={() => open('reuse')}>Reuse my Blento</Button>
+			<p>Nothing changes until you publish.</p>
+			<div class="grid gap-2">
+				{#if guestDraft}
+					<Button disabled={busy} onclick={() => open('continue')}>Continue my draft</Button>
+				{/if}
+				<Button
+					variant={guestDraft ? 'secondary' : 'primary'}
+					disabled={busy}
+					onclick={() => open('reuse')}
+				>
+					Reuse my Blento
+				</Button>
 				<Button variant="secondary" disabled={busy} onclick={() => open('fresh')}>
 					Start fresh
 				</Button>

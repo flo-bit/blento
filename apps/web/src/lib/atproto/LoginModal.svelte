@@ -4,12 +4,14 @@
 
 	export const atProtoLoginModalState = $state({
 		open: false,
-		show: () => {
+		revision: undefined as string | undefined,
+		show: (revision?: string) => {
 			// A custom domain has no sign-in of its own.
 			if (page.data?.customDomain) {
 				window.location.assign(`${SITE || 'https://blento.app'}/login`);
 				return;
 			}
+			atProtoLoginModalState.revision = revision;
 			atProtoLoginModalState.open = true;
 		},
 		hide: () => {
@@ -28,14 +30,18 @@
 
 <LoginDialog
 	bind:open={atProtoLoginModalState.open}
+	title={atProtoLoginModalState.revision ? 'Sign in to continue' : undefined}
+	description={atProtoLoginModalState.revision
+		? 'Review this draft with your Atmosphere account before publishing.'
+		: undefined}
 	{searchActors}
 	persistRecentAccounts
 	login={async (identifier) => {
-		await login(identifier);
+		await login(identifier, atProtoLoginModalState.revision);
 		return true;
 	}}
 	signup={async () => {
-		await signup();
+		await signup(atProtoLoginModalState.revision);
 		return true;
 	}}
 />

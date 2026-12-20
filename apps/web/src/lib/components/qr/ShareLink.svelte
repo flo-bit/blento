@@ -5,10 +5,16 @@
 </script>
 
 <script lang="ts">
-	import { Button } from '@atmo-dev/kit';
+	import { Button, Icon } from '@atmo-dev/kit';
+	import { ArrowUpRight, Copy, Share2 } from '@sketchyicons/svelte';
 	import QRCodeDisplay from '#lib/page/components/QRCodeDisplay.svelte';
 
-	let { href, icon, iconColor }: { href: string; icon?: string; iconColor?: string } = $props();
+	let {
+		href,
+		icon,
+		iconColor,
+		published = false
+	}: { href: string; icon?: string; iconColor?: string; published?: boolean } = $props();
 	let png = $state('');
 	let status = $state('');
 	const nativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -35,20 +41,48 @@
 </script>
 
 <div class="grid min-w-0 justify-items-center gap-3 text-center text-sm">
-	<QRCodeDisplay
-		url={href}
-		{icon}
-		{iconColor}
-		onpng={(url) => (png = url)}
-		class="aspect-square w-full max-w-[min(16rem,48dvh)]"
-	/>
-	<bdi class="max-h-24 max-w-full overflow-y-auto wrap-anywhere select-all">{href}</bdi>
-	<div class="flex w-full flex-wrap gap-2">
-		<Button class="min-h-11 flex-1" data-autofocus onclick={copy}>Copy link</Button>
-		{#if nativeShare}
-			<Button variant="secondary" class="min-h-11 flex-1" onclick={share}>Share</Button>
-		{/if}
-	</div>
+	{#if published}
+		<div class="grid w-full grid-cols-2 gap-2">
+			<Button class="col-span-2 min-h-12" {href} target="_blank" rel="noopener">
+				View website <Icon img={ArrowUpRight} size={18} />
+			</Button>
+			<Button variant="secondary" class="min-h-11" onclick={copy}>
+				<Icon img={Copy} size={16} />Copy link
+			</Button>
+			{#if nativeShare}
+				<Button variant="secondary" class="min-h-11" onclick={share}>
+					<Icon img={Share2} size={16} />Share
+				</Button>
+			{/if}
+			<Button
+				variant={nativeShare ? 'ghost' : 'secondary'}
+				class={nativeShare ? 'col-span-2 min-h-11' : 'min-h-11'}
+				onclick={() =>
+					window.open(
+						`https://bsky.app/intent/compose?text=${encodeURIComponent(href)}`,
+						'_blank',
+						'noopener,noreferrer'
+					)}
+			>
+				Share on Bluesky
+			</Button>
+		</div>
+	{:else}
+		<QRCodeDisplay
+			url={href}
+			{icon}
+			{iconColor}
+			onpng={(url) => (png = url)}
+			class="aspect-square w-full max-w-[min(16rem,48dvh)]"
+		/>
+		<bdi class="max-h-24 max-w-full overflow-y-auto wrap-anywhere select-all">{href}</bdi>
+		<div class="flex w-full flex-wrap gap-2">
+			<Button class="min-h-11 flex-1" data-autofocus onclick={copy}>Copy link</Button>
+			{#if nativeShare}
+				<Button variant="secondary" class="min-h-11 flex-1" onclick={share}>Share</Button>
+			{/if}
+		</div>
+	{/if}
 	<p role="status" class="empty:hidden">{status}</p>
 	{#if png}
 		<Button variant="ghost" class="min-h-11 w-full" href={png} download="qr-code.png">

@@ -90,7 +90,8 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 		if (!(await trialWriter().write(doc))) throw new Error('Guest draft not saved');
 	}, guestModule);
 	await page.goto('/edit/try?owner=bob&broken');
-	await expect(page.getByText('Choose Start fresh to review your browser draft.')).toBeVisible();
+	const keep = page.getByRole('button', { name: 'Continue my draft' });
+	await expect(keep).toBeVisible();
 	await expect(hello).toHaveCount(0);
 	await reuse.click();
 	await expect(page.getByRole('alert')).toHaveText('Missing media');
@@ -101,7 +102,11 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 	await expect(page.locator('[data-page-editor][data-ready]')).toBeAttached();
 	await expect(reuse).toHaveCount(0);
 	await expect(hello).toHaveCount(0);
-	await page.getByRole('button', { name: 'Use this draft' }).click();
+	await expect(page.getByRole('button', { name: 'Use this draft' })).toHaveCount(0);
+	await expect(page.locator('[data-atmo-site=stored]')).toContainText('bob.example');
+	await page.goto('/edit/try?owner=fran');
+	await keep.click();
+	await expect(page.getByRole('button', { name: 'Use this draft' })).toHaveCount(0);
 	await expect(page.getByText('Guest words', { exact: true })).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('Guest words', { exact: true })).toBeVisible();

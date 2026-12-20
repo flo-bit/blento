@@ -6,7 +6,7 @@
  * Needs the app database: `E2E_INDEX=1` (docs/Testing.md). Skipped otherwise.
  */
 import { test, expect } from './fixtures';
-import { atmoPerson, clearRecords, getRecord, putRecord, signIn } from './network';
+import { atmoPerson, clearRecords, getRecord, putRecord, signIn, publish } from './network';
 
 test.skip(process.env.E2E_INDEX !== '1', 'needs the index database (E2E_INDEX=1)');
 
@@ -43,10 +43,7 @@ test('a save shows on the published site at once, read from the index', async ({
 		await card.getByText(before, { exact: true }).click();
 		await card.locator('[contenteditable=true]').fill(after);
 		await page.keyboard.press('Escape');
-		await page.getByRole('button', { name: 'Publish', exact: true }).click();
-		await expect(page.getByRole('button', { name: 'Published', exact: true })).toBeVisible({
-			timeout: 60_000
-		});
+		await publish(page);
 	};
 	await editAndPublish('Before the save', 'First');
 	// Right after the save: the site record and the page are in the index.

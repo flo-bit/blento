@@ -133,10 +133,10 @@ test('Preview keeps the owner publish action and its eligibility on a narrow pho
 	await button(page, 'Write text').click();
 	await page.locator('[data-node] [contenteditable=true]').fill('Nights in the garden');
 	await page.keyboard.press('Escape');
-	await expect(button(page, 'Publish')).toBeEnabled();
+	await expect(button(page, 'Publish changes')).toBeEnabled();
 	await button(page, 'Preview').click();
-	await expect(button(page, 'Publish')).toBeEnabled();
-	await expect(button(page, 'Publish')).toBeInViewport({ ratio: 1 });
+	await expect(button(page, 'Publish changes')).toBeEnabled();
+	await expect(button(page, 'Publish changes')).toBeInViewport({ ratio: 1 });
 	await button(page, 'Edit').click();
 	expect(log.unexpected).toEqual([]);
 });
@@ -301,8 +301,8 @@ test('first visit: owner can sign out before setup and defer the address offer',
 	await page.keyboard.press('Escape');
 	await expect(page.locator('[data-atmo-site]')).toContainText('owner.example');
 	await button(page, 'Start editing: Blank').click();
-	await button(page, 'Not now').click();
 	await expect(button(page, 'Account menu')).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	expect(log.free).toBe('');
 	expect(await page.evaluate(() => sessionStorage.getItem('trial-write'))).toBeNull();
 	expect(log.unexpected).toEqual([]);
@@ -324,7 +324,7 @@ for (const use of [true, false])
 		await expect(page.locator('#switcher-layout')).toHaveCount(0);
 		await button(page, use ? 'Use this draft' : 'Start fresh instead').click();
 		if (!use) await button(page, 'Start editing: Blank').click();
-		await button(page, 'Not now').click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('textbox', { name: 'Site name' })).toHaveValue(
 			use ? 'Guest garden' : 'owner.example'
 		);

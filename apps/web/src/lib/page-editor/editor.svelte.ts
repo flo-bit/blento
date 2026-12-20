@@ -221,6 +221,14 @@ export class EditorState {
 	contentOnly = $state(false);
 	publish = $state<PublishState>('idle');
 	partialPublish = $state(false);
+	get unpublished() {
+		return this.doc.origin !== 'stored' && this.doc.site.cid === null;
+	}
+	get publishLabel() {
+		if (this.snap.saving || this.publish === 'saving') return 'Publishing…';
+		if (this.unpublished) return 'Publish';
+		return this.dirty ? 'Publish changes' : 'Published';
+	}
 	/** Drafts whose base changed: offered to reapply. */
 	stale = $state.raw<RecordDraft[]>([]);
 	/** A short message at the bottom, with an optional action. */
@@ -2122,7 +2130,7 @@ export class EditorState {
 
 	// --- Publishing --------------------------------------------------------------------------
 
-	#after(result: SaveResult) {
+	#after(result: SaveResult, first = false) {
 		// A retry can fail before its first write. Keep the warning until the whole
 		// publish succeeds or the owner reloads the actual records.
 		if (!result.error) this.partialPublish = false;
@@ -2133,23 +2141,35 @@ export class EditorState {
 		}
 		this.publish = 'idle';
 		if (result.error) {
-			this.say(result.error.message, { label: 'Try again', run: () => void this.save() });
+			if (!first)
+				this.say(result.error.message, { label: 'Try again', run: () => void this.save() });
 			return;
 		}
-		const notes = result.simplified.map((entry) => entry.reason);
-		this.say(
-			notes.length
-				? `Published. Simplified: ${notes.filter((note, i) => notes.indexOf(note) === i).join('; ')}.`
-				: 'Published'
-		);
+		const notes = result.simplified
+			.map((entry) => entry.reason)
+			.filter((note, i, all) => all.indexOf(note) === i);
+		const details = notes.length ? `Simplified: ${notes.join('; ')}.` : '';
+		if (result.pending) {
+			this.say(`You still have unpublished changes. ${details}`.trim());
+			return;
+		}
+		if (
+			first &&
+			this.doc.site.cid &&
+			result.written.includes(`at://${this.did}/page.atmo.site/self`)
+		)
+			return { details };
+		this.say(details ? `Changes published. ${details}` : 'Changes published');
 	}
 	async save() {
 		if (this.publish === 'saving' || this.snap.saving) return;
 		// Kit takes its write snapshot synchronously. An accepted pin belongs in
 		// that snapshot even when its optional image is still rendering.
 		this.mapSnapshots.beforePublish();
+		const first = this.unpublished;
 		this.publish = 'saving';
-		this.#after(await this.core.save());
+		this.note = null;
+		return this.#after(await this.core.save(), first);
 	}
 	async overwrite() {
 		this.mapSnapshots.beforePublish();

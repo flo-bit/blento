@@ -18,6 +18,7 @@
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
+	import FirstPublish from './ui/FirstPublish.svelte';
 	import Account from './ui/Account.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import { canonicalHost } from '#lib/subdomains/domains.ts';
@@ -30,8 +31,7 @@
 		Modal,
 		ToggleGroup,
 		ToggleGroupItem,
-		WorkspaceSidebar,
-		launchConfetti
+		WorkspaceSidebar
 	} from '@atmo-dev/kit';
 	import {
 		Eye,
@@ -100,11 +100,18 @@
 	import GuestDraft from './ui/GuestDraft.svelte';
 	import NewDrawing from './ui/NewDrawing.svelte';
 	import Guide from './ui/Guide.svelte';
-	import { clearStartingPoint, type BlentoReview } from './drafts.ts';
+	import { clearStartingPoint, startingPoint, type BlentoReview } from './drafts.ts';
 	import { guestProjects } from './projects.ts';
 	import { setProjects } from '../page/projects-context.ts';
 	import { localProjects } from '../page/projects.ts';
-	import { importTrial, readTrial, type Trial, type TrialWriter } from './guest.ts';
+	import {
+		hasTrial,
+		importTrial,
+		readTrial,
+		trialRevision,
+		type Trial,
+		type TrialWriter
+	} from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
 	import Sheet, { editorSheets } from './ui/Sheet.svelte';
@@ -175,6 +182,8 @@
 			};
 			write: boolean;
 			review?: BlentoReview;
+			transfer?: 'ask' | 'skip' | { revision?: string };
+			choseBlank?: boolean;
 			base: string;
 		};
 		/** Adds to the page's look, from the theme that is shown: stored, or being tried in Design. */
@@ -193,7 +202,9 @@
 		viewer: data.authDid ? { did: data.authDid } : null,
 		write: v3.write,
 		pds: v3.pds,
-		...(initial.origin === 'legacy' ? { legacy: async () => initial } : {})
+		// Kit refuses a first save over Blento records without a migration base.
+		// An explicit Start fresh or Continue choice freezes the blank base instead.
+		...(initial.origin === 'legacy' || v3.choseBlank ? { legacy: async () => initial } : {})
 	});
 	const guest = untrack(() => v3.guest);
 	setLibrary(() =>
@@ -209,7 +220,9 @@
 	if (guest) delete host.drafts;
 	else icons.attach(host.repo);
 	onMount(() => () => icons.dispose());
-	let trial = $state.raw<Trial>();
+	let trial = $state(false);
+	let opening = $state(false);
+	let trialProblem = $state('');
 	let publishOpen = $state(false);
 	let guestDraft = $state<ReturnType<typeof GuestDraft>>();
 	const owner = $derived(
@@ -225,7 +238,7 @@
 	let accountOpen = $state(false);
 	let leaving = $state(false);
 	let addressOpen = $state(false);
-	let offerAddress = $state(false);
+	let firstPublish = $state(false);
 	let helpOpen = $state(false);
 	let previewed = $state(false);
 	let styled = $state(false);
@@ -278,10 +291,17 @@
 	const actor = $derived(
 		data.handle && data.handle !== 'handle.invalid' ? data.handle : initial.did
 	);
-	const fallbackAddress = $derived(`${PUBLIC_DOMAIN || 'https://atmo.page'}/${actor}`);
+	const origin = PUBLIC_DOMAIN || 'https://atmo.page';
+	const fallbackAddress = $derived(`${origin}/p/${actor}`);
+	// canonicalSiteUrl also returns the old /<actor> redirect when no domain is bound.
+	const connected = $derived(
+		data.canonicalUrl && new URL(data.canonicalUrl).origin !== new URL(origin).origin
+			? data.canonicalUrl
+			: undefined
+	);
 	let registered = $state<string | null>();
 	const publicAddress = $derived(
-		(registered === undefined ? data.canonicalUrl : registered) || fallbackAddress
+		(registered === undefined ? connected : registered) || fallbackAddress
 	);
 
 	// --- How the published site draws the pages ------------------------------------------------
@@ -626,8 +646,9 @@
 			.restoreDrafts()
 			.then(async ({ stale }) => {
 				ed.stale = stale;
-				if (ed.blank && !ed.snap.dirty && !stale.length && v3.write)
-					trial = await readTrial().catch(() => undefined);
+				if (!pristine() || v3.transfer === 'skip') return;
+				if (typeof v3.transfer === 'object') await useTrial(v3.transfer.revision);
+				else trial = await hasTrial().catch(() => false);
 			})
 			.finally(() => (restored = true));
 	});
@@ -855,18 +876,40 @@
 		)
 			return false;
 		ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
-		trial = undefined;
-		offerAddress = true;
+		trial = false;
 		if (links.length) ed.addFromUrls(links);
 		return true;
 	}
-	function useTrial() {
-		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
+	function pristine() {
+		return owner && v3.write && ed.blank && !ed.snap.dirty && !ed.stale.length && !draftConflict;
+	}
+	async function useTrial(expected?: string) {
+		if (opening || !pristine()) return;
+		opening = true;
+		trialProblem = '';
 		try {
-			startCopy(trial);
+			const copy = await readTrial('draft', expected);
+			const { base, existing } = await startingPoint(initial.did);
+			if (
+				!pristine() ||
+				existing ||
+				(base &&
+					(base.doc.origin !== 'blank' || base.doc.site.value.home !== initial.site.value.home))
+			) {
+				draftConflict = true;
+				trialProblem = 'Your account draft changed. Reload to review it.';
+			} else if (!copy || (await trialRevision()) !== (copy.revision ?? 'legacy')) {
+				trialProblem = 'The browser draft changed. Open the latest version instead?';
+			} else if (pristine() && startCopy(copy)) {
+				if (expected) firstPublish = true;
+				return;
+			} else throw new Error('Could not copy draft');
 		} catch {
-			ed.say('Could not open this draft. It’s still in this browser.');
+			trialProblem = 'Could not open this draft. It’s still in this browser.';
+		} finally {
+			opening = false;
 		}
+		trial = true;
 	}
 	function addLocal(section: PageNode) {
 		rememberInsertionTrigger();
@@ -1153,7 +1196,15 @@
 		contextCard = id;
 	}
 	function keydown(event: KeyboardEvent) {
-		if (browsing || !restored || event.isComposing || ed.feedDraft || accountOpen || addressOpen)
+		if (
+			browsing ||
+			!restored ||
+			event.isComposing ||
+			ed.feedDraft ||
+			accountOpen ||
+			addressOpen ||
+			firstPublish
+		)
 			return;
 		if (original) {
 			if (event.key === 'Escape') {
@@ -1246,6 +1297,7 @@
 			!!original ||
 			siteOpen ||
 			publishOpen ||
+			firstPublish ||
 			accountOpen ||
 			helpOpen ||
 			addressOpen
@@ -1256,15 +1308,12 @@
 		sticker: 'Add sticker',
 		page: 'Add a page'
 	};
-	let label = $derived(
-		ed.snap.saving || ed.publish === 'saving'
-			? 'Publishing'
-			: !v3.write
-				? 'Saving is off'
-				: ed.dirty
-					? 'Publish'
-					: 'Published'
-	);
+	function requestPublish() {
+		if (ed.unpublished) {
+			pictureError = '';
+			firstPublish = true;
+		} else void ed.save();
+	}
 	async function copyAddress(url: string) {
 		try {
 			await navigator.clipboard.writeText(url);
@@ -1273,13 +1322,6 @@
 			ed.say(url);
 		}
 	}
-	let wasStored = initial.site.cid !== null;
-	$effect(() => {
-		const last = ed.snap.lastSave;
-		if (!last || last.error || wasStored || !last.written.length) return;
-		wasStored = true;
-		untrack(() => launchConfetti());
-	});
 	let pictureInput = $state<HTMLInputElement>();
 	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
@@ -1300,7 +1342,7 @@
 		if (!file || preparing) return;
 		const target = pictureTarget;
 		function error(message: string) {
-			if (siteOpen) pictureError = message;
+			if (siteOpen || firstPublish) pictureError = message;
 			else ed.say(message);
 		}
 		if (file.size > 10_000_000) {
@@ -1487,11 +1529,35 @@
 				{ed}
 				handle={data.handle}
 				bind:open={addressOpen}
-				offer={offerAddress}
+				choosing={firstPublish}
 				onregistration={(url, free) => {
 					if (!free || !canonicalHost(publicAddress)) registered = url;
 				}}
 			/>{/if}
+		{#if firstPublish}
+			<FirstPublish
+				{ed}
+				href={publicAddress}
+				defaultHref={fallbackAddress}
+				handle={data.handle}
+				name={String(ed.doc.site.value.name || profile.fallbackName)}
+				bio={String(ed.doc.site.value.description ?? profile.fallbackDescription)}
+				{avatar}
+				{favicon}
+				{openGraphImage}
+				{preparing}
+				{pictureError}
+				{chooseImage}
+				blocked={!owner || !v3.write || !!loss || buffered || draftConflict || !!ed.stale.length}
+				{addressOpen}
+				onaddress={addresses ? () => (addressOpen = true) : undefined}
+				onclose={() => {
+					firstPublish = false;
+					pictureError = '';
+					void tick().then(() => publishButton?.focus({ preventScroll: true }));
+				}}
+			/>
+		{/if}
 		<header
 			class:hidden={!!original}
 			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex items-center border-b bg-white/95 backdrop-blur-md sm:gap-1.5"
@@ -1586,16 +1652,21 @@
 						bind:open={publishOpen}
 					/>
 				</div>{:else}
+				{#if ed.unpublished && !ed.partialPublish}<span
+						class="text-base-500 dark:text-base-400 mr-2 text-xs max-md:hidden"
+					>
+						Not published
+					</span>{/if}
 				<Button
 					bind:ref={publishButton}
 					size="sm"
-					class="max-[370px]:px-2 sm:min-w-22 max-[370px]:[&_svg]:hidden"
+					class="max-sm:px-2 max-sm:text-[.6875rem] sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
 					aria-describedby={loss ? 'blento-review' : undefined}
 					disabled={!!loss || preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
-					onclick={() => ed.save()}
+					onclick={requestPublish}
 				>
-					{label}
+					{v3.write ? ed.publishLabel : 'Saving is off'}
 				</Button>
 			{/if}
 		</header>
@@ -2255,7 +2326,7 @@
 				class="rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed top-16 left-1/2 z-50 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-3 border py-2 pr-2 pl-4 text-sm shadow-sm"
 			>
 				{ed.note.text}
-				{#if ed.note.text === 'Published' && publicAddress}
+				{#if ed.note.text === 'Changes published' && publicAddress}
 					{@const url = publicAddress}
 					<Button variant="secondary" size="sm" href={url} target="_blank" rel="noopener">
 						View site
@@ -2303,7 +2374,9 @@
 		<FirstPage
 			account={owner ? account : undefined}
 			{trial}
-			onimport={useTrial}
+			{opening}
+			problem={trialProblem}
+			onimport={() => useTrial()}
 			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}
 			gift={!!guest && !guest.failed && !ed.projects}
 			name={site.profile?.displayName}

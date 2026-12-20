@@ -127,7 +127,9 @@ describe('Guest draft revisions', () => {
 		});
 		const create = vi.spyOn(URL, 'createObjectURL');
 		try {
-			const trial = (await readTrial())!;
+			expect(await readTrial('draft', 'older')).toBeUndefined();
+			expect(create).not.toHaveBeenCalled();
+			const trial = (await readTrial('draft', 'r1'))!;
 			const blobs = create.mock.calls.map(([blob]) => blob as Blob);
 			expect(blobs).toHaveLength(2);
 			expect(blobs).not.toContain(stored);

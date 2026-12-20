@@ -47,7 +47,7 @@ test('a failed local write can be retried without losing edits or reloading', as
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText('Sign in to continue')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Retry saving' }).click();
-	await expect(dialog.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
+	await expect(page.getByRole('dialog', { name: 'Sign in to continue' })).toBeVisible();
 	await expect(dialog.getByText(/Keep editing|Discard local draft|only import/)).toHaveCount(0);
 	await page.reload();
 	await expect(siteName(page)).toHaveValue('Unsaved edit');
@@ -104,7 +104,7 @@ test('a stale phone tab can keep its edits in memory or reload the newer page an
 	await expect(other.getByRole('alert')).toHaveCount(0);
 	await siteName(other).fill('Editing again');
 	await publish(other).click();
-	await expect(other.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
+	await expect(other.getByRole('dialog', { name: 'Sign in to continue' })).toBeVisible();
 	await other.reload();
 	await expect(siteName(other)).toHaveValue('Editing again');
 });
@@ -233,10 +233,9 @@ test('discard checks for newer edits even after the confirmation opens', async (
 
 test('sign-in rechecks the draft even without a stale edit', async ({ page }) => {
 	const other = await openCopy(page);
-	await publish(other).click();
 	await siteName(page).fill('Latest');
 	await expect(saved(page)).toBeVisible();
-	await other.getByRole('button', { name: 'Sign in to continue' }).click();
+	await publish(other).click();
 	await expect(conflict(other)).toBeVisible();
 	await expect(other.getByRole('button', { name: 'Sign in to continue' })).toHaveCount(0);
 });

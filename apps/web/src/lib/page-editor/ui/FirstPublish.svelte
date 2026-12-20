@@ -1,0 +1,211 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { Button, Icon, Modal, launchConfetti } from '@atmo-dev/kit';
+	import { ChevronRight, Globe, Image } from '@sketchyicons/svelte';
+	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
+	import { subdomainRoot } from '#lib/subdomains/host.ts';
+	import { suggestName } from '#lib/subdomains/rules.ts';
+	import type { EditorState } from '../editor.svelte.ts';
+	import ShareCards from './ShareCards.svelte';
+
+	let {
+		ed,
+		href,
+		defaultHref,
+		handle,
+		name,
+		bio,
+		avatar,
+		favicon,
+		openGraphImage,
+		chooseImage,
+		preparing,
+		pictureError,
+		blocked,
+		onaddress,
+		addressOpen,
+		onclose
+	}: {
+		ed: EditorState;
+		href: string;
+		defaultHref: string;
+		handle: string;
+		name: string;
+		bio: string;
+		avatar?: string;
+		favicon?: string;
+		openGraphImage?: string;
+		chooseImage: (key: 'favicon' | 'openGraphImage') => void;
+		preparing: boolean;
+		pictureError: string;
+		blocked: boolean;
+		onaddress?: () => void;
+		addressOpen: boolean;
+		onclose: () => void;
+	} = $props();
+	let dialog = $state<HTMLElement | null>(null);
+	let images = $state(false);
+	let success = $state<{ details: string }>();
+	let error = $state('');
+	const busy = $derived(ed.publish === 'saving' || ed.snap.saving);
+	const claimed = $derived(href !== defaultHref);
+	const suggestion = $derived(suggestName(handle));
+	const display = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+	async function publish() {
+		if (busy || preparing || blocked || !ed.unpublished || success) return;
+		error = '';
+		success = await ed.save();
+		if (!success) {
+			const failure = ed.snap.lastSave?.error;
+			if (!failure || failure.kind === 'conflict') return onclose();
+			error = failure.message;
+			return;
+		}
+		await tick();
+		dialog?.querySelector('h2')?.focus();
+		void launchConfetti();
+	}
+</script>
+
+<Modal
+	bind:ref={dialog}
+	bind:open={
+		() => !addressOpen,
+		(value) => {
+			if (!value && !busy && !preparing) onclose();
+		}
+	}
+	dismissible={!busy && !preparing}
+	title={success ? 'Your site is live!' : 'Ready to publish?'}
+	class="[&_h2]:font-hand max-w-[26rem] p-4 sm:p-6 [&_h2]:text-3xl [&_h2]:font-bold [&>header]:mb-4 {shareDialog}"
+>
+	<div class="grid min-w-0 grid-cols-1 gap-4 text-sm">
+		<div class="border-base-200 dark:border-base-800 overflow-hidden rounded-xl border">
+			{#if openGraphImage}
+				<img class="aspect-[1.91] w-full object-cover" src={openGraphImage} alt="Link preview" />
+			{:else}
+				<ShareCards {ed}>
+					{#snippet fallback()}
+						<div class="grid size-full content-center justify-items-center gap-1 px-5 text-center">
+							{#if avatar}<img
+									class="mb-1 size-14 rounded-full object-cover"
+									src={avatar}
+									alt=""
+								/>{/if}
+							<p class="max-w-full truncate text-xl font-semibold">{name}</p>
+							{#if bio}<p
+									class="text-base-600 dark:text-base-400 line-clamp-2 text-xs wrap-anywhere"
+								>
+									{bio}
+								</p>{/if}
+						</div>
+					{/snippet}
+				</ShareCards>
+			{/if}
+			<div class="flex items-center gap-2 px-3 py-2.5">
+				{#if favicon || avatar}<img
+						class="size-5 shrink-0 rounded-sm object-contain"
+						src={favicon || avatar}
+						alt="Site icon"
+					/>
+				{:else}<Icon img={Globe} size={17} />{/if}
+				<bdi class="min-w-0 text-[.8125rem] font-medium wrap-anywhere select-all">
+					{success ? href : display(href)}
+				</bdi>
+			</div>
+		</div>
+		{#if success}
+			{#if success.details}<p role="status">{success.details}</p>{/if}
+			<ShareLink {href} published />
+		{:else}
+			<div class="grid min-w-0 grid-cols-1 gap-1">
+				{#if onaddress}
+					<Button
+						variant="ghost"
+						class="min-h-12 justify-start px-1 text-left"
+						disabled={busy || preparing}
+						onclick={onaddress}
+					>
+						<Icon img={Globe} size={18} />
+						<span class="text-base-950 dark:text-base-50 min-w-0 flex-1">
+							{claimed ? 'Manage address' : 'Choose a free address'}
+							{#if claimed || suggestion}<span
+									class="text-base-500 dark:text-base-400 block truncate text-xs font-normal"
+								>
+									{claimed
+										? `Also at ${display(defaultHref)}`
+										: `Try ${suggestion}.${subdomainRoot()}`}
+								</span>{/if}
+						</span>
+						<Icon img={ChevronRight} size={16} />
+					</Button>
+				{/if}
+				<Button
+					variant="ghost"
+					class="min-h-11 justify-start px-1 text-left"
+					aria-expanded={images}
+					disabled={busy || preparing}
+					onclick={() => (images = !images)}
+				>
+					<Icon img={Image} size={18} /><span class="text-base-950 dark:text-base-50 flex-1">
+						Site icon and link preview
+					</span>
+					<Icon img={ChevronRight} size={16} class={images ? 'rotate-90' : ''} />
+				</Button>
+				{#if images}
+					{#each ['favicon', 'openGraphImage'] as key (key)}
+						{@const icon = key === 'favicon'}
+						{@const label = icon ? 'Site icon' : 'Link preview'}
+						{@const custom = icon ? favicon : openGraphImage}
+						<div class="flex flex-wrap items-center gap-1 py-1 pl-1">
+							<span class="flex-1 text-xs">{label}</span>
+							{#if custom}<Button
+									size="sm"
+									variant="ghost"
+									aria-label="Reset {label}"
+									disabled={busy || preparing}
+									onclick={() => ed.setSharingImage(icon ? 'favicon' : 'openGraphImage')}
+								>
+									Reset
+								</Button>{/if}
+							<Button
+								size="sm"
+								variant="secondary"
+								aria-label="Choose {label}"
+								disabled={busy || preparing}
+								onclick={() => chooseImage(icon ? 'favicon' : 'openGraphImage')}
+							>
+								{custom ? 'Replace' : 'Upload'}
+							</Button>
+						</div>
+					{/each}
+				{/if}
+				{#if preparing}<p role="status">Preparing image…</p>{/if}
+				{#if pictureError}<p role="alert">{pictureError}</p>{/if}
+			</div>
+			{#if ed.partialPublish}<p role="alert">
+					Some changes are already public. Check your site before retrying.
+				</p>{/if}
+			{#if blocked}<p role="alert">Review your draft before publishing.</p>{:else if error}<p
+					role="alert"
+				>
+					{error}
+				</p>{/if}
+			<div class="grid gap-1">
+				<Button
+					size="lg"
+					class="min-h-12 text-base"
+					loading={busy}
+					disabled={preparing || blocked}
+					onclick={publish}
+				>
+					{busy ? 'Publishing…' : error ? 'Try again' : 'Publish'}
+				</Button>
+				<Button variant="ghost" disabled={busy || preparing} onclick={onclose}>
+					Back to editing
+				</Button>
+			</div>
+		{/if}
+	</div>
+</Modal>
