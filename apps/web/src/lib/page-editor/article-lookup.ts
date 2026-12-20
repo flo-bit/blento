@@ -75,6 +75,7 @@ export async function lookupArticles(value: string, request: AbortSignal): Promi
 		signal.throwIfAborted();
 		if (did) {
 			const list = (await publications(did, signal)).filter((p) => publicationUri(p.uri));
+			signal.throwIfAborted();
 			if (list.length) return { publications: list };
 		}
 		// Bare domains can be either a blog or a handle. Only try the website for a
@@ -98,6 +99,7 @@ export async function lookupArticles(value: string, request: AbortSignal): Promi
 		});
 		if (!response.ok) return { link, message: 'Couldn’t read this page.' };
 		const data: ArticleDiscovery = await response.json();
+		signal.throwIfAborted();
 		const result: ArticleResult = { link: { href, ...(data.title && { title: data.title }) } };
 		if (data.kind === 'site' && data.publication) {
 			const item = await publication(data.publication, signal, data.url);

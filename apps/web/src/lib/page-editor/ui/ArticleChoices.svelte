@@ -3,7 +3,12 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	import { publicationLabels, type Publication } from '../publication-labels.ts';
 	import { allowedCard, type IntegrationChoice, type IntegrationTarget } from '../integrations.ts';
-	import { articleUrl, publicationUri } from '../article-input.ts';
+	import {
+		articlePaste,
+		articleUrl,
+		publicationUri,
+		singleArticleInput
+	} from '../article-input.ts';
 	import type { ArticleResult } from '../article-lookup.ts';
 	import { validateFeed } from '../../page/feed.ts';
 	import ActionRow from './ActionRow.svelte';
@@ -24,34 +29,39 @@
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
 	let input = $state('');
-	let mine = $state.raw<Publication[]>([]);
+	// Undefined means loading or failed. Only a successful empty read permits the owner's
+	// unfiltered documents, which need not belong to a publication.
+	let mine = $state.raw<Publication[]>();
 	let result = $state.raw<ArticleResult>();
 	let selected = $state('');
 	let loading = $state(false);
 	let request: AbortController | undefined;
 	const link = $derived(allowedCard(target, 'link'));
-	const list = $derived(input.trim() ? (result?.publications ?? []) : mine);
+	const list = $derived((input.trim() ? result?.publications : mine) ?? []);
 	const publication = $derived(list.length === 1 ? list[0] : list.find((p) => p.uri === selected));
 	const source = $derived(
 		publication
 			? { kind: 'blog', publication: publication.uri }
 			: result?.feed
 				? { kind: 'rss', url: result.feed }
-				: undefined
+				: !input.trim() && owner && owner === ed.did && mine?.length === 0
+					? { kind: 'blog' }
+					: undefined
 	);
 
 	$effect(() => {
 		const did = owner;
-		mine = [];
+		mine = undefined;
 		if (!did || did !== ed.did || !ed.publications) return;
 		let active = true;
 		void ed
 			.publications()
 			.then((items) => {
-				if (active && owner === did && ed.did === did)
-					mine = items.filter(
-						(item) => item.uri.startsWith(`at://${did}/`) && publicationUri(item.uri)
-					);
+				if (!active || owner !== did || ed.did !== did) return;
+				const valid = items.filter(
+					(item) => item.uri.startsWith(`at://${did}/`) && publicationUri(item.uri)
+				);
+				if (!items.length || valid.length) mine = valid;
 			})
 			.catch(() => {});
 		return () => {
@@ -59,7 +69,9 @@
 		};
 	});
 
+	const paste = articlePaste();
 	function reset(value: string) {
+		paste.clear();
 		request?.abort();
 		input = value;
 		loading = false;
@@ -86,8 +98,12 @@
 	$effect(() => {
 		void ed.did;
 		void owner;
-		void find(initialInput);
-		return () => request?.abort();
+		if (singleArticleInput(initialInput)) void find(initialInput);
+		else reset(initialInput);
+		return () => {
+			paste.clear();
+			request?.abort();
+		};
 	});
 	function feed(count: number) {
 		return validateFeed({ sources: [{ ...source, count }], count });
@@ -118,9 +134,11 @@
 		class="min-w-0 flex-1 max-md:text-base"
 		data-autofocus
 		value={input}
+		onpaste={paste.capture}
+		onblur={paste.clear}
 		oninput={(e) => {
 			const value = e.currentTarget.value;
-			if (e instanceof InputEvent && e.inputType === 'insertFromPaste') void find(value);
+			if (paste.matches(e)) void find(value);
 			else reset(value);
 		}}
 	/>

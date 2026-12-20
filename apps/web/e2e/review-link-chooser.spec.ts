@@ -1,0 +1,255 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { start } from './fixtures/start.ts';
+
+test.skip(!!process.env.E2E_PDS, 'Local writes-off picker tests only.');
+const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const pds = 'https://pds.example';
+const documents = 'site.standard.document';
+const publications = 'site.standard.publication';
+const bufo = 'io.zzstoatzz.status.record';
+const statusphere = 'xyz.statusphere.status';
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const record = (collection: string, value: object) => ({
+	uri: `at://${did}/${collection}/note`,
+	cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
+	value: { $type: collection, ...value }
+});
+
+// Neither the discovery route nor any external read may reach the network.
+async function open(
+	page: Page,
+	baseURL: string | undefined,
+	collections?: string[],
+	failed = false
+) {
+	const origin = new URL(baseURL!).origin;
+	if (new URL(origin).hostname !== '127.0.0.1') throw Error('Local Vite only');
+	const calls = { discovery: [] as string[], reads: [] as string[], external: [] as string[] };
+	await page.routeWebSocket(/.*/, () => {});
+	await page.route(/^https?:/, async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (request.method() !== 'GET') return route.abort();
+		if (url.origin === origin) {
+			if (collections && url.pathname === '/src/routes/edit/try/+page.svelte')
+				return route.fulfill({
+					contentType: 'text/javascript',
+					body: `export {default} from '/e2e/fixtures/OwnerEditor.svelte'`
+				});
+			if (url.pathname === '/api/article-discovery') {
+				const address = url.searchParams.get('url')!;
+				calls.discovery.push(address);
+				return route.fulfill({ json: { kind: 'article', url: address, title: 'Mock article' } });
+			}
+			if (url.pathname === '/api/session')
+				return route.fulfill({ json: { did: collections ? did : null } });
+			if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_app/remote/'))
+				return route.abort();
+			return route.continue();
+		}
+		if (collections && url.href === `https://plc.directory/${did}`)
+			return route.fulfill({
+				json: { id: did, service: [{ id: '#atproto_pds', serviceEndpoint: pds }] }
+			});
+		if (collections && url.origin === pds && url.searchParams.get('repo') === did) {
+			if (url.pathname.endsWith('.describeRepo'))
+				return route.fulfill({
+					json: { did, handle: 'owner.example', didDoc: {}, handleIsCorrect: true, collections }
+				});
+			if (url.pathname.endsWith('.listRecords')) {
+				const type = url.searchParams.get('collection')!;
+				calls.reads.push(type);
+				if (type === publications && failed) return route.fulfill({ status: 503, json: {} });
+				const records =
+					type === documents
+						? [
+								record(type, {
+									site: 'https://garden.example',
+									path: '/note',
+									title: 'A standalone note',
+									publishedAt: '2026-01-01T00:00:00.000Z'
+								})
+							]
+						: type === bufo
+							? [record(type, { emoji: '🐸' })]
+							: [];
+				return route.fulfill({ json: { records } });
+			}
+		}
+		if (['fetch', 'xhr'].includes(request.resourceType())) calls.external.push(url.href);
+		return route.abort();
+	});
+	await page.goto(collections ? '/edit/try?picker' : '/edit/try');
+	if (!collections) await start(page, 'Grid');
+	await page.locator('[data-section=grid] [data-free]').first().click();
+	return calls;
+}
+
+// Dispatch the browser's two events together, including single-line sanitization, without
+// reading or changing the machine's clipboard. Also simulate missing and inconsistent data.
+async function paste(field: Locator, raw: string | null, inserted = raw!, replace = true) {
+	await field.evaluate(
+		(node: HTMLInputElement, { raw, inserted, replace }) => {
+			if (replace) node.select();
+			else node.setSelectionRange(node.value.length, node.value.length);
+			const clipboardData = raw === null ? null : new DataTransfer();
+			if (raw !== null) clipboardData!.setData('text/plain', raw);
+			if (
+				!node.dispatchEvent(
+					new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData })
+				)
+			)
+				return;
+			node.setRangeText(inserted, node.selectionStart!, node.selectionEnd!, 'end');
+			node.dispatchEvent(
+				new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: inserted })
+			);
+		},
+		{ raw, inserted, replace }
+	);
+}
+
+test('guest article lookup requires one verified replacement or explicit Find', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await open(page, baseURL);
+	const search = page.getByLabel('Search, or paste a link');
+	const prefix = 'https://garden.example/posts/';
+	const address = 'https://other.example/note';
+	await search.fill(prefix);
+	await paste(search, address, address, false);
+	await expect(page.getByRole('button', { name: /^Find articles/ })).toHaveCount(0);
+	await search.fill(prefix);
+	await paste(search, 'other.example', 'other.example', false);
+	await expect(page.locator('[data-choice=lookup-articles]')).toHaveCount(0);
+	await paste(search, `${prefix}\n${address}`);
+	await expect(page.getByRole('button', { name: /^Add 2 items/ })).toBeVisible();
+	await search.clear();
+	await button(page, 'Articles').click();
+	const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	await paste(field, address);
+	await expect(button(page, 'Mock article')).toBeVisible();
+	await field.fill(prefix);
+	await paste(field, address, address, false);
+	await expect(field).toHaveValue(prefix + address);
+	await expect(button(page, 'Mock article')).toHaveCount(0);
+	await paste(field, `${prefix}\nprivate`);
+	await expect(field).toHaveValue(prefix + 'private');
+	await paste(field, null, address);
+	await field.evaluate((node: HTMLInputElement) => {
+		node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+	});
+	await paste(field, address, prefix + 'changed');
+	await paste(field, prefix + address);
+	await field.fill(prefix);
+	await paste(field, 'other.example', 'other.example', false);
+	await page.waitForTimeout(500);
+	expect(calls.discovery).toEqual([address]);
+	await button(page, 'Find').click();
+	await expect(button(page, 'Mock article')).toBeVisible();
+	await paste(field, prefix + 'replacement');
+	await expect
+		.poll(() => calls.discovery)
+		.toEqual([address, prefix + 'other.example', prefix + 'replacement']);
+	expect(calls.external).toEqual([]);
+	await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(0);
+});
+
+test('explicit picker handoff and a superseded paste cannot start stale lookups', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await open(page, baseURL);
+	const address = 'https://garden.example/posts/one';
+	await paste(page.getByLabel('Search, or paste a link'), address);
+	const find = page.locator('[data-choice=lookup-articles]');
+	await expect(find).toBeVisible();
+	expect(calls.discovery).toEqual([]);
+	await find.click();
+	await expect(button(page, 'Mock article')).toBeVisible();
+	const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	// The next edit arrives while the lookup's dynamic import is still queued.
+	await field.evaluate((node: HTMLInputElement) => {
+		const raw = 'https://garden.example/posts/two';
+		const data = new DataTransfer();
+		data.setData('text/plain', raw);
+		node.select();
+		node.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data }));
+		node.value = raw;
+		node.dispatchEvent(
+			new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: raw })
+		);
+		node.value += 'x';
+		node.dispatchEvent(
+			new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'x' })
+		);
+	});
+	await expect(button(page, 'Mock article')).toHaveCount(0);
+	await button(page, 'Back').click();
+	await expect(find).toBeVisible();
+	expect(calls.discovery).toEqual([address]);
+	expect(calls.external).toEqual([]);
+});
+
+for (const failed of [false, true]) {
+	test(`owner documents without a publication: ${failed ? 'failed read' : 'empty read'}`, async ({
+		page,
+		baseURL
+	}) => {
+		const calls = await open(page, baseURL, [documents], failed);
+		const personal = page.locator('[data-group="Your content"]');
+		await personal.locator('[data-tile=app-articles]').click();
+		await expect.poll(() => calls.reads).toContain(publications);
+		if (failed) {
+			await page.waitForTimeout(500);
+			await expect(button(page, 'Latest article')).toHaveCount(0);
+			await expect(button(page, 'Recent articles')).toHaveCount(0);
+			expect(calls.reads).not.toContain(documents);
+		} else {
+			await expect(button(page, 'Latest article')).toBeVisible();
+			await expect(button(page, 'Recent articles')).toBeVisible();
+			await expect(button(page, 'A standalone note')).toBeVisible();
+			await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(0);
+			await button(page, 'Latest article').click();
+			await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(1);
+		}
+	});
+}
+
+for (const status of [bufo, statusphere]) {
+	test(`Now keeps owner Latest and only eligible status shortcuts for ${status}`, async ({
+		page,
+		baseURL
+	}) => {
+		await open(page, baseURL, [status, 'app.bsky.feed.post']);
+		const personal = page.locator('[data-group="Your content"]');
+		await expect(
+			personal.locator(status === bufo ? '[data-tile=bufoStatus]' : '[data-tile=status]')
+		).toBeVisible();
+		await page.keyboard.press('Escape');
+		await page.locator('[data-plus]').click();
+		const search = page.getByLabel('Search, or paste a link');
+		await search.fill('Now');
+		await page.getByRole('button', { name: /^Now Layout/ }).click();
+		const now = page.locator('[data-section=now]');
+		await now.hover();
+		await now.getByRole('button', { name: '+ Card', exact: true }).click();
+		await expect(personal.locator('[data-tile=app-bluesky]')).toBeVisible();
+		await expect(personal.locator('[data-tile=status]')).toHaveCount(status === bufo ? 0 : 1);
+		await expect(personal.locator('[data-tile=bufoStatus]')).toHaveCount(0);
+		for (const value of [
+			'@other.example',
+			'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb',
+			'https://bsky.app/profile/other.example',
+			'https://bsky.app/profile/other.example/post/abc'
+		]) {
+			await search.fill(value);
+			await expect(page.getByRole('button', { name: /^Add from Bluesky/ })).toHaveCount(0);
+		}
+		await search.clear();
+		await personal.locator('[data-tile=app-bluesky]').click();
+		await expect(button(page, 'Latest post')).toBeVisible();
+		await expect(now.locator('[data-node]')).toHaveCount(0);
+	});
+}

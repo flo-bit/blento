@@ -75,6 +75,54 @@ export function articleInput(raw: string) {
 	return { href: url.href };
 }
 
+/** Automatic handoffs must represent one whole address. A single-line input can silently
+ * remove line breaks or turn an appended address into another site's path or query. */
+export function singleArticleInput(value: string) {
+	if (/\s/.test(value) || /(?:https?|at):\/\//i.test(value.replace(/^(?:https?|at):\/\//i, '')))
+		return;
+	const input = articleInput(value);
+	if (input?.href && !canDiscover(new URL(input.href))) return;
+	return input;
+}
+
+/** Clipboard text is only available synchronously. Match it against the next native edit
+ * in the same task, not just the value a single-line input happens to produce. */
+export function articlePaste() {
+	let pending: { event: ClipboardEvent; raw: string } | undefined;
+	let expiry: ReturnType<typeof setTimeout>;
+	function clear() {
+		clearTimeout(expiry);
+		pending = undefined;
+	}
+	function capture(event: ClipboardEvent & { currentTarget: HTMLInputElement }) {
+		clear();
+		const field = event.currentTarget;
+		if (field.selectionStart !== 0 || field.selectionEnd !== field.value.length) return;
+		try {
+			const raw = event.clipboardData?.getData('text/plain');
+			if (!raw || !singleArticleInput(raw)) return;
+			pending = { event, raw };
+			expiry = setTimeout(clear, 0);
+		} catch {
+			// No clipboard access. The user can still submit the field explicitly.
+		}
+	}
+	function matches(edit: Event & { currentTarget: HTMLInputElement }) {
+		const paste = pending;
+		clear();
+		return (
+			!!paste &&
+			!paste.event.defaultPrevented &&
+			edit instanceof InputEvent &&
+			edit.inputType === 'insertFromPaste' &&
+			!edit.isComposing &&
+			(edit.data === null || edit.data === paste.raw) &&
+			edit.currentTarget.value === paste.raw
+		);
+	}
+	return { capture, matches, clear };
+}
+
 const blogHost =
 	/(?:^|\.)(?:leaflet\.pub|pckt\.blog|substack\.com|medium\.com|wordpress\.com|ghost\.io)$/;
 

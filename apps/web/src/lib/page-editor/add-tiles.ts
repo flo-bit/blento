@@ -64,9 +64,11 @@ export function pickerTiles<T extends { key: string; group?: Group }>(
 	tiles: readonly T[],
 	available: readonly string[],
 	music: T,
-	more: T
+	more: T,
+	variants: readonly T[] = []
 ) {
-	const personal = tiles
+	// A confirmed variant can be offered directly without changing its family in More apps.
+	const personal = [...tiles, ...variants]
 		.filter((tile) => available.includes(tile.key))
 		.sort((a, b) => available.indexOf(a.key) - available.indexOf(b.key));
 	const other = tiles.filter((tile) => !shortcuts.includes(tile.key) && !tools.includes(tile.key));

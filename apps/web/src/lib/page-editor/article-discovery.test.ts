@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GET } from '../../routes/api/article-discovery/+server.ts';
-import { articleInput, likelyArticleInput, publicFeedUrl } from './article-input.ts';
+import {
+	articleInput,
+	likelyArticleInput,
+	publicFeedUrl,
+	singleArticleInput
+} from './article-input.ts';
 import { lookupArticles } from './article-lookup.ts';
 
 const origin = 'https://garden.example';
@@ -166,6 +171,33 @@ it('preserves the original link and fragment, including when discovery fails', a
 		`/api/article-discovery?url=${encodeURIComponent(origin + '/entry')}`
 	);
 	expect(await lookupArticles(href, signal)).toMatchObject({ link: { href } });
+});
+
+it('only hands off one whole public article input', () => {
+	for (const input of [origin, '@garden.example', did, publication, 'garden.example/feed.xml'])
+		expect(singleArticleInput(input)).toBeDefined();
+	for (const input of [
+		`${origin}/\nprivate`,
+		`${origin}/https://other.example`,
+		`${origin}/?url=https://other.example`,
+		`${origin}/?token=private`,
+		`@garden.example\r\n`,
+		`${origin}/ ${origin}`
+	])
+		expect(singleArticleInput(input)).toBeUndefined();
+	expect(upstream).not.toHaveBeenCalled();
+});
+
+it('never starts a publication lookup from a cancelled discovery response', async () => {
+	const controller = new AbortController();
+	upstream.mockImplementationOnce(async () => {
+		controller.abort();
+		return Response.json({ kind: 'site', url: origin, publication });
+	});
+	await expect(lookupArticles(origin, controller.signal)).rejects.toMatchObject({
+		name: 'AbortError'
+	});
+	expect(upstream).toHaveBeenCalledTimes(1);
 });
 
 it('keeps signed URLs local and ignores cancelled handoffs', async () => {

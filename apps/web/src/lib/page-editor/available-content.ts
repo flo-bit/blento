@@ -136,6 +136,7 @@ export async function availableContent(
 		if (expires !== undefined && typeof expires !== 'string') return false;
 		return activeStatus({ emoji, expires, rkey }, Date.now());
 	});
-	if (active) found.add('status');
+	// Keep the variant: Now accepts Statusphere, not Bufo, even though they share a tile.
+	if (active) found.add('bufoStatus');
 	return [...found];
 }

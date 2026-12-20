@@ -3,7 +3,7 @@ import { toUri } from '@atmo-dev/kit/page';
 import { isResourceUri } from '@atcute/lexicons/syntax';
 import type { EditorState } from './editor.svelte.ts';
 import { isSourceElement, sourceForUrl } from './integrations.ts';
-import { articleInput, canDiscover, likelyArticleInput } from './article-input.ts';
+import { articleInput, likelyArticleInput, singleArticleInput } from './article-input.ts';
 import { buttonAddress } from './button-address.ts';
 import { pastedLinks } from './paste-links.ts';
 
@@ -61,9 +61,9 @@ export function linkChoices(ed: EditorState, href: string) {
 		direct = found;
 	}
 	// A social post is not a blog post, even when both URLs contain /post/.
-	const input = post ? undefined : articleInput(href);
+	const input = post ? undefined : singleArticleInput(href);
 	const profile = source === 'bluesky' && !!input?.actor;
-	const discoverable = !!input?.publication || (!!input?.href && canDiscover(new URL(input.href)));
+	const discoverable = !!input;
 	const article =
 		discoverable && (source === 'rss' || type === 'rssFeed' || likelyArticleInput(href));
 	return {

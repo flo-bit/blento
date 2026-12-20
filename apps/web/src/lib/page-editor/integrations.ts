@@ -103,7 +103,8 @@ export function allowedCard(target: IntegrationTarget, type: string) {
 	const entry = elementOf(type);
 	return entry && target.accepts(entry) ? entry : undefined;
 }
-export function integrationEntries(target: IntegrationTarget): App[] {
+/** Now offers the owner's Latest post, but cannot take a pasted account or post. */
+export function integrationEntries(target: IntegrationTarget, initial?: string): App[] {
 	const empty = target.kind === 'gallery';
 	if (target.kind === 'images')
 		return apps.filter((app) => app.id === 'bluesky' && !!allowedCard(target, 'image'));
@@ -114,7 +115,7 @@ export function integrationEntries(target: IntegrationTarget): App[] {
 					empty ||
 					target.feeds ||
 					allowedCard(target, 'blueskyPost') ||
-					allowedCard(target, 'latestPost') ||
+					(!initial && allowedCard(target, 'latestPost')) ||
 					allowedCard(target, 'image')
 				);
 			case 'grain':

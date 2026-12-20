@@ -29,7 +29,7 @@
 		initial?: string;
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
-	const entry = $derived(integrationEntries(target).find((it) => it.id === app));
+	const entry = $derived(integrationEntries(target, initial).find((it) => it.id === app));
 	const owner = $derived(ed.publications ? ed.did : undefined);
 	let rss = $state(untrack(() => initial));
 	let error = $state('');

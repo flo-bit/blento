@@ -134,6 +134,16 @@ it('uses one anonymous read of the owner to identify exact, selectable tiles wit
 	expect(ed.doc).toBe(before);
 });
 
+it('keeps standalone documents and an active Bufo distinct from a Statusphere match', async () => {
+	const request = offline()
+		.mockResolvedValueOnce(describe(['site.standard.document', bufo]))
+		.mockResolvedValueOnce(Response.json({ records: [record(bufo, { emoji: '🐸' })] }));
+	const ids = await availableContent(editor(), signal());
+	expect(ids).toEqual(['app-articles', 'atprotocollections', 'bufoStatus']);
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(new URL(String(request.mock.calls[1][0])).searchParams.get('collection')).toBe(bufo);
+});
+
 it('checks only the announced self records, publications without articles and expiring statuses', async () => {
 	const request = offline().mockResolvedValueOnce(describe([PET_COLLECTION, sprite, blog, bufo]));
 	request.mockImplementation(async (input) => {
@@ -168,7 +178,7 @@ it('checks only the announced self records, publications without articles and ex
 		'atmochiPet',
 		'rpgActor',
 		'app-articles',
-		'status'
+		'bufoStatus'
 	]);
 	expect(request).toHaveBeenCalledTimes(5);
 	for (const [input, init] of request.mock.calls.slice(1)) {

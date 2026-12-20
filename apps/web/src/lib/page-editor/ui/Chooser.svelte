@@ -26,6 +26,7 @@
 		linkChoices,
 		typedLinks
 	} from '../add-search.ts';
+	import { articlePaste, singleArticleInput } from '../article-input.ts';
 	import { availableContent } from '../available-content.ts';
 	import SectionSample from './SectionSample.svelte';
 	import { splitSide } from '../../page/split.ts';
@@ -83,6 +84,8 @@
 	} = $props();
 	const resultsId = $props.id();
 	let query = $state('');
+	const paste = articlePaste();
+	let uncertainPaste = $state(false);
 	let active = $state(0);
 	let tab = $state(untrack(() => (kind === 'sections' ? 'layouts' : 'content')));
 
@@ -381,7 +384,8 @@
 			[...originalSide, ...tilesByFamily, ...apps, ...extras.filter((e) => e.key === 'sticker')],
 			available,
 			music,
-			more
+			more,
+			fitting.filter((entry) => entry.family && available.includes(entry.type.type)).map(item)
 		)
 	);
 	const groups = $derived.by(() => {
@@ -557,6 +561,8 @@
 		return [...options, ...social];
 	}
 	function lookup(id: 'articles' | 'bluesky', initial: string): Result[] {
+		if (uncertainPaste || (id === 'articles' && !singleArticleInput(text))) return [];
+		if (!integrationEntries(destination, initial).some((entry) => entry.id === id)) return [];
 		const entry = apps.find((e) => e.key === `app-${id}`);
 		return entry
 			? [
@@ -761,8 +767,19 @@
 			autocapitalize="off"
 			data-autofocus
 			bind:value={query}
-			onpaste={pasteAddresses}
-			oninput={() => (active = 0)}
+			onpaste={(event) => {
+				paste.capture(event);
+				pasteAddresses(event);
+				// Multi-paste dispatches an ordinary input event after replacing newlines.
+				if (event.defaultPrevented) uncertainPaste = true;
+			}}
+			onblur={paste.clear}
+			oninput={(event) => {
+				active = 0;
+				const whole = paste.matches(event);
+				uncertainPaste =
+					event instanceof InputEvent && event.inputType === 'insertFromPaste' && !whole;
+			}}
 			onkeydown={(event) => {
 				if (event.isComposing) return;
 				if (event.key === 'Enter' && results[active]) {

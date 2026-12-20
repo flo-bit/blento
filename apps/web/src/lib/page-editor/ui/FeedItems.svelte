@@ -33,6 +33,7 @@
 		const timer = setTimeout(async () => {
 			try {
 				const { preview } = await import('../live.ts');
+				if (controller.signal.aborted) return;
 				const result = await preview(request, did, controller.signal);
 				if (controller.signal.aborted) return;
 				const links = result.entries.flatMap((entry) =>
