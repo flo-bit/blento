@@ -40,8 +40,11 @@
 			const saved = await startingPoint(did, undefined, legacyHome);
 			// Pre-choice Blento edits used the deterministic home as their replay base.
 			if (saved.base || !offer || (saved.existing && !saved.legacyDraft)) {
-				if (write && !saved.base && !saved.existing) transfer = revision ? { revision } : 'ask';
+				// A previous Start fresh reserves a home key, not an edited owner draft.
+				// Keep that explicit Blento choice. Never import on a competing choice.
 				choseBlank = saved.base?.doc.origin === 'blank';
+				if (!action && write && !saved.existing && (!saved.base || choseBlank))
+					transfer = revision ? { revision } : 'ask';
 				ready = saved.base ?? { doc };
 				return;
 			}

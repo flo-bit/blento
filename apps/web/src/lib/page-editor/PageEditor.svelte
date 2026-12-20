@@ -184,6 +184,7 @@
 			review?: BlentoReview;
 			transfer?: 'ask' | 'skip' | { revision?: string };
 			choseBlank?: boolean;
+			offerBlento?: boolean;
 			base: string;
 		};
 		/** Adds to the page's look, from the theme that is shown: stored, or being tried in Design. */
@@ -204,7 +205,9 @@
 		pds: v3.pds,
 		// Kit refuses a first save over Blento records without a migration base.
 		// An explicit Start fresh or Continue choice freezes the blank base instead.
-		...(initial.origin === 'legacy' || v3.choseBlank ? { legacy: async () => initial } : {})
+		...(initial.origin === 'legacy' || (v3.choseBlank && v3.offerBlento)
+			? { legacy: async () => initial }
+			: {})
 	});
 	const guest = untrack(() => v3.guest);
 	setLibrary(() =>
@@ -892,6 +895,9 @@
 			active &&
 			owner &&
 			v3.write &&
+			v3.doc.did === initial.did &&
+			ed.doc.origin === 'blank' &&
+			ed.unpublished &&
 			ed.blank &&
 			!ed.snap.dirty &&
 			!ed.stale.length &&
@@ -908,6 +914,7 @@
 			if (
 				!pristine() ||
 				existing ||
+				!!base !== !!v3.choseBlank ||
 				(base &&
 					(base.doc.origin !== 'blank' || base.doc.site.value.home !== initial.site.value.home))
 			) {
@@ -1554,6 +1561,7 @@
 				{ed}
 				href={publicAddress}
 				defaultHref={fallbackAddress}
+				replacesBlento={!!v3.offerBlento}
 				handle={data.handle}
 				name={String(ed.doc.site.value.name || profile.fallbackName)}
 				bio={String(ed.doc.site.value.description ?? profile.fallbackDescription)}
@@ -1749,10 +1757,8 @@
 				Another tab changed this draft. Some edits are only in this tab. Copy them before reloading.
 			</p>
 		{/if}
-		{#if ed.partialPublish}
-			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
-				Publishing stopped. Some changes are already public. Check your site before retrying.
-			</p>
+		{#if ed.partialPublish && !firstPublish}
+			<p role="alert" class="border-b px-4 py-2 text-center text-sm">{ed.partialMessage}</p>
 		{/if}
 		{#if ed.stale.length}
 			<div
@@ -2359,7 +2365,7 @@
 		<Modal
 			bind:open={() => ed.publish === 'conflict', (value) => !value && (ed.publish = 'idle')}
 			title="This site changed somewhere else"
-			description={ed.partialPublish
+			description={ed.partialPublish && !ed.unpublished
 				? 'Some changes are already public. Another version prevented the rest from publishing.'
 				: 'Another version was found while publishing. Reload to review it before replacing it.'}
 		>

@@ -224,6 +224,11 @@ export class EditorState {
 	get unpublished() {
 		return this.doc.origin !== 'stored' && this.doc.site.cid === null;
 	}
+	get partialMessage() {
+		return this.unpublished
+			? 'Some pages were saved, but your new site isn’t live yet.'
+			: 'Publishing stopped. Some changes are already public. Check your site before retrying.';
+	}
 	get publishLabel() {
 		if (this.snap.saving || this.publish === 'saving') return 'Publishing…';
 		if (this.unpublished) return 'Publish';
@@ -2141,7 +2146,7 @@ export class EditorState {
 		}
 		this.publish = 'idle';
 		if (result.error) {
-			if (!first)
+			if (!first || !this.unpublished)
 				this.say(result.error.message, { label: 'Try again', run: () => void this.save() });
 			return;
 		}
@@ -2149,16 +2154,16 @@ export class EditorState {
 			.map((entry) => entry.reason)
 			.filter((note, i, all) => all.indexOf(note) === i);
 		const details = notes.length ? `Simplified: ${notes.join('; ')}.` : '';
+		const wentLive =
+			first && this.doc.site.cid && result.written.includes(`at://${this.did}/page.atmo.site/self`);
 		if (result.pending) {
-			this.say(`You still have unpublished changes. ${details}`.trim());
+			// The current editor preview no longer represents exactly what went live.
+			this.say(
+				`${wentLive ? 'Your site is live. ' : ''}You still have unpublished changes. ${details}`.trim()
+			);
 			return;
 		}
-		if (
-			first &&
-			this.doc.site.cid &&
-			result.written.includes(`at://${this.did}/page.atmo.site/self`)
-		)
-			return { details };
+		if (wentLive) return { details };
 		this.say(details ? `Changes published. ${details}` : 'Changes published');
 	}
 	async save() {
