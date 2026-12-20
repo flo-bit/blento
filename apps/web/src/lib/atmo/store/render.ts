@@ -66,8 +66,9 @@ import { safePath } from './links.ts';
  * 34: Render map snapshots, pins and expansion controls in the initial HTML.
  * 35: Standalone Text sections use the responsive page column.
  * 36: Owner controls and the per-page layout invitation in the footer.
+ * 37: link to share cards with the opening Grid's responsive miniature.
  */
-export const RENDER_VERSION = 36;
+export const RENDER_VERSION = 37;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

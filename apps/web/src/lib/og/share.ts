@@ -8,7 +8,7 @@ import { blobRef, readShare, type ShareSource } from './read.ts';
 import { shareTheme } from './theme.ts';
 
 /** Bump with any change to layouts, fonts, theme mapping or what `readShare` takes. */
-export const TEMPLATE = 'c4';
+export const TEMPLATE = 'c5';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data =>

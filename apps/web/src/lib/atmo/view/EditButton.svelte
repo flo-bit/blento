@@ -9,7 +9,8 @@
 	import type { AtmoView } from '#lib/page/types.ts';
 	import { safeHref } from '#lib/page/safe.ts';
 
-	let { view, publication }: { view: AtmoView; publication?: string } = $props();
+	let { view, publication, avatar }: { view: AtmoView; publication?: string; avatar?: unknown } =
+		$props();
 	// The shared copy never knows the viewer. Only the canonical public route
 	// has a /p/ base, unlike a demo, the editor, or a site on its own host.
 	const owner = $derived(
@@ -75,6 +76,7 @@
 					website={{
 						did: view.did,
 						view,
+						avatar,
 						title: view.title,
 						image: view.openGraphImage ?? view.shareImage
 					}}

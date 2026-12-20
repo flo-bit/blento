@@ -12,6 +12,7 @@ export type StoryDetails = {
 	photos: string[];
 	links: string[];
 	avatar?: string;
+	grid?: import('#lib/page/miniature.ts').MiniGrid;
 };
 export type PublishedWebsite = {
 	did: string;
@@ -21,6 +22,8 @@ export type PublishedWebsite = {
 	story?: StoryDetails;
 	/** Public owner button: the already rendered page, including its page-level overrides. */
 	view?: AtmoView;
+	/** Already public profile picture, not the favicon. */
+	avatar?: unknown;
 };
 const origin = new URL(PUBLIC_DOMAIN || 'https://atmo.page').origin;
 

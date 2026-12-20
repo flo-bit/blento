@@ -9,7 +9,11 @@ import { isSticker } from '#lib/page/stickers.ts';
 import { isSectionPhoto, photoLook } from '#lib/page/section-photo.ts';
 import { sectionLook } from '#lib/page/section-look.ts';
 import type { ImageRef, ShareContent, Tile } from './card.ts';
-import { clean, plain } from './layouts.ts';
+import { blobRef, clean, plain } from '#lib/page/share-content.ts';
+import { showsIdentity, storedGrid } from '#lib/page/miniature.ts';
+import { readHeader } from '#lib/page/header.ts';
+import type { AnyNode } from '#lib/page/bridge/item.ts';
+export { blobRef } from '#lib/page/share-content.ts';
 
 type Data = Record<string, unknown>;
 type Node = Data & { id?: string; children?: Node[]; style?: unknown; preset?: string };
@@ -20,17 +24,6 @@ const str = (value: unknown): string | undefined =>
 const typeOf = (value: unknown) => str(obj(value).$type);
 const C = 'page.atmo.content#';
 const P = 'page.atmo.presentation#';
-const CID = /^b[a-z2-7]{20,100}$/;
-const RASTER = /^image\/(png|jpeg|webp|gif|avif|heic|heif)$/;
-
-/** A raster blob ref (`{ $type: 'blob', ref, mimeType }`), as an image the CDN can serve. */
-export function blobRef(value: unknown): ImageRef | undefined {
-	const blob = obj(value);
-	const cid = str(obj(blob.ref).$link);
-	if (blob.$type !== 'blob' || !cid || !CID.test(cid)) return;
-	if (!RASTER.test(String(blob.mimeType ?? ''))) return;
-	return { cid };
-}
 /** `page.atmo.defs#image`: `{ image: blob }`. */
 const defImage = (value: unknown) => blobRef(obj(value).image);
 
@@ -59,12 +52,11 @@ export interface ShareSource {
 const MAX_TILES = 8;
 const MAX_LINKS = 6;
 
-export function readShare(source: ShareSource): ShareContent {
+export function readShare(source: ShareSource, phone = false): ShareContent {
 	const site = obj(source.site);
 	const page = obj(source.page);
 	const profile = source.profile ?? {};
-	const name =
-		clean(str(site.name) ?? str(profile.displayName) ?? source.handle ?? '', 128) || 'atmo.page';
+	const identity = clean(str(site.name) ?? str(profile.displayName) ?? source.handle, 128);
 	const description =
 		typeof site.description === 'string'
 			? site.description
@@ -169,7 +161,7 @@ export function readShare(source: ShareSource): ShareContent {
 	function walk(nodes: Node[], depth = 0, grid = false) {
 		for (const node of nodes) {
 			if (depth > 6 || tiles.length > 40) return;
-			if (isSticker(node)) continue;
+			if (isSticker(node) || sectionLook(node).hidden) continue;
 			if (isSectionPhoto(node)) {
 				const look = photoLook(node as PageNode);
 				if (look && targets.has(look.target)) photo(defImage(obj(node.content)));
@@ -177,7 +169,9 @@ export function readShare(source: ShareSource): ShareContent {
 			}
 			const children = Array.isArray(node.children) ? node.children : undefined;
 			if (node.preset === 'hero' && children) {
-				const first = children.find((c) => typeOf(obj(c).content) === `${C}image`);
+				const first = children.find(
+					(c) => !sectionLook(c).hidden && typeOf(obj(c).content) === `${C}image`
+				);
 				hero ??= photo(defImage(obj(first?.content)));
 			}
 			// A generated list draws records the page reads elsewhere: its static children only.
@@ -192,10 +186,21 @@ export function readShare(source: ShareSource): ShareContent {
 	}
 	walk(visible);
 
+	const doc = source.document;
+	const grid =
+		!doc && storedGrid(visible as AnyNode[], { site: site.theme, page: page.theme }, phone);
+	if (
+		grid &&
+		!showsIdentity(
+			readHeader(page.theme),
+			visible.some((node) => typeOf(node.content) === `${C}profile`)
+		)
+	)
+		profilePicture = false;
+	const name = identity || (grid ? clean(source.domain, 128) : 'atmo.page');
 	const picture = defImage(site.icon) ?? profile.avatar;
 	const avatar = picture && profilePicture ? { ...picture, avatar: true } : undefined;
 	const banner = profile.banner;
-	const doc = source.document;
 	const title = clean(doc?.title ?? str(page.title), 160) || undefined;
 	const pageDescription = str(page.description);
 	return {
@@ -213,6 +218,7 @@ export function readShare(source: ShareSource): ShareContent {
 		tiles: tiles.slice(0, MAX_TILES),
 		links: links.slice(0, MAX_LINKS),
 		...(hero && { hero }),
+		...(grid && { grid }),
 		...(gridTiles && { gridTiles: Math.min(gridTiles, MAX_TILES) }),
 		...(doc && {
 			article: {

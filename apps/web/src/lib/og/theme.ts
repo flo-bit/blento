@@ -35,6 +35,7 @@ export interface ShareTheme {
 	radius: number;
 	/** Picture corner: 0 for square avatars, else round. */
 	avatarRound: boolean;
+	grid: { margin: number; wide: number; radius: number; rule?: string };
 	border: number;
 	shadow?: 'block' | 'lift';
 	texture?: Texture;
@@ -110,6 +111,12 @@ export function shareTheme(siteTheme: unknown, pageTheme?: unknown): ShareTheme 
 				: Number(shared.titleWeight) || 700,
 		radius: RADIUS[theme.cardRadius],
 		avatarRound: shared.avatarRadius !== '0px',
+		grid: {
+			margin: parseFloat(shared.cardMargin),
+			wide: parseFloat(shared.cardMarginWide),
+			radius: parseFloat(shared.cardRadius) * (shared.cardRadius.endsWith('rem') ? 16 : 1),
+			rule: ['solid', 'double', 'dashed'].find((value) => finish.rule === value)
+		},
 		border: [1, 2, 3].find((n) => n === finish.border) ?? (theme.surface === 'bordered' ? 1 : 0),
 		...(shadow && { shadow }),
 		...(texture && { texture }),

@@ -5,7 +5,7 @@ import { patchBlock, type BlockKind, type BlockOptions } from '#lib/page/blocks.
 import { CARD_KINDS } from '#lib/page/bridge/kinds.ts';
 import type { ImageFrame } from '#lib/page/image-frame.ts';
 import { withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
-import { bicycle } from './preview-drawing.ts';
+import { bicycle } from '#lib/page/cards/image/drawings.ts';
 import { media } from './preview-media.ts';
 import type { LayoutId } from './SwitcherLayouts.ts';
 

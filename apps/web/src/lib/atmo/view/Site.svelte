@@ -232,7 +232,11 @@
 			</div>
 
 			{#if view.stickers?.length}<StickerLayer stickers={view.stickers} phone={isMobile} />{/if}
-			<EditButton {view} publication={data.publication?.url} />
+			<EditButton
+				{view}
+				publication={data.publication?.url}
+				avatar={data.publication?.icon ?? data.profile?.avatar}
+			/>
 		</div>
 	</ContextProvider>
 {/key}

@@ -4,6 +4,7 @@
  * blobs in the owner's repository, never URLs: the renderer decides where it may read them.
  */
 import type { ShareTheme } from './theme.ts';
+import type { MiniGrid } from '#lib/page/miniature.ts';
 
 export const LAYOUTS = ['profile', 'bento', 'gallery', 'cover', 'editorial', 'links'] as const;
 export type Layout = (typeof LAYOUTS)[number];
@@ -43,6 +44,8 @@ export interface ShareContent {
 	hero?: ImageRef;
 	/** How many of `tiles` sit in a grid section (a bento page) rather than a list. */
 	gridTiles?: number;
+	/** The opening placed Cards section, rather than a synthetic tile arrangement. */
+	grid?: MiniGrid;
 }
 
 export interface ShareCard {
@@ -57,7 +60,7 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 		case 'profile':
 			return true;
 		case 'bento':
-			return content.tiles.length >= 3;
+			return !!content.grid || content.tiles.length >= 3;
 		case 'gallery':
 			return content.photos.length >= 2;
 		case 'cover':
@@ -72,6 +75,7 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 /** The automatic choice: what the page is mostly made of. */
 export function autoLayout(content: ShareContent): Layout {
 	if (content.article) return content.article.cover ? 'cover' : 'editorial';
+	if (content.grid) return 'bento';
 	if (content.hero) return 'cover';
 	const photos = content.photos.length;
 	const tiles = content.tiles.length;
