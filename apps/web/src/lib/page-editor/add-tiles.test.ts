@@ -115,10 +115,8 @@ describe('Content picker tiles', () => {
 		expect(flat).not.toContain('GitHub');
 		// A family with one fitting variant is a plain tile for it, not a menu of one.
 		const social = families(ed.fitting).get('social');
-		expect(social?.length).toBe(2);
-		const fitted = families(ed.fitting.filter((e) => e.type.type !== 'social-icons')).get('social');
-		expect(fitted?.length).toBe(1);
-		expect(tileName(fitted![0], true)).toBe('Big social icon');
+		expect(social?.map((e) => e.type.type)).toEqual(['social-icons']);
+		expect(tileName(social![0], true)).toBe('Social icons');
 	});
 	it('uses brand marks for app tiles', () => {
 		for (const key of [

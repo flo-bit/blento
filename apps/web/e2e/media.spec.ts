@@ -237,6 +237,80 @@ test('Gallery accepts drops and adapts every layout without changing the album',
 	await page.screenshot({ path: testInfo.outputPath('phone.png') });
 });
 
+test('Grid and Carousel share a keyboard layout row; insertion uses the chosen gap', async ({
+	page
+}) => {
+	await add(page, 'Grid');
+	await button(page, 'Edit grid').press('Enter');
+	const layout = page.getByRole('group', { name: 'Layout', exact: true });
+	const choice = (name: string) => layout.getByRole('radio', { name, exact: true });
+	await expect(choice('Grid')).toBeChecked();
+	await choice('Gallery').press('ArrowRight');
+	await expect(choice('Carousel')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(choice('Carousel')).toBeChecked();
+	await expect(choice('Carousel')).toBeFocused();
+	await expect(page.getByRole('combobox', { name: 'Card size' })).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Section type' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	const rail = page.locator('[data-layout=carousel]');
+	const append = rail.getByRole('button', { name: 'Add content' });
+	const cards = rail.locator('[data-node]');
+	const order = () => cards.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label')));
+	await expect(cards).toHaveCount(0);
+	await append.click();
+	await button(page, 'Clock').click();
+	await append.click();
+	await button(page, 'Clock').click();
+	const middle = button(page, 'Insert before slide 2');
+	await middle.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(middle).toBeFocused();
+	await middle.click();
+	await button(page, 'Heading').click();
+	await expect(rail.getByRole('textbox', { name: 'Heading' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	const expected = ['Clock 1', 'Heading 2', 'Clock 3'];
+	expect(await order()).toEqual(expected);
+	await button(page, 'Undo').click();
+	await expect(cards).toHaveCount(2);
+	await button(page, 'Redo').click();
+	await expect.poll(order).toEqual(expected);
+	await page.locator('[data-guest-draft=saved]').waitFor();
+	await page.reload();
+	await expect.poll(order, { timeout: 60000 }).toEqual(expected);
+	const first = cards.first();
+	await first.hover();
+	await first.locator('.grip').dragTo(cards.nth(1));
+	await expect.poll(order).toEqual(['Heading 1', 'Clock 2', 'Clock 3']);
+	await button(page, 'Undo').click();
+	await expect.poll(order).toEqual(expected);
+	await button(page, 'Preview').click();
+	await expect(append).toHaveCount(0);
+	await expect(rail.locator('[data-media-id]')).toHaveCount(3);
+	await expect(rail.locator('.tile')).toHaveCount(3);
+});
+
+test('a populated Grid keeps its free slots and settings without a redundant layout choice', async ({
+	page
+}) => {
+	await add(page, 'Grid');
+	const grid = page.locator('[data-grid-canvas]');
+	const starter = grid.getByRole('button', { name: 'Add content', exact: true });
+	await starter.click();
+	await button(page, 'Fluid text').click();
+	await page.getByRole('dialog').getByRole('textbox').fill('Flow');
+	await button(page, 'Create').click();
+	await expect(starter).toHaveCount(0);
+	await expect(grid.getByRole('button', { name: 'Add here' }).first()).toHaveAttribute(
+		'tabindex',
+		'0'
+	);
+	await button(page, 'Edit grid').press('Enter');
+	await expect(page.getByRole('group', { name: 'Layout', exact: true })).toHaveCount(0);
+	await expect(button(page, 'Add background photo')).toBeVisible();
+});
+
 test('Carousel scrolls between real cards and uses the narrow viewport', async ({ page }) => {
 	await add(page, 'Carousel');
 	const group = page.getByRole('group', { name: 'carousel editor' });
@@ -245,6 +319,7 @@ test('Carousel scrolls between real cards and uses the narrow viewport', async (
 	const first = group.locator('[data-node]').first();
 	const height = await group.evaluate((el) => el.offsetHeight);
 	await first.click();
+	await page.keyboard.press('Escape');
 	expect(await group.evaluate((el) => el.offsetHeight)).toBe(height);
 	await first.getByRole('button', { name: 'Add caption' }).click();
 	const label = first.locator('.card-label').getByRole('textbox', { name: 'Caption' });
@@ -265,7 +340,7 @@ test('Carousel edits headings, formatted text and link titles on the cards', asy
 	const group = page.getByRole('group', { name: 'carousel editor' });
 	const dialog = page.getByRole('dialog');
 	async function card(name: string) {
-		await group.getByRole('button', { name: 'Add card' }).click();
+		await group.getByRole('button', { name: 'Add content' }).click();
 		await dialog.getByRole('button', { name, exact: true }).click();
 	}
 	await card('Heading');
@@ -305,6 +380,24 @@ test('Carousel edits headings, formatted text and link titles on the cards', asy
 
 test.describe('Narrow media editor', () => {
 	test.use({ hasTouch: true });
+	test('touch users can reach the last slot and insert between slides', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await add(page, 'Carousel');
+		const rail = page.locator('[data-layout=carousel]');
+		const append = rail.getByRole('button', { name: 'Add content' });
+		await append.tap();
+		await button(page, 'Clock').tap();
+		await button(page, 'Next slide').tap();
+		await expect(append).toBeInViewport({ ratio: 0.99 });
+		await append.tap();
+		await button(page, 'Clock').tap();
+		const middle = button(page, 'Insert before slide 2');
+		await expect(middle).toBeInViewport({ ratio: 0.99 });
+		await middle.tap();
+		await button(page, 'Heading').tap();
+		await expect(rail.locator('[data-node]').nth(1)).toHaveAttribute('aria-label', 'Heading 2');
+		await expect(rail.getByRole('textbox', { name: 'Heading' })).toBeFocused();
+	});
 	for (const width of [320, 390]) {
 		test(`Gallery banner controls stay tappable at ${width}px`, async ({ page }) => {
 			await add(page, 'Gallery');

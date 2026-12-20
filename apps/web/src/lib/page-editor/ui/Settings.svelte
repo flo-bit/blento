@@ -8,7 +8,6 @@
 	import { isSimpleLayout } from '../recipes.ts';
 	import SectionOptions from './SectionOptions.svelte';
 	import SectionSurfaceGap from './SectionSurfaceGap.svelte';
-	import SectionType from './SectionType.svelte';
 	import { sectionLook } from '#lib/page/section-look.ts';
 	import ImageRatio from './ImageRatio.svelte';
 	import CardSize from './CardSize.svelte';
@@ -88,8 +87,8 @@
 <div class="grid gap-4">
 	{#if isSection}
 		{@const Fields = blockSettings(kind)}
+		{#if structure && !fixed && isSimpleLayout(kind)}<CardLayout {ed} {node} />{/if}
 		{#if isBlock(kind)}
-			{#if structure && !fixed && isSimpleLayout(kind)}<SectionType {ed} {node} />{/if}
 			{#if Fields}<Fields
 					{ed}
 					{kind}
@@ -98,11 +97,7 @@
 					{touch}
 					{split}
 				/>{/if}
-		{:else if kind === 'grid' || kind === 'links'}{#if structure && !fixed}<CardLayout
-					{ed}
-					{node}
-				/>{/if}
-		{:else if kind === 'canvas'}<!-- Its tools are on the canvas. -->
+		{:else if kind === 'grid' || kind === 'links' || kind === 'canvas'}<!-- Tools on the canvas. -->
 		{:else if feed}
 			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>
 				Edit source
@@ -151,7 +146,11 @@
 				/>{/key}
 		{:else if controls.social}
 			{@const group = readSocial(node)}
-			{#if group.links.length === 1 && !ed.contentOnly}<SocialShape {ed} {node} row />{/if}
+			{#if group.links.length === 1 && !ed.contentOnly && where?.parent && kindOf(where.parent) !== 'links'}<SocialShape
+					{ed}
+					{node}
+					row
+				/>{/if}
 			<Position
 				{grid}
 				align={group.align}

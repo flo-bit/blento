@@ -898,7 +898,9 @@
 		if (!settings && kind === 'image' && filePicker) {
 			adding = null;
 			filePicker.multiple =
-				ed.cardSlot?.card === 'new' || ed.insertion?.collection?.preset === 'gallery';
+				ed.cardSlot?.card === 'new' ||
+				ed.insertion?.collection?.preset === 'gallery' ||
+				ed.insertion?.collection?.preset === 'carousel';
 			filePicker.value = '';
 			filePicker.click();
 			return;
@@ -1013,7 +1015,7 @@
 	};
 	function onslot(
 		section: PageNode,
-		cell: Cell | import('../page/split.ts').SplitSide,
+		cell: Cell | { index: number } | import('../page/split.ts').SplitSide,
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) {
 		if (ed.contentOnly && !quick) return;
@@ -1899,7 +1901,7 @@
 													</p>
 												{/if}
 											{/if}
-											{#if !ed.contentOnly && (kind === 'canvas' || kind === 'marquee' || (kind === 'grid' && section.children?.length))}
+											{#if !ed.contentOnly && (kind === 'canvas' || kind === 'marquee')}
 												<Button
 													size="sm"
 													variant="ghost"
@@ -2272,8 +2274,7 @@
 				[data-remove],
 				[data-text-scale],
 				[data-media-id] .grip,
-				.media-tools .actions button[title='Delete'],
-				[aria-label='carousel editor'] .media-tools .add button:first-child
+				.media-tools .actions button[title='Delete']
 			)
 		) {
 		display: none;

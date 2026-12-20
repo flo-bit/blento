@@ -540,7 +540,15 @@ describe('Getting started', () => {
 		changed.links.reverse();
 		expect(ed.saveSocial(changed, ed.find(icons.id)!.node)).toBeUndefined();
 		expect(readSocial(ed.find(icons.id)!.node)).toEqual(changed);
-		ed.setLayout(ed.content[0], 'links');
+		const grid = ed.content[0];
+		ed.setLayout(grid, 'links');
+		expect(ed.content[0]).toBe(grid);
+		// Simulate a List created before large icons became grid-only in the picker.
+		ed.edit((draft) => {
+			const section = (draft.pages[0].value.sections as AnyNode[]).find((s) => s.id === grid.id)!;
+			Object.assign(section, { preset: 'links', layout: { $type: 'page.atmo.layout#flow' } });
+			for (const child of section.children ?? []) delete child.placement;
+		});
 		expect(kindOf(ed.content[0])).toBe('links');
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();

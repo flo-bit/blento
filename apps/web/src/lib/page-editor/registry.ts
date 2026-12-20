@@ -223,7 +223,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'bigsocial',
-		sections: ['grid', 'links'],
+		sections: ['grid'],
 		name: 'Big social icon',
 		icon: Share2,
 		group: 'Basics',
@@ -623,8 +623,7 @@ const byType = new Map(
 		.map((type) => [type.cardType, type])
 );
 
-/** Same section policy and card controls as a social tile, but a separate editor kind.
- * Only the single icon participates in Kit URL matching. */
+/** A separate editor kind sharing the single icon's renderer, not its insertion policy. */
 export const socialIcons: CoreCardType = {
 	type: SOCIAL_PRESET,
 	cardType: 'bigsocial',
@@ -645,6 +644,7 @@ export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
 		entries.push({
 			...rest,
 			type: socialIcons,
+			sections: ['grid', 'links'],
 			name: socialIcons.meta.name,
 			variant: 'Row of icons',
 			about: 'Several profiles together',
@@ -680,6 +680,10 @@ export const elementOf = (cardType: string | undefined) =>
 	cardType === liveFeed.cardType
 		? liveElement
 		: elements.find((entry) => entry.type.cardType === cardType);
+
+/** Prefer the editor kind: a row of icons and a single icon share a cardType. */
+export const elementFor = (type: CoreCardType | undefined) =>
+	elements.find((entry) => entry.type.type === type?.type) ?? elementOf(type?.cardType);
 
 /**
  * The registry the core uses for `editCard`, levels and pasted URLs: every core type. Views are

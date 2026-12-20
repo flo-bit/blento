@@ -385,11 +385,11 @@
 				</span>
 			</button>
 		{/each}
-		{#each free as cell (`${cell.x}-${cell.y}`)}
+		{#each free as cell, index (`${cell.x}-${cell.y}`)}
 			<button
 				type="button"
 				data-free
-				tabindex="-1"
+				tabindex={index === 0 ? 0 : -1}
 				aria-label="Add here"
 				class={[
 					slot,

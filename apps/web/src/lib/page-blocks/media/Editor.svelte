@@ -240,8 +240,24 @@
 		bind:this={replacement}
 		onchange={(e) => receive(e.currentTarget.files, true)}
 	/>
-	{#if nodes.length}
+	{#snippet addSlide()}
+		<button
+			type="button"
+			data-free
+			aria-label={ed.contentOnly ? 'Add photos' : 'Add content'}
+			class="border-base-400/80 text-base-600 hover:border-accent-600 hover:text-accent-700 hover:bg-accent-500/5 dark:border-base-600 dark:text-base-400 dark:hover:border-accent-400 dark:hover:text-accent-300 focus-visible:outline-accent-500 rounded-card absolute inset-0 grid cursor-pointer place-items-center border border-dashed"
+			onclick={(event) => {
+				event.stopPropagation();
+				if (ed.contentOnly) choose();
+				else onslot(section, { index: nodes.length });
+			}}
+		>
+			<Icon img={Plus} size={26} />
+		</button>
+	{/snippet}
+	{#if nodes.length || kind === 'carousel'}
 		<Layout
+			trailing={kind === 'carousel' ? addSlide : undefined}
 			{kind}
 			{prefs}
 			ids={nodes.map((node) => node.id)}
@@ -391,6 +407,21 @@
 						onchange={(label) => ed.setLabel(node, label)}
 					/>
 				{/snippet}
+				{#if kind === 'carousel' && i > 0 && !ed.contentOnly}
+					<button
+						type="button"
+						data-free
+						aria-label="Insert before slide {i + 1}"
+						class="bg-base-50 text-base-800 hover:text-accent-600 dark:bg-base-800 dark:text-base-100 focus-visible:outline-accent-500 absolute top-1/2 z-20 grid size-8 -translate-1/2 cursor-pointer place-items-center rounded-full shadow-md ring-1 ring-current/15"
+						style:left="calc(var(--gap) / -2)"
+						onclick={(event) => {
+							event.stopPropagation();
+							onslot(section, { index: i });
+						}}
+					>
+						<Icon img={Plus} size={16} />
+					</button>
+				{/if}
 				<div
 					data-node={node.id}
 					class="element outline-accent-500"
@@ -590,63 +621,51 @@
 					</button>
 				</div>
 			{/if}
-			<div class="add" class:empty={!nodes.length}>
-				{#if kind === 'marquee'}
+			{#if kind !== 'carousel'}<div class="add" class:empty={!nodes.length}>
+					{#if kind === 'marquee'}
+						<button
+							type="button"
+							data-free
+							onclick={(e) => {
+								e.stopPropagation();
+								onslot(section, cell, 'text');
+							}}
+						>
+							<Icon img={Type} size={17} /><span>Text</span>
+						</button>
+						<button
+							type="button"
+							data-free
+							onclick={(e) => {
+								e.stopPropagation();
+								onslot(section, cell, 'link');
+							}}
+						>
+							<Icon img={Link} size={17} /><span>Link</span>
+						</button>
+					{/if}
 					<button
 						type="button"
 						data-free
 						onclick={(e) => {
 							e.stopPropagation();
-							onslot(section, cell, 'text');
+							if (kind === 'gallery') addContent();
+							else choose();
 						}}
 					>
-						<Icon img={Type} size={17} /><span>Text</span>
+						<Icon
+							img={kind === 'gallery' ? Plus : Images}
+							size={kind === 'gallery' && !nodes.length ? 26 : 18}
+						/>
+						<span>
+							{kind === 'marquee'
+								? 'Images'
+								: kind === 'gallery' && !nodes.length && !touch
+									? 'Choose or drop photos'
+									: 'Add photos'}
+						</span>
 					</button>
-					<button
-						type="button"
-						data-free
-						onclick={(e) => {
-							e.stopPropagation();
-							onslot(section, cell, 'link');
-						}}
-					>
-						<Icon img={Link} size={17} /><span>Link</span>
-					</button>
-				{/if}
-				{#if kind === 'carousel'}
-					<button
-						type="button"
-						data-free
-						onclick={(e) => {
-							e.stopPropagation();
-							onslot(section, cell);
-						}}
-					>
-						<Icon img={Plus} size={18} /><span>Add content</span>
-					</button>
-				{/if}
-				<button
-					type="button"
-					data-free
-					onclick={(e) => {
-						e.stopPropagation();
-						if (kind === 'gallery') addContent();
-						else choose();
-					}}
-				>
-					<Icon
-						img={kind === 'gallery' ? Plus : Images}
-						size={kind === 'gallery' && !nodes.length ? 26 : 18}
-					/>
-					<span>
-						{kind === 'marquee'
-							? 'Images'
-							: kind === 'gallery' && !nodes.length && !touch
-								? 'Choose or drop photos'
-								: 'Add photos'}
-					</span>
-				</button>
-			</div>
+				</div>{/if}
 		</div>
 	{/if}
 </div>
@@ -846,6 +865,9 @@
 		align-items: center;
 		gap: 8px;
 		margin-top: 12px;
+	}
+	.editor[aria-label='carousel editor'] .media-tools {
+		min-height: 36px;
 	}
 	.media-tools:has(.empty) {
 		margin-top: 0;

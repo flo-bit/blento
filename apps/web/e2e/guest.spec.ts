@@ -813,7 +813,7 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await start(page, 'List');
 	const dialog = page.getByRole('dialog');
 	const add = async (name: string) => {
-		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+		await page.getByRole('button', { name: 'Add content', exact: true }).click();
 		await dialog.getByRole('button', { name, exact: true }).click();
 	};
 	await add('Heading');
@@ -853,7 +853,7 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await url.fill('example.org/write');
 	await url.press('Enter');
 	await add('Social icons');
-	await dialog.getByRole('button', { name: 'Row of icons' }).click();
+	await expect(dialog.getByRole('button', { name: 'One large icon' })).toHaveCount(0);
 	await dialog.getByLabel('URL').fill('https://github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const icons = page.locator('[data-social-icons]');

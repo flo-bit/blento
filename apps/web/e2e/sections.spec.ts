@@ -441,20 +441,24 @@ test('heading and body fonts work independently through Undo, a draft and phone 
 	);
 });
 
-test('Photography offers alternative layouts only in Advanced at 320px', async ({ page }) => {
+test('Gallery and Carousel share a single scrolling layout row in Structure at 320px', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 320, height: 680 });
-	const b = (name: string) => button(page, name);
-	await b('Templates').click();
-	await b('Start editing').click();
-	await expect(page.locator('[data-section="gallery"]')).toBeVisible();
-	await b('Structure').click();
+	await startSections(page, [{ kind: 'gallery' }]);
+	await button(page, 'Structure').click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
-	await expect(page.getByRole('radio', { name: 'Simple' })).toBeChecked();
-	const change = page.getByRole('combobox', { name: 'Section type', exact: true });
+	const change = page.getByRole('group', { name: 'Layout', exact: true });
 	await expect(change).toHaveCount(0);
-	await page.getByRole('radio', { name: 'Advanced' }).click();
 	await page.locator('[data-order-row] button[aria-expanded=false]').click();
-	await change.selectOption('carousel');
-	await expect(change).toHaveValue('carousel');
+	await expect(change.getByRole('radio', { name: 'Gallery' })).toBeChecked();
+	expect(await change.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+	const tops = await change
+		.getByRole('radio')
+		.evaluateAll((buttons) => buttons.map((el) => el.offsetTop));
+	expect(new Set(tops).size).toBe(1);
+	const carousel = change.getByRole('radio', { name: 'Carousel' });
+	await carousel.click();
+	await expect(carousel).toBeChecked();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

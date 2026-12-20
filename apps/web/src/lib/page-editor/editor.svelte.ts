@@ -116,6 +116,7 @@ import {
 import { freeCell, withoutCanvasCard } from './compose.ts';
 import { cardSlot, replaceCard, type CardSlot } from '../page/card.ts';
 import {
+	elementFor,
 	elementOf,
 	elements,
 	fits,
@@ -148,10 +149,19 @@ export class EditorState {
 	/** An explicit card destination. Keep the original Split for stale dialog checks. */
 	slot = $state.raw<({ section: string } & Cell) | SplitSlot | CardSlot | null>(null);
 	insertion = $state.raw<Placement>();
-	beginAdd(entry: Entry = 'global', anchor?: PageNode, slot: EditorState['slot'] = null) {
+	beginAdd(
+		entry: Entry = 'global',
+		anchor?: PageNode,
+		slot: EditorState['slot'] | { section: string; index: number } = null
+	) {
 		const target = placement(this, entry, anchor);
-		this.insertion = target;
-		this.slot = slot ?? (target.collection ? null : cardSlot(this.open));
+		if (slot && 'index' in slot) {
+			this.insertion = { ...target, drop: { page: this.open, ...slot } };
+			this.slot = null;
+		} else {
+			this.insertion = target;
+			this.slot = slot ?? (target.collection ? null : cardSlot(this.open));
+		}
 	}
 	endAdd() {
 		this.insertion = undefined;
@@ -522,7 +532,7 @@ export class EditorState {
 		tx?: ReturnType<CorePageEditor['transaction']>
 	): { id: string } | { error: string } {
 		if (!this.validAdd) return { error: changed };
-		const entry = elementOf(type.cardType);
+		const entry = elementFor(type);
 		if (this.insertion?.collection && entry && !acceptsContent(this.insertion, entry)) {
 			if (!this.insertion.implicit) return { error: 'Choose a compatible destination.' };
 			this.slot = cardSlot(this.open);
@@ -555,7 +565,7 @@ export class EditorState {
 		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
 			return { error: 'This section changed. Choose a card again.' };
 		if (!split && !solo) this.slot = null;
-		if (!fits(split || solo ? 'grid' : kindOf(section), elementOf(type.cardType)))
+		if (!fits(split || solo ? 'grid' : kindOf(section), entry))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
 		const grid = sections[kindOf(section)].view === 'grid';
@@ -819,7 +829,13 @@ export class EditorState {
 				this.slot = null;
 				this.currentId = id;
 			}
-			for (const link of links) {
+			const start = insertion?.drop?.index;
+			for (const [i, link] of links.entries()) {
+				if (start !== undefined && insertion?.collection)
+					this.beginAdd('local', this.section, {
+						section: insertion.collection.id,
+						index: start + i
+					});
 				const found = this.detect(link);
 				if (!found) return null;
 				const result = this.addElement(found.element, found.settings, tx);
@@ -827,6 +843,7 @@ export class EditorState {
 				last = result;
 			}
 			tx.commit();
+			this.insertion = undefined;
 			committed = true;
 			return last;
 		} finally {
@@ -1011,6 +1028,8 @@ export class EditorState {
 				children: [link]
 			};
 		} else if (shape === 'single' && isSocialGroup(node) && node.children!.length === 1) {
+			const parent = this.find(id)?.parent;
+			if (parent && kindOf(parent) === 'links') return 'Use an icon row in a List.';
 			const [link] = node.children!;
 			from = link.id;
 			const card = cardOf(node);
@@ -1346,8 +1365,11 @@ export class EditorState {
 	/** Moves a row of a links column (or any child) by `by`. */
 	moveChild(node: PageNode, by: number) {
 		const where = this.find(node.id);
-		if (!where?.parent || !fits(kindOf(where.parent), elementOf(this.typeOf(node)?.cardType)))
-			return;
+		if (!where?.parent) return;
+		const kind = kindOf(where.parent);
+		const entry = elementFor(this.typeOf(node));
+		// Pre-existing large icons in Lists can still be reordered in place.
+		if (!fits(kind, entry) && !(kind === 'links' && entry?.type.type === 'bigsocial')) return;
 		const index = where.index + by;
 		if (index < 0 || index >= (where.parent.children?.length ?? 0)) return;
 		this.core.run('moveNode', { page: this.open, node: node.id, parent: where.parent.id, index });
@@ -1673,7 +1695,7 @@ export class EditorState {
 				return false;
 		}
 		return !section.children?.some((child) => {
-			const element = elementOf(this.typeOf(child)?.cardType);
+			const element = elementFor(this.typeOf(child));
 			return !element || !fits(layout, element);
 		});
 	}
