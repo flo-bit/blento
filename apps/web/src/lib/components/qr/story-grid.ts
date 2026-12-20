@@ -1,4 +1,4 @@
-import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
+import type { MiniGrid } from '#lib/page/miniature.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
 import { iconArt, miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import type { StoryStyle } from './story-style.ts';
@@ -33,7 +33,8 @@ function paint(
 	part: Part,
 	style: StoryStyle,
 	images: Map<string, ImageBitmap>,
-	art: Map<ArtPart, HTMLImageElement>
+	art: Map<ArtPart, HTMLImageElement>,
+	phoneHeight: number
 ) {
 	const { x, y, w, h } = part;
 	switch (part.kind) {
@@ -54,51 +55,99 @@ function paint(
 				part.kind === 'icon' ||
 				(part.kind === 'art' && (part.art === 'drawing' || part.art === 'analog'));
 			const frame = part.kind === 'image' ? part.frame : undefined;
-			const scale =
-				(contain ? Math.min : Math.max)(w / media.width, h / media.height) *
-				((frame?.zoom ?? 100) / 100);
-			const width = media.width * scale,
-				height = media.height * scale;
+			const fit = contain ? Math.min : Math.max;
+			const scale = fit(w / media.width, h / media.height);
+			const zoom = (frame?.zoom ?? 100) / 100;
+			const width = media.width * scale * zoom,
+				height = media.height * scale * zoom;
+			// Center the new crop on the original phone crop, not on the
+			// uncropped photo. One scale for both axes keeps the photo intact.
+			const ratio = scale / fit(w / media.width, phoneHeight / media.height);
+			const offset = (size: number, original: number, image: number, position = 500) => {
+				const center = (size - image) / 2;
+				if (!frame) return center;
+				return Math.min(
+					0,
+					Math.max(size - image, center + (original * ratio - image) * (position / 1000 - 0.5))
+				);
+			};
 			ctx.drawImage(
 				media,
-				x + ((w - width) * (frame?.x ?? 500)) / 1000,
-				y + ((h - height) * (frame?.y ?? 500)) / 1000,
+				x + offset(w, w, width, frame?.x),
+				y + offset(h, phoneHeight, height, frame?.y),
 				width,
 				height
 			);
 			return;
 		}
-		case 'line':
-			ctx.font = part.bold
-				? `${style.heading} ${part.size}px ${style.titleFont}`
-				: `500 ${part.size}px ${style.bodyFont}`;
+		case 'line': {
+			const font = (size: number) =>
+				part.bold
+					? `${style.heading} ${size}px ${style.titleFont}`
+					: `500 ${size}px ${style.bodyFont}`;
+			ctx.font = font(part.size);
+			const measured = ctx.measureText(part.text).width;
+			if (measured > w) ctx.font = font((part.size * w) / measured);
 			ctx.fillStyle = part.color;
 			ctx.globalAlpha = part.opacity;
 			ctx.textAlign = part.align;
 			ctx.fillText(
 				part.text,
 				x + (part.align === 'center' ? w / 2 : part.align === 'right' ? w : 0),
-				y + h / 2,
-				w
+				y + h / 2
 			);
 			ctx.globalAlpha = 1;
+		}
 	}
+}
+
+export const column = 936;
+export const margin = (1080 - column) / 2;
+
+/** Keep the phone's tracks, varying row pitch instead of scaling down the whole
+ * column. Photos still cover their individual frames and artwork stays square. */
+export function storyLayout(
+	grid: MiniGrid,
+	profile: number,
+	address: number,
+	style: Pick<StoryStyle, 'gridMargin' | 'gridRadius'>
+) {
+	const scale = column / 374;
+	const gap = Math.min(36, 2 * style.gridMargin * scale);
+	const pitch = (column + gap) / grid.columns;
+	const spacing = 48;
+	const available = 1920 - margin * 2 - profile - address - 2 * spacing;
+	const row = Math.min((available + gap) / grid.rows, pitch * 1.25);
+	const height = row * grid.rows - gap;
+	const top = margin + (available - height) / 2;
+	return {
+		top,
+		address: top + profile + height + 2 * spacing,
+		cells: grid.cells.map(({ x, y, w, h, card }) => ({
+			x: margin + x * pitch,
+			y: top + profile + spacing + y * row,
+			w: w * pitch - gap,
+			h: h * row - gap,
+			phoneHeight: h * pitch - gap,
+			radius: style.gridRadius * scale,
+			card
+		}))
+	};
 }
 
 export async function storyGrid(
 	ctx: Context,
-	grid: MiniGrid,
+	layout: ReturnType<typeof storyLayout>,
 	style: StoryStyle,
 	images: Map<string, ImageBitmap>,
-	top: number,
 	signal: AbortSignal
 ) {
-	const layout = fitGrid(grid, 960, 1310 - top, style.gridMargin, style.gridRadius);
 	const art = new Map<ArtPart, HTMLImageElement>();
+	const print = 1.5;
 	const cells = layout.cells.map(({ card, w, h, ...rest }) => {
 		if ('image' in card && card.image && !images.has(card.image.cid))
 			card = { ...card, image: undefined };
-		return { ...rest, w, h, card, parts: miniParts(card, w, h, style) };
+		return { ...rest, w, h, card, parts: miniParts(card, w / print, h / print, style) };
 	});
 	await Promise.allSettled(
 		cells.flatMap(({ parts }) =>
@@ -108,9 +157,9 @@ export async function storyGrid(
 		)
 	);
 	signal.throwIfAborted();
-	for (const { x, y, w, h, radius, card, parts } of cells) {
+	for (const { x, y, w, h, phoneHeight, radius, card, parts } of cells) {
 		ctx.save();
-		ctx.translate(540 - layout.width / 2 + x, top + (1310 - top - layout.height) / 2 + y);
+		ctx.translate(x, y);
 		ctx.beginPath();
 		ctx.roundRect(0, 0, w, h, radius);
 		if (style.shadow && card.surface !== 'transparent') {
@@ -123,7 +172,11 @@ export async function storyGrid(
 			ctx.shadowColor = 'transparent';
 		}
 		ctx.clip();
-		for (const part of parts) paint(ctx, part, style, images, art);
+		// Use a uniform print scale so labels remain legible on a phone.
+		ctx.save();
+		ctx.scale(print, print);
+		for (const part of parts) paint(ctx, part, style, images, art, phoneHeight / print);
+		ctx.restore();
 		if (style.border && card.surface !== 'transparent') {
 			ctx.beginPath();
 			ctx.roundRect(0, 0, w, h, radius);
