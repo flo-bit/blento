@@ -253,6 +253,10 @@ test('Grid and Carousel share a keyboard layout row; insertion uses the chosen g
 	await expect(page.getByRole('combobox', { name: 'Card size' })).toBeVisible();
 	await expect(page.getByRole('combobox', { name: 'Section type' })).toHaveCount(0);
 	await page.keyboard.press('Escape');
+	await button(page, 'Edit carousel').press('Enter');
+	await expect(choice('Carousel')).toBeFocused();
+	await expect(choice('Carousel')).toBeInViewport({ ratio: 1 });
+	await page.keyboard.press('Escape');
 	const rail = page.locator('[data-layout=carousel]');
 	const append = rail.getByRole('button', { name: 'Add content' });
 	const cards = rail.locator('[data-node]');

@@ -25,6 +25,13 @@
 {#if layouts.length > 1}
 	<ToggleGroup
 		aria-label="Layout"
+		onfocusin={(event) => {
+			// The popover initially focuses the first tab stop, which may be offscreen.
+			const row = event.currentTarget;
+			if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+			if (event.target instanceof Element && event.target.matches(':active')) return;
+			row.querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+		}}
 		class="relative flex w-full min-w-0 flex-nowrap gap-2 overflow-x-auto overscroll-x-contain rounded-none bg-transparent! p-1 shadow-none!"
 		bind:value={
 			() => current,
