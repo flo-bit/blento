@@ -174,6 +174,7 @@ export function fitGrid(
 	const scale = (8 * unit) / (grid.phone ? 374 : 896);
 	const inset = Math.min(unit * 0.18, margin * scale);
 	return {
+		scale,
 		width: unit * grid.columns,
 		height: unit * grid.rows,
 		cells: grid.cells.map(({ x, y, w, h, card }) => ({

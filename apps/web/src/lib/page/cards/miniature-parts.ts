@@ -3,10 +3,19 @@
 import type { Box } from '../miniature.ts';
 import type { ImageFrame } from '../image-frame.ts';
 import type { Art } from './miniature-art.ts';
+import type { MiniFinish } from './miniature-style.ts';
 import type { MiniCard } from './miniature.ts';
 import { foreground } from './bigsocial/marks.ts';
 
-type Palette = { panel: string; ink: string; accent: string; onAccent: string; dark: boolean };
+type Palette = {
+	paper: string;
+	panel: string;
+	ink: string;
+	accent: string;
+	onAccent: string;
+	dark: boolean;
+	finish: MiniFinish;
+};
 export type Part = Box &
 	(
 		| { kind: 'rect'; fill: string; radius: number; opacity: number }
@@ -19,6 +28,7 @@ export type Part = Box &
 				size: number;
 				color: string;
 				bold: boolean;
+				body: boolean;
 				align: 'left' | 'center' | 'right';
 				opacity: number;
 		  }
@@ -45,7 +55,16 @@ function wrap(text: string, count: number, limit: number) {
 	return lines;
 }
 
-export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) {
+export function miniParts(
+	card: MiniCard,
+	w: number,
+	h: number,
+	theme: Palette,
+	scale = 1,
+	radius = 0,
+	border = 0
+) {
+	const { finish } = theme;
 	const accent = card.surface === 'accent';
 	const fill = card.tint?.fill ?? (accent ? theme.accent : theme.panel);
 	const ink = card.tint?.ink ?? (accent ? theme.onAccent : theme.ink);
@@ -76,6 +95,7 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 				size,
 				color,
 				bold,
+				body: !bold || card.kind === 'clock' || card.kind === 'photo' || card.kind === 'map',
 				align,
 				opacity
 			});
@@ -89,17 +109,51 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 			light: accent ? ink === '#ffffff' || ink === 'white' : theme.dark
 		});
 	const label = (text: string, map = false) => {
-		const size = Math.min(22, edge * 0.125, w * 0.075);
+		const size = Math.min(22, Math.max(15, (map ? 14 : 16) * scale), edge * 0.125, w * 0.075);
 		if (!text || size < 12 || text.length * size * 0.62 > w - size * 2.7) return;
-		const width = (text.length * 0.62 + 1.2) * size;
+		const width = (text.length * 0.6 + 1.2) * size;
+		const inset = Math.max(size * 0.55, radius * 0.28 + border);
+		if (inset * 2 + width > w) return;
 		rect(
-			map ? '#ffffff' : '#ffffffe6',
-			{ x: size * 0.55, y: size * 0.55, w: width, h: size * 1.65 },
-			map ? size : 0
+			map ? '#ffffffed' : finish.labelBg,
+			{ x: inset, y: inset, w: width, h: size * 1.85 },
+			map ? size : Math.min(size, finish.labelRadius * scale)
 		);
-		line(text, size, size * 1.375, '#171717', true, 'center', 1, size * 0.55, width);
+		line(
+			text,
+			size,
+			inset + size * 0.925,
+			map ? '#171717' : finish.labelText,
+			true,
+			'center',
+			1,
+			inset,
+			width
+		);
 	};
-	if (card.surface !== 'transparent') rect(fill);
+	if (card.surface !== 'transparent') {
+		rect(fill);
+		// These marks belong to the paper, not the contents of a photo or map.
+		if (card.kind !== 'photo' && card.kind !== 'map' && card.kind !== 'social' && scale > 0) {
+			const unit = Math.min(scale, edge / 40);
+			const start = Math.max(radius, border + 12 * unit);
+			if (finish.marks === 'ticks') {
+				const stroke = Math.max(1, unit);
+				for (let i = 0; i < 96 && start + i * unit * 6 < w - start; i++)
+					rect(ink, { x: start + i * unit * 6, y: border, w: stroke, h: unit * (i % 4 ? 3 : 7) });
+				const corner = Math.max(radius * 0.4, border + 5 * unit);
+				rect(ink, { x: corner, y: h - corner - stroke, w: 10 * unit, h: stroke });
+				rect(ink, { x: corner, y: h - corner - 10 * unit, w: stroke, h: 10 * unit });
+			} else if (finish.marks === 'leader') {
+				rect(ink, {
+					x: Math.max(radius, finish.padding * unit),
+					y: border,
+					w: Math.min(w * 0.4, 32 * unit),
+					h: 4 * unit
+				});
+			}
+		}
+	}
 	switch (card.kind) {
 		case 'social': {
 			const size = edge * 0.5;
@@ -133,21 +187,16 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 		case 'map': {
 			if (card.image) {
 				parts.push({ kind: 'image', ...all, cid: card.image.cid });
-				const size = Math.min(13, w / 18, h / 8);
-				rect('#ffffffed', { x: w - size * 11, y: h - size * 1.5, w: size * 11, h: size * 1.5 });
-				line(
-					'© OpenStreetMap',
-					size,
-					h - size * 0.75,
-					'#171717',
-					false,
-					'center',
-					1,
-					w - size * 11,
-					size * 11
-				);
+				const inset = Math.min(edge * 0.15, Math.max(radius * 0.3, border + 4 * scale));
+				const size = Math.min(14, (w - inset * 2) / 14, h / 10);
+				const width = 14 * size;
+				const x = w - width - inset;
+				const y = h - size * 2.8 - inset;
+				rect('#ffffffed', { x, y, w: width, h: size * 2.8 }, size * 0.55);
+				line('© OpenMapTiles', size, y + size * 0.8, '#171717', false, 'center', 1, x, width);
+				line('© OpenStreetMap (ODbL)', size, y + size * 2, '#171717', false, 'center', 1, x, width);
 			} else art(card.watercolor ? 'wash' : 'map');
-			const r = edge * 0.057;
+			const r = Math.min(edge * 0.07, Math.max(10, scale * 10));
 			for (const [radius, color] of [
 				[r, '#ffffff'],
 				[r * 0.77, theme.accent]
@@ -167,9 +216,11 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 			}
 			const stacked = card.face === 'stacked';
 			const zone = card.zone && edge >= 115;
-			const center = h * (zone ? 0.43 : 0.5);
+			const top =
+				finish.marks && card.surface !== 'transparent' ? Math.min(h * 0.12, border + 8 * scale) : 0;
+			const center = top + (h - top) * (zone ? 0.43 : 0.5);
 			if (stacked) {
-				const size = Math.min(w * 0.64, h * (zone ? 0.4 : 0.46));
+				const size = Math.min(w * 0.64, (h - top) * (zone ? 0.4 : 0.46));
 				line('10', size, center - size * 0.48);
 				line('10', size, center + size * 0.48, ink, true, 'center', 0.62);
 			} else line('10:10', Math.min(h * 0.55, w * 0.29), center);
@@ -178,22 +229,43 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette) 
 			break;
 		}
 		case 'button': {
+			if (!card.text) break;
+			const arrow = card.filled && card.external && w >= 165 * scale && h >= 50 * scale;
 			const size = Math.min(
-				h * 0.37,
+				h * 0.29,
 				w * 0.15,
-				Math.max(w * 0.05, w / (Math.max(1, card.text.length) * 0.72))
+				w / (Math.min(24, Math.max(1, card.text.length)) * 0.7 + (arrow ? 3 : 2))
 			);
+			const text = wrap(card.text, 24, 1)[0];
+			const gap = arrow ? size * 1.35 : 0;
+			const width = Math.min(w * 0.9, gap + (text.length * 0.58 + 2.2) * size);
 			if (card.filled)
-				rect(theme.ink, { x: w * 0.06, y: h / 2 - size * 0.92, w: w * 0.88, h: size * 1.84 });
+				rect(
+					theme.ink,
+					{ x: (w - width) / 2, y: h / 2 - size * 1.12, w: width, h: size * 2.24 },
+					Math.min(size * 1.12, finish.buttonRadius * scale)
+				);
+			if (arrow)
+				parts.push({
+					kind: 'art',
+					art: 'arrow',
+					cid: '',
+					light: !theme.dark,
+					x: (w - width) / 2 + size * 0.75,
+					y: (h - size) / 2,
+					w: size,
+					h: size
+				});
 			line(
-				wrap(card.text, Math.floor((w * 1.42) / size), 1)[0],
+				text,
 				size,
 				h / 2,
-				card.filled ? theme.panel : ink,
+				card.filled ? theme.paper : ink,
 				true,
 				'center',
 				1,
-				w * 0.07
+				(w - width) / 2 + gap,
+				width - gap
 			);
 			break;
 		}

@@ -22,7 +22,11 @@ const examples = [
 	['grid&theme=Blueprint&colors=Diazo', 'dark', 390, 'edited'],
 	['grid', 'light', 390, 'custom'],
 	['grid', 'light', 1280, 'long'],
-	['grid', 'light', 390, 'mixed']
+	['grid', 'light', 390, 'mixed'],
+	['grid&theme=Blueprint&colors=Diazo', 'light', 1280],
+	['grid&theme=Blueprint&colors=Diazo', 'dark', 390],
+	['grid&theme=Candy&colors=Bonbon', 'light', 1280],
+	['grid&theme=Candy&colors=Bonbon', 'light', 390]
 ];
 
 // Change only the starter written by this test's fresh homepage. Neither the fixture
@@ -90,6 +94,20 @@ function changeStarter(variant) {
 	};
 }
 
+// Sample the starter map away from labels and the pin. Its saturated orange
+// roads are absent from both the symbolic fallback and the page background.
+async function checkWatercolor(bytes, left, top) {
+	const rgb = await sharp(bytes)
+		.extract({ left, top, width: 100, height: 100 })
+		.removeAlpha()
+		.raw()
+		.toBuffer();
+	let roads = 0;
+	for (let i = 0; i < rgb.length; i += 3)
+		if (rgb[i] > 220 && rgb[i + 1] > 115 && rgb[i + 1] < 180 && rgb[i + 2] < 112) roads++;
+	expect(roads).toBeGreaterThan(100);
+}
+
 // The public and editor addresses may differ. Compare the composition above the address.
 const composition = (png) =>
 	sharp(png).extract({ left: 0, top: 0, width: 1080, height: 1300 }).raw().toBuffer();
@@ -141,10 +159,15 @@ try {
 		const button = (name, p = page) => p.getByRole('button', { name, exact: true });
 		const shot = async (name, p = page) => {
 			await p.evaluate(() => document.fonts.ready);
-			await p.screenshot({ path: join(out, `${label}-${name}.png`), animations: 'disabled' });
+			await p.screenshot({
+				path: join(out, `${label}-${name}.png`),
+				animations: 'disabled',
+				fullPage: name === 'page'
+			});
 		};
 		const download = async (name, p = page) => {
-			await expect(p.getByAltText('Story preview')).toBeVisible();
+			// The export itself allows six seconds for images, plus font loading and encoding.
+			await expect(p.getByAltText('Story preview')).toBeVisible({ timeout: 12000 });
 			const pending = p.waitForEvent('download');
 			await p.getByRole('link', { name: 'Download story image' }).click();
 			const file = await pending;
@@ -158,12 +181,19 @@ try {
 			const grid = choice.startsWith('grid');
 			if (variant === 'edited') await page.emulateMedia({ colorScheme: 'light' });
 			await page.goto(origin + '/?layout=' + choice);
+			const checkMap = async (p) => {
+				const map = p.locator('img[data-map-snapshot]');
+				await expect(map).toHaveJSProperty('naturalWidth', 1152);
+				await expect(p.locator('.maplibregl-canvas')).toHaveCount(0);
+			};
+			if (grid) await checkMap(page);
 			if (variant === 'edited' || variant === 'mixed') await page.evaluate(changeStarter, variant);
 			await page
 				.getByRole('button', { name: /Start editing:/ })
 				.first()
 				.click();
 			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
+			if (grid) await checkMap(page);
 			if (variant === 'edited') {
 				await button('Design').click();
 				const picker = page.getByRole('dialog', { name: 'Design' });
@@ -196,7 +226,9 @@ try {
 			await expect(ready.getByAltText('Link preview')).toHaveJSProperty('naturalHeight', 630);
 			const src = await ready.getByAltText('Link preview').getAttribute('src');
 			expect(src).toMatch(/^data:image\/jpeg;base64,/);
-			await writeFile(join(out, label + '-og.jpg'), Buffer.from(src.split(',')[1], 'base64'));
+			const og = Buffer.from(src.split(',')[1], 'base64');
+			await writeFile(join(out, label + '-og.jpg'), og);
+			if (grid && !variant) await checkWatercolor(og, 838, 116);
 			await shot('first');
 			if (width === 1280 && colorScheme === 'light' && !variant) {
 				await page.emulateMedia({ colorScheme: 'dark' });
@@ -226,6 +258,7 @@ try {
 			await button('Publish', ready).click();
 			await expect(page.getByRole('dialog', { name: 'Your site is live!' })).toBeVisible();
 			const first = await download('story');
+			if (grid && !variant) await checkWatercolor(first, 172, 1110);
 			await shot('success');
 			const [live] = await Promise.all([
 				context.waitForEvent('page'),
@@ -236,6 +269,14 @@ try {
 				await expect(live.locator('.grid-card')).toHaveCount(
 					variant === 'edited' ? 7 : variant === 'mixed' ? 10 : 6
 				);
+				await checkMap(live);
+				if (choice.includes('theme=Blueprint') && !variant) {
+					await expect(live.locator('.grid-card .card').first()).toHaveCSS('border-radius', '0px');
+					await expect(live.locator('.grid-card [data-action=filled]')).toHaveCSS(
+						'border-radius',
+						'0px'
+					);
+				}
 				const drawing = live.locator('.grid-card img.object-contain[src^="blob:"]').first();
 				await expect.poll(() => drawing.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
 				if (variant === 'edited')

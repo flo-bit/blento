@@ -9,6 +9,7 @@ import {
 	type PageDocument,
 	type PageTask
 } from '@atmo-dev/kit/page-editor/core';
+import { osaka, snapshotField, snapshotHint } from '#lib/page/cards/atlas/snapshot.ts';
 import { newGuest } from '#lib/page-editor/guest.ts';
 import { setProfileStyle } from '#lib/page-editor/header.ts';
 import { SiteIcons } from '#lib/page-editor/site-icons.ts';
@@ -62,6 +63,18 @@ export function layoutDocument(layout: LayoutId, choice: Choice, origin: string)
 		if (ids.has(node.id)) throw new Error(`Two nodes are called ${node.id}`);
 		ids.add(node.id);
 		for (const child of (node.children ?? []) as PageNode[]) adopt(child);
+		if (node.content?.$type === 'page.atmo.content#location') {
+			if (snapshotHint(node.style)?.key === osaka.key) {
+				tasks.push({
+					kind: 'uploadImage',
+					page: page.rkey,
+					node: node.id,
+					field: snapshotField,
+					url: origin + osaka.src
+				});
+			}
+			return;
+		}
 		const content = node.content as Content | undefined;
 		const link = content?.image?.ref?.$link;
 		if (!link) return;

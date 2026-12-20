@@ -397,13 +397,13 @@ function mark(part: Part, t: ShareTheme): OgNode {
 					...style,
 					fontSize: part.size,
 					color: part.color,
-					fontWeight: part.bold ? 700 : 400,
+					fontWeight: part.bold ? (part.body ? 700 : t.headingWeight) : 400,
 					lineClamp: 1,
 					textOverflow: 'ellipsis',
 					lineHeight: 1.2,
 					textAlign: part.align,
 					opacity: part.opacity,
-					fontFamily: family(part.bold ? t.heading : t.body)
+					fontFamily: family(part.body ? t.body : t.heading)
 				}
 			};
 		case 'icon':
@@ -468,7 +468,11 @@ function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNo
 					name && text(name, t, { size: fit(name, width, 2, 68, 42), lines: 2, heading: true }),
 					name &&
 						t.grid.rule &&
-						box({ width: '100%', height: 5, borderBottom: `5px ${t.grid.rule} ${t.ink}` }),
+						box({
+							width: '100%',
+							height: 5,
+							borderBottom: `5px ${t.grid.rule} ${t.grid.rule === 'dashed' ? t.secondary : t.ink}`
+						}),
 					bio && text(bio, t, { size: 29, lines: 4 }),
 					!bio && address(content, t, 26)
 				]
@@ -485,11 +489,14 @@ function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNo
 					borderRadius: radius,
 					...(card.surface !== 'transparent' &&
 						t.shadow && {
-							boxShadow: t.shadow === 'block' ? `4px 5px 0 ${t.ink}` : '0 6px 12px rgba(0,0,0,0.15)'
+							boxShadow:
+								t.shadow === 'block'
+									? `${t.finish.shadowX}px 5px 0 ${t.finish.stroke}`
+									: '0 6px 12px rgba(0,0,0,0.15)'
 						})
 				},
 				[
-					...miniParts(card, w, h, t).map((part) => mark(part, t)),
+					...miniParts(card, w, h, t, layout.scale, radius, t.border).map((part) => mark(part, t)),
 					card.surface !== 'transparent' &&
 						t.border &&
 						box({
@@ -499,7 +506,8 @@ function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNo
 							width: w,
 							height: h,
 							borderRadius: radius,
-							border: `${t.border}px solid ${t.ink}`
+							opacity: t.finish.opacity,
+							border: `${t.border}px solid ${t.finish.stroke}`
 						})
 				]
 			)

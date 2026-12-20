@@ -16,7 +16,7 @@ export type MiniCard = {
 	| { kind: 'map'; image?: Picture; label: string; watercolor: boolean }
 	| { kind: 'clock'; face: 'stacked' | 'analog' | 'digital'; zone: string }
 	| { kind: 'drawing'; cid?: string }
-	| { kind: 'button'; text: string; filled: boolean }
+	| { kind: 'button'; text: string; filled: boolean; external: boolean }
 	| {
 			kind: 'text';
 			text: string;
@@ -118,7 +118,8 @@ export function miniCard(leaf: Leaf): MiniCard {
 				...base,
 				kind: 'button',
 				text: words(data.text, 48),
-				filled: data.look === 'filled'
+				filled: data.look === 'filled',
+				external: typeof data.href === 'string' && /^https?:/.test(data.href)
 			};
 		case 'section':
 		case 'text': {
