@@ -297,10 +297,8 @@ test.describe('touch', () => {
 				.first()
 				.evaluate((el) => getComputedStyle(el).getPropertyValue('--paper'));
 		expect(await paper('Links')).not.toBe(await paper('Bento'));
-		await expect(async () => {
-			await cards.filter({ hasText: 'Music' }).first().tap();
-			await expect(page).toHaveURL(/layout=music/, { timeout: 2000 });
-		}).toPass();
+		await cards.filter({ hasText: 'Music' }).first().tap();
+		await expect(page).toHaveURL(/layout=music/);
 		await page.getByRole('button', { name: /^Themes/ }).tap();
 		// The wheel opens on Music's own theme, Midnight; Postcard sits next to it.
 		await page.locator('#switcher-theme').getByRole('button', { name: 'Postcard' }).tap();
@@ -314,6 +312,66 @@ test.describe('touch', () => {
 		expect(face).toContain('Source Serif');
 		expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	});
+});
+
+test('the exposed ends of desktop cards select without stealing clicks from the dock', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'Choose a template' }).click();
+	const wheel = page.locator('#switcher-layout');
+	await expect(wheel).toHaveAttribute('data-ready', '');
+	// Below the short button box, on the visible paper to the right of Start editing.
+	await page.mouse.click(900, 790);
+	await expect(page).toHaveURL(/layout=links/);
+	await expect(wheel.getByRole('button', { name: 'Links', exact: true })).toBeFocused();
+	// The same strip on the left should now select Bento, two cards back.
+	await page.mouse.click(380, 790);
+	await expect(page).toHaveURL(/layout=grid/);
+	await expect(wheel).toBeVisible();
+	await fan(page, /^Themes/);
+	await expect(page.locator('#switcher-theme [data-raised]')).toBeFocused();
+});
+
+test('the homepage heading does not shrink at tablet width', async ({ page }) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	const size = async (width: number) => {
+		await page.setViewportSize({ width, height: 800 });
+		return page.locator('.intro h1').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+	};
+	const before = await size(699);
+	expect(await size(700)).toBeGreaterThanOrEqual(before);
+});
+
+test('the narrowest showcase keeps the adjacent card and its theme colors tappable', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	const choose = page.getByRole('link', { name: 'Choose a template' });
+	await expect(choose).toBeInViewport({ ratio: 1 });
+	await expect(page.locator('.dock .bar')).toBeHidden();
+	const wheel = page.locator('#switcher-layout');
+	await page.evaluate(() => scrollTo(0, 170));
+	await expect(wheel).toHaveAttribute('data-ready', '');
+	await expect(wheel.locator('[data-raised]')).not.toBeFocused();
+	await choose.press('Enter');
+	await expect(wheel.getByRole('button', { name: 'Bento' })).toBeFocused();
+	await expect(page.locator('.dock .bar')).toBeInViewport({ ratio: 1 });
+	const music = wheel.getByRole('button', { name: 'Music', exact: true });
+	await expect(music).toBeInViewport({ ratio: 0.99 });
+	await music.click();
+	await expect(page).toHaveURL(/layout=music/);
+	await fan(page, /^Themes/);
+	const themes = page.locator('#switcher-theme');
+	await expect(themes.locator('[data-raised]')).toBeFocused();
+	await page.keyboard.press('Tab');
+	const color = themes.locator('[data-swatch]').first();
+	await expect(color).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('button', { name: /^Themes/ })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Start editing: Music' })).toBeInViewport();
 });
 
 test.describe('first paint of the open picker', () => {

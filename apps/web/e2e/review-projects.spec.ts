@@ -23,6 +23,29 @@ test.beforeEach(async ({ context, baseURL }) => {
 			: route.abort();
 	});
 });
+test('project action opens the right details without intercepting text or the icon', async ({
+	page
+}) => {
+	await page.goto('/edit/try');
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
+	await add(page);
+	await field(page).fill('alpha.example beta.example');
+	await field(page).press('Enter');
+	const card = page.locator('[data-project]').last();
+	const edit = card.getByRole('button', { name: 'Edit project: beta.example' });
+	await names(page).last().hover();
+	await expect(card.locator('[data-project-tools]')).toHaveCSS('pointer-events', 'none');
+	await card.hover({ position: { x: 8, y: 8 } });
+	await expect(card.locator('[data-project-tools]')).toHaveCSS('opacity', '1');
+	await edit.click();
+	await expect(
+		page.getByRole('form', { name: 'Project details' }).getByLabel('Address', { exact: true })
+	).toHaveValue(/beta\.example/);
+	await page.keyboard.press('Escape');
+	await button(page, 'Preview').click();
+	await expect(page.locator('[data-project-tools]')).toHaveCount(0);
+});
+
 test('Projects share one guest document, order, layouts and page history', async ({
 	page,
 	context
@@ -43,7 +66,7 @@ test('Projects share one guest document, order, layouts and page history', async
 	const rejected = 'x'.repeat(101);
 	await names(page).first().fill(rejected);
 	await names(page).first().press('Enter');
-	await button(page, 'Projects, section settings').click();
+	await button(page, 'Edit projects').click();
 	await page.getByRole('radio', { name: 'Showcase', exact: true }).click();
 	await expect(page.locator('[data-projects]')).toHaveAttribute('data-layout', 'showcase');
 	await expect(names(page).first()).toHaveValue(rejected);

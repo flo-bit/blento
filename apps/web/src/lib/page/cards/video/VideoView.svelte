@@ -2,6 +2,7 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
 	import { safeHref, safeSrc } from '../../safe.ts';
+	import MediaExample from '../music/MediaExample.svelte';
 	import Hls from 'hls.js';
 	let { data, editing: isEditing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
@@ -26,7 +27,7 @@
 	// hls.js handles browsers without native HLS; Safari plays the playlist directly.
 	$effect(() => {
 		const el = element;
-		if (!el || !playlist) return;
+		if (!el || !playlist || isEditing) return;
 
 		el.muted = true;
 
@@ -56,7 +57,7 @@
 		src={safeSrc(objectUrl)}
 		muted
 		loop
-		autoplay
+		autoplay={!isEditing}
 		playsinline
 		aria-label={settings.alt ?? 'Video'}
 		class={[
@@ -70,7 +71,7 @@
 			bind:this={element}
 			muted
 			loop
-			autoplay
+			autoplay={!isEditing}
 			playsinline
 			poster={safeSrc(thumbnail)}
 			aria-label={settings.alt ?? 'Video'}
@@ -80,10 +81,10 @@
 			]}
 		></video>
 	{/key}
+{:else if isEditing && !settings.video}
+	<MediaExample layout="photo" message="Choose a video" />
 {:else}
-	<div class="text-base-400 absolute inset-0 flex items-center justify-center text-sm">
-		No video
-	</div>
+	<div class="absolute inset-0 flex items-center justify-center text-sm">Video unavailable</div>
 {/if}
 
 {#if settings.href && !isEditing}

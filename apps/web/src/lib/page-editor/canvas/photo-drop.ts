@@ -33,7 +33,9 @@ export function photoDrop(node: HTMLElement, options: PhotoDrop) {
 		if (!current.replace || many) return current.add ? 'add' : undefined;
 		if (!current.add) return 'replace';
 		const box = element.getBoundingClientRect();
-		return event.clientY < box.top + box.height / 2 ? 'replace' : 'add';
+		// A drop on the centered Edit image affordance replaces, even at a
+		// fractional pixel boundary. Keep the lower add target distinct.
+		return event.clientY <= box.top + box.height / 2 + 1 ? 'replace' : 'add';
 	}
 	function show(which: 'replace' | 'add') {
 		const both = !!(current.replace && current.add);

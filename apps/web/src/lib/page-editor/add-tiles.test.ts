@@ -13,7 +13,8 @@ import {
 	tileName,
 	type Element
 } from './registry.ts';
-import { alsoReads, families, groupTiles } from './add-tiles.ts';
+import { alsoReads, contentNames, families, groupTiles, pickerTiles } from './add-tiles.ts';
+import { albumChoice, linkChoices } from './add-search.ts';
 import { integrationEntries, isSourceElement, appOf, eventFeed } from './integrations.ts';
 import { placement, integrationTarget } from './placement.ts';
 import { platformAddress, platformQuery } from './social.ts';
@@ -34,8 +35,8 @@ function guest() {
 	return ed;
 }
 
-/** The Content tab as the chooser builds it: card tiles plus app tiles. */
-function contentTab(fitting: Element[], apps: { id: string; name: string; group: string }[]) {
+/** Card tiles and integrations before arranging them into shortcuts and More apps. */
+function contentTiles(fitting: Element[], apps: { id: string; name: string; group: string }[]) {
 	const cards = [...families(fitting.filter((e) => !isSourceElement(e)))].map(([key, members]) => ({
 		key,
 		name: members.length > 1 ? (FAMILIES[key] ?? tileName(members[0])) : tileName(members[0], true),
@@ -46,18 +47,79 @@ function contentTab(fitting: Element[], apps: { id: string; name: string; group:
 		name: app.name,
 		group: app.group as Element['group']
 	}));
-	return groupTiles([...cards, ...appTiles]).map((g) => [g.name, g.entries.map((e) => e.name)]);
+	return [...cards, ...appTiles];
+}
+function contentTab(fitting: Element[], apps: { id: string; name: string; group: string }[]) {
+	return groupTiles(contentTiles(fitting, apps)).map((g) => [g.name, g.entries.map((e) => e.name)]);
 }
 
 describe('Content picker tiles', () => {
-	it('shows one tile per service in the agreed categories and order', () => {
+	it('keeps content types up front and all services available without guessing what an owner uses', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const tiles = contentTiles(
+			ed.fitting,
+			integrationEntries(integrationTarget(ed, ed.insertion)).filter((app) => app.id !== 'rss')
+		);
+		const menu = (ids: string[]) =>
+			pickerTiles(
+				tiles,
+				ids,
+				{ key: 'music', name: 'Music', group: 'Music' },
+				{ key: 'more', name: 'More apps', group: 'Basics' }
+			);
+		const { basic, personal, songs, tools, other } = menu([]);
+		expect(basic.map((tile) => contentNames[tile.key] ?? tile.name)).toEqual([
+			'Link',
+			'Text',
+			'Image',
+			'Button',
+			'Heading',
+			'Social icons',
+			'Video',
+			'Music',
+			'Posts',
+			'Articles',
+			'Events',
+			'Photo gallery'
+		]);
+		expect(tools.map((tile) => tile.name)).toEqual([
+			'More apps',
+			'Map',
+			'Drawing',
+			'Clock',
+			'Countdown',
+			'Contact card',
+			'Guestbook',
+			'GIF',
+			'Fluid text'
+		]);
+		expect(personal).toEqual([]);
+		expect(songs.map((t) => t.name)).toContain('Spotify');
+		const accessible = [...basic, ...tools, ...other.flatMap((g) => g.entries)];
+		for (const tile of tiles) expect(accessible).toContain(tile);
+		const confirmed = menu(['app-grain', 'recentTealFMPlays', 'not-an-app', 'app-grain']);
+		expect(confirmed.personal.map((t) => t.key)).toEqual(['app-grain', 'recentTealFMPlays']);
+		expect(confirmed.basic.some((t) => t.key === 'app-grain')).toBe(false);
+		expect(menu(['not-an-app']).personal).toEqual([]);
+		const only = pickerTiles(
+			tiles.filter((t) => t.key === 'image'),
+			['app-grain'],
+			tiles[0],
+			tiles[1]
+		);
+		expect(only.basic.map((t) => t.name)).toEqual(['Image']);
+		expect(only.personal).toEqual([]);
+		expect(only.other).toEqual([]);
+	});
+	it('orders the full registry by service and category', () => {
 		const target = {
 			kind: 'standalone' as const,
 			feeds: true,
 			hasOwner: true,
 			accepts: () => true
 		};
-		const all = elements.filter((e) => e.type.type !== 'social-icons' || true);
+		const all = elements;
 		expect(contentTab(all, integrationEntries(target))).toEqual([
 			['Basics', ['Link', 'Text', 'Image', 'Button', 'Heading', 'Social icons']],
 			['Photos & video', ['Video', 'YouTube', 'GIF', 'Grain', 'Livestream']],
@@ -115,10 +177,8 @@ describe('Content picker tiles', () => {
 		expect(flat).not.toContain('GitHub');
 		// A family with one fitting variant is a plain tile for it, not a menu of one.
 		const social = families(ed.fitting).get('social');
-		expect(social?.length).toBe(2);
-		const fitted = families(ed.fitting.filter((e) => e.type.type !== 'social-icons')).get('social');
-		expect(fitted?.length).toBe(1);
-		expect(tileName(fitted![0], true)).toBe('Big social icon');
+		expect(social?.map((e) => e.type.type)).toEqual(['social-icons']);
+		expect(tileName(social![0], true)).toBe('Social icons');
 	});
 	it('uses brand marks for app tiles', () => {
 		for (const key of [
@@ -170,7 +230,7 @@ describe('Content picker search', () => {
 		expect(appOf(by('My RSVPs'))).toBe('events');
 		expect(appOf(by('Latest post'))).toBe('bluesky');
 		expect(appOf(by('Blog posts'))).toBe('articles');
-		expect(appOf(by('RSS feed'))).toBe('rss');
+		expect(appOf(by('RSS feed'))).toBe('articles');
 		expect(appOf(by('Photo gallery'))).toBe('grain');
 	});
 	it('starts Social icons with a platform picked by name', () => {
@@ -191,6 +251,127 @@ describe('Content picker search', () => {
 		expect(also).toContain('githubContributors');
 		expect(also).not.toContain('bigsocial');
 		expect(alsoReads(ed.fitting, 'https://example.org/', undefined)).toEqual([]);
+	});
+});
+
+describe('Link-first choices', () => {
+	it.each([
+		['https://open.spotify.com/album/abc', 'spotify-list-embed'],
+		['https://open.spotify.com/playlist/abc?si=example', 'spotify-list-embed'],
+		['https://music.apple.com/us/album/demo/1234', 'apple-music-embed'],
+		['https://soundcloud.com/artist/track', 'soundcloud-embed'],
+		['https://artist.bandcamp.com/track/song', 'bandcamp-embed'],
+		['https://plyr.fm/track/trk_aaaaaaaaaaaaaaaaaaaaaaaa.3example', 'plyr-fm'],
+		['https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s', 'plyr-fm-collection'],
+		['https://youtu.be/abcd1234XYZ', 'youtubeVideo'],
+		['https://bsky.app/profile/a.example/post/abc?share=1', 'blueskyPost'],
+		[`https://atmo.rsvp/p/${did}/e/meet`, 'event'],
+		[`https://smokesignal.events/${did}/meet`, 'event'],
+		['https://grain.social/profile/a.example/gallery/album', 'grain-gallery']
+	])('offers %s without changing the document, then supports Undo', (href, type) => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const before = ed.doc;
+		const { direct, preferArticles } = linkChoices(ed, href);
+		expect(preferArticles).toBe(false);
+		expect(ed.doc).toBe(before);
+		expect(direct?.element.type.cardType).toBe(type);
+		const created = ed.addElement(direct!.element, direct!.settings);
+		if ('error' in created) throw new Error(created.error);
+		expect(validateRecord(ed.page.value)).toEqual([]);
+		ed.undo();
+		expect(ed.doc.pages).toEqual(before.pages);
+	});
+	it('only recognizes Music providers on their own host and supported path', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const music = (href: string) => linkChoices(ed, href, true).direct;
+		for (const [url, type] of [
+			['https://youtu.be/abcd1234XYZ?t=1', 'youtubeVideo'],
+			['https://music.youtube.com/watch?v=abcd1234XYZ&list=1', 'youtubeVideo'],
+			['https://www.youtube.com/shorts/abcd1234XYZ', 'youtubeVideo'],
+			['https://www.youtube.com/embed/abcd1234XYZ', 'youtubeVideo'],
+			['https://open.spotify.com/playlist/abc?si=123', 'spotify-list-embed'],
+			['https://embed.music.apple.com/us/album/demo/1234?i=5', 'apple-music-embed'],
+			['https://soundcloud.com/artist/track', 'soundcloud-embed'],
+			['https://artist.bandcamp.com/album/record', 'bandcamp-embed'],
+			['https://plyr.fm/track/1', 'plyr-fm'],
+			['https://plyr.fm/u/artist.example/album/slug', 'plyr-fm-collection']
+		])
+			expect(music(url)?.element.type.cardType, url).toBe(type);
+		for (const href of [
+			'https://example.org/share?next=https://youtu.be/abcd1234XYZ',
+			'https://notyoutube.com/watch?v=abcd1234XYZ',
+			'https://youtube.com/redirect?next=https://youtu.be/abcd1234XYZ',
+			'https://youtu.be/abcd1234XYZmore',
+			'https://open.spotify.com/redirect?next=https://open.spotify.com/album/abc',
+			'https://music.apple.com/redirect/music.apple.com/us/album/demo/1234',
+			'https://example.org/cover.jpg',
+			'https://artist.bandcamp.com/album/',
+			'https://bsky.app/profile/a.example',
+			'https://example.org/feed.xml'
+		])
+			expect(music(href), href).toMatchObject({ element: { name: 'Link' }, settings: { href } });
+		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
+		ed.addSection('links', 'gallery');
+		ed.beginAdd('local', ed.section!);
+		expect(music('https://example.org/cover.jpg')).toBeUndefined();
+	});
+	it('offers Album alongside Auto only for supported plyr.fm collections that fit', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const choice = (url: string) => albumChoice(linkChoices(ed, url).direct);
+		const album = 'album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
+		for (const path of [album, 'playlist/pls_aaaaaaaaaaaaaaaaaaaaaaaa.3example']) {
+			const embed = `https://plyr.fm/embed/${path}`;
+			const direct = linkChoices(ed, `https://plyr.fm/${path}?share=1`).direct;
+			expect(albumChoice(direct)?.settings).toEqual({ href: embed, look: 'album' });
+			expect(choice(embed)?.settings).toEqual({ href: embed, look: 'album' });
+			expect(direct?.settings).toEqual({ href: embed });
+		}
+		for (const url of [
+			'https://plyr.fm/track/trk_aaaaaaaaaaaaaaaaaaaaaaaa.3example',
+			'https://plyr.fm/u/artist.example/album/slug',
+			'https://plyr.fm/playlist/abc-123',
+			'https://open.spotify.com/album/abc'
+		])
+			expect(choice(url)).toBeUndefined();
+		ed.addSection('links', 'carousel');
+		ed.beginAdd('local', ed.section!);
+		expect(choice(`https://plyr.fm/${album}`)).toBeUndefined();
+	});
+	it('keeps plain sites first, suggests Articles for feeds and respects restricted destinations', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		expect(linkChoices(ed, 'https://example.org')).toMatchObject({
+			articles: true,
+			preferArticles: false,
+			direct: { element: { name: 'Link' } }
+		});
+		for (const href of ['http://127.0.0.1/feed', 'https://example.org/rss?token=private']) {
+			expect(linkChoices(ed, href).articles).toBe(false);
+		}
+		expect(linkChoices(ed, `at://${did}/site.standard.publication/notes`)).toMatchObject({
+			articles: true,
+			preferArticles: true,
+			direct: undefined
+		});
+		expect(linkChoices(ed, 'https://example.org/feed.xml')).toMatchObject({
+			articles: true,
+			preferArticles: true,
+			direct: undefined
+		});
+		expect(linkChoices(ed, 'https://bsky.app/profile/a.example')).toMatchObject({
+			bluesky: true,
+			articles: true
+		});
+		ed.addSection('links', 'gallery');
+		ed.beginAdd('local', ed.section!);
+		expect(linkChoices(ed, 'https://open.spotify.com/album/abc').direct).toBeUndefined();
+		expect(linkChoices(ed, 'https://bsky.app/profile/a.example/post/abc')).toMatchObject({
+			direct: undefined,
+			bluesky: true
+		});
 	});
 });
 

@@ -22,6 +22,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { recoverDrawings } from './drawing-recovery.ts';
 import { readFeed, feedTitle } from '../page/feed.ts';
 import { isSticker } from '../page/stickers.ts';
 import { upgradePins } from '../page/sticker-pin.ts';
@@ -241,7 +242,7 @@ export function openEditor(
 			guard(input.collection, input.rkey, input.swapRecord);
 			return host.repo.deleteRecord!(input);
 		};
-	const editor = createPageEditor({ ...host, repo }, convert(doc), options);
+	const editor = createPageEditor({ ...host, repo }, convert(recoverDrawings(doc)), options);
 	markStored(doc);
 	return {
 		...editor,

@@ -29,7 +29,7 @@
 		initial?: string;
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
-	const entry = $derived(integrationEntries(target).find((it) => it.id === app));
+	const entry = $derived(integrationEntries(target, initial).find((it) => it.id === app));
 	const owner = $derived(ed.publications ? ed.did : undefined);
 	let rss = $state(untrack(() => initial));
 	let error = $state('');
@@ -57,10 +57,7 @@
 	}
 </script>
 
-<div
-	data-integration={app}
-	class="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-1"
->
+<div data-integration={app} class="grid min-h-0 min-w-0 grid-cols-1 content-start gap-3 p-1">
 	{#if !entry}<p role="alert">Choose another place for this content.</p>
 	{:else if app === 'grain'}<GrainPicker
 			{ed}
@@ -70,7 +67,13 @@
 		/>
 	{:else if app === 'bluesky'}<BlueskyChoices {owner} {target} {initial} {onchoose} />
 	{:else if app === 'events'}<EventChoices {owner} {target} {initial} {onchoose} />
-	{:else if app === 'articles'}<ArticleChoices {ed} {owner} {target} {onchoose} />
+	{:else if app === 'articles'}<ArticleChoices
+			{ed}
+			{owner}
+			{target}
+			initialInput={initial}
+			{onchoose}
+		/>
 	{:else if app === 'rss'}
 		<form
 			class="grid min-w-0 gap-2"
@@ -83,6 +86,10 @@
 				aria-label="RSS feed URL"
 				placeholder="https://example.com/feed.xml"
 				inputmode="url"
+				autocapitalize="off"
+				autocomplete="off"
+				spellcheck={false}
+				class="max-md:text-base"
 				data-autofocus
 				bind:value={rss}
 				oninput={() => (error = '')}

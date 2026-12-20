@@ -33,7 +33,20 @@ function writeHeader(
 	style?: ProfileStyle
 ) {
 	const theme = obj(page.value.theme);
+	const previous = readHeader(theme);
 	const header: Data = { ...obj(theme.header), ...navigation(look) };
+	// Keep the last visible choices through saves, undo and independent edits to
+	// the other half of the masthead. The renderer ignores these editor hints.
+	if (look?.layout !== 'none') {
+		delete header.previousLayout;
+		delete header.previousDefault;
+	} else if (previous?.layout !== 'none') {
+		header.previousLayout = previous?.layout ?? 'classic';
+		header.previousDefault = !customHeader(page);
+	}
+	const prior = profileStyle(previous);
+	if (style !== 'hidden') delete header.previousProfile;
+	else if (prior === 'compact' || prior === 'center') header.previousProfile = prior;
 	if (!look?.fade) delete header.fade;
 	if (custom) header.custom = true;
 	else delete header.custom;
@@ -72,6 +85,53 @@ export function restoreHeader(ed: EditorState) {
 		const page = draft.pages.find((entry) => entry.rkey === ed.open)!;
 		writeHeader(page, siteHeader(draft), false, profileStyle(readHeader(page.value.theme)));
 	});
+}
+
+export function masthead(ed: EditorState) {
+	const look = readHeader(ed.page.value.theme);
+	const combined = !!look && !look.separate && look.layout !== 'none' && look.layout !== 'floating';
+	return {
+		look,
+		combined,
+		hasHeader: ed.menu.length > 0 && look?.layout !== 'none',
+		hasProfile: combined || ed.profileOf(ed.page) !== 'none'
+	};
+}
+
+/** A layout alone does not render a menu. Explicitly adding one starts with
+ * the site's real home page, just like creating a second page does. */
+export function showHeader(ed: EditorState) {
+	const { look, hasHeader } = masthead(ed);
+	if (hasHeader || ed.contentOnly || ed.preview) return;
+	return ed.edit((draft) => {
+		const page = draft.pages.find((entry) => entry.rkey === ed.open)!;
+		if (!ed.menu.length) {
+			startMenu(ed, draft);
+			const home = draft.pages.find((entry) => entry.rkey === ed.home?.rkey);
+			toggleNavigation(draft, home ?? page, true);
+		}
+		if (look?.layout !== 'none') return;
+		const header = obj(obj(page.value.theme).header);
+		const previous = readHeader({ header: { ...header, layout: header.previousLayout } });
+		const fallback = siteHeader(draft);
+		const inherit =
+			header.previousDefault === true &&
+			fallback?.fade === previous?.fade &&
+			(fallback?.layout ?? 'classic') === (previous?.layout ?? 'classic');
+		const layout =
+			previous?.layout ?? (fallback?.layout === 'none' ? undefined : fallback?.layout) ?? 'classic';
+		writeHeader(page, { layout, fade: look.fade }, !inherit, profileStyle(look));
+	});
+}
+
+export function showProfile(ed: EditorState) {
+	if (masthead(ed).hasProfile || ed.contentOnly || ed.preview) return;
+	const previous = obj(obj(ed.page.value.theme).header).previousProfile;
+	ed.setProfile(
+		ed.page,
+		obj(ed.profile?.presentation).position === 'side' ? 'side' : 'top',
+		previous === 'center' || previous === 'compact' ? previous : undefined
+	);
 }
 
 export function setProfileStyle(page: DraftPage, style?: ProfileStyle) {

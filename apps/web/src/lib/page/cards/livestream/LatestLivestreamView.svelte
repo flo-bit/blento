@@ -6,6 +6,7 @@
 	import RelativeTime from '../../components/RelativeTime.svelte';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
 	import { safeHref, safeSrc } from '../../safe.ts';
+	import MediaExample from '../music/MediaExample.svelte';
 	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
@@ -19,10 +20,11 @@
 	// Otherwise the stream is the last one, with when it started; while the answer is out, or if
 	// it never comes, there is no state at all. It never claims a replay, a schedule or an
 	// audience: the record holds none. Watching here is one explicit step, and only while live.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const qr = host.qr ?? noAction;
 	const did = host.did;
+	const guest = did === 'did:example:atmo-guest';
 	const settings = $derived(data?.settings ?? {});
 	const look = $derived(String(settings.look ?? 'auto'));
 
@@ -32,7 +34,7 @@
 			loads.latestLivestream(nodeFor('latestLivestream', settings, did), sources, (blob) =>
 				host.blobUrl(did, blob)
 			),
-		() => !!data?.loaded
+		() => guest || !!data?.loaded
 	);
 	const stream = $derived((data?.loaded ?? live.value) as LatestLivestream | undefined);
 	const started = $derived.by(() => {
@@ -44,6 +46,7 @@
 	let online = $state<boolean | undefined>(undefined);
 
 	onMount(async () => {
+		if (guest || editing) return;
 		const sources = host.liveSources?.();
 		if (!sources) return;
 		// eslint-disable-next-line no-restricted-properties -- after mount, in the browser
@@ -145,6 +148,8 @@
 			</div>
 		</Modal>
 	{/if}
+{:else if guest && editing}
+	<MediaExample layout="stream" message="Sign in to show your latest stream" />
 {:else}
 	<LiveStatus
 		pending={live.pending}

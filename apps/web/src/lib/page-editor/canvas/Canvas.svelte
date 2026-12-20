@@ -76,14 +76,16 @@
 	// Made once the frame is measured, so it opens on the published page's view (`homeView`).
 	let editor = $state.raw<CanvasEditor>();
 	let snap = $state.raw<EditorSnapshot>();
+	let fitted: Viewport;
 	let offEditor = () => {};
 	const offHistory = history.subscribe(() => (canvas = history.state));
 	$effect(() => {
 		if (!width || !height || editor) return;
 		untrack(() => {
+			fitted = homeView(homeRect(canvas), width, height, PAD);
 			const made = createEditor({
 				history,
-				initialViewport: homeView(homeRect(canvas), width, height, PAD),
+				initialViewport: fitted,
 				tools: ['select', 'pan', 'draw', 'text', 'rectangle', 'ellipse', 'arrow'],
 				defaults: {
 					textColor: INK,
@@ -107,6 +109,24 @@
 		offHistory();
 		editor?.destroy();
 		history.destroy();
+	});
+
+	// Refit on rotation or sidebar resize. If the user navigated away from home,
+	// preserve their zoom and the world point under the center instead.
+	let previousSize: { width: number; height: number } | undefined;
+	$effect(() => {
+		if (!editor || !width || !height) return;
+		const view = editor.snapshot.viewport;
+		if (previousSize && view.x === fitted.x && view.y === fitted.y && view.scale === fitted.scale) {
+			untrack(goHome);
+		} else if (previousSize) {
+			editor.setViewport({
+				...view,
+				x: view.x + (width - previousSize.width) / 2,
+				y: view.y + (height - previousSize.height) / 2
+			});
+		}
+		previousSize = { width, height };
 	});
 
 	// New cards go to the middle of what the editor shows.
@@ -150,9 +170,10 @@
 	$effect(() => {
 		const id = ed.selected;
 		untrack(() => {
-			if (!id || id === selectedCard?.id || !snap || !editor) return;
+			if (id === selectedCard?.id || !snap || !editor) return;
 			const object = snap.objects.find((o) => o.kind === 'host' && idOf(o.ref) === id);
 			if (object) editor.select([object.id]);
+			else if (selectedCard) editor.select([]);
 		});
 	});
 
@@ -175,7 +196,10 @@
 				Math.min(3, Math.max(0.1, snap.viewport.scale * factor))
 			)
 		);
-	const goHome = () => editor?.setViewport(homeView(homeRect(canvas), width, height, PAD));
+	function goHome() {
+		fitted = homeView(homeRect(canvas), width, height, PAD);
+		editor?.setViewport(fitted);
+	}
 	function setStart() {
 		if (!snap) return;
 		history.setOptions({ ...canvas.options, home: visibleRect(snap.viewport, width, height, PAD) });
@@ -189,6 +213,94 @@
 	function layer(direction: number) {
 		editor?.layer(direction);
 	}
+	const scrollable = $derived(snap?.tool === 'select' && !snap.interacting);
+	const paper = (target: EventTarget | null) =>
+		scrollable &&
+		target instanceof Element &&
+		!target.closest('[data-element], [data-handle], [data-handle-hit], [data-canvas-control]');
+
+	// The free canvas consumes every touchstart. Reserve one finger on blank Select
+	// paper for native page scroll. If another joins, the surface never saw the
+	// first contact, so navigate from the pair here rather than forwarding half a gesture.
+	function paperGestures(frame: HTMLElement) {
+		let start: Touch | undefined;
+		let tap = false;
+		let pinch: { view: Viewport; anchor: ReturnType<typeof grip> } | undefined;
+		function grip([a, b]: TouchList) {
+			const rect = frame.getBoundingClientRect();
+			return {
+				x: (((a.clientX + b.clientX) / 2 - rect.left) * width) / rect.width,
+				y: (((a.clientY + b.clientY) / 2 - rect.top) * height) / rect.height,
+				spread: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+			};
+		}
+		function touch(event: TouchEvent) {
+			const { type, touches, changedTouches } = event;
+			if (type === 'touchstart' && touches.length === changedTouches.length) {
+				const first = touches[0];
+				start =
+					touches.length === 1 &&
+					paper(first.target) &&
+					!('touchType' in first && first.touchType === 'stylus')
+						? first
+						: undefined;
+				tap = true;
+				pinch = undefined;
+			}
+			if (!start) return;
+			event.stopPropagation();
+			if (touches.length >= 2 && editor) {
+				tap = false;
+				// A second contact outside the frame belongs to the browser. Only
+				// take over if we also received its touchstart here.
+				if (!pinch && type !== 'touchstart') return;
+				if (event.cancelable) event.preventDefault();
+				const now = grip(touches);
+				if (!pinch || type !== 'touchmove') pinch = { view: editor.snapshot.viewport, anchor: now };
+				else {
+					const { view, anchor } = pinch;
+					editor.setViewport(zoomAt(view, anchor, (view.scale * now.spread) / anchor.spread, now));
+				}
+				return;
+			}
+			const point = changedTouches[0];
+			if (Math.hypot(point.clientX - start.clientX, point.clientY - start.clientY) > 8) tap = false;
+			if (!touches.length) {
+				if (tap && type === 'touchend') editor?.select([]);
+				start = undefined;
+				pinch = undefined;
+			}
+		}
+		const controller = new AbortController();
+		// Safari also emits gesture events for the same fingers. Keep the surface's
+		// trackpad handler from applying the pinch a second time.
+		frame.addEventListener(
+			'gesturestart',
+			(event) => {
+				if (start) event.stopPropagation();
+			},
+			{ capture: true, signal: controller.signal }
+		);
+		for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const)
+			frame.addEventListener(name, touch, {
+				capture: true,
+				passive: false,
+				signal: controller.signal
+			});
+		return () => controller.abort();
+	}
+	function paperWheel(event: WheelEvent) {
+		if (
+			paper(event.target) &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.shiftKey &&
+			Math.abs(event.deltaY) > Math.abs(event.deltaX) &&
+			document.documentElement.scrollHeight > innerHeight + 1
+		)
+			event.stopPropagation();
+	}
+
 	/** Keys inside a card being used are the card's; the page's shortcuts wait. */
 	function keydown(event: KeyboardEvent) {
 		if (snap?.interacting || snap?.editing) event.stopPropagation();
@@ -228,7 +340,7 @@
 	{#if editor && snap}
 		{@const shape = shapes.find((entry) => entry.tool === snap!.tool)}
 		<div
-			class="bg-base-50/90 dark:bg-base-900/90 border-base-200 dark:border-base-800 sticky top-16 z-20 flex items-center gap-1 rounded-2xl border p-1 backdrop-blur"
+			class="canvas-tools bg-base-50/90 dark:bg-base-900/90 border-base-200 dark:border-base-800 sticky z-20 flex items-center gap-1 rounded-2xl border p-1 backdrop-blur"
 			role="toolbar"
 			aria-label="Canvas tools"
 		>
@@ -326,6 +438,9 @@
 			'canvas-frame rounded-card relative overflow-hidden',
 			canvas.options.surface.kind === 'fixed' && 'fixed-surface'
 		]}
+		class:scrollable
+		{@attach paperGestures}
+		onwheelcapture={paperWheel}
 		bind:clientWidth={width}
 		bind:clientHeight={height}
 		onkeydown={keydown}
@@ -351,6 +466,19 @@
 </div>
 
 <style>
+	.canvas-tools {
+		top: calc(var(--atmo-nav-top) + 0.5rem);
+	}
+	.canvas-tools :global(button) {
+		min-width: 0;
+		flex-shrink: 1;
+	}
+	.scrollable :global(.stage) {
+		touch-action: pan-y pinch-zoom;
+	}
+	.scrollable :global(:is([data-element], [data-handle], [data-handle-hit])) {
+		touch-action: none;
+	}
 	.canvas-frame {
 		height: min(72svh, 44rem);
 		background: color-mix(in srgb, currentColor 4%, var(--theme-page-bg, transparent));

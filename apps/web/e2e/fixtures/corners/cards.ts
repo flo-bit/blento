@@ -24,6 +24,24 @@ export const plyrTrack = (origin: string) => ({
 	media: { artwork: { url: `${origin}/home/rumours.webp` } }
 });
 
+export const plyrAlbum = (origin: string) => ({
+	object: 'album',
+	record: { uri: `at://${PLYR_DID}/fm.plyr.list/3release` },
+	metadata: { name: 'Right angles' },
+	members: ['Wedges', 'Arc', 'Tangent'].map((title, i) => {
+		const track = plyrTrack(origin);
+		return {
+			availability: 'available',
+			track: {
+				...track,
+				id: `${track.id}${i}`,
+				record: { ...track.record, uri: `${track.record.uri}${i}` },
+				metadata: { ...track.metadata, title }
+			}
+		};
+	})
+});
+
 export type Fixture = {
 	/** Legacy card type the renderer reads. */
 	type: string;
@@ -138,6 +156,15 @@ export const FIXTURES: Fixture[] = [
 	{ type: 'plyr-fm', cardData: { href: PLYR }, media: true },
 	{ type: 'plyr-fm', cardData: { href: PLYR, look: 'artwork' }, media: true },
 	{ type: 'plyr-fm', cardData: { href: PLYR, look: 'vinyl' }, media: true },
+	{
+		type: 'plyr-fm-collection',
+		cardData: {
+			href: 'https://plyr.fm/embed/album/alb_bbbbbbbbbbbbbbbbbbbbbbbb.3release',
+			look: 'album'
+		},
+		w: 4,
+		h: 5
+	},
 	{ type: 'livestreamEmbed', cardData: { href: 'https://stream.place/ada.example' }, media: true },
 	{
 		type: 'latestLivestream',

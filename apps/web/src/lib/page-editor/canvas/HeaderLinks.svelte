@@ -53,10 +53,7 @@
 			<button
 				type="button"
 				aria-current={current ? 'page' : undefined}
-				title={!ed.preview && (current || !target) ? 'Double-click to rename' : undefined}
-				ondblclick={() => {
-					if (!ed.preview && (current || !target)) renaming = i;
-				}}
+				title={!ed.preview && (current || !target) ? 'Rename' : undefined}
 				onkeydown={async (event) => {
 					if (ed.preview) return;
 					if (event.key === 'F2') {
@@ -85,8 +82,8 @@
 					: undefined}
 				onclick={(event) => {
 					event.stopPropagation();
-					if (!target) renaming = i;
-					else if (!current) ed.openPage(target.rkey);
+					if (!ed.preview && (!target || current)) renaming = i;
+					else if (target && !current) ed.openPage(target.rkey);
 				}}
 			>
 				{item.label}{!target ? ' ↗' : ''}

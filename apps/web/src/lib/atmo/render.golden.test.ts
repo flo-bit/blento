@@ -129,6 +129,7 @@ async function draw(options: Parameters<typeof loadView>[0]) {
 
 const both = async (options: Parameters<typeof loadView>[0]) => {
 	const { html, data } = await draw(options);
+	expect(html).not.toMatch(/data-card-example|data-owner-setup|data-feed-example/);
 	if (process.env.GOLDEN_DUMP) {
 		const { mkdirSync, writeFileSync } = await import('node:fs');
 		mkdirSync(process.env.GOLDEN_DUMP, { recursive: true });

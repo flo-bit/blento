@@ -28,15 +28,16 @@
 					console.error('HLS play error:', e);
 				});
 			});
+			return () => hls.destroy();
 		} else if (element.canPlayType('application/vnd.apple.mpegurl')) {
-			// Safari supports HLS natively
-			element.src = video.playlist;
-			element.addEventListener('canplay', () => {
-				element.muted = true;
-				element.play().catch((e) => {
-					console.error('Native HLS play error:', e);
-				});
-			});
+			// Safari supports HLS natively. The muted autoplay attribute starts playback.
+			const player = element;
+			player.src = video.playlist;
+			return () => {
+				player.pause();
+				player.removeAttribute('src');
+				player.load();
+			};
 		}
 	});
 

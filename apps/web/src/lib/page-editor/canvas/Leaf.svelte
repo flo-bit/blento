@@ -4,6 +4,7 @@
 	// format menu, a heading a single line.
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import { Icon } from '@atmo-dev/kit';
+	import { tick } from 'svelte';
 	import { PenLine } from '@sketchyicons/svelte';
 	import Body from '#lib/atmo/view/Body.svelte';
 	import TextView from '#lib/page/cards/text/TextView.svelte';
@@ -13,6 +14,10 @@
 	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import EditLine from './EditLine.svelte';
 	import CardActions from './CardActions.svelte';
+	import SetupExample from './SetupExample.svelte';
+	import CardExample from '#lib/page/cards/CardExample.svelte';
+	import { ATMOCHI } from '#lib/page/cards/atmochi/pet.ts';
+	import './context-action.css';
 	import FeedRow from './FeedRow.svelte';
 	import { feedMessage } from '../bridge.ts';
 	import { caretOffset } from './caret.ts';
@@ -61,13 +66,24 @@
 		return { ...stored, item: { ...item, cardData: { ...item.cardData, textSize: size } } };
 	});
 	let row = $derived(sections[section.kind].view === 'flow');
+	const contextual = $derived(section.kind !== 'canvas');
 	const feed = $derived(ed.cardFeed(node));
 	let type = $derived(ed.typeOf(node));
 	let kind = $derived(type?.type);
 	let controls = $derived(controlsFor(type, !row));
 	let data = $derived((leaf?.item.cardData ?? {}) as Record<string, unknown>);
+	// Only Kit's blank contact is unconfigured. Don't mask malformed or partial imports.
+	const setup = $derived(
+		(controls.fluid && !String(data.text ?? '').trim()) ||
+			(controls.kind === 'countdown' && !data.targetDate) ||
+			(controls.kind === 'vcard' &&
+				(!data.displayName || data.displayName === 'Contact') &&
+				(!data.vcard ||
+					/^BEGIN:VCARD\r?\nVERSION:[\d.]+\r?\nEND:VCARD\s*$/.test(String(data.vcard))))
+	);
 	let editing = $state(false);
 	let headingInput = $state<HTMLInputElement>();
+	let linkEditor = $state<LinkEditor>();
 	let codeInput = $state<HTMLTextAreaElement>();
 	$effect(() => {
 		if (editing && codeInput) codeInput.focus({ preventScroll: true });
@@ -82,8 +98,9 @@
 		ed.select(node.id);
 		editing = true;
 	}
-	function leave() {
+	function leave(reason: 'escape' | 'blur' | 'enter') {
 		editing = false;
+		if (reason === 'blur') return;
 		document.querySelector<HTMLElement>(`[data-node="${node.id}"]`)?.focus({ preventScroll: true });
 	}
 	$effect(() => {
@@ -133,8 +150,12 @@
 				class="field-sizing-content w-full resize-none bg-transparent outline-none"
 				value={String(data.text ?? '')}
 				oninput={(event) => text(event.currentTarget.value)}
-				onblur={leave}
-				onkeydown={(event) => event.key === 'Escape' && leave()}></textarea>
+				onblur={() => leave('blur')}
+				onkeydown={(event) => {
+					if (event.key !== 'Escape' || event.isComposing) return;
+					event.stopPropagation();
+					leave('escape');
+				}}></textarea>
 		{:else}
 			<MarkdownField
 				value={String(data.text ?? '')}
@@ -183,18 +204,30 @@
 		data-inline
 		class={[
 			'w-full cursor-text',
+			contextual && 'inline-copy',
 			row ? 'hover:bg-base-500/5 min-h-14 rounded-xl px-2 py-3 break-words' : 'h-full'
 		]}
 		onclick={start}
 	>
-		{#if row}
-			{#if String(data.text ?? '').trim() && leaf}<div class="pointer-events-none">
-					<Row {leaf} {section} />
-				</div>{:else}<span class="opacity-55">Write something…</span>{/if}
-		{:else if String(data.text ?? '').trim() && leaf}
+		{#if !String(data.text ?? '').trim()}
+			<div
+				class={['flex h-full flex-col justify-center gap-2 overflow-hidden', !row && 'px-5 py-3']}
+			>
+				<span class="font-medium">{data.look === 'code' ? 'Write code' : 'Write something'}</span>
+				<div class="h-7 shrink-0">
+					<CardExample>
+						<div class="grid gap-1.5 opacity-50">
+							<div class="h-1 w-4/5 rounded bg-current"></div>
+							<div class="h-1 w-full rounded bg-current"></div>
+							<div class="h-1 w-1/2 rounded bg-current"></div>
+						</div>
+					</CardExample>
+				</div>
+			</div>
+		{:else if row && leaf}
+			<div class="pointer-events-none"><Row {leaf} {section} /></div>
+		{:else if leaf}
 			<TextView {node} data={{ settings: data }} live={undefined} editing />
-		{:else}
-			<p class="px-6 py-5 text-lg opacity-45">Write something</p>
 		{/if}
 	</div>
 {:else if kind === 'section'}
@@ -223,7 +256,7 @@
 					event.stopPropagation();
 					if (!event.isComposing && (event.key === 'Enter' || event.key === 'Escape')) {
 						event.preventDefault();
-						leave();
+						leave(event.key === 'Enter' ? 'enter' : 'escape');
 					}
 				}}
 			/>
@@ -233,28 +266,45 @@
 				data-inline
 				class={[
 					'cursor-text',
+					contextual && 'inline-copy',
 					row
 						? 'line-clamp-1 w-full'
 						: 'line-clamp-1 min-w-0 wrap-anywhere [@container(height>=2lh)]:line-clamp-2 [@container(height>=3lh)]:line-clamp-3',
-					!data.text && 'opacity-45'
+					!data.text && 'opacity-80'
 				]}
 				onclick={start}
 			>
-				{data.text || 'Heading'}
+				{data.text || 'Add heading'}
 			</span>
 		{/if}
 	</div>
 {:else if controls.link && (!data.look || row || (controls.kind === 'button' && buttonLook(data.look)) || (ed.selected === node.id && !ed.settingsOpen))}
-	<LinkEditor {ed} {node} {row} look={data.look} button={controls.kind === 'button'} />
+	<LinkEditor
+		bind:this={linkEditor}
+		{ed}
+		{node}
+		{row}
+		{contextual}
+		look={data.look}
+		button={controls.kind === 'button'}
+	/>
 {:else if leaf?.body.kind === 'social' || controls.social}
 	<SocialEditor
+		{contextual}
 		{ed}
 		{node}
 		{row}
 		group={leaf?.body.kind === 'social' ? leaf.body.group : readSocial(node)}
 	/>
+{:else if setup}
+	<SetupExample kind={controls.kind} {row} />
 {:else if leaf}
-	<div class="pointer-events-none contents [&_iframe]:pointer-events-none">
+	{@const ownerApp = controls.kind === 'atmochiPet' || controls.kind === 'rpgActor'}
+	<div
+		class:ownerCard={ownerApp}
+		inert={ownerApp || controls.kind === 'vcard' || leaf.body.kind === 'list'}
+		class="pointer-events-none contents [&_iframe]:pointer-events-none"
+	>
 		{#if row}
 			<Row {leaf} {section} editing>
 				{#snippet caption(label)}
@@ -271,10 +321,42 @@
 			<Body {leaf} {section} editing />
 		{/if}
 	</div>
-	{#if feed && leaf.body.kind === 'list'}
+	{#if ownerApp}
+		<!-- Only the view knows whether the account has a character. Keep the link
+		     outside its inert content and out of the tab order until setup applies. -->
+		<a
+			class="ownerSetup card-action context-action setup-action absolute bottom-3 left-1/2 -translate-x-1/2"
+			href={controls.kind === 'atmochiPet' ? ATMOCHI : 'https://rpg.actor'}
+			target="_blank"
+			rel="noopener noreferrer"
+			onpointerdown={(event) => event.stopPropagation()}
+			onclick={(event) => event.stopPropagation()}
+		>
+			{controls.kind === 'atmochiPet' ? 'Open Atmochi' : 'Open rpg.actor'}
+		</a>
+	{:else if contextual && controls.link && !ed.settingsOpen}
+		<!-- A styled link switches to the inline editor on selection. Open its URL in the same gesture. -->
 		<button
 			type="button"
-			class={['card-action absolute bottom-3 left-3', ed.selected !== node.id && 'on-hover']}
+			aria-label="Edit link"
+			class="card-action context-action compact on-hover absolute right-3 bottom-3"
+			onclick={async (event) => {
+				event.stopPropagation();
+				ed.select(node.id);
+				await tick();
+				if (ed.selected === node.id) linkEditor?.editAddress();
+			}}
+		>
+			<Icon img={PenLine} size={14} /><span class="action-label">Edit link</span>
+		</button>
+	{:else if feed && leaf.body.kind === 'list'}
+		<button
+			type="button"
+			class={[
+				'card-action absolute bottom-3 left-3',
+				contextual && 'context-action',
+				ed.selected !== node.id && 'on-hover'
+			]}
 			aria-label="Edit live content"
 			title="Edit live content"
 			onclick={(event) => {
@@ -283,7 +365,9 @@
 				if (feed) ed.openFeed(feed, node);
 			}}
 		>
-			<Icon img={PenLine} size={16} />
+			<Icon img={PenLine} size={16} />{#if contextual}<span class="action-label">
+					Edit source
+				</span>{/if}
 		</button>
 	{/if}
 {:else}
@@ -291,4 +375,20 @@
 		{type?.meta.name ?? 'Made in another app'}
 	</div>
 {/if}
-{#if !controls.text && !controls.link}<CardActions {ed} {node} {row} bind:mapDraft />{/if}
+{#if !controls.text && !controls.link}<CardActions
+		{ed}
+		{node}
+		{row}
+		{contextual}
+		{setup}
+		bind:mapDraft
+	/>{/if}
+
+<style>
+	.ownerCard :global([data-owner-setup]) {
+		padding-bottom: 2.75rem;
+	}
+	.ownerCard:not(:has(:global([data-owner-setup]))) + .ownerSetup.card-action {
+		display: none;
+	}
+</style>

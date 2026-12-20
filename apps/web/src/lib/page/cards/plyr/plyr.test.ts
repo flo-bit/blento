@@ -5,17 +5,19 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { withoutGlobalFetch } from '@atmo-dev/kit/page-sources';
+import { PlyrPlayer } from '@atmo-dev/kit/plyr';
+import Album from './Album.svelte';
 import { PAGE_HOST, type PageViewHost } from '../../context.ts';
 import { VIEWS } from '../views.ts';
 
 const host: PageViewHost = { did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', blobUrl: () => undefined };
 
-async function draw(cardType: string, href: unknown, editing = false) {
+async function draw(cardType: string, href: unknown, editing = false, look?: string) {
 	const { result, attempts } = await withoutGlobalFetch(() =>
 		render(VIEWS[cardType], {
 			props: {
 				node: { id: 'n', kind: 'leaf' },
-				data: { settings: { href } },
+				data: { settings: { href, look } },
 				live: undefined,
 				editing
 			},
@@ -41,6 +43,35 @@ describe('plyr.fm card', () => {
 		});
 	}
 
+	it('keeps the existing server shell for Album without embedding live metadata', async () => {
+		const href = 'https://plyr.fm/embed/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
+		const html = await draw('plyr-fm-collection', href, false, 'album');
+		expect(html).toBe(await draw('plyr-fm-collection', href));
+	});
+
+	it('omits missing artists and incomplete totals without losing track controls or known durations', () => {
+		const { body } = render(Album, {
+			props: {
+				item: {
+					kind: 'playlist',
+					title: '',
+					href: 'javascript:alert(1)',
+					tracks: [
+						{ title: 'Untimed', artist: '', artwork: 'javascript:alert(2)' },
+						{ title: 'Second', artist: 'The Corners', duration: 123 }
+					]
+				},
+				player: new PlyrPlayer({ publicPlayback: true }),
+				loadFrame: () => {}
+			}
+		});
+		expect(body).toContain('Playlist');
+		expect(body).toContain('aria-label="Play Untimed"');
+		expect(body).toContain('aria-label="Play Second by The Corners"');
+		expect(body.match(/2:03/g)).toHaveLength(1);
+		expect(body).not.toMatch(/<img|javascript:|<audio|<iframe|undefined/);
+	});
+
 	it('is inert while editing', async () => {
 		const html = await draw('plyr-fm', 'https://plyr.fm/embed/track/873', true);
 		expect(html).toMatch(/<div[^>]*class="plyr-card[^"]*"[^>]*inert/);
@@ -54,7 +85,7 @@ describe('plyr.fm card', () => {
 			undefined
 		]) {
 			const html = await draw('plyr-fm', href);
-			expect(html).toContain('Missing plyr.fm URL');
+			expect(html).toContain('Invalid plyr.fm link');
 			expect(html).not.toContain('evil.example');
 			expect(html).not.toContain('<iframe');
 		}

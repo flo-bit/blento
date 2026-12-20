@@ -4,6 +4,7 @@
 	import { Input } from '@atmo-dev/kit';
 	import GrainSource from './GrainSource.svelte';
 	import MapPicker from './MapPicker.svelte';
+	import LiveAccount from './LiveAccount.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
 	import { SettingsField, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -88,6 +89,16 @@
 			onclose();
 		}}
 		save={onclose}
+	/>
+{:else if type?.cardType === 'pinnedPost'}
+	<LiveAccount
+		did={typeof item.cardData.did === 'string' ? item.cardData.did : undefined}
+		owner="My account"
+		ownerDid={ed.publications ? ed.did : undefined}
+		onchoose={(did) => {
+			error = ed.editCard(node, did && did !== ed.did ? { did } : {}) ?? '';
+			if (!error) onclose();
+		}}
 	/>
 {:else if type?.cardType === 'grain-gallery'}
 	<GrainSource {ed} {node} {onclose} />

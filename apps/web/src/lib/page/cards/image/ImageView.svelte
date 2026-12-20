@@ -2,6 +2,7 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
 	import { cellStyle, imageSrc, safeHref } from '../../safe.ts';
+	import MediaExample from '../music/MediaExample.svelte';
 	import { frameStyle } from '../../image-frame.ts';
 
 	let { data, editing: isEditing }: CardViewProps<CardData> = $props();
@@ -31,7 +32,11 @@
 {/snippet}
 
 {#key src}
-	{#if clickable}
+	{#if !src && isEditing && !settings.image}
+		<MediaExample layout="photo" message="Choose an image" />
+	{:else if !src}
+		<div class="grid h-full place-items-center text-sm">Image unavailable</div>
+	{:else if clickable}
 		<button
 			type="button"
 			class="absolute inset-0 h-full w-full cursor-zoom-in"

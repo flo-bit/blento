@@ -180,6 +180,7 @@
 						{/if}
 						{#if source.kind === 'blog'}
 							<LivePublication
+								prefillSingle
 								{owner}
 								{ownerDid}
 								value={source.publication}

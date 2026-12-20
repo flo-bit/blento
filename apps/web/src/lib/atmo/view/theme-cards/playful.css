@@ -1,0 +1,281 @@
+/* Wobbly: the site, homepage and canvas share the same stock and shapes. */
+[data-atmo-site][data-card-theme='Wobbly'][data-design-colors] {
+	.profile-name,
+	.story-feature h2 {
+		letter-spacing: -0.055em;
+		line-height: 1.1;
+	}
+	.profile-description a {
+		text-decoration: underline 3px var(--design-secondary);
+		text-underline-offset: 0.2em;
+	}
+	.story-feature.split > .media {
+		border-radius: clamp(1.5rem, 7cqw, 5rem) 1rem clamp(1.25rem, 5cqw, 3.5rem) 1rem;
+	}
+	.tile > .picture {
+		border: clamp(4px, 0.7cqw, 9px) solid var(--design-panel);
+		border-radius: 0.5rem 1.4rem 0.5rem 1rem;
+	}
+	.tile:nth-child(3n + 2) > .picture {
+		border-color: var(--design-accent);
+	}
+	.tile:nth-child(3n) > .picture {
+		border-color: var(--design-secondary);
+	}
+	&[data-surface='elevated'][data-shadow='lift'] {
+		--design-shade:
+			3px 4px 0 color-mix(in srgb, var(--design-stroke) 70%, transparent),
+			0 6px 10px -5px rgb(0 0 0 / 0.22);
+	}
+}
+
+[data-atmo-site][data-card-theme='Wobbly'][data-shaped-cards]:not([data-surface='flat']) {
+	/* The editor marks desktop placement order without changing its tab order.
+	   Tilt only the bounded grid face, never handles, maps, players or free canvas. */
+	:nth-child(even of .grid-card, .cell),
+	[data-grid-even] {
+		--lean: 1.25deg;
+		> .card,
+		> div > .card {
+			--shape: var(--s) var(--m) var(--l) var(--m) / var(--m) var(--l) var(--m) var(--s);
+		}
+	}
+	:nth-child(3n of .grid-card, .cell),
+	[data-grid-third] {
+		--lean: -0.7deg;
+	}
+	:is(.grid-card, .cell, [data-node] > div) > .card:not([data-card-surface='transparent']) {
+		--l: min(32cqmin, 4rem);
+		--m: min(17cqmin, 2rem);
+		--s: min(7cqmin, 0.85rem);
+		border-radius: var(
+			--shape,
+			var(--l) var(--s) var(--m) var(--m) / var(--m) var(--m) var(--l) var(--s)
+		);
+		> .card-inner {
+			border-radius: inherit;
+		}
+		.link-card {
+			--link-inset: clamp(0.875rem, 9cqmin, 1.5rem);
+		}
+		.link-image {
+			border-radius: var(--s) var(--m) var(--s) var(--s);
+		}
+		&[data-card-surface='base'] .link-content .link-icon {
+			background: var(--design-secondary);
+			color: var(--design-on-secondary);
+			border: none;
+			rotate: -8deg;
+		}
+		@container (90px <= width <= 440px) and (90px <= height <= 440px) {
+			&:has(
+					.link-card,
+					.text-card,
+					.card-inner > img,
+					.card-inner > button.cursor-zoom-in,
+					.contents > img
+				):not(:has([data-inline], .card-action, .reposition)) {
+				/* Cap the displacement at half a gutter, including compact pages. */
+				--limit: atan2(var(--theme-card-margin), 100cqmax);
+				rotate: clamp(calc(-1 * var(--limit)), var(--lean, -1.45deg), var(--limit));
+			}
+		}
+	}
+
+	/* Keep the staggered link stack. A chosen local surface supplies the pill's
+	   colors, not a second rectangle behind it. Track rows keep their own layout. */
+	.list-surface:has(a.row-card:not([data-track]), div.row-card > .flex-1):not(:has(.track-link)),
+	[data-row] div.row-card:has(> .flex-1):not(:has(.track-link)) {
+		background: none;
+		box-shadow: none;
+		border: 0;
+		outline: none;
+	}
+	/* Only the copy gets the pill in Edit. The URL and upload buttons keep
+	   their original, upright positioning context on the full-width row. */
+	[data-row] div.row-card:has(> .flex-1):not(:has(.track-link)) {
+		padding: 0;
+		> .flex-1 {
+			flex: none;
+			display: flex;
+			flex-direction: column;
+			gap: 0.25rem;
+			box-shadow: var(--theme-card-shadow);
+			border: var(--theme-card-border-width) solid var(--theme-card-border);
+		}
+		> .link-icon {
+			z-index: 1;
+		}
+		> .link-icon:has(img) {
+			position: absolute;
+			left: calc(var(--stagger, 2.5%) + 4%);
+			background: none;
+			border: none;
+			img {
+				width: 100%;
+				height: 100%;
+			}
+		}
+	}
+	:is(.flex-col > a.row-card, .flex-col > .list-surface, [data-row]) {
+		&:nth-child(4n + 2) {
+			--stagger: 13%;
+			--pill-fill: var(--design-ink);
+			--pill-text: var(--design-paper);
+			--pill-lean: max(-1.5deg, atan2(-7px, 100cqw));
+		}
+		&:nth-child(4n + 3) {
+			--stagger: 0%;
+			--pill-fill: var(--design-secondary);
+			--pill-text: var(--design-on-secondary);
+		}
+		&:nth-child(4n) {
+			--stagger: 11.5%;
+			--pill-fill: var(--design-panel);
+			--pill-text: var(--design-ink);
+			--pill-lean: max(-1deg, atan2(-7px, 100cqw));
+		}
+	}
+	:is(
+		.flex-col > a.row-card,
+		.flex-col > .list-surface > a.row-card,
+		[data-row] a.row-card,
+		[data-row] div.row-card:not(:has(.track-link)) > .flex-1
+	):not([data-track]) {
+		position: relative;
+		justify-content: center;
+		width: 86%;
+		min-height: clamp(3.125rem, 12svh - 1.125rem, 4.75rem);
+		margin-left: var(--stagger, 2.5%);
+		padding: 0.5rem 1.25rem 0.5rem max(3.75rem, 20%);
+		border-radius: 99px;
+		background: var(--pill-fill, var(--design-accent));
+		color: var(--pill-text, var(--design-on));
+		rotate: var(--pill-lean, min(1.35deg, atan2(7px, 100cqw)));
+		&:not(:has(img), .row-card:has(> .link-icon img) > .flex-1)::before {
+			content: '↗' / '';
+			position: absolute;
+			top: 50%;
+			left: 4.4%;
+			translate: 0 -50%;
+			width: min(14%, 6.5svh, 2.75rem);
+			aspect-ratio: 1;
+			border-radius: 50%;
+			display: grid;
+			place-items: center;
+			background: var(--design-paper);
+			color: var(--design-ink);
+			font-weight: 900;
+		}
+		& > img {
+			left: 5%;
+			width: min(12%, 2rem);
+			height: auto;
+			aspect-ratio: 1;
+		}
+		& > span {
+			color: inherit;
+		}
+		& > span:first-of-type,
+		&.flex-1 > :first-child {
+			font-family: var(--theme-font-heading);
+			font-size: clamp(1.0625rem, 4.75cqw, 1.375rem);
+			font-weight: var(--theme-heading-weight);
+			line-height: 1.1;
+			letter-spacing: -0.04em;
+		}
+		.list-surface[data-card-surface='accent'] & {
+			background: var(--c-bg);
+			color: var(--c-text);
+		}
+		.list-surface[data-card-surface='transparent'] & {
+			background: transparent;
+			color: inherit;
+			box-shadow: none;
+			border: 0;
+		}
+	}
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+	[data-atmo-site][data-card-theme='Wobbly'][data-shaped-cards]:not(
+			[data-editing],
+			[data-surface='flat']
+		)
+		:is(
+			.grid-card > .card:has(.link-card > a[href], > .card-inner > button.cursor-zoom-in),
+			a.row-card:not([data-track])
+		):not([data-card-surface='transparent']) {
+		transition:
+			translate 300ms cubic-bezier(0.2, 1.8, 0.35, 1),
+			scale 130ms ease-out;
+		&:hover {
+			translate: 0 -2px;
+		}
+	}
+}
+
+/* Candy: a molded rim, a rounded lip and a soft pool of shadow underneath. */
+[data-atmo-site][data-card-theme='Candy'][data-surface='elevated'][data-shadow='block'] {
+	--design-shade:
+		0 2px 0 var(--design-stroke), 0 5px 0 color-mix(in srgb, var(--design-stroke) 79%, black),
+		0 11px 16px -6px color-mix(in srgb, var(--design-stroke) 72%, transparent);
+	--glaze:
+		inset 0 3px 1px rgb(255 255 255 / 0.55), inset 0 9px 10px -5px rgb(255 255 255 / 0.25),
+		inset 0 -7px 8px -2px rgb(0 0 0 / 0.18);
+	.card:not([data-card-surface='transparent']) > .card-inner::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		box-shadow: var(--glaze);
+	}
+	:is(
+		.list-surface:not([data-card-surface='transparent']),
+		a.row-card:not(.list-surface a, [data-track])
+	) {
+		box-shadow: var(--glaze), var(--design-shade);
+	}
+}
+
+/* Scrapbook: stacked stock, mounted prints and a torn strip of translucent tape. */
+[data-atmo-site][data-card-theme='Scrapbook'][data-surface='elevated'][data-shadow='lift'] {
+	--design-shade:
+		0 2px 0 var(--design-panel), 0 3px 0 var(--design-stroke), 1px 5px 4px -2px rgb(0 0 0 / 0.18),
+		2px 10px 16px -8px rgb(0 0 0 / 0.24);
+	:nth-child(even of .grid-card, .cell),
+	[data-grid-even] {
+		--tape-angle: 4deg;
+	}
+	.card:not([data-card-surface='transparent']):has(
+			> .card-inner > img,
+			> .card-inner > button.cursor-zoom-in > img,
+			> .card-inner > .contents > img,
+			> .card-inner > .contents > button.cursor-zoom-in > img
+		) {
+		> .card-inner::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border: min(3cqw, 7px) solid var(--c-bg);
+			border-bottom-width: min(6cqw, 14px);
+			border-radius: inherit;
+			pointer-events: none;
+		}
+		&::before {
+			content: '';
+			position: absolute;
+			z-index: 1;
+			pointer-events: none;
+			top: -8px;
+			left: 50%;
+			translate: -50% 0;
+			width: min(34%, 110px);
+			height: 14px;
+			rotate: var(--tape-angle, -4deg);
+			background: color-mix(in srgb, var(--design-secondary) 65%, transparent);
+			clip-path: polygon(0 0, 100% 0, 98% 30%, 100% 70%, 98% 100%, 0 100%, 2% 60%, 0 40%, 2% 20%);
+		}
+	}
+}

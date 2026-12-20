@@ -8,6 +8,7 @@
 	import { Ellipsis, Move, MoveDiagonal2, Plus, Type, Image, X } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Leaf as LeafView } from '#lib/page/types.ts';
+	import { sortItems } from '#lib/helpers/items.ts';
 	import { isBoard, OPENING_ROWS } from '#lib/page/board.ts';
 	import BaseCard from '#lib/cards/_base/BaseCard/BaseCard.svelte';
 	import { cellOf, kindOf, type Cell } from '../document.ts';
@@ -54,6 +55,12 @@
 	);
 	let unit = $derived(width / COLS);
 	let cards = $derived(section.children ?? []);
+	// Section renders in desktop placement order, even on a phone. Match its
+	// repeating card details without reordering editable nodes or their focus.
+	const positions = $derived.by(() => {
+		const items = cards.flatMap((node) => leaves.get(node.id)?.item ?? []);
+		return new Map(items.sort(sortItems).map((item, index) => [item.id, index + 1]));
+	});
 	let context = $derived({ kind: kindOf(section) });
 	let cells = $derived(cards.map((node) => cellOf(node, arrangement)));
 	const board = $derived(isBoard(section));
@@ -378,11 +385,11 @@
 				</span>
 			</button>
 		{/each}
-		{#each free as cell (`${cell.x}-${cell.y}`)}
+		{#each free as cell, index (`${cell.x}-${cell.y}`)}
 			<button
 				type="button"
 				data-free
-				tabindex="-1"
+				tabindex={index === 0 ? 0 : -1}
 				aria-label="Add here"
 				class={[
 					slot,
@@ -416,9 +423,13 @@
 	{/if}
 	{#each cards as node (node.id)}
 		{@const selected = ed.selected === node.id}
+		{@const controls = controlsFor(ed.typeOf(node), true, touch)}
 		{@const leaf = leaves.get(node.id) ?? null}
+		{@const position = positions.get(node.id)}
 		<div
 			data-node={node.id}
+			data-grid-even={(position && position % 2 === 0) || undefined}
+			data-grid-third={(position && position % 3 === 0) || undefined}
 			data-sticker-card={node.id}
 			role="button"
 			tabindex="0"
@@ -477,10 +488,10 @@
 					<Icon img={X} size={16 / ed.zoom} />
 				</button>
 			{/if}
-			{#if selected && !ed.contentOnly && controlsFor(ed.typeOf(node), true, touch).text}
+			{#if selected && !ed.contentOnly && controls.text}
 				<TextScale {ed} {node} preview={(size) => views[node.id]?.previewSize(size)} />
 			{/if}
-			{#if selected && (ed.cardFeed(node) || controlsFor(ed.typeOf(node), true, touch).settings)}
+			{#if selected && (ed.cardFeed(node) || (controls.settings && !controls.image))}
 				<button
 					type="button"
 					aria-label="Settings"
@@ -511,7 +522,8 @@
 						<Icon img={Move} size={15 / ed.zoom} />
 					</span>
 				{/if}
-			{:else if !ed.contentOnly && ed.typeOf(node)?.size?.resizable !== false}
+			{/if}
+			{#if (!touch || (selected && controls.image)) && !ed.contentOnly && ed.typeOf(node)?.size?.resizable !== false}
 				<span
 					data-handle="resize"
 					aria-hidden="true"

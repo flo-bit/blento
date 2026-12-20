@@ -92,10 +92,85 @@ test('the starter offers redo and standalone writing follows the same history as
 	await expect(page.locator('[data-preview]')).not.toContainText('coast');
 });
 
+async function startSections(
+	page: Page,
+	parts: { kind: string; options?: Record<string, string> }[] = [{ kind: 'text' }, { kind: 'grid' }]
+) {
+	const layout = Buffer.from(JSON.stringify({ version: 1, parts })).toString('base64url');
+	await page.goto(`/edit/try#layout=${layout}`);
+	await button(page, 'Use this layout').click();
+}
+
+test('Escape from Now card insertion returns to the local trigger', async ({ page }) => {
+	await startSections(page, [{ kind: 'now' }]);
+	const add = button(page, '+ Card');
+	await add.press('Enter');
+	await expect(page.getByRole('searchbox')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(add).toBeFocused();
+});
+
+test.describe('full-bleed Card section', () => {
+	test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true });
+	test('touch keeps the label and section actions independently reachable', async ({
+		page
+	}, info) => {
+		await startSections(page, [{ kind: 'card', options: { frame: 'bleed' } }]);
+		await button(page, 'Choose content').tap();
+		await page.getByRole('searchbox').fill('Clock');
+		await page.getByRole('option', { name: /^Clock/ }).tap();
+		const card = page.locator('[data-solo][data-frame=bleed] [data-node]');
+		await expect(card).toHaveAttribute('aria-pressed', 'true');
+		// A sized clock puts its own label action in the top left rather than the middle.
+		await card.getByRole('button', { name: 'Settings', exact: true }).tap();
+		await page.getByRole('radio', { name: 'Analog' }).tap();
+		await page.keyboard.press('Escape');
+		const label = card.getByRole('button', { name: 'Add label' });
+		await expect(label).toBeVisible();
+		await page.screenshot({ path: info.outputPath('bleed.png'), animations: 'disabled' });
+		const bounds = await card.boundingBox();
+		const tools = await page.locator('[data-section-handle]').boundingBox();
+		expect((await label.boundingBox())!.x).toBeLessThan(bounds!.x + 22);
+		expect(tools!.y + tools!.height).toBeLessThanOrEqual(bounds!.y);
+		await label.tap({ position: { x: 8, y: 4 } });
+		await expect(page.getByRole('textbox', { name: 'Label' })).toBeFocused();
+		await page.keyboard.press('Escape');
+		await button(page, 'More actions for Clock').tap();
+		await expect(page.getByRole('menuitem', { name: 'Delete section' })).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await button(page, 'Edit section').tap();
+		await expect(page.getByRole('radio', { name: 'Full bleed' })).toBeChecked();
+	});
+});
+
+test('section tools stay at the edge and empty grids still offer direct insertion', async ({
+	page
+}) => {
+	await startSections(page);
+	const grid = page.locator('[data-grid-canvas]');
+	const tools = grid.locator('[data-section-handle]');
+	await grid.hover({ position: { x: 10, y: 12 } });
+	await expect(tools).toHaveCSS('opacity', '1');
+	await button(page, 'Edit grid').hover();
+	await expect(tools).toHaveCSS('opacity', '1');
+	const add = grid.getByRole('button', { name: 'Add content', exact: true });
+	await add.hover();
+	await expect(tools).toHaveCSS('opacity', '0');
+	await add.click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await button(page, 'More actions for Grid').press('Enter');
+	await page.getByRole('menuitem', { name: 'Duplicate section' }).click();
+	await expect(page.locator('[data-section]')).toHaveCount(3);
+	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(page.locator('[data-section]')).toHaveCount(2);
+});
+
 test('insert between sections, style, resize, delete, reorder and undo', async ({ page }) => {
 	const b = (name: string) => button(page, name);
-	await page.getByRole('button', { name: /^Sections/ }).click();
-	await b('Start editing').click();
+	await startSections(page);
 	await b('New section after Text').click();
 	await b('Quote').click();
 	const quote = page.getByRole('textbox', { name: 'Quote', exact: true });
@@ -104,26 +179,35 @@ test('insert between sections, style, resize, delete, reorder and undo', async (
 		page
 			.locator('[data-section]')
 			.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-section')));
-	expect(await ids()).toEqual(['intro', 'quote', 'grid']);
-	await b('Quote, section settings').click();
+	expect(await ids()).toEqual(['section-1', 'quote', 'section-2']);
+	const edit = b('Edit quote');
+	await edit.focus();
+	await expect(page.locator('[data-section=quote] [data-section-handle] button')).toHaveCount(2);
+	await edit.press('Enter');
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText('Serif')).toBeVisible();
 	await expect(
 		dialog.getByText(/Section style|Section name|Duplicate section|Hide on site|Delete section/)
 	).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	await b('Style Quote background').click();
+	await expect(dialog.getByText('Background', { exact: true })).toBeVisible();
 	await dialog.getByRole('radio', { name: 'Gradient' }).click();
 	await page.keyboard.press('Escape');
+	await expect(edit).toBeFocused();
 	await b('Resize Quote section from right').press('ArrowRight');
-	await b('Delete Quote section').click();
+	const more = b('More actions for Quote');
+	await more.press('Enter');
+	await expect(page.getByRole('menuitem', { name: 'Duplicate section' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(more).toBeFocused();
+	await more.press('Enter');
+	await page.getByRole('menuitem', { name: 'Delete section' }).click();
 	await expect(quote).toHaveCount(0);
 	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(quote).toBeVisible();
-	await b('Move Quote section').press('ArrowUp');
+	await edit.press('ArrowUp');
 	expect((await ids())[0]).toBe('quote');
 	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
-	expect((await ids())[0]).toBe('intro');
+	expect((await ids())[0]).toBe('section-1');
 	await b('Preview').click();
 	await expect(page.locator('blockquote')).toHaveCount(1);
 	await expect(page.locator('[data-section-handle]')).toHaveCount(0);
@@ -244,7 +328,7 @@ test('the sheet only tilts pinned originals while Tilt stickers is on', async ({
 	expect(await turned()).toContain('rotate');
 	const sheet = page.locator('[data-section=stickers]');
 	await sheet.hover();
-	await sheet.getByRole('button', { name: /section settings$/ }).click();
+	await sheet.getByRole('button', { name: 'Edit stickers', exact: true }).click();
 	await page.getByRole('checkbox', { name: 'Tilt stickers' }).uncheck();
 	await page.keyboard.press('Escape');
 	await saved(page);
@@ -323,24 +407,19 @@ test('heading and body fonts work independently through Undo, a draft and phone 
 	page.setDefaultTimeout(14000);
 	await page.setViewportSize({ width: 320, height: 680 });
 	const b = (name: string) => button(page, name);
-	await b('Templates').click();
-	await page.getByRole('button', { name: /^Product/ }).click();
-	await b('Start editing').click();
-	const title = page.getByRole('textbox', { name: 'Hero title' });
+	await b('Start editing: Blank').click();
+	const title = page.getByRole('textbox', { name: 'Site name' });
 	await title.fill('North');
-	const body = page.locator('[data-section=hero]').getByRole('textbox', { name: 'Description' });
+	const body = page.locator('[data-profile]').getByRole('textbox', { name: 'Description' });
 	await body.fill('Evening edition');
-	await b('Site settings').click();
-	await page.getByText('Fonts & corners', { exact: true }).click();
-	const font = (name: string, face: string) =>
-		page.getByRole('group', { name, exact: true }).getByRole('radio', { name: face, exact: true });
-	await font('Headings', 'Source Serif 4').click();
-	await font('Body text', 'Nunito').click();
+	await b('Design').click();
+	await page.getByRole('button', { name: /^Customize/ }).click();
+	const font = (name: string) => page.getByRole('combobox', { name, exact: true });
+	await font('Headings').selectOption('source-serif-4');
+	await font('Body text').selectOption('nunito');
+	await b('Done').click();
 	await expect(title).toHaveCSS('font-family', /Source Serif/);
 	await expect(body).toHaveCSS('font-family', /Nunito/);
-	const settings = page.getByRole('dialog');
-	expect(await settings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-	await page.keyboard.press('Escape');
 	await b('Undo').click();
 	await expect(body).toHaveCSS('font-family', /Geist/);
 	await b('Redo').click();
@@ -357,20 +436,24 @@ test('heading and body fonts work independently through Undo, a draft and phone 
 	);
 });
 
-test('Photography offers alternative layouts only in Advanced at 320px', async ({ page }) => {
+test('Gallery and Carousel share a single scrolling layout row in Structure at 320px', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 320, height: 680 });
-	const b = (name: string) => button(page, name);
-	await b('Templates').click();
-	await b('Start editing').click();
-	await expect(page.locator('[data-section="gallery"]')).toBeVisible();
-	await b('Structure').click();
+	await startSections(page, [{ kind: 'gallery' }]);
+	await button(page, 'Structure').click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
-	await expect(page.getByRole('radio', { name: 'Simple' })).toBeChecked();
-	const change = page.getByRole('combobox', { name: 'Section type', exact: true });
+	const change = page.getByRole('group', { name: 'Layout', exact: true });
 	await expect(change).toHaveCount(0);
-	await page.getByRole('radio', { name: 'Advanced' }).click();
 	await page.locator('[data-order-row] button[aria-expanded=false]').click();
-	await change.selectOption('carousel');
-	await expect(change).toHaveValue('carousel');
+	await expect(change.getByRole('radio', { name: 'Gallery' })).toBeChecked();
+	expect(await change.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+	const tops = await change
+		.getByRole('radio')
+		.evaluateAll((buttons) => buttons.map((el) => el.offsetTop));
+	expect(new Set(tops).size).toBe(1);
+	const carousel = change.getByRole('radio', { name: 'Carousel' });
+	await carousel.click();
+	await expect(carousel).toBeChecked();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

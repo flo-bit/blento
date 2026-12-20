@@ -41,7 +41,12 @@
 		>
 			{label}
 		</span>
-		{#if hint}<span id="{id}-hint" class="text-base-500 truncate text-xs">{hint}</span>{/if}
+		{#if hint}<span
+				id="{id}-hint"
+				class="text-base-600 dark:text-base-400 line-clamp-2 text-xs wrap-anywhere"
+			>
+				{hint}
+			</span>{/if}
 	</span>
 	<Icon img={Plus} size={16} class="text-base-500 shrink-0" />
 </button>

@@ -1,4 +1,5 @@
 import type { PageNode } from '@atmo-dev/kit/page';
+import { parsePlyrLink } from '@atmo-dev/kit/plyr-data';
 import { buttonLooks } from './cards/button/looks.ts';
 
 // A card's Look is an optional display hint, like `imageFrame`: it lives on the node's style, so
@@ -125,7 +126,7 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 		look('cinematic', 'Cinematic', 'poster')
 	],
 	'plyr-fm': music.slice(1, 3),
-	'plyr-fm-collection': music.slice(1, 3),
+	'plyr-fm-collection': [...music.slice(1, 3), look('album', 'Album', 'feature')],
 	recentTealFMPlays: music,
 	recentRockskyPlays: music,
 	listenbrainzRecentListens: music,
@@ -173,9 +174,17 @@ export function cardLooks(theme: unknown): Record<string, unknown> {
 		: {};
 }
 
+/** Older collections can only show the provider frame, not a native tracklist. */
+export function supportsAlbum(href: unknown) {
+	const link = typeof href === 'string' && parsePlyrLink(href);
+	return !!link && !!link.uri && (link.kind === 'album' || link.kind === 'playlist');
+}
+
 /** Source-specific choices are never inherited by unrelated links. */
 export function eligibleLooks(cardType: string | undefined, href?: unknown) {
 	const all = looksOf(cardType);
+	if (cardType === 'plyr-fm-collection' && !supportsAlbum(href))
+		return all.filter(({ id }) => id !== 'album');
 	if (cardType !== 'link') return all;
 	const tangled =
 		typeof href === 'string' &&

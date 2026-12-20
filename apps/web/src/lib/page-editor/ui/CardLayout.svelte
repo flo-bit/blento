@@ -8,42 +8,51 @@
 	import { blockEditor } from '#lib/page-blocks/editor.ts';
 	import { blocks, isBlock } from '#lib/page/blocks.ts';
 	import SectionSample from './SectionSample.svelte';
-	let { ed, node }: { ed: EditorState; node?: PageNode } = $props();
-	const current = $derived(node ? kindOf(node) : 'grid');
+	let { ed, node }: { ed: EditorState; node: PageNode } = $props();
+	const current = $derived(kindOf(node));
 	const layouts = $derived(
-		simpleLayouts
-			.filter((kind) => !isBlock(kind) || blockEditor(kind))
-			.map((kind) => ({
-				kind,
-				name: kind === 'grid' ? 'Grid' : kind === 'links' ? 'List' : blocks[kind].name,
-				fits: !node || ed.canChangeLayout(node, kind)
-			}))
+		simpleLayouts.filter(
+			(kind) => (!isBlock(kind) || blockEditor(kind)) && ed.canChangeLayout(node, kind)
+		)
 	);
+	// Scroll just this row, not the canvas behind a newly opened sheet.
+	function reveal(item: HTMLElement) {
+		const row = item.parentElement!;
+		row.scrollLeft = item.offsetLeft - (row.clientWidth - item.offsetWidth) / 2;
+	}
 </script>
 
-<ToggleGroup
-	aria-label="Layout"
-	class="grid w-full grid-cols-2 gap-2 bg-transparent! p-0 shadow-none!"
-	bind:value={
-		() => current,
-		(value) => {
-			const layout = layouts.find((entry) => entry.kind === value);
-			if (!layout || layout.kind === current || !layout.fits) return;
-			if (node) ed.setLayout(node, layout.kind);
-			else ed.addSection(layout.kind === 'grid' ? 'grid' : 'links', layout.kind);
+{#if layouts.length > 1}
+	<ToggleGroup
+		aria-label="Layout"
+		onfocusin={(event) => {
+			// The popover initially focuses the first tab stop, which may be offscreen.
+			const row = event.currentTarget;
+			if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+			if (event.target instanceof Element && event.target.matches(':active')) return;
+			row.querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+		}}
+		class="relative flex w-full min-w-0 flex-nowrap gap-2 overflow-x-auto overscroll-x-contain rounded-none bg-transparent! p-1 shadow-none!"
+		bind:value={
+			() => current,
+			(value) => {
+				const kind = layouts.find((entry) => entry === value);
+				if (kind && kind !== current) ed.setLayout(node, kind);
+			}
 		}
-	}
->
-	{#each layouts.filter((layout) => layout.fits || layout.kind === current) as layout (layout.kind)}
-		<ToggleGroupItem
-			value={layout.kind}
-			disabled={!layout.fits}
-			class="group/sample border-base-300 hover:border-base-400 dark:border-base-700 dark:hover:border-base-500 data-[state=on]:border-accent-500 data-[state=on]:bg-accent-500/5! data-[state=on]:ring-accent-500 grid min-w-0 gap-1 rounded-xl! border p-1.5 text-left transition-colors disabled:opacity-40 data-[state=on]:ring-1"
-		>
-			<SectionSample kind={layout.kind} />
-			<span class="flex items-center justify-between gap-0.5 px-1 pb-0.5 text-xs font-medium">
-				{layout.name}{#if current === layout.kind}<Icon img={Check} size={14} />{/if}
-			</span>
-		</ToggleGroupItem>
-	{/each}
-</ToggleGroup>
+	>
+		{#each layouts as kind (kind)}
+			<ToggleGroupItem
+				value={kind}
+				{@attach current === kind ? reveal : undefined}
+				class="group/sample border-base-300 hover:border-base-400 dark:border-base-700 dark:hover:border-base-500 data-[state=on]:border-accent-500 data-[state=on]:bg-accent-500/5! data-[state=on]:ring-accent-500 grid w-26 shrink-0 gap-1 rounded-xl! border p-1.5 text-left transition-colors data-[state=on]:ring-1"
+			>
+				<SectionSample {kind} />
+				<span class="flex items-center justify-between gap-0.5 px-1 pb-0.5 text-xs font-medium">
+					{kind === 'grid' ? 'Grid' : kind === 'links' ? 'List' : blocks[kind].name}
+					{#if current === kind}<Icon img={Check} size={14} />{/if}
+				</span>
+			</ToggleGroupItem>
+		{/each}
+	</ToggleGroup>
+{/if}

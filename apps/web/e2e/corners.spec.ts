@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BODIES, FIXTURES, plyrTrack } from './fixtures/corners/cards.ts';
+import { BODIES, FIXTURES, plyrAlbum, plyrTrack } from './fixtures/corners/cards.ts';
 import { audit, type Problem } from './fixtures/corners/audit.ts';
 
 // Corner matrix: every card renderer in the published renderer's shell, across built-in presets
@@ -26,6 +26,12 @@ const themes: Record<string, string> = {
 };
 const sections = ['grid', 'card', 'bleed', 'paper'];
 const widths = [1360, 390];
+const players = FIXTURES.filter(({ type }) => type.startsWith('plyr-fm')).length;
+function metadata(url: URL, origin: string) {
+	if (url.origin !== 'https://api.plyr.fm') return;
+	if (url.pathname.endsWith('.getTrack')) return plyrTrack(origin);
+	if (url.pathname.endsWith('.getAlbum')) return plyrAlbum(origin);
+}
 
 async function open(page: Page, query: string) {
 	await page.goto(`/edit/try?${query}`);
@@ -38,9 +44,9 @@ async function open(page: Page, query: string) {
 		]);
 		await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, 4000))]);
 	});
-	// Plyr reads its track on its own (stubbed below): wait for every native player.
-	const players = FIXTURES.filter((card) => card.type === 'plyr-fm').length;
-	await expect(page.locator("[data-atmo-site] [data-plyr='native'] .shell")).toHaveCount(players);
+	// Plyr reads metadata on its own (stubbed below): wait for every native player.
+	await expect(page.locator("[data-atmo-site] [data-plyr='native']")).toHaveCount(players);
+	await expect(page.locator('[data-plyr] .album')).toContainText('Right angles');
 	await page.waitForTimeout(400);
 }
 
@@ -57,9 +63,10 @@ for (const [name, query] of Object.entries(themes))
 					const url = new URL(route.request().url());
 					// The Plyr player's metadata read, answered locally. Artwork is a same-origin file
 					// (Kit only accepts images.plyr.fm, so the art itself stays a placeholder).
-					if (url.origin === 'https://api.plyr.fm' && url.pathname.endsWith('.getTrack'))
+					const json = metadata(url, origin);
+					if (json)
 						return route.fulfill({
-							json: plyrTrack(origin),
+							json,
 							headers: { 'access-control-allow-origin': '*' }
 						});
 					if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
@@ -119,9 +126,10 @@ for (const name of editorThemes)
 		await page.routeWebSocket(/.*/, () => {});
 		await page.route(/^https?:/, (route) => {
 			const url = new URL(route.request().url());
-			if (url.origin === 'https://api.plyr.fm' && url.pathname.endsWith('.getTrack'))
+			const json = metadata(url, origin);
+			if (json)
 				return route.fulfill({
-					json: plyrTrack(origin),
+					json,
 					headers: { 'access-control-allow-origin': '*' }
 				});
 			if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
@@ -139,9 +147,7 @@ for (const name of editorThemes)
 			const canvas = page.locator("[data-atmo-site='editor']");
 			await expect(canvas).toBeVisible({ timeout: 45_000 });
 			await expect(canvas.locator('.card > .card-inner').first()).toBeVisible();
-			await expect(canvas.locator("[data-plyr='native'] .shell")).toHaveCount(
-				FIXTURES.filter((card) => card.type === 'plyr-fm').length
-			);
+			await expect(canvas.locator("[data-plyr='native']")).toHaveCount(players);
 			await page.waitForTimeout(600);
 			for (const { card, problem } of await page.evaluate(audit))
 				found.push(`${width}px ${card} ${problem.replace(/ corner \d.*$/, '')}`);

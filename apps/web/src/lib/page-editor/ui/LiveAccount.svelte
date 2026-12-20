@@ -6,7 +6,7 @@
 		createActorSearch,
 		type ActorSummary
 	} from '@atmo-dev/kit';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { Client, simpleFetchHandler } from '@atcute/client';
 	import { isDid, isHandle } from '@atcute/lexicons/syntax';
 	import { BSKY_API_URL } from '#lib/atproto/settings.ts';
@@ -38,7 +38,23 @@
 	let loading = $state(false);
 	let postKey: string | undefined;
 	let request = 0;
-	$effect(() => onsearch?.(changing));
+	let field = $state<HTMLDivElement>();
+	let accountRow = $state<HTMLDivElement>();
+	$effect(() => onsearch?.(changing || !!query));
+	async function change() {
+		changing = true;
+		await tick();
+		field?.querySelector('input')?.focus();
+	}
+	async function cancel() {
+		request++;
+		loading = false;
+		postKey = undefined;
+		query = error = '';
+		changing = false;
+		await tick();
+		accountRow?.querySelector('button')?.focus();
+	}
 	function address(value: string) {
 		request++;
 		loading = false;
@@ -97,6 +113,7 @@
 		query = '';
 		error = '';
 		onchoose(result?.did);
+		void tick().then(() => accountRow?.querySelector('button')?.focus({ preventScroll: true }));
 	}
 	// Kit submits the enclosing form on Enter. Resolve this field first, unless
 	// the combobox is handling a highlighted suggestion or an IME composition.
@@ -131,7 +148,11 @@
 
 {#if changing || (!owner && !did) || did === ''}
 	<div class="flex min-w-0 items-center gap-1" data-account-pending={query ? '' : undefined}>
-		<div class="min-w-0 flex-1" {@attach submitAccount}>
+		<div
+			bind:this={field}
+			class="min-w-0 flex-1 max-md:[&_input]:text-base"
+			{@attach submitAccount}
+		>
 			<ActorSearchField
 				label="Find an account"
 				placeholder={onpost ? 'Handle, profile or post link' : 'Handle or Bluesky profile link'}
@@ -151,20 +172,23 @@
 				type="button"
 				size="sm"
 				variant="secondary"
+				class="min-h-11"
+				aria-busy={loading}
 				disabled={loading}
 				onclick={exact}
 			>
-				Use
-			</Button>
-		{:else if did || (owner && did === undefined)}<Button
-				type="button"
-				size="sm"
-				variant="ghost"
-				onclick={() => (changing = false)}
-			>
-				Back
+				{loading ? 'Finding…' : 'Use'}
 			</Button>{/if}
 	</div>
+	{#if changing}<Button
+			type="button"
+			size="sm"
+			variant="ghost"
+			class="min-h-10 justify-self-start"
+			onclick={cancel}
+		>
+			Cancel
+		</Button>{/if}
 	{#if owner && did !== undefined}<Button
 			type="button"
 			size="sm"
@@ -177,7 +201,7 @@
 {:else}
 	{@const profile = shown && actor?.did === shown ? actor : undefined}
 	{@const name = profile?.handle ?? (did ? 'Selected account' : (owner ?? 'My account'))}
-	<div class="flex min-w-0 items-center gap-3" data-account={profile?.did}>
+	<div bind:this={accountRow} class="flex min-w-0 items-center gap-3" data-account={profile?.did}>
 		<Avatar name={profile?.displayName || name} src={profile?.avatar} size={36} />
 		<span class="grid min-w-0 flex-1">
 			{#if profile}<span class="truncate text-sm font-medium">
@@ -187,7 +211,7 @@
 					{!did && owner && owner !== 'My account' ? '@' : ''}{name}
 				</span>{/if}
 		</span>
-		<Button type="button" size="sm" variant="ghost" onclick={() => (changing = true)}>
+		<Button type="button" size="sm" variant="ghost" class="min-h-11" onclick={change}>
 			Change
 		</Button>
 	</div>

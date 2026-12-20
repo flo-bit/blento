@@ -3,7 +3,8 @@
 	import PageEditor from '#lib/page-editor/PageEditor.svelte';
 	import { guestData } from '#lib/page-editor/guest.ts';
 	import { blankDocument, blankSection } from '@atmo-dev/kit/page-editor/core';
-	const did = 'did:example:owner';
+	const picker = new URLSearchParams(location.search).has('picker');
+	const did = picker ? 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa' : 'did:example:owner';
 	const handle = 'owner.example';
 	const data = {
 		...guestData,
@@ -24,4 +25,7 @@
 	}
 </script>
 
-<PageEditor {data} v3={{ doc, views: {}, write: true, base: '' }} />
+<PageEditor
+	{data}
+	v3={{ doc, views: {}, write: !picker, base: '', pds: picker ? 'https://pds.example' : undefined }}
+/>

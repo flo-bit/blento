@@ -270,7 +270,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	page
 }) => {
 	await start(page, 'List');
-	await page.getByRole('button', { name: 'Add a card' }).click();
+	await page.locator('[data-plus]').click();
 	const panel = page.getByRole('dialog');
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
@@ -298,8 +298,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 		await panel.getByRole('radio', { name }).click();
 		await expect.poll(ratio).toBeCloseTo(aspect, 1);
 	}
-	await page.keyboard.press('Escape');
-	await card.getByRole('button', { name: 'Crop image' }).click();
+	await panel.getByRole('button', { name: 'Crop', exact: true }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
 	const viewport = page.getByRole('button', { name: 'Reposition image' });
 	const box = (await viewport.boundingBox())!;
@@ -314,9 +313,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	await expect(image).toHaveCSS('object-position', '50% 50%');
 	await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
 	await page.getByRole('button', { name: 'Redo', exact: true }).click();
-	await page.getByRole('button', { name: 'Structure' }).click();
-	await page.getByRole('tab', { name: 'Sections' }).click();
-	await advancedLayout(page);
+	await page.getByRole('button', { name: 'Edit list' }).click();
 	await page
 		.getByRole('group', { name: 'Layout', exact: true })
 		.getByRole('radio', { name: 'Grid', exact: true })
@@ -338,11 +335,11 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 	await start(page, 'Grid');
 	const drawing = page.locator('[data-node][aria-label=Drawing]');
 	const add = button('Add drawing');
+	const canvas = page.getByRole('img', { name: 'Drawing canvas' });
 	for (const cancel of [true, false]) {
-		await button('Add a card').click();
+		await button('Add content').click();
 		await button('Drawing').click();
 		await expect(add).toBeDisabled();
-		const canvas = page.getByRole('img', { name: 'Drawing canvas' });
 		await canvas.click();
 		await expect(add).toBeEnabled();
 		await button('Clear drawing').click();
@@ -357,12 +354,33 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 	await button('Undo').click();
 	await expect(drawing).toHaveCount(0);
 	await button('Redo').click();
-	await expect(drawing).toBeVisible();
+	const svg = drawing.locator('img[src^="data:image/svg+xml"]');
+	await expect(svg).toBeVisible();
+	const original = (await svg.getAttribute('src'))!;
+	const replace = drawing.getByRole('button', { name: /^(Edit|Replace) drawing$/ });
+	for (const cancel of [true, false]) {
+		await drawing.hover();
+		await replace.click();
+		await expect(button('Done')).toBeDisabled();
+		await expect(button('Unlock card')).toHaveCount(0);
+		await canvas.click({ position: { x: 45, y: 80 } });
+		if (cancel) {
+			await button('Cancel').click();
+			await expect(svg).toHaveAttribute('src', original);
+		} else await button('Done').click();
+	}
+	await expect(svg).not.toHaveAttribute('src', original);
+	const replacement = (await svg.getAttribute('src'))!;
+	await button('Undo').click();
+	await expect(svg).toHaveAttribute('src', original);
+	await button('Redo').click();
+	await expect(svg).toHaveAttribute('src', replacement);
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	await page.reload();
-	await expect(drawing).toBeVisible();
+	await expect(svg).toHaveAttribute('src', replacement);
 	await button('Preview').click();
 	const image = page.locator('[data-preview] img[src^="data:image/svg+xml"]');
+	await expect(image).toHaveAttribute('src', replacement);
 	await expect(image).toBeVisible();
 	expect(decodeURIComponent((await image.getAttribute('src'))!)).toContain('<path d=');
 });
@@ -370,10 +388,7 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 test('images from a grid shortcut and the card picker survive reload', async ({ page }) => {
 	await start(page, 'Grid');
 	for (const name of ['Add image', 'Image']) {
-		if (name === 'Image') {
-			await page.getByRole('button', { name: 'Add', exact: true }).click();
-			await page.getByRole('button', { name: 'Card', exact: true }).click();
-		}
+		if (name === 'Image') await page.locator('[data-plus]').click();
 		const picker = page.waitForEvent('filechooser');
 		const surface = name === 'Image' ? page.getByRole('dialog') : page;
 		await surface.getByRole('button', { name, exact: true }).click();
@@ -383,44 +398,40 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 	const images = page.locator('[data-node][aria-label="Image"]');
 	await expect(images).toHaveCount(2);
 	const image = images.first();
-	await image.hover();
+	const edit = image.getByRole('button', { name: 'Edit image' });
+	await edit.click();
 	const [file] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		image.getByRole('button', { name: 'Replace image' }).click()
+		page.getByRole('button', { name: 'Replace', exact: true }).click()
 	]);
 	await file.setFiles(picture);
 	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
-	await image.locator('[data-settings-button]').click();
+	await edit.click();
 	const panel = page.getByRole('dialog');
 	await expect(panel.getByRole('group', { name: 'Aspect ratio' })).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	await image.getByRole('button', { name: 'Crop image' }).click();
+	await panel.getByRole('button', { name: 'Crop', exact: true }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('250');
 	await page.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
 	await expect(image.locator('img')).not.toHaveCSS('object-position', '50% 50%');
 	await page.getByRole('button', { name: 'Reset', exact: true }).click();
 	await expect(image.locator('img')).toHaveCSS('transform', 'none');
 	await page.getByRole('button', { name: 'Done', exact: true }).click();
-	await image.locator('[data-settings-button]').click();
-	await expect(panel.getByLabel('Alt text')).toBeHidden();
-	await expect(panel.getByText('Move or copy')).toHaveCount(0);
-	await panel.getByText('Image description', { exact: true }).click();
+	await edit.click();
+	await expect(panel.getByLabel('Alt text')).toHaveCount(1);
 	await panel.getByLabel('Alt text').fill('A beautiful day');
 	await page.keyboard.press('Escape');
 	await expect(image.locator('img')).toHaveAttribute('alt', 'A beautiful day');
 	const placement = await images.evaluateAll((nodes) =>
 		nodes.map((el) => el.getAttribute('style'))
 	);
-	await page.getByRole('button', { name: 'Structure' }).click();
-	await page.getByRole('tab', { name: 'Sections' }).click();
-	await advancedLayout(page);
+	await page.getByRole('button', { name: 'Edit grid' }).click();
 	await page.getByRole('radio', { name: 'List', exact: true }).click();
 	await expect(page.locator('[data-row] [data-node] img')).toHaveCount(2);
 	await page
 		.getByRole('group', { name: 'Layout', exact: true })
 		.getByRole('radio', { name: 'Grid', exact: true })
 		.click();
-	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.keyboard.press('Escape');
 	await expect
 		.poll(() => images.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('style'))))
 		.toEqual(placement);
@@ -606,14 +617,17 @@ test('Compact stacks the name and bio without a picture and can restore it local
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	await start(page, 'Grid');
 	const picker = page.waitForEvent('filechooser');
-	await button('Change site picture').click();
+	await button('Add site picture').click();
 	await (await picker).setFiles(picture);
 	const avatar = page.locator('[data-profile] img');
 	await expect(avatar).toHaveAttribute('src', /^blob:/);
 	await page.getByRole('textbox', { name: 'Site name' }).fill('Lucent Press');
 	await page.getByRole('textbox', { name: 'Description' }).fill('Notes on photography.');
-	await button('Profile layout').click();
+	await page.locator('[data-profile]').hover();
+	await button('Edit profile').click();
 	await page.getByRole('radio', { name: 'Compact', exact: true }).click();
+	await page.locator('[data-profile]').hover();
+	await button('Edit profile').click();
 	await page.getByRole('checkbox', { name: 'Show picture' }).uncheck();
 	await page.keyboard.press('Escape');
 	await expect(button('Show site picture')).toBeVisible();
@@ -640,7 +654,7 @@ test('Compact stacks the name and bio without a picture and can restore it local
 test('site picture is local, undoable and shown in preview after reload', async ({ page }) => {
 	await start(page, 'Grid');
 	const picker = page.waitForEvent('filechooser');
-	await page.getByRole('button', { name: 'Change site picture' }).click();
+	await page.getByRole('button', { name: 'Add site picture' }).click();
 	await (await picker).setFiles(picture);
 	const avatar = page.locator('[data-profile] img');
 	await expect(avatar).toHaveAttribute('src', /^blob:/);
@@ -648,6 +662,7 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await expect(avatar).toHaveCount(0);
 	await page.getByRole('button', { name: 'Redo' }).click();
 	await expect(avatar).toBeVisible();
+	await page.locator('[data-profile]').getByRole('button', { name: 'Edit image' }).click();
 	await page.getByRole('button', { name: 'Crop image' }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
 	await page.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
@@ -659,12 +674,36 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await page.getByRole('button', { name: 'Preview' }).click();
 	await expect(avatar).toBeVisible();
 	await expect(avatar).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
-	await expect(page.getByRole('button', { name: 'Change site picture' })).toHaveCount(0);
+	await expect(page.locator('[data-profile] button')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('button', { name: 'Site settings' }).click();
 	await page.getByRole('button', { name: 'Remove site picture' }).click();
 	await expect(avatar).toHaveCount(0);
 });
+
+for (const layout of ['List', 'Grid'] as const) {
+	test(`${layout} only offers compatible social icon switches`, async ({ page }) => {
+		await start(page, layout);
+		const button = (name: string) => page.getByRole('button', { name, exact: true });
+		await button('Add content').click();
+		await button('Social icons').click();
+		if (layout === 'Grid') await button('Row of icons').click();
+		const dialog = page.getByRole('dialog');
+		const url = dialog.getByLabel('URL');
+		await url.fill('instagram.com/example');
+		await expect(dialog.getByText('Instagram', { exact: true })).toBeVisible();
+		if (layout === 'List') {
+			await expect(button('Use big icon')).toHaveCount(0);
+		} else {
+			await button('Use big icon').click();
+			await expect(dialog).toHaveAccessibleName('Add a big social icon');
+			await button('Use Social icons').click();
+			await expect(url).toHaveValue('instagram.com/example');
+		}
+		await dialog.getByRole('button', { name: 'Add link', exact: true }).click();
+		await expect(page.locator('[data-social-icons] [data-icon-index]')).toHaveCount(1);
+	});
+}
 
 test('big social icon stays a single tile beside a one-link social list', async ({ page }) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -717,7 +756,7 @@ test('social cards keep ordered links, custom icons and position, with settings 
 	page
 }) => {
 	await start(page, 'Grid');
-	await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+	await page.locator('[data-plus]').click();
 	const dialog = page.getByRole('dialog');
 	const button = (name: string) => dialog.getByRole('button', { name, exact: true });
 	await button('Social icons').click();
@@ -732,6 +771,7 @@ test('social cards keep ordered links, custom icons and position, with settings 
 	await expect(add).toBeHidden();
 	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
 	await links.first().hover();
+	await expect(icons.getByText('Edit links')).toBeVisible();
 	await expect(remove).toBeVisible();
 	await add.click();
 	await dialog.getByLabel('URL').fill('example.org/song');
@@ -808,7 +848,7 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await start(page, 'List');
 	const dialog = page.getByRole('dialog');
 	const add = async (name: string) => {
-		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+		await page.getByRole('button', { name: 'Add content', exact: true }).click();
 		await dialog.getByRole('button', { name, exact: true }).click();
 	};
 	await add('Heading');
@@ -848,7 +888,7 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await url.fill('example.org/write');
 	await url.press('Enter');
 	await add('Social icons');
-	await dialog.getByRole('button', { name: 'Row of icons' }).click();
+	await expect(dialog.getByRole('button', { name: 'One large icon' })).toHaveCount(0);
 	await dialog.getByLabel('URL').fill('https://github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const icons = page.locator('[data-social-icons]');
@@ -927,7 +967,10 @@ test('List moves cards by handle and keyboard, and clock labels stay editable', 
 test('List text stays editable and timers fit a row in editor and preview', async ({ page }) => {
 	await start(page, 'List');
 	const add = async (name: string) => {
-		await page.getByRole('button', { name: 'Add a card', exact: true }).click();
+		await page
+			.locator('[data-list-rows]')
+			.getByRole('button', { name: 'Add content', exact: true })
+			.click();
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
 	};
 	await add('Text');
@@ -1018,11 +1061,16 @@ test.describe('small screen', () => {
 		const card = page.locator('[data-node]');
 		await card.locator('[contenteditable=true]').fill('Mobile');
 		const size = (await card.boundingBox())!.width;
+		const before = await page.evaluate(() => scrollY);
 		await page.getByRole('button', { name: 'Preview' }).tap();
+		await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+		await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 		await modes.getByRole('radio', { name: 'Desktop' }).tap();
 		await expect(page.locator('[data-atmo-site=editor]')).toHaveCSS('width', '1024px');
 		await page.getByRole('button', { name: 'Edit', exact: true }).tap();
 		await expect(modes).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Preview' })).toBeFocused();
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(before, 0);
 		await expect.poll(async () => (await card.boundingBox())?.width).toBe(size);
 		await page.getByRole('button', { name: 'Preview' }).tap();
 		await expect(modes.getByRole('radio', { name: 'Phone' })).toHaveAttribute(
@@ -1067,7 +1115,7 @@ test.describe('small screen', () => {
 		page
 	}) => {
 		await start(page, 'List');
-		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
+		await page.locator('[data-plus]').tap();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByRole('button', { name: 'Social icons' }).tap();
 		await dialog.getByRole('button', { name: 'Row of icons' }).tap();
@@ -1080,12 +1128,46 @@ test.describe('small screen', () => {
 		await icons.getByRole('button', { name: 'Add another link' }).tap();
 		await add('example.org/one');
 		await icons.locator('[data-icon-index]').last().tap();
+		await expect(dialog).toHaveAccessibleName('Edit links');
 		await dialog.getByLabel('URL').fill('example.org/two');
 		await dialog.getByLabel('URL').press('Enter');
 		await icons.getByRole('button', { name: /Remove icon 1:/ }).tap();
 		await page.getByRole('button', { name: 'Preview' }).tap();
 		await expect(icons.locator('a')).toHaveCount(1);
 		await expect(icons.locator('a')).toHaveAttribute('href', 'https://example.org/two');
+	});
+	test('first keystroke lands immediately and direct edits survive undo and reload', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await start(page, 'Grid');
+		await page.getByRole('button', { name: 'Write text' }).tap();
+		await page.keyboard.type('First');
+		const field = page.locator('[data-node] [contenteditable=true]');
+		await expect(field).toHaveText('First');
+		await expect(page.locator('[data-plus]')).toBeHidden();
+		await field.press('Escape');
+		// A separate session prevents the next edit from joining the same typing undo step.
+		await page.locator('[data-guest-draft=saved]').waitFor();
+		await page.reload();
+		await expect(page.locator('[data-inline]')).toHaveText('First');
+		// Check before the next paint, without Playwright's focus retry or auto-focus.
+		const focused = await page.locator('[data-node] [data-inline]').evaluate(async (el) => {
+			el.click();
+			await new Promise(requestAnimationFrame);
+			return document.activeElement?.matches('[contenteditable=true]');
+		});
+		expect(focused).toBe(true);
+		await page.keyboard.press('End');
+		await page.keyboard.type('!');
+		await field.press('Escape');
+		await expect(page.locator('[data-node]')).toBeFocused();
+		await page.getByRole('button', { name: 'Undo' }).tap();
+		await expect(page.locator('[data-inline]')).toHaveText('First');
+		await page.getByRole('button', { name: 'Redo' }).tap();
+		await page.locator('[data-guest-draft=saved]').waitFor();
+		await page.reload();
+		await expect(page.locator('[data-inline]')).toHaveText('First!');
 	});
 	test('one tap edits existing text without a toolbar below the card', async ({ page }) => {
 		await start(page, 'Grid');
@@ -1105,12 +1187,12 @@ test.describe('small screen', () => {
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.setViewportSize({ width: 320, height: 640 });
 		await start(page, 'Grid');
-		await page.getByRole('button', { name: 'Site settings' }).tap();
+		await page.getByRole('button', { name: 'Design', exact: true }).tap();
 		const panel = page.getByRole('dialog');
-		await panel.getByRole('tab', { name: 'Themes' }).tap();
-		await panel.getByRole('radio', { name: 'Playful' }).tap();
-		await panel.getByRole('radio', { name: 'Light' }).tap();
-		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Wobbly', exact: true }).press('Enter');
+		const light = page.getByRole('button', { name: 'Use light colors' });
+		if (await light.isVisible()) await light.tap();
+		await page.getByRole('button', { name: 'Done', exact: true }).tap();
 		await page.getByRole('button', { name: 'Write text' }).tap();
 		await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toBeFocused();
 		await page.locator('[data-settings-button]').tap();

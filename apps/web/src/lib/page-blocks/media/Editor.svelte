@@ -10,6 +10,7 @@
 		GripVertical,
 		Ellipsis,
 		Trash2,
+		X,
 		Image
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
@@ -55,6 +56,15 @@
 	let nodes = $derived(section.children ?? []);
 	let selected = $derived(nodes.findIndex((node) => node.id === ed.selected));
 	let active = $derived(nodes[selected]);
+	// Only ordinary photos have InlineCrop's card menu. Keep the action row
+	// for other slides, without changing its height as selection moves.
+	const imageSlide = (node: PageNode) =>
+		kind === 'carousel' &&
+		!!leaves.get(node.id) &&
+		controlsFor(ed.typeOf(node), false).image &&
+		!node.generatedChildren &&
+		!ed.cardFeed(node);
+	const needsTools = $derived(kind !== 'carousel' || nodes.some((node) => !imageSlide(node)));
 	const albums = $derived(
 		nodes.map((node) => {
 			const leaf = leaves.get(node.id);
@@ -240,8 +250,24 @@
 		bind:this={replacement}
 		onchange={(e) => receive(e.currentTarget.files, true)}
 	/>
-	{#if nodes.length}
+	{#snippet addSlide()}
+		<button
+			type="button"
+			data-free
+			aria-label={ed.contentOnly ? 'Add photos' : 'Add content'}
+			class="border-base-400/80 text-base-600 hover:border-accent-600 hover:text-accent-700 hover:bg-accent-500/5 dark:border-base-600 dark:text-base-400 dark:hover:border-accent-400 dark:hover:text-accent-300 focus-visible:outline-accent-500 rounded-card absolute inset-0 grid cursor-pointer place-items-center border border-dashed"
+			onclick={(event) => {
+				event.stopPropagation();
+				if (ed.contentOnly) choose();
+				else onslot(section, { index: nodes.length });
+			}}
+		>
+			<Icon img={Plus} size={26} />
+		</button>
+	{/snippet}
+	{#if nodes.length || kind === 'carousel'}
 		<Layout
+			trailing={kind === 'carousel' ? addSlide : undefined}
 			{kind}
 			{prefs}
 			ids={nodes.map((node) => node.id)}
@@ -338,6 +364,8 @@
 				{@const item = photos[i]}
 				{@const selectedHere = selected === i}
 				{@const controls = controlsFor(ed.typeOf(node), false, touch)}
+				{@const selectedPhoto = selectedHere && imageSlide(node)}
+				{@const removable = selectedPhoto && !ed.contentOnly}
 				{#snippet tileActions()}
 					<button
 						type="button"
@@ -391,6 +419,21 @@
 						onchange={(label) => ed.setLabel(node, label)}
 					/>
 				{/snippet}
+				{#if kind === 'carousel' && !ed.contentOnly}
+					<button
+						type="button"
+						data-free
+						aria-label="Insert before slide {i + 1}"
+						class="insert-slide bg-base-50 text-base-800 hover:text-accent-600 dark:bg-base-800 dark:text-base-100 focus-visible:outline-accent-500 absolute top-1/2 z-20 grid size-8 -translate-1/2 cursor-pointer place-items-center rounded-full shadow-md ring-1 ring-current/15"
+						style:left="calc(var(--gap) / -2)"
+						onclick={(event) => {
+							event.stopPropagation();
+							onslot(section, { index: i });
+						}}
+					>
+						<Icon img={Plus} size={16} />
+					</button>
+				{/if}
 				<div
 					data-node={node.id}
 					class="element outline-accent-500"
@@ -491,7 +534,7 @@
 								<div inert class="pointer-events-none contents">
 									<Body {leaf} section={{ kind: 'grid' }} />
 								</div>
-								{#if controls.image}<InlineCrop {ed} {node} placement="slide" />{:else}<CardActions
+								{#if controls.image}<InlineCrop {ed} {node} />{:else}<CardActions
 										{ed}
 										{node}
 										row={false}
@@ -500,14 +543,30 @@
 							<!-- Other card types already render their label through CardActions. -->
 							{#if controls.image ? node.label || selectedHere : (controls.text || controls.link) && node.label}
 								<div
-									class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-3.25rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
+									class={[
+										'card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 z-30 max-w-[calc(100%-3.25rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md',
+										removable ? 'left-11' : 'left-2'
+									]}
 								>
 									{@render caption()}
 								</div>
 							{/if}
 						</BaseCard>
 					{:else}<span class="text-sm opacity-60">{ed.nameOf(node)}</span>{/if}
-					{#if selectedHere && !(kind === 'gallery' && item?.src && !albums[i])}
+					{#if removable}
+						<button
+							type="button"
+							data-remove
+							class="tool left-[5px] cursor-pointer"
+							aria-label={`Delete ${ed.nameOf(node)}`}
+							onclick={(event) => {
+								event.stopPropagation();
+								ed.remove(node.id);
+							}}
+						>
+							<Icon img={X} size={16} />
+						</button>
+					{:else if selectedHere && !selectedPhoto && !(kind === 'gallery' && item?.src && !albums[i])}
 						{#if controls.settings}
 							<button
 								class="tool settings"
@@ -548,9 +607,9 @@
 		</Layout>
 	{/if}
 	<!-- A populated gallery uses the add action in its section handle. -->
-	{#if kind !== 'gallery' || !nodes.length}
+	{#if needsTools && (kind !== 'gallery' || !nodes.length)}
 		<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
-			{#if active}
+			{#if active && !imageSlide(active)}
 				{@const image = ed.typeOf(active)?.cardType === 'image'}
 				<!-- Only the buttons act; don't let a click in this group deselect their target. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -590,63 +649,51 @@
 					</button>
 				</div>
 			{/if}
-			<div class="add" class:empty={!nodes.length}>
-				{#if kind === 'marquee'}
+			{#if kind !== 'carousel'}<div class="add" class:empty={!nodes.length}>
+					{#if kind === 'marquee'}
+						<button
+							type="button"
+							data-free
+							onclick={(e) => {
+								e.stopPropagation();
+								onslot(section, cell, 'text');
+							}}
+						>
+							<Icon img={Type} size={17} /><span>Text</span>
+						</button>
+						<button
+							type="button"
+							data-free
+							onclick={(e) => {
+								e.stopPropagation();
+								onslot(section, cell, 'link');
+							}}
+						>
+							<Icon img={Link} size={17} /><span>Link</span>
+						</button>
+					{/if}
 					<button
 						type="button"
 						data-free
 						onclick={(e) => {
 							e.stopPropagation();
-							onslot(section, cell, 'text');
+							if (kind === 'gallery') addContent();
+							else choose();
 						}}
 					>
-						<Icon img={Type} size={17} /><span>Text</span>
+						<Icon
+							img={kind === 'gallery' ? Plus : Images}
+							size={kind === 'gallery' && !nodes.length ? 26 : 18}
+						/>
+						<span>
+							{kind === 'marquee'
+								? 'Images'
+								: kind === 'gallery' && !nodes.length && !touch
+									? 'Choose or drop photos'
+									: 'Add photos'}
+						</span>
 					</button>
-					<button
-						type="button"
-						data-free
-						onclick={(e) => {
-							e.stopPropagation();
-							onslot(section, cell, 'link');
-						}}
-					>
-						<Icon img={Link} size={17} /><span>Link</span>
-					</button>
-				{/if}
-				{#if kind === 'carousel'}
-					<button
-						type="button"
-						data-free
-						onclick={(e) => {
-							e.stopPropagation();
-							onslot(section, cell);
-						}}
-					>
-						<Icon img={Plus} size={18} /><span>Add content</span>
-					</button>
-				{/if}
-				<button
-					type="button"
-					data-free
-					onclick={(e) => {
-						e.stopPropagation();
-						if (kind === 'gallery') addContent();
-						else choose();
-					}}
-				>
-					<Icon
-						img={kind === 'gallery' ? Plus : Images}
-						size={kind === 'gallery' && !nodes.length ? 26 : 18}
-					/>
-					<span>
-						{kind === 'marquee'
-							? 'Images'
-							: kind === 'gallery' && !nodes.length && !touch
-								? 'Choose or drop photos'
-								: 'Add photos'}
-					</span>
-				</button>
-			</div>
+				</div>{/if}
 		</div>
 	{/if}
 </div>
@@ -659,6 +706,12 @@
 	}
 	.editor :global(.media):has(> .strip-boundary) {
 		position: relative;
+	}
+	/* Keep the insert button visible both at the start and after snapping to a slide. */
+	.editor :global([data-layout='carousel']):has(.insert-slide) {
+		--inset: calc(22px + var(--gap) / 2);
+		padding-left: var(--inset);
+		scroll-padding-left: var(--inset);
 	}
 	.editor :global(.tile):has(:global(.adjust)) {
 		z-index: 1;
@@ -846,6 +899,9 @@
 		align-items: center;
 		gap: 8px;
 		margin-top: 12px;
+	}
+	.editor[aria-label='carousel editor'] .media-tools {
+		min-height: 36px;
 	}
 	.media-tools:has(.empty) {
 		margin-top: 0;

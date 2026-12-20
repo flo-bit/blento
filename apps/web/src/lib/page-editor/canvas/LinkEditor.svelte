@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon } from '@atmo-dev/kit';
+	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { Link, Image } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import LinkImage from '../ui/LinkImage.svelte';
@@ -21,13 +21,28 @@
 		node,
 		row,
 		button,
+		contextual,
 		look
-	}: { ed: EditorState; node: PageNode; row: boolean; button: boolean; look?: unknown } = $props();
+	}: {
+		ed: EditorState;
+		node: PageNode;
+		row: boolean;
+		button: boolean;
+		contextual: boolean;
+		look?: unknown;
+	} = $props();
 	const action = $derived(button ? buttonLook(look) : undefined);
 	const host = getPageHost();
 	let data = $derived(ed.settingsOf(node));
 	let title = $derived(String(data[button ? 'text' : 'title'] ?? ''));
 	let href = $derived(String(data.href ?? ''));
+	// Music layouts keep tracks as ordinary links. Change the URL, never the player.
+	const track = $derived(
+		contextual &&
+			row &&
+			!button &&
+			/\.(mp3|m4a|ogg|opus|wav|flac|aac)$/i.test(href.split(/[?#]/)[0])
+	);
 	let domain = $derived(
 		isPageLink(ed.did, href) ? destinationLabel(ed, href) : String(data.domain || href)
 	);
@@ -42,6 +57,11 @@
 	let selected = $derived(ed.selected === node.id);
 	function select() {
 		ed.select(node.id);
+	}
+	export function editAddress() {
+		address = href;
+		error = '';
+		editing = true;
 	}
 	function patch(fields: Record<string, unknown>) {
 		const current = ed.find(node.id)?.node;
@@ -65,11 +85,13 @@
 	<button
 		type="button"
 		bind:this={anchor}
-		aria-label="Change URL"
+		aria-label={track ? 'Change music' : 'Change URL'}
 		title={domain}
 		class={compact
 			? [
 					'card-action absolute right-3',
+					contextual && 'context-action compact',
+					track && 'track-link',
 					row ? 'top-1/2 -translate-y-1/2' : 'bottom-3',
 					!selected && 'on-hover'
 				]
@@ -78,12 +100,21 @@
 		onclick={(event) => {
 			event.stopPropagation();
 			select();
-			address = href;
-			error = '';
-			editing = !editing;
+			if (editing) editing = false;
+			else editAddress();
 		}}
 	>
-		{#if compact}<Icon img={Link} size={16} />{:else}{domain}{/if}
+		{#if compact}
+			<Icon img={Link} size={16} />
+			{#if contextual}<span class="action-label">{track ? 'Change music' : 'Edit link'}</span>{/if}
+		{:else}
+			{domain}
+			{#if contextual}
+				<span class="card-action context-action compact address-hint">
+					<Icon img={Link} size={14} /><span class="action-label">Edit link</span>
+				</span>
+			{/if}
+		{/if}
 	</button>
 {/snippet}
 
@@ -96,7 +127,7 @@
 			title="Change link icon"
 			class={[
 				'link-icon hover:outline-accent-500 inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl border hover:outline-2',
-				row && !icon && 'card-action absolute top-1/2 right-12 -translate-y-1/2',
+				row && !icon && 'link-empty card-action absolute top-1/2 right-12 -translate-y-1/2',
 				row && !icon && !selected && 'on-hover'
 			]}
 			onclick={(event) => {
@@ -211,7 +242,12 @@
 	</div>
 {/if}
 {#if selected && !ed.settingsOpen}
-	<Sheet title="Change URL" {anchor} toggleAnchor bind:open={editing}>
+	<Sheet
+		title={track ? 'Change music' : button ? 'Edit link' : 'Change URL'}
+		{anchor}
+		toggleAnchor
+		bind:open={editing}
+	>
 		<form
 			onsubmit={(event) => {
 				event.preventDefault();
@@ -219,6 +255,26 @@
 			}}
 		>
 			<Destination {ed} {button} bind:address invalid={!!error} onchange={apply} />
+			{#if button}
+				<label class="mt-3 grid gap-1 text-sm font-medium">
+					Button text
+					<Input
+						maxlength={300}
+						value={title}
+						oninput={(event) => {
+							// Don't insert Kit's fallback "Link" mid-keystroke when replacing the label.
+							const text = event.currentTarget.value;
+							if (text.trim()) change({ text });
+						}}
+						onblur={(event) => {
+							const text = event.currentTarget.value.trim();
+							if (text !== title) change({ text });
+						}}
+					/>
+				</label>
+				<!-- Keep Enter submitting the URL now that the form has two fields. -->
+				<button type="submit" hidden>Done</button>
+			{/if}
 			{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
 					{error}
 				</p>{/if}
@@ -235,6 +291,39 @@
 {/if}
 
 <style>
+	.address-hint {
+		position: absolute;
+		inset: 0.75rem 0.75rem auto auto;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.link-host:focus-visible .address-hint,
+	:global([data-node]:focus-visible) .address-hint {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	@media (hover: hover) {
+		.link-card:not(.with-background):hover:not(
+				:has(.link-image:hover, :is(button:not(.link-host), input, textarea):hover)
+			)
+			.address-hint,
+		.with-background .link-host:hover .address-hint {
+			opacity: 1;
+			pointer-events: auto;
+		}
+		.row-card:has(.link-icon:is(:hover, :focus-visible), input:focus, textarea:focus)
+			> .context-action:not(:focus-visible),
+		.row-card:has(.context-action) .link-empty.on-hover:not(:focus-visible) {
+			opacity: 0;
+			pointer-events: none;
+		}
+		.row-card:has(.context-action) .link-empty {
+			right: 6.75rem;
+		}
+		.row-card:has(.track-link) .link-empty {
+			right: 9.5rem;
+		}
+	}
 	/* A two-line title pushes the URL up beside the crop button in short cells. */
 	@container card (height < 9rem) {
 		.with-background .link-host {

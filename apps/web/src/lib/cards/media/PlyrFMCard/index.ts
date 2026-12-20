@@ -1,3 +1,5 @@
+import { toUri } from '@atmo-dev/kit/page';
+import { parsePlyrLink } from '@atmo-dev/kit/plyr-data';
 import type { CardDefinition } from '../../types';
 import CreatePlyrFMCardModal from './CreatePlyrFMCardModal.svelte';
 
@@ -90,50 +92,23 @@ export const PlyrFMCollectionCardDefinition = {
 
 // ── URL matching ─────────────────────────────────────────────────────
 
-// Match plyr.fm track URLs
-// https://plyr.fm/track/595
-// https://plyr.fm/embed/track/56
+// Use the player's parser for public and embed URLs, including legacy track IDs and albums.
+function plyrLink(input: string | undefined) {
+	const url = toUri(input);
+	if (!url || !/^https:\/\/plyr\.fm\//i.test(url) || url.includes('\\')) return null;
+	return parsePlyrLink(url);
+}
+
 export function toPlyrFMTrackEmbedUrl(url: string | undefined): string | null {
-	if (!url) return null;
-
-	const match = url.match(/plyr\.fm\/(embed\/)?track\/(\d+)/);
-	if (!match) return null;
-
-	return `https://plyr.fm/embed/track/${match[2]}`;
+	const link = plyrLink(url);
+	return link?.kind === 'track' ? (link.embed ?? null) : null;
 }
 
-// Match plyr.fm playlist and album URLs
-//
-// Playlists:
-//   https://plyr.fm/playlist/abc-def-123
-//   https://plyr.fm/embed/playlist/abc-def-123
-//
-// Albums:
-//   https://plyr.fm/u/handle/album/slug
-//   https://plyr.fm/embed/album/handle/slug
 export function toPlyrFMCollectionEmbedUrl(url: string | undefined): string | null {
-	if (!url) return null;
-
-	// Playlist: /playlist/{uuid} or /embed/playlist/{uuid}
-	const playlistMatch = url.match(/plyr\.fm\/(embed\/)?playlist\/([a-f0-9-]+)/i);
-	if (playlistMatch) {
-		return `https://plyr.fm/embed/playlist/${playlistMatch[2]}`;
-	}
-
-	// Album: /u/{handle}/album/{slug} or /embed/album/{handle}/{slug}
-	const albumEmbedMatch = url.match(/plyr\.fm\/embed\/album\/([^/?#]+)\/([^/?#]+)/);
-	if (albumEmbedMatch) {
-		return `https://plyr.fm/embed/album/${albumEmbedMatch[1]}/${albumEmbedMatch[2]}`;
-	}
-	const albumPageMatch = url.match(/plyr\.fm\/u\/([^/?#]+)\/album\/([^/?#]+)/);
-	if (albumPageMatch) {
-		return `https://plyr.fm/embed/album/${albumPageMatch[1]}/${albumPageMatch[2]}`;
-	}
-
-	return null;
+	const link = plyrLink(url);
+	return link?.kind === 'album' || link?.kind === 'playlist' ? (link.embed ?? null) : null;
 }
 
-// Accepts any plyr.fm URL (track, playlist, or album)
 export function toPlyrFMEmbedUrl(url: string | undefined): string | null {
-	return toPlyrFMTrackEmbedUrl(url) ?? toPlyrFMCollectionEmbedUrl(url);
+	return plyrLink(url)?.embed ?? null;
 }

@@ -63,7 +63,7 @@ test('portfolio boundaries preview, cancel, undo and persist as a single edit', 
 	await expect(width).toHaveAttribute('aria-valuenow', '40');
 	await width.press('ArrowRight');
 	await expect(width).toHaveAttribute('aria-valuenow', '41');
-	await button(page, 'Split, section settings').click();
+	await button(page, 'Edit split').click();
 	await page.getByRole('radio', { name: 'Right', exact: true }).click();
 	await page.keyboard.press('Escape');
 	await drag(page, width, -initial * 0.18);
@@ -142,7 +142,7 @@ test('portfolio boundaries preview, cancel, undo and persist as a single edit', 
 	await expect(frame).toBeVisible();
 	await frame.hover();
 	await page.screenshot({ path: test.info().outputPath('phone-editor.png'), fullPage: true });
-	await button(page, 'Gallery, section settings').click();
+	await button(page, 'Edit gallery').click();
 	await page
 		.getByRole('combobox', { name: 'Gallery layout', exact: true })
 		.selectOption('Filmstrip');

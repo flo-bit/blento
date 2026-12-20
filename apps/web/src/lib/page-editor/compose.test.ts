@@ -5,10 +5,13 @@ import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-ed
 import { EditorState } from './editor.svelte.ts';
 import { cellOf, contentOf, openEditor } from './document.ts';
 import { cardOf, duplicateCard, transfer, destinations } from './compose.ts';
+import { leafOf } from './bridge.ts';
 import { readCanvas, refOf } from '../page/canvas.ts';
 import { cardSlot } from '../page/card.ts';
 import { pastedLinks } from './paste-links.ts';
 import { draftImages } from './drafts.ts';
+import { elementOf } from './registry.ts';
+import { eligibleLooks, explicitLook } from '../page/look.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 function fixture() {
@@ -99,6 +102,149 @@ it('adds mixed cards in order, as one undoable and restorable edit', async () =>
 	expect(next.page.value).toEqual(after);
 });
 
+it('adds a Music batch in order without image tasks or nested embeds, even after reload', async () => {
+	const { ed, open } = fixture();
+	const before = ed.page.value;
+	const album = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
+	const cover = 'https://example.org/cover.jpg';
+	const nested = 'https://example.org/share?next=https://youtu.be/abcd1234XYZ';
+	ed.beginAdd('local', ed.section);
+	expect(ed.addFromUrls([album, cover, nested], true)).toHaveProperty('id');
+	const check = (editor: EditorState) => {
+		expect(editor.doc.tasks).not.toContainEqual(expect.objectContaining({ kind: 'uploadImage' }));
+		const cards = editor.content[0].children!;
+		expect(cards.map((card) => editor.typeOf(card)?.cardType)).toEqual([
+			'plyr-fm-collection',
+			'link',
+			'link'
+		]);
+		expect(cards.map((card) => editor.settingsOf(card).href)).toEqual([
+			album.replace('/album/', '/embed/album/'),
+			cover,
+			nested
+		]);
+	};
+	check(ed);
+	ed.undo();
+	expect(ed.page.value).toEqual(before);
+	ed.redo();
+	await ed.core.drafts.flush();
+	const next = open();
+	await next.restoreDrafts();
+	check(next);
+	// The ordinary paste path still recognizes images and prepares their upload.
+	expect(next.addFromUrls([album, cover])).toHaveProperty('id');
+	expect(next.doc.tasks).toContainEqual(
+		expect.objectContaining({ kind: 'uploadImage', url: cover })
+	);
+});
+
+it('uses only fitting Music cards and never falls back to images in a restricted destination', () => {
+	const { ed } = fixture();
+	const album = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
+	const spotify = 'https://open.spotify.com/playlist/abc';
+	ed.addSection('links', 'carousel');
+	ed.beginAdd('local', ed.section);
+	expect(ed.addFromUrls([album, spotify], true)).toHaveProperty('id');
+	expect(ed.section!.children!.map((card) => ed.typeOf(card)?.cardType)).toEqual([
+		'link',
+		'spotify-list-embed'
+	]);
+	ed.addSection('links', 'gallery');
+	ed.beginAdd('local', ed.section);
+	const before = ed.page.value;
+	expect(
+		ed.addFromUrls(['https://example.org/a.jpg', 'https://example.org/b.jpg'], true)
+	).toBeNull();
+	expect(ed.page.value).toEqual(before);
+	expect(ed.doc.tasks).toEqual([]);
+});
+
+it('pins an explicit Auto player but leaves ordinary pasted collections inheriting Album', async () => {
+	const { ed, open } = fixture();
+	const href = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
+	ed.setDefaultLook('page', 'plyr-fm-collection', 'album');
+	ed.addFromUrl(href);
+	const inherited = ed.selected!;
+	const found = ed.detect(href)!;
+	ed.addElement(found.element, { ...found.settings, look: 'auto' });
+	const player = ed.selected!;
+	const check = (editor: EditorState) => {
+		const look = (id: string) =>
+			leafOf(
+				editor.find(id)!.node,
+				editor.doc,
+				undefined,
+				undefined,
+				false,
+				editor.page.value.theme
+			)?.item.cardData.look ?? 'auto';
+		expect(explicitLook(editor.find(inherited)!.node.style)).toBeUndefined();
+		expect(look(inherited)).toBe('album');
+		expect(explicitLook(editor.find(player)!.node.style)).toBe('auto');
+		expect(look(player)).toBe('auto');
+	};
+	check(ed);
+	ed.undo();
+	expect(ed.find(player)).toBeUndefined();
+	ed.redo();
+	await ed.core.drafts.flush();
+	const next = open();
+	await next.restoreDrafts();
+	check(next);
+});
+
+it.each(['pick', 'drop', 'standalone'])(
+	'keeps an explicit Album %s in the insertion undo step and guest draft',
+	async (mode) => {
+		const { ed, open } = fixture();
+		const href = 'https://plyr.fm/embed/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3lcqwrgw7yy22';
+		const before = ed.page.value;
+		if (mode === 'standalone') ed.slot = cardSlot(ed.open);
+		if (mode === 'drop') {
+			ed.beginAdd('local', ed.section);
+			ed.insertion = {
+				...ed.insertion!,
+				drop: { page: ed.open, section: ed.section!.id, point: { x: 1, y: 1 } }
+			};
+		}
+		const result = ed.addElement(elementOf('plyr-fm-collection')!, {
+			href,
+			look: 'album',
+			unrelated: 'discard'
+		});
+		ed.endAdd();
+		if ('error' in result) throw new Error(result.error);
+		const node = ed.find(result.id)!.node;
+		expect(node.style).toMatchObject({ look: 'album' });
+		expect(node.content).toEqual({
+			$type: 'page.atmo.content#embed',
+			provider: 'plyrfm',
+			uri: href.replace('/embed/', '/')
+		});
+		expect(JSON.stringify(node)).not.toContain('discard');
+		ed.undo();
+		expect(ed.page.value).toEqual(before);
+		ed.redo();
+		await ed.core.drafts.flush();
+		const next = open();
+		await next.restoreDrafts();
+		expect(next.find(result.id)?.node).toEqual(node);
+	}
+);
+
+it('only offers Album on native collections and leaves older embed-only links alone', () => {
+	const { ed } = fixture();
+	const kind = 'plyr-fm-collection';
+	const href = 'https://plyr.fm/embed/playlist/ab-12';
+	expect(eligibleLooks(kind, href).map(({ id }) => id)).toEqual(['auto', 'artwork', 'vinyl']);
+	expect(
+		eligibleLooks(kind, 'https://plyr.fm/playlist/pls_aaaaaaaaaaaaaaaaaaaaaaaa.3abc').at(-1)?.id
+	).toBe('album');
+	expect(ed.addElement(elementOf(kind)!, { href, look: 'album' })).toHaveProperty('id');
+	expect(explicitLook(ed.find(ed.selected!)!.node.style)).toBeUndefined();
+});
+
 it.each(['track/trk_', 'album/alb_', 'playlist/pls_'])(
 	'keeps the canonical plyr.fm %s id and Look when copying and reloading',
 	async (prefix) => {
@@ -109,6 +255,7 @@ it.each(['track/trk_', 'album/alb_', 'playlist/pls_'])(
 		expect(ed.typeOf(original)?.cardType).toBe(
 			prefix.startsWith('track') ? 'plyr-fm' : 'plyr-fm-collection'
 		);
+		expect(explicitLook(original.style)).toBeUndefined();
 		ed.setLook(original, 'vinyl');
 		const copy = duplicateCard(ed, cardOf(ed)!)!;
 		await ed.core.drafts.flush();

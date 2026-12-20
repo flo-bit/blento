@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { palette, toColor } from '@atmo-dev/kit/page';
+import { designs, applyChoice, readChoice } from '#lib/page-editor/design/catalog.ts';
 import { nodeColor, sha256, siteTheme, editorTheme, previewTheme } from './theme.ts';
 
 const classic = {
@@ -32,6 +33,39 @@ describe('siteTheme', () => {
 		// Dark follows the class set on <html> (SystemMode.svelte), not the browser preference.
 		expect(theme.css).toContain(":root:where(.dark, [data-theme='dark'])");
 		expect(theme.css).not.toContain('@media');
+	});
+
+	it.each(designs)('exposes $name on the page and canvas, independent of the preset', (design) => {
+		const current = readChoice({}, false);
+		const theme = applyChoice({}, current, { ...current, design });
+		for (const view of [siteTheme, editorTheme]) {
+			expect(view(theme).attributes['data-card-theme']).toBe(design.name);
+			expect(view(theme, { designName: 'Swiss' }).attributes['data-card-theme']).toBe('Swiss');
+			for (const designName of ['Current', 'candy', '<script>', ['Swiss']]) {
+				expect(view(theme, { designName }).attributes).not.toHaveProperty('data-card-theme');
+			}
+			if (design.name === 'Wobbly') {
+				expect(view(theme).attributes).toHaveProperty('data-shaped-cards');
+				expect(view(theme, { cardRadius: 'none' }).attributes).not.toHaveProperty(
+					'data-shaped-cards'
+				);
+			}
+		}
+	});
+
+	it('keeps the selected card surface when a design still carries its original finish', () => {
+		const theme = {
+			designName: 'Wobbly',
+			surface: 'elevated',
+			designFinish: { weight: 900, shadow: 'lift', border: 0 }
+		};
+		for (const view of [siteTheme, editorTheme]) {
+			expect(view(theme, { surface: 'flat' }).attributes).not.toHaveProperty('data-shadow');
+			const bordered = view(theme, { surface: 'bordered' });
+			expect(bordered.attributes).not.toHaveProperty('data-shadow');
+			expect(bordered.css).toContain('--theme-card-border-width: 1px;');
+			expect(view(theme).attributes['data-shadow']).toBe('lift');
+		}
 	});
 
 	it('knows every palette name the migration writes', () => {

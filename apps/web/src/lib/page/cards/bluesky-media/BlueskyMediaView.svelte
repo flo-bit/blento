@@ -2,25 +2,41 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import type { CardData } from '../../context.ts';
 	import { safeHref, safeSrc } from '../../safe.ts';
+	import FeedExample from '../articles/FeedExample.svelte';
 	import Video from './Video.svelte';
 
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const settings = $derived(data?.settings ?? {});
+	const image = $derived(safeSrc(settings.image?.fullsize));
+	const playlist = $derived(safeSrc(settings.video?.playlist));
+	const thumbnail = $derived(safeSrc(settings.video?.thumbnail));
 </script>
 
-{#if settings.image}
+{#if image}
 	<img
 		class={[
 			'absolute inset-0 h-full w-full object-cover opacity-100 transition-transform duration-300 ease-in-out',
 			settings.href ? 'group-hover:scale-102' : ''
 		]}
-		src={safeSrc(settings.image.fullsize)}
+		src={image}
 		alt={settings.image.alt}
 	/>
-{:else if settings.video}
-	<Video video={settings.video} />
+{:else if playlist && !editing}
+	{#key playlist}<Video video={settings.video} />{/key}
+{:else if thumbnail}
+	<img
+		class="absolute inset-0 h-full w-full object-cover"
+		src={thumbnail}
+		alt={settings.video.alt ?? ''}
+	/>
+{:else if editing && !settings.video && !settings.image}
+	<FeedExample kind="media" hint="Choose Bluesky media" />
+{:else}
+	<div class="grid h-full place-items-center p-3 text-center text-sm">
+		{playlist ? 'Bluesky video' : 'Media unavailable'}
+	</div>
 {/if}
-{#if settings.href}
+{#if !editing && settings.href && (image || playlist || thumbnail)}
 	<a
 		href={safeHref(settings.href)}
 		class="absolute inset-0 z-10 h-full w-full"

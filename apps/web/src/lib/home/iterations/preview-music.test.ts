@@ -6,40 +6,27 @@ import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { music } from './preview-music.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
-const cid = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';
+const release = 'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
 
 function open() {
 	const repo = new FakeRepo(did);
-	repo.blobs.set(cid, { bytes: new Uint8Array([1]), mimeType: 'image/webp' });
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
-	const sections = JSON.parse(
-		JSON.stringify(music(), (_, value) => (value?.$link ? { $link: cid } : value))
-	);
-	doc.pages[0].value = { ...doc.pages[0].value, sections };
+	doc.pages[0].value = { ...doc.pages[0].value, sections: music() };
 	return { repo, ed: new EditorState(openEditor(repo.host(), doc), async () => doc) };
 }
 const node = (ed: EditorState, id: string) => ed.find(`preview-${id}`)!.node;
 
 describe('Music', () => {
-	it('keeps the sleeve and the list independently editable', () => {
-		const [sleeve, list, liner, credits] = music();
-		expect(sleeve.id).toBe('preview-release');
+	it('stores an ordinary collection, separate masthead and credited listening notes', () => {
+		const [sleeve, liner] = music();
 		expect(sleeve.preset).toBe('grid');
-		expect(sleeve.children?.map((node) => node.content)).toMatchObject([
-			{ image: { ref: { $link: 'orbit' } } },
-			{ text: 'Orbit' },
-			{ text: 'Lumen' },
-			{ text: 'Electronic music from Kyoto' }
+		expect(sleeve.children).toMatchObject([
+			{ content: { text: 'Orbit' } },
+			{ content: { text: 'Vol. 01' } },
+			{ content: { provider: 'plyrfm', uri: release }, style: { look: 'album' } }
 		]);
-		expect(sleeve.children?.[0].id).toBe('preview-orbit');
-		expect(list).toMatchObject({ id: 'preview-tracks', preset: 'links' });
-		expect(list.children?.map((node) => node.content)).toMatchObject([
-			{ title: 'Near Side · 0:38', uri: 'https://atmo.page/home/preview/music/near-side.mp3' },
-			{ title: 'Transit · 0:38', uri: 'https://atmo.page/home/preview/music/transit.mp3' },
-			{ title: 'Afterglow · 0:31', uri: 'https://atmo.page/home/preview/music/afterglow.mp3' }
-		]);
-		expect([liner.preset, credits.preset]).toEqual(['text', 'text']);
-		expect(JSON.stringify(music())).not.toContain('/edit/try');
+		expect(liner.content).toMatchObject({ text: expect.stringContaining('David Hawk') });
+		expect(JSON.stringify(music())).not.toMatch(/\.mp3|playAudio|audioCover|\$link|\/edit\/try/);
 	});
 
 	it.each(['wide', 'default'] as const)('locks its cards together: %s', (arrangement) => {
@@ -57,16 +44,20 @@ describe('Music', () => {
 		}
 	});
 
-	it('saves changes to the sleeve, liner notes and an individual recording', async () => {
+	it('changes the collection by link and preserves its Look through undo, redo and save', async () => {
 		const { repo, ed } = open();
 		ed.setText(node(ed, 'name-page'), 'Night Songs');
-		ed.setText(node(ed, 'record'), 'A different record');
 		ed.setText(node(ed, 'liner'), 'New liner notes');
-		const second = node(ed, 'transit');
-		ed.editCard(second, {
-			...ed.settingsOf(second),
-			title: 'New track',
-			href: 'https://local.test/new.mp3'
+		const album = node(ed, 'album');
+		const href = 'https://plyr.fm/embed/playlist/pls_aaaaaaaaaaaaaaaaaaaaaaaa.3lcqwrgw7yy22';
+		expect(ed.editCard(album, { href })).toBeUndefined();
+		expect(ed.settingsOf(node(ed, 'album'))).toMatchObject({ href });
+		ed.undo();
+		expect(node(ed, 'album')).toEqual(album);
+		ed.redo();
+		expect(node(ed, 'album')).toMatchObject({
+			style: { look: 'album' },
+			placement: album.placement
 		});
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();
@@ -75,15 +66,11 @@ describe('Music', () => {
 		const text = JSON.stringify(saved);
 		for (const kept of [
 			'Night Songs',
-			'A different record',
 			'New liner notes',
-			'New track',
-			'https://local.test/new.mp3',
-			'near-side.mp3',
-			'afterglow.mp3',
-			'Music & artwork'
+			href.replace('/embed/', '/'),
+			'"look":"album"'
 		])
 			expect(text).toContain(kept);
-		expect(text).not.toContain('transit.mp3');
+		expect(text).not.toContain(release);
 	});
 });

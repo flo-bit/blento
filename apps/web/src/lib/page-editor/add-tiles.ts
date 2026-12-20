@@ -1,4 +1,4 @@
-// The Content tab of the Add menu: one tile per service, in ordered categories.
+// The Content tab of the Add menu and its app browser.
 import { GROUPS, TILE_ORDER, familyOf, type Element, type Group } from './registry.ts';
 import { isSourceElement } from './integrations.ts';
 
@@ -23,6 +23,69 @@ export function groupTiles<T extends { key: string; group?: Group }>(tiles: read
 		name,
 		entries: tiles.filter((tile) => tile.group === name).sort((a, b) => rank(a.key) - rank(b.key))
 	})).filter((group) => group.entries.length);
+}
+
+// Order the shortcuts by what people want to put on the page. App names and brand marks
+// are still useful in search, under More apps and when we know someone uses a service.
+const shortcuts = [
+	'split-default',
+	'link',
+	'text',
+	'image',
+	'button',
+	'section',
+	'social',
+	'video',
+	'music',
+	'app-bluesky',
+	'app-articles',
+	'app-events',
+	'app-grain'
+];
+const tools = [
+	'more',
+	'mapLocation',
+	'draw',
+	'sticker',
+	'clock',
+	'countdown',
+	'vcard',
+	'guestbook',
+	'gif',
+	'fluid-text'
+];
+export const contentNames: Record<string, string> = {
+	'app-bluesky': 'Posts',
+	'app-grain': 'Photo gallery'
+};
+
+/** Only arrange real, destination-eligible actions. The source editor still has a separate RSS app. */
+export function pickerTiles<T extends { key: string; group?: Group }>(
+	tiles: readonly T[],
+	available: readonly string[],
+	music: T,
+	more: T,
+	variants: readonly T[] = []
+) {
+	// A confirmed variant can be offered directly without changing its family in More apps.
+	const personal = [...tiles, ...variants]
+		.filter((tile) => available.includes(tile.key))
+		.sort((a, b) => available.indexOf(a.key) - available.indexOf(b.key));
+	const other = tiles.filter((tile) => !shortcuts.includes(tile.key) && !tools.includes(tile.key));
+	const songs = other.filter((tile) => tile.group === 'Music');
+	const ordered = (keys: string[]) =>
+		keys.flatMap((key) => {
+			if (key === 'music') return songs.length ? [music] : [];
+			if (key === 'more') return other.length ? [more] : [];
+			return tiles.filter((tile) => tile.key === key && !personal.includes(tile));
+		});
+	return {
+		basic: ordered(shortcuts),
+		personal,
+		tools: ordered(tools),
+		songs,
+		other: groupTiles([...other, ...tiles.filter((tile) => tile.key in contentNames)])
+	};
 }
 
 /** Every word of the query starts a word of the text (“now play” finds “Now playing”). */

@@ -1,0 +1,165 @@
+/* Printed details live on the existing surface, behind the content. List links with
+ * their own paper use the wrapper instead of decorating the row twice. */
+[data-atmo-site][data-card-theme='Paperback'][data-rule='double']:not([data-surface='flat']) {
+	.card:is([data-card-surface='base'], [data-card-surface='accent']):not(:has(.button-stage)),
+	.row-card:not(.list-surface *) {
+		--press-ink: color-mix(in srgb, var(--c-text, var(--theme-card-text)) 56%, transparent);
+		--hairline: linear-gradient(var(--press-ink) 0 0);
+		background-image: var(--hairline), var(--hairline), var(--hairline);
+		background-position:
+			center 6px,
+			center 9px,
+			center calc(100% - 6px);
+		background-size: calc(100% - 24px) min(1px, var(--card-edge, 0px));
+		background-repeat: no-repeat;
+	}
+}
+
+[data-atmo-site][data-card-theme='Paperback'] {
+	.link-content .link-host,
+	.row-card > span + span {
+		font-variant-caps: all-small-caps;
+		letter-spacing: 0.09em;
+	}
+	.link-content .link-host {
+		font-size: 0.875rem;
+		line-height: 1rem;
+	}
+	.link-content .link-icon {
+		background: none;
+		border-color: transparent;
+		border-bottom: 1px solid;
+		border-radius: 0;
+	}
+	.row-card > span:first-of-type {
+		font-family: var(--theme-font-heading);
+		font-style: var(--design-slant);
+		font-weight: var(--theme-title-weight);
+	}
+}
+
+[data-atmo-site][data-card-theme='Museum'] {
+	.link-content .link-host,
+	.card-inner > div.card-label,
+	.row-card > span + span {
+		font-family: var(--theme-font-body);
+		font-weight: 500;
+		letter-spacing: 0.085em;
+		text-transform: var(--design-case);
+	}
+	/* The published photo caption sits on the mount, never on a map or player. */
+	.card:not([data-card-surface='transparent'])
+		> .card-inner:has(> img.object-cover, > .cursor-zoom-in > img.object-cover)
+		> div.card-label {
+		inset: auto auto 0 0;
+		max-width: 100%;
+		padding: 0.45em 0.8em;
+		font-size: 0.75rem;
+		line-height: 1.3;
+		color: var(--c-text);
+		background: var(--c-bg);
+		border-radius: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+	.link-content .link-icon {
+		border: 0;
+		border-radius: 0;
+		background: none;
+		justify-content: start;
+	}
+	.link-content .link-host {
+		padding-inline-start: 0.7em;
+		border-inline-start: 2px solid;
+	}
+	.row-card > span:first-of-type {
+		font-family: var(--theme-font-heading);
+		font-weight: var(--theme-title-weight);
+		font-size: 1.25em;
+	}
+	.card:not([data-card-surface='transparent']) .link-image {
+		border: 4px solid var(--c-bg);
+		outline: 1px solid var(--c-inset-border);
+	}
+}
+
+/* A broad glancing light and a narrow rim. Leave explicit local fills untouched. */
+[data-atmo-site][data-card-theme='Midnight'][data-shadow='halo'][data-surface='elevated'] {
+	.card[data-card-surface='base']:not(:has(.button-stage)),
+	.row-card:not(.list-surface *) {
+		--glint: color-mix(in srgb, var(--theme-card-text) 12%, transparent);
+		background-image:
+			linear-gradient(115deg, var(--glint), transparent 28%),
+			radial-gradient(ellipse at 12% -25%, var(--glint), transparent 64%),
+			radial-gradient(
+				ellipse at 100% 110%,
+				color-mix(in srgb, var(--design-accent) 9%, transparent),
+				transparent 58%
+			);
+		background-size:
+			100% 2px,
+			auto,
+			auto;
+		background-repeat: no-repeat;
+	}
+	.link-content .link-icon {
+		background-image: linear-gradient(
+			155deg,
+			color-mix(in srgb, currentColor 14%, transparent),
+			transparent 70%
+		);
+		box-shadow: inset 0 1px color-mix(in srgb, currentColor 22%, transparent);
+	}
+}
+
+[data-atmo-site][data-card-theme='Postcard'][data-rule='dashed']:not([data-surface='flat']) {
+	.card:is([data-card-surface='base'], [data-card-surface='accent']):not(:has(.button-stage)),
+	.row-card:not(.list-surface *) {
+		--post-ink: var(--c-text, var(--theme-card-text));
+		--airmail: repeating-linear-gradient(
+			-55deg,
+			var(--post-ink) 0 6px,
+			transparent 6px 10px,
+			var(--design-secondary) 10px 16px,
+			transparent 16px 20px
+		);
+		background-image: var(--airmail), var(--airmail);
+		background-size: 100% calc(2 * var(--card-edge, 0px));
+		background-position: top, bottom;
+		background-repeat: no-repeat;
+	}
+	.link-content .link-icon {
+		border: 1px dashed;
+		border-radius: 50%;
+	}
+	.link-content .link-host {
+		letter-spacing: 0.06em;
+	}
+}
+
+/* A flat gallery mount or a thin print keyline. The image and its hit target
+ * keep the same bounds and crop in the editor and on the page. */
+[data-atmo-site][data-card-theme='Museum'] .card:not([data-card-surface='transparent']) {
+	--mat: clamp(5px, 5cqmin, 16px);
+}
+[data-atmo-site][data-card-theme='Postcard']:not([data-surface='flat'])
+	.card:not([data-card-surface='transparent']) {
+	--mat: calc(2 * var(--card-edge));
+}
+[data-atmo-site]:is([data-card-theme='Museum'], [data-card-theme='Postcard'])
+	.card:not([data-card-surface='transparent'])
+	> .card-inner:has(
+		> img.object-cover,
+		> .cursor-zoom-in > img.object-cover,
+		> .contents > img.object-cover,
+		> .contents > .cursor-zoom-in > img.object-cover
+	)::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 var(--mat, 0px) var(--c-bg);
+}

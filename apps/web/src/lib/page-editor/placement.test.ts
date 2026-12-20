@@ -106,6 +106,52 @@ it('shares app eligibility between browsing and explicit drops without losing sl
 	expect(split.feeds).toBe(true);
 	expect(elements.filter(split.accepts)).toEqual(ed.fitting);
 });
+it('inserts a carousel batch between existing slides in order, as one undo step', () => {
+	const ed = blank();
+	const id = ed.addSection('links', 'carousel');
+	const section = () => ed.find(id)!.node;
+	const urls = ['one', 'two', 'three', 'four'].map((name) => `https://example.org/${name}`);
+	ed.beginAdd('local', section(), { section: id, index: 0 });
+	expect(ed.addFromUrls([urls[0], urls[3]])).toHaveProperty('id');
+	const before = section();
+	ed.beginAdd('local', before, { section: id, index: 1 });
+	expect(ed.addFromUrls(urls.slice(1, 3))).toHaveProperty('id');
+	const order = () => section().children!.map((n) => ed.settingsOf(n).href);
+	expect(order()).toEqual(urls);
+	ed.undo();
+	expect(section()).toEqual(before);
+	ed.redo();
+	expect(order()).toEqual(urls);
+});
+
+it('Lists accept ordinary profile links and groups, not standalone large icons', () => {
+	const ed = blank();
+	const id = ed.addSection('links');
+	const section = () => ed.find(id)!.node;
+	const single = elementOf('bigsocial')!;
+	const group = elements.find((e) => e.type.type === 'social-icons')!;
+	const href = 'https://www.instagram.com/sol.example';
+	ed.beginAdd('local', section());
+	expect(ed.fitting).not.toContain(single);
+	expect(ed.addElement(single, { href, platform: 'instagram' })).toHaveProperty('error');
+	expect(ed.detect(href)?.element).toBe(elementOf('link'));
+	expect(ed.addFromUrl(href)).toHaveProperty('id');
+	ed.beginAdd('local', section());
+	expect(ed.addElement(group, { href })).toHaveProperty('id');
+	ed.endAdd();
+	const row = ed.selectedNode!;
+	expect(ed.setSocialShape(row, 'single')).toBeTruthy();
+	ed.moveChild(row, -1);
+	expect(section().children![0].id).toBe(row.id);
+	ed.setLayout(section(), 'grid');
+	expect(ed.canChangeLayout(section(), 'links')).toBe(true);
+	expect(ed.setSocialShape(section().children![0], 'single')).toBeUndefined();
+	expect(ed.canChangeLayout(section(), 'links')).toBe(false);
+	ed.setLayout(section(), 'carousel');
+	expect(kindOf(section())).toBe('carousel');
+	expect(ed.canChangeLayout(section(), 'links')).toBe(false);
+});
+
 it('refuses changed targets without a fallback or extra history entry', () => {
 	const ed = blank();
 	const id = ed.addSection('grid');

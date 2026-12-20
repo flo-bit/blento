@@ -1,119 +1,214 @@
 <script lang="ts">
-	import { Button, Select } from '@atmo-dev/kit';
+	import { Button, Input, Select } from '@atmo-dev/kit';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { publicationLabels, type Publication } from '../publication-labels.ts';
 	import { allowedCard, type IntegrationChoice, type IntegrationTarget } from '../integrations.ts';
-	import type { Feed } from '../../page/feed.ts';
-	import LiveAccount from './LiveAccount.svelte';
+	import {
+		articlePaste,
+		articleUrl,
+		publicationUri,
+		singleArticleInput
+	} from '../article-input.ts';
+	import type { ArticleResult } from '../article-lookup.ts';
+	import { validateFeed } from '../../page/feed.ts';
 	import ActionRow from './ActionRow.svelte';
 	import FeedItems from './FeedItems.svelte';
 	import Skeleton from './Skeleton.svelte';
+
 	let {
 		ed,
 		owner,
 		target,
+		initialInput = '',
 		onchoose
 	}: {
 		ed: EditorState;
 		owner?: string;
 		target: IntegrationTarget;
+		initialInput?: string;
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
-	let did = $state<string>();
-	let searching = $state(false);
+	let input = $state('');
+	// Undefined means loading or failed. Only a successful empty read permits the owner's
+	// unfiltered documents, which need not belong to a publication.
+	let mine = $state.raw<Publication[]>();
+	let result = $state.raw<ArticleResult>();
 	let selected = $state('');
-	let publications = $state.raw<Publication[]>();
-	let failed = $state(false);
-	let retry = $state(0);
-	const actor = $derived(searching ? undefined : (did ?? owner));
-	// A single article is an ordinary Link to it.
+	let loading = $state(false);
+	let request: AbortController | undefined;
 	const link = $derived(allowedCard(target, 'link'));
+	const list = $derived((input.trim() ? result?.publications : mine) ?? []);
+	const publication = $derived(list.length === 1 ? list[0] : list.find((p) => p.uri === selected));
+	const source = $derived(
+		publication
+			? { kind: 'blog', publication: publication.uri }
+			: result?.feed
+				? { kind: 'rss', url: result.feed }
+				: !input.trim() && owner && owner === ed.did && mine?.length === 0
+					? { kind: 'blog' }
+					: undefined
+	);
+
 	$effect(() => {
-		const account = actor;
-		void retry;
-		selected = '';
-		publications = undefined;
-		failed = false;
-		if (!account) return;
-		const controller = new AbortController();
-		const request =
-			account === owner && ed.publications
-				? ed.publications()
-				: import('../live.ts').then((live) => live.publications(account, controller.signal));
-		void request
-			.then((list) => {
-				if (controller.signal.aborted) return;
-				publications = list;
-				if (list.length === 1) selected = list[0].uri;
+		const did = owner;
+		mine = undefined;
+		if (!did || did !== ed.did || !ed.publications) return;
+		let active = true;
+		void ed
+			.publications()
+			.then((items) => {
+				if (!active || owner !== did || ed.did !== did) return;
+				const valid = items.filter(
+					(item) => item.uri.startsWith(`at://${did}/`) && publicationUri(item.uri)
+				);
+				if (!items.length || valid.length) mine = valid;
 			})
-			.catch(() => {
-				if (!controller.signal.aborted) failed = true;
-			});
-		return () => controller.abort();
-	});
-	function articles(count: number): Feed {
-		return {
-			sources: [{ kind: 'blog', count, ...(selected ? { publication: selected } : {}) }],
-			count
+			.catch(() => {});
+		return () => {
+			active = false;
 		};
+	});
+
+	const paste = articlePaste();
+	function reset(value: string) {
+		paste.clear();
+		request?.abort();
+		input = value;
+		loading = false;
+		selected = '';
+		result = undefined;
 	}
-	const name = $derived(publications?.find((p) => p.uri === selected)?.name);
-	const ready = $derived(!!selected || (publications?.length === 0 && actor === owner));
+	async function find(value: string) {
+		reset(value);
+		if (!value.trim()) return;
+		const controller = new AbortController();
+		request = controller;
+		loading = true;
+		try {
+			const { lookupArticles } = await import('../article-lookup.ts');
+			if (controller.signal.aborted) return;
+			const found = await lookupArticles(value, controller.signal);
+			if (!controller.signal.aborted) result = found;
+		} catch {
+			if (!controller.signal.aborted) result = { message: 'Couldn’t load articles. Try again.' };
+		} finally {
+			if (!controller.signal.aborted) loading = false;
+		}
+	}
+	$effect(() => {
+		void ed.did;
+		void owner;
+		if (singleArticleInput(initialInput)) void find(initialInput);
+		else reset(initialInput);
+		return () => {
+			paste.clear();
+			request?.abort();
+		};
+	});
+	function feed(count: number) {
+		return validateFeed({ sources: [{ ...source, count }], count });
+	}
+	function addFeed(count: number) {
+		if (target.feeds && source) onchoose({ kind: 'feed', feed: feed(count) });
+	}
+	function addLink(href: string, title?: string) {
+		if (link && articleUrl(href))
+			onchoose({ kind: 'card', element: link, settings: { href, ...(title && { title }) } });
+	}
 </script>
 
-<LiveAccount
-	{did}
-	owner={owner ? 'My account' : undefined}
-	onchoose={(id) => (did = id)}
-	onsearch={(value) => (searching = value)}
-/>
-{#if actor}
-	{#if failed}<p role="alert" class="text-sm">
-			Couldn’t load publications. <Button variant="ghost" size="sm" onclick={() => retry++}>
-				Retry
+<form
+	class="flex min-w-0 items-center gap-2"
+	onsubmit={(e) => {
+		e.preventDefault();
+		if (!loading) void find(input);
+	}}
+>
+	<Input
+		aria-label="Article, blog, feed or Atmosphere handle"
+		placeholder="Article, blog, RSS or @handle"
+		enterkeyhint="search"
+		autocapitalize="off"
+		autocomplete="off"
+		spellcheck={false}
+		class="min-w-0 flex-1 max-md:text-base"
+		data-autofocus
+		value={input}
+		onpaste={paste.capture}
+		onblur={paste.clear}
+		oninput={(e) => {
+			const value = e.currentTarget.value;
+			if (paste.matches(e)) void find(value);
+			else reset(value);
+		}}
+	/>
+	<Button
+		type="submit"
+		size="sm"
+		variant="secondary"
+		class="min-h-11"
+		disabled={!input.trim()}
+		aria-busy={loading}
+	>
+		Find
+	</Button>
+</form>
+{#if loading}
+	<Skeleton rows={2} label="Finding articles" />
+{:else if result?.message}
+	<p role="status" class="px-2 text-sm">{result.message}</p>
+{/if}
+{#if !input.trim() && list.length > 1}
+	<div class="grid min-w-0 gap-0.5">
+		<p class="text-base-500 px-2 text-xs">Your publications</p>
+		{#each publicationLabels(list) as item (item.uri)}
+			<Button
+				type="button"
+				class="min-h-11 min-w-0 justify-start"
+				variant={selected === item.uri ? 'secondary' : 'ghost'}
+				aria-pressed={selected === item.uri}
+				onclick={() => (selected = item.uri)}
+			>
+				<span class="truncate">{item.label}</span>
 			</Button>
-		</p>
-	{:else if !publications}<Skeleton rows={2} label="Loading publications" />
-	{:else}
-		{#if publications.length > 1}
-			<Select aria-label="Publication" bind:value={selected}>
-				<option disabled value="">Choose a publication</option>
-				{#each publicationLabels(publications) as publication (publication.uri)}<option
-						value={publication.uri}
-					>
-						{publication.label}
-					</option>{/each}
-			</Select>
-		{:else if !publications.length}<p class="text-sm" role="status">No publications found.</p>{/if}
-		{#if ready && target.feeds}
-			<div class="grid gap-0.5">
-				<p class="text-base-500 px-2 text-xs">Updates automatically</p>
-				<ActionRow
-					label="Latest article"
-					hint={name ? `The newest from ${name}` : 'Your newest article'}
-					onclick={() => onchoose({ kind: 'feed', feed: articles(1) })}
-				/>
-				<ActionRow
-					label="Recent articles"
-					hint={name ? `The last 5 from ${name}` : 'Your last 5 articles'}
-					onclick={() => onchoose({ kind: 'feed', feed: articles(5) })}
-				/>
-			</div>
-		{/if}
-		{#if ready && link}
-			<FeedItems
-				feed={articles(12)}
-				{owner}
-				label="Choose an article"
-				empty="No articles yet."
-				onpick={(entry) =>
-					link &&
-					onchoose({
-						kind: 'card',
-						element: link,
-						settings: { href: entry.href, title: entry.title }
-					})}
-			/>
-		{/if}
+		{/each}
+	</div>
+{:else if list.length > 1}
+	<Select aria-label="Publication" bind:value={selected}>
+		<option disabled value="">Choose a publication</option>
+		{#each publicationLabels(list) as item (item.uri)}
+			<option value={item.uri}>{item.label}</option>
+		{/each}
+	</Select>
+{:else if list.length === 1}
+	<p class="truncate px-2 text-sm font-medium">{list[0].name}</p>
+{/if}
+{#if result?.link && link}
+	{@const page = result.link}
+	<ActionRow
+		label={source ? 'Add as link' : page.title || 'Add as link'}
+		hint={page.href}
+		lines={2}
+		onclick={() => addLink(page.href, page.title)}
+	/>
+{:else if result?.link && !source && !link}
+	<p role="status" class="px-2 text-sm">Choose a blog or feed for this section.</p>
+{/if}
+{#if source}
+	{#if target.feeds}
+		<div class="grid gap-0.5">
+			<p class="text-base-500 px-2 text-xs">Updates automatically</p>
+			<ActionRow label="Latest article" onclick={() => addFeed(1)} />
+			<ActionRow label="Recent articles" hint="The last 5 articles" onclick={() => addFeed(5)} />
+		</div>
+	{/if}
+	{#if link}
+		<FeedItems
+			feed={feed(12)}
+			{owner}
+			label="Choose an article"
+			empty="No articles yet."
+			onpick={(entry) => addLink(entry.href, entry.title)}
+		/>
 	{/if}
 {/if}

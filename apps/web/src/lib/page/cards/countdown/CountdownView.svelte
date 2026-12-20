@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import type { CardData } from '../../context.ts';
 
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 
 	let cardData = $derived((data?.settings ?? {}) as { timezone?: string; targetDate?: string });
 
@@ -14,6 +14,7 @@
 	let now = $state(browser ? new Date() : new Date(0));
 
 	onMount(() => {
+		if (editing) return;
 		const interval = setInterval(() => {
 			// eslint-disable-next-line no-restricted-syntax -- after mount, in the browser
 			now = new Date();
@@ -24,8 +25,10 @@
 	// Countdown to target date
 	let eventDiff = $derived.by(() => {
 		if (!cardData.targetDate) return null;
-		const target = new Date(cardData.targetDate);
-		return Number.isFinite(target.getTime()) ? Math.max(0, target.getTime() - now.getTime()) : null;
+		const remaining = new Date(cardData.targetDate).getTime() - now.getTime();
+		if (!Number.isFinite(remaining)) return null;
+		// The smallest displayed unit is a second. Never show zero before the target.
+		return remaining > 0 ? Math.max(1000, remaining) : 0;
 	});
 
 	let eventDays = $derived(eventDiff !== null ? Math.floor(eventDiff / (1000 * 60 * 60 * 24)) : 0);
@@ -78,7 +81,10 @@
 </script>
 
 {#if browser}
-	<div class="@container flex h-full w-full flex-col items-center justify-center p-4">
+	<div
+		class="countdown @container flex h-full w-full flex-col items-center justify-center p-4"
+		class:short={(elapsedDiff ?? eventDiff ?? Infinity) < 3600000}
+	>
 		{#if eventDiff !== null && ['calendar', 'type'].includes(data?.settings?.look ?? '')}
 			{@const diff = elapsedDiff ?? eventDiff}
 			{@const unit =
@@ -219,7 +225,34 @@
 				</div>
 			</NumberFlowGroup>
 		{:else}
-			<div class="text-base-500 text-sm">Choose a date</div>
+			<div class="text-sm opacity-75">{cardData.targetDate ? 'Invalid date' : 'Choose a date'}</div>
 		{/if}
 	</div>
 {/if}
+
+<style>
+	/* At narrow sizes keep the most significant units instead of clipping the ends. */
+	@container (width < 24rem) {
+		.countdown .items-baseline {
+			gap: 3cqw;
+		}
+		.countdown .items-baseline :global(.text-3xl) {
+			font-size: min(11cqw, 2rem);
+		}
+	}
+	@container (width < 16rem) {
+		.countdown .items-baseline > div:nth-child(n + 4) {
+			display: none;
+		}
+	}
+	@container (width < 10rem) {
+		/* Under an hour the two useful units are minutes and seconds. */
+		.countdown.short .items-baseline > div:first-child,
+		.countdown:not(.short) .items-baseline > div:nth-child(n + 3) {
+			display: none;
+		}
+		.countdown .items-baseline :global(.text-3xl) {
+			font-size: 15cqw;
+		}
+	}
+</style>

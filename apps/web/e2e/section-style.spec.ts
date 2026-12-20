@@ -73,14 +73,14 @@ for (const width of [1280, 320])
 				.fill(
 					'Meet us at the old observatory for an evening of slow looking. Bring a blanket and a notebook.'
 				);
-			await b('Style Hero background').click();
+			await b('Edit hero').click();
 			await radio('Dusk').click();
 			await radio('Dots').click();
 			await esc();
 			await expect(hero.locator('.hero')).toHaveCSS('color', 'rgb(255, 255, 255)');
 			await expect(hero.locator('.hero')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 			await expect(split.locator('.split')).toHaveClass(/accent/);
-			await b('Style Split background').click();
+			await b('Edit split').click();
 			await expect(radio('Accent')).toBeChecked();
 			await expect(sheet.locator('[data-paper-sample]')).toHaveCount(8);
 			await expect(b('Add background photo')).toBeVisible();
@@ -92,7 +92,7 @@ for (const width of [1280, 320])
 			await expect(split.locator('.split')).toHaveClass(/accent/);
 			if (phone) {
 				await expect(frame).toHaveAttribute('data-surface', 'dusk');
-				await b('Style Split background').tap();
+				await b('Edit split').tap();
 				await b('Remove inset color').tap();
 				await expect(radio('Dusk')).toBeChecked();
 				await expect(split.locator('.split')).toHaveClass(/clear/);
@@ -102,10 +102,10 @@ for (const width of [1280, 320])
 				await expect(frame).not.toHaveAttribute('data-surface');
 				await b('Redo').click();
 			}
-			await b('Style Split background').click();
+			await b('Edit split').click();
 			await radio('Grid').click();
 			await expect(sheet.getByText('Text spacing')).toHaveCount(0);
-			await expect(select('Gap above')).toHaveCount(0);
+			await expect(select('Gap above')).toBeVisible();
 			await shot('paper');
 			await esc();
 			await expect(frame).toHaveAttribute('data-texture', 'grid');
@@ -114,25 +114,27 @@ for (const width of [1280, 320])
 			if (phone) await section.tap({ position });
 			else await section.click({ position });
 			await expect(sheet).toHaveCount(0);
-			if (phone) await b('Style Split background').tap();
+			if (phone) await b('Edit split').tap();
 			else await section.click({ position, button: 'right' });
 			await expect(radio('Glow')).toBeChecked();
 			await esc();
 			// Gap lives in the section's settings, next to its other layout options.
 			const gap = page.getByRole('combobox', { name: 'Gap above', exact: true });
-			const settings = b('Split, section settings');
+			const settings = b('Edit split');
 			await settings.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 			if (phone) await settings.tap();
 			else await settings.click();
 			await gap.selectOption('32');
 			await expect(frame).toHaveAttribute('data-gap-before', '32');
+			await esc();
 			await b('Undo').click();
 			await expect(frame).not.toHaveAttribute('data-gap-before');
 			await expect(frame).toHaveAttribute('data-text-measure', 'narrow');
 			await b('Redo').click();
 			await expect(frame).toHaveAttribute('data-gap-before', '32');
+			await settings.click();
 			await shot('gap');
-			await expect(radio('Glow')).toHaveCount(0);
+			await expect(radio('Glow')).toBeChecked();
 			await gap.selectOption('-16');
 			await esc();
 			await expect(frame).toHaveAttribute('data-gap-before', '-16');
@@ -180,11 +182,10 @@ for (const width of [1280, 320])
 			await shot('preview');
 			if (phone) {
 				await b('Edit').click();
-				await b('Site settings').click();
-				await page.getByText('Fonts & corners', { exact: true }).click();
-				await select('Button corners').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+				await b('Design').click();
+				await page.getByRole('button', { name: /^Customize/ }).click();
+				await expect(select('Corners')).toBeInViewport({ ratio: 1 });
 				await shot('corners');
-				expect((await select('Card corners').boundingBox())!.width).toBeGreaterThan(155);
 			}
 			expect(writes).toEqual([]);
 		});

@@ -2,7 +2,7 @@
 	import { getStroke } from 'perfect-freehand';
 	import type { ContentComponentProps } from '../../types';
 
-	let { item = $bindable(), isEditing }: ContentComponentProps = $props();
+	let { item = $bindable() }: ContentComponentProps = $props();
 
 	type Stroke = {
 		points: [number, number, number][];
@@ -18,12 +18,6 @@
 
 	function getStrokeOptions(size: number) {
 		return { size, thinning: 0.5, smoothing: 0.5, streamline: 0.5 };
-	}
-
-	let isLocked = $derived(item.cardData?.locked ?? true);
-
-	function toggleLock() {
-		item.cardData.locked = !item.cardData.locked;
 	}
 
 	function setStrokeWidth(index: number) {
@@ -134,21 +128,18 @@
 	}
 </script>
 
-<div class={['absolute inset-0', isLocked ? 'touch-none' : '']}>
+<div class="absolute inset-0 touch-none">
 	<svg
 		bind:this={svgElement}
 		role="img"
 		aria-label="Drawing canvas"
-		class={[
-			'absolute inset-0 h-full w-full',
-			isLocked ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
-		]}
+		class="pointer-events-auto absolute inset-0 h-full w-full cursor-crosshair"
 		{viewBox}
 		preserveAspectRatio="xMidYMid meet"
-		onpointerdown={isLocked ? handlePointerDown : undefined}
-		onpointermove={isLocked ? handlePointerMove : undefined}
-		onpointerup={isLocked ? handlePointerUp : undefined}
-		onpointerleave={isLocked ? handlePointerUp : undefined}
+		onpointerdown={handlePointerDown}
+		onpointermove={handlePointerMove}
+		onpointerup={handlePointerUp}
+		onpointerleave={handlePointerUp}
 	>
 		{#each strokes as stroke, index (index)}
 			{@const pathData = getSvgPathFromStroke(
@@ -164,100 +155,49 @@
 		{/if}
 	</svg>
 
-	{#if !isLocked && strokes.length === 0}
-		<div
-			class="text-base-500 pointer-events-none absolute inset-0 flex items-center justify-center text-sm"
-		>
-			Lock to draw
-		</div>
-	{/if}
-
 	<div class="absolute top-2 right-2 flex gap-1">
-		{#if isLocked}
-			<div class="bg-base-100/80 dark:bg-base-800/80 flex items-center gap-0.5 rounded-full px-1">
-				{#each strokeSizes as size, index (size)}
-					<button
-						type="button"
-						class={[
-							'flex items-center justify-center rounded-full p-1.5',
-							strokeWidth === index ? 'bg-accent-500 text-white' : ''
-						]}
-						onclick={() => setStrokeWidth(index)}
-						aria-label={`Stroke size ${size}`}
-					>
-						<div
-							class={[
-								'rounded-full bg-current',
-								index === 0 ? 'h-1.5 w-1.5' : index === 1 ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'
-							]}
-						></div>
-					</button>
-				{/each}
-			</div>
-
-			<button
-				type="button"
-				class="bg-base-100/80 dark:bg-base-800/80 rounded-full p-1.5"
-				onclick={clearStrokes}
-				aria-label="Clear drawing"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					class="h-4 w-4"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
+		<div class="bg-base-100/80 dark:bg-base-800/80 flex items-center gap-0.5 rounded-full px-1">
+			{#each strokeSizes as size, index (size)}
+				<button
+					type="button"
+					class={[
+						'flex size-7 items-center justify-center rounded-full',
+						strokeWidth === index ? 'bg-accent-500 text-white' : ''
+					]}
+					onclick={() => setStrokeWidth(index)}
+					aria-label={`Stroke size ${size}`}
+					aria-pressed={strokeWidth === index}
 				>
-					<polyline points="3 6 5 6 21 6"></polyline>
-					<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
-					></path>
-				</svg>
-			</button>
-		{/if}
+					<div
+						class={[
+							'rounded-full bg-current',
+							index === 0 ? 'h-1.5 w-1.5' : index === 1 ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'
+						]}
+					></div>
+				</button>
+			{/each}
+		</div>
 
 		<button
 			type="button"
-			class={[
-				'rounded-full p-1.5',
-				isLocked
-					? 'bg-accent-500 text-white'
-					: 'bg-base-100/80 text-base-900 dark:bg-base-800/80 dark:text-base-50'
-			]}
-			onclick={toggleLock}
-			aria-label={isLocked ? 'Unlock card' : 'Lock card to draw'}
+			class="bg-base-100/80 dark:bg-base-800/80 rounded-full p-1.5"
+			onclick={clearStrokes}
+			aria-label="Clear drawing"
 		>
-			{#if isLocked}
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					class="h-4 w-4"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				>
-					<rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
-					<path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-				</svg>
-			{:else}
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					class="h-4 w-4"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				>
-					<rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
-					<path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
-				</svg>
-			{/if}
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				class="h-4 w-4"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<polyline points="3 6 5 6 21 6"></polyline>
+				<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+				></path>
+			</svg>
 		</button>
 	</div>
 </div>

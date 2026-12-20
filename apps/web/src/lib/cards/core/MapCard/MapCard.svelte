@@ -27,6 +27,16 @@
 	<Map bind:item {isEditing} />
 {/if}
 
+<!-- BaseCard owns a published caption, CardActions owns the editable one. Never stack
+     the geocoder's name underneath either of them. -->
+{#if !isEditing && !item.cardData.label && item.cardData.name}
+	<span
+		class="pointer-events-none absolute top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full bg-white/90 px-3 py-1 text-sm font-medium text-black shadow-sm"
+	>
+		{item.cardData.name}
+	</span>
+{/if}
+
 {#if item.cardData.linkToGoogleMaps && !isEditing}
 	<a
 		target="_blank"

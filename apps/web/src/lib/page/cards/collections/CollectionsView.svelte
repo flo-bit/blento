@@ -11,16 +11,18 @@
 	import * as loads from '../loads.ts';
 	import { atmosphere } from './atmosphere.ts';
 	import { preview } from './preview.ts';
+	import AppExample from '../apps/AppExample.svelte';
 
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const did = host.did;
+	const guest = did === 'did:example:atmo-guest';
 	const settings = $derived(data?.settings ?? {});
 	const look = $derived(lookOf(settings, 'atprotocollections'));
 	const live = useLive(
 		host,
 		(sources) => loads.atprotocollections(nodeFor('atprotocollections', settings, did), sources),
-		() => !!data?.loaded
+		() => guest || !!data?.loaded
 	);
 	const collections = $derived((data?.loaded ?? live.value) as string[] | undefined);
 	const groups = $derived(collections?.map((domain) => atmosphere(domain, did)));
@@ -39,21 +41,7 @@
 		aria-label={group.profile ? `${group.name} profile` : `${group.name} records`}
 		title={group.profile ? `${group.name} profile` : `${group.domain} records`}
 	>
-		<span class="mark" class:brand={!!group.logo} aria-hidden="true">
-			{#if group.logo}
-				<AtmosphereLogo
-					logo={group.logo}
-					alt=""
-					size={group.logo.id === 'plyr' ? 28 : group.logo.id === 'grain' ? 21 : 24}
-				/>
-			{:else if group.domain === 'bsky.app'}
-				<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
-					<path d={siBluesky.path} />
-				</svg>
-			{:else}
-				<Icon img={group.icon} size={21} />
-			{/if}
-		</span>
+		{@render mark(group)}
 		<span class="label">
 			<span class="block truncate">{group.name}</span>
 			<span class="hint">
@@ -64,62 +52,91 @@
 	</a>
 {/snippet}
 
-<div class="atmosphere">
-	<div class="inside">
-		<div class="heading">{look === 'technical' ? 'My collections' : 'My Atmosphere'}</div>
-		{#if groups?.length}
-			{#if look === 'technical'}
-				<div class="domains">
-					{#each groups as group (group.domain)}
-						<a
-							class="domain"
-							target="_blank"
-							rel="noopener noreferrer"
-							href={safeHref(group.records)}
-						>
-							{group.domain}
-						</a>
-					{/each}
-				</div>
-			{:else}
-				<div
-					class="groups"
-					class:list={fit.list}
-					class:tight={fit.tight}
-					class:compact={fit.compact}
-					class:measured={bounds?.width && bounds?.height}
-					bind:contentRect={bounds}
-				>
-					{#each groups.slice(0, fit.visible) as group (group.domain)}
-						{@render entry(group)}
-					{/each}
-					{#if fit.more}
-						<button
-							class="group-link"
-							bind:this={trigger}
-							type="button"
-							aria-haspopup="dialog"
-							aria-label={`Show all collections, ${fit.more} more`}
-							onclick={() => (open = true)}
-						>
-							<span class="mark">+{fit.more}</span><span class="label">More</span>
-						</button>
-					{/if}
-				</div>
-			{/if}
+{#snippet mark(group: ReturnType<typeof atmosphere>)}
+	<span class="mark" class:brand={!!group.logo} aria-hidden="true">
+		{#if group.logo}
+			<AtmosphereLogo
+				logo={group.logo}
+				alt=""
+				size={group.logo.id === 'plyr' ? 28 : group.logo.id === 'grain' ? 21 : 24}
+			/>
+		{:else if group.domain === 'bsky.app'}
+			<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+				<path d={siBluesky.path} />
+			</svg>
 		{:else}
-			<p class="text-sm opacity-75" role="status">
-				{groups
-					? 'No public collections'
-					: live.pending
-						? 'Loading collections…'
-						: 'Collections unavailable'}
-			</p>
+			<Icon img={group.icon} size={21} />
 		{/if}
-	</div>
-</div>
+	</span>
+{/snippet}
 
-{#if groups?.length && open}
+{#if editing && !groups?.length && (guest || collections)}
+	<AppExample hint={guest ? 'Sign in to show your apps' : 'No public collections'}>
+		<div class="absolute inset-0 flex flex-wrap items-center justify-center gap-2 overflow-hidden">
+			{#each ['bsky.app', 'atmo.page', 'tangled.org'] as domain (domain)}
+				{#if look === 'technical'}<span class="domain">{domain}</span>{:else}
+					{@render mark(atmosphere(domain, did))}
+				{/if}
+			{/each}
+		</div>
+	</AppExample>
+{:else}
+	<div class="atmosphere" inert={editing && !!groups?.length}>
+		<div class="inside">
+			<div class="heading">{look === 'technical' ? 'My collections' : 'My Atmosphere'}</div>
+			{#if groups?.length}
+				{#if look === 'technical'}
+					<div class="domains">
+						{#each groups as group (group.domain)}
+							<a
+								class="domain"
+								target="_blank"
+								rel="noopener noreferrer"
+								href={safeHref(group.records)}
+							>
+								{group.domain}
+							</a>
+						{/each}
+					</div>
+				{:else}
+					<div
+						class="groups"
+						class:list={fit.list}
+						class:tight={fit.tight}
+						class:compact={fit.compact}
+						class:measured={bounds?.width && bounds?.height}
+						bind:contentRect={bounds}
+					>
+						{#each groups.slice(0, fit.visible) as group (group.domain)}
+							{@render entry(group)}
+						{/each}
+						{#if fit.more}
+							<button
+								class="group-link"
+								bind:this={trigger}
+								type="button"
+								aria-haspopup="dialog"
+								aria-label={`Show all collections, ${fit.more} more`}
+								onclick={() => (open = true)}
+							>
+								<span class="mark">+{fit.more}</span><span class="label">More</span>
+							</button>
+						{/if}
+					</div>
+				{/if}
+			{:else}
+				<p class="text-sm opacity-75" role="status">
+					{groups
+						? 'No public collections'
+						: live.pending
+							? 'Loading collections…'
+							: 'Collections unavailable'}
+				</p>
+			{/if}
+		</div>
+	</div>
+{/if}
+{#if !editing && groups?.length && open}
 	<Modal
 		bind:open
 		title="My Atmosphere"

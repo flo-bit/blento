@@ -98,7 +98,7 @@ for (const width of [1280, 390])
 		await tile('Clock');
 		await expect(sections).toHaveCount(1);
 		await expect(sections.first()).toContainText('Berlin');
-		await button('List, section settings').click();
+		await button('Edit list').click();
 		await page.getByRole('radio', { name: 'Grid', exact: true }).click();
 		await expect(sections.first()).toHaveAttribute('data-grid-canvas', 'true');
 		await expect(

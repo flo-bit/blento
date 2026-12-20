@@ -1,18 +1,19 @@
 <script lang="ts">
 	import type { CardViewProps } from '@atmo-dev/kit/page';
-	import { onMount } from 'svelte';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import LiveStatus from '../LiveStatus.svelte';
 	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
+	import MediaExample from '../music/MediaExample.svelte';
 	import MusicCard from '../music/MusicCard.svelte';
 	import { listenTracks } from '../music/tracks.ts';
 	import type { Listen } from './types.ts';
 
 	// `data.loaded`: the listens `load` read; in the browser only when the render had none.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
+	const username = $derived(String(settings.username ?? '').trim());
 	const live = useLive(
 		host,
 		(sources) =>
@@ -20,24 +21,22 @@
 				nodeFor('listenbrainzRecentListens', settings, host.did),
 				sources
 			),
-		() => !!data?.loaded || !settings.username
+		() => !!data?.loaded || !username,
+		() => username
 	);
 	const feed = $derived((data?.loaded ?? live.value) as Listen[] | undefined);
 	const history = $derived(listenTracks(feed));
 
 	// Artwork and Vinyl lead with one track, so they ask ListenBrainz what is playing: its own
 	// status, once, in the browser. Without an answer the newest listen stays "Last played".
-	let now = $state<Listen | null>(null);
-	onMount(() => {
-		const look = settings.look;
-		const sources = host.liveSources?.();
-		if (!settings.username || !sources || (look !== 'artwork' && look !== 'vinyl')) return;
-		loads.listenbrainzNowPlaying(sources, String(settings.username)).then(
-			(listen) => (now = listen as Listen | null),
-			() => {}
-		);
-	});
-	const playing = $derived(now ? listenTracks([now])[0] : undefined);
+	const lead = $derived(settings.look === 'artwork' || settings.look === 'vinyl' ? username : '');
+	const now = useLive(
+		host,
+		(sources) => loads.listenbrainzNowPlaying(sources, lead),
+		() => !lead,
+		() => lead
+	);
+	const playing = $derived(now.value ? listenTracks([now.value as Listen])[0] : undefined);
 	const tracks = $derived(
 		playing
 			? [
@@ -54,6 +53,8 @@
 <div class={['h-full', settings.label && 'pt-8']}>
 	{#if tracks.length}
 		<MusicCard {tracks} look={settings.look} live={!!playing} label="Recent listens" />
+	{:else if editing && !settings.username && !feed}
+		<MediaExample layout="history" look={settings.look} message="Add a ListenBrainz username" />
 	{:else if feed || !settings.username}
 		<p class="flex h-full items-center justify-center p-4 text-center text-sm opacity-75">
 			No recent listens found.

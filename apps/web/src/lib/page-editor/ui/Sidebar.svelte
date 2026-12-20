@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Button, Checkbox, Icon, IconButton, Input, Label, Tabs } from '@atmo-dev/kit';
-	import { ChevronDown, House, Trash2, Plus, FileText } from '@sketchyicons/svelte';
+	import { ChevronDown, House, Trash2, Plus, FileText, EyeOff } from '@sketchyicons/svelte';
 	import { navPage, setDraftNavigation } from '@atmo-dev/kit/page-editor/core';
 	import ProfileLayout from './ProfileLayout.svelte';
+	import type { ProfileDetails } from './ProfileFields.svelte';
+	import { masthead, setHeader } from '../header.ts';
 	import HeaderTools from '../canvas/HeaderTools.svelte';
 	import { sectionLook } from '../../page/section-look.ts';
 	import SectionSample from './SectionSample.svelte';
@@ -13,6 +15,7 @@
 
 	let {
 		ed,
+		profile,
 		split,
 		view = $bindable('pages'),
 		onguide,
@@ -21,6 +24,7 @@
 		onopen
 	}: {
 		ed: EditorState;
+		profile: ProfileDetails;
 		split: import('#lib/page-blocks/types.ts').SplitControls;
 		view?: string;
 		onguide: () => void;
@@ -31,6 +35,7 @@
 		onopen: () => void;
 	} = $props();
 
+	const { look, hasHeader, combined, hasProfile } = $derived(masthead(ed));
 	const id = $props.id();
 	const items = [
 		{ value: 'pages', label: 'Pages' },
@@ -78,6 +83,22 @@
 	}
 </script>
 
+{#snippet fixedRow(isProfile: boolean)}
+	<div class={rowHeader}>
+		<HeaderTools {ed} profile={isProfile ? profile : undefined} structure />
+		<IconButton
+			size="sm"
+			label={isProfile ? 'Hide profile' : 'Hide header'}
+			onclick={() => {
+				if (isProfile) ed.setProfile(ed.page, 'none');
+				else setHeader(ed, { layout: 'none', fade: look?.fade }, false);
+			}}
+		>
+			<Icon img={EyeOff} size={15} />
+		</IconButton>
+	</div>
+{/snippet}
+
 <Tabs
 	{items}
 	bind:value={view}
@@ -87,6 +108,9 @@
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
+				{#if hasProfile && combined}{@render fixedRow(true)}{/if}
+				{#if hasHeader}{@render fixedRow(false)}{/if}
+				{#if hasProfile && !combined}{@render fixedRow(true)}{/if}
 				{#each ed.content as section, index (section.id)}
 					{@const open = openSection === section.id}
 
@@ -152,7 +176,6 @@
 			</div>
 		{:else}
 			<div class="grid grid-cols-1 gap-0.5">
-				<HeaderTools {ed} structure />
 				{#each ordered as { page: item, slot }, index (item.rkey)}
 					{@const open = openPage === item.rkey}
 					{@const home = item === ed.home}

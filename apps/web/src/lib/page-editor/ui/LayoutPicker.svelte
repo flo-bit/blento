@@ -65,26 +65,22 @@
 				class="border-base-200 dark:border-base-700 bg-base-50 dark:bg-base-950 text-base-500 dark:text-base-400 group-aria-pressed:border-accent-500 relative block aspect-[4/3] w-full overflow-hidden rounded-lg border p-1.5"
 			>
 				{#if key === 'stack'}
-					<span class="grid h-full content-start gap-1">
+					<span class="grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-1">
 						<span class="flex items-center gap-1">
 							<span class="size-2 shrink-0 rounded-full bg-current opacity-40"></span>
 							{@render text(0, 'w-1/2!')}
 						</span>
 						{@render text(0)}
-						{@render photo(0, 'h-7 w-full rounded-sm')}
-						<span class="flex items-center gap-1 pt-0.5">
-							<span class="size-2 shrink-0 rounded-full bg-current opacity-40"></span>
-							{@render text(1, 'w-1/3!')}
-						</span>
+						{@render photo(0, 'h-full w-full rounded-sm')}
 					</span>
 				{:else if key === 'list'}
-					<span class="grid h-full content-start gap-1">
+					<span class="grid h-full grid-rows-3 gap-1">
 						{#each [0, 1, 2] as i (i)}
 							<span class="flex items-center gap-1">
 								<span class="grid min-w-0 flex-1 gap-0.5">
 									{@render text(i)}{@render text(i + 3, 'opacity-20')}
 								</span>
-								{@render photo(i, 'size-3.5 shrink-0 rounded-[2px]')}
+								{@render photo(i, 'aspect-square h-full shrink-0 rounded-[2px]')}
 							</span>
 						{/each}
 					</span>

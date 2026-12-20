@@ -12,6 +12,7 @@
 		prefs,
 		ratios,
 		children,
+		trailing,
 		boundaries,
 		editing = false
 	}: {
@@ -20,9 +21,12 @@
 		prefs: Preferences;
 		ratios: number[];
 		children: Snippet<[number]>;
+		trailing?: Snippet;
 		editing?: boolean;
 		boundaries?: Snippet<[number, number, number, number]>;
 	} = $props();
+	// The editor's add slot shares the rail's sizing and snap stops, but has no media id.
+	const tiles = $derived(trailing ? [...ids, null] : ids);
 	let layout = $derived(kind === 'gallery' ? prefs.layout : kind);
 	let rail = $derived(['Filmstrip', 'Slideshow', 'carousel', 'marquee'].includes(layout));
 	let track = $state<HTMLDivElement>();
@@ -199,7 +203,7 @@
 		class:editing
 		onscroll={(e) => (position = e.currentTarget.scrollLeft)}
 	>
-		{#each ids as id, i (id)}
+		{#each tiles as id, i (id)}
 			{@const basis = bases[i]}
 			<div
 				data-media-id={id}
@@ -209,7 +213,7 @@
 					'--basis': basis ? `${Math.max(0, basis - 1)}px` : undefined
 				})}
 			>
-				{@render children(i)}
+				{@render (id === null && trailing ? trailing : children)(i)}
 				{#if i === 0 && !rail && boundaries}{@render boundaries(columns, limit, gap, width)}{/if}
 			</div>
 		{/each}
@@ -345,6 +349,9 @@
 		width: min(86cqw, var(--tile));
 		aspect-ratio: 1;
 		container: card / size;
+	}
+	[data-layout='carousel'].editing .tile {
+		width: min(86cqw, var(--tile), calc(100cqw - var(--gap) - 36px));
 	}
 	[data-layout='carousel'] .tile:only-child {
 		width: min(100%, var(--tile));

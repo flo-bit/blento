@@ -1,58 +1,41 @@
-/** Orbit: a sleeve, the three recordings, and the notes on the reverse. */
-import {
-	block,
-	siteOf,
-	grid,
-	photo,
-	place,
-	SITE,
-	written,
-	type Section
-} from './preview-content.ts';
+/** Orbit is a listening journal, not the featured musician’s own site. */
+import { withSectionLook } from '#lib/page/section-look.ts';
+import { grid, place, siteOf, written, type Section } from './preview-content.ts';
 import { prose } from './preview-notes.ts';
 
-const display = (id: string, text: string, verticalAlign = 'center') =>
+const journal = siteOf('music');
+const heading = (id: string, text: string, look: string) =>
 	written(
 		id,
 		'text',
-		{ text },
-		{ style: { surface: 'transparent', look: 'display', verticalAlign } }
+		{ text, textAlign: look === 'display' ? 'left' : 'right' },
+		{ style: { surface: 'transparent', look, verticalAlign: 'center' } }
 	);
-const track = (id: string, title: string, duration: string) =>
-	written(id, 'link', {
-		href: `${SITE}/home/preview/music/${id}.mp3`,
-		title: `${title} · ${duration}`
-	});
 
-const sleeve = siteOf('music');
 export const music = (): Section[] => [
 	grid(
 		'release',
 		[
-			place(photo('orbit'), [0, 0, 5, 5], [0, 0, 4, 4]),
-			place(display('record', 'Orbit', 'bottom'), [5, 0, 3, 3], [4, 0, 4, 2]),
-			place(display('name-page', sleeve.name), [5, 3, 3, 2], [4, 2, 4, 1]),
-			place(display('intro', sleeve.description), [0, 5, 8, 2], [4, 3, 4, 1])
+			place(heading('name-page', journal.name, 'display'), [0, 0, 3, 2], [0, 0, 2, 1]),
+			place(heading('intro', journal.description, 'auto'), [3, 0, 3, 2], [2, 0, 6, 1]),
+			place(
+				written(
+					'album',
+					'plyr-fm-collection',
+					{ href: 'https://plyr.fm/embed/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s' },
+					{ style: { look: 'album' } }
+				),
+				[0, 2, 8, 13],
+				[0, 1, 8, 4]
+			)
 		],
-		{ width: 'wide', space: 'compact' }
+		{ width: 'normal', space: 'compact' }
 	),
-	block(
-		'tracks',
-		'links',
-		[
-			track('near-side', 'Near Side', '0:38'),
-			track('transit', 'Transit', '0:38'),
-			track('afterglow', 'Afterglow', '0:31')
-		],
-		undefined,
-		{ width: 'wide', space: 'compact' }
-	),
-	prose(
-		'liner',
-		'## Liner notes\n\nI started with the swaying keys on *Near Side*. On *Transit*, listen for the two bars where the drums drop out and the plucked synths keep time. *Afterglow* is in 6/8. With headphones on, you can follow the echoes from ear to ear.'
-	),
-	prose(
-		'sleeve',
-		'## Music & artwork\n\nThree miniatures for synthesizer, made without samples. The sleeve was drawn in code, with fifteen fine lines tracing each planet’s path.'
+	withSectionLook(
+		prose(
+			'liner',
+			'## Liner notes\n\nOn *demos*, [David Hawk](https://plyr.fm/u/eurocity.band) collects three sketches: a tape demo, a rain demo and a first day with a harmonica.'
+		),
+		{ width: 'normal' }
 	)
 ];

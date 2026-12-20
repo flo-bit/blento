@@ -40,7 +40,20 @@
 	class="block w-full overflow-hidden"
 	fill="currentColor"
 >
-	{#if kind === 'grid'}
+	{#if kind === 'profile'}
+		<circle cx="35" cy="39" r="19" fill={accent} />
+		<circle cx="35" cy="34" r="6" fill="white" />
+		<path d="M24 50a11 9 0 0 1 22 0" fill="white" />
+		{@render tile(64, 21, 49, 7, true)}{@render lines(64, 36, 64)}
+	{:else if kind === 'header'}
+		{@render tile(14, 15, 32, 7, true)}{@render tile(64, 16, 18, 5)}{@render tile(
+			88,
+			16,
+			18,
+			5
+		)}{@render tile(112, 16, 18, 5)}
+		{@render tile(14, 31, 116, 35)}
+	{:else if kind === 'grid'}
 		{@render tile(13, 10, 57, 28, true)}{@render tile(74, 10, 27, 28)}{@render tile(
 			105,
 			10,

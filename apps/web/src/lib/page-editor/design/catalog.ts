@@ -332,7 +332,8 @@ export type Choice = {
 	/** Fine edits made under Customize, written over the theme's own. */
 	tweaks?: Tweaks;
 };
-export type Tweaks = Partial<{
+// Missing means unchanged. Auto explicitly clears an optional type override.
+export type Tweaks = { [K in keyof TypeChoices]?: TypeChoices[K] | 'auto' } & Partial<{
 	headingFont: FontId;
 	bodyFont: FontId;
 	cardRadius: Radius;
@@ -482,8 +483,19 @@ export function applyChoice(
 		if (bodyLeading) theme.bodyLeading = bodyLeading;
 		else delete theme.bodyLeading;
 	}
-	for (const [key, tweak] of Object.entries(choice.tweaks ?? {}))
-		theme[key] = key === 'headingFont' || key === 'bodyFont' ? face(tweak as FontId) : tweak;
+	for (const [key, tweak] of Object.entries(choice.tweaks ?? {})) {
+		if (tweak === 'auto') delete theme[key];
+		else theme[key] = key === 'headingFont' || key === 'bodyFont' ? face(tweak as FontId) : tweak;
+	}
+	// Fine edits alone must not replace a site's own colors or pin its automatic scheme.
+	if (
+		design === current.design &&
+		palette === current.palette &&
+		scheme === current.scheme &&
+		overrides === current.overrides &&
+		choice.locked === current.locked
+	)
+		return theme;
 	const pair = palettes[palette];
 	const [paper, , , accent] = pair[scheme];
 	Object.assign(theme, {

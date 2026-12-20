@@ -5,11 +5,12 @@
 	 * place. One + adds elements, sections and pages; settings open next to what they set; the
 	 * sidebar holds the structure. Every change is a core command (undo, drafts, save pipeline).
 	 */
-	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
 	import NewLink from './ui/NewLink.svelte';
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
 	import { resolveTheme } from '@atmo-dev/kit/page-theme';
+	import { readType } from '#lib/page/typography.ts';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
@@ -18,7 +19,7 @@
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import { canonicalHost } from '#lib/subdomains/domains.ts';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import {
 		Button,
 		Icon,
@@ -100,7 +101,7 @@
 	import { importTrial, readTrial, type Trial, type TrialWriter } from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
-	import Sheet from './ui/Sheet.svelte';
+	import Sheet, { editorSheets } from './ui/Sheet.svelte';
 	import Sidebar from './ui/Sidebar.svelte';
 	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
@@ -111,10 +112,12 @@
 	import { headerSlots, readHeader } from '#lib/page/header.ts';
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
+	import SourceControls from './ui/SourceControls.svelte';
 	import { sectionMotion } from './canvas/section-motion.ts';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
 	import InlineCrop from './canvas/InlineCrop.svelte';
+	import { IMAGE_MENU, type ImageMenu } from './canvas/ImageAction.svelte';
 	import { isSectionPhoto, photoViews } from '../page/section-photo.ts';
 	import { hasSectionContent } from '../page/layout.ts';
 	import { sectionLook, publicLook } from '../page/section-look.ts';
@@ -221,11 +224,18 @@
 		untrack(() => contentFirst)
 	);
 	editorCoverLinks(ed);
+	// Let Settings close during compression, but never carry a replacement
+	// into Preview, another page, or past the lifetime of this editor.
+	$effect(() => {
+		if (ed.open && !ed.preview) return ed.imageChanges.clear;
+	});
 	if (guest && localProjects && untrack(() => !v3.write)) {
 		ed.projects = guestProjects(ed);
 		setProjects({ projects: () => ed.projects?.views });
 	}
 	guest?.setupNavigation?.(ed);
+	ed.ownerPds = () =>
+		owner && ed.did === initial.did && v3.doc.did === initial.did ? v3.pds : undefined;
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);
 	if (!guest && host.viewer?.did === initial.did)
@@ -484,6 +494,7 @@
 	const designStored = $derived.by(() => {
 		const resolved = resolveTheme(storedTheme);
 		return {
+			...readType(storedTheme),
 			headingFont: resolved.headingFont.id ?? 'geist',
 			bodyFont: resolved.bodyFont.id ?? 'geist',
 			cardRadius: resolved.cardRadius,
@@ -491,8 +502,10 @@
 			surface: resolved.surface
 		};
 	});
+	const closeSheets = editorSheets();
 	let priorSidebar = false;
 	function showDesign() {
+		closeSheets();
 		ed.select(null);
 		adding = null;
 		priorSidebar = sidebar;
@@ -616,32 +629,16 @@
 	let adding = $state<AddKind | null>(null);
 	let plus = $state<HTMLButtonElement | null>(null);
 	let added = false;
+	let insertionTrigger: HTMLElement | null = null;
+	function rememberInsertionTrigger() {
+		insertionTrigger =
+			document.activeElement?.closest<HTMLElement>(
+				'[data-seam], [data-free], [data-insertion-trigger]'
+			) ?? null;
+	}
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<
-		Record<string, { editText?(id: string): void; addContent?(): void; stacked?(): boolean }>
-	>({});
-	function contentAction(section: PageNode) {
-		const kind = kindOf(section);
-		if (['grid', 'links', 'canvas', 'carousel', 'marquee', 'now'].includes(kind))
-			return () => addLocal(section);
-		if (kind === 'list' && readFeed(section)) return () => ed.openFeed(readFeed(section)!, section);
-		if (kind === 'guestbook' && section.children?.length) return;
-		if (
-			[
-				'gallery',
-				'accordion',
-				'timeline',
-				'hero',
-				'neighbors',
-				'webring',
-				'buttons',
-				'stickers',
-				'guestbook'
-			].includes(kind)
-		)
-			return () => grids[section.id]?.addContent?.();
-	}
+	let grids = $state<Record<string, { editText?(id: string): void; stacked?(): boolean }>>({});
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
 		element: Element;
@@ -671,6 +668,8 @@
 			target = element ? { id, element } : null;
 		});
 	});
+	const imageMenu = setContext<ImageMenu>(IMAGE_MENU, new SvelteMap());
+	const imageTools = $derived(ed.selected ? imageMenu.get(ed.selected) : undefined);
 	let selected = $derived(ed.selectedNode);
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
 	const headerLook = $derived(readHeader(ed.page.value.theme));
@@ -724,7 +723,10 @@
 		'timeline'
 	]);
 	let editingPosition: { page: string; y: number } | undefined;
+	let previewButton = $state<HTMLButtonElement | null>(null);
+	let editButton = $state<HTMLButtonElement | null>(null);
 	function togglePreview() {
+		closeSheets();
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
 		ed.preview = !ed.preview;
@@ -746,21 +748,28 @@
 			adding = null;
 			helpOpen = false;
 			siteOpen = false;
-		} else {
-			const previous = editingPosition;
-			void tick().then(() =>
+		}
+		const preview = ed.preview;
+		const previous = editingPosition;
+		void tick().then(() => {
+			if (ed.preview !== preview) return;
+			(preview ? editButton : previewButton)?.focus({ preventScroll: true });
+			if (preview) window.scrollTo({ top: 0, behavior: 'instant' });
+			else
 				requestAnimationFrame(() => {
 					if (!ed.preview && previous?.page === ed.open)
 						window.scrollTo({ top: previous.y, behavior: 'instant' });
-				})
-			);
-		}
+				});
+		});
 	}
-	function showSite() {
+	async function showSite() {
+		closeSheets();
 		ed.select(null);
 		if (small.current) sidebar = false;
+		// Release the old focus scope before Kit captures the modal's return target.
+		await tick();
+		siteButton?.focus({ preventScroll: true });
 		siteOpen = true;
-		styled = true;
 	}
 	function panel(view: string) {
 		ed.select(null);
@@ -772,7 +781,7 @@
 		helpOpen = false;
 		setTimeout(() => {
 			if (step === 'card') add('elements');
-			if (step === 'style') showSite();
+			if (step === 'style') showDesign();
 			if (step === 'preview') togglePreview();
 			if (step === 'structure') panel('sections');
 			if (step === 'publish') {
@@ -808,11 +817,16 @@
 		}
 	}
 	function addLocal(section: PageNode) {
+		rememberInsertionTrigger();
+		ed.select(null);
+		ed.slot = null;
+		ed.currentId = section.id;
 		ed.beginAdd('local', section);
 		adding = 'elements';
 	}
 	function add(to: AddKind, after?: PageNode, before = false) {
 		if (ed.contentOnly) return;
+		rememberInsertionTrigger();
 		if (to === 'elements' || to === 'sections')
 			ed.beginAdd(before ? 'before' : after ? 'seam' : 'global', after);
 		else ed.endAdd();
@@ -897,7 +911,9 @@
 		if (!settings && kind === 'image' && filePicker) {
 			adding = null;
 			filePicker.multiple =
-				ed.cardSlot?.card === 'new' || ed.insertion?.collection?.preset === 'gallery';
+				ed.cardSlot?.card === 'new' ||
+				ed.insertion?.collection?.preset === 'gallery' ||
+				ed.insertion?.collection?.preset === 'carousel';
 			filePicker.value = '';
 			filePicker.click();
 			return;
@@ -967,7 +983,11 @@
 		// The chooser may finish closing after focus has already arrived. Escape
 		// puts focus on the card itself; don't reopen its text field in that case.
 		if (node.contains(document.activeElement)) return;
-		node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		node.scrollIntoView({
+			block: 'nearest',
+			behavior:
+				touch || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+		});
 		if (ed.settingsOpen) return;
 		node.focus({ preventScroll: true });
 		const type = ed.selectedNode && ed.typeOf(ed.selectedNode)?.type;
@@ -979,7 +999,9 @@
 	function closeFocus(event: Event) {
 		const id = ed.selected;
 		event.preventDefault();
-		if (!added && !id) return plus?.focus({ preventScroll: true });
+		const origin = insertionTrigger;
+		insertionTrigger = null;
+		if (!added && !id) return (origin?.isConnected ? origin : plus)?.focus({ preventScroll: true });
 		if (added) {
 			added = false;
 			return void setTimeout(() => {
@@ -990,7 +1012,14 @@
 				if (ed.selected === id && !ed.settingsOpen) focusAdded();
 			}, 60);
 		}
-		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
+		if (!id) return;
+		const key = CSS.escape(id);
+		// Crop has its own focus target (and may already have opened a modal).
+		if (anchor?.matches('.edit-image[hidden]')) return;
+		const trigger =
+			document.querySelector<HTMLElement>(`[data-section-handle] [data-settings="${key}"]`) ??
+			document.querySelector<HTMLElement>(`[data-node="${key}"]`);
+		trigger?.focus({ preventScroll: true });
 	}
 	const split: import('../page-blocks/types.ts').SplitControls = {
 		stacked: (id) => grids[id]?.stacked?.() ?? ed.arrangement === 'default',
@@ -1001,10 +1030,11 @@
 	};
 	function onslot(
 		section: PageNode,
-		cell: Cell | import('../page/split.ts').SplitSide,
+		cell: Cell | { index: number } | import('../page/split.ts').SplitSide,
 		quick?: 'text' | 'image' | 'link' | 'grain-gallery'
 	) {
 		if (ed.contentOnly && !quick) return;
+		rememberInsertionTrigger();
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.beginAdd(
@@ -1098,6 +1128,8 @@
 			// Escape belongs to the reader first, not to the preview behind it.
 			if (
 				event.key === 'Escape' &&
+				!event.defaultPrevented &&
+				!publishOpen &&
 				!(event.target instanceof Element && event.target.closest('[role=dialog], dialog[open]'))
 			)
 				togglePreview();
@@ -1259,6 +1291,12 @@
 			site.profile?.avatar
 		);
 	});
+	const profile = $derived({
+		avatar,
+		onphoto,
+		fallbackName: site.profile?.displayName || site.handle,
+		fallbackDescription: site.profile?.description ?? ''
+	});
 </script>
 
 <svelte:window
@@ -1300,6 +1338,7 @@
 {#snippet structure()}
 	<Sidebar
 		{ed}
+		{profile}
 		{split}
 		bind:view={tab}
 		onguide={() => {
@@ -1313,7 +1352,7 @@
 {/snippet}
 
 <div
-	class="[--atmo-nav-top:3.5rem] [--atmo-sidebar-width:296px]"
+	class="[--atmo-sidebar-width:296px]"
 	data-page-editor="v3"
 	inert={!!original}
 	data-designing={original ? '' : undefined}
@@ -1368,17 +1407,16 @@
 					}}
 				/>
 			</Dialog>
-		{:else if newLink}<NewLink
+		{:else if newLink}
+			{@const social = newLink.type.cardType === 'bigsocial'}
+			{@const bigIcon = newLink.type.type === 'bigsocial'}
+			{@const alternate =
+				social && ed.fitting.find((e) => e.type.type === (bigIcon ? 'social-icons' : 'bigsocial'))}
+			<NewLink
 				{ed}
-				social={newLink.type.cardType === 'bigsocial'}
-				onswitch={newLink.type.cardType === 'bigsocial'
-					? () => {
-							const target = newLink?.type.type === 'bigsocial' ? 'social-icons' : 'bigsocial';
-							const entry = ed.fitting.find((e) => e.type.type === target);
-							if (entry) newLink = entry;
-						}
-					: undefined}
-				bigIcon={newLink.type.type === 'bigsocial'}
+				{social}
+				{bigIcon}
+				onswitch={alternate ? () => (newLink = alternate) : undefined}
 				initial={linkPrefill}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}
@@ -1401,7 +1439,7 @@
 			/>{/if}
 		<header
 			class:hidden={!!original}
-			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex h-14 items-center gap-0.5 border-b bg-white/95 px-1.5 backdrop-blur-md max-[370px]:gap-0 sm:gap-1.5 sm:px-4"
+			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex items-center border-b bg-white/95 backdrop-blur-md sm:gap-1.5"
 		>
 			{#if !ed.preview}
 				{#if !ed.contentOnly}
@@ -1425,8 +1463,8 @@
 				<IconButton label="Redo" disabled={!ed.snap.canRedo} onclick={() => ed.redo()}>
 					<Icon img={Redo2} size={18} />
 				</IconButton>
-			{:else}<span class="px-2 text-sm font-medium">Preview</span>{/if}
-			<span class="flex-1"></span>
+			{:else}<span class="px-2 text-sm font-medium max-sm:sr-only">Preview</span>{/if}
+			<span class="flex-1" class:hidden={ed.preview && small.current}></span>
 			{#if !small.current || ed.preview}
 				<ToggleGroup
 					aria-label="Arrangement"
@@ -1449,7 +1487,13 @@
 				</ToggleGroup>
 				<span class="flex-1"></span>
 			{/if}
-			{#if ed.preview}<Button variant="secondary" size="sm" onclick={togglePreview}>
+			{#if ed.preview}<Button
+					bind:ref={editButton}
+					variant="secondary"
+					class="min-w-11 max-sm:mr-1.5 max-[380px]:[&_svg]:hidden"
+					size="sm"
+					onclick={togglePreview}
+				>
 					<Icon img={PenLine} size={16} />Edit
 				</Button>
 			{:else}
@@ -1471,11 +1515,11 @@
 				>
 					<Icon img={Gear} size={19} />
 				</IconButton>
-				<IconButton label="Preview" onclick={togglePreview}>
+				<IconButton bind:ref={previewButton} label="Preview" onclick={togglePreview}>
 					<Icon img={Eye} size={19} />
 				</IconButton>
 			{/if}
-			{#if guest}<div class={ed.preview ? 'hidden' : 'flex items-center gap-2'}>
+			{#if guest}<div class="flex items-center gap-2">
 					<GuestDraft
 						bind:this={guestDraft}
 						oncancelDiscard={() => siteButton?.focus({ preventScroll: true })}
@@ -1486,7 +1530,7 @@
 						{buffered}
 						bind:open={publishOpen}
 					/>
-				</div>{:else if !ed.preview}
+				</div>{:else}
 				<Button
 					bind:ref={publishButton}
 					size="sm"
@@ -1506,13 +1550,12 @@
 		>
 			<SiteSettings
 				{ed}
-				{avatar}
+				{profile}
 				{favicon}
 				{openGraphImage}
 				{preparing}
 				{pictureError}
 				{chooseImage}
-				{onphoto}
 				{owner}
 				name={String(ed.doc.site.value.name || getName(site))}
 				onaddress={addresses
@@ -1628,19 +1671,15 @@
 						scaled && 'origin-top-left'
 					]}
 				>
-					{#if !ed.preview && !ed.contentOnly}<HeaderTools {ed} />{/if}
 					{#snippet identity()}
 						<Profile
 							{ed}
-							{avatar}
-							{onphoto}
+							{profile}
 							header={headerLook?.separate ? slots.profileLayout : headerLook?.layout}
 							separate={headerLook?.separate}
-							fallbackName={site.profile?.displayName || site.handle}
-							fallbackDescription={site.profile?.description ?? ''}
 						/>
 					{/snippet}
-					{#snippet masthead()}
+					{#snippet navigation()}
 						{#if headerLook}
 							<Header
 								layout={headerLook.layout}
@@ -1654,16 +1693,28 @@
 							>
 								{#snippet links()}<HeaderLinks {ed} />{/snippet}
 							</Header>
+						{:else if ed.menu.length}
+							<HeaderLinks
+								{ed}
+								class={`mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12 ${column} ${narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'}`}
+							/>
 						{/if}
 					{/snippet}
-					{#if headerLook && !slots.rail}
-						{@render masthead()}
-					{:else if !headerLook && ed.menu.length}
-						<HeaderLinks
-							{ed}
-							class={`mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 px-8 pt-6 text-sm font-medium @5xl/wrapper:px-12 ${column} ${narrow ? '@5xl/wrapper:max-w-xl' : '@5xl/wrapper:max-w-4xl'}`}
-						/>
-					{/if}
+					{#snippet masthead()}
+						{#if !ed.preview && !ed.contentOnly && ed.menu.length && headerLook?.layout !== 'none'}
+							<div data-edit-region class="relative flow-root">
+								{@render navigation()}
+								<div
+									class="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex max-w-lg justify-end px-3 @5xl/wrapper:max-w-4xl [&_button]:pointer-events-auto"
+								>
+									<HeaderTools {ed} />
+								</div>
+							</div>
+						{:else}
+							{@render navigation()}
+						{/if}
+					{/snippet}
+					{#if !slots.rail}{@render masthead()}{/if}
 					<div
 						data-preview={ed.preview || undefined}
 						data-header-fade={(ed.preview && headerLook?.fade) || undefined}
@@ -1690,14 +1741,7 @@
 							</div>
 						{:else if side}
 							<div class="@5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
-								<Profile
-									{ed}
-									{avatar}
-									fallbackName={site.profile?.displayName || site.handle}
-									fallbackDescription={site.profile?.description ?? ''}
-									{onphoto}
-									side
-								/>
+								<Profile {ed} {profile} side />
 							</div>
 						{:else}
 							<div></div>
@@ -1709,13 +1753,7 @@
 								</div>
 							{:else if ed.profile && !side && !headerLook}
 								<div data-profile-column class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
-									<Profile
-										{onphoto}
-										{ed}
-										{avatar}
-										fallbackName={site.profile?.displayName || site.handle}
-										fallbackDescription={site.profile?.description ?? ''}
-									/>
+									<Profile {ed} {profile} />
 								</div>
 							{/if}
 							{#each ed.content as section (section.id)}
@@ -1762,6 +1800,8 @@
 												// Raised while in use, so its seam control paints over the next section.
 												'group/section relative scroll-mt-20 -outline-offset-2 focus-within:z-[1] hover:z-[1]',
 												current && 'z-[1]',
+												// Leave the first boundary accessible below the sticky editor bar.
+												!ed.contentOnly && ed.content[0] === section && 'mt-5',
 												kind === 'grid'
 													? 'px-2 pt-4 pb-8 lg:px-8 lg:pt-8'
 													: (isBlock(kind) || kind === 'links') &&
@@ -1794,9 +1834,16 @@
 													{touch}
 													stacked={kind === 'split' && split.stacked(section.id)}
 													hidden={!!look.hidden}
-													addContent={contentAction(section)}
 													insert={(before) => add('sections', section, before)}
 												/>
+											{/if}
+											{#if !ed.contentOnly && isConnected(section)}
+												<div
+													class="bg-base-50 text-base-700 dark:bg-base-900 dark:text-base-200 relative mx-auto mb-2 flex h-8 w-fit max-w-full items-center rounded-full"
+													class:mt-6={kind === 'list'}
+												>
+													<SourceControls {ed} {section} />
+												</div>
 											{/if}
 											{#if isBlock(kind) && Block}
 												<Block
@@ -1860,6 +1907,20 @@
 														Made in another app. It stays as it is.
 													</p>
 												{/if}
+											{/if}
+											{#if !ed.contentOnly && (kind === 'canvas' || kind === 'marquee')}
+												<Button
+													size="sm"
+													variant="ghost"
+													data-free
+													class="mx-auto mt-2 flex gap-1"
+													onclick={(event) => {
+														event.stopPropagation();
+														addLocal(section);
+													}}
+												>
+													<Icon img={Plus} size={15} />Add content
+												</Button>
 											{/if}
 										</section>
 									</SectionFrame>
@@ -1976,7 +2037,7 @@
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
 				onCloseAutoFocus={closeFocus}
-				title={ed.nameOf(selected)}
+				title={imageTools && !contextCard ? 'Edit image' : ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
 				side={selectedCard ? 'right' : 'bottom'}
@@ -1984,11 +2045,14 @@
 			>
 				{#key selected.id}
 					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
-					{:else}<Settings
+					{:else}
+						{#if imageTools}<div class="mb-4">{@render imageTools()}</div>{/if}
+						<Settings
 							{ed}
 							node={selected}
 							{touch}
 							{split}
+							onCanvas
 							structure={!selectedCard && !ed.contentOnly}
 						/>{/if}
 				{/key}
@@ -1996,9 +2060,7 @@
 		{/if}
 
 		{#if !ed.preview && !ed.contentOnly}
-			<div
-				class="floating-add pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-6 sm:bottom-6"
-			>
+			<div class="floating-add pointer-events-none fixed z-30">
 				<AddButton
 					bind:ref={plus}
 					onchoose={add}
@@ -2172,13 +2234,36 @@
 	.editor-header.hidden {
 		display: none;
 	}
-	@media (max-width: 440px) {
-		.editor-header {
-			gap: 0;
-			padding-inline: 3px;
+	[data-page-editor] {
+		--atmo-nav-top: calc(3.5rem + env(safe-area-inset-top));
+	}
+	.editor-header {
+		--gutter: clamp(6px, 2vw, 16px);
+		height: var(--atmo-nav-top);
+		padding-top: env(safe-area-inset-top);
+		padding-left: max(var(--gutter), env(safe-area-inset-left));
+		padding-right: max(var(--gutter), env(safe-area-inset-right));
+	}
+	.floating-add {
+		--edge: clamp(1rem, 3vw, 1.5rem);
+		right: calc(var(--edge) + env(safe-area-inset-right));
+		bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+	}
+	main :global([data-node]) {
+		scroll-margin-block: calc(var(--atmo-nav-top) + 1.5rem) calc(5rem + env(safe-area-inset-bottom));
+	}
+	@media (width < 48rem) {
+		.editor-header :global(button) {
+			min-height: 42px;
+		}
+		.editor-header :global([role='radio']) {
+			display: grid;
+			place-items: center;
 		}
 		.editor-header :global(button[aria-label]) {
-			width: clamp(28px, 9vw, 38px);
+			width: 44px;
+			min-width: 0;
+			flex-shrink: 1;
 			padding-inline: 0;
 		}
 	}
@@ -2198,8 +2283,7 @@
 				[data-remove],
 				[data-text-scale],
 				[data-media-id] .grip,
-				.media-tools .actions button[title='Delete'],
-				[aria-label='carousel editor'] .media-tools .add button:first-child
+				.media-tools .actions button[title='Delete']
 			)
 		) {
 		display: none;
@@ -2348,7 +2432,7 @@
 				color 120ms;
 		}
 	}
-	@media (width < 48rem) {
+	@media (width < 48rem), (pointer: coarse) {
 		main:has(:global(:is(input:not([type='file']), textarea, [contenteditable='true']):focus))
 			~ .floating-add {
 			visibility: hidden;

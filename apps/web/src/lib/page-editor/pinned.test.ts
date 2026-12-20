@@ -89,6 +89,10 @@ it("keeps another account's pin as that account's", async () => {
 	ed.addElement(element, { did: other });
 	const id = ed.selected!;
 	expect(pinnedPost.read(ed.find(id)!.node)).toEqual({ did: other });
+	expect(ed.editCard(ed.find(id)!.node, {})).toBeUndefined();
+	expect(pinnedPost.read(ed.find(id)!.node)).toEqual({});
+	expect(ed.editCard(ed.find(id)!.node, { did: other })).toBeUndefined();
+	expect(pinnedPost.read(ed.find(id)!.node)).toEqual({ did: other });
 	await ed.core.refreshWritable();
 	expect((await ed.core.save()).error).toBeFalsy();
 	const record = repo.records.get(`page.atmo.page/${ed.open}`)!.value;

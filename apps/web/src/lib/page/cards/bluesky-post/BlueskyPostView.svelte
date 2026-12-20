@@ -2,6 +2,7 @@
 	import type { CardViewProps } from '@atmo-dev/kit/page';
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { toFitPost } from '../fit/adapt.ts';
+	import FeedExample from '../articles/FeedExample.svelte';
 	import PostCard from '../fit/PostCard.svelte';
 	import PostReader from '../fit/PostReader.svelte';
 	import type { FitPost } from '../fit/types.ts';
@@ -10,7 +11,7 @@
 	import * as loads from '../loads.ts';
 
 	// `data.loaded`: the post view `load` read; in the browser only when the render had none.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
 	const live = useLive(
@@ -22,7 +23,7 @@
 	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 </script>
 
-<div class={['h-full', settings.label && 'pt-8']}>
+<div inert={editing && !!post} class={['h-full', settings.label && 'pt-8']}>
 	{#if post}
 		<PostCard
 			{post}
@@ -30,6 +31,8 @@
 			showAuthor={post.author.did !== host.did}
 			read={(post, trigger) => (reading = { post, trigger })}
 		/>
+	{:else if editing && !settings.uri}
+		<FeedExample kind="posts" look={settings.look} hint="Add a Bluesky post URL" />
 	{:else}
 		<LiveStatus
 			pending={live.pending && !!settings.uri}

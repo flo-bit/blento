@@ -78,7 +78,7 @@ test('search and arrows follow the active picker panel and keep the destination 
 	await plus(page).click();
 	for (const [tab, first, second] of [
 		['Content', 'Link', 'Text'],
-		['Layouts', 'Grid', 'List'],
+		['Layouts', 'Header', 'Grid'],
 		['Content', 'Link', 'Text']
 	]) {
 		await page.getByRole('tab', { name: tab }).click();
@@ -90,7 +90,7 @@ test('search and arrows follow the active picker panel and keep the destination 
 		await page.keyboard.press('ArrowUp');
 		await expect(search(page)).toBeFocused();
 	}
-	await button(page, 'Bluesky').click();
+	await button(page, 'Posts').click();
 	await expect(page.locator('[data-integration]')).toBeVisible();
 	await expect(page.getByRole('button', { name: /Adding to Grid, clear selection/ })).toBeVisible();
 });
@@ -128,7 +128,8 @@ test.describe('touch settings', () => {
 		await section.locator('[data-settings=canvas]').tap();
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await page.keyboard.press('Escape');
-		await button(page, 'Delete Canvas section').tap();
+		await button(page, 'More actions for Canvas').tap();
+		await page.getByRole('menuitem', { name: 'Delete section' }).tap();
 		await expect(section).toHaveCount(0);
 		await page.getByTitle('Undo', { exact: true }).tap();
 		await expect(section).toHaveCount(1);
@@ -151,10 +152,14 @@ test('Structure, keyboard page creation and sticker search stay reachable', asyn
 	await expect(page.getByLabel('Page title', { exact: true })).toHaveCount(0);
 });
 test('RSS is a native updating section and a tile in a grid', async ({ page }) => {
+	const url = 'https://example.org/feed.xml';
+	await page.route('**/api/article-discovery?*', (route) =>
+		route.fulfill({ json: { kind: 'feed', url, feed: url } })
+	);
 	async function rss() {
-		await add(page, 'RSS');
-		await page.getByLabel('RSS feed URL').fill('https://example.org/feed.xml');
-		await page.getByRole('button', { name: /^Recent items/ }).click();
+		await add(page, url);
+		await expect(page.getByLabel('Article, blog, feed or Atmosphere handle')).toHaveValue(url);
+		await button(page, 'Recent articles').click();
 	}
 	await rss();
 	await expect.poll(() => order(page)).toEqual(['list']);

@@ -239,11 +239,13 @@ test('a second section, a second page, the look', async ({ page }) => {
 	await page.getByRole('tab', { name: 'Pages' }).click();
 	await shot(page, '71-sidebar-pages');
 	await page.getByRole('button', { name: 'Site settings' }).click();
-	await page.getByRole('tab', { name: 'Themes' }).click();
-	await page.getByRole('radio', { name: 'Minimal' }).click();
-	await page.getByRole('radio', { name: 'Dark' }).click();
 	await shot(page, '68-site-settings');
 	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Design', exact: true }).click();
+	await page.getByRole('button', { name: 'Paperback', exact: true }).press('Enter');
+	const dark = page.getByRole('button', { name: 'Use dark colors' });
+	if (await dark.isVisible()) await dark.click();
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
 	await publish(page);
 	const { site, sections } = await stored(person);
 	expect((site.value.theme as { preset?: string; scheme?: string }).preset).not.toBe('classic-1');

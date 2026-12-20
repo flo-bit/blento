@@ -115,7 +115,7 @@
 	}
 
 	// Get text from card data
-	const text = $derived((item.cardData?.text as string) || 'hello');
+	const text = $derived(typeof item.cardData?.text === 'string' ? item.cardData.text : '');
 	const fontWeight = '900';
 	const fontFamily = 'Arial';
 	const fontSize = $derived(parseFloat(item.cardData?.fontSize) || 0.33);
@@ -257,6 +257,7 @@
 	});
 
 	onMount(async () => {
+		if (!text.trim()) return;
 		// Wait for layout to settle
 		await tick();
 

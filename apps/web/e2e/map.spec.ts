@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { start } from './fixtures/start.ts';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
 
@@ -28,7 +29,7 @@ test('new map picker follows the site style, page override and reset', async ({
 	}
 	async function checkDefault(name: string) {
 		await page.keyboard.press('Escape');
-		await b('Add a card').tap();
+		await page.locator('[data-plus]').tap();
 		await b('Map').tap();
 		await expect(dialog.getByRole('group', { name: 'Map style' })).toHaveCount(0);
 		await dialog.getByRole('textbox', { name: 'City or public place' }).fill('Berlin');
@@ -38,7 +39,7 @@ test('new map picker follows the site style, page override and reset', async ({
 		await expect(dialog.getByText(/default/i)).toHaveCount(0);
 	}
 	await page.goto('/edit/try');
-	await b('Start editing').tap();
+	await start(page, 'Grid');
 	await settings();
 	await radio('Whole site').tap();
 	await radio('Standard').tap();
@@ -54,7 +55,7 @@ test('new map picker follows the site style, page override and reset', async ({
 	await radio('Watercolor').tap();
 	await radio('Standard').tap();
 	await b('Add map').tap();
-	await b('Change location').tap();
+	await b('Edit location').tap();
 	await b('Zoom in').tap();
 	await b('Done').tap();
 	await settings();
@@ -64,7 +65,7 @@ test('new map picker follows the site style, page override and reset', async ({
 	await radio('Watercolor').tap();
 	await page.keyboard.press('Escape');
 	await page.locator('[data-node][aria-label=Map]').tap();
-	await b('Change location').tap();
+	await b('Edit location').tap();
 	await expect(radio('Watercolor')).toBeChecked();
 	await expect(page.getByLabel('Pin position')).toContainText('Zoom 12');
 	await b('Cancel').tap();
@@ -107,8 +108,8 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	const map = preview.locator('canvas');
 	const style = (name: string) => page.getByRole('radio', { name, exact: true });
 	await page.goto('/edit/try');
-	await b('Start editing').tap();
-	await b('Add a card').tap();
+	await start(page, 'Grid');
+	await page.locator('[data-plus]').tap();
 	await b('Map').tap();
 	for (const [text, reason] of [
 		['x', 'Enter a city'],
@@ -151,9 +152,10 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	await page.getByRole('checkbox', { name: 'Link to Google Maps' }).tap();
 	await b('Add map').tap();
 	const link = page.locator('a[href^="https://maps.google.com/"]');
-	await expect(link).toHaveCount(1);
-	const saved = await link.getAttribute('href');
-	await b('Change location').tap();
+	const card = page.locator('[data-node][aria-label=Map]');
+	await expect(link).toHaveCount(0);
+	await expect(card.getByText('Berlin', { exact: true })).toHaveCount(1);
+	await b('Edit location').tap();
 	await expect(style('Watercolor')).toBeChecked();
 	await style('Standard').tap();
 	await expect(pin).toContainText('Zoom 12');
@@ -161,10 +163,10 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	await expect(b('Done')).toBeDisabled();
 	await b('Find').tap();
 	await expect(pin).toContainText('48.86000');
-	await expect(link).toHaveAttribute('href', /48.86%2C2.35/);
+	await expect(card.getByText('Paris', { exact: true })).toHaveCount(1);
 	await b('Cancel').tap();
-	await expect(link).toHaveAttribute('href', saved!);
-	await b('Change location').tap();
+	await expect(card.getByText('Berlin', { exact: true })).toHaveCount(1);
+	await b('Edit location').tap();
 	await expect(style('Watercolor')).toBeChecked();
 	await style('Standard').tap();
 	await field.fill('Paris');
@@ -174,24 +176,33 @@ test('map searches only on submit, stages the pin and saves one undoable change'
 	await expect(pin).toContainText('Zoom 11');
 	await page.touchscreen.tap(12, 12);
 	await expect(field).toHaveCount(0);
-	await expect(link).toHaveAttribute('href', /48.86%2C2.35/);
+	await expect(card.getByText('Paris', { exact: true })).toHaveCount(1);
 	await b('Undo').tap();
-	await expect(link).toHaveAttribute('href', saved!);
+	await expect(card.getByText('Berlin', { exact: true })).toHaveCount(1);
 	await b('Redo').tap();
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	await page.reload();
 	await page.locator('[data-node][aria-label=Map]').tap();
 	await expect(field).toHaveCount(0);
-	await b('Change location').tap();
+	await b('Edit location').tap();
 	await expect(pin).toContainText('Zoom 11');
 	await expect(style('Standard')).toBeChecked();
 	await style('Watercolor').tap();
 	await expect(style('Watercolor')).toBeChecked();
 	await b('Done').tap();
-	await b('Change location').tap();
+	await b('Edit location').tap();
 	await expect(style('Watercolor')).toBeChecked();
 	await b('Cancel').tap();
+	await card.getByRole('button', { name: 'Add label' }).tap();
+	await card.getByRole('textbox', { name: 'Label' }).fill('Home');
+	await card.getByRole('textbox', { name: 'Label' }).press('Enter');
+	await expect(card.getByText('Home', { exact: true })).toHaveCount(1);
+	await expect(card.getByText('Paris', { exact: true })).toHaveCount(0);
 	await b('Preview').tap();
+	await expect(
+		page.getByText('Home', { exact: true }).filter({ visible: true }).first()
+	).toBeVisible();
+	await expect(page.getByText('Paris', { exact: true })).toHaveCount(0);
 	await expect(link).toHaveAttribute('href', /48.86%2C2.35/);
 	expect(errors).toEqual([]);
 });

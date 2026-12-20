@@ -2,29 +2,48 @@
  * `live` (spec §3.2) in a staged view: the type's browser read, after mount, only when the page
  * loaded nothing for the card. Never during SSR, never recorded.
  */
-import { onMount } from 'svelte';
+import { untrack } from 'svelte';
 import type { PageNode, SourceReader } from '@atmo-dev/kit/page';
 import type { PageViewHost } from '../context.ts';
 
 export function useLive<T>(
 	host: PageViewHost,
 	read: (sources: SourceReader) => Promise<T | undefined>,
-	skip: () => boolean
+	skip: () => boolean,
+	// Opt in when a mounted card can change its source without changing node identity.
+	source?: () => string
 ): { readonly value: T | undefined; readonly ready: Promise<void>; readonly pending: boolean } {
 	let value: T | undefined = $state();
 	let pending = $state(true);
 	let done: () => void = () => {};
 	const ready = new Promise<void>((resolve) => (done = resolve));
-	onMount(async () => {
-		try {
-			const sources = skip() ? undefined : host.liveSources?.();
-			if (sources) value = await read(sources);
-		} catch {
-			// No result, including when a source cannot be constructed.
-		} finally {
-			pending = false;
-			done();
+	const key = $derived(source?.());
+	$effect(() => {
+		// Only source identity restarts a read. A look, label or layout edit must not.
+		void key;
+		let active = true;
+		value = undefined;
+		pending = true;
+		async function load() {
+			try {
+				const sources = skip() ? undefined : host.liveSources?.();
+				if (sources) {
+					const result = await read(sources);
+					if (active) value = result;
+				}
+			} catch {
+				// No result, including when a source cannot be constructed.
+			} finally {
+				if (active) {
+					pending = false;
+					done();
+				}
+			}
 		}
+		void untrack(load);
+		return () => {
+			active = false;
+		};
 	});
 	return {
 		get pending() {

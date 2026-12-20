@@ -64,7 +64,7 @@ const examples = {
 	},
 	links: { name: 'Open Web Club', description: 'Our bookmarks for the open social web.' },
 	gallery: { name: 'Blue Hour', description: 'Six studies in fading light.' },
-	music: { name: 'Lumen', description: 'Electronic music from Kyoto' },
+	music: { name: 'Orbit', description: 'Vol. 01' },
 	magazine: { name: 'Off Hours', description: 'No. 01 / The city on foot' },
 	carousel: {
 		name: 'Paper Zoo',

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
-test.beforeEach(async ({ page, baseURL, isMobile }) => {
+test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(150_000);
 	const origin = new URL(baseURL!).origin;
 	await page.routeWebSocket('**/*', (socket) => socket.close());
@@ -19,25 +19,17 @@ test.beforeEach(async ({ page, baseURL, isMobile }) => {
 			throw new Error(`Unexpected request: ${req.url()}`);
 	});
 	await page.goto('/edit/try');
-	if (isMobile) {
-		await page.getByRole('button', { name: /^Sections Mix layouts/ }).tap({ timeout: 60000 });
-		await button(page, 'Start editing').tap();
-		return;
-	}
-	await button(page, 'Start editing').click({ timeout: 60000 });
-	await button(page, 'Structure').click();
-	await page.getByRole('radio', { name: 'Advanced' }).click();
-	await button(page, 'Structure').click();
+	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 });
 async function add(page: Page, name: string) {
-	await button(page, 'Add').click();
-	await button(page, 'Sections').click();
-	const search = page.getByRole('searchbox', { name: 'Search sections' });
-	await search.fill(name);
-	await page.getByRole('dialog').locator('[data-tile]').getByText(name, { exact: true }).click();
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await button(page, name).and(page.locator('[data-tile]')).click();
 }
 async function changeCard(page: Page, side: string) {
-	await button(page, 'Split, section settings').click();
+	await page.mouse.move(10, 10);
+	await page.keyboard.press('Escape');
+	await button(page, 'Edit split').click();
 	await button(page, `Change ${side} card`).click();
 }
 async function photo(page: Page) {
@@ -81,13 +73,18 @@ test('hero: pending image, section settings, validated action and Preview', asyn
 	await expect(page.getByRole('alert')).toContainText('valid address');
 	await field(page, 'URL').fill('example.org/tickets');
 	await save.click();
-	await button(page, 'Crop image').click();
+	await hero.getByRole('button', { name: 'Edit image' }).click({ position: { x: 16, y: 80 } });
+	const imageTools = page.getByRole('dialog', { name: 'Edit image' });
+	await expect(imageTools.getByRole('button', { name: 'Replace' })).toBeVisible();
+	await expect(imageTools.getByLabel('Alt text')).toHaveCount(0);
+	await imageTools.getByRole('button', { name: 'Crop' }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
 	await button(page, 'Reposition image').press('ArrowLeft');
 	await expect(hero.locator('img')).not.toHaveCSS('object-position', '50% 50%');
 	await button(page, 'Done').click();
-	await button(page, 'Hero, section settings').click();
+	await page.keyboard.press('Escape');
+	await button(page, 'Edit hero').click();
 	await button(page, 'Bottom left').click();
 	await expect(page.getByRole('slider', { name: 'Zoom' })).toHaveCount(0);
 	await page.getByRole('combobox', { name: 'Height', exact: true }).selectOption('compact');
@@ -141,14 +138,16 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 	const before = (await media.boundingBox())!.width;
 	await split.getByRole('slider', { name: 'Column width' }).press('ArrowRight');
 	await expect.poll(async () => (await media.boundingBox())!.width).toBeGreaterThan(before);
-	await button(page, 'Swap sides').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap sides' }).click();
 	await expect
 		.poll(async () => (await media.boundingBox())!.x > (await copy.boundingBox())!.x)
 		.toBe(true);
 	await split.hover();
 	await page.screenshot({ path: info.outputPath('desktop.png') });
 	await page.getByRole('radio', { name: 'Phone' }).click();
-	await button(page, 'Swap phone order').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap phone order' }).click();
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	await page.reload();
 	await page.setViewportSize({ width: 320, height: 780 });
@@ -156,7 +155,7 @@ test('split: independent cards, divider, swap and phone order survive Preview an
 	await expect(split.locator('[data-node]')).toHaveCount(2);
 	await split.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: info.outputPath('phone.png') });
-	await button(page, 'Split, section settings').click();
+	await button(page, 'Edit split').click();
 	await expect(page.getByText('Panel color', { exact: true })).toHaveCount(0);
 	await expect(button(page, 'Change top card')).toContainText('Button');
 	await expect(button(page, 'Change bottom card')).toContainText('Clock');
@@ -196,12 +195,13 @@ test('split: a narrow desktop stack swaps the visible order and keeps wide sides
 	const copy = split.locator('[data-split-side=copy]');
 	await grip.press('Home');
 	const checkSide = async (side: string, content: string) => {
-		await button(page, 'Split, section settings').click();
+		await button(page, 'Edit split').click();
 		await expect(button(page, `Change ${side} card`)).toContainText(content);
 		await page.keyboard.press('Escape');
 	};
 	await checkSide('top', 'Photo panel');
-	await button(page, 'Swap stack order').click();
+	await button(page, 'More actions for Split').click();
+	await page.getByRole('menuitem', { name: 'Swap stack order' }).click();
 	await checkSide('top', 'Title & buttons');
 	await expect
 		.poll(async () => (await copy.boundingBox())!.y < (await media.boundingBox())!.y)
@@ -310,7 +310,7 @@ test('split: photo, alt text, responsive ordering and undo remove', async ({ pag
 	await expect(img).not.toHaveCSS('object-position', '50% 50%');
 	const position = await img.evaluate((el) => getComputedStyle(el).objectPosition);
 	await button(page, 'Done').click();
-	await button(page, 'Split, section settings').click();
+	await button(page, 'Edit split').click();
 	await field(page, 'Alt text').fill('Two color swatches');
 	await page.getByRole('radio', { name: 'Right', exact: true }).click();
 	await page.getByRole('radio', { name: 'Photo first', exact: true }).click();
@@ -390,15 +390,16 @@ test.describe('small screen', () => {
 		page
 	}, info) => {
 		await add(page, 'Split');
-		await button(page, 'Split, section settings').tap();
+		await button(page, 'Edit split').tap();
 		await button(page, 'Change bottom card').tap();
 		await page.getByRole('dialog').getByRole('button', { name: 'Clock', exact: true }).tap();
 		const split = page.locator('[data-story=split]');
 		await expect(split.getByRole('button', { name: 'Clock', exact: true })).toBeVisible();
-		await button(page, 'Swap phone order').tap();
+		await button(page, 'More actions for Split').tap();
+		await page.getByRole('menuitem', { name: 'Swap phone order' }).tap();
 		await split.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: info.outputPath('touch.png') });
-		await button(page, 'Split, section settings').tap();
+		await button(page, 'Edit split').tap();
 		await button(page, 'Change top card').tap();
 		await button(page, 'Title & buttons').tap();
 		await expect(field(page, 'Split title')).toBeVisible();
@@ -418,8 +419,9 @@ test.describe('small screen', () => {
 			if (kind === 'Split') await photo(page);
 			else {
 				await section.getByLabel('Upload images').setInputFiles('static/home/corgi.webp');
-				await section.locator('img[data-photo]').tap();
 			}
+			await section.getByRole('button', { name: 'Edit image' }).tap();
+			await button(page, 'Close dialog').tap();
 			const image = section.locator(kind === 'Gallery' ? 'img[data-photo]' : 'img');
 			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 			const toggle = section.getByRole('button', { name: 'Crop image' });

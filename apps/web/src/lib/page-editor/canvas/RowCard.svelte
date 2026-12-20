@@ -29,6 +29,7 @@
 		onkey: (event: KeyboardEvent, node: PageNode) => void;
 	} = $props();
 	const selected = $derived(ed.selected === node.id);
+	const controls = $derived(controlsFor(ed.typeOf(node), false));
 	const feed = $derived(ed.cardFeed(node));
 	let view = $state<Leaf>();
 	const handle =
@@ -101,12 +102,12 @@
 		>
 			<Icon img={X} size={16} />
 		</button>
-		{#if controlsFor(ed.typeOf(node), false).text}
+		{#if controls.text}
 			<TextScale {ed} {node} row preview={(size) => view?.previewSize(size)} />
 		{/if}
 	{/if}
 	{#if selected}
-		{#if feed || controlsFor(ed.typeOf(node), false).settings}
+		{#if feed || (controls.settings && !controls.image)}
 			<button
 				type="button"
 				aria-label="Settings"

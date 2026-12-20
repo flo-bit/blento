@@ -217,7 +217,10 @@ describe('story flow', () => {
 		expect(ed.editCard(photo(), { ...ed.settingsOf(photo()), alt: 'A pixel' })).toBeUndefined();
 		const phoneFrame = { x: 650, y: 100, zoom: 210 };
 		ed.setBlock(section(), { phoneFrame });
-		expect(upload()).not.toBe(original);
+		expect(upload()).toBe(original);
+		expect(urls[1]).not.toBe(urls[0]);
+		expect(ed.settingsOf(photo()).alt).toBe('A pixel');
+		expect(photo().style).not.toMatchObject({ imageFrame: { zoom: 175 } });
 		expect(section().style).not.toMatchObject({ block: { phoneFrame } });
 		ed.undo();
 		expect(photo().id).toBe(original);

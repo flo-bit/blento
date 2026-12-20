@@ -1,11 +1,15 @@
 <script lang="ts">
 	import type { PickerItem } from '../picker-drag.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Button, Icon, Input, Tabs } from '@atmo-dev/kit';
 	import {
+		CircleUser,
+		PanelTop,
 		FilePlus,
 		Sticker,
 		LayoutTemplate,
+		LayoutGrid,
+		Music,
 		CornerDownLeft,
 		Image,
 		TextInitial,
@@ -13,9 +17,20 @@
 		type IconNode
 	} from '@sketchyicons/svelte';
 	import { layouts } from '../add-layouts.ts';
+	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks } from '../paste-links.ts';
-	import { contactAddress, countNames, typedLinks } from '../add-search.ts';
+	import {
+		accountInput,
+		albumChoice,
+		contactAddress,
+		countNames,
+		linkChoices,
+		typedLinks
+	} from '../add-search.ts';
+	import { articlePaste, singleArticleInput } from '../article-input.ts';
+	import { availableContent } from '../available-content.ts';
 	import SectionSample from './SectionSample.svelte';
+	import { AUTO } from '../../page/look.ts';
 	import { splitSide } from '../../page/split.ts';
 	import NewPage from './NewPage.svelte';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
@@ -31,9 +46,10 @@
 		type Group
 	} from '../registry.ts';
 	import { logoOf, TILE_LOGOS, type TileLogo } from '../tile-logos.ts';
-	import { alsoReads, families, groupTiles } from '../add-tiles.ts';
+	import { alsoReads, contentNames, families, pickerTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
+	import MusicExample from './MusicExample.svelte';
 	import ActionRow from './ActionRow.svelte';
 	import { integrationTarget, changed } from '../placement.ts';
 	import { kindOf } from '../document.ts';
@@ -42,7 +58,6 @@
 		appOf,
 		connectGallery,
 		isSourceElement,
-		sourceForUrl,
 		type IntegrationChoice
 	} from '../integrations.ts';
 	import Integration from './Integration.svelte';
@@ -72,11 +87,55 @@
 	} = $props();
 	const resultsId = $props.id();
 	let query = $state('');
+	const paste = articlePaste();
+	let uncertainPaste = $state(false);
 	let active = $state(0);
 	let tab = $state(untrack(() => (kind === 'sections' ? 'layouts' : 'content')));
 
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
+	let appPanel = $state<HTMLElement>();
+	let category = $state<'music' | 'more'>();
+	const inMusic = $derived(category === 'music');
+	const trail: { key: string; top: number }[] = [];
+	async function choose(entry: Result, index?: number) {
+		if (index !== undefined) active = index;
+		const scroller = field?.querySelector('[data-choices]');
+		const previous = category;
+		const top = scroller?.scrollTop ?? 0;
+		entry.run();
+		if (!family && !app && previous === category) return;
+		trail.push({ key: entry.key, top });
+		await tick();
+		// Honor the app's preferred field without summoning a touch keyboard on open.
+		const preferred = matchMedia('(pointer: fine)').matches
+			? (appPanel ?? field)?.querySelector<HTMLElement>('[data-autofocus]')
+			: null;
+		(preferred ?? document.getElementById(`${resultsId}-back`))?.focus({ preventScroll: true });
+	}
+	async function back() {
+		if (app || family) app = family = undefined;
+		else {
+			category = undefined;
+			query = '';
+			active = 0;
+		}
+		const returnTo = trail.pop();
+		await tick();
+		const scroller = field?.querySelector('[data-choices]');
+		if (!scroller) return;
+		const trigger =
+			returnTo &&
+			scroller.querySelector<HTMLElement>(`[data-choice="${CSS.escape(returnTo.key)}"]`);
+		if (returnTo) scroller.scrollTop = returnTo.top;
+		// Search owns the active descendant and handles arrows and Enter.
+		const focus =
+			(resultsList || !trigger) && matchMedia('(pointer: fine)').matches
+				? field?.querySelector('input')
+				: (trigger ?? field?.querySelector<HTMLElement>('[data-choice]'));
+		focus?.focus({ preventScroll: true });
+		trigger?.scrollIntoView({ block: 'nearest' });
+	}
 	let app = $state<{ id: string; initial?: string } | undefined>(
 		untrack(() => (initialApp?.id ? { id: initialApp.id, initial: initialApp.initial } : undefined))
 	);
@@ -144,35 +203,80 @@
 		drag?: PickerItem;
 		run: () => void;
 	};
+	// Keep RSS as a separate source in the source editor, not in the creation picker.
 	const apps = $derived(
-		integrationEntries(destination).map(({ id, name, icon, keywords, group }): Result => ({
-			key: `app-${id}`,
-			drag: { app: id },
-			name,
-			icon,
-			logo: TILE_LOGOS[`app-${id}`],
-			keywords: `${keywords} ${group} ${GROUP_WORDS[group]}`,
-			group,
-			hint: group,
-			run: () => {
-				app = { id };
-			}
-		}))
+		integrationEntries(destination)
+			.filter(({ id }) => id !== 'rss')
+			.map(({ id, name, icon, keywords, group }): Result => ({
+				key: `app-${id}`,
+				drag: { app: id },
+				name,
+				icon,
+				logo: TILE_LOGOS[`app-${id}`],
+				keywords: `${keywords} ${group} ${GROUP_WORDS[group]}`,
+				group,
+				hint: id === 'articles' ? 'Blog or RSS feed' : group,
+				run: () => {
+					app = { id };
+				}
+			}))
 	);
+	async function reveal(part: 'profile' | 'header') {
+		if (!ed.validAdd) ed.say(changed);
+		else if (part === 'profile') showProfile(ed);
+		else showHeader(ed);
+		ondone();
+		await tick();
+		const selector =
+			part === 'profile'
+				? '[data-profile-editor] [aria-label="Edit profile"]'
+				: '[data-menu-action]';
+		const button = document.querySelector<HTMLElement>(selector);
+		button?.scrollIntoView({ block: 'center' });
+		button?.focus({ preventScroll: true });
+	}
+	const fixed = $derived.by((): Result[] => {
+		// These are unique, fixed-position page components, not draggable sections.
+		if (target?.entry !== 'global' || ed.contentOnly) return [];
+		const { hasProfile, hasHeader } = masthead(ed);
+		const entries: Result[] = [];
+		if (!hasProfile)
+			entries.push({
+				key: 'layout-profile',
+				name: 'Profile',
+				keywords: 'layout name bio avatar restore',
+				icon: CircleUser,
+				hint: 'Layout',
+				run: () => reveal('profile')
+			});
+		if (!hasHeader)
+			entries.push({
+				key: 'layout-header',
+				name: 'Header',
+				keywords: 'layout navigation menu restore',
+				icon: PanelTop,
+				hint: 'Layout',
+				run: () => reveal('header')
+			});
+		return entries;
+	});
 	const layoutEntries = $derived(
 		locked
 			? []
-			: layouts
-					.filter(({ id }) => id !== 'projects' || ed.projects)
-					.map((layout) => ({
-						key: `layout-${layout.id}`,
-						name: layout.name,
-						keywords: layout.keywords,
-						drag: { layout },
-						icon: LayoutTemplate,
-						hint: 'Layout',
-						run: () => onlayout(layout)
-					}))
+			: [
+					...fixed,
+					...layouts
+						.filter(({ id }) => id !== 'projects' || ed.projects)
+						.map((layout) => ({
+							key: `layout-${layout.id}`,
+							name: layout.name,
+							keywords: layout.keywords,
+							drag: { layout },
+							icon: LayoutTemplate,
+							hint: 'Layout',
+							run: () => onlayout(layout)
+						}))
+				]
 	);
 	const extras = $derived(
 		target?.entry !== 'global'
@@ -251,14 +355,75 @@
 			};
 		});
 	});
-	const groups = $derived(
-		groupTiles([
-			...originalSide,
-			...tilesByFamily,
-			...apps,
-			...extras.filter((e) => e.key === 'sticker')
-		])
+	const owner = $derived(ed.publications ? ed.did : undefined);
+	const endpoint = $derived(ed.ownerPds?.());
+	let available = $state.raw<readonly string[]>([]);
+	$effect(() => {
+		const account = owner;
+		const repo = endpoint;
+		const editor = ed;
+		available = [];
+		if (!account || !repo) return;
+		const controller = new AbortController();
+		void untrack(() => availableContent(editor, controller.signal))
+			.then((ids) => {
+				if (!controller.signal.aborted && owner === account && endpoint === repo && ed === editor)
+					available = ids;
+			})
+			.catch(() => {}); // Optional shortcuts. Search and More apps work offline.
+		return () => controller.abort();
+	});
+	const music: Result = {
+		key: 'music',
+		name: 'Music',
+		icon: Music,
+		hint: '',
+		run: () => (category = 'music')
+	};
+	const more: Result = {
+		key: 'more',
+		name: 'More apps',
+		icon: LayoutGrid,
+		hint: '',
+		run: () => (category = 'more')
+	};
+	const picker = $derived(
+		pickerTiles<Result>(
+			[...originalSide, ...tilesByFamily, ...apps, ...extras.filter((e) => e.key === 'sticker')],
+			available,
+			music,
+			more,
+			fitting.filter((entry) => entry.family && available.includes(entry.type.type)).map(item)
+		)
 	);
+	// Listening history still needs its own setup, not a song link. Now accepts only these tiles.
+	const listening = $derived(
+		picker.songs.filter((entry) =>
+			['listenbrainz', 'recentTealFMPlays', 'recentRockskyPlays'].includes(entry.key)
+		)
+	);
+	const services = $derived(picker.songs.filter((entry) => !listening.includes(entry)));
+	const collection = $derived(fitting.some((e) => e.type.cardType === 'plyr-fm-collection'));
+	async function tryAlbum(href: string) {
+		query = href;
+		active = 0;
+		await tick();
+		resultsList?.querySelector('button')?.focus();
+	}
+	const groups = $derived.by(() => {
+		if (category === 'more') return picker.other;
+		if (inMusic) return listening.length ? [{ name: 'Listening history', entries: listening }] : [];
+		const basic = picker.basic.map((entry) => ({
+			...entry,
+			name: gallery ? entry.name : (contentNames[entry.key] ?? entry.name),
+			logo: undefined
+		}));
+		return [
+			{ name: 'Basics', entries: basic },
+			{ name: 'Your content', entries: picker.personal },
+			{ name: 'Tools', entries: picker.tools }
+		].filter((group) => group.entries.length);
+	});
 	const members = $derived(family ? fitting.filter((e) => familyOf(e) === family!.key) : []);
 	// A family can lose its fitting variants when the destination changes.
 	$effect(() => {
@@ -277,6 +442,7 @@
 	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
 		const found: Result[] = fitting.filter((e) => matches(e, words)).map(item);
+		if (inMusic) return found.filter((entry) => entry.group === 'Music');
 		const has = (w: string, e: Result) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w);
 		const appsFound = apps.filter((e) => words.every((w) => has(w, e)));
 		// Former entries (Latest post, Blog posts, My RSVPs) lead to the app that offers them.
@@ -316,7 +482,7 @@
 		return all.sort((a, b) => rank(a) - rank(b));
 	}
 	function linked(batch: string[]): Result[] {
-		const group = fitting.find((e) => e.type === socialIcons);
+		const group = !inMusic && fitting.find((e) => e.type === socialIcons);
 		const joined = batch.join(' ');
 		const icons = group && socialBatch(joined);
 		const social: Result[] =
@@ -334,9 +500,9 @@
 						}
 					]
 				: [];
-		const cards = batch.map((url) => ed.detect(url));
-		const first = cards[0];
 		if (batch.length > 1) {
+			const cards = batch.map((url) => ed.detect(url, inMusic));
+			const first = cards[0];
 			if (!first || cards.some((card) => !card)) return social;
 			return [
 				{
@@ -345,7 +511,7 @@
 					icon: first.element.icon,
 					hint: countNames(cards.map((card) => card!.element.name)),
 					run: () => {
-						const result = ed.addFromUrls(batch);
+						const result = ed.addFromUrls(batch, inMusic);
 						if (!result || 'error' in result)
 							return ed.say(result?.error ?? 'Could not add these links.');
 						ed.say(`Added ${batch.length} items.`, {
@@ -362,29 +528,40 @@
 			];
 		}
 		const href = batch[0];
-		const source = sourceForUrl(href);
-		const integration = apps.find((e) => e.key === `app-${source}`);
-		const options: Result[] = [];
-		if (integration && source)
-			options.push({
-				...integration,
-				name: `Add from ${integration.name}`,
-				drag: { app: source, initial: href },
-				run: () => {
-					app = { id: source, initial: href };
-				}
-			});
-		if (first && !isSourceElement(first.element))
+		const { direct: first, bluesky, articles, preferArticles } = linkChoices(ed, href, inMusic);
+		const options: Result[] = bluesky ? lookup('bluesky', href) : [];
+		const writing = articles ? lookup('articles', typed?.bare ? text : href) : [];
+		if (preferArticles) options.push(...writing);
+		if (first) {
+			const { element } = first;
+			const grain = element.type.cardType === 'grain-gallery';
+			const album = albumChoice(first);
+			const player = album ? { element, settings: { ...first.settings, look: AUTO } } : first;
 			options.push({
 				key: 'link',
-				drag: first,
-				name: `Add as ${first.element.name}`,
-				icon: first.element.icon,
-				hint: '',
-				run: () => onpick(first.element, first.settings)
+				drag: grain ? { app: 'grain', initial: href } : player,
+				name: album ? 'Add as plyr.fm player' : `Add as ${element.name}`,
+				icon: element.icon,
+				logo: logoOf(element.type.type, element.family),
+				hint: album ? 'Auto' : '',
+				run: () => integrate({ kind: 'card', ...player })
 			});
+			if (album) {
+				const choice: Result = {
+					key: 'album',
+					drag: album,
+					name: 'Add as Album',
+					icon: element.icon,
+					logo: logoOf(element.type.type, element.family),
+					hint: 'plyr.fm',
+					run: () => integrate({ kind: 'card', ...album })
+				};
+				if (inMusic) options.unshift(choice);
+				else options.push(choice);
+			}
+		}
 		// Another variant of the same service reads this link too (a repository's contributors).
-		for (const other of alsoReads(fitting, href, first?.element))
+		for (const other of inMusic ? [] : alsoReads(fitting, href, first?.element)) {
 			options.push({
 				key: `also-${other.element.type.type}`,
 				drag: other,
@@ -394,8 +571,9 @@
 				hint: '',
 				run: () => onpick(other.element, other.settings)
 			});
+		}
 		const plain = fitting.find((e) => e.type.cardType === 'link');
-		if (plain && plain !== first?.element && /^https?:/i.test(href))
+		if (plain && (!inMusic || first) && plain !== first?.element && /^https?:/i.test(href))
 			options.push({
 				key: 'plain',
 				drag: { element: plain, settings: { href } },
@@ -404,6 +582,11 @@
 				hint: '',
 				run: () => onpick(plain, { href })
 			});
+		if (inMusic) return options;
+		if (!preferArticles) options.push(...writing);
+		// Profiles make good social icons. A specific song, video or post is not a profile.
+		if (first && !['link', 'bigsocial', 'githubProfile'].includes(first.element.type.cardType))
+			return options;
 		const tile = fitting.find((e) => e.type.type === 'bigsocial');
 		const settings = bigSocialSettings(href);
 		if (tile && settings && first?.element !== tile)
@@ -417,9 +600,25 @@
 			});
 		return [...options, ...social];
 	}
+	function lookup(id: 'articles' | 'bluesky', initial: string): Result[] {
+		if (uncertainPaste || (id === 'articles' && !singleArticleInput(text))) return [];
+		if (!integrationEntries(destination, initial).some((entry) => entry.id === id)) return [];
+		const entry = apps.find((e) => e.key === `app-${id}`);
+		return entry
+			? [
+					{
+						...entry,
+						key: `lookup-${id}`,
+						name: id === 'articles' ? 'Find articles' : 'Add from Bluesky',
+						drag: { app: id, initial },
+						run: () => (app = { id, initial })
+					}
+				]
+			: [];
+	}
 	const results = $derived.by((): Result[] => {
 		if (!text || batchError) return [];
-		const contact = contactAddress(text);
+		const contact = !inMusic && contactAddress(text);
 		const button = fitting.find((e) => e.type.cardType === 'button');
 		if (contact && button)
 			return [
@@ -432,6 +631,8 @@
 					run: () => onpick(button, { href: contact.href, text })
 				}
 			];
+		if (!inMusic && accountInput(text))
+			return [...lookup('bluesky', text), ...lookup('articles', text)];
 		if (!links) return named();
 		return typed?.bare ? [...named(), ...linked(links)] : linked(links);
 	});
@@ -463,26 +664,38 @@
 			)
 				next += step;
 		}
-		if (next < 0) return field?.querySelector('input')?.focus();
+		if (next < 0)
+			return (
+				field?.querySelector('input') ?? document.getElementById(`${resultsId}-back`)
+			)?.focus();
 		tiles[next]?.focus();
 	}
 </script>
 
 {#snippet tiles(entries: Result[], wide = false)}
-	<div class={['grid gap-1', wide ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-3 md:grid-cols-4']}>
+	<div
+		class={[
+			'grid gap-1',
+			wide ? 'grid-cols-2 md:grid-cols-3' : inMusic ? 'grid-cols-3' : 'grid-cols-3 md:grid-cols-4'
+		]}
+	>
 		{#each entries as entry (entry.key)}
 			<button
 				data-tile={entry.key}
+				data-choice={entry.key}
 				type="button"
-				class="hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-xl px-1 py-2 text-center text-xs"
+				class={[
+					'hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center rounded-xl px-1 text-center text-xs',
+					wide ? 'gap-1.5 py-2' : 'gap-1 py-1.5'
+				]}
 				onpointerdown={(e) => !locked && entry.drag && onlift(e, entry.name, entry.drag)}
-				onclick={entry.run}
+				onclick={() => choose(entry)}
 			>
 				<span
 					aria-hidden="true"
 					class={[
 						'bg-base-100 dark:bg-base-900 grid w-full place-items-center overflow-hidden rounded-xl group-hover/tile:-translate-y-0.5 motion-safe:transition-transform',
-						wide ? 'aspect-[1.8]' : 'h-12'
+						wide ? 'aspect-[1.8]' : 'h-10'
 					]}
 				>
 					{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<TileMark
@@ -497,19 +710,29 @@
 {/snippet}
 {#snippet browse(value: string)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" onkeydown={tileKeys}>
+	<div
+		data-choices
+		class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]"
+		onkeydown={tileKeys}
+	>
 		{#if value === 'layouts'}{@render tiles(layoutEntries, true)}
 		{:else}
+			{#if inMusic && services.length}
+				<p class="text-base-600 dark:text-base-400 px-1 text-xs leading-relaxed text-balance">
+					{services.map((entry) => entry.name).join(' · ')}
+				</p>
+			{/if}
 			{#each groups as group, index (group.name)}
 				<section data-group={group.name} aria-label={group.name}>
 					{#if index || group.name !== 'Basics'}<h3
-							class="text-base-500 px-1 pt-3 pb-0.5 text-xs font-medium"
+							class="text-base-600 dark:text-base-400 px-1 pt-3 pb-0.5 text-xs font-medium"
 						>
 							{group.name}
 						</h3>{/if}
 					{@render tiles(group.entries)}
 				</section>
 			{/each}
+			{#if inMusic && collection}<MusicExample ontry={tryAlbum} />{/if}
 		{/if}
 	</div>
 {/snippet}
@@ -542,37 +765,31 @@
 		</div>
 	{/if}
 {/snippet}
-{#snippet header(title: string, icon: IconNode, logo: TileLogo | undefined, back: () => void)}
-	<PickerHeader {title} {icon} {logo} onback={back} {onclose}>
+{#snippet header(title: string, icon: IconNode, logo: TileLogo | undefined)}
+	<PickerHeader {title} {icon} {logo} backId={`${resultsId}-back`} onback={back} {onclose}>
 		{@render destinationLabel(true)}
 	</PickerHeader>
 {/snippet}
 {#if kind === 'page'}<NewPage {ed} {ondone} />
 {:else if app}
 	{@const entry = apps.find((e) => e.key === `app-${app!.id}`)}
-	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo, () => {
-		app = undefined;
-	})}
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-		{#key app}<Integration
-				{ed}
-				app={app.id}
-				target={destination}
-				initial={app.initial}
-				onchoose={integrate}
-			/>{/key}
+	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo)}
+	<div bind:this={appPanel} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+		{#key owner}{#key app}<Integration
+					{ed}
+					app={app.id}
+					target={destination}
+					initial={app.initial}
+					onchoose={integrate}
+				/>{/key}{/key}
 	</div>
 {:else if family && members.length}
 	{@const first = members[0]}
-	{@render header(
-		FAMILIES[family.key] ?? tileName(first),
-		first.icon,
-		TILE_LOGOS[family.key],
-		() => {
-			family = undefined;
-		}
-	)}
-	<div data-family={family.key} class="grid min-h-0 content-start gap-0.5 overflow-y-auto p-1">
+	{@render header(FAMILIES[family.key] ?? tileName(first), first.icon, TILE_LOGOS[family.key])}
+	<div
+		data-family={family.key}
+		class="grid min-h-0 content-start gap-0.5 overflow-y-auto overscroll-contain p-1"
+	>
 		{#each members as member (member.type.type)}
 			<ActionRow
 				label={member.variant ?? member.name}
@@ -581,27 +798,46 @@
 			/>
 		{/each}
 	</div>
+{:else if category === 'more' || (inMusic && !services.length)}
+	{@const menu = inMusic ? music : more}
+	{@render header(menu.name, menu.icon, undefined)}
+	<div bind:this={field} class="flex min-h-0 flex-1 flex-col">
+		{@render browse('content')}
+	</div>
 {:else}
+	{#if inMusic}{@render header(music.name, music.icon, undefined)}{/if}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
 		<Input
 			type="search"
-			aria-label="Search, or paste a link"
+			aria-label={inMusic ? 'Song, album or playlist link' : 'Search, or paste a link'}
 			aria-controls={text ? resultsId : undefined}
 			aria-activedescendant={results[active] ? `${resultsId}-${active}` : undefined}
-			placeholder="Search or paste links"
+			placeholder={inMusic ? 'Song, album or playlist link' : 'Search or paste a link'}
+			spellcheck={false}
 			class="max-md:text-base"
 			enterkeyhint="go"
 			autocomplete="off"
 			autocapitalize="off"
 			data-autofocus
 			bind:value={query}
-			onpaste={pasteAddresses}
-			oninput={() => (active = 0)}
+			onpaste={(event) => {
+				paste.capture(event);
+				pasteAddresses(event);
+				// Multi-paste dispatches an ordinary input event after replacing newlines.
+				if (event.defaultPrevented) uncertainPaste = true;
+			}}
+			onblur={paste.clear}
+			oninput={(event) => {
+				active = 0;
+				const whole = paste.matches(event);
+				uncertainPaste =
+					event instanceof InputEvent && event.inputType === 'insertFromPaste' && !whole;
+			}}
 			onkeydown={(event) => {
 				if (event.isComposing) return;
 				if (event.key === 'Enter' && results[active]) {
 					event.preventDefault();
-					results[active].run();
+					void choose(results[active]);
 				} else if (text && results.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
 					event.preventDefault();
 					active =
@@ -612,14 +848,15 @@
 				}
 			}}
 		/>
-		{@render destinationLabel()}
+		{#if !inMusic}{@render destinationLabel()}{/if}
 		{#if text}
 			<ul
 				id={resultsId}
+				data-choices
 				bind:this={resultsList}
 				role="listbox"
 				aria-label="Results"
-				class="grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain"
+				class="grid min-h-0 flex-1 grid-cols-1 content-start gap-0.5 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]"
 			>
 				{#each results as result, index (result.key)}
 					<li id={`${resultsId}-${index}`} role="option" aria-selected={index === active}>
@@ -630,17 +867,22 @@
 								index === active && 'bg-base-100 dark:bg-base-900'
 							]}
 							onpointerdown={(e) => !locked && result.drag && onlift(e, result.name, result.drag)}
-							onclick={result.run}
+							data-choice={result.key}
+							onclick={() => choose(result, index)}
 						>
 							<span class="grid size-[18px] shrink-0 place-items-center" aria-hidden="true">
 								<TileMark icon={result.icon} logo={result.logo} size={17} />
-							</span><span class="truncate">
+							</span><span class="min-w-0 wrap-anywhere">
 								{result.name}
-							</span><span class="text-base-500 ml-auto truncate text-xs">{result.hint}</span>
+							</span><span
+								class="text-base-600 dark:text-base-400 ml-auto max-w-[42%] truncate text-xs"
+							>
+								{result.hint}
+							</span>
 							{#if index === active}<Icon
 									img={CornerDownLeft}
 									size={14}
-									class="shrink-0 opacity-50"
+									class="shrink-0 opacity-50 pointer-coarse:hidden"
 								/>{/if}
 						</button>
 					</li>
@@ -650,7 +892,7 @@
 						</span>
 					</li>{/each}
 			</ul>
-		{:else if locked}{@render browse('content')}
+		{:else if locked || inMusic}{@render browse('content')}
 		{:else}
 			<Tabs
 				items={[

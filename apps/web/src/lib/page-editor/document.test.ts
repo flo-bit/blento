@@ -111,7 +111,6 @@ describe('section-aware insertion', () => {
 			'image',
 			'button',
 			'section',
-			'bigsocial',
 			'social-icons',
 			'grain-gallery',
 			'clock',

@@ -9,7 +9,7 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '@atmo-dev/kit';
-	import { CircleUser, Link, PanelTop, Plus, X } from '@sketchyicons/svelte';
+	import { CircleUser, Link, PanelTop, Pencil, Plus, X } from '@sketchyicons/svelte';
 	import {
 		addExternal,
 		externalLink,
@@ -25,10 +25,16 @@
 	import NewPage from '../ui/NewPage.svelte';
 	import OrderHandle from '../ui/OrderHandle.svelte';
 	import ProfileLayout from '../ui/ProfileLayout.svelte';
+	import ProfileFields, { type ProfileDetails } from '../ui/ProfileFields.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Sheet from '../ui/Sheet.svelte';
 
-	let { ed, structure = false }: { ed: EditorState; structure?: boolean } = $props();
+	let {
+		ed,
+		profile,
+		structure = false
+	}: { ed: EditorState; profile?: ProfileDetails; structure?: boolean } = $props();
+	const label = $derived(profile ? 'Edit profile' : 'Edit header');
 	const choices = [
 		['bar', 'Horizontal'],
 		['center', 'Centered'],
@@ -84,14 +90,36 @@
 	}
 </script>
 
-<div
-	class={structure
-		? 'flex'
-		: 'mx-auto flex max-w-lg px-4 pt-3 @5xl/wrapper:max-w-4xl @5xl/wrapper:px-8'}
->
-	{#if open || structure === (ed.pages.length === 1 && !ed.menu.length)}{@render menu()}{/if}
-	{#if !structure}{@render profile()}{/if}
-</div>
+{#if profile}
+	<Sheet title="Edit profile" align="start" class="w-[22rem]" button={trigger}>
+		<div class="grid gap-2 text-sm">
+			<ProfileFields {ed} {profile} description />
+			<h3 class="mt-2 font-semibold">Profile on this page</h3>
+			<ProfileLayout {ed} page={ed.page} />
+		</div>
+	</Sheet>
+{:else}
+	{@render menu()}
+{/if}
+
+{#snippet trigger({ props }: { props: Record<string, unknown> })}
+	<button
+		{...props}
+		type="button"
+		aria-label={label}
+		data-menu-action={!structure && !profile ? '' : undefined}
+		class={structure
+			? 'hover:bg-base-100 dark:hover:bg-base-800 flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[.8125rem] font-medium focus-visible:outline-2'
+			: 'context-action inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-zinc-950/85 px-3 font-sans text-xs font-medium whitespace-nowrap text-white shadow-sm ring-1 ring-white/30 hover:bg-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2'}
+	>
+		{#if structure}
+			<Icon img={profile ? CircleUser : PanelTop} size={16} />{profile ? 'Profile' : 'Header'}
+			<Icon img={Pencil} size={14} class="ml-auto opacity-70" />
+		{:else}
+			<Icon img={Pencil} size={14} />{label}
+		{/if}
+	</button>
+{/snippet}
 
 {#snippet menu()}
 	<Sheet
@@ -109,16 +137,7 @@
 		align="start"
 		class="w-[22rem]"
 	>
-		{#snippet button({ props })}
-			<button
-				{...props}
-				type="button"
-				class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[.8125rem] font-medium hover:bg-current/5 focus-visible:outline-2"
-				aria-label="Header and menu"
-			>
-				<Icon img={PanelTop} size={16} />Header
-			</button>
-		{/snippet}
+		{#snippet button(args)}{@render trigger(args)}{/snippet}
 		<div class="grid gap-2 text-sm">
 			<ToggleGroup
 				aria-label="Header scope"
@@ -306,21 +325,12 @@
 	</Sheet>
 {/snippet}
 
-{#snippet profile()}
-	<Sheet title="Profile on this page" align="start" class="w-fit">
-		{#snippet button({ props })}
-			<button
-				{...props}
-				type="button"
-				class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[.8125rem] font-medium hover:bg-current/5 focus-visible:outline-2"
-				aria-label="Profile layout"
-			>
-				<Icon img={CircleUser} size={16} />Profile
-			</button>
-		{/snippet}
-		<div class="grid gap-2 text-sm">
-			<h3 class="hidden font-semibold md:block">Profile on this page</h3>
-			<ProfileLayout {ed} page={ed.page} />
-		</div>
-	</Sheet>
-{/snippet}
+<style>
+	@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+		:global([data-edit-region]:not(:hover))
+			[data-menu-action]:not(:focus-visible, [aria-expanded='true']) {
+			opacity: 0;
+			pointer-events: none;
+		}
+	}
+</style>

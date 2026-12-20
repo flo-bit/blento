@@ -17,17 +17,17 @@
 	} from '#lib/page/image-frame.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { cropZoom } from './crop-zoom.ts';
+	import ImageAction from './ImageAction.svelte';
 
 	const positions = {
-		card: 'bottom-3 left-[3.25rem]',
+		card: 'bottom-3 left-3',
 		background: 'top-3 right-3',
 		preview: 'top-1 right-1',
 		portrait: '-bottom-2 -right-2 z-10',
 		avatar: '-top-2 -left-2 z-10',
 		logo: 'bottom-[3px] right-[5px] z-10',
 		feature: 'top-3 right-3 z-10',
-		tile: 'top-[5px] right-[5px] z-10',
-		slide: 'bottom-2 left-2 z-10'
+		tile: 'top-[5px] right-[5px] z-10'
 	};
 	let {
 		ed,
@@ -35,11 +35,13 @@
 		placement = 'card',
 		phone,
 		layer,
+		decorative = false,
 		actions
 	}: {
 		ed: EditorState;
 		node: PageNode;
 		placement?: keyof typeof positions;
+		decorative?: boolean;
 		// Only Story offers a phone override. All other crops stay on the leaf.
 		phone?: {
 			frame?: ImageFrame;
@@ -52,13 +54,21 @@
 	} = $props();
 	let cluster = $state<HTMLDivElement>();
 	let selected = $derived(ed.selected === node.id);
+	const direct = $derived(
+		!layer &&
+			placement !== 'avatar' &&
+			(placement !== 'feature' || !!actions) &&
+			!node.generatedChildren &&
+			!ed.cardFeed(node) &&
+			(ed.typeOf(node)?.cardType === 'image' || ed.typeOf(node)?.type === 'link')
+	);
+	const card = $derived(direct && placement === 'card');
 	let active = $state(false);
+	let imageAnchor = $state<HTMLButtonElement>();
 	let trigger = $state<HTMLButtonElement>();
 	let viewport = $state<HTMLButtonElement>();
 	// Use the edge opposite the toggle so the middle stays free for panning.
-	const top = $derived(
-		!layer && ['card', 'slide', 'avatar', 'logo', 'portrait'].includes(placement)
-	);
+	const top = $derived(!layer && ['card', 'avatar', 'logo', 'portrait'].includes(placement));
 	let shared = $derived(readFrame(node.style));
 	let saved = $derived(phone?.frame ?? shared);
 	let expanded = $state(false);
@@ -82,7 +92,7 @@
 	function finish() {
 		if (layer) return layer.finish();
 		active = false;
-		void tick().then(() => trigger?.focus({ preventScroll: true }));
+		void tick().then(() => (card ? imageAnchor : trigger)?.focus({ preventScroll: true }));
 	}
 
 	$effect(() => {
@@ -91,7 +101,7 @@
 
 	$effect(() => {
 		if (!active && !layer) return;
-		const target = trigger;
+		const target = card ? imageAnchor : trigger;
 		// Scope to the actual frame, not the whole card (which can also contain
 		// an icon). Story controls are siblings of the photo, above the copy.
 		const source = untrack(() =>
@@ -413,6 +423,7 @@
 		class="zoom pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full bg-black/65 pl-3 text-white shadow-sm backdrop-blur-md"
 		bind:clientWidth={controlsWidth}
 		class:top={!expanded && top}
+		class:with-done={card && !expanded}
 		class:expanded
 		class:dragging={!expanded && dragging}
 		class:upright={!expanded && Math.abs(angle) > 90}
@@ -421,7 +432,10 @@
 		onclick={(event) => event.stopPropagation()}
 	>
 		<label class="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium tabular-nums">
-			{#if controlsWidth >= 152}<span class="w-9 text-right" aria-hidden="true">
+			{#if controlsWidth >= (card && !expanded ? 192 : 152)}<span
+					class="w-9 text-right"
+					aria-hidden="true"
+				>
 					{frame.zoom}%
 				</span>{/if}
 			<input
@@ -449,6 +463,16 @@
 		>
 			<Icon img={Undo2} size={16} />
 		</IconButton>
+		{#if card && !expanded}
+			<IconButton
+				size="sm"
+				label="Done"
+				class="hover:bg-base-200! size-8! shrink-0 rounded-full! bg-white! text-black!"
+				onclick={() => apply(frame, true)}
+			>
+				<Icon img={Check} size={16} />
+			</IconButton>
+		{/if}
 	</div>
 {/snippet}
 
@@ -519,7 +543,6 @@
 		class={[
 			'card-action crop-toggle',
 			!actions && 'absolute',
-			!actions && placement === 'card' && 'card-crop',
 			!actions && positions[placement],
 			active && 'bg-accent-500! text-accent-950! z-40!',
 			!actions && hover && 'on-hover'
@@ -537,11 +560,24 @@
 		<Icon img={active ? Check : Crop} size={16} />
 	</button>
 {/snippet}
+{#if direct && (card || !active)}
+	<ImageAction
+		{ed}
+		{node}
+		{card}
+		{active}
+		bind:anchor={imageAnchor}
+		{decorative}
+		externalDrop={placement === 'feature' || placement === 'tile'}
+		crop={() => (active = true)}
+	/>
+{/if}
 {#if !layer && actions}
 	<div
 		bind:this={cluster}
 		class={[
 			'photo-actions absolute flex items-center gap-1.5',
+			direct && !selected && 'quiet',
 			positions[placement],
 			active && 'z-40!',
 			!['feature', 'portrait', 'avatar'].includes(placement) && !selected && 'on-hover'
@@ -551,11 +587,19 @@
 		<span class={['contents', active && '[&>*]:invisible']}>{@render actions()}</span>
 		{@render toggle()}
 	</div>
-{:else if !layer}
+{:else if !layer && !card}
 	{@render toggle()}
 {/if}
 
 <style>
+	.photo-actions.quiet:not(:focus-within, :hover) {
+		opacity: 0 !important;
+	}
+	@media (hover: none) {
+		.photo-actions.quiet:not(:focus-within) {
+			pointer-events: none !important;
+		}
+	}
 	/* Extreme banners and tall strips still have a two-finger touch target.
 	   Keep the frame and thus the pan and pinch geometry unchanged. */
 	.stage .reposition::after {
@@ -567,12 +611,8 @@
 		width: max(100%, 6rem);
 		height: max(100%, 6rem);
 	}
-	/* Keep Replace at bottom left and leave the resize grip clear. */
-	@container card (width < 144px) or (height < 132px) {
-		.card-crop {
-			left: auto;
-			right: clamp(4px, 100% - 80px, 22px);
-		}
+	.zoom.with-done {
+		width: min(15.5rem, calc(100% - 1rem));
 	}
 	/* Studio's normal Done lives beside the layer instead of on it. */
 	:global(.handles):has(.layer-dialog) ~ :global([data-action='crop']),

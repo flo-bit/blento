@@ -13,6 +13,7 @@
 		name,
 		description,
 		onimage,
+		imageProps,
 		ondetails
 	}: {
 		projects: ProjectView[];
@@ -29,6 +30,7 @@
 		description?: Snippet<[ProjectView]>;
 		/** Replace an image: the icon or cover is the button. */
 		onimage?: (p: ProjectView, kind: 'icon' | 'cover', event: MouseEvent | KeyboardEvent) => void;
+		imageProps?: (p: ProjectView, kind: 'icon' | 'cover') => Record<symbol, unknown>;
 		/** Edit status and links: the badge and the links are the buttons. */
 		ondetails?: (p: ProjectView, event: MouseEvent | KeyboardEvent) => void;
 	} = $props();
@@ -54,6 +56,7 @@
 {#snippet icon(p: ProjectView, size: string, pressable = true)}
 	<span
 		class={['icon', size]}
+		{...pressable ? imageProps?.(p, 'icon') : {}}
 		aria-hidden={onimage && pressable ? undefined : 'true'}
 		{...pressable
 			? press(
@@ -127,6 +130,7 @@
 				{#if safeSrc(p.cover)}
 					<div
 						class="cover"
+						{...imageProps?.(p, 'cover')}
 						{...press(`Replace cover of ${p.name}`, onimage && ((e) => onimage(p, 'cover', e)))}
 					>
 						<img src={safeSrc(p.cover)} alt="" loading="lazy" />

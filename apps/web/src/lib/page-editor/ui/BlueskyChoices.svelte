@@ -53,6 +53,7 @@
 	// The native Latest post always follows the page owner: shown whatever account is chosen,
 	// and in a place like Now that takes nothing else from Bluesky. Hidden only under Photos.
 	const ownLatest = $derived(!!latest && !(media && filters));
+	const showPin = $derived(!searching && !media && !!pinned && (!!actor || !owner));
 	let records = $state.raw<FitPost[]>();
 	let failed = $state(false);
 	let retry = $state(0);
@@ -162,7 +163,7 @@
 				type="button"
 				aria-pressed={tab === value}
 				class={[
-					'focus-visible:ring-accent-500 min-h-9 cursor-pointer rounded-lg text-sm font-medium outline-none focus-visible:ring-2',
+					'focus-visible:ring-accent-500 min-h-10 cursor-pointer rounded-lg text-sm font-medium outline-none focus-visible:ring-2',
 					tab === value
 						? 'bg-base-50 dark:bg-base-800 text-base-950 dark:text-base-50 shadow-sm'
 						: 'text-base-600 dark:text-base-400 hover:text-base-950 dark:hover:text-base-50'
@@ -174,54 +175,51 @@
 		{/each}
 	</div>
 {/if}
-{#if ownLatest || (actor && automatic) || (!media && pinned)}
-	{@const rows = ownLatest || (!media && !!pinned && (!!actor || !owner)) || (!!actor && automatic)}
-	{#if rows}
-		<div class="grid gap-0.5" data-automatic>
-			<p class="text-base-500 px-2 text-xs">Updates automatically</p>
-			{#if ownLatest}<ActionRow
+{#if ownLatest || (actor && automatic) || showPin}
+	<div class="grid gap-0.5" data-automatic>
+		<p class="text-base-500 px-2 text-xs">Updates automatically</p>
+		{#if ownLatest}<ActionRow
+				label="Latest post"
+				hint={owner ? 'Always shows your newest post' : 'Shows your newest post after sign-in'}
+				onclick={() => latest && onchoose({ kind: 'card', element: latest, settings: {} })}
+			>
+				{#snippet leading()}{@render mark(MessageSquare)}{/snippet}
+			</ActionRow>{/if}
+		{#if !media}
+			{#if !latest && actor && automatic}<ActionRow
 					label="Latest post"
-					hint={owner ? 'Always shows your newest post' : 'Shows your newest post after sign-in'}
-					onclick={() => latest && onchoose({ kind: 'card', element: latest, settings: {} })}
+					hint="Always shows the newest post"
+					onclick={() => feed(1)}
 				>
 					{#snippet leading()}{@render mark(MessageSquare)}{/snippet}
 				</ActionRow>{/if}
-			{#if !media}
-				{#if !latest && actor && automatic}<ActionRow
-						label="Latest post"
-						hint="Always shows the newest post"
-						onclick={() => feed(1)}
-					>
-						{#snippet leading()}{@render mark(MessageSquare)}{/snippet}
-					</ActionRow>{/if}
-				{#if pinned && (actor || !owner)}<ActionRow
-						label={own ? 'My pinned post' : 'Pinned post'}
-						hint={!owner && own
-							? 'Shows your pinned post after sign-in'
-							: own
-								? 'Follows the post you pin on Bluesky'
-								: 'Follows this account’s pinned post'}
-						onclick={() =>
-							pinned && onchoose({ kind: 'card', element: pinned, settings: own ? {} : { did } })}
-					>
-						{#snippet leading()}{@render mark(Pin)}{/snippet}
-					</ActionRow>{/if}
-				{#if actor && automatic}<ActionRow
-						label="Recent posts"
-						hint="Shows the last 5 posts"
-						onclick={() => feed(5)}
-					>
-						{#snippet leading()}{@render mark(Rows3)}{/snippet}
-					</ActionRow>{/if}
-			{:else if actor && automatic}<ActionRow
-					label="Recent photos"
-					hint="New photos appear by themselves"
-					onclick={() => feed(6, true)}
+			{#if showPin}<ActionRow
+					label={own ? 'My pinned post' : 'Pinned post'}
+					hint={!owner && own
+						? 'Shows your pinned post after sign-in'
+						: own
+							? 'Follows the post you pin on Bluesky'
+							: 'Follows this account’s pinned post'}
+					onclick={() =>
+						pinned && onchoose({ kind: 'card', element: pinned, settings: own ? {} : { did } })}
 				>
-					{#snippet leading()}{@render mark(Images)}{/snippet}
+					{#snippet leading()}{@render mark(Pin)}{/snippet}
 				</ActionRow>{/if}
-		</div>
-	{/if}
+			{#if actor && automatic}<ActionRow
+					label="Recent posts"
+					hint="Shows the last 5 posts"
+					onclick={() => feed(5)}
+				>
+					{#snippet leading()}{@render mark(Rows3)}{/snippet}
+				</ActionRow>{/if}
+		{:else if actor && automatic}<ActionRow
+				label="Recent photos"
+				hint="New photos appear by themselves"
+				onclick={() => feed(6, true)}
+			>
+				{#snippet leading()}{@render mark(Images)}{/snippet}
+			</ActionRow>{/if}
+	</div>
 {/if}
 {#if actor && listed}
 	<div class="grid min-w-0 gap-1">

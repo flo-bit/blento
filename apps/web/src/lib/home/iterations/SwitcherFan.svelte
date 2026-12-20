@@ -35,6 +35,8 @@
 		fan,
 		layouts = allLayouts,
 		embedded = false,
+		showcase = false,
+		focusOnOpen = true,
 		layout,
 		choice,
 		mix = $bindable(),
@@ -49,6 +51,8 @@
 		fan: Fan;
 		layouts?: typeof allLayouts;
 		embedded?: boolean;
+		showcase?: boolean;
+		focusOnOpen?: boolean;
 		layout: LayoutId;
 		choice: Choice;
 		mix: Mix | undefined;
@@ -130,7 +134,7 @@
 	// Focus goes to the raised card once it shows, unless it has gone somewhere else meanwhile:
 	// only from the page itself (a first visit) or the dock (the button that opened the fan).
 	$effect(() => {
-		if (!ready) return;
+		if (!ready || !focusOnOpen) return;
 		const now = document.activeElement;
 		if (now && now !== document.body && !root.closest('.dock')?.contains(now)) return;
 		root.querySelector<HTMLElement>('[data-picker] [tabindex="0"]')?.focus({ preventScroll: true });
@@ -191,7 +195,7 @@
 </script>
 
 <div
-	class={['fan', fan, { embedded }]}
+	class={['fan', fan, { embedded, showcase }]}
 	id="switcher-{fan}"
 	role={embedded ? 'group' : 'dialog'}
 	aria-label={fans.find(({ id }) => id === fan)?.label}
@@ -213,24 +217,27 @@
 			{#if customize}<div class="customize">{@render customize()}</div>{/if}
 			<Colors {choice} bind:mix {onchoice} {ontry} />
 		{:else}
-			{#if fan === 'theme' && swatches.length > 1}
-				<div class="swatches" role="group" aria-label="Colors for {choice.design.name}">
-					{#each swatches as { name, pick, on, colors: [paper, , text, accent, second = accent] } (name)}
-						<button
-							type="button"
-							aria-pressed={on}
-							aria-label={name}
-							title={name}
-							data-swatch={name}
-							style:--a={'#' + paper}
-							style:--b={'#' + accent}
-							style:--c={'#' + second}
-							style:--d={'#' + text}
-							onclick={() => !on && onchoice(pick())}
-						></button>
-					{/each}
-				</div>
-			{/if}
+			{#snippet palettes()}
+				{#if fan === 'theme' && swatches.length > 1}
+					<div class="swatches" role="group" aria-label="Colors for {choice.design.name}">
+						{#each swatches as { name, pick, on, colors: [paper, , text, accent, second = accent] } (name)}
+							<button
+								type="button"
+								aria-pressed={on}
+								aria-label={name}
+								title={name}
+								data-swatch={name}
+								style:--a={'#' + paper}
+								style:--b={'#' + accent}
+								style:--c={'#' + second}
+								style:--d={'#' + text}
+								onclick={() => !on && onchoice(pick())}
+							></button>
+						{/each}
+					</div>
+				{/if}
+			{/snippet}
+			{#if !showcase}{@render palettes()}{/if}
 			<Samples {items} initial={raised} {raised} onactivate={fan === 'layout' ? arrange : style}>
 				{#snippet card(index)}
 					<Face
@@ -243,6 +250,7 @@
 					/>
 				{/snippet}
 			</Samples>
+			{#if showcase}{@render palettes()}{/if}
 		{/if}
 	</div>
 </div>
@@ -293,6 +301,53 @@
 		left: 50%;
 		translate: -50% 0;
 		pointer-events: none;
+	}
+	/* Keep the button's center above the bar for focus and touch targeting. */
+	.showcase :global([data-picker].lifts) {
+		--tail: -85px;
+	}
+	.showcase :global([data-picker].lifts.small) {
+		--tail: -68px;
+	}
+	.showcase :global([data-picker].lifts .design-sample) {
+		overflow: visible;
+	}
+	.showcase :global(.design-sample .face),
+	.showcase :global(.design-sample)::after {
+		bottom: -180px;
+		border-radius: inherit;
+		overflow: hidden;
+	}
+	/* The extended rim belongs to the button, so its exposed tail is clickable
+	   without changing the wheel's stacking order or the button's bounds. */
+	.showcase :global(.design-sample)::after {
+		pointer-events: auto;
+	}
+	/* Keep some of the example visible in landscape by using the compact wheel. */
+	@media (height < 460px) {
+		.fan.showcase {
+			--raise: 46px;
+		}
+		.showcase :global([data-picker]) {
+			max-width: 540px;
+		}
+	}
+	/* Leave the names of the adjacent themes clear of the palette. */
+	.fan.showcase.theme {
+		--raise: 56px;
+	}
+	.showcase .swatches {
+		bottom: 17px;
+		gap: 0;
+		padding: 2px;
+	}
+	.showcase .swatches button {
+		width: 40px;
+		height: 40px;
+		border: 7px solid white;
+	}
+	.showcase .swatches button:is([aria-pressed='true'], :focus-visible) {
+		outline-offset: -5px;
 	}
 	.fan.embedded {
 		position: relative;
@@ -432,10 +487,34 @@
 		outline: 2px solid #2563eb;
 		outline-offset: 2px;
 	}
+	/* In the editor, fit Customize above the raised palette and leave the dock in reach. */
+	.cards:has(.customize) {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		max-height: calc(100dvh - max(12px, env(safe-area-inset-bottom)) - 72px);
+	}
 	.customize {
 		display: flex;
 		justify-content: center;
 		margin-bottom: 8px;
 		pointer-events: auto;
+	}
+	.cards:has(:global([data-picker])) .customize {
+		margin-bottom: calc(var(--raise) + 8px);
+	}
+	/* On a landscape phone scroll the fields and palette together, not the dock. */
+	@media (height < 480px) {
+		.fan:has(.customize) {
+			max-height: calc(100dvh - max(12px, env(safe-area-inset-bottom)) - 72px);
+			overflow: hidden auto;
+			overscroll-behavior: contain;
+			pointer-events: auto;
+		}
+		.cards:has(.customize) {
+			display: block;
+			max-height: none;
+			padding-top: 6px;
+			overflow: clip;
+		}
 	}
 </style>

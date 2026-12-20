@@ -88,7 +88,7 @@ function decodeEntities(text: string) {
 }
 
 /** The attributes of every `<tag …>` in the document, names lowercased. */
-function tags(html: string, name: string): Record<string, string>[] {
+export function tags(html: string, name: 'link' | 'meta'): Record<string, string>[] {
 	const out: Record<string, string>[] = [];
 	// `[^<>]` keeps every attempt within one tag, so a page full of unclosed tags stays linear.
 	const tag = new RegExp(`<${name}\\b([^<>]*)>`, 'gi');
@@ -163,15 +163,29 @@ export async function fetchLinkPreview(
 	link: string,
 	fetcher: typeof fetch = fetch
 ): Promise<LinkPreview> {
+	const { text, url } = await fetchPreviewDocument(link, fetcher);
+	return parsePreview(text, url);
+}
+
+/** Shared by link previews and the editor's article discovery. Callers may further restrict
+ * URLs and share one deadline across several documents, never bypass the default guards. */
+export async function fetchPreviewDocument(
+	link: string,
+	fetcher: typeof fetch,
+	options?: { allowed: (url: URL) => boolean; types: Set<string>; signal: AbortSignal }
+) {
 	let url: URL;
 	try {
 		url = parseSafeUrl(link);
 	} catch (e) {
 		throw new LinkPreviewError(e instanceof Error ? e.message : 'Invalid URL', 400);
 	}
-	const signal = AbortSignal.timeout(TIMEOUT_MS);
+	const timeout = AbortSignal.timeout(TIMEOUT_MS);
+	const signal = options ? AbortSignal.any([options.signal, timeout]) : timeout;
 
 	for (let hop = 0; ; hop++) {
+		if (options && !options.allowed(url)) throw new LinkPreviewError('URL is not allowed', 400);
+		signal.throwIfAborted();
 		const response = await fetcher(url, {
 			redirect: 'manual',
 			signal,
@@ -204,11 +218,11 @@ export async function fetchLinkPreview(
 		}
 
 		const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
-		if (!HTML_TYPES.has(type)) {
+		if (!(options?.types ?? HTML_TYPES).has(type)) {
 			await response.body?.cancel().catch(() => {});
 			// Not a page (an image, a PDF…): nothing to read, but the link itself is fine.
-			return parsePreview('', url);
+			return { text: '', url, type };
 		}
-		return parsePreview(await readText(response, MAX_BYTES), url);
+		return { text: await readText(response, MAX_BYTES), url, type };
 	}
 }
