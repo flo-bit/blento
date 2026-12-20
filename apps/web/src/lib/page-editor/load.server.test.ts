@@ -5,6 +5,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Client } from '@atcute/client';
 import { FakeRepo } from '@atmo-dev/kit/page-editor/core';
+import { TILES, isPlaceholderTile } from '@blento/legacy-migrate';
+import { recordIssues } from '@atmo-dev/kit/page';
 import { openEditor } from './document.ts';
 
 vi.mock('$app/env/public', () => ({ PUBLIC_HANDLE_RESOLVER_URL: '' }));
@@ -80,6 +82,12 @@ const card = (text: string) => ({
 	version: 2,
 	page: 'blento.self'
 });
+const legacy = (cardType: string, cardData: Data = {}, page = 'blento.self') => ({
+	...card(''),
+	cardType,
+	cardData,
+	page
+});
 const page = (text: string, site = siteUri) => ({
 	$type: PAGE,
 	site,
@@ -127,7 +135,8 @@ describe('loading the editor document', () => {
 		);
 		expect(loaded).toMatchObject({ offerBlento: true, doc: { origin: 'blank' } });
 		expect(JSON.stringify(loaded)).not.toContain('legacy text');
-		const { doc } = await importBlento(did, pds(records));
+		const { doc, review } = await importBlento(did, pds(records));
+		expect(review).toBe(false);
 		if (!doc) throw new Error('Missing import');
 		expect(doc).toMatchObject({ origin: 'legacy', site: { cid: null } });
 		expect(JSON.stringify(doc.pages)).toContain('legacy text');
@@ -214,7 +223,19 @@ describe('loading the editor document', () => {
 it('recovers the same draft after an interrupted first publish without touching Blento', async () => {
 	const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 	const repo = new FakeRepo(owner);
-	const original = repo.seed('app.blento.card', '3text', card('Blento original'));
+	repo.seed('app.blento.card', '3text', card('Blento original'));
+	repo.seed('app.blento.card', 'game', legacy('tetris'));
+	repo.seed(
+		'app.blento.card',
+		'private',
+		legacy('secretImage', {
+			image: 'https://private.example/preview',
+			href: 'https://private.example/url',
+			label: 'hidden words'
+		})
+	);
+	repo.seed('app.blento.card', 'thirdParty', legacy('merch', { url: 'https://shop.example/' }));
+	const original = repo.list('app.blento.card');
 	const records = (collection: string) =>
 		repo.list(collection).map((entry) => ({ ...entry, value: entry.value as Data }));
 	const read = {
@@ -222,8 +243,11 @@ it('recovers the same draft after an interrupted first publish without touching 
 			records(collection).find((entry) => entry.uri.endsWith(`/${key}`)) ?? null,
 		list: async (collection: string) => records(collection)
 	};
-	const { doc } = await importBlento(owner, read);
+	const { doc, review } = await importBlento(owner, read);
+	expect(review).toEqual({ omitted: 2, partial: false });
 	if (!doc) throw new Error('Missing copy');
+	expect(doc.tasks).toEqual([]);
+	expect(JSON.stringify(doc)).not.toMatch(/hidden words|private.example|ing.dasl.masl/);
 	const resume = () =>
 		openEditor(
 			repo.host({ legacy: { migrate: async () => structuredClone(doc) } }),
@@ -242,7 +266,14 @@ it('recovers the same draft after an interrupted first publish without touching 
 	expect((await resumed.overwrite()).error).toBeFalsy();
 	expect(repo.list(PAGE)).toHaveLength(1);
 	expect((await loadDocument(owner, read)).doc.origin).toBe('stored');
-	expect(repo.list('app.blento.card')[0].cid).toBe(original);
+	expect(repo.list('app.blento.card')).toEqual(original);
+	const saved = repo.list(PAGE)[0].value;
+	expect(recordIssues(PAGE, saved, owner, { forbiddenRecords: isPlaceholderTile })).toEqual([]);
+	expect(JSON.stringify(saved)).toContain('https://shop.example/');
+	expect(JSON.stringify(saved)).toContain('Blento original');
+	expect(JSON.stringify(saved)).not.toMatch(
+		/hidden words|private.example|ing.dasl.masl|omitted|partial/
+	);
 	expect(repo.log.filter((call) => call.includes('app.blento'))).toEqual([]);
 });
 
@@ -255,16 +286,117 @@ it('refuses reuse after publication and never prompts settings-only accounts', a
 	).toBe(false);
 });
 
-it.each(['dino', 'tetris', 'unknown', 'image'])(
-	'refuses an incomplete %s import even alongside supported cards',
-	async (cardType) => {
-		const records = {
-			'app.blento.card/good': card('keep me'),
-			'app.blento.card/bad': { ...card(''), cardType, cardData: {} }
-		};
-		expect(await importBlento(did, pds(records))).toHaveProperty('problem');
-	}
-);
+it.each([
+	'dino',
+	'dino-game',
+	'tetris',
+	'unknown',
+	'image',
+	'gif',
+	'video',
+	'mapLocation',
+	'friends',
+	'link',
+	'secretImage',
+	'blueskyMedia',
+	'blogroll',
+	'draw',
+	'countdown'
+])('omits an unusable %s but never accepts an empty draft', async (type) => {
+	const bad = { 'app.blento.card/bad': legacy(type) };
+	expect(await importBlento(did, pds(bad))).toEqual({
+		problem: expect.stringContaining('No cards')
+	});
+	const result = await importBlento(did, pds({ ...bad, 'app.blento.card/good': card('keep me') }));
+	expect(result.review).toEqual({ omitted: 1, partial: false });
+	expect(
+		result.doc?.pages[0].value.sections?.flatMap((s) => s.children ?? []).map((n) => n.id)
+	).toEqual(['good']);
+});
+
+it('counts active source cards across pages, not warnings, stale records or preserved links', async () => {
+	const records = {
+		'app.blento.card/same': { ...legacy('unknown'), hideOnMobile: true },
+		'app.blento.card/link': legacy('merch', { boothUrl: 'https://shop.example/' }),
+		'app.blento.card/retired': legacy('roomy-chat', { href: 'https://room.example/' }),
+		'app.blento.card/unsafe': legacy('unknown', { href: 'javascript:alert(1)' }),
+		'app.blento.card/placeholder': legacy('event', { uri: TILES.dino }),
+		'app.blento.card/old': legacy('secretImage', {}, 'blento.two'),
+		'app.blento.node/same': {
+			$type: 'app.blento.node',
+			page: 'blento.two',
+			kind: 'leaf',
+			content: { cardType: 'secretImage', preview: 'sensitive', href: 'https://secret.example' }
+		},
+		'app.blento.node/good': {
+			$type: 'app.blento.node',
+			page: 'blento.two',
+			kind: 'leaf',
+			content: { cardType: 'text', text: 'Still here' }
+		},
+		'app.blento.card/video': legacy('video', {}, 'blento.three')
+	};
+	const before = structuredClone(records);
+	const { doc, review } = await importBlento(did, pds(records));
+	expect(records).toEqual(before);
+	expect(review).toEqual({ omitted: 5, partial: false });
+	expect(doc?.pages.map((p) => p.value.path)).toEqual(['/', '/three', '/two']);
+	expect(doc?.tasks).toEqual([]);
+	expect(JSON.stringify(doc)).not.toMatch(/sensitive|secret.example|javascript:|ing.dasl.masl/);
+	expect(JSON.stringify(doc)).toContain('Still here');
+	expect(JSON.stringify(doc)).toContain('https://shop.example/');
+	expect(JSON.stringify(doc)).toContain('https://room.example/');
+});
+
+it('distinguishes partial content from removals and harmless hero or link conversions', async () => {
+	const kept = {
+		'app.blento.section/top': {
+			$type: 'app.blento.section',
+			page: 'blento.self',
+			sectionType: 'hero'
+		},
+		'app.blento.card/h': { ...card('hero text'), sectionId: 'top' },
+		'app.blento.card/link': legacy('unknown', { href: 'https://site.example/' })
+	};
+	const copy = await importBlento(did, pds(kept));
+	expect(copy.review).toBe(true);
+	expect(JSON.stringify(copy.doc)).toContain('hero text');
+	const friends = Array.from({ length: 26 }, (_, i) => `friend${i}.example`);
+	const partial = await importBlento(
+		did,
+		pds({ ...kept, 'app.blento.card/friends': legacy('friends', { friends }) })
+	);
+	expect(partial.review).toEqual({ omitted: 0, partial: true });
+	expect(JSON.stringify(partial.doc)).toContain('friend24.example');
+	expect(JSON.stringify(partial.doc)).not.toContain('friend25.example');
+	const caption = await importBlento(
+		did,
+		pds({
+			'app.blento.card/unfinished': legacy('link', { title: 'My words' }),
+			'app.blento.card/empty': legacy('link')
+		})
+	);
+	expect(caption.review).toEqual({ omitted: 1, partial: true });
+	expect(JSON.stringify(caption.doc)).toContain('My words');
+});
+
+it('stops on an empty source, an invalid remaining record or a later failed read', async () => {
+	expect(await importBlento(did, pds({}))).toHaveProperty('problem');
+	const records = {
+		'app.blento.card/good': card('kept'),
+		'app.blento.card/bad': legacy('image'),
+		'app.blento.card/invalid': legacy('event', { uri: 'at://did:plc:alice/not a collection/key' })
+	};
+	expect(await importBlento(did, pds(records))).toEqual({
+		problem: expect.stringContaining('safely')
+	});
+	await expect(
+		importBlento(
+			did,
+			pds(records, (_, params) => (params.cursor ? down : undefined))
+		)
+	).rejects.toBeInstanceOf(ReadError);
+});
 
 it('rejects foreign entries and broken pagination instead of importing a subset', async () => {
 	for (const data of [

@@ -8,7 +8,8 @@
  */
 import type { Did } from '@atcute/lexicons';
 import * as TID from '@atcute/tid';
-import { isPlaceholderTile, migrate } from '@blento/legacy-migrate';
+import { isPlaceholderTile, migrateForDraft } from '@blento/legacy-migrate';
+import { recordIssues } from '@atmo-dev/kit/page';
 import { blankDocument, type PageDocument } from '@atmo-dev/kit/page-editor/core';
 import { getClient, getPDS } from '#lib/atproto/methods.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
@@ -26,17 +27,6 @@ const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
 
 const sectionsOf = (value: Data): AnyNode[] =>
 	Array.isArray(value.sections) ? (value.sections as AnyNode[]) : [];
-
-/** A page holds a tile whose record is not published yet: never written (`forbiddenRecords`). */
-function hasPlaceholderTile(pages: { value: unknown }[]): boolean {
-	const walk = (nodes: AnyNode[]): boolean =>
-		nodes.some(
-			(node) =>
-				isPlaceholderTile((node.content as Data | undefined)?.uri) ||
-				walk(Array.isArray(node.children) ? node.children : [])
-		);
-	return pages.some((page) => walk(sectionsOf(page.value as Data)));
-}
 
 async function storedDocument(did: Did, read: Reader): Promise<PageDocument | null> {
 	const site = await read.get(SITE, 'self');
@@ -82,24 +72,10 @@ async function storedDocument(did: Did, read: Reader): Promise<PageDocument | nu
 export async function importBlento(did: Did, read: Reader) {
 	if (await read.get(SITE, 'self')) throw new Error('Already published');
 	const records = await legacyRecords(did, undefined, read);
-	const result = migrate(records);
-	if (!result || !hasCards(records.cards, records.nodes)) throw new Error('Blento changed');
-	if (result.unmapped.length || hasPlaceholderTile(result.pages))
+	const result = migrateForDraft(records);
+	if (!result || !result.pages.some((page) => page.value.sections?.some((s) => s.children?.length)))
 		return {
-			problem: 'Some cards or games aren’t supported yet. You can try again later or start fresh.'
-		} as const;
-	if (
-		result.notes.some(
-			(note) =>
-				/dropped|only the first/.test(note.message) && !note.message.startsWith('hero section')
-		) ||
-		!result.pages.some((page) =>
-			sectionsOf(page.value as unknown as Data).some((section) => section.children?.length)
-		)
-	)
-		return {
-			problem:
-				'Some cards are incomplete or missing media. Check your Blento and try again, or start fresh.'
+			problem: 'No cards could be copied. Check your Blento and try again, or start fresh.'
 		} as const;
 	const doc: PageDocument = {
 		did,
@@ -127,7 +103,22 @@ export async function importBlento(did: Did, read: Reader) {
 			}
 		}
 	}
-	return { doc, review: result.notes.length > 0 || doc.tasks.length > 0 } as const;
+	// Only the mapper can decide to omit a card. Never salvage an unsafe or
+	// otherwise invalid result by dropping whatever happens to fail validation.
+	if (
+		result.unmapped.length ||
+		recordIssues(SITE, doc.site.value, did).length ||
+		doc.pages.some(
+			(page) => recordIssues(PAGE, page.value, did, { forbiddenRecords: isPlaceholderTile }).length
+		)
+	)
+		return {
+			problem: 'Couldn’t safely copy this Blento. Check it and try again, or start fresh.'
+		} as const;
+	const { omitted, partial } = result;
+	const review =
+		omitted || partial ? { omitted, partial } : result.notes.length > 0 || doc.tasks.length > 0;
+	return { doc, review } as const;
 }
 
 function hasCards(cards: { value: Data }[], nodes: { value: Data }[]) {

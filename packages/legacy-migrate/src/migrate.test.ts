@@ -7,6 +7,7 @@ import {
 	cardNode,
 	isPlaceholderTile,
 	migrate,
+	migrateForDraft,
 	pageKey,
 	type LegacyRecord,
 	type LegacyRepo
@@ -242,6 +243,51 @@ describe('card mapping', () => {
 			title: 'Subscribe'
 		});
 		expect(nodes[4].content).toMatchObject({ $type: 'page.atmo.content#text', text: '' });
+	});
+
+	it('only prunes unusable cells for drafts and attaches tasks to the final node id', () => {
+		const image = card('image', { image: 'https://example.com/image.jpg' });
+		const id = image.uri.split('/').pop()!;
+		const repo = {
+			did,
+			sections: [{ uri: `at://${did}/app.blento.section/${id}`, value: { page: 'blento.self' } }],
+			cards: [
+				image,
+				card('dino-game'),
+				card('merch'),
+				card('secretImage', {
+					href: 'https://secret.example/',
+					image: 'https://secret.example/raw'
+				}),
+				card('privateImage', { url: 'https://private.example/' }),
+				card('link', {
+					href: 'https://private.example/',
+					encryptedImage: 'secret',
+					image: 'https://private.example/preview'
+				}),
+				card('unknown', { href: 'https://kept.example/' })
+			]
+		};
+		const before = migrate(repo)!;
+		const draft = migrateForDraft(repo)!;
+		expect(draft.omitted).toBe(5);
+		expect(nodesOf(draft).map((node) => node.content?.$type)).toEqual([
+			'page.atmo.content#link',
+			'page.atmo.content#link'
+		]);
+		expect(draft.todo).toEqual([
+			{
+				kind: 'uploadImage',
+				page: 'blento.self',
+				node: `${id}-2`,
+				field: 'content.image',
+				url: 'https://example.com/image.jpg'
+			}
+		]);
+		expect(JSON.stringify(draft)).not.toMatch(/secret.example|private.example|ing.dasl.masl/);
+		expect(migrate(repo)).toEqual(before);
+		expect(before.unmapped).toHaveLength(3);
+		expect(JSON.stringify(before.pages)).toContain(TILES.dino);
 	});
 
 	it('links a feed generator without a link to its page on Bluesky', () => {

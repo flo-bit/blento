@@ -4,6 +4,7 @@
  */
 export {
 	migrate,
+	migrateForDraft,
 	pageKey,
 	cardMappers,
 	cardNode,

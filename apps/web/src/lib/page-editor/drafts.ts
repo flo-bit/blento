@@ -22,7 +22,10 @@ function db(): Promise<IDBDatabase | null> {
 	}));
 }
 
-export type StartingPoint = { doc: PageDocument; review?: boolean };
+// Boolean reviews (including older drafts) are advisory. Actual loss requires
+// acknowledgement on each open. Keep it beside the base, never in the records.
+export type BlentoReview = boolean | { omitted: number; partial: boolean };
+export type StartingPoint = { doc: PageDocument; review?: BlentoReview };
 
 // Kit stores changes relative to the original document. Keep that immutable base even
 // before the first edit. Race two choices against each other AND the Kit draft index.
@@ -56,6 +59,12 @@ export async function startingPoint(did: string, choice?: StartingPoint, resumeK
 				if (
 					base &&
 					(base.doc?.did !== did ||
+						(base.review !== undefined &&
+							typeof base.review !== 'boolean' &&
+							(base.doc.origin !== 'legacy' ||
+								!Number.isSafeInteger(base.review?.omitted) ||
+								base.review.omitted < 0 ||
+								typeof base.review.partial !== 'boolean')) ||
 						base.doc.site?.cid !== null ||
 						!Array.isArray(base.doc.pages) ||
 						!base.doc.pages.length ||
