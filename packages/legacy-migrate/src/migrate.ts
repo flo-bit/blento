@@ -1284,7 +1284,8 @@ function draftCard(card: Card, ctx: Context, draft: Draft): Node | null {
 	)
 		return omit();
 	if (content?.$type === 'page.atmo.content#text') {
-		if (!str(content.text)) return omit();
+		// Only unmapped cards get synthetic empty boxes. Authored text can be a spacer.
+		if (local.unmapped.length && !str(content.text)) return omit();
 		// An unfinished link can have a real caption. Keep the author's words,
 		// not a synthetic placeholder like “link” or “Recipe”.
 		if (!['text', 'section', 'fluid-text', 'statusphere', 'image'].includes(card.type)) {

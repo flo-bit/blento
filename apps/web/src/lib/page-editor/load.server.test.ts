@@ -314,6 +314,55 @@ it.each([
 	).toEqual(['good']);
 });
 
+it.each(['text', 'section', 'fluid-text'])(
+	'keeps authored %s spacers but not synthetic fallback cells',
+	async (type) => {
+		const records = {
+			'app.blento.card/ordinary': card('Keep me'),
+			'app.blento.card/empty': {
+				...legacy(type, { text: '' }),
+				x: 2,
+				mobileX: 4,
+				mobileW: 2,
+				color: 'accent'
+			},
+			'app.blento.card/space': {
+				...legacy(type, { text: ' \t ' }),
+				x: 4,
+				mobileX: 6,
+				mobileW: 2,
+				color: 'transparent'
+			}
+		};
+		const clean = await importBlento(did, pds(records));
+		expect(clean.review).toBe(false);
+		const page = clean.doc?.pages[0].value;
+		expect(recordIssues(PAGE, page, did)).toEqual([]);
+		expect(page?.sections?.flatMap((s) => s.children ?? [])).toMatchObject([
+			{ id: 'ordinary', content: { text: 'Keep me' } },
+			{
+				id: 'empty',
+				style: { surface: 'accent' },
+				placement: { wide: { x: 2 }, default: { x: 4 } }
+			},
+			{
+				id: 'space',
+				style: { surface: 'transparent' },
+				placement: { wide: { x: 4 }, default: { x: 6 } }
+			}
+		]);
+		const mixed = await importBlento(
+			did,
+			pds({
+				...records,
+				'app.blento.card/unsupported': { ...legacy('unknown', { text: '' }), color: 'accent' }
+			})
+		);
+		expect(mixed.review).toEqual({ omitted: 1, partial: false });
+		expect(mixed.doc).toEqual(clean.doc);
+	}
+);
+
 it('counts active source cards across pages, not warnings, stale records or preserved links', async () => {
 	const records = {
 		'app.blento.card/same': { ...legacy('unknown'), hideOnMobile: true },
