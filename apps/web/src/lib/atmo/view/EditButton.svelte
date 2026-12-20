@@ -74,6 +74,7 @@
 					{href}
 					website={{
 						did: view.did,
+						view,
 						title: view.title,
 						image: view.openGraphImage ?? view.shareImage
 					}}

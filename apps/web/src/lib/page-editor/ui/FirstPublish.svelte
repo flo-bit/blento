@@ -21,6 +21,7 @@
 		avatar,
 		favicon,
 		openGraphImage,
+		pageImage,
 		chooseImage,
 		preparing,
 		pictureError,
@@ -40,6 +41,7 @@
 		avatar?: string;
 		favicon?: string;
 		openGraphImage?: string;
+		pageImage?: string;
 		chooseImage: (key: 'favicon' | 'openGraphImage') => void;
 		preparing: boolean;
 		pictureError: string;
@@ -102,8 +104,12 @@
 			<ShareLink {href} {website} showView />
 		{:else}
 			<div class="border-base-200 dark:border-base-800 overflow-hidden rounded-xl border">
-				{#if openGraphImage}
-					<img class="aspect-[1.91] w-full object-cover" src={openGraphImage} alt="Link preview" />
+				{#if pageImage || openGraphImage}
+					<img
+						class="aspect-[1.91] w-full object-cover"
+						src={pageImage || openGraphImage}
+						alt="Link preview"
+					/>
 				{:else}
 					<ShareCards {ed}>
 						{#snippet fallback()}
@@ -172,7 +178,7 @@
 					<Icon img={ChevronRight} size={16} class={images ? 'rotate-90' : ''} />
 				</Button>
 				{#if images}
-					{#each ['favicon', 'openGraphImage'] as key (key)}
+					{#each pageImage ? ['favicon'] : ['favicon', 'openGraphImage'] as key (key)}
 						{@const icon = key === 'favicon'}
 						{@const label = icon ? 'Site icon' : 'Link preview'}
 						{@const custom = icon ? favicon : openGraphImage}

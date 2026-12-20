@@ -7,6 +7,9 @@
 import * as TID from '@atcute/tid';
 import type { SiteIcons } from './site-icons.ts';
 import { siteImage } from '../page/site-images.ts';
+import { readShare } from '../og/read.ts';
+import { siteTheme } from '../atmo/theme.ts';
+import type { StoryDetails } from '../components/qr/website.ts';
 import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
@@ -152,10 +155,29 @@ function shareDetails(doc: PageDocument) {
 	const home = doc.pages.find(
 		(page) => site.home === `at://${doc.did}/page.atmo.page/${page.rkey}`
 	);
-	const image = siteImage(home?.value, 'openGraphImage') ?? siteImage(site, 'openGraphImage');
+	const page = home?.cid ? home.value : undefined;
+	const image = siteImage(page, 'openGraphImage') ?? siteImage(site, 'openGraphImage');
+	let story: StoryDetails | undefined;
+	if (page) {
+		try {
+			// Project the same visible, owner-blob-only content as the OG card. Don't
+			// retain a live document, uploaded bytes, link targets or editor tasks.
+			const content = readShare({ site, page });
+			story = {
+				theme: siteTheme(site.theme, page.theme),
+				description: content.description,
+				photos: content.photos.slice(0, 4).map(({ cid }) => cid),
+				links: content.links.slice(0, 3).map(({ title }) => title),
+				avatar: content.avatar?.cid
+			};
+		} catch {
+			// A malformed legacy section must not stop loading or saving the editor.
+		}
+	}
 	return {
 		title: typeof site.name === 'string' ? site.name.trim() : undefined,
-		imageCid: image?.ref.$link
+		imageCid: image?.ref.$link,
+		story
 	};
 }
 

@@ -307,6 +307,7 @@
 		return {
 			did: initial.did,
 			title: details?.title || data.profile?.displayName || actor,
+			story: details?.story,
 			image: details?.imageCid
 				? `${CDN_URL}/img/feed_fullsize/plain/${initial.did}/${details.imageCid}@jpeg`
 				: undefined
@@ -1443,6 +1444,7 @@
 	}
 	const favicon = $derived(sharingPreview('favicon'));
 	const openGraphImage = $derived(sharingPreview('openGraphImage'));
+	const homeImage = $derived(siteImage(ed.home?.value, 'openGraphImage'));
 	let avatar = $derived.by(() => {
 		const value = ed.doc.site.value;
 		const local = restored && icons.preview(value);
@@ -1613,6 +1615,7 @@
 				handle={data.handle}
 				name={String(ed.doc.site.value.name || profile.fallbackName)}
 				bio={String(ed.doc.site.value.description ?? profile.fallbackDescription)}
+				pageImage={homeImage && host.images.blobUrl(ed.did, homeImage, { size: 'full' })}
 				{avatar}
 				{favicon}
 				{openGraphImage}

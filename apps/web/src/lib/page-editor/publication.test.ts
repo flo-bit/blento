@@ -41,14 +41,22 @@ it('shares only confirmed metadata across first publish, local edits, replay and
 	const ed = open();
 	ed.start('bento');
 	ed.setSiteText('name', 'First garden');
+	ed.setSiteText('description', 'Published description');
+	ed.setScheme('dark');
 	const image = repo.seedBlob(new Uint8Array([1]), 'image/png');
 	const imageCid = image.ref.$link;
 	ed.setSharingImage('openGraphImage', image);
 	expect(ed.publishedDetails).toBeUndefined();
 	expect(await ed.save()).toEqual({ details: '' });
-	const first = { title: 'First garden', imageCid };
-	expect(ed.publishedDetails).toEqual(first);
+	const first = structuredClone(ed.publishedDetails);
+	expect(first).toMatchObject({
+		title: 'First garden',
+		imageCid,
+		story: { description: 'Published description', theme: { scheme: 'dark' } }
+	});
 	ed.setSiteText('name', 'Next garden');
+	ed.setSiteText('description', 'Not yet public');
+	ed.setScheme('light');
 	ed.setSharingImage('openGraphImage');
 	expect(ed.publishedDetails).toEqual(first);
 	await ed.core.drafts.flush();
@@ -61,7 +69,11 @@ it('shares only confirmed metadata across first publish, local edits, replay and
 	expect(next.publishedDetails).toEqual(first);
 	repo.fail = () => false;
 	await next.save();
-	expect(next.publishedDetails).toEqual({ title: 'Next garden', imageCid: undefined });
+	expect(next.publishedDetails).toMatchObject({
+		title: 'Next garden',
+		imageCid: undefined,
+		story: { description: 'Not yet public', theme: { scheme: 'light' } }
+	});
 });
 
 it('keeps the first publish retryable after a refused write, without celebrating or a second toast', async () => {
@@ -182,6 +194,7 @@ it('retries a failed deletion after site/self as an update without claiming firs
 	expect(ed.doc.site.cid).toBeTruthy();
 	expect(ed.partialPublish).toBe(true);
 	expect(ed.partialMessage).toContain('already public');
+	expect(ed.publishedDetails).toBeUndefined();
 	expect(ed.publishLabel).toBe('Publish changes');
 	expect(ed.note?.action?.label).toBe('Try again');
 	repo.fail = () => false;

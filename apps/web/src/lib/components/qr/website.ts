@@ -1,11 +1,27 @@
 import { PUBLIC_DOMAIN } from '$app/env/public';
+import type { AtmoView, ThemeView } from '#lib/page/types.ts';
 import { isDid, isHandle } from '@atcute/lexicons/syntax';
 import { safePath } from '#lib/atmo/store/links.ts';
 import { customHost } from '#lib/subdomains/domains.ts';
 import { subdomainOfHost } from '#lib/subdomains/host.ts';
 
 /** Only pass metadata from the published page, never the editor's live document. */
-export type PublishedWebsite = { did: string; title?: string; image?: string };
+export type StoryDetails = {
+	theme: ThemeView;
+	description?: string;
+	photos: string[];
+	links: string[];
+	avatar?: string;
+};
+export type PublishedWebsite = {
+	did: string;
+	title?: string;
+	image?: string;
+	/** Editor: a snapshot taken before replay or after a clean save. */
+	story?: StoryDetails;
+	/** Public owner button: the already rendered page, including its page-level overrides. */
+	view?: AtmoView;
+};
 const origin = new URL(PUBLIC_DOMAIN || 'https://atmo.page').origin;
 
 export function publicActor(value: string) {

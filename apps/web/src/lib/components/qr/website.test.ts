@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { publicWebsite, publishedHref } from './website.ts';
-import { publishedImage } from './story.ts';
+import { publishedImage, viewStory } from './story.ts';
+import type { AtmoView } from '#lib/page/types.ts';
 
 vi.mock('$app/env/public', () => ({
 	PUBLIC_DOMAIN: 'https://atmo.page',
@@ -67,6 +68,9 @@ it('only loads the published card or a known full-size CDN blob for this DID', (
 		expect(publishedImage({ did, image }, origin)).toBe(image);
 	for (const image of [
 		article.replace(did, 'did:example:other'),
+		article + '&token=private',
+		article.replace('%2Fwork', '%2Fwork%3Fdraft'),
+		article.replace('v=123', 'v=private'),
 		uploaded.replace(did, 'did:example:other'),
 		uploaded.replace('cdn.bsky.app', 'untrusted.example.org'),
 		'blob:https://atmo.page/draft',
@@ -74,4 +78,37 @@ it('only loads the published card or a known full-size CDN blob for this DID', (
 		'data:image/png;base64,abc'
 	])
 		expect(publishedImage({ did, image }, origin)).toBeUndefined();
+});
+
+it('takes only bounded owner image references from the visible site view', () => {
+	const cids = [...'abcdef'].map((key) => 'b' + key.repeat(51));
+	const photos = cids.map((cid) => ({
+		$type: 'blob',
+		mimeType: 'image/webp',
+		ref: { $link: cid }
+	}));
+	const sources = [
+		'blob:https://atmo.page/local',
+		'https://other.example/image',
+		{ ...photos[5], mimeType: 'image/svg+xml' },
+		photos[0],
+		...photos
+	];
+	const view = {
+		sections: [
+			{
+				type: 'flow',
+				children: sources.map((image) => ({
+					type: 'leaf',
+					item: {
+						cardType: 'image',
+						cardData: { image, href: 'https://elsewhere.example/?secret=hidden' }
+					}
+				}))
+			}
+		]
+	} as unknown as AtmoView;
+	const story = viewStory(view);
+	expect(story.photos).toEqual(cids.slice(0, 4));
+	expect(JSON.stringify(story)).not.toMatch(/hidden|https:|blob:/);
 });

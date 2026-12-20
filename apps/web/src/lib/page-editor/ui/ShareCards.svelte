@@ -1,7 +1,14 @@
+<script module lang="ts">
+	// The server allows one draw per owner. A quick Settings → Publish must not
+	// race the still-running settings render or reuse its stale result.
+	const drawing = new WeakMap<EditorState, Promise<unknown>>();
+</script>
+
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import { previewShareCards } from '#lib/og/preview.remote.ts';
+	import { reviewPage } from '../preview-images.ts';
 	import { isLayout, type Layout } from '#lib/og/card.ts';
 
 	// Settings > Sharing: the link preview as it will look, and the other layouts to pick from.
@@ -27,30 +34,34 @@
 			preview?.images.find((i) => i.layout === preview?.auto)
 	);
 
-	// Drawn from the open page's records when the tab opens or the page changes; not on every
-	// edit, and not when a layout is picked (all of them are drawn at once).
+	// The publish link always points home, even when opened from a subpage.
+	// Track the page key, not every new editor snapshot while the command is in flight.
+	const target = $derived(fallback ? ed.home?.rkey : ed.open);
 	$effect(() => {
-		// The publish link always points home, even when opened from a subpage.
-		if (fallback) void ed.doc.site.cid;
-		else void ed.open;
+		void target;
 		let stale = false;
 		// Untracked: a command updates reactive state of its own while it runs.
 		untrack(() => {
 			preview = undefined;
 			failed = false;
-			const site = $state.snapshot(ed.doc.site.value) as Record<string, unknown>;
-			const page = $state.snapshot((fallback && ed.home ? ed.home : ed.page).value) as Record<
-				string,
-				unknown
-			>;
-			previewShareCards({ site, page }).then(
-				(result) => {
+			const previous = drawing.get(ed);
+			const draw = async () => {
+				try {
+					await previous;
+					if (stale) return;
+					const did = ed.did;
+					const site = $state.snapshot(ed.doc.site.value) as Record<string, unknown>;
+					const page = (
+						fallback && ed.home ? await reviewPage(ed.doc, ed.home) : $state.snapshot(ed.page.value)
+					) as Record<string, unknown>;
+					if (stale) return;
+					const result = await previewShareCards({ did, site, page, single: !!fallback });
 					if (!stale) preview = result as Preview;
-				},
-				() => {
+				} catch {
 					if (!stale) failed = true;
 				}
-			);
+			};
+			drawing.set(ed, draw());
 		});
 		return () => (stale = true);
 	});
@@ -65,7 +76,7 @@
 	>
 		{#if shown}
 			<img class="size-full object-cover" src={shown.src} alt="Link preview" />
-		{:else if fallback}
+		{:else if fallback && failed}
 			{@render fallback()}
 		{:else}
 			<div class="text-base-600 dark:text-base-400 grid size-full place-items-center text-xs">

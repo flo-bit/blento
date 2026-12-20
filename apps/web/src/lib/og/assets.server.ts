@@ -11,6 +11,7 @@ import { CDN_URL } from '#lib/atproto/settings.ts';
 import { platformSvg } from '#lib/page/platforms.ts';
 import type { RenderAssets } from './render.ts';
 import type { ImageRef } from './card.ts';
+import starters from './starter-images.json';
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import geistMono from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
 import nunito from '@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2?url';
@@ -62,7 +63,11 @@ export function imageUrl(did: string, ref: ImageRef): URL {
 	return new URL(`/img/${size}/plain/${encodeURIComponent(did)}/${ref.cid}@jpeg`, CDN_URL);
 }
 
-export async function appAssets(did: string, platform?: App.Platform): Promise<RenderAssets> {
+export async function appAssets(
+	did: string,
+	platform?: App.Platform,
+	firstPublish = false
+): Promise<RenderAssets> {
 	wasm ??= loadWasm().catch((cause) => {
 		wasm = undefined;
 		throw cause;
@@ -77,11 +82,27 @@ export async function appAssets(did: string, platform?: App.Platform): Promise<R
 				binding
 			),
 		// A picture that does not load leaves its tile empty rather than failing the card.
-		image: (ref) =>
-			(loopback(origin)
-				? devImage(imageUrl(did, ref))
-				: fetchOgJpeg(imageUrl(did, ref), origin)
-			).catch(() => undefined),
+		image: async (ref) => {
+			// Only first review can use a starter before upload. This closed list
+			// maps exact content IDs to our static files, never a URL from a draft.
+			if (firstPublish && Object.hasOwn(starters, ref.cid)) {
+				const path = starters[ref.cid as keyof typeof starters];
+				try {
+					if (dev && !binding) {
+						const { readFile } = await import('node:fs/promises');
+						return await readFile(`static${path}`);
+					}
+					const file = await binding?.fetch(new URL(path, 'https://assets.local'));
+					if (file?.ok) return new Uint8Array(await file.arrayBuffer());
+				} catch {
+					// The card will reflow without this picture.
+				}
+				return;
+			}
+			return (
+				loopback(origin) ? devImage(imageUrl(did, ref)) : fetchOgJpeg(imageUrl(did, ref), origin)
+			).catch(() => undefined);
+		},
 		icon: (name) => platformSvg(name)
 	};
 }
