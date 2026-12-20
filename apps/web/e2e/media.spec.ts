@@ -547,8 +547,10 @@ test.describe('Narrow media editor', () => {
 		const tile = group.locator('[data-media-id]').last();
 		await tile.scrollIntoViewIfNeeded();
 		const height = await group.evaluate((el) => el.offsetHeight);
+		await expect(group.locator('[data-remove]')).toHaveCount(0);
 		await tile.tap();
 		await button(page, 'Close dialog').tap();
+		await expect(group.locator('[data-remove]')).toHaveCount(1);
 		const remove = tile.getByRole('button', { name: 'Remove photo 3' });
 		await expect(remove).toBeVisible();
 		await expect(
@@ -568,6 +570,7 @@ test.describe('Narrow media editor', () => {
 			window.scrollBy(0, el.getBoundingClientRect().top - (innerHeight - 110))
 		);
 		const box = (await remove.boundingBox())!;
+		expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
 		const tileBox = (await tile.boundingBox())!;
 		expect(box.y).toBeLessThan(tileBox.y + tileBox.height / 2);
 		await caption.tap();

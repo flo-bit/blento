@@ -53,6 +53,7 @@
 		const cell = tile.getBoundingClientRect().width;
 		return (dx: number) => (width + gap) / Math.max(1, cell + gap + dx);
 	}
+	const manualGallery = $derived(kind === 'gallery' && !isConnected(section));
 	let nodes = $derived(section.children ?? []);
 	let selected = $derived(nodes.findIndex((node) => node.id === ed.selected));
 	let active = $derived(nodes[selected]);
@@ -262,10 +263,11 @@
 			<Icon img={Plus} size={26} />
 		</button>
 	{/snippet}
-	{#if kind === 'gallery' && !isConnected(section)}
+	{#if manualGallery}
 		<!-- Before the photos so even a long album has an obvious way to append. -->
 		<div class="gallery-add" class:empty={!nodes.length}>
 			<Button
+				data-free
 				variant="secondary"
 				class="min-h-11 scroll-mt-24 rounded-full"
 				onclick={(event) => {
@@ -388,6 +390,14 @@
 				{@const item = photos[i]}
 				{@const selectedHere = selected === i}
 				{@const controls = controlsFor(ed.typeOf(node), false, touch)}
+				{@const galleryPhoto =
+					manualGallery &&
+					!albums[i] &&
+					!node.generatedChildren &&
+					!ed.cardFeed(node) &&
+					(controls.image ||
+						!!item?.src ||
+						node.presentation?.$type === 'page.atmo.presentation#image')}
 				{@const selectedPhoto = selectedHere && imageSlide(node)}
 				{@const removable = selectedPhoto && !ed.contentOnly}
 				{#snippet caption()}
@@ -434,7 +444,8 @@
 					}}
 					onclick={(event) => {
 						event.stopPropagation();
-						ed.select(node.id);
+						// With no image to anchor InlineCrop, open settings on the tile itself.
+						ed.select(node.id, galleryPhoto && !item?.src);
 					}}
 					onkeydown={(e) => keys(e, node)}
 					use:photoDrop={{
@@ -461,21 +472,6 @@
 							</span>
 						{:else if item.src}
 							<InlineCrop {ed} {node} placement="tile" />
-							{#if selectedHere && !ed.contentOnly}
-								<button
-									type="button"
-									data-remove
-									class="card-action absolute top-[5px] right-[5px] z-10"
-									aria-label="Remove photo {i + 1}"
-									title="Remove photo"
-									onclick={(event) => {
-										event.stopPropagation();
-										ed.remove(node.id);
-									}}
-								>
-									<Icon img={Trash2} size={16} />
-								</button>
-							{/if}
 						{/if}
 					{:else if kind === 'marquee' && leaf}
 						<div
@@ -545,8 +541,26 @@
 								</div>
 							{/if}
 						</BaseCard>
-					{:else}<span class="text-sm opacity-60">{ed.nameOf(node)}</span>{/if}
-					{#if removable}
+					{:else}<span class="text-sm opacity-60" class:missing={galleryPhoto}>
+							{ed.nameOf(node)}
+						</span>{/if}
+					{#if selectedHere && galleryPhoto}
+						{#if !ed.contentOnly && !ed.settingsOpen}
+							<button
+								type="button"
+								data-remove
+								class="card-action absolute top-[5px] right-[5px] z-10"
+								aria-label="Remove photo {i + 1}"
+								title="Remove photo"
+								onclick={(event) => {
+									event.stopPropagation();
+									ed.remove(node.id);
+								}}
+							>
+								<Icon img={Trash2} size={16} />
+							</button>
+						{/if}
+					{:else if removable}
 						<button
 							type="button"
 							data-remove
@@ -749,6 +763,20 @@
 	}
 	.editor :global(.tile):has(> .gallery) {
 		container: gallery-tile / size;
+	}
+	.missing {
+		display: grid;
+		place-items: center;
+		height: 100%;
+	}
+	/* Keep the visible target clear of the grip, center tap and adjustment handles. */
+	@media (pointer: coarse) {
+		@container gallery-tile (width >= 94px) and (height >= 128px) {
+			.gallery [data-remove] {
+				min-width: 44px;
+				min-height: 44px;
+			}
+		}
 	}
 	/* Only the caption text should intercept taps, not the gradient over the photo. */
 	.gallery :global(.caption) {
