@@ -238,9 +238,49 @@ test('Back returns keyboard navigation to the active search result', async ({ pa
 	await expect(page.getByLabel('RSS feed URL')).toBeFocused();
 });
 
+test('Articles keeps typing local and adds only the chosen result', async ({ page }) => {
+	const reads: string[] = [];
+	await page.route('**/api/article-discovery?*', (route) => {
+		const url = new URL(route.request().url()).searchParams.get('url')!;
+		reads.push(url);
+		return route.fulfill({
+			json:
+				url === origin + '/rss'
+					? { kind: 'feed', url, feed: url }
+					: { kind: 'article', url, title: 'Notebook' }
+		});
+	});
+	await page.locator('[data-plus]').click();
+	await button(page, 'Articles').click();
+	const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	await expect(field).toBeFocused();
+	await expect(page.getByText('Your publications')).toHaveCount(0);
+	await field.fill('http://127.0.0.1/feed');
+	await field.press('Enter');
+	await expect(page.getByRole('status').filter({ hasText: 'public link' })).toBeVisible();
+	await field.fill(origin + '/rss');
+	expect(reads).toEqual([]);
+	await field.press('Enter');
+	await expect(button(page, 'Latest article')).toBeVisible();
+	await expect(button(page, items[0].title)).toBeVisible();
+	await field.fill(origin + '/entry');
+	await expect(button(page, 'Latest article')).toHaveCount(0);
+	await field.press('Enter');
+	await expect(button(page, 'Notebook')).toBeVisible();
+	expect(reads).toEqual([origin + '/rss', origin + '/entry']);
+	await expect(page.locator('[data-section]')).toHaveCount(0);
+	await button(page, 'Notebook').click();
+	await expect(page.locator('[data-section]')).toContainText('Notebook');
+	await button(page, 'Undo').click();
+	await expect(page.locator('[data-section]')).toHaveCount(0);
+});
+
 test('a single publication is suggested on add but replacing a source needs an explicit choice', async ({
 	page
 }) => {
+	await page.route('**/xrpc/com.atproto.identity.resolveHandle?*', (route) =>
+		route.fulfill({ json: { did: actor.did } })
+	);
 	const uri = (did: string) => `at://${did}/site.standard.publication/notes`;
 	for (const who of [actor, second]) {
 		const endpoint = `https://pds.${who.handle}`;
@@ -273,9 +313,9 @@ test('a single publication is suggested on add but replacing a source needs an e
 	}
 	await page.locator('[data-plus]').click();
 	await button(page, 'Articles').click();
-	const handle = page.getByPlaceholder(/Handle/);
-	await handle.fill(actor.handle);
-	await handle.press('Enter');
+	const article = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	await article.fill(actor.handle);
+	await article.press('Enter');
 	await expect(button(page, 'Recent articles')).toBeVisible();
 	await expect(page.locator('[data-section]')).toHaveCount(0);
 	await button(page, 'Recent articles').click();
@@ -287,6 +327,7 @@ test('a single publication is suggested on add but replacing a source needs an e
 		await change.click();
 		await expect(publication).toHaveValue(uri(actor.did));
 		await button(page, 'Change').click();
+		const handle = page.getByPlaceholder(/Handle/);
 		await handle.fill(second.handle);
 		await handle.press('Enter');
 		await expect(publication.locator('option')).toHaveText([
