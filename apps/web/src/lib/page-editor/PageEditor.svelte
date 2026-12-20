@@ -232,6 +232,8 @@
 		setProjects({ projects: () => ed.projects?.views });
 	}
 	guest?.setupNavigation?.(ed);
+	ed.ownerPds = () =>
+		owner && ed.did === initial.did && v3.doc.did === initial.did ? v3.pds : undefined;
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);
 	if (!guest && host.viewer?.did === initial.did)

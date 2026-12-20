@@ -201,6 +201,8 @@ export class EditorState {
 	note = $state<{ text: string; action?: { label: string; run: () => void } } | null>(null);
 	#noteTimer: ReturnType<typeof setTimeout> | undefined;
 	#load: () => Promise<PageDocument>;
+	/** The already resolved repository endpoint, only while this editor belongs to the viewer. */
+	ownerPds?: () => string | undefined;
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string; url?: string }[]>;
 	/** The signed-in owner's handle, for naming their own sources. */
