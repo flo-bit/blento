@@ -1,5 +1,9 @@
 // What a line typed or pasted into the Add search field means, apart from a card name.
 import { toUri } from '@atmo-dev/kit/page';
+import { isResourceUri } from '@atcute/lexicons/syntax';
+import type { EditorState } from './editor.svelte.ts';
+import { isSourceElement, sourceForUrl } from './integrations.ts';
+import { articleInput, likelyArticleInput, singleArticleInput } from './article-input.ts';
 import { buttonAddress } from './button-address.ts';
 import { pastedLinks } from './paste-links.ts';
 
@@ -33,6 +37,43 @@ export function typedLinks(input: string): TypedLinks | null {
 		.map((link) => link.replace(/[.,;:!?)\]}]+$/, ''))
 		.filter((link) => pastedLinks(link));
 	return found.length ? { links: found, bare: false } : null;
+}
+
+/** A deliberate account query, rather than a card name or a web address. */
+export function accountInput(input: string) {
+	return (input.startsWith('did:') || input.startsWith('@')) && !!articleInput(input)?.actor;
+}
+
+/** A single address can identify a card, open a picker, or both. Nothing here resolves a
+ * handle, downloads a preview or opens the site. Keep the original URL for the Link option. */
+export function linkChoices(ed: EditorState, href: string) {
+	const source = sourceForUrl(href);
+	// Share links often carry tracking parameters that aren't part of the post's identity.
+	const path = href.split(/[?#]/)[0];
+	const post = source === 'bluesky' && path.includes('/post/');
+	const found = ed.detect(post ? path : href);
+	const type = found?.element.type.cardType;
+	let direct;
+	if (found && (type === 'event' || type === 'blueskyPost')) {
+		if (isResourceUri(found.settings.uri))
+			direct = { ...found, settings: { ...found.settings, href } };
+	} else if (found && (!isSourceElement(found.element) || type === 'grain-gallery')) {
+		direct = found;
+	}
+	// A social post is not a blog post, even when both URLs contain /post/.
+	const input = post ? undefined : singleArticleInput(href);
+	const profile = source === 'bluesky' && !!input?.actor;
+	const discoverable = !!input;
+	const article =
+		discoverable && (source === 'rss' || type === 'rssFeed' || likelyArticleInput(href));
+	return {
+		direct,
+		// Profiles can supply posts or publications. A post in an image-only destination
+		// opens the existing photo picker instead of offering a post that cannot go there.
+		bluesky: profile || (post && type !== 'blueskyPost'),
+		articles: article || (discoverable && (profile || type === 'link')),
+		preferArticles: article
+	};
 }
 
 /** A lone email address or international phone number: a button, never a web link. */

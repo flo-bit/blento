@@ -87,7 +87,7 @@ export function pickerDrag(
 				? !acceptsContent(target, item.element)
 				: 'family' in item
 					? !member
-					: !integrationEntries(integrationTarget(ed, target)).some(
+					: !integrationEntries(integrationTarget(ed, target), item.initial).some(
 							(entry) => entry.id === item.app
 						)
 		)

@@ -36,7 +36,7 @@ const apps = [
 		name: 'Articles',
 		group: 'Writing & reading',
 		keywords:
-			'blog posts articles article writing publication standard.site leaflet pckt offprint atmosphere latest recent',
+			'blog posts articles article writing publication standard.site leaflet pckt offprint atmosphere latest recent rss atom news feed newsletter',
 		icon: Newspaper
 	},
 	{
@@ -79,7 +79,7 @@ const SOURCE_APPS: Record<string, App['id']> = {
 	upcomingEvents: 'events',
 	upcomingRsvps: 'events',
 	'grain-gallery': 'grain',
-	rssFeed: 'rss',
+	rssFeed: 'articles',
 	publicationList: 'articles'
 };
 export const appOf = (element: Element) => SOURCE_APPS[element.type.cardType];
@@ -103,7 +103,8 @@ export function allowedCard(target: IntegrationTarget, type: string) {
 	const entry = elementOf(type);
 	return entry && target.accepts(entry) ? entry : undefined;
 }
-export function integrationEntries(target: IntegrationTarget): App[] {
+/** Now offers the owner's Latest post, but cannot take a pasted account or post. */
+export function integrationEntries(target: IntegrationTarget, initial?: string): App[] {
 	const empty = target.kind === 'gallery';
 	if (target.kind === 'images')
 		return apps.filter((app) => app.id === 'bluesky' && !!allowedCard(target, 'image'));
@@ -114,7 +115,7 @@ export function integrationEntries(target: IntegrationTarget): App[] {
 					empty ||
 					target.feeds ||
 					allowedCard(target, 'blueskyPost') ||
-					allowedCard(target, 'latestPost') ||
+					(!initial && allowedCard(target, 'latestPost')) ||
 					allowedCard(target, 'image')
 				);
 			case 'grain':

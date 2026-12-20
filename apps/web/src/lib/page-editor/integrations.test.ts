@@ -32,6 +32,25 @@ function gallery() {
 	return ed;
 }
 describe('app choices', () => {
+	it('keeps owner Latest available without offering another account in Now', () => {
+		const now: IntegrationTarget = {
+			kind: 'tile',
+			feeds: false,
+			accepts: (entry) => entry.type.cardType === 'latestPost'
+		};
+		expect(integrationEntries(now).map((app) => app.id)).toEqual(['bluesky']);
+		for (const initial of [
+			'@river.example',
+			actor,
+			'https://bsky.app/profile/river.example',
+			'https://bsky.app/profile/river.example/post/abc'
+		]) {
+			expect(integrationEntries(now, initial)).toEqual([]);
+			expect(
+				integrationEntries({ ...now, feeds: true }, initial).some((app) => app.id === 'bluesky')
+			).toBe(true);
+		}
+	});
 	it('limits choices to the destination and matches native links', () => {
 		const entries = (kind: IntegrationTarget['kind'], feeds: boolean, ...types: string[]) =>
 			integrationEntries({

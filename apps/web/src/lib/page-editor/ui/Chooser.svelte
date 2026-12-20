@@ -8,6 +8,8 @@
 		FilePlus,
 		Sticker,
 		LayoutTemplate,
+		LayoutGrid,
+		Music,
 		CornerDownLeft,
 		Image,
 		TextInitial,
@@ -17,7 +19,15 @@
 	import { layouts } from '../add-layouts.ts';
 	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks } from '../paste-links.ts';
-	import { contactAddress, countNames, typedLinks } from '../add-search.ts';
+	import {
+		accountInput,
+		contactAddress,
+		countNames,
+		linkChoices,
+		typedLinks
+	} from '../add-search.ts';
+	import { articlePaste, singleArticleInput } from '../article-input.ts';
+	import { availableContent } from '../available-content.ts';
 	import SectionSample from './SectionSample.svelte';
 	import { splitSide } from '../../page/split.ts';
 	import NewPage from './NewPage.svelte';
@@ -34,7 +44,7 @@
 		type Group
 	} from '../registry.ts';
 	import { logoOf, TILE_LOGOS, type TileLogo } from '../tile-logos.ts';
-	import { alsoReads, families, groupTiles } from '../add-tiles.ts';
+	import { alsoReads, contentNames, families, pickerTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
 	import ActionRow from './ActionRow.svelte';
@@ -45,7 +55,6 @@
 		appOf,
 		connectGallery,
 		isSourceElement,
-		sourceForUrl,
 		type IntegrationChoice
 	} from '../integrations.ts';
 	import Integration from './Integration.svelte';
@@ -75,19 +84,24 @@
 	} = $props();
 	const resultsId = $props.id();
 	let query = $state('');
+	const paste = articlePaste();
+	let uncertainPaste = $state(false);
 	let active = $state(0);
 	let tab = $state(untrack(() => (kind === 'sections' ? 'layouts' : 'content')));
 
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
 	let appPanel = $state<HTMLElement>();
-	let returnTo: { key: string; top: number } | undefined;
+	let category = $state<'music' | 'more'>();
+	const trail: { key: string; top: number }[] = [];
 	async function choose(entry: Result, index?: number) {
 		if (index !== undefined) active = index;
 		const scroller = field?.querySelector('[data-choices]');
-		returnTo = { key: entry.key, top: scroller?.scrollTop ?? 0 };
+		const previous = category;
+		const top = scroller?.scrollTop ?? 0;
 		entry.run();
-		if (!family && !app) return;
+		if (!family && !app && previous === category) return;
+		trail.push({ key: entry.key, top });
 		await tick();
 		// Honor the app's preferred field without summoning a touch keyboard on open.
 		const preferred = matchMedia('(pointer: fine)').matches
@@ -96,7 +110,9 @@
 		(preferred ?? document.getElementById(`${resultsId}-back`))?.focus({ preventScroll: true });
 	}
 	async function back() {
-		app = family = undefined;
+		if (app || family) app = family = undefined;
+		else category = undefined;
+		const returnTo = trail.pop();
 		await tick();
 		const scroller = field?.querySelector('[data-choices]');
 		if (!scroller) return;
@@ -105,7 +121,10 @@
 			scroller.querySelector<HTMLElement>(`[data-choice="${CSS.escape(returnTo.key)}"]`);
 		if (returnTo) scroller.scrollTop = returnTo.top;
 		// Search owns the active descendant and handles arrows and Enter.
-		const focus = resultsList || !trigger ? field?.querySelector('input') : trigger;
+		const focus =
+			(resultsList || !trigger) && matchMedia('(pointer: fine)').matches
+				? field?.querySelector('input')
+				: (trigger ?? field?.querySelector<HTMLElement>('[data-choice]'));
 		focus?.focus({ preventScroll: true });
 		trigger?.scrollIntoView({ block: 'nearest' });
 	}
@@ -176,20 +195,23 @@
 		drag?: PickerItem;
 		run: () => void;
 	};
+	// Keep RSS as a separate source in the source editor, not in the creation picker.
 	const apps = $derived(
-		integrationEntries(destination).map(({ id, name, icon, keywords, group }): Result => ({
-			key: `app-${id}`,
-			drag: { app: id },
-			name,
-			icon,
-			logo: TILE_LOGOS[`app-${id}`],
-			keywords: `${keywords} ${group} ${GROUP_WORDS[group]}`,
-			group,
-			hint: group,
-			run: () => {
-				app = { id };
-			}
-		}))
+		integrationEntries(destination)
+			.filter(({ id }) => id !== 'rss')
+			.map(({ id, name, icon, keywords, group }): Result => ({
+				key: `app-${id}`,
+				drag: { app: id },
+				name,
+				icon,
+				logo: TILE_LOGOS[`app-${id}`],
+				keywords: `${keywords} ${group} ${GROUP_WORDS[group]}`,
+				group,
+				hint: id === 'articles' ? 'Blog or RSS feed' : group,
+				run: () => {
+					app = { id };
+				}
+			}))
 	);
 	async function reveal(part: 'profile' | 'header') {
 		if (!ed.validAdd) ed.say(changed);
@@ -325,14 +347,61 @@
 			};
 		});
 	});
-	const groups = $derived(
-		groupTiles([
-			...originalSide,
-			...tilesByFamily,
-			...apps,
-			...extras.filter((e) => e.key === 'sticker')
-		])
+	const owner = $derived(ed.publications ? ed.did : undefined);
+	const endpoint = $derived(ed.ownerPds?.());
+	let available = $state.raw<readonly string[]>([]);
+	$effect(() => {
+		const account = owner;
+		const repo = endpoint;
+		const editor = ed;
+		available = [];
+		if (!account || !repo) return;
+		const controller = new AbortController();
+		void untrack(() => availableContent(editor, controller.signal))
+			.then((ids) => {
+				if (!controller.signal.aborted && owner === account && endpoint === repo && ed === editor)
+					available = ids;
+			})
+			.catch(() => {}); // Optional shortcuts. Search and More apps work offline.
+		return () => controller.abort();
+	});
+	const music: Result = {
+		key: 'music',
+		name: 'Music',
+		icon: Music,
+		hint: '',
+		run: () => (category = 'music')
+	};
+	const more: Result = {
+		key: 'more',
+		name: 'More apps',
+		icon: LayoutGrid,
+		hint: '',
+		run: () => (category = 'more')
+	};
+	const picker = $derived(
+		pickerTiles<Result>(
+			[...originalSide, ...tilesByFamily, ...apps, ...extras.filter((e) => e.key === 'sticker')],
+			available,
+			music,
+			more,
+			fitting.filter((entry) => entry.family && available.includes(entry.type.type)).map(item)
+		)
 	);
+	const groups = $derived.by(() => {
+		if (category === 'more') return picker.other;
+		if (category === 'music') return [{ name: 'Basics', entries: picker.songs }];
+		const basic = picker.basic.map((entry) => ({
+			...entry,
+			name: gallery ? entry.name : (contentNames[entry.key] ?? entry.name),
+			logo: undefined
+		}));
+		return [
+			{ name: 'Basics', entries: basic },
+			{ name: 'Your content', entries: picker.personal },
+			{ name: 'Tools', entries: picker.tools }
+		].filter((group) => group.entries.length);
+	});
 	const members = $derived(family ? fitting.filter((e) => familyOf(e) === family!.key) : []);
 	// A family can lose its fitting variants when the destination changes.
 	$effect(() => {
@@ -408,9 +477,9 @@
 						}
 					]
 				: [];
-		const cards = batch.map((url) => ed.detect(url));
-		const first = cards[0];
 		if (batch.length > 1) {
+			const cards = batch.map((url) => ed.detect(url));
+			const first = cards[0];
 			if (!first || cards.some((card) => !card)) return social;
 			return [
 				{
@@ -436,27 +505,23 @@
 			];
 		}
 		const href = batch[0];
-		const source = sourceForUrl(href);
-		const integration = apps.find((e) => e.key === `app-${source}`);
-		const options: Result[] = [];
-		if (integration && source)
-			options.push({
-				...integration,
-				name: `Add from ${integration.name}`,
-				drag: { app: source, initial: href },
-				run: () => {
-					app = { id: source, initial: href };
-				}
-			});
-		if (first && !isSourceElement(first.element))
+		const { direct: first, bluesky, articles, preferArticles } = linkChoices(ed, href);
+		const options: Result[] = bluesky ? lookup('bluesky', href) : [];
+		const writing = articles ? lookup('articles', typed?.bare ? text : href) : [];
+		if (preferArticles) options.push(...writing);
+		if (first) {
+			const { element, settings } = first;
+			const grain = element.type.cardType === 'grain-gallery';
 			options.push({
 				key: 'link',
-				drag: first,
-				name: `Add as ${first.element.name}`,
-				icon: first.element.icon,
+				drag: grain ? { app: 'grain', initial: href } : first,
+				name: `Add as ${element.name}`,
+				icon: element.icon,
+				logo: logoOf(element.type.type, element.family),
 				hint: '',
-				run: () => onpick(first.element, first.settings)
+				run: () => integrate({ kind: 'card', element, settings })
 			});
+		}
 		// Another variant of the same service reads this link too (a repository's contributors).
 		for (const other of alsoReads(fitting, href, first?.element))
 			options.push({
@@ -478,6 +543,10 @@
 				hint: '',
 				run: () => onpick(plain, { href })
 			});
+		if (!preferArticles) options.push(...writing);
+		// Profiles make good social icons. A specific song, video or post is not a profile.
+		if (first && !['link', 'bigsocial', 'githubProfile'].includes(first.element.type.cardType))
+			return options;
 		const tile = fitting.find((e) => e.type.type === 'bigsocial');
 		const settings = bigSocialSettings(href);
 		if (tile && settings && first?.element !== tile)
@@ -490,6 +559,22 @@
 				run: () => onpick(tile, settings)
 			});
 		return [...options, ...social];
+	}
+	function lookup(id: 'articles' | 'bluesky', initial: string): Result[] {
+		if (uncertainPaste || (id === 'articles' && !singleArticleInput(text))) return [];
+		if (!integrationEntries(destination, initial).some((entry) => entry.id === id)) return [];
+		const entry = apps.find((e) => e.key === `app-${id}`);
+		return entry
+			? [
+					{
+						...entry,
+						key: `lookup-${id}`,
+						name: id === 'articles' ? 'Find articles' : 'Add from Bluesky',
+						drag: { app: id, initial },
+						run: () => (app = { id, initial })
+					}
+				]
+			: [];
 	}
 	const results = $derived.by((): Result[] => {
 		if (!text || batchError) return [];
@@ -506,6 +591,7 @@
 					run: () => onpick(button, { href: contact.href, text })
 				}
 			];
+		if (accountInput(text)) return [...lookup('bluesky', text), ...lookup('articles', text)];
 		if (!links) return named();
 		return typed?.bare ? [...named(), ...linked(links)] : linked(links);
 	});
@@ -537,7 +623,10 @@
 			)
 				next += step;
 		}
-		if (next < 0) return field?.querySelector('input')?.focus();
+		if (next < 0)
+			return (
+				field?.querySelector('input') ?? document.getElementById(`${resultsId}-back`)
+			)?.focus();
 		tiles[next]?.focus();
 	}
 </script>
@@ -549,7 +638,10 @@
 				data-tile={entry.key}
 				data-choice={entry.key}
 				type="button"
-				class="hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-xl px-1 py-2 text-center text-xs"
+				class={[
+					'hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center rounded-xl px-1 text-center text-xs',
+					wide ? 'gap-1.5 py-2' : 'gap-1 py-1.5'
+				]}
 				onpointerdown={(e) => !locked && entry.drag && onlift(e, entry.name, entry.drag)}
 				onclick={() => choose(entry)}
 			>
@@ -557,7 +649,7 @@
 					aria-hidden="true"
 					class={[
 						'bg-base-100 dark:bg-base-900 grid w-full place-items-center overflow-hidden rounded-xl group-hover/tile:-translate-y-0.5 motion-safe:transition-transform',
-						wide ? 'aspect-[1.8]' : 'h-12'
+						wide ? 'aspect-[1.8]' : 'h-10'
 					]}
 				>
 					{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<TileMark
@@ -631,13 +723,13 @@
 	{@const entry = apps.find((e) => e.key === `app-${app!.id}`)}
 	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo)}
 	<div bind:this={appPanel} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-		{#key app}<Integration
-				{ed}
-				app={app.id}
-				target={destination}
-				initial={app.initial}
-				onchoose={integrate}
-			/>{/key}
+		{#key owner}{#key app}<Integration
+					{ed}
+					app={app.id}
+					target={destination}
+					initial={app.initial}
+					onchoose={integrate}
+				/>{/key}{/key}
 	</div>
 {:else if family && members.length}
 	{@const first = members[0]}
@@ -654,6 +746,12 @@
 			/>
 		{/each}
 	</div>
+{:else if category}
+	{@const menu = category === 'music' ? music : more}
+	{@render header(menu.name, menu.icon, undefined)}
+	<div bind:this={field} class="flex min-h-0 flex-1 flex-col">
+		{@render browse('content')}
+	</div>
 {:else}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
 		<Input
@@ -661,15 +759,27 @@
 			aria-label="Search, or paste a link"
 			aria-controls={text ? resultsId : undefined}
 			aria-activedescendant={results[active] ? `${resultsId}-${active}` : undefined}
-			placeholder="Search or paste links"
+			placeholder="Search or paste a link"
+			spellcheck={false}
 			class="max-md:text-base"
 			enterkeyhint="go"
 			autocomplete="off"
 			autocapitalize="off"
 			data-autofocus
 			bind:value={query}
-			onpaste={pasteAddresses}
-			oninput={() => (active = 0)}
+			onpaste={(event) => {
+				paste.capture(event);
+				pasteAddresses(event);
+				// Multi-paste dispatches an ordinary input event after replacing newlines.
+				if (event.defaultPrevented) uncertainPaste = true;
+			}}
+			onblur={paste.clear}
+			oninput={(event) => {
+				active = 0;
+				const whole = paste.matches(event);
+				uncertainPaste =
+					event instanceof InputEvent && event.inputType === 'insertFromPaste' && !whole;
+			}}
 			onkeydown={(event) => {
 				if (event.isComposing) return;
 				if (event.key === 'Enter' && results[active]) {
