@@ -18,6 +18,6 @@ export async function GET({ request, locals, url }) {
 		handle: undefined,
 		publicationUrl: host ? `https://${host}` : undefined
 	});
-	// No registered address: use the published handle and path in the browser.
+	// No registered address: use the owner's DID and path in the browser.
 	return json(new URL(address).pathname === '/' ? address : null, { headers });
 }

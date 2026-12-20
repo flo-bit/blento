@@ -20,7 +20,7 @@
 			!page.url.searchParams.has('preset') &&
 			!page.url.searchParams.has('og-render') &&
 			view.base.startsWith('/p/') &&
-			publicActor(view.handle) &&
+			publicActor(view.did) &&
 			(page.url.pathname === view.base || page.url.pathname.startsWith(`${view.base}/`))
 	);
 	const path = $derived(owner && safePath(page.url.pathname.slice(view.base.length) || '/'));
@@ -30,16 +30,16 @@
 </script>
 
 {#if path}
-	<div class="h-[calc(4rem+env(safe-area-inset-bottom))]"></div>
+	<div class="h-[calc(4rem+env(safe-area-inset-bottom))] print:hidden"></div>
 	<div
-		class="bg-base-50/95 text-base-950 dark:bg-base-900/95 dark:text-base-50 fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center rounded-full p-1 font-sans shadow-lg ring-1 ring-black/10 backdrop-blur-md dark:ring-white/15"
+		class="bg-base-50/95 text-base-950 dark:bg-base-900/95 dark:text-base-50 fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center rounded-full p-1 font-sans shadow-lg ring-1 ring-black/10 backdrop-blur-md dark:ring-white/15 print:hidden"
 	>
 		<Button
 			variant="ghost"
 			class="min-h-11 rounded-full text-inherit"
-			href={safeHref(`/${view.handle}/edit`)}
+			href={safeHref(`/${view.did}/edit`)}
 		>
-			<Icon img={Pencil} size={16} />Edit website
+			<Icon img={Pencil} size={16} /><span class="max-sm:sr-only">Edit website</span>
 		</Button>
 		<span class="h-4 w-px bg-current opacity-20"></span>
 		<Button
@@ -49,11 +49,11 @@
 			bind:ref={trigger}
 			onclick={() => {
 				if (!path) return;
-				address = publishedHref(view.did, view.handle, path, publication);
+				address = publishedHref(view.did, path, publication);
 				open = true;
 			}}
 		>
-			<Icon img={Share2} size={16} />Share
+			<Icon img={Share2} size={16} /><span class="max-sm:sr-only">Share</span>
 		</Button>
 	</div>
 	<Modal

@@ -13,14 +13,14 @@
 		handle,
 		authDid: did,
 		profile: { did, handle },
-		canonicalUrl: 'https://garden.atmo.page/'
+		canonicalUrl: 'https://mygarden.atmo.page/'
 	};
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
 	if (!location.search.includes('blank')) {
 		doc.origin = 'stored';
 		doc.site.cid = 'bafysite';
 		doc.site.value.name = 'Garden';
-		doc.site.value.canonicalUrl = 'https://garden.atmo.page';
+		doc.site.value.canonicalUrl = 'https://mygarden.atmo.page';
 		doc.pages[0].cid = 'bafypage';
 		doc.pages[0].value.sections = [blankSection('grid', 'grid')];
 		if (params.has('legacy')) {

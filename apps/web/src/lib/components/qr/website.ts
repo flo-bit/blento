@@ -35,13 +35,8 @@ export function publicWebsite(href: string) {
 	}
 }
 
-export async function publishedHref(
-	did: string,
-	actor: string,
-	path: string,
-	publication?: string
-) {
-	if (!publicActor(actor) || safePath(path) !== path) return;
+export async function publishedHref(did: string, path: string, publication?: string) {
+	if (!isDid(did) || !publicActor(did) || safePath(path) !== path) return;
 	try {
 		const api = new URL('/api/share-address', location.origin);
 		if (publication) api.searchParams.set('host', new URL(publication).hostname);
@@ -57,5 +52,6 @@ export async function publishedHref(
 	} catch {
 		// The app's own public address works even if domain lookup is unavailable.
 	}
-	return path === '/' ? `${origin}/${actor}` : `${origin}/p/${actor}${path}`;
+	// The handle in stored HTML may already belong to a different account.
+	return path === '/' ? `${origin}/${did}` : `${origin}/p/${did}${path}`;
 }

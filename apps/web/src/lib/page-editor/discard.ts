@@ -43,7 +43,9 @@ export async function discardChanges(
 		ed.hasDiscardableChanges &&
 		ed.publish === 'idle' &&
 		!ed.snap.saving &&
-		!ed.imageChanges.pending;
+		!ed.imageChanges.pending &&
+		!ed.mapSnapshots.pending;
+	if (ed.mapSnapshots.pending) return 'Finish editing the map, then try again.';
 	if (ed.imageChanges.pending) return 'Wait for the picture to finish processing, then try again.';
 	if (ed.discarding || !current()) return changed;
 	ed.discarding = true;

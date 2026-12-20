@@ -98,7 +98,7 @@ for (const width of [1280, 320]) {
 		const log = await fixture(page, baseURL, owner);
 		await page.goto(`${base}/gallery?secret=token#draft`);
 		const edit = page.getByRole('link', { name: 'Edit website' });
-		await expect(edit).toHaveAttribute('href', '/noor.example.com/edit', { timeout: 45000 });
+		await expect(edit).toHaveAttribute('href', `/${owner}/edit`, { timeout: 45000 });
 		await expect(edit).toBeInViewport({ ratio: 1 });
 		const share = button(page, 'Share');
 		await expect(share).toBeInViewport({ ratio: 1 });

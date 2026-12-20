@@ -40,6 +40,8 @@ async function open(page: Page, baseURL: string | undefined, extra = '') {
 				body: `export {default} from '/e2e/fixtures/OwnerEditor.svelte'`
 			});
 		if (path === '/api/session') return route.fulfill({ json: { did: log.session } });
+		if (path === '/api/subdomain' || path === '/api/activate-domain/v3')
+			return route.fulfill({ json: {} });
 		if (path === '/api/editor/published') {
 			log.reads++;
 			if (request.headers()['x-expected-did'] !== did) log.errors.push('wrong owner');
@@ -47,7 +49,7 @@ async function open(page: Page, baseURL: string | undefined, extra = '') {
 		}
 		return route.continue();
 	});
-	// Only the stale-tab test needs a clickable Publish button. All writes are
+	// Interactive owner controls need write eligibility. All writes are
 	// intercepted above and the underlying server remains write-disabled.
 	await page.goto(extra === '&publish' ? '/edit/try' : '/edit/try?discard' + extra);
 	await expect(ready(page)).toBeAttached({ timeout: 45000 });
@@ -158,6 +160,28 @@ for (const width of [1280, 320]) {
 	});
 }
 
+test('discard never restores a released address from the original route data', async ({
+	page,
+	baseURL
+}) => {
+	const log = await open(page, baseURL, '&publish');
+	await rename(page);
+	await button(page, 'Site settings').click();
+	await button(page, 'Domains').click();
+	await expect(button(page, 'Clear old draft address')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await review(page);
+	await button(page, 'Discard changes').click();
+	await expect(dialog(page)).toHaveCount(0);
+	await expect(ready(page)).toBeAttached();
+	await button(page, 'Account menu').click();
+	await expect(page.getByRole('menuitem', { name: 'View website' })).toHaveAttribute(
+		'href',
+		`${baseURL}/p/owner.example`
+	);
+	expect(log.errors).toEqual([]);
+});
+
 test('read failure, changed session and aborted storage all preserve local changes', async ({
 	page,
 	baseURL
@@ -229,10 +253,10 @@ test('a tab without further edits cannot publish after another tab discards its 
 	await review(second);
 	await button(second, 'Discard changes').click();
 	await expect(dialog(second)).toHaveCount(0);
-	await button(page, 'Publish').click();
+	await button(page, 'Publish changes').click();
 	await expect(page.getByRole('alert')).toContainText('discarded in another tab');
 	await expect(page.getByRole('alert')).toContainText('reload before publishing');
-	await expect(button(page, 'Publish')).toBeDisabled();
+	await expect(button(page, 'Publish changes')).toBeDisabled();
 	await button(page, 'Site settings').click();
 	await expect(name(page)).toHaveValue('Local edits');
 	expect(await drafts(page)).toEqual([]);

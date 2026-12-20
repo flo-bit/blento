@@ -46,7 +46,7 @@ it('shares a verified domain or the app path, never a draft address or a differe
 		.mockResolvedValueOnce(new Response(null, { status: 403 }));
 	vi.stubGlobal('fetch', request);
 	const share = (path: string) =>
-		publishedHref(did, actor, path, 'https://unverified.example.org/draft?secret=token');
+		publishedHref(did, path, 'https://unverified.example.org/draft?secret=token');
 	expect(await share('//other.example.org')).toBeUndefined();
 	expect(await share('/work?secret=token')).toBeUndefined();
 	expect(request).not.toHaveBeenCalled();
@@ -54,8 +54,8 @@ it('shares a verified domain or the app path, never a draft address or a differe
 	expect(request.mock.calls[0][0].href).toBe(
 		`${origin}/api/share-address?host=unverified.example.org`
 	);
-	expect(await share('/')).toBe(`${origin}/${actor}`);
-	expect(await share('/work')).toBe(`${origin}/p/${actor}/work`);
+	expect(await share('/')).toBe(`${origin}/${did}`);
+	expect(await share('/work')).toBe(`${origin}/p/${did}/work`);
 	expect(await share('/')).toBeUndefined();
 });
 

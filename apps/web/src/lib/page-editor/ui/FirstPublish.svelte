@@ -3,6 +3,7 @@
 	import { Button, Icon, Modal, launchConfetti } from '@atmo-dev/kit';
 	import { ChevronRight, Globe, Image } from '@sketchyicons/svelte';
 	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
+	import type { PublishedWebsite } from '#lib/components/qr/website.ts';
 	import { subdomainRoot } from '#lib/subdomains/host.ts';
 	import { nameProblem, suggestName } from '#lib/subdomains/rules.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -10,6 +11,7 @@
 
 	let {
 		ed,
+		website,
 		href,
 		defaultHref,
 		replacesBlento,
@@ -28,6 +30,7 @@
 		onclose
 	}: {
 		ed: EditorState;
+		website: PublishedWebsite;
 		href: string;
 		defaultHref: string;
 		replacesBlento: boolean;
@@ -59,6 +62,8 @@
 		error = '';
 		success = await ed.save();
 		if (!success) {
+			// A failed generation check never entered Kit. Don't replay an old error.
+			if (ed.draftDiscarded || ed.note) return onclose();
 			const failure = ed.snap.lastSave?.error;
 			// If site/self landed before a deletion failed, the site is live.
 			// Return to the normal update retry, not another first-publish review.
@@ -94,7 +99,7 @@
 	<div class="grid min-w-0 grid-cols-1 gap-4 text-sm">
 		{#if success}
 			{#if success.details}<p role="status">{success.details}</p>{/if}
-			<ShareLink {href} website={{ did: ed.did }} showView />
+			<ShareLink {href} {website} showView />
 		{:else}
 			<div class="border-base-200 dark:border-base-800 overflow-hidden rounded-xl border">
 				{#if openGraphImage}

@@ -97,9 +97,9 @@ test('Publish includes Add map, Done, click-away and Settings before capture fin
 		if (!index)
 			await page
 				.locator('header button')
-				.filter({ hasText: /^\s*Publish\s*$/ })
+				.filter({ hasText: /^\s*Publish changes\s*$/ })
 				.dispatchEvent('click');
-		else await b('Publish').click();
+		else await b('Publish changes').click();
 		await expect.poll(() => writes.length, { timeout: 4000 }).toBe(index + 1);
 		expect(writes[index]).toMatchObject({
 			sections: [
@@ -130,7 +130,7 @@ test('Publish includes Add map, Done, click-away and Settings before capture fin
 	await expect(field).toHaveCount(0, { timeout: 2000 });
 	await page.evaluate(() => window.dispatchEvent(new Event('pixels')));
 	await expect(card.getByText('Vienna', { exact: true })).toBeVisible();
-	await b('Publish').click();
+	await b('Publish changes').click();
 	await expect(b('Published')).toBeDisabled();
 	expect(writes[4]).toMatchObject({
 		sections: [

@@ -36,6 +36,34 @@ it('publishes without a domain or chosen images and celebrates only the first fu
 	expect(ed.publishLabel).toBe('Published');
 });
 
+it('shares only confirmed metadata across first publish, local edits, replay and updates', async () => {
+	const { repo, open, host, initial } = fixture();
+	const ed = open();
+	ed.start('bento');
+	ed.setSiteText('name', 'First garden');
+	const image = repo.seedBlob(new Uint8Array([1]), 'image/png');
+	const imageCid = image.ref.$link;
+	ed.setSharingImage('openGraphImage', image);
+	expect(ed.publishedDetails).toBeUndefined();
+	expect(await ed.save()).toEqual({ details: '' });
+	const first = { title: 'First garden', imageCid };
+	expect(ed.publishedDetails).toEqual(first);
+	ed.setSiteText('name', 'Next garden');
+	ed.setSharingImage('openGraphImage');
+	expect(ed.publishedDetails).toEqual(first);
+	await ed.core.drafts.flush();
+	const next = open(await loadStored(host, initial));
+	await next.restoreDrafts();
+	expect(next.doc.site.value.name).toBe('Next garden');
+	expect(next.publishedDetails).toEqual(first);
+	repo.fail = (call) => call.startsWith('putRecord ');
+	await next.save();
+	expect(next.publishedDetails).toEqual(first);
+	repo.fail = () => false;
+	await next.save();
+	expect(next.publishedDetails).toEqual({ title: 'Next garden', imageCid: undefined });
+});
+
 it('keeps the first publish retryable after a refused write, without celebrating or a second toast', async () => {
 	const { repo, open } = fixture();
 	const ed = open();
@@ -175,6 +203,7 @@ it('distinguishes a first site that went live with newer local edits still pendi
 	expect(await saving).toBeUndefined();
 	expect(repo.get('page.atmo.site', 'self')).toMatchObject({ name: 'First version' });
 	expect(ed.doc.site.value.name).toBe('Still local');
+	expect(ed.publishedDetails).toBeUndefined();
 	expect(ed.note?.text).toBe('Your site is live. You still have unpublished changes.');
 	expect(ed.publishLabel).toBe('Publish changes');
 });

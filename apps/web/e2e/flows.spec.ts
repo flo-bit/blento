@@ -205,7 +205,7 @@ test('a signed-in visitor sees the edit button on their own site only', async ({
 	const share = page.getByRole('button', { name: 'Share', exact: true });
 	await expect(share).toBeVisible();
 	await expect(edit).toBeVisible();
-	await expect(edit).toHaveAttribute('href', `/${person.handle}/edit`);
+	await expect(edit).toHaveAttribute('href', `/${person.did}/edit`);
 
 	// Someone else's site: no button.
 	const other = await createPerson();

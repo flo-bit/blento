@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Modal } from '@atmo-dev/kit';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -111,6 +111,7 @@
 			ed.say('Could not remove the draft.');
 		}
 	}
+	let trigger = $state<HTMLButtonElement | null>(null);
 	let continuing = $state(false);
 	$effect(() => {
 		if (
@@ -148,7 +149,13 @@
 			window.location.assign(
 				`/${user.did}/edit${publishFragment(returned.searchParams, user.did)}`
 			);
-		} else atProtoLoginModalState.show(revision);
+		} else {
+			// Loading disabled the trigger. Restore it before Kit captures return focus.
+			await tick();
+			if (!trigger?.isConnected) return;
+			trigger.focus({ preventScroll: true });
+			atProtoLoginModalState.show(revision);
+		}
 	}
 </script>
 
@@ -163,6 +170,7 @@
 	</span>
 {/if}
 <Button
+	bind:ref={trigger}
 	size="sm"
 	data-guest-draft={conflict ? 'conflict' : buffered && status !== 'failed' ? 'editing' : status}
 	loading={open && !user.did && !conflict && status !== 'failed' && !ed.projects}

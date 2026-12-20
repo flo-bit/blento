@@ -21,6 +21,8 @@
 	import FirstPublish from './ui/FirstPublish.svelte';
 	import Account from './ui/Account.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import { CDN_URL } from '#lib/atproto/settings.ts';
+	import { publicActor } from '#lib/components/qr/website.ts';
 	import { canonicalHost } from '#lib/subdomains/domains.ts';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
@@ -170,7 +172,7 @@
 	}: {
 		/** Optional content-only workspace lock. */
 		contentFirst?: boolean;
-		ondiscard?: (doc: PageDocument) => void;
+		ondiscard?: (doc: PageDocument, address: string) => void;
 		data: WebsiteData & { canonicalUrl?: string; authDid?: string | null };
 		v3: {
 			doc: PageDocument;
@@ -297,11 +299,19 @@
 
 	// Draft canonical URLs can be unconnected, or resurrected by Undo after a release.
 	// Use the server's verified address until a registration actually changes.
-	const actor = $derived(
-		data.handle && data.handle !== 'handle.invalid' ? data.handle : initial.did
-	);
+	const actor = $derived(data.handle && publicActor(data.handle) ? data.handle : initial.did);
 	const origin = PUBLIC_DOMAIN || 'https://atmo.page';
 	const fallbackAddress = $derived(`${origin}/p/${actor}`);
+	const website = $derived.by(() => {
+		const details = ed.publishedDetails;
+		return {
+			did: initial.did,
+			title: details?.title || data.profile?.displayName || actor,
+			image: details?.imageCid
+				? `${CDN_URL}/img/feed_fullsize/plain/${initial.did}/${details.imageCid}@jpeg`
+				: undefined
+		};
+	});
 	// canonicalSiteUrl also returns the old /<actor> redirect when no domain is bound.
 	const connected = $derived.by(() => {
 		if (!data.canonicalUrl || !URL.canParse(data.canonicalUrl)) return;
@@ -925,7 +935,7 @@
 				(base &&
 					(base.doc.origin !== 'blank' || base.doc.site.value.home !== initial.site.value.home))
 			) {
-				draftConflict = true;
+				storageConflict = true;
 				trialProblem = 'Your account draft changed. Reload to review it.';
 			} else if (!copy || (await trialRevision()) !== (copy.revision ?? 'legacy')) {
 				trialProblem = 'The browser draft changed. Open the latest version instead?';
@@ -1363,8 +1373,6 @@
 	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
 	let buffered = $state(false);
-	let disposed = false;
-	onDestroy(() => (disposed = true));
 	async function discard(reviewed: PageDocument) {
 		if (!ondiscard || !host.drafts) return 'This draft can’t be discarded here.';
 		const result = await discardChanges(
@@ -1372,7 +1380,7 @@
 			reviewed,
 			host.drafts,
 			() =>
-				!disposed &&
+				active &&
 				owner &&
 				restored &&
 				!leaving &&
@@ -1383,7 +1391,7 @@
 				v3.doc.did === initial.did
 		);
 		if (typeof result === 'string') return result;
-		ondiscard(result);
+		ondiscard(result, publicAddress);
 	}
 	let pictureTarget: SiteImage = 'icon';
 	let pictureError = $state('');
@@ -1478,6 +1486,7 @@
 	{#if owner}
 		<Account
 			{ed}
+			{website}
 			handle={data.handle}
 			avatar={data.profile?.avatar || avatar}
 			href={publicAddress}
@@ -1597,6 +1606,7 @@
 		{#if firstPublish}
 			<FirstPublish
 				{ed}
+				{website}
 				href={publicAddress}
 				defaultHref={fallbackAddress}
 				replacesBlento={!!v3.offerBlento}

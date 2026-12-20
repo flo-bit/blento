@@ -31,7 +31,7 @@ async function open(
 		unexpected: [] as string[],
 		calls: [] as string[],
 		session: did,
-		free: mode === 'blank' ? '' : 'garden',
+		free: mode === 'blank' ? '' : 'mygarden',
 		active: null as string | null,
 		published: '',
 		remaining: '',
@@ -50,6 +50,11 @@ async function open(
 			return route.fulfill({
 				contentType: 'text/javascript',
 				body: `export {default} from '/e2e/fixtures/OwnerEditor.svelte'`
+			});
+		if (path === `/${did}/og.jpg` && method === 'GET')
+			return route.fulfill({
+				path: 'src/lib/og/fixtures/bento-bento.jpg',
+				contentType: 'image/jpeg'
 			});
 		if (path === '/api/session' && method === 'GET')
 			return route.fulfill({ json: { did: log.session } });
@@ -122,6 +127,35 @@ async function open(
 	return log;
 }
 
+test('sharing with a local edit uses the published title and address', async ({
+	page,
+	baseURL
+}) => {
+	await page.addInitScript(() => {
+		const draw = CanvasRenderingContext2D.prototype.fillText;
+		CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+			if (this.canvas.height === 1920)
+				document.body.dataset.story = (document.body.dataset.story ?? '') + text;
+			draw.call(this, text, ...args);
+		};
+	});
+	const log = await open(page, baseURL);
+	await button(page, 'Site settings').click();
+	await page
+		.getByRole('dialog')
+		.getByLabel('Site name', { exact: true })
+		.fill('Private draft title');
+	await page.keyboard.press('Escape');
+	await menu(page);
+	await item(page, 'Share website').click();
+	const dialog = page.getByRole('dialog', { name: 'Share website' });
+	await expect(dialog).toContainText('https://mygarden.atmo.page/');
+	await expect(dialog.getByAltText('Story preview')).toBeVisible();
+	await expect(dialog.getByAltText('QR code')).toBeVisible();
+	await expect(page.locator('body')).toHaveAttribute('data-story', 'Gardenmygarden.atmo.page');
+	expect(log.unexpected).toEqual([]);
+});
+
 test('Preview keeps the owner publish action and its eligibility on a narrow phone', async ({
 	page,
 	baseURL
@@ -162,7 +196,7 @@ for (const width of [1280, 320])
 		await trigger.focus();
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('menu')).toContainText('@owner.example');
-		await expect(item(page, 'View website')).toHaveAttribute('href', 'https://garden.atmo.page/');
+		await expect(item(page, 'View website')).toHaveAttribute('href', 'https://mygarden.atmo.page/');
 		await page.screenshot({ path: info.outputPath('account.png') });
 		expect(log.calls).toEqual([]);
 		await item(page, 'Analytics').click();
@@ -242,7 +276,7 @@ test('Domains: free rename, release and a separate custom verification and conne
 	await button(page, 'Change').click();
 	await page.getByLabel('Page handle').fill('lilac');
 	await button(page, 'Next').click();
-	expect(log.free).toBe('garden');
+	expect(log.free).toBe('mygarden');
 	await button(page, 'Change address').click();
 	await menu(page);
 	await expect(item(page, 'View website')).toHaveAttribute('href', 'https://lilac.atmo.page');

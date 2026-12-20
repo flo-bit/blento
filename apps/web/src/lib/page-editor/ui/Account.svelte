@@ -10,12 +10,14 @@
 	} from '@sketchyicons/svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
+	import type { PublishedWebsite } from '#lib/components/qr/website.ts';
 	import { editorViews } from '#lib/website/analytics/analytics.remote.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import DeleteWebsite from './DeleteWebsite.svelte';
 
 	let {
 		ed,
+		website,
 		handle,
 		avatar,
 		href,
@@ -27,6 +29,7 @@
 		leaving = $bindable(false)
 	}: {
 		ed: EditorState;
+		website: PublishedWebsite;
 		handle: string;
 		avatar?: string;
 		href: string;
@@ -57,6 +60,7 @@
 	const pending = $derived(preparing || ed.publish === 'saving' || ed.snap.saving);
 	const changed = $derived(
 		ed.snap.dirty ||
+			ed.mapSnapshots.pending ||
 			draftConflict ||
 			ed.stale.length > 0 ||
 			ed.partialPublish ||
@@ -192,7 +196,7 @@
 >
 	<div class="grid min-w-0 gap-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
 		{#if dialog === 'Share website' && published}
-			{#key href}<ShareLink {href} website={{ did: ed.did }} />{/key}
+			{#key href}<ShareLink {href} {website} />{/key}
 		{:else if dialog === 'Analytics' && stats}
 			{#await stats}
 				<p role="status">Loading page views…</p>

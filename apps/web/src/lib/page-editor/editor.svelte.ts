@@ -6,6 +6,7 @@
  */
 import * as TID from '@atcute/tid';
 import type { SiteIcons } from './site-icons.ts';
+import { siteImage } from '../page/site-images.ts';
 import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
@@ -143,6 +144,21 @@ export type AddKind = 'elements' | 'sections' | 'page' | 'sticker';
 
 const SEVERAL_KEY = 'page-editor:several-sections';
 
+// Capture just the public fields, before draft replay or after a confirmed save.
+// A draft retains its base CIDs, so a CID alone is not proof of publication.
+function shareDetails(doc: PageDocument) {
+	if (!doc.site.cid) return;
+	const site = doc.site.value;
+	const home = doc.pages.find(
+		(page) => site.home === `at://${doc.did}/page.atmo.page/${page.rkey}`
+	);
+	const image = siteImage(home?.value, 'openGraphImage') ?? siteImage(site, 'openGraphImage');
+	return {
+		title: typeof site.name === 'string' ? site.name.trim() : undefined,
+		imageCid: image?.ref.$link
+	};
+}
+
 export class EditorState {
 	projects?: ReturnType<typeof import('./projects.ts').guestProjects>;
 	core: CorePageEditor;
@@ -221,6 +237,7 @@ export class EditorState {
 	contentOnly = $state(false);
 	publish = $state<PublishState>('idle');
 	partialPublish = $state(false);
+	publishedDetails = $state.raw<ReturnType<typeof shareDetails>>();
 	get unpublished() {
 		return this.doc.origin !== 'stored' && this.doc.site.cid === null;
 	}
@@ -259,8 +276,13 @@ export class EditorState {
 		readonly contentFirst = false
 	) {
 		this.core = core;
-		this.#load = load;
+		this.#load = async () => {
+			const stored = await load();
+			this.publishedDetails = shareDetails(stored);
+			return stored;
+		};
 		this.snap = core.get();
+		this.publishedDetails = shareDetails(this.doc);
 		this.open = this.home?.rkey ?? core.get().doc.pages[0].rkey;
 		core.subscribe((snapshot) => {
 			const changed = snapshot.doc !== this.snap.doc;
@@ -2155,6 +2177,11 @@ export class EditorState {
 		// publish succeeds or the owner reloads the actual records.
 		if (!result.error) this.partialPublish = false;
 		else if (result.written.length || result.deleted.length) this.partialPublish = true;
+		// Kit rebases edits made during the write onto the new CIDs. Never share
+		// that newer preview. A partial write can also invalidate the old card.
+		const pending = result.pending || this.snap.dirty;
+		if (!result.error && !pending) this.publishedDetails = shareDetails(this.doc);
+		else if (result.written.length || result.deleted.length) this.publishedDetails = undefined;
 		if (result.error?.kind === 'conflict') {
 			this.publish = 'conflict';
 			return;
@@ -2171,8 +2198,7 @@ export class EditorState {
 		const details = notes.length ? `Simplified: ${notes.join('; ')}.` : '';
 		const wentLive =
 			first && this.doc.site.cid && result.written.includes(`at://${this.did}/page.atmo.site/self`);
-		if (result.pending) {
-			// The current editor preview no longer represents exactly what went live.
+		if (pending) {
 			this.say(
 				`${wentLive ? 'Your site is live. ' : ''}You still have unpublished changes. ${details}`.trim()
 			);
