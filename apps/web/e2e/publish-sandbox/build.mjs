@@ -31,6 +31,8 @@ await build({
 			enforce: 'pre',
 			/** @param {string} source @param {string | undefined} importer */
 			resolveId(source, importer) {
+				if (source === '$app/state' || source === '$app/navigation')
+					return resolve(here, 'navigation.svelte.ts');
 				if (source.startsWith('$app/')) return resolve(here, 'kit.ts');
 				if (/\.remote(\.ts)?$/.test(source)) return resolve(here, 'offline.ts');
 				if (!importer) return;

@@ -177,8 +177,22 @@ try {
 			await rename('Local garden', true);
 			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
 			await shot('guest');
+			// Use the real hit target: Reset used to intercept the center of Templates.
+			if (phone) await button('Templates').tap();
+			else await button('Templates').click();
+			await expect(button('Back to draft')).toBeVisible();
+			await expect(button('Reset')).toBeHidden();
+			await button('Back to draft').click();
+			await expect(button('Undo')).toBeEnabled();
+			const cancel = page.waitForEvent('dialog');
+			const click = button('Reset').click();
+			const prompt = await cancel;
+			expect(prompt.message()).toContain('Reset this sandbox?');
+			await prompt.dismiss();
+			await click;
 			await button('Publish').click();
 			await expect(login).toBeVisible();
+			await expect(button('Reset')).toBeHidden();
 			await shot('login');
 			await page.keyboard.press('Escape');
 			expect(await page.evaluate(() => sessionStorage.getItem('atmo:publish'))).toBeNull();

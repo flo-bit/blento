@@ -31,6 +31,17 @@
 	}
 </script>
 
+<div
+	class="sandbox"
+	class:top={path === '/'}
+	class:editing={path === '/edit/try' || (path === editor && signedIn())}
+	class:published={path.startsWith(site) && path !== editor}
+>
+	Sandbox
+	{#if signedIn() && path !== editor && path !== '/'}<a href={editor}>Edit</a>{/if}
+	<button type="button" onclick={reset}>Reset</button>
+</div>
+
 {#if path === '/edit/try'}
 	<Guest />
 {:else if path === '/' || (path === editor && !signedIn())}
@@ -67,15 +78,6 @@
 >
 	<Button onclick={() => signIn(revision)}>Continue as @{handle}</Button>
 </Modal>
-<div
-	class="sandbox"
-	class:top={path === '/'}
-	class:published={path.startsWith(site) && path !== editor}
->
-	Sandbox
-	{#if signedIn() && path !== editor && path !== '/'}<a href={editor}>Edit</a>{/if}
-	<button type="button" onclick={reset}>Reset</button>
-</div>
 
 <style>
 	.sandbox {
@@ -94,6 +96,22 @@
 		font:
 			500 12px/30px system-ui,
 			sans-serif;
+	}
+	/* The editor owns both floating corners. Keep Reset in flow above its sticky toolbar. */
+	.editing {
+		position: static;
+		width: fit-content;
+		margin: 4px auto;
+	}
+	.editing button {
+		min-width: 44px;
+		min-height: 36px;
+	}
+	:global(body:has([data-page-editor][inert])) .editing {
+		display: none;
+	}
+	:global(body:has([role='dialog'], dialog[open])) .sandbox {
+		visibility: hidden;
 	}
 	.top {
 		top: 8px;

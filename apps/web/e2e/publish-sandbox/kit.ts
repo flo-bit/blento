@@ -1,15 +1,6 @@
 // Values for client components only. There is deliberately no Kit server or session.
-import { local } from './paths.mjs';
-
 export const dev = true;
 export const browser = true;
-export const page = {
-	data: {},
-	state: {},
-	get url() {
-		return new URL(location.href);
-	}
-};
 export const PUBLIC_DOMAIN = location.origin;
 export const PUBLIC_ATMO_WRITE = '0';
 export const PUBLIC_ATMO_WRITE_DIDS = undefined;
@@ -23,9 +14,3 @@ export const PUBLIC_PLC_URL = PUBLIC_SIGNUP_PDS_URL;
 export const PUBLIC_CDN_URL = location.origin;
 export const PUBLIC_DOH_URL = PUBLIC_SIGNUP_PDS_URL;
 export const PUBLIC_HANDLE = 'mina.example';
-export function replaceState(url: string, state: unknown) {
-	history.replaceState(state, '', url);
-}
-export function goto(url: string) {
-	if (local(url)) location.assign(url);
-}
