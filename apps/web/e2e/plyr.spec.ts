@@ -176,19 +176,30 @@ test('saved audio rows still play the bundled tracks and remain editable', async
 });
 
 const release = 'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
-for (const mode of ['click', 'drag', 'player']) {
+for (const mode of ['click', 'drag', 'player', 'player-drag']) {
 	test(`Music picker: ${mode} keeps the chosen Look, source, undo and draft`, async ({ page }) => {
 		await page.setViewportSize({ width: 1320, height: 1000 });
 		await page.goto('/edit/try');
 		await start(page, 'Grid');
+		const player = mode.startsWith('player');
+		if (player) {
+			// The explicit Auto player must override Album, including on a drop and after reload.
+			await page.getByRole('button', { name: 'Site settings', exact: true }).click();
+			const dialog = page.getByRole('dialog');
+			await dialog.getByText('Default looks', { exact: true }).click();
+			await dialog.getByLabel('Card type').selectOption('plyr-fm-collection');
+			await dialog.getByText('Album', { exact: true }).click();
+			await expect(dialog.getByText('Use site default', { exact: true })).toBeVisible();
+			await page.keyboard.press('Escape');
+		}
 		if (mode === 'click') await page.locator('[data-section=grid] [data-free]').first().click();
 		else await page.locator('[data-plus]').click();
 		await page.locator('[data-tile=music]').click();
 		await page.getByLabel('Song, album or playlist link').fill(release);
 		const option = page
 			.getByRole('option')
-			.filter({ hasText: mode === 'player' ? 'Add as plyr.fm player' : 'Add as Album' });
-		if (mode === 'drag') {
+			.filter({ hasText: player ? 'Add as plyr.fm player' : 'Add as Album' });
+		if (mode.endsWith('drag')) {
 			await option.hover();
 			const r = (await option.boundingBox())!;
 			await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
@@ -200,7 +211,7 @@ for (const mode of ['click', 'drag', 'player']) {
 			await page.mouse.up();
 		} else await option.click();
 		const album = card(page).locator('.album');
-		const face = mode === 'player' ? card(page).locator('.surface.compact') : album;
+		const face = player ? card(page).locator('.surface.compact') : album;
 		await expect(face).toBeVisible();
 		await page.getByTitle('Undo', { exact: true }).click();
 		await expect(card(page)).toHaveCount(0);
@@ -209,7 +220,7 @@ for (const mode of ['click', 'drag', 'player']) {
 		await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
 		await page.reload();
 		await expect(face).toBeVisible();
-		if (mode === 'player') {
+		if (player) {
 			await card(page)
 				.locator('xpath=ancestor::*[@data-node][1]')
 				.click({ position: { x: 10, y: 25 } });

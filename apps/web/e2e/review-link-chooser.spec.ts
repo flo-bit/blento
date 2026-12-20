@@ -254,6 +254,55 @@ test('Music accepts links without a lookup and preserves keyboard navigation and
 	await expect(cards).toHaveCount(0);
 });
 
+test('Music batches keep unrelated URLs as Links without uploads or nested provider requests', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await open(page, baseURL);
+	const cover = 'https://example.org/cover.jpg';
+	const nested = 'https://example.org/share?next=https://youtu.be/abcd1234XYZ';
+	const unexpected: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (url.href === cover || /(?:youtube\.com|youtu\.be|ytimg\.com)$/.test(url.hostname))
+			unexpected.push(url.href);
+	});
+	await page.locator('[data-tile=music]').click();
+	const field = musicField(page);
+	const options = page.getByRole('option');
+	await field.fill(nested);
+	await expect(options).toHaveText(['Add as Link']);
+	await paste(field, `${album}\n${cover}`);
+	await expect(options).toHaveText([/Add 2 items.*plyr.fm playlist, Link/]);
+	await paste(field, `${album}\n${cover}\n${nested}`);
+	await expect(options).toHaveText([/Add 3 items.*plyr.fm playlist, 2 × Link/]);
+	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+	await field.press('Enter');
+	const cards = page.locator('[data-section=grid] [data-node]');
+	await expect(cards).toHaveCount(3);
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(cards).toHaveCount(0);
+	await page.getByTitle('Redo', { exact: true }).click();
+	await expect(cards).toHaveCount(3);
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+	await page.reload();
+	await expect(cards).toHaveCount(3);
+	const saved = await page.evaluate(async () => {
+		const guest = '/src/lib/page-editor/guest.ts';
+		const { readTrial } = await import(guest);
+		return (await readTrial()).doc;
+	});
+	expect(saved.tasks).toEqual([]);
+	const grid = saved.pages[0].value.sections.find((s: { preset?: string }) => s.preset === 'grid');
+	expect(grid.children).toMatchObject([
+		{ content: { provider: 'plyrfm', uri: album } },
+		{ content: { $type: 'page.atmo.content#link', uri: cover } },
+		{ content: { $type: 'page.atmo.content#link', uri: nested } }
+	]);
+	expect(unexpected).toEqual([]);
+	expect(calls.external.every((href) => new URL(href).pathname.endsWith('.getAlbum'))).toBe(true);
+});
+
 test('Music keeps owner listening shortcuts and limits Carousel to fitting providers', async ({
 	page,
 	baseURL
@@ -281,6 +330,8 @@ test('Music keeps owner listening shortcuts and limits Carousel to fitting provi
 	await expect(page.getByRole('option')).toHaveText(['Add as Link']);
 	await musicField(page).fill('https://open.spotify.com/playlist/abc');
 	await expect(page.getByRole('option')).toHaveText(['Add as Spotify', 'Add as Link']);
+	await paste(musicField(page), `${album}\nhttps://open.spotify.com/playlist/abc`);
+	await expect(page.getByRole('option')).toHaveText([/Add 2 items.*Link, Spotify/]);
 	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
 });
 

@@ -11,7 +11,8 @@ import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
-import { cardLooks, looksOf, newMapStyle, supportsAlbum, withLook } from '../page/look.ts';
+import { AUTO, cardLooks, looksOf, newMapStyle, supportsAlbum, withLook } from '../page/look.ts';
+import { musicLink } from './music-link.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -663,12 +664,11 @@ export class EditorState {
 				typeof settings.look === 'string' ? settings.look : undefined
 			);
 		}
-		// Only an explicit Album pick opts in. A pasted collection still inherits its Look.
-		const album =
-			type.cardType === 'plyr-fm-collection' &&
-			settings.look === 'album' &&
-			supportsAlbum(settings.href);
-		if (album) made.node = withLook(made.node, type.cardType, 'album');
+		// Both picker choices override defaults. An ordinary paste still inherits its Look.
+		const collection = type.cardType === 'plyr-fm-collection' && supportsAlbum(settings.href);
+		const album = collection && settings.look === 'album';
+		if (collection && (settings.look === 'album' || settings.look === AUTO))
+			made.node = withLook(made.node, type.cardType, settings.look);
 		if (split) {
 			const next = replaceSide(section, split.split, made.node);
 			if (!next) return { error: 'This side contains other content. Add a new Split instead.' };
@@ -774,8 +774,9 @@ export class EditorState {
 	}
 
 	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
-	detect(text: string): { element: Element; settings: CardSettings } | null {
+	detect(text: string, musicOnly = false): { element: Element; settings: CardSettings } | null {
 		const fitting = this.fitting;
+		if (musicOnly) return musicLink(text.trim(), fitting);
 		const grain = grainAddress(text);
 		const gallery = fitting.find((entry) => entry.type.cardType === 'grain-gallery');
 		if (gallery && grain) return { element: gallery, settings: grain };
@@ -805,15 +806,15 @@ export class EditorState {
 		return link ? { element: link, settings: { href: url.href } } : null;
 	}
 
-	addFromUrl(text: string) {
-		const found = this.detect(text);
+	addFromUrl(text: string, musicOnly = false) {
+		const found = this.detect(text, musicOnly);
 		if (!found) return null;
 		return this.addElement(found.element, found.settings);
 	}
 
 	/** Each insertion sees the preceding cards' placements, but Undo removes the whole paste. */
-	addFromUrls(links: string[]) {
-		if (links.length === 1) return this.addFromUrl(links[0]);
+	addFromUrls(links: string[], musicOnly = false) {
+		if (links.length === 1) return this.addFromUrl(links[0], musicOnly);
 		if (this.splitSlot) return { error: 'Paste one link at a time into a Split.' };
 		if (this.cardSlot?.card === 'replace')
 			return { error: 'A Card section holds one card. Paste one link.' };
@@ -822,7 +823,7 @@ export class EditorState {
 		if (
 			insertion?.implicit &&
 			links.some((url) => {
-				const found = this.detect(url);
+				const found = this.detect(url, musicOnly);
 				return found && !acceptsContent(insertion, found.element);
 			})
 		)
@@ -852,7 +853,7 @@ export class EditorState {
 						section: insertion.collection.id,
 						index: start + i
 					});
-				const found = this.detect(link);
+				const found = this.detect(link, musicOnly);
 				if (!found) return null;
 				const result = this.addElement(found.element, found.settings, tx);
 				if ('error' in result) return result;

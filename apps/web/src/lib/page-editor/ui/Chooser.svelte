@@ -30,6 +30,7 @@
 	import { articlePaste, singleArticleInput } from '../article-input.ts';
 	import { availableContent } from '../available-content.ts';
 	import SectionSample from './SectionSample.svelte';
+	import { AUTO } from '../../page/look.ts';
 	import { splitSide } from '../../page/split.ts';
 	import NewPage from './NewPage.svelte';
 	import type { AddKind, EditorState } from '../editor.svelte.ts';
@@ -500,7 +501,7 @@
 					]
 				: [];
 		if (batch.length > 1) {
-			const cards = batch.map((url) => ed.detect(url));
+			const cards = batch.map((url) => ed.detect(url, inMusic));
 			const first = cards[0];
 			if (!first || cards.some((card) => !card)) return social;
 			return [
@@ -510,7 +511,7 @@
 					icon: first.element.icon,
 					hint: countNames(cards.map((card) => card!.element.name)),
 					run: () => {
-						const result = ed.addFromUrls(batch);
+						const result = ed.addFromUrls(batch, inMusic);
 						if (!result || 'error' in result)
 							return ed.say(result?.error ?? 'Could not add these links.');
 						ed.say(`Added ${batch.length} items.`, {
@@ -532,17 +533,18 @@
 		const writing = articles ? lookup('articles', typed?.bare ? text : href) : [];
 		if (preferArticles) options.push(...writing);
 		if (first) {
-			const { element, settings } = first;
+			const { element } = first;
 			const grain = element.type.cardType === 'grain-gallery';
 			const album = albumChoice(first);
+			const player = album ? { element, settings: { ...first.settings, look: AUTO } } : first;
 			options.push({
 				key: 'link',
-				drag: grain ? { app: 'grain', initial: href } : first,
+				drag: grain ? { app: 'grain', initial: href } : player,
 				name: album ? 'Add as plyr.fm player' : `Add as ${element.name}`,
 				icon: element.icon,
 				logo: logoOf(element.type.type, element.family),
 				hint: album ? 'Auto' : '',
-				run: () => integrate({ kind: 'card', element, settings })
+				run: () => integrate({ kind: 'card', ...player })
 			});
 			if (album) {
 				const choice: Result = {
@@ -559,8 +561,7 @@
 			}
 		}
 		// Another variant of the same service reads this link too (a repository's contributors).
-		for (const other of alsoReads(fitting, href, first?.element)) {
-			if (inMusic && other.element.group !== 'Music') continue;
+		for (const other of inMusic ? [] : alsoReads(fitting, href, first?.element)) {
 			options.push({
 				key: `also-${other.element.type.type}`,
 				drag: other,
@@ -572,7 +573,7 @@
 			});
 		}
 		const plain = fitting.find((e) => e.type.cardType === 'link');
-		if (plain && plain !== first?.element && /^https?:/i.test(href))
+		if (plain && (!inMusic || first) && plain !== first?.element && /^https?:/i.test(href))
 			options.push({
 				key: 'plain',
 				drag: { element: plain, settings: { href } },

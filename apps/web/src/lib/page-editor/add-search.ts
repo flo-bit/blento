@@ -1,6 +1,6 @@
 // What a line typed or pasted into the Add search field means, apart from a card name.
 import { toUri } from '@atmo-dev/kit/page';
-import { parsePlyrLink } from '@atmo-dev/kit/plyr-data';
+import { supportsAlbum } from '../page/look.ts';
 import { isResourceUri } from '@atcute/lexicons/syntax';
 import type { EditorState } from './editor.svelte.ts';
 import { isSourceElement, sourceForUrl } from './integrations.ts';
@@ -48,18 +48,13 @@ export function accountInput(input: string) {
 /** A single address can identify a card, open a picker, or both. Nothing here resolves a
  * handle, downloads a preview or opens the site. Keep the original URL for the Link option. */
 export function linkChoices(ed: EditorState, href: string, musicOnly = false) {
-	if (musicOnly) {
-		// Unsupported music links should become plain links, not social profiles or blog lookups.
-		const found = ed.detect(href);
-		const type = found?.element.type.cardType;
-		let direct = found?.element.group === 'Music' || type === 'youtubeVideo' ? found : undefined;
-		// These two Kit matchers can also match a URL embedded in another site's path or query.
-		if (type === 'spotify-list-embed' && !/^https?:\/\/open\.spotify\.com\//i.test(href))
-			direct = undefined;
-		if (type === 'apple-music-embed' && !/^https?:\/\/(?:embed\.)?music\.apple\.com\//i.test(href))
-			direct = undefined;
-		return { direct, bluesky: false, articles: false, preferArticles: false };
-	}
+	if (musicOnly)
+		return {
+			direct: ed.detect(href, true) ?? undefined,
+			bluesky: false,
+			articles: false,
+			preferArticles: false
+		};
 	const source = sourceForUrl(href);
 	// Share links often carry tracking parameters that aren't part of the post's identity.
 	const path = href.split(/[?#]/)[0];
@@ -92,8 +87,7 @@ export function linkChoices(ed: EditorState, href: string, musicOnly = false) {
 /** Only collections the native player can read support the track list. Legacy links keep Auto. */
 export function albumChoice(direct: ReturnType<typeof linkChoices>['direct']) {
 	if (direct?.element.type.cardType !== 'plyr-fm-collection') return;
-	const { href } = direct.settings;
-	if (typeof href !== 'string' || !parsePlyrLink(href)?.uri) return;
+	if (!supportsAlbum(direct.settings.href)) return;
 	return { element: direct.element, settings: { ...direct.settings, look: 'album' } };
 }
 

@@ -282,6 +282,41 @@ describe('Link-first choices', () => {
 		ed.undo();
 		expect(ed.doc.pages).toEqual(before.pages);
 	});
+	it('only recognizes Music providers on their own host and supported path', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const music = (href: string) => linkChoices(ed, href, true).direct;
+		for (const [url, type] of [
+			['https://youtu.be/abcd1234XYZ?t=1', 'youtubeVideo'],
+			['https://music.youtube.com/watch?v=abcd1234XYZ&list=1', 'youtubeVideo'],
+			['https://www.youtube.com/shorts/abcd1234XYZ', 'youtubeVideo'],
+			['https://www.youtube.com/embed/abcd1234XYZ', 'youtubeVideo'],
+			['https://open.spotify.com/playlist/abc?si=123', 'spotify-list-embed'],
+			['https://embed.music.apple.com/us/album/demo/1234?i=5', 'apple-music-embed'],
+			['https://soundcloud.com/artist/track', 'soundcloud-embed'],
+			['https://artist.bandcamp.com/album/record', 'bandcamp-embed'],
+			['https://plyr.fm/track/1', 'plyr-fm'],
+			['https://plyr.fm/u/artist.example/album/slug', 'plyr-fm-collection']
+		])
+			expect(music(url)?.element.type.cardType, url).toBe(type);
+		for (const href of [
+			'https://example.org/share?next=https://youtu.be/abcd1234XYZ',
+			'https://notyoutube.com/watch?v=abcd1234XYZ',
+			'https://youtube.com/redirect?next=https://youtu.be/abcd1234XYZ',
+			'https://youtu.be/abcd1234XYZmore',
+			'https://open.spotify.com/redirect?next=https://open.spotify.com/album/abc',
+			'https://music.apple.com/redirect/music.apple.com/us/album/demo/1234',
+			'https://example.org/cover.jpg',
+			'https://artist.bandcamp.com/album/',
+			'https://bsky.app/profile/a.example',
+			'https://example.org/feed.xml'
+		])
+			expect(music(href), href).toMatchObject({ element: { name: 'Link' }, settings: { href } });
+		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
+		ed.addSection('links', 'gallery');
+		ed.beginAdd('local', ed.section!);
+		expect(music('https://example.org/cover.jpg')).toBeUndefined();
+	});
 	it('offers Album alongside Auto only for supported plyr.fm collections that fit', () => {
 		const ed = guest();
 		ed.beginAdd('global');
