@@ -97,7 +97,7 @@ test.beforeEach(async ({ page, baseURL }, info) => {
 
 async function openBluesky(page: Page) {
 	await page.locator('[data-section=grid] [data-free]').first().click();
-	await button(page, 'Bluesky').click();
+	await button(page, 'Posts').click();
 	await expect(page.locator('[data-integration=bluesky]')).toBeVisible();
 }
 
@@ -267,7 +267,7 @@ test('Now > Bluesky offers the own Latest post even after another account was ch
 	await expect(now).toBeVisible();
 	await now.hover();
 	await now.getByRole('button', { name: '+ Card', exact: true }).click();
-	await button(page, 'Bluesky').click();
+	await button(page, 'Posts').click();
 	const panel = page.locator('[data-integration=bluesky]');
 	// Now takes only the owner's own Latest post: no account switch, no other rows.
 	await expect(button(page, 'Latest post')).toBeVisible();
@@ -293,7 +293,7 @@ test('a lookup still running when the picker closes never adds or switches anyth
 	await input.fill('slow.example');
 	await button(page, 'Use').click();
 	await button(page, 'Back').click();
-	await button(page, 'Bluesky').click();
+	await button(page, 'Posts').click();
 	release();
 	await page.waitForTimeout(500);
 	// The new picker starts again from the account search, not from the abandoned lookup.

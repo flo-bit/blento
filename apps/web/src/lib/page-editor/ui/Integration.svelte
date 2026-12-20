@@ -67,7 +67,13 @@
 		/>
 	{:else if app === 'bluesky'}<BlueskyChoices {owner} {target} {initial} {onchoose} />
 	{:else if app === 'events'}<EventChoices {owner} {target} {initial} {onchoose} />
-	{:else if app === 'articles'}<ArticleChoices {ed} {owner} {target} {onchoose} />
+	{:else if app === 'articles'}<ArticleChoices
+			{ed}
+			{owner}
+			{target}
+			initialInput={initial}
+			{onchoose}
+		/>
 	{:else if app === 'rss'}
 		<form
 			class="grid min-w-0 gap-2"

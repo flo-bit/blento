@@ -102,7 +102,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 /** A Bluesky section for River, made through the existing creation flow. */
 async function blueskySection(page: Page) {
 	await page.locator('[data-plus]').click();
-	await button(page, 'Bluesky').click();
+	await button(page, 'Posts').click();
 	const input = page.getByPlaceholder(/Handle/);
 	await input.fill(actor.handle);
 	await input.press('Enter');
@@ -180,7 +180,7 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.locator('[data-plus]').click();
-	const tile = page.locator('[data-tile="app-rss"]');
+	const tile = page.locator('[data-tile="app-articles"]');
 	await tile.scrollIntoViewIfNeeded();
 	const top = (await tile.boundingBox())!.y;
 	await tile.click();
@@ -194,8 +194,13 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 	await expect(search).toHaveValue('rss');
 	await expect(search).toBeFocused();
 	await page.keyboard.press('Enter');
-	await page.getByLabel('RSS feed URL').fill(`${origin}/rss`);
-	await button(page, 'Recent items').click();
+	await page.route('**/api/article-discovery?*', (route) =>
+		route.fulfill({ json: { kind: 'feed', url: `${origin}/rss`, feed: `${origin}/rss` } })
+	);
+	const article = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	await article.fill(`${origin}/rss`);
+	await article.press('Enter');
+	await button(page, 'Recent articles').click();
 	const section = page.locator('[data-section]').first();
 	const editor = await openSources(page, section);
 	await button(page, 'Add another source').click();
@@ -224,8 +229,9 @@ test('Back returns keyboard navigation to the active search result', async ({ pa
 	await page.locator('[data-plus]').click();
 	const search = page.getByLabel('Search, or paste a link');
 	await search.fill('feed');
-	await page.locator('[data-choice="app-rss"]').click();
-	await expect(page.getByLabel('RSS feed URL')).toBeFocused();
+	await page.locator('[data-choice="app-articles"]').click();
+	const article = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	await expect(article).toBeFocused();
 	await button(page, 'Back').click();
 	await expect(search).toBeFocused();
 	const selected = page.getByRole('option', { selected: true });
@@ -235,7 +241,49 @@ test('Back returns keyboard navigation to the active search result', async ({ pa
 	await page.keyboard.press('ArrowUp');
 	await expect(selected).toContainText('RSS');
 	await page.keyboard.press('Enter');
-	await expect(page.getByLabel('RSS feed URL')).toBeFocused();
+	await expect(article).toBeFocused();
+});
+
+test('main search suggests cards without a lookup and hands the chosen address to Articles', async ({
+	page
+}) => {
+	const reads: string[] = [];
+	await page.route('**/api/article-discovery?*', (route) => {
+		const url = new URL(route.request().url()).searchParams.get('url')!;
+		reads.push(url);
+		return route.fulfill({ json: { kind: 'article', url, title: 'Notebook' } });
+	});
+	await page.locator('[data-plus]').click();
+	await expect(page.getByRole('heading', { name: 'Your content' })).toHaveCount(0);
+	await expect(button(page, 'teal.fm')).toHaveCount(0);
+	await button(page, 'More apps').click();
+	await expect(button(page, 'teal.fm')).toBeVisible();
+	await button(page, 'Back').click();
+	await expect(button(page, 'More apps')).toBeFocused();
+	const search = page.getByPlaceholder('Search or paste a link');
+	for (const [url, type] of [
+		['https://open.spotify.com/album/abc', 'Spotify'],
+		['https://youtu.be/abcd1234XYZ', 'YouTube'],
+		['https://bsky.app/profile/a.example/post/abc?share=123', 'Bluesky post']
+	]) {
+		await search.fill(url);
+		await expect(page.getByRole('option')).toHaveText([`Add as ${type}`, 'Add as Link']);
+	}
+	const input = `${origin}/blog/first`;
+	await search.fill(input);
+	await expect(page.getByRole('option').first()).toContainText('Find articles');
+	expect(reads).toEqual([]);
+	await search.press('Enter');
+	await expect(page.getByLabel('Article, blog, feed or Atmosphere handle')).toHaveValue(input);
+	await expect(button(page, 'Notebook')).toBeVisible();
+	expect(reads).toEqual([input]);
+	await button(page, 'Back').click();
+	await expect(search).toHaveValue(input);
+	await expect(search).toBeFocused();
+	await expect(page.locator('[data-section]')).toHaveCount(0);
+	await search.press('ArrowDown');
+	await search.press('Enter');
+	await expect(page.locator('[data-row]')).toHaveCount(1);
 });
 
 test('Articles keeps typing local and adds only the chosen result', async ({ page }) => {
@@ -426,7 +474,7 @@ test('a connected tile edits its source and layout in place', async ({ page }) =
 	await page.getByRole('tab', { name: 'Layouts' }).click();
 	await page.locator('[data-tile]').and(button(page, 'Grid')).click();
 	await page.locator('[data-section=grid] [data-free]').first().click();
-	await button(page, 'Bluesky').click();
+	await button(page, 'Posts').click();
 	const input = page.getByPlaceholder(/Handle/);
 	await input.fill(actor.handle);
 	await input.press('Enter');

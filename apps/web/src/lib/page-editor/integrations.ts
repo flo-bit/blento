@@ -36,7 +36,7 @@ const apps = [
 		name: 'Articles',
 		group: 'Writing & reading',
 		keywords:
-			'blog posts articles article writing publication standard.site leaflet pckt offprint atmosphere latest recent',
+			'blog posts articles article writing publication standard.site leaflet pckt offprint atmosphere latest recent rss atom news feed newsletter',
 		icon: Newspaper
 	},
 	{
@@ -79,7 +79,7 @@ const SOURCE_APPS: Record<string, App['id']> = {
 	upcomingEvents: 'events',
 	upcomingRsvps: 'events',
 	'grain-gallery': 'grain',
-	rssFeed: 'rss',
+	rssFeed: 'articles',
 	publicationList: 'articles'
 };
 export const appOf = (element: Element) => SOURCE_APPS[element.type.cardType];
