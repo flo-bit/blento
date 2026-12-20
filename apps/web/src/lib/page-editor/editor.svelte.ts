@@ -15,6 +15,8 @@ import { cardLooks, looksOf, newMapStyle, withLook } from '../page/look.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
+	reload,
+	reapplyDraft,
 	blankDocument,
 	blankSection,
 	cellsOf,
@@ -88,6 +90,7 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { imageChanges } from './image-changes.ts';
+import { drawingReplay } from './drawing-recovery.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
 import { isPageLink } from './destination.ts';
@@ -2089,7 +2092,6 @@ export class EditorState {
 	 * original blank base before replay, or all its page commands target a missing page.
 	 * Other new pages have their own addPage command and need no such base. */
 	async restoreDrafts() {
-		if (!this.blank) return this.core.restoreDrafts();
 		const drafts = await this.core.drafts.list();
 		const homes = drafts.filter(
 			(d) =>
@@ -2103,14 +2105,14 @@ export class EditorState {
 			this.core.drafts.rebase(base);
 			this.core.reset(base);
 		}
-		return applyDrafts(this.core, drafts);
+		return applyDrafts(drawingReplay(this.core), drafts);
 	}
 
 	/** After a conflict: keep these edits as drafts and load the other version. */
 	async reload() {
 		this.publish = 'saving';
 		try {
-			const { stale } = await this.core.reload(this.#load);
+			const { stale } = await reload(drawingReplay(this.core), this.core.drafts, this.#load);
 			this.partialPublish = false;
 			this.stale = stale;
 		} catch {
@@ -2123,7 +2125,7 @@ export class EditorState {
 		this.stale = [];
 		const dropped: string[] = [];
 		for (const draft of drafts) {
-			const result = await this.core.reapply(draft);
+			const result = await reapplyDraft(drawingReplay(this.core), this.core.drafts, draft);
 			dropped.push(...result.dropped.map((entry) => entry.reason));
 		}
 		if (dropped.length) this.say(`Reapplied. ${dropped.length} edits no longer had a place.`);

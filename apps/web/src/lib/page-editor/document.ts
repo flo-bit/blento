@@ -8,8 +8,6 @@ import {
 	blankSection,
 	createPageEditor,
 	markStored,
-	locate,
-	taskKey,
 	type CorePageEditor,
 	type PageEditorOptions,
 	childrenOf,
@@ -24,6 +22,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost, PageNode } from '@atmo-dev/kit/page';
 
+import { recoverDrawings } from './drawing-recovery.ts';
 import { readFeed, feedTitle } from '../page/feed.ts';
 import { isSticker } from '../page/stickers.ts';
 import { upgradePins } from '../page/sticker-pin.ts';
@@ -258,31 +257,6 @@ export function openEditor(
 			}
 		}
 	};
-}
-
-/** Earlier drafts could queue every version of a drawing. Only discard superseded
- * uploads if we have the exact SVG the node references, on the same page and field. */
-function recoverDrawings(doc: PageDocument): PageDocument {
-	const drawings = doc.tasks.filter((task) => task.kind === 'uploadDrawing');
-	if (drawings.length < 2) return doc;
-	const tasks = doc.tasks.filter((task) => {
-		if (task.kind !== 'uploadDrawing' || task.field !== 'content.image') return true;
-		const page = doc.pages.find((p) => taskKey(p) === task.page);
-		const content = page && locate(doc, page.rkey, task.node)?.node.content;
-		if (content?.$type !== 'page.atmo.content#image') return true;
-		const cid = obj(obj(content.image).ref).$link;
-		return (
-			task.cid === cid ||
-			!drawings.some(
-				(other) =>
-					other.page === task.page &&
-					other.node === task.node &&
-					other.field === task.field &&
-					other.cid === cid
-			)
-		);
-	});
-	return tasks.length === doc.tasks.length ? doc : { ...doc, tasks };
 }
 
 /** The document with stored section labels converted (unchanged when there are none). */
