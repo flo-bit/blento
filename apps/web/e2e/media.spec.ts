@@ -315,6 +315,44 @@ test('a populated Grid keeps its free slots and settings without a redundant lay
 	await expect(button(page, 'Add background photo')).toBeVisible();
 });
 
+test('Carousel photos share one keyboard menu and keep their controls after reorder', async ({
+	page
+}) => {
+	await add(page, 'Carousel');
+	const group = page.getByRole('group', { name: 'carousel editor' });
+	await group.getByLabel('Upload images').setInputFiles(photos.slice(0, 2));
+	const slides = group.locator('[data-node]');
+	const first = slides.first();
+	const second = slides.nth(1);
+	const original = await first.locator('img').getAttribute('src');
+	await first.press('Enter');
+	const menu = page.getByRole('dialog', { name: 'Edit image' });
+	await expect(page.getByRole('dialog')).toHaveCount(1);
+	await expect(menu.getByLabel('URL')).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Crop' })).toBeVisible();
+	await menu.getByLabel('Alt text').fill('Puppy');
+	const picker = page.waitForEvent('filechooser');
+	await menu.getByRole('button', { name: 'Replace' }).click();
+	await (await picker).setFiles(photos[2]);
+	await expect(first.locator('img')).not.toHaveAttribute('src', original!);
+	await expect(first.locator('img')).toHaveAttribute('alt', 'Puppy');
+	await expect(
+		group.getByRole('button', { name: /^(Settings|Crop image|Replace image)$/ })
+	).toHaveCount(0);
+	await expect(first.getByRole('button', { name: 'Delete Image' })).toBeVisible();
+	await first.press('ArrowRight');
+	await expect(second.locator('img')).toHaveAttribute('alt', 'Puppy');
+	await second.locator('.grip').dragTo(first);
+	await expect(first.locator('img')).toHaveAttribute('alt', 'Puppy');
+	await first.getByRole('button', { name: 'Edit image' }).press('Enter');
+	await expect(menu.getByLabel('Alt text')).toHaveValue('Puppy');
+	await page.keyboard.press('Escape');
+	await first.getByRole('button', { name: 'Delete Image' }).click();
+	await expect(slides).toHaveCount(1);
+	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(first.locator('img')).toHaveAttribute('alt', 'Puppy');
+});
+
 test('Carousel scrolls between real cards and uses the narrow viewport', async ({ page }) => {
 	await add(page, 'Carousel');
 	const group = page.getByRole('group', { name: 'carousel editor' });
@@ -384,6 +422,38 @@ test('Carousel edits headings, formatted text and link titles on the cards', asy
 
 test.describe('Narrow media editor', () => {
 	test.use({ hasTouch: true });
+	test('Carousel crop keeps Done beside Reset on the selected slide', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await add(page, 'Carousel');
+		const group = page.getByRole('group', { name: 'carousel editor' });
+		await group.getByLabel('Upload images').setInputFiles(photos.slice(0, 2));
+		const slide = group.locator('[data-node]').nth(1);
+		const edit = slide.getByRole('button', { name: 'Edit image' });
+		await edit.tap();
+		await page
+			.getByRole('dialog', { name: 'Edit image' })
+			.getByRole('button', { name: 'Crop' })
+			.tap();
+		const done = slide.getByRole('button', { name: 'Done' });
+		await expect(done).toBeInViewport({ ratio: 1 });
+		await expect(
+			slide.locator(
+				'.grip:visible, .card-label:visible, [data-remove]:visible, .edit-image:visible'
+			)
+		).toHaveCount(0);
+		const reset = (await slide.getByRole('button', { name: 'Reset' }).boundingBox())!;
+		const finish = (await done.boundingBox())!;
+		expect(finish.y).toBeCloseTo(reset.y);
+		expect(finish.x - reset.x - reset.width).toBeLessThan(10);
+		await slide.getByRole('slider', { name: 'Zoom' }).fill('180');
+		await done.tap();
+		await expect(edit).toBeFocused();
+		await expect(slide.locator('img')).toHaveCSS('transform', 'matrix(1.8, 0, 0, 1.8, 0, 0)');
+		await expect(slide.locator('.grip')).toBeVisible();
+		await button(page, 'Insert before slide 2').tap();
+		await button(page, 'Clock').tap();
+		await expect(slide).toHaveAttribute('aria-label', 'Clock 2');
+	});
 	test('touch users can reach the last slot and insert between slides', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await add(page, 'Carousel');
