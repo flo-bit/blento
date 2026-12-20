@@ -6,6 +6,7 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	import type { SiteIcons } from '../site-icons.ts';
 	import type { TrialWriter } from '../guest.ts';
+	import type { Copy } from '#lib/home/iterations/edit-draft.ts';
 	let {
 		ed,
 		guest,
@@ -49,6 +50,17 @@
 	let leaving = false;
 	export function canDiscard() {
 		return status === 'saved' && !conflict && !buffered;
+	}
+	export function switchProblem() {
+		if (conflict) return 'Another tab changed the draft. Nothing was replaced.';
+		if (status === 'failed') return 'Go back to your draft and retry saving before switching.';
+		if (!canDiscard()) return 'Saving your draft…';
+	}
+	export async function replace(copy: Copy, current: () => boolean) {
+		const allowed = () => current() && canDiscard() && !user.pending && !user.isLoggedIn;
+		if (!allowed()) return;
+		if (await guest.writer.replace(copy, allowed)) return reload();
+		if (allowed()) conflict = true;
 	}
 	export function confirmDiscard() {
 		if (canDiscard()) {

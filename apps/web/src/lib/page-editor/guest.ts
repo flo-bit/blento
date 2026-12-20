@@ -109,11 +109,16 @@ function store<T>(
 		};
 	});
 }
-function changeTrial(expected: string | undefined, next?: Saved | null, key = 'draft') {
+function changeTrial(
+	expected: string | undefined,
+	next?: Saved | null,
+	current?: () => boolean,
+	key = 'draft'
+) {
 	return store(
 		next === undefined ? 'readonly' : 'readwrite',
 		(local, saved) => {
-			if (revisionOf(saved) !== expected) return false;
+			if (revisionOf(saved) !== expected || (current && !current())) return false;
 			if (next === null) local.delete(key);
 			else if (next) local.put(next, key);
 			return true;
@@ -138,7 +143,9 @@ export async function openProjectTrial() {
 	}
 	return {
 		...(saved ?? { doc: newGuest() }),
-		writer: trialWriter(saved, (revision, next) => changeTrial(revision, next, key))
+		writer: trialWriter(saved, (revision, next, current) =>
+			changeTrial(revision, next, current, key)
+		)
 	};
 }
 
@@ -191,6 +198,11 @@ export function trialWriter(initial?: Trial, change = changeTrial) {
 	return {
 		check: () => queue(() => change(revision)),
 		discard: () => queue(() => change(revision, null)),
+		// A starter already has its photos packed. Check consent again inside the transaction:
+		// Back or a late local edit can arrive while waiting for storage. Only the new editor
+		// may write against the new revision, never an old autosave still in flight.
+		replace: (copy: Saved, current: () => boolean) =>
+			queue(() => change(revision, { ...copy, revision: crypto.randomUUID() }, current)),
 		write(doc: PageDocument, siteFiles?: ArrayBuffer[]) {
 			const current = ++version;
 			return queue(async () => {
