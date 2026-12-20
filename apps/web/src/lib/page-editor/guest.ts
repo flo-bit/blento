@@ -7,6 +7,7 @@ import {
 } from '@atmo-dev/kit/page-editor/core';
 import * as TID from '@atcute/tid';
 import { validateProjects } from './projects.ts';
+import { recoverDrawings } from './drawing-recovery.ts';
 import type { WebsiteData } from '#lib/types.ts';
 
 // A sandbox document is never a repo, and has no access to the signed-in draft store.
@@ -49,7 +50,7 @@ export function importTrial(source: PageDocument, target: PageDocument) {
 	const first = source.pages[0].rkey;
 	const home = target.pages[0].rkey;
 	// Only rewrite references, not occurrences of IDs in prose or URLs to other people.
-	const draft = toDraft(source);
+	const draft = toDraft(recoverDrawings(source));
 	const rewrite = (value: unknown): unknown => {
 		if (typeof value === 'string') {
 			if (value === guest) return target.did;
