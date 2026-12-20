@@ -101,11 +101,13 @@ it.each(['links', 'gallery', 'music', 'carousel'] as const)(
 			ed.undo();
 		}
 		if (layout === 'music') {
-			const list = ed.content.find((section) => sectionLook(section).playAudio)!;
-			expect(sectionLook(list)).toMatchObject({ audioCover: 'preview-orbit' });
-			ed.setSectionLook(list, { playAudio: undefined, audioCover: undefined });
-			expect(sectionLook(ed.find(list.id)!.node)).not.toHaveProperty('playAudio');
+			const album = ed.find('preview-album')!.node;
+			expect(ed.typeOf(album)?.cardType).toBe('plyr-fm-collection');
+			expect(ed.doc.tasks).toEqual([]);
+			ed.setLook(album, 'auto');
+			expect(ed.find(album.id)!.node.style).toMatchObject({ look: 'auto' });
 			ed.undo();
+			expect(ed.find(album.id)!.node.style).toMatchObject({ look: 'album' });
 		}
 		if (layout === 'carousel') {
 			const target = projectTarget(ed, projectPages[0].cover)!;
@@ -140,8 +142,9 @@ it.each(['links', 'gallery', 'music', 'carousel'] as const)(
 			expect(body).toContain('profile-name');
 		}
 		if (layout === 'music') {
-			expect(body).toContain('data-play-audio');
-			expect(body).toContain('near-side.mp3');
+			expect(body).toContain('data-plyr="loading"');
+			expect(body).toContain('David Hawk');
+			expect(body).not.toMatch(/data-play-audio|\.mp3|<iframe|<audio/);
 		}
 		if (layout === 'carousel') {
 			expect(body.match(/class="project-cover"/g)).toHaveLength(3);

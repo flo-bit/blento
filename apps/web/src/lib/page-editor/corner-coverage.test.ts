@@ -8,9 +8,6 @@ import { BODIES, FIXTURES } from '../../../e2e/fixtures/corners/cards.ts';
 import { VIEWS } from '../page/cards/views.ts';
 import { elements } from './registry.ts';
 
-/** Types drawn by the same component as a covered type, with nothing of their own at a corner. */
-const SAME_RENDERER: Record<string, string> = { 'plyr-fm-collection': 'plyr-fm' };
-
 const covered = new Set<string>([
 	...FIXTURES.map((card) => card.type),
 	...BODIES.map((body) => body.kind)
@@ -21,15 +18,7 @@ const required = [
 
 describe('corner matrix coverage', () => {
 	it('has a fixture for every addable card and every card view', () => {
-		const missing = required.filter((type) => !covered.has(SAME_RENDERER[type] ?? type));
+		const missing = required.filter((type) => !covered.has(type));
 		expect(missing, 'add a fixture to e2e/fixtures/corners/cards.ts').toEqual([]);
-	});
-
-	it('keeps exemptions current', () => {
-		for (const [type, renderer] of Object.entries(SAME_RENDERER)) {
-			expect(required, type).toContain(type);
-			expect(covered.has(type), `${type} has its own fixture now`).toBe(false);
-			expect(VIEWS[type], type).toBe(VIEWS[renderer]);
-		}
 	});
 });

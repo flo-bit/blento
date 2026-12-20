@@ -55,6 +55,18 @@ test.beforeEach(async ({ page, baseURL }) => {
 			const url = new URL(route.request().url());
 			const uri = url.searchParams.get('uri') ?? '';
 			const rkey = uri.split('/').pop()!;
+			if (url.pathname.endsWith('.getAlbum') || url.pathname.endsWith('.getPlaylist')) {
+				const album = url.pathname.endsWith('.getAlbum');
+				return json(route, {
+					object: album ? 'album' : 'playlist',
+					record: { uri },
+					metadata: { name: album ? 'First release' : 'Second release' },
+					members: ['one', 'two', 'provider'].map((key) => ({
+						availability: 'available',
+						track: track(key)
+					}))
+				});
+			}
 			if (url.pathname.endsWith('.getTrack'))
 				return rkey === 'missing'
 					? json(route, { error: 'NotFound' }, 404)
@@ -95,9 +107,32 @@ test.beforeEach(async ({ page, baseURL }) => {
 	);
 });
 
-test('audio rows open the exact track URL and inline text remains editable', async ({ page }) => {
-	await page.goto('/edit/try?layout=music');
-	await page.getByRole('button', { name: 'Start editing: Music' }).click({ timeout: 60000 });
+test('saved audio rows still play the bundled tracks and remain editable', async ({ page }) => {
+	await page.goto('/edit/try');
+	// Open an older guest draft, not the current starter. The original MP3s still live here.
+	await page.evaluate(async () => {
+		const guest = '/src/lib/page-editor/guest.ts';
+		const content = '/src/lib/home/iterations/preview-content.ts';
+		const { newGuest, trialWriter } = await import(guest);
+		const { block, written } = await import(content);
+		const doc = newGuest();
+		doc.pages[0].value.sections = [
+			block(
+				'tracks',
+				'links',
+				[
+					written('transit', 'link', {
+						href: 'https://atmo.page/home/preview/music/transit.mp3',
+						title: 'Transit · 0:38'
+					})
+				],
+				undefined,
+				{ playAudio: true, audioCover: 'preview-orbit' }
+			)
+		];
+		await trialWriter().write(doc);
+	});
+	await page.reload();
 	const row = page.locator('[data-node]').filter({ hasText: 'Transit · 0:38' }).last();
 	await row.hover();
 	await row.getByRole('button', { name: 'Change music' }).click();
@@ -110,7 +145,65 @@ test('audio rows open the exact track URL and inline text remains editable', asy
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Change music' })).toHaveCount(0);
-	await expect(page.locator('a[href$="/transit.mp3"]')).toHaveCount(1);
+	const transit = page.locator('a[href$="/transit.mp3"]');
+	await expect(transit).toHaveAttribute('data-track', '');
+	await transit.click();
+	await expect(transit).toHaveAttribute('data-playing', '');
+	await transit.click();
+	for (const name of ['near-side', 'transit', 'afterglow']) {
+		const asset = await page.request.head(`/home/preview/music/${name}.mp3`);
+		expect(asset.ok()).toBe(true);
+	}
+});
+
+test('Album uses the shared native queue and hands off provider-only tracks without autoplay', async ({
+	page
+}) => {
+	const playback: string[] = [];
+	page.on('request', (request) => {
+		if (/getPlayback|\/audio\//.test(request.url())) playback.push(request.url());
+	});
+	await page.goto('/?layout=music');
+	await expect(page.locator('.album')).toContainText('First release');
+	await expect(page.locator('.album')).toContainText('3 tracks · 0:03');
+	await page.getByRole('button', { name: 'Start editing: Music' }).click();
+	await expect(card(page)).toHaveAttribute('inert', '');
+	await add(page, 'other');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	const album = page.locator('.album');
+	const other = page.getByRole('button', { name: 'Play Song other', exact: true });
+	await expect(other).toBeVisible();
+	await expect(album.getByRole('button', { name: 'Play Song one by Someone' })).toBeVisible();
+	expect(playback).toEqual([]);
+	await album.getByRole('button', { name: 'Play Song two by Someone' }).press('Enter');
+	await album.getByRole('button', { name: 'Pause Song two', exact: true }).click();
+	await expect(album.getByRole('slider')).toBeEnabled();
+	await album.getByRole('slider').press('ArrowRight');
+	await expect(album.getByRole('slider')).not.toHaveValue('0');
+	await other.click();
+	await expect(album.getByRole('slider')).toBeDisabled();
+	await album.getByRole('button', { name: 'Play Song provider by Someone' }).click();
+	const frame = page.locator('iframe[title="plyr.fm player"]');
+	await expect(frame).toHaveAttribute('src', /plyr\.fm\/embed\/album\/alb_/);
+	expect(await frame.getAttribute('allow')).not.toContain('autoplay');
+	await other.click();
+	await expect(frame).toHaveCount(0);
+	await expect(album).toBeVisible();
+});
+
+test('unavailable album metadata is inert in the editor and needs a press on public pages', async ({
+	page
+}) => {
+	await page.route('**/fm.plyr.unspecced.getAlbum?*', (route) => route.abort());
+	await page.goto('/?layout=music');
+	await expect(card(page)).toHaveAttribute('data-plyr', 'fallback');
+	await expect(card(page).locator('iframe')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Start editing: Music' }).click();
+	await expect(card(page)).toHaveText('plyr.fm preview unavailable');
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await card(page).getByRole('button', { name: 'Load plyr.fm player' }).click();
+	await expect(card(page).locator('iframe')).toHaveAttribute('src', /plyr\.fm\/embed\/album\/alb_/);
 });
 
 async function add(page: Page, rkey: string) {

@@ -11,7 +11,7 @@ import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
-import { cardLooks, looksOf, newMapStyle, withLook } from '../page/look.ts';
+import { cardLooks, looksOf, newMapStyle, supportsAlbum, withLook } from '../page/look.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -663,6 +663,13 @@ export class EditorState {
 				typeof settings.look === 'string' ? settings.look : undefined
 			);
 		}
+		// Only an explicit Album pick opts in. A pasted collection still inherits its Look.
+		if (
+			type.cardType === 'plyr-fm-collection' &&
+			settings.look === 'album' &&
+			supportsAlbum(settings.href)
+		)
+			made.node = withLook(made.node, type.cardType, settings.look);
 		if (split) {
 			const next = replaceSide(section, split.split, made.node);
 			if (!next) return { error: 'This side contains other content. Add a new Split instead.' };

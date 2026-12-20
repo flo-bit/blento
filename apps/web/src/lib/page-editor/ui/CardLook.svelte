@@ -8,7 +8,9 @@
 
 	let { ed, node }: { ed: EditorState; node: PageNode } = $props();
 	const cardType = $derived(lookKey(node, ed.typeOf(node)?.cardType) ?? '');
-	const href = $derived(cardType === 'link' ? ed.settingsOf(node).href : undefined);
+	const href = $derived(
+		cardType === 'link' || cardType === 'plyr-fm-collection' ? ed.settingsOf(node).href : undefined
+	);
 	const choices = $derived(eligibleLooks(cardType, href));
 	const value = $derived(explicitLook(node.style));
 	const selected = $derived(choices.find((choice) => choice.id === value));

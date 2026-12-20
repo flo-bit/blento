@@ -14,6 +14,7 @@
 	import { getPageHost, type CardData } from '../../context.ts';
 	import { safeEmbedSrc } from '../../embeds.ts';
 	import MediaExample from '../music/MediaExample.svelte';
+	import Album from './Album.svelte';
 	import { onMount } from 'svelte';
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
@@ -25,7 +26,12 @@
 	// The native player cannot read this link (an older id, a list it does not support, or
 	// plyr.fm is unreachable): plyr.fm's own player shows it instead.
 	let failed = $state(false);
+	const slot = $derived(Symbol(src));
 	let requested = $state<string>();
+	function loadFrame() {
+		session?.player.showEmbed(slot);
+		requested = src;
+	}
 
 	onMount(() => {
 		let disposed = false;
@@ -80,7 +86,9 @@
 	// whole list, so the queue stays) replaces the card, instead of Kit's extra "Load" button.
 	// Like Kit's own fallback, it closes again when another card starts playing.
 	const handoff = $derived(!!item && session?.player.item === item && session.player.providerOnly);
-	const showFrame = $derived(!editing && (handoff || (failed && requested === src)));
+	const showFrame = $derived(
+		!editing && (handoff || (session ? session.player.embed === slot : failed && requested === src))
+	);
 </script>
 
 <!-- Kit's player draws its own rounded panel inside the card. Its radius is cleared so the card's
@@ -105,11 +113,11 @@
 		<div class="grid h-full place-items-center text-sm">Invalid plyr.fm link</div>
 	{:else if failed && editing}
 		<div class="grid h-full place-items-center text-sm">plyr.fm preview unavailable</div>
-	{:else if failed && requested !== src}
+	{:else if failed && !showFrame}
 		<button
 			type="button"
 			class="size-full cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-4"
-			onclick={() => (requested = src)}
+			onclick={loadFrame}
 		>
 			Load plyr.fm player
 		</button>
@@ -124,16 +132,20 @@
 			referrerpolicy="no-referrer"
 		></iframe>
 	{:else if kit && item && session}
-		<kit.PlyrCard
-			player={session.player}
-			{item}
-			artworkConsent
-			variant={settings.look === 'vinyl'
-				? 'vinyl'
-				: settings.look === 'artwork'
-					? 'artwork'
-					: 'compact'}
-		/>
+		{#if settings.look === 'album' && (item.kind === 'album' || item.kind === 'playlist')}
+			<Album player={session.player} {item} {loadFrame} />
+		{:else}
+			<kit.PlyrCard
+				player={session.player}
+				{item}
+				artworkConsent
+				variant={settings.look === 'vinyl'
+					? 'vinyl'
+					: settings.look === 'artwork'
+						? 'artwork'
+						: 'compact'}
+			/>
+		{/if}
 	{:else}
 		<span class="grid h-full place-items-center text-sm" role="status">Loading plyr.fm…</span>
 	{/if}
