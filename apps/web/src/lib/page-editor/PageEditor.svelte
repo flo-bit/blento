@@ -10,6 +10,7 @@
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
 	import { resolveTheme } from '@atmo-dev/kit/page-theme';
+	import { readType } from '#lib/page/typography.ts';
 	import { controlsFor } from './canvas/controls.ts';
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
@@ -493,6 +494,7 @@
 	const designStored = $derived.by(() => {
 		const resolved = resolveTheme(storedTheme);
 		return {
+			...readType(storedTheme),
 			headingFont: resolved.headingFont.id ?? 'geist',
 			bodyFont: resolved.bodyFont.id ?? 'geist',
 			cardRadius: resolved.cardRadius,
