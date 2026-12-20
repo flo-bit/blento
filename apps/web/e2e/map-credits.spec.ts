@@ -32,6 +32,9 @@ async function addMap(page: Page, look: 'Watercolor' | 'Standard', link = false)
 	await page.getByRole('radio', { name: look, exact: true }).tap();
 	if (link) await page.getByRole('checkbox', { name: 'Link to Google Maps' }).tap();
 	await b('Add map').tap();
+	// The picker also has a credit notice while the snapshot is rendering.
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(b('Edit location')).toBeVisible();
 }
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -90,8 +93,10 @@ for (const look of ['Watercolor', 'Standard'] as const) {
 			// Opening the credits does not expand the map or select anything else.
 			await expect(page.getByRole('dialog')).toHaveCount(0);
 			const open = (await credits.boundingBox())!;
-			expect(open.y + open.height).toBeLessThanOrEqual(area.y + area.height + 1);
-			expect(open.x).toBeGreaterThanOrEqual(area.x - 1);
+			// Playwright may have scrolled the new card into view for the tap.
+			const after = await cardBox(credits);
+			expect(open.y + open.height).toBeLessThanOrEqual(after.y + after.height + 1);
+			expect(open.x).toBeGreaterThanOrEqual(after.x - 1);
 			await page.screenshot({
 				path: test.info().outputPath(`${look}-${preview ? 'preview' : 'editor'}-open.png`)
 			});

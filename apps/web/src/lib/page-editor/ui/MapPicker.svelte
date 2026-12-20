@@ -10,6 +10,8 @@
 	} from '@atmo-dev/kit';
 	import { Minus, Plus } from '@sketchyicons/svelte';
 	import { onDestroy, untrack } from 'svelte';
+	import { cameraKey, cameraOf } from '#lib/page/cards/atlas/snapshot.ts';
+	import { captureMap, type MapCapture } from '../map-snapshot.ts';
 	import { SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import {
 		invalidPlace,
@@ -26,9 +28,11 @@
 		creating = false
 	}: {
 		initial: Record<string, unknown>;
-		save: (value: Pin & { linkToGoogleMaps: boolean; look?: string }) => void;
+		save: (
+			value: Pin & { linkToGoogleMaps: boolean; look?: string; mapCapture?: MapCapture }
+		) => void;
 		cancel: () => void;
-		onpreview?: (value: Record<string, unknown> | undefined) => void;
+		onpreview?: (value: Record<string, unknown> | undefined, commit?: () => void) => void;
 		creating?: boolean;
 	} = $props();
 	const id = $props.id();
@@ -60,7 +64,7 @@
 	);
 	const before = untrack(() => JSON.stringify(value));
 	$effect(() => {
-		if (onpreview) onpreview(JSON.stringify(value) === before ? undefined : value);
+		if (onpreview) onpreview(JSON.stringify(value) === before ? undefined : value, commit);
 	});
 	let query = $state('');
 	let applied = $state('');
@@ -70,6 +74,22 @@
 	let canvas = $state<{ zoomBy: (step: number) => void }>();
 	const controller = new AbortController();
 	onDestroy(() => controller.abort());
+	let saving = $state(false);
+	async function commit() {
+		const pin = value;
+		if (!pin || saving) return;
+		saving = true;
+		const camera = cameraOf({ ...pin, look: active });
+		const mapCapture =
+			camera && cameraKey(camera) !== initial.snapshotKey
+				? await captureMap(camera, controller.signal)
+				: undefined;
+		if (controller.signal.aborted) return;
+		saving = false;
+		if (JSON.stringify(pin) !== JSON.stringify(value)) return;
+		if (!creating && !mapCapture && JSON.stringify(pin) === before) cancel();
+		else save(mapCapture ? { ...pin, mapCapture } : pin);
+	}
 	function show(place: Place) {
 		source = place;
 		pin = place;
@@ -111,7 +131,7 @@
 		}
 	}
 	function move(lat: number, lon: number, zoom: number) {
-		if (!pin) return;
+		if (!pin || saving) return;
 		const decimal = (n: number, previous: string) =>
 			Math.abs(n - Number(previous)) < 1e-8 ? previous : n.toFixed(7);
 		pin = { ...pin, lat: decimal(lat, pin.lat), lon: decimal(lon, pin.lon), zoom };
@@ -119,121 +139,132 @@
 </script>
 
 <div class="grid min-w-0 gap-2.5">
-	<form class="grid gap-1.5" onsubmit={find}>
-		<Label class="sr-only" for={id}>City or public place</Label>
-		<div class="flex gap-2">
-			<Input
-				{id}
-				bind:value={query}
-				autocomplete="off"
-				maxlength={120}
-				class="min-w-0 flex-1"
-				disabled={pending}
-				placeholder="City or place"
-				oninput={() => (error = '')}
-			/>
-			<Button type="submit" variant="secondary" class="w-16" loading={pending} aria-label="Find">
-				{#if !pending}Find{/if}
-			</Button>
-		</div>
-		{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
-	</form>
-	{#if source && pin}
-		{#if label}<p class="text-sm font-medium wrap-anywhere" role="status">{label}</p>{/if}
-		<ToggleGroup
-			aria-label="Map style"
-			class="grid w-full grid-cols-2"
-			bind:value={() => active, choose}
-		>
-			{#each ['watercolor', 'standard'] as style (style)}
-				{@const painted = style === 'watercolor'}
-				<ToggleGroupItem
-					value={style}
-					class="flex h-9 min-w-0 items-center justify-center gap-1.5 px-1 text-xs"
-				>
-					<svg aria-hidden="true" viewBox="0 0 32 28" class="w-6 shrink-0 rounded">
-						<rect width="32" height="28" fill={painted ? '#f5e3b8' : '#f1ede5'} />
-						<path d="M0 2L14 0L9 12L0 15Z" fill={painted ? '#bcb779' : '#b6d69d'} />
-						<path
-							d="M-2 17Q9 11 15 18T35 17"
-							fill="none"
-							stroke={painted ? '#6aa7c2' : '#99cffa'}
-							stroke-width={painted ? 6 : 4}
-						/>
-						<path
-							d="M2 28L22 0M0 5L32 14M25 29L17 7"
-							fill="none"
-							stroke={painted ? '#bc7945' : '#fff'}
-							stroke-width="2"
-						/>
-						{#if !painted}<path d="M0 5L32 14" stroke="#e8ae4f" stroke-width="1.5" />{/if}
-					</svg>
-					{painted ? 'Watercolor' : 'Standard'}
-				</ToggleGroupItem>
-			{/each}
-		</ToggleGroup>
-		<div
-			role="group"
-			aria-label="Map preview"
-			aria-describedby="{id}-help"
-			class={[
-				'bg-base-200 relative isolate h-[clamp(9rem,min(36dvh,100dvh-26.5rem),20rem)] overflow-hidden rounded-xl',
-				!creating && 'md:max-h-56'
-			]}
-			data-pin-preview={active}
-		>
-			<svelte:boundary>
-				{#key source}
-					{#await import('#lib/page/cards/atlas/AtlasCanvas.svelte') then atlas}
-						<atlas.default
-							bind:this={canvas}
-							lat={Number(source.lat)}
-							lon={Number(source.lon)}
-							zoom={source.zoom}
-							watercolor={active === 'watercolor'}
-							interactive
-							onpick={move}
-						/>
-						<span
-							aria-hidden="true"
-							class="bg-accent-500 pointer-events-none absolute top-1/2 left-1/2 size-4 -translate-1/2 rounded-full shadow-md ring-2 ring-white"
-						></span>
-					{/await}
-				{/key}
-				{#snippet failed()}<p role="alert" class="p-3 text-sm text-black">
-						Map preview unavailable.
-					</p>{/snippet}
-			</svelte:boundary>
-			<div
-				class="bg-base-50 dark:bg-base-900 absolute top-2 right-2 z-10 grid rounded-xl shadow-md"
-			>
-				<IconButton
-					label="Zoom in"
-					disabled={!canvas || pin.zoom === 22}
-					onclick={() => canvas?.zoomBy(1)}
-				>
-					<Icon img={Plus} size={18} />
-				</IconButton>
-				<IconButton
-					label="Zoom out"
-					disabled={!canvas || pin.zoom === 0}
-					onclick={() => canvas?.zoomBy(-1)}
-				>
-					<Icon img={Minus} size={18} />
-				</IconButton>
+	<div class="contents" inert={saving}>
+		<form class="grid gap-1.5" onsubmit={find}>
+			<Label class="sr-only" for={id}>City or public place</Label>
+			<div class="flex gap-2">
+				<Input
+					{id}
+					bind:value={query}
+					autocomplete="off"
+					maxlength={120}
+					class="min-w-0 flex-1"
+					disabled={pending}
+					placeholder="City or place"
+					oninput={() => (error = '')}
+				/>
+				<Button type="submit" variant="secondary" class="w-16" loading={pending} aria-label="Find">
+					{#if !pending}Find{/if}
+				</Button>
 			</div>
-			<output aria-label="Pin position" class="sr-only">
-				{Number(pin.lat).toFixed(5)}, {Number(pin.lon).toFixed(5)}<br />Zoom {pin.zoom}
-			</output>
-		</div>
-		<p id="{id}-help" class="sr-only">Drag, tap or use arrow keys to move the pin.</p>
-		<SettingsToggle label="Link to Google Maps" bind:checked={linked} />
-	{/if}
+			{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
+		</form>
+		{#if source && pin}
+			{#if label}<p class="text-sm font-medium wrap-anywhere" role="status">{label}</p>{/if}
+			<ToggleGroup
+				aria-label="Map style"
+				class="grid w-full grid-cols-2"
+				bind:value={() => active, choose}
+			>
+				{#each ['watercolor', 'standard'] as style (style)}
+					{@const painted = style === 'watercolor'}
+					<ToggleGroupItem
+						value={style}
+						class="flex h-9 min-w-0 items-center justify-center gap-1.5 px-1 text-xs"
+					>
+						<svg aria-hidden="true" viewBox="0 0 32 28" class="w-6 shrink-0 rounded">
+							<rect width="32" height="28" fill={painted ? '#f5e3b8' : '#f1ede5'} />
+							<path d="M0 2L14 0L9 12L0 15Z" fill={painted ? '#bcb779' : '#b6d69d'} />
+							<path
+								d="M-2 17Q9 11 15 18T35 17"
+								fill="none"
+								stroke={painted ? '#6aa7c2' : '#99cffa'}
+								stroke-width={painted ? 6 : 4}
+							/>
+							<path
+								d="M2 28L22 0M0 5L32 14M25 29L17 7"
+								fill="none"
+								stroke={painted ? '#bc7945' : '#fff'}
+								stroke-width="2"
+							/>
+							{#if !painted}<path d="M0 5L32 14" stroke="#e8ae4f" stroke-width="1.5" />{/if}
+						</svg>
+						{painted ? 'Watercolor' : 'Standard'}
+					</ToggleGroupItem>
+				{/each}
+			</ToggleGroup>
+			<div
+				role="group"
+				aria-label="Map preview"
+				aria-describedby="{id}-help"
+				class={[
+					'bg-base-200 relative isolate h-[clamp(9rem,min(36dvh,100dvh-26.5rem),20rem)] overflow-hidden rounded-xl',
+					!creating && 'md:max-h-56'
+				]}
+				data-pin-preview={active}
+			>
+				<svelte:boundary>
+					{#key source}
+						{#await import('#lib/page/cards/atlas/AtlasCanvas.svelte') then atlas}
+							<atlas.default
+								bind:this={canvas}
+								lat={Number(source.lat)}
+								lon={Number(source.lon)}
+								zoom={source.zoom}
+								watercolor={active === 'watercolor'}
+								interactive
+								onpick={move}
+							/>
+							<span
+								aria-hidden="true"
+								class="bg-accent-500 pointer-events-none absolute top-1/2 left-1/2 size-4 -translate-1/2 rounded-full shadow-md ring-2 ring-white"
+							></span>
+						{/await}
+					{/key}
+					{#snippet failed()}<p role="alert" class="p-3 text-sm text-black">
+							Map preview unavailable.
+						</p>{/snippet}
+				</svelte:boundary>
+				<div
+					class="bg-base-50 dark:bg-base-900 absolute top-2 right-2 z-10 grid rounded-xl shadow-md"
+				>
+					<IconButton
+						label="Zoom in"
+						disabled={!canvas || pin.zoom === 22}
+						onclick={() => canvas?.zoomBy(1)}
+					>
+						<Icon img={Plus} size={18} />
+					</IconButton>
+					<IconButton
+						label="Zoom out"
+						disabled={!canvas || pin.zoom === 0}
+						onclick={() => canvas?.zoomBy(-1)}
+					>
+						<Icon img={Minus} size={18} />
+					</IconButton>
+				</div>
+				<output aria-label="Pin position" class="sr-only">
+					{Number(pin.lat).toFixed(5)}, {Number(pin.lon).toFixed(5)}<br />Zoom {pin.zoom}
+				</output>
+			</div>
+			<p id="{id}-help" class="sr-only">Drag, tap or use arrow keys to move the pin.</p>
+			<SettingsToggle label="Link to Google Maps" bind:checked={linked} />
+		{/if}
+	</div>
 	<div class="flex justify-end gap-2">
-		<Button variant="ghost" onclick={cancel}>Cancel</Button>
+		<Button
+			variant="ghost"
+			onclick={() => {
+				controller.abort();
+				cancel();
+			}}
+		>
+			Cancel
+		</Button>
 		{#if value}<Button
-				disabled={pending || !!error || query !== applied || !canvas}
-				onclick={() => value && save(value)}
+				disabled={pending || !!error || query !== applied}
+				loading={saving}
+				onclick={commit}
 			>
 				{creating ? 'Add map' : onpreview ? 'Done' : 'Save location'}
 			</Button>{/if}

@@ -13,6 +13,7 @@ import { configuredFeed } from '../feed.ts';
 import { splitSide } from '../split.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
+import { snapshotField, snapshotOf } from '../cards/atlas/snapshot.ts';
 import { canonicalPlyr } from '../cards/plyr/canonical.ts';
 import { AUTO, explicitLook, inheritedLook, readLook, type LookThemes } from '../look.ts';
 import { iconHex, isSocialGroup, readSocial, SOCIAL_PRESET } from '../social.ts';
@@ -542,14 +543,19 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 		}
 		case `${CONTENT}embed`:
 			return embed(value);
-		case `${CONTENT}location`:
+		case `${CONTENT}location`: {
+			const task = ctx.todo.find(
+				(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === snapshotField
+			);
 			return card('mapLocation', {
+				mapSnapshot: snapshotOf(node.style, task?.kind === 'uploadImage' ? task.url : undefined),
 				lat: value.latitude,
 				lon: value.longitude,
 				zoom: value.zoom,
 				name: str(value.name),
 				linkToGoogleMaps: value.openInMaps === true || undefined
 			});
+		}
 		case `${CONTENT}recordRef`:
 			return recordRef(node, ctx);
 		case `${CONTENT}view`:

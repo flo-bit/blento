@@ -91,6 +91,8 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { imageChanges } from './image-changes.ts';
+import { MapSnapshots, type MapCapture } from './map-snapshot.ts';
+import { snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { drawingReplay } from './drawing-recovery.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
@@ -145,6 +147,16 @@ export class EditorState {
 	projects?: ReturnType<typeof import('./projects.ts').guestProjects>;
 	core: CorePageEditor;
 	readonly imageChanges = imageChanges(this);
+	readonly mapSnapshots = new MapSnapshots();
+	#withSnapshot(node: PageNode, tasks: PageTask[], settings: CardSettings) {
+		return this.mapSnapshots.apply(
+			node,
+			tasks,
+			this.page.key ?? this.open,
+			{ page: this.page.value.theme, site: this.doc.site.value.theme },
+			settings.mapCapture as MapCapture | undefined
+		);
+	}
 	snap = $state.raw<EditorSnapshot>(null!);
 	/** Record key of the page shown. */
 	open = $state('');
@@ -663,6 +675,7 @@ export class EditorState {
 				type.cardType,
 				typeof settings.look === 'string' ? settings.look : undefined
 			);
+			Object.assign(made, this.#withSnapshot(made.node, made.tasks, settings));
 		}
 		// Both picker choices override defaults. An ordinary paste still inherits its Look.
 		const collection = type.cardType === 'plyr-fm-collection' && supportsAlbum(settings.href);
@@ -1203,21 +1216,29 @@ export class EditorState {
 		const tx = outer
 			? { run: outer.run, commit() {}, cancel() {} }
 			: this.core.transaction(map ? {} : { key: `card:${node.id}` });
-		// The picker commits the pin and its optional override in one undo step.
-		if (
-			map &&
-			'look' in settings &&
-			(settings.look === undefined || typeof settings.look === 'string')
-		) {
+		// A picker result is only valid for the revision it was opened on. Let Kit
+		// validate and patch the location before checking the camera against it.
+		if (map) {
+			if (this.find(node.id)?.node !== node) return 'This map changed. Choose it again.';
+			const { mapCapture: _capture, ...pin } = settings;
+			const edited = tx.run('editCard', { page: this.open, node: node.id, settings: pin });
+			if ('error' in edited) {
+				tx.cancel();
+				return edited.error.message;
+			}
+			let next = this.find(node.id)!.node;
+			if ('look' in pin && (pin.look === undefined || typeof pin.look === 'string'))
+				next = withLook(next, 'mapLocation', pin.look);
 			const result = tx.run('replaceNode', {
 				page: this.open,
-				node: withLook(node, 'mapLocation', settings.look),
-				tasks: tasksOf(this.doc, this.page, everyId([node]))
+				...this.#withSnapshot(next, tasksOf(this.doc, this.page, everyId([next])), settings)
 			});
 			if ('error' in result) {
 				tx.cancel();
 				return result.error.message;
 			}
+			tx.commit();
+			return;
 		}
 		// The generic card writer rebuilds the link. Patch only the edited fields so
 		// imported icon files, colours, descriptions and foreign metadata survive.
@@ -1299,10 +1320,6 @@ export class EditorState {
 			});
 		}
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
-		if (map && 'error' in outcome) {
-			tx.cancel();
-			return outcome.error.message;
-		}
 		tx.commit();
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}
@@ -1343,6 +1360,14 @@ export class EditorState {
 		const next = { ...node, style: { ...obj(node.style) } } as Data;
 		writeColor(next, color);
 		const style = obj(next.style);
+		if (this.#pendingSnapshot(node)) {
+			this.core.run('replaceNode', {
+				page: this.open,
+				node: next as PageNode,
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			return;
+		}
 		this.core.run('setStyle', {
 			page: this.open,
 			node: node.id,
@@ -1352,9 +1377,30 @@ export class EditorState {
 			}
 		});
 	}
+	// Kit's setStyle inverse replaces a node without its pending uploads.
+	#pendingSnapshot(node: PageNode) {
+		return (
+			node.content?.$type === 'page.atmo.content#location' &&
+			this.pageTasks.some(
+				(task) => task.node === node.id && 'field' in task && task.field === snapshotField
+			)
+		);
+	}
 	/** A card's caption (`label`); typing joins one undo step. */
 	setLabel(node: PageNode, label: string) {
 		const tx = this.core.transaction({ key: `label:${node.id}` });
+		if (this.#pendingSnapshot(node)) {
+			const next = { ...node };
+			if (label.trim()) next.label = Array.from(label).slice(0, 300).join('');
+			else delete next.label;
+			tx.run('replaceNode', {
+				page: this.open,
+				node: next,
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			tx.commit();
+			return;
+		}
 		tx.run('setStyle', {
 			page: this.open,
 			node: node.id,

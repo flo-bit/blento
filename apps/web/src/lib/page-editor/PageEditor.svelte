@@ -223,6 +223,7 @@
 		load,
 		untrack(() => contentFirst)
 	);
+	onMount(() => () => ed.mapSnapshots.dispose());
 	editorCoverLinks(ed);
 	// Let Settings close during compression, but never carry a replacement
 	// into Preview, another page, or past the lifetime of this editor.

@@ -72,19 +72,30 @@
 	const wholeCard = $derived(controls.target && !map);
 	const centered = $derived(contextual && controls.kind !== 'bigsocial' && !setup);
 	let editingNode: PageNode | undefined;
-	function previewPin(value?: Record<string, unknown>) {
+	let commitPin: (() => void) | undefined;
+	function previewPin(value?: Record<string, unknown>, commit?: () => void) {
 		// The sheet can remain mounted during its closing animation.
-		if (untrack(() => open)) mapDraft = value;
+		if (untrack(() => open)) {
+			mapDraft = value;
+			commitPin = commit;
+		}
 	}
 	function setOpen(next: boolean) {
 		if (next) editingNode = node;
 		else if (open && mapDraft && editingNode === ed.find(node.id)?.node) {
-			// Click-away and Done commit the last valid pin once. Cancel clears the
-			// preview first; history changes must never write a stale pin back.
+			// Click-away uses the same bounded capture as Done. If selection is
+			// leaving, commit the pin synchronously before the picker unmounts.
+			if (commitPin && selected && !ed.settingsOpen && !ed.preview) {
+				commitPin();
+				return;
+			}
 			const message = ed.editCard(node, { ...ed.settingsOf(node), ...mapDraft });
 			if (message) ed.say(message);
 		}
-		if (!next) mapDraft = undefined;
+		if (!next) {
+			mapDraft = undefined;
+			commitPin = undefined;
+		}
 		open = next;
 	}
 	$effect(() => {
