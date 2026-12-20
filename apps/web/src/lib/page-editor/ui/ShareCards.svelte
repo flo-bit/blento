@@ -22,7 +22,10 @@
 		editorial: 'Editorial',
 		links: 'Links'
 	};
-	type Preview = { auto: Layout; images: { layout: Layout; src: string }[] };
+	type Preview = {
+		auto: Layout;
+		images: { layout: Layout; src: string; pendingPhotos?: boolean }[];
+	};
 	let preview = $state<Preview>();
 	let failed = $state(false);
 	const stored = $derived(
@@ -51,9 +54,11 @@
 					if (stale) return;
 					const did = ed.did;
 					const site = $state.snapshot(ed.doc.site.value) as Record<string, unknown>;
-					const page = (
-						fallback && ed.home ? await reviewPage(ed.doc, ed.home) : $state.snapshot(ed.page.value)
-					) as Record<string, unknown>;
+					const page = await reviewPage(
+						ed.doc,
+						fallback && ed.home ? ed.home : ed.page,
+						!!fallback
+					);
 					if (stale) return;
 					const result = await previewShareCards({ did, site, page, single: !!fallback });
 					if (!stale) preview = result as Preview;
@@ -61,7 +66,20 @@
 					if (!stale) failed = true;
 				}
 			};
-			drawing.set(ed, draw());
+			// Bound the entire wait, including a previous Settings draw. A timeout
+			// releases the queue and fences off both late requests and responses.
+			const bounded = new Promise<void>((resolve) => {
+				const timer = setTimeout(() => {
+					if (!stale) failed = true;
+					stale = true;
+					resolve();
+				}, 12_000);
+				void draw().finally(() => {
+					clearTimeout(timer);
+					resolve();
+				});
+			});
+			drawing.set(ed, bounded);
 		});
 		return () => (stale = true);
 	});
@@ -84,6 +102,11 @@
 			</div>
 		{/if}
 	</div>
+	{#if fallback && shown?.pendingPhotos}
+		<p class="text-base-600 dark:text-base-400 px-3 text-xs" role="status">
+			New photos will appear after publishing.
+		</p>
+	{/if}
 	{#if preview && !fallback}
 		<div
 			class="grid grid-cols-3 gap-2 sm:grid-cols-4"

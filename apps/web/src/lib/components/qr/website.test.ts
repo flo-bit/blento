@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { publicWebsite, publishedHref } from './website.ts';
-import { publishedImage, viewStory } from './story.ts';
+import { pictures, publishedImage, viewStory } from './story.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 
 vi.mock('$app/env/public', () => ({
@@ -78,6 +78,24 @@ it('only loads the published card or a known full-size CDN blob for this DID', (
 		'data:image/png;base64,abc'
 	])
 		expect(publishedImage({ did, image }, origin)).toBeUndefined();
+});
+
+it('still uses trusted owner photos when the canonical OG origin differs', async () => {
+	vi.stubGlobal('location', { origin: 'https://preview.example.org' });
+	const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+	vi.stubGlobal('fetch', fetch);
+	const image = `${origin}/${did}/og.jpg?v=abc`;
+	const cid = `b${'a'.repeat(58)}`;
+	const story = viewStory({ sections: [] } as unknown as AtmoView);
+	story.photos = [cid, `${cid}/../../private`, 'blob:local'];
+	const signal = new AbortController().signal;
+	await pictures({ did: `${did}/other`, image }, story, signal);
+	expect(fetch).not.toHaveBeenCalled();
+	await pictures({ did, image }, story, signal);
+	expect(fetch).toHaveBeenCalledExactlyOnceWith(
+		`https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${cid}@jpeg`,
+		{ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal }
+	);
 });
 
 it('takes only bounded owner image references from the visible site view', () => {

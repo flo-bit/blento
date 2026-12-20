@@ -1,34 +1,56 @@
 import {
 	blobCid,
-	locate,
+	childrenOf,
+	taskKey,
 	type PageDocument,
 	type StoredPage
 } from '@atmo-dev/kit/page-editor/core';
+import type { PageNode } from '@atmo-dev/kit/page';
+import { photoSlot } from '../og/preview-photo.ts';
 import starters from '../og/starter-images.json';
 
-/** A starter's pending photos are local self-links, not uploaded blobs yet.
- * Only in the throwaway review copy, recognize exact copies of our public files.
- * Never send the local URL, bytes or a fingerprint of a private replacement. */
-export async function reviewPage(doc: PageDocument, home: StoredPage) {
-	const page = structuredClone(home);
-	const copy = { ...doc, pages: [page] };
-	const pending: Promise<void>[] = [];
+/** Pending photos are local self-links, not uploaded blobs yet. The preview
+ * command gets only numbered slots or (first publish only) exact starter matches,
+ * never the local URL, bytes or a fingerprint of a private replacement. */
+export async function reviewPage(doc: PageDocument, source: StoredPage, matchStarters = true) {
+	const page = structuredClone(source);
+	const uploads = new Map<string, string>();
 	for (const task of doc.tasks) {
-		if (task.kind !== 'uploadImage' || task.page !== home.rkey || !task.url.startsWith('blob:'))
-			continue;
-		const node = locate(copy, task.page, task.node)?.node;
-		if (node?.content?.$type !== 'page.atmo.content#link' || node.content.uri !== task.url)
-			continue;
-		delete node.content;
 		if (
-			!task.node.startsWith('preview-') ||
+			task.kind === 'uploadImage' &&
+			task.page === taskKey(page) &&
+			task.field === 'content.image'
+		)
+			uploads.set(task.node, task.url);
+	}
+	const pending: Promise<void>[] = [];
+	let slot = 0;
+	const nodes = [...(page.value.sections ?? [])] as PageNode[];
+	for (const node of nodes) {
+		nodes.push(...childrenOf(node));
+		if (node.content?.$type !== 'page.atmo.content#link') continue;
+		const url = node.content.uri;
+		if (!/^(blob:|data:image\/)/i.test(url)) continue;
+		// Even a stale or missing task must not expose a local URL.
+		if (uploads.get(node.id) !== url) {
+			delete node.content;
+			continue;
+		}
+		// Preserve each photo's place even when it isn't one of our starter files.
+		node.content = {
+			$type: 'page.atmo.content#image',
+			image: { $type: 'blob', ref: { $link: photoSlot(slot++) }, size: 1, mimeType: 'image/png' }
+		};
+		if (
+			!matchStarters ||
+			!node.id.startsWith('preview-') ||
 			pending.length >= 8 ||
-			!task.url.startsWith(`blob:${location.origin}/`)
+			!url.startsWith(`blob:${location.origin}/`)
 		)
 			continue;
 		pending.push(
 			(async () => {
-				const file = await (await fetch(task.url)).blob();
+				const file = await (await fetch(url)).blob();
 				if (file.type !== 'image/webp' || file.size > 400_000) return;
 				const cid = blobCid(new Uint8Array(await file.arrayBuffer()));
 				if (!Object.hasOwn(starters, cid)) return;

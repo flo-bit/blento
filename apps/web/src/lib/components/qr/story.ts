@@ -7,10 +7,12 @@ import type { AtmoView } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
 import { paper, storyStyle, type StoryStyle } from './story-style.ts';
 
+const validOwner = (did: string) => isDid(did) && !did.includes('/');
+
 // Only the two image routes produced by loadView, for this DID. Never fetch the
 // shared address, a draft blob, a redirect or an arbitrary og:image.
 export function publishedImage({ did, image }: PublishedWebsite, origin: string) {
-	if (!isDid(did) || did.includes('/')) return;
+	if (!validOwner(did)) return;
 	const path = `/${did}/og.jpg`;
 	if (!image) return origin + path;
 	if (!URL.canParse(image)) return;
@@ -62,17 +64,19 @@ async function preview(src: string, signal: AbortSignal) {
 	return createImageBitmap(blob);
 }
 
-async function pictures(
+export async function pictures(
 	site: PublishedWebsite,
 	story: StoryDetails | undefined,
 	signal: AbortSignal
 ) {
 	const { did } = site;
+	if (!validOwner(did)) return [];
+	// The canonical OG URL can be on another origin. Its trust check is
+	// independent of the validated owner and the CDN photo references.
 	const src = publishedImage(site, location.origin);
-	if (!src) return [];
 	const load = (url: string) => preview(url, signal).catch(() => undefined);
 	// The owner's explicit sharing image wins, and is never cropped.
-	if (site.image && new URL(src).pathname.endsWith('@jpeg')) {
+	if (src && site.image && new URL(src).pathname.endsWith('@jpeg')) {
 		const custom = await load(src);
 		if (custom) return [custom];
 	}
@@ -84,7 +88,7 @@ async function pictures(
 			.map((cid) => load(`${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@jpeg`))
 	);
 	const usable = photos.filter((image): image is ImageBitmap => !!image);
-	if (usable.length || site.story || story?.links.length || site.view?.openGraphImage)
+	if (!src || usable.length || site.story || story?.links.length || site.view?.openGraphImage)
 		return usable;
 	// A partial save has no trustworthy local snapshot. The public route can
 	// still supply a card, as can a published article with no static photos.
@@ -235,7 +239,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		const visual = images.length || links.length;
 		const title = lines(ctx, text, heading, visual ? 116 : 166, visual ? 2 : 3);
 		const description =
-			story?.description && lines(ctx, story.description, body, visual ? 42 : 52, visual ? 2 : 4);
+			story?.description &&
+			lines(ctx, story.description, body, Math.min(title.size, visual ? 42 : 52), visual ? 2 : 4);
 		// Two long lines plus a bio still have to clear the top edge of the prints.
 		if (images.length && description && title.rows.length > 1)
 			title.size = Math.min(title.size, 76);
