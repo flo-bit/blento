@@ -1403,17 +1403,16 @@
 					}}
 				/>
 			</Dialog>
-		{:else if newLink}<NewLink
+		{:else if newLink}
+			{@const social = newLink.type.cardType === 'bigsocial'}
+			{@const bigIcon = newLink.type.type === 'bigsocial'}
+			{@const alternate =
+				social && ed.fitting.find((e) => e.type.type === (bigIcon ? 'social-icons' : 'bigsocial'))}
+			<NewLink
 				{ed}
-				social={newLink.type.cardType === 'bigsocial'}
-				onswitch={newLink.type.cardType === 'bigsocial'
-					? () => {
-							const target = newLink?.type.type === 'bigsocial' ? 'social-icons' : 'bigsocial';
-							const entry = ed.fitting.find((e) => e.type.type === target);
-							if (entry) newLink = entry;
-						}
-					: undefined}
-				bigIcon={newLink.type.type === 'bigsocial'}
+				{social}
+				{bigIcon}
+				onswitch={alternate ? () => (newLink = alternate) : undefined}
 				initial={linkPrefill}
 				tile={newLink.type.cardType === 'webtile'}
 				feed={newLink.type.cardType === 'rssFeed'}

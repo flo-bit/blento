@@ -681,6 +681,30 @@ test('site picture is local, undoable and shown in preview after reload', async 
 	await expect(avatar).toHaveCount(0);
 });
 
+for (const layout of ['List', 'Grid'] as const) {
+	test(`${layout} only offers compatible social icon switches`, async ({ page }) => {
+		await start(page, layout);
+		const button = (name: string) => page.getByRole('button', { name, exact: true });
+		await button('Add content').click();
+		await button('Social icons').click();
+		if (layout === 'Grid') await button('Row of icons').click();
+		const dialog = page.getByRole('dialog');
+		const url = dialog.getByLabel('URL');
+		await url.fill('instagram.com/example');
+		await expect(dialog.getByText('Instagram', { exact: true })).toBeVisible();
+		if (layout === 'List') {
+			await expect(button('Use big icon')).toHaveCount(0);
+		} else {
+			await button('Use big icon').click();
+			await expect(dialog).toHaveAccessibleName('Add a big social icon');
+			await button('Use Social icons').click();
+			await expect(url).toHaveValue('instagram.com/example');
+		}
+		await dialog.getByRole('button', { name: 'Add link', exact: true }).click();
+		await expect(page.locator('[data-social-icons] [data-icon-index]')).toHaveCount(1);
+	});
+}
+
 test('big social icon stays a single tile beside a one-link social list', async ({ page }) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
 	const dialog = page.getByRole('dialog');
