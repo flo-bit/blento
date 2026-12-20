@@ -88,12 +88,14 @@
 		open = next;
 	}
 	$effect(() => {
-		if (!selected || ed.settingsOpen) untrack(() => setOpen(false));
+		// Setup actions open the shared settings sheet instead of a local one.
+		if (!selected || ed.settingsOpen !== controls.setup) untrack(() => setOpen(false));
 	});
 	function activate(event: MouseEvent) {
 		event.stopPropagation();
 		ed.select(node.id);
 		if (controls.setup) {
+			open = centered;
 			ed.settingsOpen = true;
 		} else if (controls.replace) {
 			const definition = CardDefinitionsByType[controls.kind];
@@ -138,6 +140,7 @@
 		type="button"
 		bind:this={anchor}
 		data-draggable={wholeCard || centered ? '' : undefined}
+		data-settings-button={controls.setup && open ? 'center' : undefined}
 		aria-label={action}
 		title={action}
 		aria-expanded={controls.replace
@@ -197,7 +200,7 @@
 			{anchor}
 			toggleAnchor
 			bind:open={() => open, setOpen}
-			side={controls.target && !row ? 'right' : 'bottom'}
+			side={centered || wholeCard ? 'center' : controls.target && !row ? 'right' : 'bottom'}
 		>
 			<div class="grid gap-3">
 				{#key ed.historyRevision}<CardFields

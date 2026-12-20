@@ -39,7 +39,7 @@
 		/** The element the popover points at when there is no button. */
 		anchor?: HTMLElement | null;
 		toggleAnchor?: boolean;
-		side?: 'top' | 'right' | 'bottom' | 'left';
+		side?: 'top' | 'right' | 'bottom' | 'left' | 'center';
 		sideOffset?: number;
 		align?: 'start' | 'center' | 'end';
 		button?: Snippet<[{ props: Record<string, unknown> }]>;
@@ -116,6 +116,40 @@
 			root.style.paddingBottom = '';
 		};
 	});
+	// A centered action can cover the entire card. Neither side necessarily has room.
+	// Give Kit the panel's left edge as a virtual anchor. Kit still fits the height
+	// and tracks the real trigger as the page or a media rail scrolls or resizes.
+	let panel: HTMLElement | undefined;
+	function measure(element: HTMLElement) {
+		panel = element;
+		return () => (panel = undefined);
+	}
+	function centered(trigger: HTMLElement) {
+		const rail = trigger.closest('[data-layout].rail');
+		return {
+			contextElement: trigger,
+			getBoundingClientRect() {
+				const rect = trigger.getBoundingClientRect();
+				const width = panel?.offsetWidth ?? 0;
+				const track = rail?.getBoundingClientRect();
+				let x = rect.left + (rect.width - width) / 2;
+				if (track && track.width >= width)
+					x = Math.max(track.left, Math.min(x, track.right - width));
+				const viewport = window.visualViewport;
+				const start = viewport?.offsetLeft ?? 0;
+				const end = start + (viewport?.width ?? innerWidth);
+				x = Math.max(start + 16, Math.min(x, end - width - 16));
+				return new DOMRect(x, rect.top + rect.height / 2);
+			}
+		};
+	}
+	const center = $derived(side === 'center' && anchor ? centered(anchor) : null);
+	const padding = $derived.by(() => {
+		if (!center) return 12;
+		const header = document.querySelector('.editor-header')?.getBoundingClientRect();
+		return { top: (header?.bottom ?? 0) + 12, right: 12, bottom: 12, left: 12 };
+	});
+
 	// Keep the menu aligned with the dots, but don't flip the palette onto a
 	// right-edge card when there's ample space beyond its other edge.
 	let leftOffset = $state<number>();
@@ -171,14 +205,17 @@
 	<Popover
 		bind:open
 		inert={!open}
-		customAnchor={button ? undefined : anchor}
+		{@attach center ? measure : undefined}
+		customAnchor={button ? undefined : (center ?? anchor)}
 		onInteractOutside={(event) => {
 			if (toggleAnchor && anchor?.contains(event.target as Node)) event.preventDefault();
 		}}
-		side={leftOffset === undefined ? side : 'left'}
-		sideOffset={leftOffset ?? sideOffset ?? (side === 'top' ? 18 : 10)}
-		{align}
-		collisionPadding={12}
+		side={side === 'center' ? 'right' : leftOffset === undefined ? side : 'left'}
+		sideOffset={center ? 0 : (leftOffset ?? sideOffset ?? (side === 'top' ? 18 : 10))}
+		align={center ? 'center' : align}
+		sticky={center ? 'always' : 'partial'}
+		strategy={center ? 'fixed' : 'absolute'}
+		collisionPadding={padding}
 		{onCloseAutoFocus}
 		aria-label={title}
 		class={cn(

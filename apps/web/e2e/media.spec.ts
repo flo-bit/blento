@@ -325,9 +325,17 @@ test('Carousel photos share one keyboard menu and keep their controls after reor
 	const first = slides.first();
 	const second = slides.nth(1);
 	const original = await first.locator('img').getAttribute('src');
+	const rail = group.locator('[data-layout=carousel]');
+	const width = await rail.evaluate((el) => el.scrollWidth);
 	await first.press('Enter');
 	const menu = page.getByRole('dialog', { name: 'Edit image' });
 	await expect(page.getByRole('dialog')).toHaveCount(1);
+	await expect(menu).toBeInViewport({ ratio: 1 });
+	const track = (await rail.boundingBox())!;
+	const panel = (await menu.boundingBox())!;
+	expect(panel.x).toBeGreaterThanOrEqual(track.x - 1);
+	expect(panel.x + panel.width).toBeLessThanOrEqual(track.x + track.width + 1);
+	expect(await rail.evaluate((el) => el.scrollWidth)).toBe(width);
 	await expect(menu.getByLabel('URL')).toBeVisible();
 	await expect(menu.getByRole('button', { name: 'Crop' })).toBeVisible();
 	await menu.getByLabel('Alt text').fill('Puppy');
@@ -430,10 +438,10 @@ test.describe('Narrow media editor', () => {
 		const slide = group.locator('[data-node]').nth(1);
 		const edit = slide.getByRole('button', { name: 'Edit image' });
 		await edit.tap();
-		await page
-			.getByRole('dialog', { name: 'Edit image' })
-			.getByRole('button', { name: 'Crop' })
-			.tap();
+		const menu = page.getByRole('dialog', { name: 'Edit image' });
+		await expect(menu).toBeInViewport({ ratio: 0.99 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+		await menu.getByRole('button', { name: 'Crop' }).tap();
 		const done = slide.getByRole('button', { name: 'Done' });
 		await expect(done).toBeInViewport({ ratio: 1 });
 		await expect(
@@ -441,8 +449,10 @@ test.describe('Narrow media editor', () => {
 				'.grip:visible, .card-label:visible, [data-remove]:visible, .edit-image:visible'
 			)
 		).toHaveCount(0);
-		const reset = (await slide.getByRole('button', { name: 'Reset' }).boundingBox())!;
-		const finish = (await done.boundingBox())!;
+		// Measure both in one frame while the phone sheet's scroll adjustment settles.
+		const [reset, finish] = await slide
+			.getByRole('button', { name: /^(Reset|Done)$/ })
+			.evaluateAll((buttons) => buttons.map((el) => el.getBoundingClientRect().toJSON()));
 		expect(finish.y).toBeCloseTo(reset.y);
 		expect(finish.x - reset.x - reset.width).toBeLessThan(10);
 		await slide.getByRole('slider', { name: 'Zoom' }).fill('180');

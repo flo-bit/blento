@@ -668,6 +668,9 @@
 			target = element ? { id, element } : null;
 		});
 	});
+	function cardSide(anchor?: HTMLElement | null) {
+		return anchor?.matches('[data-settings-button="center"], [data-node]') ? 'center' : 'right';
+	}
 	const imageMenu = setContext<ImageMenu>(IMAGE_MENU, new SvelteMap());
 	const imageTools = $derived(ed.selected ? imageMenu.get(ed.selected) : undefined);
 	let selected = $derived(ed.selectedNode);
@@ -1983,7 +1986,7 @@
 					title="Sources"
 					{anchor}
 					align="start"
-					side={ed.find(id)?.parent ? 'right' : 'bottom'}
+					side={ed.find(id)?.parent ? cardSide(anchor) : 'bottom'}
 					bind:open={
 						() => true,
 						(value) => {
@@ -2040,7 +2043,7 @@
 				title={imageTools && !contextCard ? 'Edit image' : ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
-				side={selectedCard ? 'right' : 'bottom'}
+				side={selectedCard ? cardSide(anchor) : 'bottom'}
 				align="start"
 			>
 				{#key selected.id}
