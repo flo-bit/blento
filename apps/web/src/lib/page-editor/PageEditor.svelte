@@ -5,7 +5,7 @@
 	 * place. One + adds elements, sections and pages; settings open next to what they set; the
 	 * sidebar holds the structure. Every change is a core command (undo, drafts, save pipeline).
 	 */
-	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
 	import NewLink from './ui/NewLink.svelte';
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
@@ -18,7 +18,7 @@
 	import { PUBLIC_DOMAIN } from '$app/env/public';
 	import { canonicalHost } from '#lib/subdomains/domains.ts';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import {
 		Button,
 		Icon,
@@ -116,6 +116,7 @@
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
 	import InlineCrop from './canvas/InlineCrop.svelte';
+	import { IMAGE_MENU, type ImageMenu } from './canvas/ImageAction.svelte';
 	import { isSectionPhoto, photoViews } from '../page/section-photo.ts';
 	import { hasSectionContent } from '../page/layout.ts';
 	import { sectionLook, publicLook } from '../page/section-look.ts';
@@ -661,6 +662,8 @@
 			target = element ? { id, element } : null;
 		});
 	});
+	const imageMenu = setContext<ImageMenu>(IMAGE_MENU, new SvelteMap());
+	const imageTools = $derived(ed.selected ? imageMenu.get(ed.selected) : undefined);
 	let selected = $derived(ed.selectedNode);
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
 	const headerLook = $derived(readHeader(ed.page.value.theme));
@@ -1001,6 +1004,8 @@
 		}
 		if (!id) return;
 		const key = CSS.escape(id);
+		// Crop has its own focus target (and may already have opened a modal).
+		if (anchor?.matches('.edit-image[hidden]')) return;
 		const trigger =
 			document.querySelector<HTMLElement>(`[data-section-handle] [data-settings="${key}"]`) ??
 			document.querySelector<HTMLElement>(`[data-node="${key}"]`);
@@ -2030,7 +2035,7 @@
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
 				onCloseAutoFocus={closeFocus}
-				title={ed.nameOf(selected)}
+				title={imageTools && !contextCard ? 'Edit image' : ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
 				side={selectedCard ? 'right' : 'bottom'}
@@ -2038,7 +2043,9 @@
 			>
 				{#key selected.id}
 					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
-					{:else}<Settings
+					{:else}
+						{#if imageTools}<div class="mb-4">{@render imageTools()}</div>{/if}
+						<Settings
 							{ed}
 							node={selected}
 							{touch}

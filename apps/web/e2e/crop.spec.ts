@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { start } from './fixtures/start.ts';
 
 async function addPhoto(page: Page) {
@@ -18,6 +18,11 @@ async function addPhoto(page: Page) {
 	return card;
 }
 
+async function openCrop(card: Locator) {
+	await card.getByRole('button', { name: 'Edit image' }).click();
+	await card.page().getByRole('button', { name: 'Crop', exact: true }).click();
+}
+
 test.beforeEach(async ({ page, baseURL }) => {
 	await page.routeWebSocket('**/*', (socket) => socket.close());
 	const origin = new URL(baseURL!).origin;
@@ -35,16 +40,32 @@ test.beforeEach(async ({ page, baseURL }) => {
 test('dragging the photo pans in Crop and moves the card again after Done', async ({ page }) => {
 	const card = await addPhoto(page);
 	const image = card.locator('img');
-	const crop = card.getByRole('button', { name: 'Crop image' });
 	const viewport = card.getByRole('button', { name: 'Reposition image' });
 	await card.hover();
 	const before = (await card.boundingBox())!;
-	const toggle = await crop.elementHandle();
-	const position = await crop.boundingBox();
-	await crop.click();
-	await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(1);
-	await expect.poll(() => toggle!.getAttribute('aria-label')).toBe('Done');
-	expect(await toggle!.boundingBox()).toEqual(position);
+	await expect(card.getByRole('button', { name: /Settings|Crop image|Replace image/ })).toHaveCount(
+		0
+	);
+	await expect(card.getByRole('button', { name: 'Add label' })).toBeVisible();
+	await card.getByRole('button', { name: 'Edit image' }).click();
+	const tools = page.getByRole('dialog', { name: 'Edit image' });
+	await expect(page.getByRole('dialog')).toHaveCount(1);
+	await expect(tools.getByLabel('Alt text')).toHaveCount(1);
+	await expect(tools.getByLabel('URL')).toBeVisible();
+	await expect(tools.getByRole('button', { name: 'Duplicate' })).toBeVisible();
+	await expect(tools.getByRole('button', { name: 'Replace' })).toBeVisible();
+	await tools.getByRole('button', { name: 'Crop' }).click();
+	await expect(
+		card.locator(
+			'[data-handle]:visible, [data-remove]:visible, .card-action:visible, .edit-image:visible'
+		)
+	).toHaveCount(0);
+	const done = card.getByRole('button', { name: 'Done', exact: true });
+	const reset = card.getByRole('button', { name: 'Reset' });
+	const finish = (await done.boundingBox())!;
+	const restore = (await reset.boundingBox())!;
+	expect(finish.y).toBeCloseTo(restore.y);
+	expect(finish.x - restore.x - restore.width).toBeLessThan(10);
 	await expect(card.locator('[popover] input[type=range]')).toHaveCount(0);
 	await expect(viewport).toBeFocused();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -75,7 +96,7 @@ test('trackpad zoom follows the cursor, commits once and stays inside the active
 }) => {
 	const card = await addPhoto(page);
 	await card.hover();
-	await card.getByRole('button', { name: 'Crop image' }).click();
+	await openCrop(card);
 	const viewport = card.getByRole('button', { name: 'Reposition image' });
 	const slider = card.getByRole('slider', { name: 'Zoom' });
 	const box = (await viewport.boundingBox())!;
@@ -90,7 +111,7 @@ test('trackpad zoom follows the cursor, commits once and stays inside the active
 	await page.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(card.locator('img')).toHaveCSS('transform', 'none');
 	await card.hover();
-	await card.getByRole('button', { name: 'Crop image' }).click();
+	await openCrop(card);
 	expect(
 		await viewport.evaluate(
 			(el) =>
@@ -128,9 +149,9 @@ test('trackpad zoom follows the cursor, commits once and stays inside the active
 
 test('keyboard adjustments, reset and Escape stay on the selected image', async ({ page }) => {
 	const card = await addPhoto(page);
-	const crop = card.getByRole('button', { name: 'Crop image' });
-	await card.hover();
-	await crop.click();
+	const edit = card.getByRole('button', { name: 'Edit image' });
+	await edit.press('Enter');
+	await page.getByRole('button', { name: 'Crop', exact: true }).press('Enter');
 	const slider = card.getByRole('slider', { name: 'Zoom' });
 	await slider.press('ArrowRight');
 	await expect(slider).toHaveValue('101');
@@ -143,12 +164,12 @@ test('keyboard adjustments, reset and Escape stay on the selected image', async 
 	await card.getByRole('button', { name: 'Reset' }).click();
 	await expect(card.locator('img')).toHaveCSS('transform', 'none');
 	await slider.press('Escape');
-	await expect(crop).toBeFocused();
+	await expect(edit).toBeFocused();
 	await expect(slider).toHaveCount(0);
 	// A run of nudges is one step back, not one per key press.
 	const undo = page.getByRole('button', { name: 'Undo', exact: true });
 	const image = card.locator('img');
-	await crop.click();
+	await openCrop(card);
 	const view = card.getByRole('button', { name: 'Reposition image' });
 	for (let i = 0; i < 4; i++) await view.press('ArrowRight');
 	const panned = await image.evaluate((el) => getComputedStyle(el).objectPosition);
@@ -169,7 +190,9 @@ test.describe('compact photo crop', () => {
 		const image = card.locator('img');
 		const before = await card.getAttribute('style');
 		const original = (await image.boundingBox())!;
-		await card.getByRole('button', { name: 'Crop image' }).tap();
+		await card.getByRole('button', { name: 'Edit image' }).tap();
+		await expect(page.getByRole('toolbar', { name: 'Card size' })).toBeVisible();
+		await page.getByRole('button', { name: 'Crop', exact: true }).tap();
 		const dialog = page.getByRole('dialog', { name: 'Crop image' });
 		const viewport = dialog.getByRole('button', { name: 'Reposition image' });
 		const slider = dialog.getByRole('slider', { name: 'Zoom' });

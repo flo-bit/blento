@@ -87,7 +87,7 @@
 		{#if controls.text}
 			<TextScale {ed} {node} preview={(size) => view?.previewSize(size)} />
 		{/if}
-		{#if ed.cardFeed(node) || controls.settings}
+		{#if ed.cardFeed(node) || (controls.settings && !controls.image)}
 			<button
 				type="button"
 				aria-label="Settings"

@@ -423,6 +423,7 @@
 	{/if}
 	{#each cards as node (node.id)}
 		{@const selected = ed.selected === node.id}
+		{@const controls = controlsFor(ed.typeOf(node), true, touch)}
 		{@const leaf = leaves.get(node.id) ?? null}
 		{@const position = positions.get(node.id)}
 		<div
@@ -487,10 +488,10 @@
 					<Icon img={X} size={16 / ed.zoom} />
 				</button>
 			{/if}
-			{#if selected && !ed.contentOnly && controlsFor(ed.typeOf(node), true, touch).text}
+			{#if selected && !ed.contentOnly && controls.text}
 				<TextScale {ed} {node} preview={(size) => views[node.id]?.previewSize(size)} />
 			{/if}
-			{#if selected && (ed.cardFeed(node) || controlsFor(ed.typeOf(node), true, touch).settings)}
+			{#if selected && (ed.cardFeed(node) || (controls.settings && !controls.image))}
 				<button
 					type="button"
 					aria-label="Settings"
@@ -521,7 +522,8 @@
 						<Icon img={Move} size={15 / ed.zoom} />
 					</span>
 				{/if}
-			{:else if !ed.contentOnly && ed.typeOf(node)?.size?.resizable !== false}
+			{/if}
+			{#if (!touch || (selected && controls.image)) && !ed.contentOnly && ed.typeOf(node)?.size?.resizable !== false}
 				<span
 					data-handle="resize"
 					aria-hidden="true"

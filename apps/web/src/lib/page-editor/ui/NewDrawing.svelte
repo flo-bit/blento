@@ -17,6 +17,8 @@
 	</div>
 	<div class="mt-4 flex justify-end gap-2">
 		<Button variant="ghost" onclick={oncancel}>Cancel</Button>
-		<Button disabled={empty} onclick={oncreate}>Add drawing</Button>
+		<Button disabled={empty} onclick={oncreate}>
+			{item.id === 'new' ? 'Add drawing' : 'Done'}
+		</Button>
 	</div>
 </Modal>

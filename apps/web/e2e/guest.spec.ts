@@ -270,7 +270,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	page
 }) => {
 	await start(page, 'List');
-	await page.getByRole('button', { name: 'Add a card' }).click();
+	await page.locator('[data-plus]').click();
 	const panel = page.getByRole('dialog');
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
@@ -298,8 +298,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 		await panel.getByRole('radio', { name }).click();
 		await expect.poll(ratio).toBeCloseTo(aspect, 1);
 	}
-	await page.keyboard.press('Escape');
-	await card.getByRole('button', { name: 'Crop image' }).click();
+	await panel.getByRole('button', { name: 'Crop', exact: true }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
 	const viewport = page.getByRole('button', { name: 'Reposition image' });
 	const box = (await viewport.boundingBox())!;
@@ -314,9 +313,7 @@ test('List images start at natural size and keep their crop through Grid, undo a
 	await expect(image).toHaveCSS('object-position', '50% 50%');
 	await expect(image).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
 	await page.getByRole('button', { name: 'Redo', exact: true }).click();
-	await page.getByRole('button', { name: 'Structure' }).click();
-	await page.getByRole('tab', { name: 'Sections' }).click();
-	await advancedLayout(page);
+	await page.getByRole('button', { name: 'Edit list' }).click();
 	await page
 		.getByRole('group', { name: 'Layout', exact: true })
 		.getByRole('radio', { name: 'Grid', exact: true })
@@ -338,11 +335,11 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 	await start(page, 'Grid');
 	const drawing = page.locator('[data-node][aria-label=Drawing]');
 	const add = button('Add drawing');
+	const canvas = page.getByRole('img', { name: 'Drawing canvas' });
 	for (const cancel of [true, false]) {
-		await button('Add a card').click();
+		await button('Add content').click();
 		await button('Drawing').click();
 		await expect(add).toBeDisabled();
-		const canvas = page.getByRole('img', { name: 'Drawing canvas' });
 		await canvas.click();
 		await expect(add).toBeEnabled();
 		await button('Clear drawing').click();
@@ -357,12 +354,33 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 	await button('Undo').click();
 	await expect(drawing).toHaveCount(0);
 	await button('Redo').click();
-	await expect(drawing).toBeVisible();
+	const svg = drawing.locator('img[src^="data:image/svg+xml"]');
+	await expect(svg).toBeVisible();
+	const original = (await svg.getAttribute('src'))!;
+	const replace = drawing.getByRole('button', { name: /^(Edit|Replace) drawing$/ });
+	for (const cancel of [true, false]) {
+		await drawing.hover();
+		await replace.click();
+		await expect(button('Done')).toBeDisabled();
+		await expect(button('Unlock card')).toHaveCount(0);
+		await canvas.click({ position: { x: 45, y: 80 } });
+		if (cancel) {
+			await button('Cancel').click();
+			await expect(svg).toHaveAttribute('src', original);
+		} else await button('Done').click();
+	}
+	await expect(svg).not.toHaveAttribute('src', original);
+	const replacement = (await svg.getAttribute('src'))!;
+	await button('Undo').click();
+	await expect(svg).toHaveAttribute('src', original);
+	await button('Redo').click();
+	await expect(svg).toHaveAttribute('src', replacement);
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	await page.reload();
-	await expect(drawing).toBeVisible();
+	await expect(svg).toHaveAttribute('src', replacement);
 	await button('Preview').click();
 	const image = page.locator('[data-preview] img[src^="data:image/svg+xml"]');
+	await expect(image).toHaveAttribute('src', replacement);
 	await expect(image).toBeVisible();
 	expect(decodeURIComponent((await image.getAttribute('src'))!)).toContain('<path d=');
 });
@@ -370,10 +388,7 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 test('images from a grid shortcut and the card picker survive reload', async ({ page }) => {
 	await start(page, 'Grid');
 	for (const name of ['Add image', 'Image']) {
-		if (name === 'Image') {
-			await page.getByRole('button', { name: 'Add', exact: true }).click();
-			await page.getByRole('button', { name: 'Card', exact: true }).click();
-		}
+		if (name === 'Image') await page.locator('[data-plus]').click();
 		const picker = page.waitForEvent('filechooser');
 		const surface = name === 'Image' ? page.getByRole('dialog') : page;
 		await surface.getByRole('button', { name, exact: true }).click();
@@ -383,44 +398,40 @@ test('images from a grid shortcut and the card picker survive reload', async ({ 
 	const images = page.locator('[data-node][aria-label="Image"]');
 	await expect(images).toHaveCount(2);
 	const image = images.first();
-	await image.hover();
+	const edit = image.getByRole('button', { name: 'Edit image' });
+	await edit.click();
 	const [file] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		image.getByRole('button', { name: 'Replace image' }).click()
+		page.getByRole('button', { name: 'Replace', exact: true }).click()
 	]);
 	await file.setFiles(picture);
 	await expect(page.locator('[data-inline-tools]')).toHaveCount(0);
-	await image.locator('[data-settings-button]').click();
+	await edit.click();
 	const panel = page.getByRole('dialog');
 	await expect(panel.getByRole('group', { name: 'Aspect ratio' })).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	await image.getByRole('button', { name: 'Crop image' }).click();
+	await panel.getByRole('button', { name: 'Crop', exact: true }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('250');
 	await page.getByRole('button', { name: 'Reposition image' }).press('ArrowRight');
 	await expect(image.locator('img')).not.toHaveCSS('object-position', '50% 50%');
 	await page.getByRole('button', { name: 'Reset', exact: true }).click();
 	await expect(image.locator('img')).toHaveCSS('transform', 'none');
 	await page.getByRole('button', { name: 'Done', exact: true }).click();
-	await image.locator('[data-settings-button]').click();
-	await expect(panel.getByLabel('Alt text')).toBeHidden();
-	await expect(panel.getByText('Move or copy')).toHaveCount(0);
-	await panel.getByText('Image description', { exact: true }).click();
+	await edit.click();
+	await expect(panel.getByLabel('Alt text')).toHaveCount(1);
 	await panel.getByLabel('Alt text').fill('A beautiful day');
 	await page.keyboard.press('Escape');
 	await expect(image.locator('img')).toHaveAttribute('alt', 'A beautiful day');
 	const placement = await images.evaluateAll((nodes) =>
 		nodes.map((el) => el.getAttribute('style'))
 	);
-	await page.getByRole('button', { name: 'Structure' }).click();
-	await page.getByRole('tab', { name: 'Sections' }).click();
-	await advancedLayout(page);
+	await page.getByRole('button', { name: 'Edit grid' }).click();
 	await page.getByRole('radio', { name: 'List', exact: true }).click();
 	await expect(page.locator('[data-row] [data-node] img')).toHaveCount(2);
 	await page
 		.getByRole('group', { name: 'Layout', exact: true })
 		.getByRole('radio', { name: 'Grid', exact: true })
 		.click();
-	await page.getByRole('button', { name: 'Structure' }).click();
+	await page.keyboard.press('Escape');
 	await expect
 		.poll(() => images.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('style'))))
 		.toEqual(placement);

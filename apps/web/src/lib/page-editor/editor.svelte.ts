@@ -1098,6 +1098,33 @@ export class EditorState {
 
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
+		// Reading a drawing yields an image, not its strokes. A settings diff can't
+		// recreate the old upload to remove it. Swap the blob and its task together.
+		const drawing = typeof settings.strokesJson === 'string' ? this.typeOf(node) : undefined;
+		if (drawing?.cardType === 'draw') {
+			if (node.content?.$type !== 'page.atmo.content#image' || this.find(node.id)?.node !== node)
+				return 'This drawing changed. Choose it again.';
+			const patch = drawing.write(settings, {
+				did: this.did,
+				page: this.page.key ?? this.open,
+				node: node.id
+			});
+			if ('error' in patch) return patch.error;
+			if (patch.content?.$type !== 'page.atmo.content#image' || !patch.tasks?.length)
+				return 'Could not replace the drawing.';
+			const tasks = tasksOf(this.doc, this.page, everyId([node])).filter(
+				(task) =>
+					task.node !== node.id ||
+					!('field' in task) ||
+					(task.field !== 'content.image' && task.field !== 'content')
+			);
+			const result = this.core.run('replaceNode', {
+				page: this.open,
+				node: { ...node, content: { ...node.content, ...patch.content } },
+				tasks: [...tasks, ...patch.tasks]
+			});
+			return 'error' in result ? result.error.message : undefined;
+		}
 		// The card writer stores web addresses only. A page of this site is written through a
 		// stand-in address and then set on the link, in the same undo step.
 		const target = isPageLink(this.did, settings.href) ? settings.href : undefined;
