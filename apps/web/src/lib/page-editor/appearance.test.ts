@@ -2,6 +2,61 @@ import { expect, it } from 'vitest';
 import { blankDocument, toDraft } from '@atmo-dev/kit/page-editor/core';
 import { resolveTheme } from '@atmo-dev/kit/page-theme';
 import { mixName, setType, surprise } from './appearance.ts';
+import { applyChoice, designs, readChoice, suggested } from './design/catalog.ts';
+
+it('fine edits keep automatic color mode, legacy colors and unrelated fields intact', () => {
+	const stored = {
+		scheme: 'auto',
+		accent: { r: 12, g: 34, b: 56 },
+		future: { keep: true }
+	};
+	const current = readChoice(stored, true);
+	const tweaks = {
+		headingTracking: 'open',
+		bodyLeading: 'compact',
+		textMeasure: 'wide',
+		buttonStyle: 'print',
+		buttonRadius: 'full'
+	} as const;
+	const changed = applyChoice(stored, current, { ...current, tweaks });
+	expect(changed).toEqual({ ...stored, ...tweaks });
+	const reopened = readChoice(changed, false);
+	const cleared = applyChoice(changed, reopened, {
+		...reopened,
+		tweaks: {
+			headingTracking: 'auto',
+			bodyLeading: 'auto',
+			textMeasure: 'auto',
+			buttonStyle: 'auto'
+		}
+	});
+	expect(cleared).toEqual({ ...stored, buttonRadius: 'full' });
+	expect(changed).toEqual({ ...stored, ...tweaks });
+});
+
+it('applies spacing overrides after the selected design and retains them on a palette edit', () => {
+	const current = readChoice({}, false);
+	const paperback = designs.find((design) => design.name === 'Paperback')!;
+	const changed = applyChoice({}, current, {
+		...suggested(paperback),
+		tweaks: {
+			headingTracking: 'auto',
+			bodyLeading: 'airy',
+			buttonRadius: 'sm',
+			buttonStyle: 'outline'
+		}
+	});
+	const reopened = readChoice(changed, false);
+	const recolored = applyChoice(changed, reopened, { ...reopened, palette: 'Riviera' });
+	expect(recolored).not.toHaveProperty('headingTracking');
+	expect(recolored).toMatchObject({
+		designName: 'Paperback',
+		designPalette: { name: 'Riviera' },
+		bodyLeading: 'airy',
+		buttonRadius: 'sm',
+		buttonStyle: 'outline'
+	});
+});
 
 it('reshuffles both accent and headline without changing the rest of the site', () => {
 	const draft = toDraft(blankDocument('did:plc:example', 'home'));

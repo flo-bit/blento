@@ -487,10 +487,34 @@
 		outline: 2px solid #2563eb;
 		outline-offset: 2px;
 	}
+	/* In the editor, fit Customize above the raised palette and leave the dock in reach. */
+	.cards:has(.customize) {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		max-height: calc(100dvh - max(12px, env(safe-area-inset-bottom)) - 72px);
+	}
 	.customize {
 		display: flex;
 		justify-content: center;
 		margin-bottom: 8px;
 		pointer-events: auto;
+	}
+	.cards:has(:global([data-picker])) .customize {
+		margin-bottom: calc(var(--raise) + 8px);
+	}
+	/* On a landscape phone scroll the fields and palette together, not the dock. */
+	@media (height < 480px) {
+		.fan:has(.customize) {
+			max-height: calc(100dvh - max(12px, env(safe-area-inset-bottom)) - 72px);
+			overflow: hidden auto;
+			overscroll-behavior: contain;
+			pointer-events: auto;
+		}
+		.cards:has(.customize) {
+			display: block;
+			max-height: none;
+			padding-top: 6px;
+			overflow: clip;
+		}
 	}
 </style>
