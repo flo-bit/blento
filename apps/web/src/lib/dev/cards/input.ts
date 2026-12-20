@@ -10,6 +10,7 @@ import type { Example } from '#lib/gallery/examples.ts';
 
 const HANDLE = /^@?([a-z0-9-]+(\.[a-z0-9-]+)+)$/i;
 const DID = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/i;
+const AT_ACTIVITY = /^at:\/\/([^/]+)\/space\.for-my\.activity\/[a-z0-9]{1,32}$/i;
 
 /** Cards that read the page owner's own records: an account is all they need. */
 export const OWNER_CARDS = new Set([
@@ -27,7 +28,9 @@ export const OWNER_CARDS = new Set([
 	'rpgActor',
 	'atmochiPet',
 	'latestLivestream',
-	'margin'
+	'margin',
+	'forMyActivity',
+	'forMyWeek'
 ]);
 
 export type Pasted =
@@ -69,6 +72,19 @@ export function readPasted(entry: Entry, input: string): Pasted {
 			return { kind: 'example', example: { ...example, owner: { did: account, handle: account } } };
 		return { kind: 'handle', handle: account.toLowerCase(), example };
 	}
+	// An activity has no web address of its own: the card keeps the AT URI, read from its owner.
+	const activity = AT_ACTIVITY.exec(text);
+	if (activity && entry.cardType === 'forMyActivity' && DID.test(activity[1]))
+		return {
+			kind: 'example',
+			example: {
+				id: 'pasted',
+				name: text,
+				settings: { uri: text },
+				live: true,
+				owner: { did: activity[1], handle: activity[1] }
+			}
+		};
 	const href = webAddress(text);
 	if (!URL.canParse(href) || !/^https?:/.test(href))
 		return { kind: 'error', error: 'Not a link, handle or AT URI.' };

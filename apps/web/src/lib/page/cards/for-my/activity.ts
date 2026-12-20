@@ -249,8 +249,13 @@ export function lastSevenDays(activities: readonly Activity[], now: number): Wee
 	end.setDate(today.getDate() + 1);
 	const week: Week = { count: 0, distance: 0, time: 0, elevation: 0, days };
 	for (const activity of activities) {
-		if (activity.start < days[0].start || activity.start >= end.getTime()) continue;
-		const day = days.findLast((entry) => entry.start <= activity.start)!;
+		// A day-precision start (noon UTC) belongs to that date wherever it is seen.
+		const utc = new Date(activity.start);
+		const at = activity.dayOnly
+			? new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate()).getTime()
+			: activity.start;
+		if (at < days[0].start || at >= end.getTime()) continue;
+		const day = days.findLast((entry) => entry.start <= at)!;
 		const time = activity.movingTime ?? activity.elapsedTime ?? 0;
 		day.count++;
 		day.distance += activity.distance ?? 0;
