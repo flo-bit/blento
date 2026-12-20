@@ -3,7 +3,7 @@
 	import { Button } from '@atmo-dev/kit';
 	import { draftKey, type PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import { pageKey } from '@blento/legacy-migrate';
-	import { startingPoint, type StartingPoint } from './drafts.ts';
+	import { startingPoint, type BlentoReview, type StartingPoint } from './drafts.ts';
 	import { reuseBlento } from './import.remote.ts';
 	import { hasTrial } from './guest.ts';
 
@@ -18,7 +18,7 @@
 		handle: string;
 		write: boolean;
 		offer: boolean;
-		editor: Snippet<[PageDocument, boolean]>;
+		editor: Snippet<[PageDocument, BlentoReview]>;
 	} = $props();
 	let ready = $state.raw<StartingPoint>();
 	let busy = $state(true);
@@ -71,7 +71,7 @@
 </script>
 
 {#if ready}
-	{@render editor(ready.doc, !!ready.review)}
+	{@render editor(ready.doc, ready.review ?? false)}
 {:else}
 	<main class="atmo grid min-h-dvh place-content-center gap-5 p-6 text-center">
 		{#if canChoose}

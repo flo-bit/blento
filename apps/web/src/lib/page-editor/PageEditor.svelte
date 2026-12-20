@@ -94,7 +94,7 @@
 	import GuestDraft from './ui/GuestDraft.svelte';
 	import NewDrawing from './ui/NewDrawing.svelte';
 	import Guide from './ui/Guide.svelte';
-	import { clearStartingPoint } from './drafts.ts';
+	import { clearStartingPoint, type BlentoReview } from './drafts.ts';
 	import { guestProjects } from './projects.ts';
 	import { setProjects } from '../page/projects-context.ts';
 	import { localProjects } from '../page/projects.ts';
@@ -168,7 +168,7 @@
 				setupNavigation?: (ed: EditorState) => void;
 			};
 			write: boolean;
-			review?: boolean;
+			review?: BlentoReview;
 			base: string;
 		};
 		/** Adds to the page's look, from the theme that is shown: stored, or being tried in Design. */
@@ -208,6 +208,12 @@
 	let guestDraft = $state<ReturnType<typeof GuestDraft>>();
 	const owner = $derived(
 		!guest && data.authDid === initial.did && host.viewer?.did === initial.did
+	);
+	let acknowledged = $state(false);
+	const loss = $derived(
+		owner && !acknowledged && initial.origin === 'legacy' && typeof v3.review === 'object'
+			? v3.review
+			: undefined
 	);
 	const addresses = $derived(owner && v3.write && subdomainsEnabled());
 	let accountOpen = $state(false);
@@ -577,7 +583,7 @@
 			restored = true;
 			return;
 		}
-		if (v3.review)
+		if (owner && v3.review === true)
 			ed.say(
 				'Review your Blento copy before publishing. Some cards may look different or need media.'
 			);
@@ -1544,7 +1550,8 @@
 					size="sm"
 					class="max-[370px]:px-2 sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
-					disabled={preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
+					aria-describedby={loss ? 'blento-review' : undefined}
+					disabled={!!loss || preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
 					onclick={() => ed.save()}
 				>
 					{label}
@@ -1590,6 +1597,26 @@
 			{/if}
 		</Modal>
 
+		{#if loss}
+			<div
+				class="border-base-300 dark:border-base-800 dark:bg-base-900 sticky top-(--atmo-nav-top) z-40 flex items-center justify-center gap-3 border-b bg-white px-4 py-2 text-sm"
+			>
+				<p id="blento-review" role="status">
+					{#if loss.omitted}{loss.omitted === 1 ? '1 card' : `${loss.omitted} cards`} couldn’t be copied.{/if}
+					{#if loss.partial}Some cards could only be copied in part.{/if}
+					Your original Blento is unchanged.
+				</p>
+				<Button
+					size="sm"
+					variant="secondary"
+					class="shrink-0"
+					aria-describedby="blento-review"
+					onclick={() => (acknowledged = true)}
+				>
+					Got it
+				</Button>
+			</div>
+		{/if}
 		{#if draftConflict}
 			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
 				Another tab changed this draft. Some edits are only in this tab. Copy them before reloading.

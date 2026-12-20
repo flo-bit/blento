@@ -46,6 +46,10 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 		await page.screenshot({ path: `${process.env.E2E_SHOTS}/blento-choice.png` });
 	await reuse.click();
 	await expect(hello).toBeVisible();
+	const publish = page.getByRole('button', { name: 'Publish', exact: true });
+	const acknowledge = page.getByRole('button', { name: 'Got it' });
+	await expect(acknowledge).toHaveCount(0);
+	await expect(publish).toBeEnabled();
 	await page.reload();
 	await expect(hello).toBeVisible();
 	if (process.env.E2E_SHOTS)
@@ -108,6 +112,43 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 	await expect(hello).toBeVisible();
 	expect(await page.evaluate(() => sessionStorage.getItem('imports'))).toBe('2');
 	await expect(page.getByText('Guest words', { exact: true })).toHaveCount(0);
+
+	// The loss warning is part of the frozen local base, not a transient editor toast.
+	await page.goto('/edit/try?owner=dan&omit=tetris&omit=secretImage');
+	await reuse.click();
+	const notice = page.getByRole('status').filter({ hasText: 'original Blento' });
+	await expect(notice).toHaveText('2 cards couldn’t be copied. Your original Blento is unchanged.');
+	await expect(publish).toBeDisabled();
+	const text = page.locator('[data-node="hello"]');
+	await text.getByText('Hello did:example:dan').click();
+	await text.locator('[contenteditable=true]').fill('Edited in the copy');
+	await acknowledge.focus();
+	await page.keyboard.press('Enter');
+	await expect(notice).toHaveCount(0);
+	await expect(publish).toBeEnabled();
+	await expect
+		.poll(() =>
+			page.evaluate(async (path) => {
+				const { startingPoint } = await import(path);
+				return (await startingPoint('did:example:dan')).existing;
+			}, '/src/lib/page-editor/drafts.ts')
+		)
+		.toBe(true);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/edit/try?owner=dan&removed');
+	await expect(notice).toHaveText('2 cards couldn’t be copied. Your original Blento is unchanged.');
+	await expect(acknowledge).toBeInViewport();
+	await expect(publish).toBeDisabled();
+	await expect(text).toContainText('Edited in the copy');
+	expect(await page.evaluate(() => sessionStorage.getItem('imports'))).toBe('3');
+	await page.goto('/edit/try?owner=eve&omit=image');
+	await reuse.click();
+	await expect(notice).toHaveText('1 card couldn’t be copied. Your original Blento is unchanged.');
+	await expect(publish).toBeDisabled();
+	await page.goto('/edit/try?owner=alice');
+	await expect(hello).toBeVisible();
+	await expect(notice).toHaveCount(0);
+	await expect(publish).toBeEnabled();
 	expect(writes).toEqual([]);
 	expect(errors).toEqual([]);
 });

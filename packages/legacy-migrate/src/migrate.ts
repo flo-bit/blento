@@ -230,7 +230,14 @@ interface Card {
 	hideOnMobile?: boolean;
 }
 
+interface Draft {
+	omitted: Set<string>;
+	partial: boolean;
+	tasks: WeakMap<Node, Todo[]>;
+}
+
 interface Context {
+	draft?: Draft;
 	did: string;
 	page: string;
 	todo: Todo[];
@@ -814,6 +821,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 				typeof friend === 'string' && /^(did:[a-z]+:\S+|[^\s:/]+\.[^\s:/]+)$/.test(friend)
 		);
 		if (actors.length > 25) {
+			if (ctx.draft) ctx.draft.partial = true;
 			ctx.notes.push({
 				page: ctx.page,
 				node: card.id,
@@ -930,6 +938,7 @@ export const cardMappers: Record<string, (card: Card, ctx: Context) => Parts | n
 			blob,
 			aspectRatio: ratio
 		} = drawingBlob(str(card.data.strokesJson), str(card.data.viewBox));
+		if (ctx.draft && !svg.includes('<path ')) return null;
 		ctx.todo.push({
 			kind: 'uploadDrawing',
 			page: ctx.page,
@@ -1254,6 +1263,55 @@ function cardToNode(card: Card, ctx: Context): Node | null {
 	}) as Node;
 }
 
+/** Only for an editable copy. Decide once per active source record, before ids are
+ * disambiguated. Never attach a discarded card's tasks to another card or section. */
+function draftCard(card: Card, ctx: Context, draft: Draft): Node | null {
+	const omit = () => {
+		draft.omitted.add(card.uri);
+		return null;
+	};
+	if (card.type === 'secretImage' || card.type === 'privateImage' || 'encryptedImage' in card.data)
+		return omit();
+	const local: Context = { ...ctx, todo: [], notes: [], unmapped: [] };
+	const node = cardToNode(card, local);
+	// A mapper explicitly returning null means unfinished media, coordinates, etc.
+	// Exceptions and unexpected mapping results must still stop the import.
+	if (!node) return omit();
+	const content = node.content as Data | undefined;
+	if (
+		isPlaceholderTile(content?.uri) ||
+		(card.type === 'guestbook' && isPlaceholderTile(card.data.uri))
+	)
+		return omit();
+	if (content?.$type === 'page.atmo.content#text') {
+		// Only unmapped cards get synthetic empty boxes. Authored text can be a spacer.
+		if (local.unmapped.length && !str(content.text)) return omit();
+		// An unfinished link can have a real caption. Keep the author's words,
+		// not a synthetic placeholder like “link” or “Recipe”.
+		if (!['text', 'section', 'fluid-text', 'statusphere', 'image'].includes(card.type)) {
+			if (
+				![card.data.title, card.data.label, card.data.text, card.data.displayName].includes(
+					content.text
+				)
+			)
+				return omit();
+			draft.partial = true;
+		}
+	}
+	if (card.type === 'blueskyMedia' && !local.todo.length && !toUri(card.data.href)) return omit();
+	if (card.type === 'countdown' && !content?.target) return omit();
+	if (node.children?.length === 0 && !node.generatedChildren) return omit();
+	if (local.unmapped.length) {
+		// unknownCard's only usable fallback is a validated web link.
+		if (content?.$type !== 'page.atmo.content#link' || !webUrl(content.uri))
+			throw new Error('Unexpected unmapped card');
+		ctx.notes.push({ page: ctx.page, node: card.id, message: 'unknown card kept as a link' });
+	}
+	ctx.notes.push(...local.notes);
+	if (local.todo.length) draft.tasks.set(node, local.todo);
+	return node;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Pages and the site
 
@@ -1370,7 +1428,7 @@ function buildSections(
 	for (const container of containers) {
 		const children = (grouped.get(container.id) ?? [])
 			.sort(byPosition)
-			.map((card) => cardToNode(card, ctx))
+			.map((card) => (ctx.draft ? draftCard(card, ctx, ctx.draft) : cardToNode(card, ctx)))
 			.filter((node): node is Node => node !== null);
 		if (container.type === 'grid') {
 			sections.push(gridSection(container.id, container.label, children));
@@ -1405,6 +1463,10 @@ function buildSections(
 			let id = node.id;
 			for (let n = 2; seen.has(id); n++) id = `${node.id}-${n}`;
 			node.id = id;
+			for (const task of ctx.draft?.tasks.get(node) ?? []) {
+				task.node = id;
+				ctx.todo.push(task);
+			}
 			seen.add(id);
 			if (node.children) dedupe(node.children);
 		}
@@ -1443,6 +1505,18 @@ function latest(records: LegacyRecord[]): string | undefined {
  * repository has nothing to migrate.
  */
 export function migrate(repo: LegacyRepo): Migration | null {
+	return convert(repo);
+}
+
+/** Explicit reuse only. The public legacy renderer still uses migrate(), including
+ * its original fallback cells, placeholder games and unmapped-card guard. */
+export function migrateForDraft(repo: LegacyRepo) {
+	const draft: Draft = { omitted: new Set(), partial: false, tasks: new WeakMap() };
+	const result = convert(repo, draft);
+	return result && { ...result, omitted: draft.omitted.size, partial: draft.partial };
+}
+
+function convert(repo: LegacyRepo, draft?: Draft): Migration | null {
 	const { did } = repo;
 	const pageRecords = new Map((repo.pages ?? []).map((record) => [rkeyOf(record.uri), record]));
 	// Page settings live in app.blento.page/blento.self; older sites keep them in the publication.
@@ -1473,7 +1547,7 @@ export function migrate(repo: LegacyRepo): Migration | null {
 		const record = legacyPage === MAIN_PAGE ? main : pageRecords.get(legacyPage);
 		const preferences = ((record?.value.preferences as Data | undefined) ??
 			mainPreferences) as Data;
-		const ctx: Context = { did, page: legacyPage, todo, notes, unmapped };
+		const ctx: Context = { did, page: legacyPage, todo, notes, unmapped, draft };
 		const sections = buildSections(repo, legacyPage, { record, preferences }, ctx);
 
 		const page: Page = { $type: PAGE, site: siteUri as ResourceUri };

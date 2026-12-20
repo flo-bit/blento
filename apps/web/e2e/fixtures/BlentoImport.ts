@@ -1,17 +1,21 @@
-import { migrate } from '@blento/legacy-migrate';
+import { migrateForDraft } from '@blento/legacy-migrate';
 
 // Stand in for the authenticated command only in offline Chromium fixtures.
 export async function reuseBlento(did: string) {
 	const imports = Number(sessionStorage.getItem('imports') ?? '0') + 1;
 	sessionStorage.setItem('imports', String(imports));
 	if (location.search.includes('broken')) return { problem: 'Missing media' };
-	return sample(did, `Hello ${did}`);
+	return sample(did, `Hello ${did}`, new URLSearchParams(location.search).getAll('omit'));
 }
 
-export function sample(did: string, text: string) {
-	const result = migrate({
+export function sample(did: string, text: string, omit: string[] = []) {
+	const result = migrateForDraft({
 		did,
 		cards: [
+			...omit.map((cardType, index) => ({
+				uri: `at://${did}/app.blento.card/omit${index}`,
+				value: { cardType, page: 'blento.self' }
+			})),
 			{
 				uri: `at://${did}/app.blento.card/hello`,
 				value: {
@@ -33,6 +37,7 @@ export function sample(did: string, text: string) {
 		]
 	})!;
 	return {
+		review: result.omitted ? { omitted: result.omitted, partial: result.partial } : false,
 		doc: {
 			did,
 			origin: 'legacy',
