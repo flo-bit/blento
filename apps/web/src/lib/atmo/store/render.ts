@@ -64,8 +64,9 @@ import { safePath } from './links.ts';
  * 32: List and Featured layouts for connected lists, with RSS and article images.
  * 33: Single map captions, media consent gates and distinct live card states.
  * 34: Render map snapshots, pins and expansion controls in the initial HTML.
+ * 35: Standalone Text sections use the responsive page column.
  */
-export const RENDER_VERSION = 34;
+export const RENDER_VERSION = 35;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

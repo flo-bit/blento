@@ -60,7 +60,7 @@
 <style>
 	.section-frame {
 		--frame-pad: 1.5rem;
-		--frame-edge: clamp(1rem, 3cqw, 2.5rem);
+		--frame-edge: var(--frame-gutter);
 		display: flow-root;
 		min-width: 0;
 		margin-inline: auto;
@@ -146,8 +146,19 @@
 	.section-frame[data-surface]:not([data-width='full']) {
 		margin-block: 1rem;
 	}
-	.section-frame[data-surface][data-width='full'] > :global(:is(div, section[data-section])) {
-		padding-inline: 0;
+	/* Wide and Full can bleed past the page column, but their text keeps Normal's
+	   gutters and responsive measure. A side rail already confines the frame. */
+	.section-frame:is([data-width='wide'], [data-width='full']) > :global(.text-section) {
+		--extra-width: calc(100% - var(--normal-column, var(--container-lg)));
+		--frame-edge: calc(var(--frame-gutter) + max(0px, var(--extra-width) / 2));
+	}
+	@container wrapper (width >= 64rem) {
+		.section-frame {
+			--normal-column: var(--container-4xl);
+		}
+	}
+	.section-frame.side {
+		--normal-column: 100%;
 	}
 	/* A deliberate seam replaces the two automatic margins. Never overlap the page header.
 	 * The following paper paints over the previous one, not over fixed editor tools. */
