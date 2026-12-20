@@ -29,14 +29,20 @@ test.beforeEach(async ({ context, page, baseURL }) => {
 
 test('a failed local write can be retried without losing edits or reloading', async ({ page }) => {
 	await page.evaluate(() => {
-		const open = indexedDB.open.bind(indexedDB);
 		indexedDB.open = () => {
-			indexedDB.open = open;
 			throw new DOMException('Storage temporarily unavailable', 'UnknownError');
 		};
 	});
 	await siteName(page).fill('Unsaved edit');
 	await expect(page.locator('[data-guest-draft="failed"]')).toBeVisible();
+	await page.getByRole('button', { name: 'Templates', exact: true }).click();
+	await page.getByRole('button', { name: 'Start editing: Blank' }).click();
+	await expect(page.getByRole('button', { name: 'Switch template', exact: true })).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(siteName(page)).toHaveValue('Unsaved edit');
+	await page.evaluate(() => Reflect.deleteProperty(indexedDB, 'open'));
 	await publish(page).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText('Sign in to continue')).toHaveCount(0);
@@ -101,6 +107,96 @@ test('a stale phone tab can keep its edits in memory or reload the newer page an
 	await expect(other.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
 	await other.reload();
 	await expect(siteName(other)).toHaveValue('Editing again');
+});
+
+test('the template shortcut is absent for a signed-in visitor in Try', async ({ page }) => {
+	// The server clears a hint without a real session, so set it after the response.
+	await page.addInitScript(() => {
+		document.cookie = 'signed_in=1; Path=/';
+	});
+	await page.route('**/api/session', (route) =>
+		route.fulfill({ json: { did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa' } })
+	);
+	await page.reload();
+	await expect(saved(page)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Templates', exact: true })).toHaveCount(0);
+	await publish(page).click();
+	await expect(page.getByRole('button', { name: 'Open my editor' })).toBeVisible();
+});
+
+test('a template switch never adopts a newer revision, even from before the question', async ({
+	page
+}) => {
+	const other = await openCopy(page);
+	await page.getByRole('button', { name: 'Templates', exact: true }).click();
+	await siteName(other).fill('Newer draft');
+	await expect(saved(other)).toBeVisible();
+	await page.getByRole('button', { name: 'Start editing: Blank' }).click();
+	await page.getByRole('button', { name: 'Switch template', exact: true }).click();
+	await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Another tab changed');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: 'Back to draft' }).click();
+	await expect(siteName(page)).toHaveValue('Shared start');
+	await expect(page.getByRole('alert')).toContainText('Another tab changed');
+	await other.reload();
+	await expect(siteName(other)).toHaveValue('Newer draft');
+});
+
+test('Back during a template load cancels the replacement and keeps local edits', async ({
+	page
+}) => {
+	const fetching = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	await page.route('**/home/preview/*', async (route) => {
+		if (route.request().resourceType() === 'fetch') {
+			fetching.resolve();
+			await resume.promise;
+		}
+		await route.continue();
+	});
+	await page.getByRole('button', { name: 'Templates', exact: true }).click();
+	await page.locator('#switcher-layout').getByRole('button', { name: 'Bento' }).click();
+	await page.getByRole('button', { name: 'Start editing: Bento' }).click();
+	await page.getByRole('button', { name: 'Switch template', exact: true }).click();
+	await fetching.promise;
+	await page.goBack();
+	await expect(siteName(page)).toHaveValue('Shared start');
+	await siteName(page).fill('Edited after Back');
+	resume.resolve();
+	await page.waitForLoadState('networkidle');
+	await expect(saved(page)).toBeVisible();
+	await page.reload();
+	await expect(siteName(page)).toHaveValue('Edited after Back');
+});
+
+test('a failed template load or storage write leaves the old draft editable', async ({ page }) => {
+	await page.getByRole('button', { name: 'Templates', exact: true }).click();
+	await page.locator('#switcher-layout').getByRole('button', { name: 'Bento' }).click();
+	await page.getByRole('button', { name: 'Start editing: Bento' }).click();
+	const confirm = page.getByRole('button', { name: 'Switch template', exact: true });
+	const problem = page.getByRole('dialog').getByRole('alert');
+	await page.route('**/home/preview/*', (route) => route.abort());
+	await confirm.click();
+	await expect(problem).toContainText('hasn’t been replaced');
+	await page.unroute('**/home/preview/*');
+	await page.evaluate(() => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (...args) {
+			IDBObjectStore.prototype.put = put;
+			const request = put.apply(this, args);
+			this.transaction.abort();
+			return request;
+		};
+	});
+	await confirm.click();
+	await expect(problem).toContainText('hasn’t been replaced');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Back to draft' }).click();
+	await expect(siteName(page)).toHaveValue('Shared start');
+	await page.reload();
+	await expect(siteName(page)).toHaveValue('Shared start');
+	await siteName(page).fill('Still editable');
+	await expect(saved(page)).toBeVisible();
 });
 
 test('starter Undo and Redo keep one writer through toolbar remount and Preview', async ({

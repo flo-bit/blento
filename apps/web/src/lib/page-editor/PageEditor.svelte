@@ -6,6 +6,9 @@
 	 * sidebar holds the structure. Every change is a core command (undo, drafts, save pipeline).
 	 */
 	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page as route } from '$app/state';
+	import { user } from '#lib/atproto/index.ts';
 	import NewLink from './ui/NewLink.svelte';
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
@@ -32,6 +35,7 @@
 	} from '@atmo-dev/kit';
 	import {
 		Eye,
+		LayoutTemplate,
 		PenLine,
 		Paintbrush,
 		Monitor,
@@ -85,6 +89,8 @@
 	import GrainPicker from './ui/GrainPicker.svelte';
 	import { elementOf, familyOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
+	import FloatingControl from './ui/FloatingControl.svelte';
+	import GuestTemplates from './ui/GuestTemplates.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import { pickerDrag, type PickerItem } from './picker-drag.ts';
 	import { acceptsContent, type Placement } from './placement.ts';
@@ -503,6 +509,35 @@
 		};
 	});
 	const closeSheets = editorSheets();
+	let templatesButton = $state<HTMLButtonElement | null>(null);
+	const canBrowse = $derived(
+		guest && !ed.projects && !guest.setupNavigation && !user.pending && !user.isLoggedIn
+	);
+	// A reload can leave an earlier picker's history entry underneath this one.
+	// Never reopen one belonging to a previous editor.
+	const pickerKey = guest && crypto.randomUUID();
+	const browsing = $derived(
+		canBrowse && !ed.blank && !ed.preview && route.state.guestTemplates === pickerKey
+	);
+	// Keep the editor (including undo, pending saves and local uploads) mounted behind
+	// a shallow history entry. Back returns to the same draft, not a fresh read of storage.
+	function browse() {
+		(document.activeElement as HTMLElement | null)?.blur();
+		closeSheets();
+		ed.select(null);
+		void goto('', { shallow: true, state: { guestTemplates: pickerKey } });
+	}
+	$effect.pre(() => {
+		if (!browsing) return;
+		const top = window.scrollY;
+		window.scrollTo({ top: 0, behavior: 'instant' });
+		return () => {
+			void tick().then(() => {
+				templatesButton?.focus({ preventScroll: true });
+				window.scrollTo({ top, behavior: 'instant' });
+			});
+		};
+	});
 	let priorSidebar = false;
 	function showDesign() {
 		closeSheets();
@@ -1101,7 +1136,8 @@
 		contextCard = id;
 	}
 	function keydown(event: KeyboardEvent) {
-		if (!restored || event.isComposing || ed.feedDraft || accountOpen || addressOpen) return;
+		if (browsing || !restored || event.isComposing || ed.feedDraft || accountOpen || addressOpen)
+			return;
 		if (original) {
 			if (event.key === 'Escape') {
 				event.preventDefault();
@@ -1185,6 +1221,7 @@
 		ed,
 		() =>
 			!restored ||
+			browsing ||
 			ed.contentOnly ||
 			!!adding ||
 			!!creating ||
@@ -1354,7 +1391,8 @@
 <div
 	class="[--atmo-sidebar-width:296px]"
 	data-page-editor="v3"
-	inert={!!original}
+	inert={!!original || browsing}
+	class:browsing
 	data-designing={original ? '' : undefined}
 	data-ready={restored || undefined}
 >
@@ -2060,7 +2098,21 @@
 		{/if}
 
 		{#if !ed.preview && !ed.contentOnly}
-			<div class="floating-add pointer-events-none fixed z-30">
+			{#if canBrowse && !sidebar && !adding && !ed.settingsOpen && !ed.insertion}
+				<div class="floating floating-templates pointer-events-none fixed z-30">
+					<FloatingControl fromLeft>
+						<Button
+							bind:ref={templatesButton}
+							variant="secondary"
+							class="min-h-11 rounded-full shadow-md"
+							onclick={browse}
+						>
+							<Icon img={LayoutTemplate} size={17} /> Templates
+						</Button>
+					</FloatingControl>
+				</div>
+			{/if}
+			<div class="floating floating-add pointer-events-none fixed z-30">
 				<AddButton
 					bind:ref={plus}
 					onchoose={add}
@@ -2218,7 +2270,9 @@
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 	{#if guest && restored && !guest.failed && !ed.projects}<LayoutGift {ed} />{/if}
 </div>
-{#if original && audition}
+{#if browsing && guestDraft}
+	<GuestTemplates {ed} draft={guestDraft} />
+{:else if original && audition}
 	<DesignPicker
 		current={original}
 		stored={designStored}
@@ -2230,6 +2284,13 @@
 <style>
 	[data-designing] {
 		overflow-anchor: none;
+	}
+	/* Keep the grid and media at their real width while out of the document flow. */
+	.browsing {
+		position: fixed;
+		inset: 0;
+		overflow: hidden;
+		visibility: hidden;
 	}
 	.editor-header.hidden {
 		display: none;
@@ -2244,10 +2305,19 @@
 		padding-left: max(var(--gutter), env(safe-area-inset-left));
 		padding-right: max(var(--gutter), env(safe-area-inset-right));
 	}
-	.floating-add {
+	.floating {
 		--edge: clamp(1rem, 3vw, 1.5rem);
-		right: calc(var(--edge) + env(safe-area-inset-right));
 		bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+	}
+	.floating-add {
+		right: calc(var(--edge) + env(safe-area-inset-right));
+	}
+	.floating-templates {
+		left: calc(var(--edge) + env(safe-area-inset-left));
+	}
+	/* Keep hit testing on the canvas while dragging or resizing through this corner. */
+	main:active ~ .floating-templates :global(*) {
+		pointer-events: none;
 	}
 	main :global([data-node]) {
 		scroll-margin-block: calc(var(--atmo-nav-top) + 1.5rem) calc(5rem + env(safe-area-inset-bottom));
@@ -2434,7 +2504,7 @@
 	}
 	@media (width < 48rem), (pointer: coarse) {
 		main:has(:global(:is(input:not([type='file']), textarea, [contenteditable='true']):focus))
-			~ .floating-add {
+			~ .floating {
 			visibility: hidden;
 		}
 	}

@@ -23,7 +23,9 @@ declare global {
 			themeCss?: string;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			guestTemplates?: string;
+		}
 		interface Platform {
 			env: {
 				USER_DATA_CACHE: KVNamespace;

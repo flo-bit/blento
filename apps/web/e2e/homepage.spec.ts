@@ -314,6 +314,83 @@ test.describe('touch', () => {
 	});
 });
 
+for (const mobile of [false, true]) {
+	test.describe(`guest templates on ${mobile ? 'phone' : 'desktop'}`, () => {
+		test.use(
+			mobile ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } } : {}
+		);
+		test('browse, cancel and confirm a styled replacement', async ({ page }, info) => {
+			const button = (name: string) => page.getByRole('button', { name, exact: true });
+			const activate = (name: string) =>
+				mobile ? button(name).tap() : button(name).press('Enter');
+			const name = page.getByRole('textbox', { name: 'Site name' });
+			const templates = button('Templates');
+			const ask = page.getByRole('dialog', { name: 'Switch templates?' });
+			await page.goto('/?layout=links');
+			await expect(templates).toHaveCount(0);
+			await activate('Start editing: Links');
+			await expect(name).toHaveValue('Open Web Club', { timeout: 60000 });
+			await name.fill('My own club');
+			if (mobile) await expect(templates).toBeHidden();
+			await name.blur();
+			await expect(templates).toBeInViewport();
+			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
+			await page.screenshot({ path: info.outputPath('editor.png') });
+			await activate('Preview');
+			await expect(templates).toHaveCount(0);
+			await activate('Edit');
+			await activate('Templates');
+			await expect(page.locator('#switcher-layout[data-ready]')).toBeVisible();
+			await expect(templates).toHaveCount(0);
+			await activate('Bento');
+			await expect(button('Start editing: Bento')).toBeVisible();
+			await page.screenshot({ path: info.outputPath('picker.png') });
+			await activate('Start editing: Bento');
+			await expect(ask).toBeVisible();
+			await expect(button('Cancel')).toBeFocused();
+			await page.screenshot({ path: info.outputPath('confirm.png') });
+			await activate('Cancel');
+			await expect(ask).toBeHidden();
+			await activate('Back to draft');
+			await expect(templates).toBeFocused();
+			await expect(name).toHaveValue('My own club');
+			await activate('Templates');
+			await expect(button('Back to draft')).toBeVisible();
+			await page.goBack();
+			await expect(name).toHaveValue('My own club');
+			await activate('Templates');
+			await activate('Bento');
+			await expect(button('Start editing: Bento')).toBeVisible();
+			await fan(page, /^Themes/);
+			await activate('Postcard');
+			await activate('Start editing: Bento');
+			await activate('Switch template');
+			await expect(name).toHaveValue('Mina Mori', { timeout: 60000 });
+			await expect(name).toHaveCSS('font-family', /Source Serif/);
+			await page.reload();
+			await expect(name).toHaveValue('Mina Mori');
+			const photo = page.locator('[data-node] img[src^="blob:"]').first();
+			await expect(photo).toBeVisible();
+			await page.screenshot({ path: info.outputPath('switched.png') });
+			const src = (await photo.getAttribute('src'))!;
+			await page.evaluate(() => scrollTo({ top: 200, behavior: 'instant' }));
+			const offset = await page.evaluate(() => scrollY);
+			await activate('Templates');
+			await expect(button('Back to draft')).toBeVisible();
+			await page.keyboard.press('ControlOrMeta+z');
+			await activate('Start editing: Blank');
+			await expect(ask).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(ask).toHaveCount(0);
+			await expect(button('Back to draft')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(photo).toHaveAttribute('src', src);
+			await expect(name).toHaveValue('Mina Mori');
+			await expect.poll(() => page.evaluate(() => scrollY)).toBe(offset);
+		});
+	});
+}
+
 test('the exposed ends of desktop cards select without stealing clicks from the dock', async ({
 	page
 }) => {
