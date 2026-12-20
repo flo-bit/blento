@@ -11,6 +11,17 @@ const blob = (cid: string) => ({
 const now = Date.UTC(2026, 11, 15, 12);
 const iso = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
+// The logo must sit on the client's own site; the test browser aborts it and the card hides it.
+const KIMBIA = {
+	clientId: 'https://kimbia.app/client-metadata.json',
+	client: {
+		name: 'Kimbia',
+		logo: 'https://kimbia.app/icons/icon-512.png',
+		home: 'https://kimbia.app/',
+		template: 'https://kimbia.app/{did}/activity/{rkey}'
+	}
+};
+
 export const PLYR_DID = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
 export const PLYR = 'https://plyr.fm/embed/track/trk_bbbbbbbbbbbbbbbbbbbbbbbb.3plyr';
 /** `getTrack` as api.plyr.fm answers it, served by the test browser (no network). */
@@ -315,6 +326,7 @@ export const FIXTURES: Fixture[] = [
 			distance: 18_240,
 			movingTime: 5_712,
 			elevationGain: 142,
+			...KIMBIA,
 			route: Array.from({ length: 60 }, (_, i) => {
 				const t = (i / 59) * Math.PI * 2;
 				const r = 1 + 0.25 * Math.sin(3 * t);
@@ -335,7 +347,8 @@ export const FIXTURES: Fixture[] = [
 			distance: 42_195,
 			movingTime: 12_480,
 			officialTimeMs: 12_521_000,
-			elevationGain: 96
+			elevationGain: 96,
+			...KIMBIA
 		}
 	},
 	{
@@ -350,7 +363,9 @@ export const FIXTURES: Fixture[] = [
 				[4, 'swim', 1_800, 2_280, 0],
 				[6, 'run', 18_240, 5_712, 142]
 			] as const
-		).map(([daysAgo, sport, distance, movingTime, elevationGain]) => ({
+		).map(([daysAgo, sport, distance, movingTime, elevationGain], i) => ({
+			uri: `at://${DID}/space.for-my.activity/3week${i}`,
+			...KIMBIA,
 			sport,
 			start: Date.now() - daysAgo * 86_400_000,
 			dayOnly: false,
