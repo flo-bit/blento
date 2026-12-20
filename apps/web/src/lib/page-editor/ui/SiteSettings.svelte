@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon, Input } from '@atmo-dev/kit';
+	import { Button, Checkbox, Icon, Input } from '@atmo-dev/kit';
 	import { Globe } from '@sketchyicons/svelte';
 	import ProfileFields, { type ProfileDetails } from './ProfileFields.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -161,12 +161,9 @@
 							onfocus={(e) => e.currentTarget.select()}
 						/>{/if}
 				{:else}<p class="text-xs">Try a shorter page with at least one visible section.</p>{/if}
-				{#if code || enabled}<label class="flex items-start gap-2 text-xs">
-						<input
-							type="checkbox"
-							checked={enabled}
-							onchange={(event) => shareLayout(ed, event.currentTarget.checked)}
-						/>Show “Use this layout” on this published page
+				{#if code || enabled}<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+						<Checkbox bind:checked={() => enabled, (value) => shareLayout(ed, value)} />Show “Build
+						a page like this” on this published page
 					</label>{/if}
 			</div>
 		</details>

@@ -65,8 +65,9 @@ import { safePath } from './links.ts';
  * 33: Single map captions, media consent gates and distinct live card states.
  * 34: Render map snapshots, pins and expansion controls in the initial HTML.
  * 35: Standalone Text sections use the responsive page column.
+ * 36: Owner controls and the per-page layout invitation in the footer.
  */
-export const RENDER_VERSION = 35;
+export const RENDER_VERSION = 36;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

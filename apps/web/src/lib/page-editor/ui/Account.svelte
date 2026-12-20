@@ -192,7 +192,7 @@
 >
 	<div class="grid min-w-0 gap-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
 		{#if dialog === 'Share website' && published}
-			{#key href}<ShareLink {href} />{/key}
+			{#key href}<ShareLink {href} website={{ did: ed.did }} />{/key}
 		{:else if dialog === 'Analytics' && stats}
 			{#await stats}
 				<p role="status">Loading page views…</p>

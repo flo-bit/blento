@@ -220,20 +220,19 @@
 						{/each}
 					{/if}
 					<!-- At the end of the page, under the cards, whatever the profile's place. -->
-					{#if trialEnabled && view.layoutCode}
-						<a
-							class="mx-auto my-4 block w-fit text-sm underline underline-offset-4"
-							href={safeHref(`${PUBLIC_DOMAIN}/edit/try#layout=${view.layoutCode}`)}
-						>
-							Use this layout
-						</a>
-					{/if}
-					<MadeWithBlento class="block pb-8 text-center" />
+					<MadeWithBlento
+						class="block pb-8 text-center"
+						layoutHref={trialEnabled && view.layoutCode && !view.empty
+							? safeHref(
+									`${PUBLIC_DOMAIN || 'https://atmo.page'}/edit/try#layout=${view.layoutCode}`
+								)
+							: undefined}
+					/>
 				</div>
 			</div>
 
 			{#if view.stickers?.length}<StickerLayer stickers={view.stickers} phone={isMobile} />{/if}
-			<EditButton did={view.did} handle={view.handle} />
+			<EditButton {view} publication={data.publication?.url} />
 		</div>
 	</ContextProvider>
 {/key}

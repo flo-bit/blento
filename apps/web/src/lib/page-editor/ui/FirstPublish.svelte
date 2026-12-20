@@ -92,44 +92,46 @@
 	class="[&_h2]:font-hand max-w-[26rem] p-4 sm:p-6 [&_h2]:text-3xl [&_h2]:font-bold [&>header]:mb-4 {shareDialog}"
 >
 	<div class="grid min-w-0 grid-cols-1 gap-4 text-sm">
-		<div class="border-base-200 dark:border-base-800 overflow-hidden rounded-xl border">
-			{#if openGraphImage}
-				<img class="aspect-[1.91] w-full object-cover" src={openGraphImage} alt="Link preview" />
-			{:else}
-				<ShareCards {ed}>
-					{#snippet fallback()}
-						<div class="grid size-full content-center justify-items-center gap-1 px-5 text-center">
-							{#if avatar}<img
-									class="mb-1 size-14 rounded-full object-cover"
-									src={avatar}
-									alt=""
-								/>{/if}
-							<p class="max-w-full truncate text-xl font-semibold">{name}</p>
-							{#if bio}<p
-									class="text-base-600 dark:text-base-400 line-clamp-2 text-xs wrap-anywhere"
-								>
-									{bio}
-								</p>{/if}
-						</div>
-					{/snippet}
-				</ShareCards>
-			{/if}
-			<div class="flex items-center gap-2 px-3 py-2.5">
-				{#if favicon || avatar}<img
-						class="size-5 shrink-0 rounded-sm object-contain"
-						src={favicon || avatar}
-						alt="Site icon"
-					/>
-				{:else}<Icon img={Globe} size={17} />{/if}
-				<bdi class="min-w-0 text-[.8125rem] font-medium wrap-anywhere select-all">
-					{success ? href : display(href)}
-				</bdi>
-			</div>
-		</div>
 		{#if success}
 			{#if success.details}<p role="status">{success.details}</p>{/if}
-			<ShareLink {href} published />
+			<ShareLink {href} website={{ did: ed.did }} showView />
 		{:else}
+			<div class="border-base-200 dark:border-base-800 overflow-hidden rounded-xl border">
+				{#if openGraphImage}
+					<img class="aspect-[1.91] w-full object-cover" src={openGraphImage} alt="Link preview" />
+				{:else}
+					<ShareCards {ed}>
+						{#snippet fallback()}
+							<div
+								class="grid size-full content-center justify-items-center gap-1 px-5 text-center"
+							>
+								{#if avatar}<img
+										class="mb-1 size-14 rounded-full object-cover"
+										src={avatar}
+										alt=""
+									/>{/if}
+								<p class="max-w-full truncate text-xl font-semibold">{name}</p>
+								{#if bio}<p
+										class="text-base-600 dark:text-base-400 line-clamp-2 text-xs wrap-anywhere"
+									>
+										{bio}
+									</p>{/if}
+							</div>
+						{/snippet}
+					</ShareCards>
+				{/if}
+				<div class="flex items-center gap-2 px-3 py-2.5">
+					{#if favicon || avatar}<img
+							class="size-5 shrink-0 rounded-sm object-contain"
+							src={favicon || avatar}
+							alt="Site icon"
+						/>
+					{:else}<Icon img={Globe} size={17} />{/if}
+					<bdi class="min-w-0 text-[.8125rem] font-medium wrap-anywhere select-all">
+						{display(href)}
+					</bdi>
+				</div>
+			</div>
 			<div class="grid min-w-0 grid-cols-1 gap-1">
 				{#if onaddress}
 					<Button

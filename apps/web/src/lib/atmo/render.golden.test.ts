@@ -240,6 +240,9 @@ describe('golden renders', () => {
 		];
 		const args = { did: bundle.did, path: '/', base: `/p/${bundle.handle}` };
 		network(bundle.records, { [bundle.did]: bundle.handle });
+		// A site-wide preference cannot opt in one of its pages.
+		const site = bundle.records.find((r) => r.uri.includes('/page.atmo.site/'))!;
+		site.value.theme = { ...(site.value.theme as Value), shareLayout: true };
 		const original = await draw(args);
 		expect(original.html).toContain('data-story="hero"');
 		expect(original.html).toContain('data-width="full"');
@@ -257,7 +260,9 @@ describe('golden renders', () => {
 			'data-settings-button',
 			'Not for display',
 			'Outline only',
-			'Use this layout'
+			'Build a page like this',
+			'Edit website',
+			'Share website'
 		])
 			expect(original.html).not.toContain(word);
 		expect(JSON.parse(original.data).atmo.layoutCode).toBeUndefined();
@@ -276,7 +281,12 @@ describe('golden renders', () => {
 		for (const word of ['A borrowed sky', 'Not for display', 'Outline only', bundle.did])
 			expect(decoded).not.toContain(word);
 		const { trialEnabled } = await import('#lib/page-editor/trial-enabled.ts');
-		expect(enabled.html.includes('Use this layout')).toBe(trialEnabled);
+		expect(enabled.html.includes('Build a page like this')).toBe(trialEnabled);
+		expect(enabled.html.includes('made with')).toBe(!trialEnabled);
+		page.value.theme = { shareLayout: 'true' };
+		const invalid = await draw(args);
+		expect(invalid.html).not.toContain('Build a page like this');
+		expect(JSON.parse(invalid.data).atmo.layoutCode).toBeUndefined();
 	});
 
 	it.each([false, true])(

@@ -460,20 +460,24 @@ test('a layout link is optional, opens with consent and never replaces an existi
 			}
 		})
 	);
-	await b('Templates').click();
-	await page.getByRole('button', { name: /^Product/ }).click();
-	await b('Start editing').click();
+	if ((await b('Templates: Blank').getAttribute('aria-expanded')) !== 'true')
+		await b('Templates: Blank').click();
+	await b('Links').click();
+	await b('Start editing: Links').click();
+	const original = await page.locator('[data-section]').first().getAttribute('data-section');
 	await b('Site settings').click();
 	await page.getByLabel('Site name', { exact: true }).fill('Secret sender');
 	await page.getByText('Share this page’s layout').click();
-	const share = page.getByRole('checkbox', { name: /Use this layout/ });
+	const share = page.getByRole('checkbox', { name: /Build a page like this/ });
 	await expect(share).not.toBeChecked();
 	await share.check();
 	await b('Copy layout link').click();
 	const url = await page.locator('body').getAttribute('data-clip');
 	expect(url).toContain('/edit/try#layout=');
 	const hash = new URL(url!).hash;
-	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toContain('Secret sender');
+	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toMatch(
+		/Secret sender|App directory|atmo.tools|https?:/
+	);
 	await page.keyboard.press('Escape');
 	await saved(page);
 	await page.reload();
@@ -490,7 +494,8 @@ test('a layout link is optional, opens with consent and never replaces an existi
 	await b('Add as new page').click();
 	await expect(page.locator('[data-section="section-1"]')).toBeVisible();
 	await b('Undo').click();
-	await expect(page.locator('[data-section="hero"]')).toBeVisible();
+	await expect(page.locator(`[data-section="${original}"]`)).toBeVisible();
+	await expect(page.getByText('App directory', { exact: true })).toBeVisible();
 	await b('Site settings').click();
 	await expect(page.getByLabel('Site name', { exact: true })).toHaveValue('Secret sender');
 });
