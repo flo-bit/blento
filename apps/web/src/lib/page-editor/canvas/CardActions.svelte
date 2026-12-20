@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Icon } from '@atmo-dev/kit';
 	import { untrack } from 'svelte';
-	import { Image, PenLine, Tag } from '@sketchyicons/svelte';
+	import { PenLine, Tag } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Item } from '#lib/types.ts';
 	import { CardDefinitionsByType } from '#lib/cards/index.ts';
@@ -36,7 +36,6 @@
 	);
 	let anchor = $state<HTMLButtonElement>();
 	let open = $state(false);
-	let file = $state<HTMLInputElement>();
 	let replacement = $state<Item>();
 	const music = $derived(
 		[
@@ -52,8 +51,7 @@
 	const location = $derived(map ? String(mapDraft?.name ?? ed.settingsOf(node).name ?? '') : '');
 	const action = $derived.by(() => {
 		if (controls.target) return controls.target;
-		if (controls.image) return 'Replace image';
-		if (controls.kind === 'draw') return 'Replace drawing';
+		if (controls.kind === 'draw') return 'Edit drawing';
 		if (controls.kind === 'friends') return 'Edit friends';
 		if (controls.kind === 'pinnedPost') return 'Change account';
 		if (controls.kind === 'latestLivestream') return 'Edit look';
@@ -62,7 +60,6 @@
 	});
 	const hint = $derived(
 		contextual &&
-			!controls.image &&
 			(controls.kind === 'bigsocial'
 				? 'Edit link'
 				: action === 'Change source'
@@ -72,7 +69,8 @@
 	// In List the timer caption sits inside a BaseCard stacking context. Keep
 	// the invisible hit area underneath so the label still receives clicks.
 	let timer = $derived(row && ['clock', 'countdown'].includes(controls.kind));
-	const wholeCard = $derived(controls.target && controls.kind !== 'mapLocation');
+	const wholeCard = $derived(controls.target && !map);
+	const centered = $derived(contextual && controls.kind !== 'bigsocial' && !setup);
 	let editingNode: PageNode | undefined;
 	function previewPin(value?: Record<string, unknown>) {
 		// The sheet can remain mounted during its closing animation.
@@ -95,10 +93,7 @@
 	function activate(event: MouseEvent) {
 		event.stopPropagation();
 		ed.select(node.id);
-		if (controls.image && file) {
-			file.value = '';
-			file.click();
-		} else if (controls.setup) {
+		if (controls.setup) {
 			ed.settingsOpen = true;
 		} else if (controls.replace) {
 			const definition = CardDefinitionsByType[controls.kind];
@@ -120,12 +115,6 @@
 			replacement = item;
 		} else setOpen(!open);
 	}
-	function replace(image?: File) {
-		if (!image) return;
-		if (!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(image.type) || image.size > 10 * 1024 * 1024)
-			return ed.say('Choose an image under 10 MB.');
-		ed.addImageFile(image, node);
-	}
 </script>
 
 {#if controls.fluid}
@@ -142,50 +131,52 @@
 	>
 		{#snippet empty()}<Icon img={PenLine} size={16} />Add text{/snippet}
 	</EditLine>
-{:else if controls.image || controls.target || controls.source || controls.replace || controls.setup}
-	{#if controls.image}
-		<InlineCrop {ed} {node} />
-		<input
-			hidden
-			type="file"
-			aria-label="Replacement image"
-			accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
-			bind:this={file}
-			onchange={(event) => replace(event.currentTarget.files?.[0])}
-		/>
-	{/if}
+{:else if controls.image}
+	<InlineCrop {ed} {node} />
+{:else if controls.target || controls.source || controls.replace || controls.setup}
 	<button
 		type="button"
 		bind:this={anchor}
-		data-draggable={wholeCard ? '' : undefined}
+		data-draggable={wholeCard || centered ? '' : undefined}
 		aria-label={action}
 		title={action}
+		aria-expanded={controls.replace
+			? undefined
+			: controls.setup
+				? selected && ed.settingsOpen
+				: open}
 		class={wholeCard
 			? ['absolute inset-0 cursor-pointer rounded-[inherit]', timer && !setup && '-z-1']
-			: [
-					'card-action absolute',
-					map ? 'map-action bottom-8' : 'bottom-3',
-					hint && 'context-action',
-					row && 'compact',
-					identity ? 'right-3' : 'left-3',
-					!selected && 'on-hover'
-				]}
+			: centered
+				? 'edit-pill center-action on-hover'
+				: [
+						'card-action absolute bottom-3',
+						hint && 'context-action',
+						row && 'compact',
+						identity ? 'right-3' : 'left-3',
+						!selected && 'on-hover'
+					]}
 		onclick={activate}
 	>
 		{#if wholeCard}
-			{#if setup || (hint && !timer)}
+			{#if centered}
+				<span class="edit-pill center-action on-hover">
+					<Icon img={PenLine} size={18} /><span>{action}</span>
+				</span>
+			{:else if setup}
 				<span
 					class={[
-						'card-action context-action absolute',
-						setup ? 'setup-action' : 'on-hover compact',
+						'card-action context-action setup-action absolute',
 						row ? 'top-1/2 right-3 -translate-y-1/2' : 'bottom-3 left-1/2 -translate-x-1/2'
 					]}
 				>
 					<Icon img={PenLine} size={16} /><span class="action-label">{action}</span>
 				</span>
 			{/if}
+		{:else if centered}
+			<Icon img={PenLine} size={18} /><span>{hint}</span>
 		{:else}
-			<Icon img={controls.image ? Image : PenLine} size={16} />
+			<Icon img={PenLine} size={16} />
 			{#if hint}<span class="action-label">{hint}</span>{/if}
 		{/if}
 	</button>
@@ -200,7 +191,7 @@
 				replacement = undefined;
 			}}
 		/>
-	{:else if selected && !controls.image && !controls.replace && !controls.setup}
+	{:else if selected && !controls.replace && !controls.setup}
 		<Sheet
 			title={action}
 			{anchor}

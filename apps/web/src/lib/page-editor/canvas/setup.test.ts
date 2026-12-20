@@ -58,6 +58,7 @@ it('gives the editor a single location and keeps map links in Preview', () => {
 	const html = editor();
 	expect(html.match(/Berlin/g)).toHaveLength(1);
 	expect(html).toContain('aria-label="Edit location"');
+	expect(html).toContain('center-action');
 	expect(html).not.toContain('https://maps.google.com/');
 	expect(preview()).toContain('https://maps.google.com/');
 });
@@ -79,6 +80,18 @@ it('offers a look, not a misleading URL change, on the owner livestream', () => 
 	expect(html).toContain('aria-label="Edit look"');
 	expect(html).not.toContain('Change source');
 	expect(add('pinnedPost').editor()).toContain('aria-label="Change account"');
+});
+
+it.each([
+	['clock', 'Change timezone'],
+	['draw', 'Edit drawing']
+])('centers the draggable %s action only in the editor', (kind, action) => {
+	const { editor, preview } = add(kind);
+	const html = editor();
+	expect(html).toContain(`aria-label="${action}"`);
+	expect(html).toContain('center-action');
+	expect(html).toContain('data-draggable');
+	expect(preview()).not.toContain('center-action');
 });
 
 it.each(['draw', 'friends', 'webtile', 'mapLocation', 'bigsocial'])(
