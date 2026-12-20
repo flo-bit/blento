@@ -10,6 +10,7 @@
 		GripVertical,
 		Ellipsis,
 		Trash2,
+		X,
 		Image
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
@@ -55,6 +56,15 @@
 	let nodes = $derived(section.children ?? []);
 	let selected = $derived(nodes.findIndex((node) => node.id === ed.selected));
 	let active = $derived(nodes[selected]);
+	// Only ordinary photos have InlineCrop's card menu. Keep the action row
+	// for other slides, without changing its height as selection moves.
+	const imageSlide = (node: PageNode) =>
+		kind === 'carousel' &&
+		!!leaves.get(node.id) &&
+		controlsFor(ed.typeOf(node), false).image &&
+		!node.generatedChildren &&
+		!ed.cardFeed(node);
+	const needsTools = $derived(kind !== 'carousel' || nodes.some((node) => !imageSlide(node)));
 	const albums = $derived(
 		nodes.map((node) => {
 			const leaf = leaves.get(node.id);
@@ -354,6 +364,8 @@
 				{@const item = photos[i]}
 				{@const selectedHere = selected === i}
 				{@const controls = controlsFor(ed.typeOf(node), false, touch)}
+				{@const selectedPhoto = selectedHere && imageSlide(node)}
+				{@const removable = selectedPhoto && !ed.contentOnly}
 				{#snippet tileActions()}
 					<button
 						type="button"
@@ -522,7 +534,7 @@
 								<div inert class="pointer-events-none contents">
 									<Body {leaf} section={{ kind: 'grid' }} />
 								</div>
-								{#if controls.image}<InlineCrop {ed} {node} placement="slide" />{:else}<CardActions
+								{#if controls.image}<InlineCrop {ed} {node} />{:else}<CardActions
 										{ed}
 										{node}
 										row={false}
@@ -531,14 +543,30 @@
 							<!-- Other card types already render their label through CardActions. -->
 							{#if controls.image ? node.label || selectedHere : (controls.text || controls.link) && node.label}
 								<div
-									class="card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 left-2 z-30 max-w-[calc(100%-3.25rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md"
+									class={[
+										'card-label text-base-900 dark:text-base-50 bg-base-200/50 dark:bg-base-900/50 absolute top-2 z-30 max-w-[calc(100%-3.25rem)] rounded-xl p-1 px-2 text-base font-semibold backdrop-blur-md',
+										removable ? 'left-11' : 'left-2'
+									]}
 								>
 									{@render caption()}
 								</div>
 							{/if}
 						</BaseCard>
 					{:else}<span class="text-sm opacity-60">{ed.nameOf(node)}</span>{/if}
-					{#if selectedHere && !(kind === 'gallery' && item?.src && !albums[i])}
+					{#if removable}
+						<button
+							type="button"
+							data-remove
+							class="tool left-[5px] cursor-pointer"
+							aria-label={`Delete ${ed.nameOf(node)}`}
+							onclick={(event) => {
+								event.stopPropagation();
+								ed.remove(node.id);
+							}}
+						>
+							<Icon img={X} size={16} />
+						</button>
+					{:else if selectedHere && !selectedPhoto && !(kind === 'gallery' && item?.src && !albums[i])}
 						{#if controls.settings}
 							<button
 								class="tool settings"
@@ -579,9 +607,9 @@
 		</Layout>
 	{/if}
 	<!-- A populated gallery uses the add action in its section handle. -->
-	{#if kind !== 'gallery' || !nodes.length}
+	{#if needsTools && (kind !== 'gallery' || !nodes.length)}
 		<div class="media-tools" class:photos={kind === 'gallery' && !!active} class:chosen={!!active}>
-			{#if active}
+			{#if active && !imageSlide(active)}
 				{@const image = ed.typeOf(active)?.cardType === 'image'}
 				<!-- Only the buttons act; don't let a click in this group deselect their target. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

@@ -27,8 +27,7 @@
 		avatar: '-top-2 -left-2 z-10',
 		logo: 'bottom-[3px] right-[5px] z-10',
 		feature: 'top-3 right-3 z-10',
-		tile: 'top-[5px] right-[5px] z-10',
-		slide: 'bottom-2 left-2 z-10'
+		tile: 'top-[5px] right-[5px] z-10'
 	};
 	let {
 		ed,
@@ -69,9 +68,7 @@
 	let trigger = $state<HTMLButtonElement>();
 	let viewport = $state<HTMLButtonElement>();
 	// Use the edge opposite the toggle so the middle stays free for panning.
-	const top = $derived(
-		!layer && ['card', 'slide', 'avatar', 'logo', 'portrait'].includes(placement)
-	);
+	const top = $derived(!layer && ['card', 'avatar', 'logo', 'portrait'].includes(placement));
 	let shared = $derived(readFrame(node.style));
 	let saved = $derived(phone?.frame ?? shared);
 	let expanded = $state(false);
