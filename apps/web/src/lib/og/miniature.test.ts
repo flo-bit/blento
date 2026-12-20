@@ -5,19 +5,20 @@ import { openEditor } from '#lib/page-editor/document.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { layoutDocument } from '#lib/home/iterations/edit-draft.ts';
 import { layoutDefault } from '#lib/home/iterations/preview-choice.ts';
-import { grid, place, words } from '#lib/home/iterations/preview-content.ts';
+import { block, grid, place, words, written } from '#lib/home/iterations/preview-content.ts';
 import { repairGrid } from '#lib/atmo/repair.ts';
 import { starterView } from '#lib/home/iterations/starter.ts';
 import { gridPictures, viewStory } from '#lib/components/qr/story.ts';
 import { reviewPage } from '#lib/page-editor/preview-images.ts';
 import { fitGrid } from '#lib/page/miniature.ts';
+import { fitMedia } from '#lib/page/miniature-media.ts';
 import { miniParts } from '#lib/page/cards/miniature-parts.ts';
 import { miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import { cardImages, layoutNode } from './layouts.ts';
 import { localAssets } from './local-assets.ts';
 import { readShare } from './read.ts';
 import { renderPreviews } from './preview.ts';
-import { drawShareCard, withoutImages } from './render.ts';
+import { aspect, drawShareCard, withoutImages } from './render.ts';
 import { shareCard, shareVersion } from './share.ts';
 import { cardKey, serveShareCard } from './serve.server.ts';
 import starters from './starter-images.json';
@@ -42,12 +43,12 @@ const blob = (key: string) => ({
 	size: 123,
 	mimeType: 'image/webp'
 });
-function starter() {
-	const doc = layoutDocument('grid', layoutDefault('grid'), origin);
+function starter(layout: 'grid' | 'gallery' | 'music' = 'grid') {
+	const doc = layoutDocument(layout, layoutDefault(layout), origin);
 	const site = doc.site.value;
 	site.icon = { image: blob(cid('mina.webp')) };
 	const page = doc.pages[0].value;
-	const section = page.sections![1];
+	const section = page.sections![layout === 'music' ? 0 : 1];
 	const nodes = section.children!;
 	for (const node of nodes) {
 		const task = doc.tasks.find((t) => t.kind === 'uploadImage' && t.node === node.id);
@@ -195,13 +196,14 @@ it('keeps brand marks and the attached owner photo, without a remote poster or s
 			image: { cid: cid('harbor.webp') }
 		},
 		{ kind: 'text' },
-		{ kind: 'fallback', text: 'youtube.com' },
+		{ kind: 'player', provider: 'YouTube', face: 'video', title: '' },
 		{ kind: 'fallback', text: 'Bluesky' }
 	]);
 	const tree = JSON.stringify(layoutNode(card));
 	expect(tree).toContain('icon:github:ffffff');
 	expect(tree).toContain('icon:bluesky:ffffff');
-	expect(tree).toContain('"youtube.com"');
+	expect(tree).toContain('mini:play');
+	expect(tree).toContain('#ff0033');
 	expect(JSON.stringify(phone)).not.toMatch(/https?:|private=1|ytimg|WhWc3b3KhnY/);
 	expect(cardImages(card)).toContainEqual({ cid: cid('harbor.webp') });
 	expect((await drawShareCard(card, assets())).complete).toBe(true);
@@ -263,6 +265,158 @@ it('repairs both legacy arrangements on a copy, matching the published view and 
 	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toEqual(phone);
 });
 
+it('uses the opening photo section in both projections, with natural ratios, ordered crops and a fixed media budget', async () => {
+	const { doc, site, page, section, nodes } = starter('gallery');
+	const owner = () => viewStory(starterView(doc, { media: (url) => url }).view, site.icon?.image);
+	const get = () => shareCard({ site, page });
+	const card = get();
+	const media = card.content.media!;
+	expect(card.layout).toBe('gallery');
+	expect(media).toMatchObject({
+		kind: 'gallery',
+		layout: 'Justified',
+		gap: 8,
+		columns: 2,
+		rounded: false
+	});
+	expect(owner().media).toEqual(readShare({ site, page }, true).media);
+	expect(cardImages(card)).toEqual([card.content.avatar, ...card.content.photos.slice(0, 5)]);
+	const natural = (key: string) =>
+		aspect(readFileSync(`static${starters[key as keyof typeof starters]}`));
+	const [wave, lily, stairs, coast] = fitMedia(media, 1000, 1000, 10, natural).cells;
+	expect(wave.w / lily.w).toBeCloseTo(2.26, 1);
+	expect(wave.h).toBeCloseTo(lily.h);
+	expect(stairs.y).toBeCloseTo(coast.y);
+	expect(stairs.w).toBeLessThan(coast.w);
+	expect(aspect((await drawShareCard(card, assets())).bytes)).toBeCloseTo(1200 / 630);
+	const version = await shareVersion(card);
+	const options = (block: Record<string, unknown>) => Object.assign(section.style!, { block });
+	options({ layout: 'Grid', columns: 3, frameHeight: 125, gapPx: 20, captions: false });
+	nodes.reverse();
+	Object.assign(nodes[0].style!, { imageFrame: { ratio: 'landscape', zoom: 160, x: 123, y: 778 } });
+	nodes[0].label = 'Caption hidden';
+	const changed = get();
+	expect(await shareVersion(changed)).not.toBe(version);
+	expect(changed.content.media).toMatchObject({ columns: 3, gap: 20, ratio: 0.8 });
+	expect(changed.content.media?.cards[0]).toMatchObject({
+		image: { cid: cid('sunset.webp') },
+		frame: { zoom: 160, x: 123, y: 778 }
+	});
+	expect(JSON.stringify(changed)).not.toContain('Caption hidden');
+	expect(owner().media).toMatchObject({ columns: 2, phone: true });
+	for (const layout of ['cover', 'profile', 'bento', 'editorial'] as const)
+		expect(shareCard({ site, page }, layout).layout).toBe(layout);
+	for (const layout of ['Masonry', 'Filmstrip', 'Slideshow']) {
+		options({ layout });
+		const media = get().content.media!;
+		expect(media.layout).toBe(layout);
+		expect(
+			fitMedia(media, 1000, 680, 8, natural).cells.every((cell) => cell.w > 0 && cell.h > 0)
+		).toBe(true);
+	}
+	section.preset = 'carousel';
+	options({ size: 'Large' });
+	const rail = get().content.media!;
+	expect(rail.kind).toBe('carousel');
+	const slides = fitMedia(rail, 1100, 500, 0, natural).cells;
+	expect(slides.map((c) => c.x)).toEqual([0, 442, 884]);
+	expect(slides[0].h).toBe(slides[0].w);
+	const phone = fitMedia(owner().media!, 968, 1240, 14, natural).cells;
+	expect(phone[0].w).toBeGreaterThan(phone[1].w);
+	expect(phone[1].y).toBeGreaterThan(phone[0].y);
+});
+
+it('never promotes sparse, hidden, generated or unsupported content or fetches a new batch after failures', async () => {
+	const { doc, site, page, section, nodes } = starter('gallery');
+	const read = () => readShare({ site, page }, true).media;
+	const profile = page.sections![0];
+	const unknown = block('unsupported', 'split', [words('note', 'Intro')]);
+	page.sections = [profile, unknown, section];
+	expect(read()).toBeUndefined();
+	page.sections = [profile, { ...section, children: [] }, section];
+	expect(read()).toBeDefined();
+	page.sections = [profile, { ...section, generatedChildren: {} }, section] as typeof page.sections;
+	expect(read()).toBeUndefined();
+	page.sections = [profile, section];
+	Object.assign(nodes[1].style!, { section: { hidden: true } });
+	expect(JSON.stringify(read())).not.toContain(cid('portrait.webp'));
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).media).toEqual(read());
+	const image = vi.fn(() => undefined);
+	const card = shareCard({ site, page });
+	const failed = await drawShareCard(card, localAssets(image));
+	expect(failed.complete).toBe(false);
+	expect(image.mock.calls.length).toBeLessThanOrEqual(6);
+	expect(withoutImages(card, new Set(card.content.photos.map((p) => 'blob:' + p.cid))).layout).toBe(
+		'profile'
+	);
+	section.children = nodes.slice(0, 2);
+	expect(read()).toBeUndefined();
+	section.children = [unknown, ...nodes];
+	expect(read()).toBeUndefined();
+});
+
+it('keeps the release and its edition, never its URL, and does not print the grid masthead twice', () => {
+	const { doc, site, page, nodes } = starter('music');
+	const grid = readShare({ site, page }, true).grid!;
+	expect(grid.cells).toHaveLength(1);
+	expect(grid.cells[0].card).toMatchObject({
+		kind: 'player',
+		face: 'album',
+		title: 'demos',
+		artist: 'David Hawk',
+		provider: 'plyr.fm'
+	});
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toEqual(grid);
+	expect(JSON.stringify(grid)).not.toContain('alb_');
+	Object.assign(nodes[2].content!, { uri: 'https://plyr.fm/album/alb_another' });
+	// A provider cue alone is not enough to replace the entire preview.
+	expect(shareCard({ site, page }).content.grid).toBeUndefined();
+});
+
+it('only uses attached owner artwork and real captions on players', async () => {
+	const { doc, site, page } = starter();
+	const art = blob(cid('harbor.webp'));
+	const clip = {
+		id: 'clip',
+		kind: 'leaf',
+		content: {
+			$type: 'page.atmo.card#video',
+			video: { ...blob(cid('fuji.webp')), mimeType: 'video/mp4' }
+		},
+		fallback: { title: 'Night ride', image: { image: art } }
+	};
+	const youtube = written('yt', 'youtubeVideo', { youtubeId: 'WhWc3b3KhnY', title: 'Spring' });
+	const song = written('song', 'plyr-fm', {
+		href: 'https://plyr.fm/embed/track/1',
+		title: 'Transit'
+	});
+	const playlist = written(
+		'record',
+		'plyr-fm-collection',
+		{ href: 'https://plyr.fm/embed/playlist/pls_abc', title: 'Late shifts' },
+		{ style: { look: 'album' } }
+	);
+	page.sections![1] = grid(
+		'players',
+		[clip, youtube, song, playlist].map((item, i) =>
+			place(item, [0, i * 4, 8, 4], [(i % 2) * 4, Math.floor(i / 2) * 3, 4, 3])
+		)
+	);
+	const card = shareCard({ site, page });
+	expect(card.content.grid?.cells.map((c) => c.card)).toMatchObject([
+		{ provider: 'Video', title: 'Night ride', image: { cid: cid('harbor.webp') } },
+		{ provider: 'YouTube', title: 'Spring' },
+		{ provider: 'plyr.fm', title: 'Transit' },
+		{ provider: 'plyr.fm', title: 'Late shifts', edition: 'Playlist', face: 'album' }
+	]);
+	expect(viewStory(starterView(doc, { media: (url) => url }).view).grid).toEqual(
+		readShare({ site, page }, true).grid
+	);
+	expect(cardImages(card)).toEqual([card.content.avatar, { cid: cid('harbor.webp') }]);
+	expect(JSON.stringify(card.content.grid)).not.toMatch(/https?:|\.mp4|WhWc3b3KhnY|pls_abc/);
+	expect((await drawShareCard(card, assets())).complete).toBe(true);
+});
+
 it('keeps unsaved grid changes out of a confirmed owner snapshot', () => {
 	const { doc } = starter();
 	doc.site.cid = cid('mina.webp');
@@ -276,29 +430,33 @@ it('keeps unsaved grid changes out of a confirmed owner snapshot', () => {
 	expect(ed.publishedDetails?.story?.grid).toEqual(before);
 });
 
-it('renders the same Takumi JPEG for review and the cacheable public endpoint, even with no live map', async () => {
-	const { site, page } = starter();
-	const owner = { site, page, handle: 'mina.example' };
-	const render = assets();
-	const preview = await renderPreviews(owner, render, true);
-	const card = shareCard(owner);
-	const version = await shareVersion(card);
-	const key = cardKey(did, version);
-	source.mockResolvedValue(owner);
-	appAssets.mockResolvedValue(render);
-	const bucket = { get: vi.fn(async () => null), put: vi.fn(async () => {}) };
-	const response = await serveShareCard({
-		did,
-		path: '/',
-		request: new Request(`${origin}/${did}/og.jpg?v=${version}`),
-		platform: { env: { OG_IMAGES: bucket, DB: {} } } as unknown as App.Platform
-	});
-	expect(response.headers.get('etag')).toBe(`"${version}"`);
-	const bytes = Buffer.from(await response.arrayBuffer());
-	expect(bytes.length).toBeLessThan(400000);
-	expect(preview.images[0].src).toBe('data:image/jpeg;base64,' + bytes.toString('base64'));
-	expect(bucket.put).toHaveBeenCalledWith(key, expect.any(Uint8Array), expect.anything());
-});
+it.each(['grid', 'gallery', 'carousel', 'music'] as const)(
+	'renders the same Takumi JPEG for %s review and the cacheable public endpoint',
+	async (layout) => {
+		const { site, page, section } = starter(layout === 'carousel' ? 'gallery' : layout);
+		if (layout === 'carousel') section.preset = 'carousel';
+		const owner = { site, page, handle: 'mina.example' };
+		const render = assets();
+		const preview = await renderPreviews(owner, render, true);
+		const card = shareCard(owner);
+		const version = await shareVersion(card);
+		const key = cardKey(did, version);
+		source.mockResolvedValue(owner);
+		appAssets.mockResolvedValue(render);
+		const bucket = { get: vi.fn(async () => null), put: vi.fn(async () => {}) };
+		const response = await serveShareCard({
+			did,
+			path: '/',
+			request: new Request(`${origin}/${did}/og.jpg?v=${version}`),
+			platform: { env: { OG_IMAGES: bucket, DB: {} } } as unknown as App.Platform
+		});
+		expect(response.headers.get('etag')).toBe(`"${version}"`);
+		const bytes = Buffer.from(await response.arrayBuffer());
+		expect(bytes.length).toBeLessThan(400000);
+		expect(preview.images[0].src).toBe('data:image/jpeg;base64,' + bytes.toString('base64'));
+		expect(bucket.put).toHaveBeenCalledWith(key, expect.any(Uint8Array), expect.anything());
+	}
+);
 
 it('never substitutes other sections, hidden records, or stale snapshots, and retains missing media cells', async () => {
 	const { site, page, section, nodes } = starter();

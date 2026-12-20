@@ -46,6 +46,7 @@ export interface ShareContent {
 	gridTiles?: number;
 	/** The opening placed Cards section, rather than a synthetic tile arrangement. */
 	grid?: MiniGrid;
+	media?: import('#lib/page/miniature-media.ts').MiniMedia;
 }
 
 export interface ShareCard {
@@ -62,7 +63,7 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 		case 'bento':
 			return !!content.grid || content.tiles.length >= 3;
 		case 'gallery':
-			return content.photos.length >= 2;
+			return !!content.media || content.photos.length >= 2;
 		case 'cover':
 			return !!(content.article?.cover ?? content.hero ?? content.banner ?? content.photos[0]);
 		case 'editorial':
@@ -76,6 +77,7 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 export function autoLayout(content: ShareContent): Layout {
 	if (content.article) return content.article.cover ? 'cover' : 'editorial';
 	if (content.grid) return 'bento';
+	if (content.media) return 'gallery';
 	if (content.hero) return 'cover';
 	const photos = content.photos.length;
 	const tiles = content.tiles.length;

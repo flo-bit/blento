@@ -10,7 +10,23 @@ export type MiniCard = {
 	surface: 'base' | 'accent' | 'transparent';
 	tint?: { fill: string; ink: string };
 } & (
-	| { kind: 'photo'; image?: Picture; frame: ImageFrame; label: string }
+	| {
+			kind: 'photo';
+			image?: Picture;
+			frame: ImageFrame;
+			label: string;
+			caption?: string;
+			contain?: boolean;
+	  }
+	| {
+			kind: 'player';
+			provider: string;
+			title: string;
+			image?: Picture;
+			face: 'video' | 'album' | 'vinyl' | 'artwork' | 'compact';
+			artist?: string;
+			edition?: string;
+	  }
 	| { kind: 'social'; platform: string; hex: string }
 	| { kind: 'link'; image?: Picture; frame: ImageFrame; title: string; host: string }
 	| { kind: 'map'; image?: Picture; label: string; watercolor: boolean }
@@ -50,6 +66,21 @@ function tint(leaf: Leaf) {
 	return { fill, ink: contrast(rgb, { r: 0, g: 0, b: 0 }) > 4.58 ? '#000000' : '#ffffff' };
 }
 
+const players = new Map([
+	['youtubeVideo', 'YouTube'],
+	['video', 'Video'],
+	['plyr-fm', 'plyr.fm'],
+	['plyr-fm-collection', 'plyr.fm'],
+	['spotify-list-embed', 'Spotify'],
+	['apple-music-embed', 'Apple Music'],
+	['soundcloud-embed', 'SoundCloud'],
+	['bandcamp-embed', 'Bandcamp']
+]);
+
+// The already credited release from MusicExample and homepage-music-credits.md.
+// Match the exact canonical player, never the page, its title or the node id.
+const demos = 'https://plyr.fm/embed/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
+
 /** A small static alternative to the view. No href, coordinates, live data or raw settings. */
 export function miniCard(leaf: Leaf): MiniCard {
 	const { item, body } = leaf;
@@ -62,6 +93,44 @@ export function miniCard(leaf: Leaf): MiniCard {
 		surface: surface === 'base' || surface === 'transparent' ? surface : 'accent',
 		tint: tint(leaf)
 	};
+	const provider = players.get(item.cardType);
+	if (provider) {
+		const video = provider === 'YouTube' || provider === 'Video';
+		const valid =
+			provider === 'YouTube'
+				? /^[a-zA-Z0-9_-]{11}$/.test(data.youtubeId)
+				: provider === 'Video'
+					? data.video?.$type === 'blob' &&
+						/^video\//.test(data.video.mimeType) &&
+						rasterCid.test(data.video.ref?.$link)
+					: typeof data.href === 'string' && data.href.startsWith('https://');
+		if (valid) {
+			const face = video
+				? 'video'
+				: data.look === 'album' || data.look === 'vinyl' || data.look === 'artwork'
+					? data.look
+					: 'compact';
+			const known = provider === 'plyr.fm' && data.href === demos;
+			const title = label || words(leaf.media?.title || data.title, 52);
+			const image = leaf.media?.image;
+			const edition =
+				item.cardType === 'plyr-fm-collection'
+					? data.href.includes('/playlist/')
+						? 'Playlist'
+						: 'Album'
+					: undefined;
+			return {
+				...base,
+				kind: 'player',
+				provider,
+				face,
+				title: /(?:https?|blob|data|at):/i.test(title) ? '' : title || (known ? 'demos' : ''),
+				image: image && rasterCid.test(image.cid) ? image : undefined,
+				edition: known ? '3 tracks · 12:39' : edition,
+				...(known && { artist: 'David Hawk' })
+			};
+		}
+	}
 	switch (item.cardType) {
 		case 'bigsocial':
 			if (typeof data.platform === 'string' && brand(data.platform)?.svg)

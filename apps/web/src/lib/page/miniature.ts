@@ -1,6 +1,8 @@
 /** A single responsive edition of a placed Grid. Cells are in the same eight
  * square tracks as GridBaseCard. No DOM, image bytes, theme CSS or renderer. */
 import { isBoard } from './board.ts';
+import { blockOptions } from './blocks.ts';
+import { mediaSection, type MiniMedia } from './miniature-media.ts';
 import { detectPlatform, platformsData } from './platforms.ts';
 import { profileStyle, type HeaderLook } from './header.ts';
 import { readPlacement, isPlaced, toLeaf, type AnyNode, type ItemContext } from './bridge/item.ts';
@@ -79,6 +81,7 @@ function minimize<T>(
 	if (cells.length < 3 || occupied < 8 || occupied * 3 < columns * rows) return;
 	const useful = cells.filter(({ card }) => {
 		if (card.kind === 'photo') return !!card.image;
+		if (card.kind === 'player') return !!(card.title || card.image);
 		if (card.kind === 'link') return !!(card.title || card.host || card.image);
 		if (card.kind === 'text' || card.kind === 'button') return !!card.text;
 		// Most drawings have only a generic pen mark outside the live page.
@@ -88,15 +91,53 @@ function minimize<T>(
 	return { phone, columns, rows, cells };
 }
 
+/** A music grid can use its first row as the page masthead. The export
+ * already prints that exact identity, so give the release the full space. */
+export function openingDetails(opening: MiniGrid | MiniMedia, name: string, description?: string) {
+	if ('cards' in opening) return { media: opening };
+	const { cells, columns } = opening;
+	const last = cells.at(-1)!;
+	if (
+		last.card.kind === 'player' &&
+		last.w === columns &&
+		cells
+			.slice(0, -1)
+			.every(
+				({ card, y, h }) =>
+					y + h <= last.y &&
+					card.kind === 'text' &&
+					card.surface === 'transparent' &&
+					(card.text === name || card.text === description)
+			)
+	)
+		return { grid: { ...opening, rows: last.h, cells: [{ ...last, y: 0 }] } };
+	return { grid: opening };
+}
+
 /** The owner button gets only the existing published view. */
-export function viewGrid(sections: ViewNode[]) {
+export function viewMiniature(sections: ViewNode[]) {
 	for (const section of sections) {
 		if (section.type === 'profile') continue;
-		if (section.type !== 'grid' || section.board || section.sectionKind === 'canvas') return;
-		if (!section.children.length) continue;
+		if (section.type === 'leaf') return;
+		if (section.type === 'flow') {
+			const kind = section.sectionKind;
+			const children = section.children.filter((child) => child.type !== 'leaf' || !child.hidden);
+			if (!children.length && !section.label) continue;
+			if (kind !== 'gallery' && kind !== 'carousel') return;
+			return mediaSection(
+				kind,
+				children.slice(0, 5).map((node) => (node.type === 'leaf' ? node : null)),
+				section.options ?? {},
+				section.frame ?? {},
+				true
+			);
+		}
+		if (section.board || section.sectionKind === 'canvas') return;
+		const children = section.children.filter((leaf) => !leaf.hidden);
+		if (!children.length) continue;
 		return section.placed
 			? minimize(
-					section.children,
+					children,
 					true,
 					(leaf) => leaf.item,
 					(leaf) => leaf
@@ -107,7 +148,7 @@ export function viewGrid(sections: ViewNode[]) {
 
 /** OG and confirmed editor snapshots have stored records, not rendered views.
  * Reuse the published leaf reader, without tasks, live data or a page load. */
-export function storedGrid(
+export function storedMiniature(
 	nodes: AnyNode[],
 	lookThemes: ItemContext['lookThemes'],
 	phone: boolean,
@@ -130,18 +171,16 @@ export function storedGrid(
 			(node.content as { $type?: string })?.$type === 'page.atmo.content#profile'
 		)
 			continue;
-		if (
-			(node.layout as { $type?: string })?.$type !== 'page.atmo.layout#grid' ||
-			node.preset === 'canvas' ||
-			isBoard(node) ||
-			node.generatedChildren
-		)
+		if (node.generatedChildren || node.kind === 'leaf' || node.preset === 'canvas' || isBoard(node))
 			return;
-		if (!Array.isArray(node.children) || !node.children.length) continue;
+		const grid = (node.layout as { $type?: string })?.$type === 'page.atmo.layout#grid';
+		if (!Array.isArray(node.children)) return;
+		if (!node.children.length && !node.label) continue;
+		if (!grid && preset !== 'gallery' && preset !== 'carousel') return;
 		// Converted legacy records may overlap. Only the image route starts
 		// with unrepaired placements; the published view already fixed its copy.
 		let placed = node.children;
-		if (repair && placed.every(isPlaced)) {
+		if (grid && repair && placed.every(isPlaced)) {
 			placed = structuredClone(placed);
 			repair(placed);
 		}
@@ -150,14 +189,20 @@ export function storedGrid(
 				!sectionLook({ style }).hidden && !isSticker({ preset }) && !isSectionPhoto({ preset })
 		);
 		if (!children.length) continue;
+		const narrow = phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow';
+		// A list, nested container or unsupported card keeps its cell, not its children.
+		const read = (child: AnyNode) =>
+			child.generatedChildren || child.children ? null : toLeaf(child, ctx);
+		if (!grid && (preset === 'gallery' || preset === 'carousel'))
+			return mediaSection(
+				preset,
+				children.slice(0, 5).map(read),
+				blockOptions({ style }),
+				look,
+				narrow
+			);
 		if (!children.every(isPlaced)) return;
-		return minimize(
-			children,
-			phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow',
-			(child) => readPlacement(child).position,
-			// A list, nested container or unsupported card keeps its cell, not its children.
-			(child) => (child.generatedChildren || child.children ? null : toLeaf(child, ctx))
-		);
+		return minimize(children, narrow, (child) => readPlacement(child).position, read);
 	}
 }
 

@@ -1,4 +1,5 @@
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
+import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
 import { iconArt, miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import type { StoryStyle } from './story-style.ts';
@@ -51,6 +52,7 @@ function paint(
 			const media = part.kind === 'image' ? images.get(part.cid) : art.get(part);
 			if (!media) return;
 			const contain =
+				(part.kind === 'image' && part.contain) ||
 				part.kind === 'icon' ||
 				(part.kind === 'art' && (part.art === 'drawing' || part.art === 'analog'));
 			const frame = part.kind === 'image' ? part.frame : undefined;
@@ -59,6 +61,14 @@ function paint(
 				((frame?.zoom ?? 100) / 100);
 			const width = media.width * scale,
 				height = media.height * scale;
+			// Album sleeves are inset. Full-bleed photos already have the cell clip.
+			const inset = part.kind === 'image' && (x !== 0 || y !== 0);
+			if (inset) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.rect(x, y, w, h);
+				ctx.clip();
+			}
 			ctx.drawImage(
 				media,
 				x + ((w - width) * (frame?.x ?? 500)) / 1000,
@@ -66,6 +76,7 @@ function paint(
 				width,
 				height
 			);
+			if (inset) ctx.restore();
 			return;
 		}
 		case 'line':
@@ -94,11 +105,44 @@ export async function storyGrid(
 	signal: AbortSignal
 ) {
 	const layout = fitGrid(grid, 960, 1310 - top, style.gridMargin, style.gridRadius);
+	return drawCells(ctx, layout, style, images, top + (1310 - top - layout.height) / 2, signal);
+}
+
+export async function storyMedia(
+	ctx: Context,
+	flow: MiniMedia,
+	style: StoryStyle,
+	images: Map<string, ImageBitmap>,
+	top: number,
+	signal: AbortSignal
+) {
+	const layout = fitMedia(flow, 968, 1640 - top, style.gridRadius, (cid) => {
+		const image = images.get(cid);
+		return image && image.width / image.height;
+	});
+	const y = top + (1640 - top - layout.height) / 2;
+	ctx.save();
+	ctx.beginPath();
+	ctx.rect(56, y, 968, layout.height);
+	ctx.clip();
+	await drawCells(ctx, layout, style, images, y, signal, flow.kind === 'carousel');
+	ctx.restore();
+}
+
+async function drawCells(
+	ctx: Context,
+	layout: ReturnType<typeof fitGrid>,
+	style: StoryStyle,
+	images: Map<string, ImageBitmap>,
+	top: number,
+	signal: AbortSignal,
+	rail = false
+) {
 	const art = new Map<ArtPart, HTMLImageElement>();
 	const cells = layout.cells.map(({ card, w, h, ...rest }) => {
 		if ('image' in card && card.image && !images.has(card.image.cid))
 			card = { ...card, image: undefined };
-		return { ...rest, w, h, card, parts: miniParts(card, w, h, style) };
+		return { ...rest, w, h, card, parts: miniParts(card, w, h, style, rail) };
 	});
 	await Promise.allSettled(
 		cells.flatMap(({ parts }) =>
@@ -110,7 +154,7 @@ export async function storyGrid(
 	signal.throwIfAborted();
 	for (const { x, y, w, h, radius, card, parts } of cells) {
 		ctx.save();
-		ctx.translate(540 - layout.width / 2 + x, top + (1310 - top - layout.height) / 2 + y);
+		ctx.translate(540 - layout.width / 2 + x, top + y);
 		ctx.beginPath();
 		ctx.roundRect(0, 0, w, h, radius);
 		if (style.shadow && card.surface !== 'transparent') {

@@ -3,8 +3,9 @@ import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
 import { blobRef, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
-import { showsIdentity, viewGrid } from '#lib/page/miniature.ts';
-import { storyGrid } from './story-grid.ts';
+import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
+import { availableMedia } from '#lib/page/miniature-media.ts';
+import { storyGrid, storyMedia } from './story-grid.ts';
 import { leaves } from '#lib/page/layout.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
@@ -44,14 +45,15 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
-	for (const { item } of leaves(view.sections)) {
+	for (const { item, hidden } of leaves(view.sections)) {
+		if (hidden) continue;
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
 		if (ref && !photos.includes(ref.cid) && photos.length < 4) photos.push(ref.cid);
 		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
 			links.push(cardData.title);
 	}
-	const grid = viewGrid(view.sections);
+	const opening = viewMiniature(view.sections);
 	const profile = view.sections.find((section) => section.type === 'profile');
 	const prefix = `${CDN_URL}/img/avatar/plain/${view.did}/`;
 	const avatar =
@@ -63,8 +65,8 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		description: view.description,
 		photos,
 		links,
-		grid,
-		...(grid &&
+		...(opening && openingDetails(opening, view.title, view.description)),
+		...(opening &&
 			showsIdentity(view.header, !!profile) &&
 			!profile?.hidePicture &&
 			avatar &&
@@ -120,10 +122,11 @@ export async function pictures(
 /** Unlike the gallery, missing media must not move any other cell. */
 export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
 	const result = new Map<string, ImageBitmap>();
-	if (!validOwner(did) || !story.grid) return result;
+	const cards = story.media?.cards ?? story.grid?.cells.map((cell) => cell.card);
+	if (!validOwner(did) || !cards) return result;
 	const ids = new Set([
 		story.avatar,
-		...story.grid.cells.map(({ card }) => ('image' in card ? card.image?.cid : undefined))
+		...cards.map((card) => ('image' in card ? card.image?.cid : undefined))
 	]);
 	await Promise.all(
 		[...ids]
@@ -258,10 +261,13 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const timeout = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
-	const media = grid
-		? await gridPictures(website.did, story!, timeout)
-		: new Map<string, ImageBitmap>();
-	const images = grid ? [] : await pictures(website, story, timeout);
+	const flow = !custom && story?.media;
+	const media =
+		grid || flow
+			? await gridPictures(website.did, story!, timeout)
+			: new Map<string, ImageBitmap>();
+	const images = grid || flow ? [] : await pictures(website, story, timeout);
+	const section = flow && availableMedia(flow, (cid) => media.has(cid));
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -282,10 +288,10 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !grid && !images.length && story?.links.length ? story.links : [];
-		const visual = grid || images.length || links.length;
-		const avatar = grid && story?.avatar && media.get(story.avatar);
-		const width = avatar ? 570 : 920;
+		const links = !grid && !section && !images.length && story?.links.length ? story.links : [];
+		const visual = grid || section || images.length || links.length;
+		const avatar = (grid || section) && story?.avatar && media.get(story.avatar);
+		const width = section ? (avatar ? 772 : 968) : avatar ? 570 : 920;
 		const title = lines(ctx, text, heading, grid ? 80 : visual ? 116 : 166, visual ? 2 : 3, width);
 		const description =
 			story?.description &&
@@ -302,18 +308,20 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			title.size = Math.min(title.size, 76);
 		const line = title.size * 1.08;
 		const intro = description ? description.size * 1.3 * description.rows.length + 20 : 0;
-		const center = grid
-			? 80 + Math.max(80, (title.rows.length * line + intro) / 2)
-			: images.length
-				? 343
-				: links.length
-					? 500
-					: 800;
+		const center =
+			grid || section
+				? (section ? 112 : 80) + Math.max(80, (title.rows.length * line + intro) / 2)
+				: images.length
+					? 343
+					: links.length
+						? 500
+						: 800;
 		const top = center - (title.rows.length * line + intro) / 2;
 		if (avatar) {
+			const left = section ? 56 : 155;
 			ctx.save();
 			ctx.beginPath();
-			ctx.roundRect(155, center - 80, 160, 160, style.avatarRound ? 80 : 0);
+			ctx.roundRect(left, center - 80, 160, 160, style.avatarRound ? 80 : 0);
 			ctx.clip();
 			const edge = Math.min(avatar.width, avatar.height);
 			ctx.drawImage(
@@ -322,7 +330,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				(avatar.height - edge) / 2,
 				edge,
 				edge,
-				155,
+				left,
 				center - 80,
 				160,
 				160
@@ -330,11 +338,16 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			ctx.restore();
 			ctx.textAlign = 'left';
 		}
-		const x = avatar ? 350 : 540;
+		const x = avatar ? (section ? 252 : 350) : 540;
 		ctx.font = heading(title.size);
 		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if (grid && style.rule)
-			ctx.fillRect(avatar ? x : 180, top + title.rows.length * line + 3, avatar ? width : 720, 5);
+		if ((grid || section) && style.rule)
+			ctx.fillRect(
+				avatar ? x : section ? 56 : 180,
+				top + title.rows.length * line + 3,
+				avatar || section ? width : 720,
+				5
+			);
 		if (description) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>
@@ -347,6 +360,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		}
 		ctx.textAlign = 'center';
 		if (grid) await storyGrid(ctx, grid, style, media, center * 2 - 48, signal);
+		else if (section) await storyMedia(ctx, section, style, media, center * 2 - 52, signal);
 		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {
@@ -368,7 +382,9 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		}
 		const address = lines(ctx, label, body, 50, 2);
 		ctx.fillStyle = style.ink;
-		address.rows.forEach((row, i) => ctx.fillText(row, 540, (visual ? 1370 : 1250) + i * 58));
+		address.rows.forEach((row, i) =>
+			ctx.fillText(row, 540, (section ? 1730 : visual ? 1370 : 1250) + i * 58)
+		);
 		return await new Promise<Blob>((resolve, reject) =>
 			canvas.toBlob(
 				(blob) => (blob ? resolve(blob) : reject(new Error('Export failed'))),

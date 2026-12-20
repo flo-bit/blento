@@ -169,6 +169,7 @@ function shareDetails(doc: PageDocument) {
 				photos: content.photos.slice(0, 4).map(({ cid }) => cid),
 				links: content.links.slice(0, 3).map(({ title }) => title),
 				grid: content.grid,
+				media: content.media,
 				avatar: content.avatar?.cid
 			};
 		} catch {
