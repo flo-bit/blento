@@ -71,7 +71,6 @@ for (const width of [1280, 320])
 		});
 		await button(page, 'Site settings').click();
 		const panel = page.getByRole('dialog', { name: 'Site settings' });
-		await panel.getByRole('tab', { name: 'Sharing' }).click();
 		const preview = panel.getByAltText('Link preview');
 		await expect(preview).toHaveJSProperty('naturalWidth', 1200);
 		const options = panel.getByRole('radiogroup', { name: 'Link preview layout' });

@@ -182,11 +182,10 @@ for (const width of [1280, 320])
 			await shot('preview');
 			if (phone) {
 				await b('Edit').click();
-				await b('Site settings').click();
-				await page.getByText('Fonts & corners', { exact: true }).click();
-				await select('Button corners').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+				await b('Design').click();
+				await page.getByRole('button', { name: /^Customize/ }).click();
+				await expect(select('Corners')).toBeInViewport({ ratio: 1 });
 				await shot('corners');
-				expect((await select('Card corners').boundingBox())!.width).toBeGreaterThan(155);
 			}
 			expect(writes).toEqual([]);
 		});

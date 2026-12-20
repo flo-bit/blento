@@ -120,6 +120,27 @@ async function open(
 	return log;
 }
 
+test('Preview keeps the owner publish action and its eligibility on a narrow phone', async ({
+	page,
+	baseURL
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const log = await open(page, baseURL);
+	await button(page, 'Preview').click();
+	await expect(button(page, 'Published')).toBeDisabled();
+	await expect(button(page, 'Published')).toBeInViewport({ ratio: 1 });
+	await button(page, 'Edit').click();
+	await button(page, 'Write text').click();
+	await page.locator('[data-node] [contenteditable=true]').fill('Nights in the garden');
+	await page.keyboard.press('Escape');
+	await expect(button(page, 'Publish')).toBeEnabled();
+	await button(page, 'Preview').click();
+	await expect(button(page, 'Publish')).toBeEnabled();
+	await expect(button(page, 'Publish')).toBeInViewport({ ratio: 1 });
+	await button(page, 'Edit').click();
+	expect(log.unexpected).toEqual([]);
+});
+
 for (const width of [1280, 320])
 	test(`owner menu, analytics and deliberate deletion at ${width}px`, async ({
 		page,

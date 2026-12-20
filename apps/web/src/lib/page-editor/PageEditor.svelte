@@ -100,7 +100,7 @@
 	import { importTrial, readTrial, type Trial, type TrialWriter } from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
-	import Sheet from './ui/Sheet.svelte';
+	import Sheet, { editorSheets } from './ui/Sheet.svelte';
 	import Sidebar from './ui/Sidebar.svelte';
 	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
@@ -497,8 +497,10 @@
 			surface: resolved.surface
 		};
 	});
+	const closeSheets = editorSheets();
 	let priorSidebar = false;
 	function showDesign() {
+		closeSheets();
 		ed.select(null);
 		adding = null;
 		priorSidebar = sidebar;
@@ -717,6 +719,7 @@
 	let previewButton = $state<HTMLButtonElement | null>(null);
 	let editButton = $state<HTMLButtonElement | null>(null);
 	function togglePreview() {
+		closeSheets();
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
 		ed.preview = !ed.preview;
@@ -752,11 +755,14 @@
 				});
 		});
 	}
-	function showSite() {
+	async function showSite() {
+		closeSheets();
 		ed.select(null);
 		if (small.current) sidebar = false;
+		// Release the old focus scope before Kit captures the modal's return target.
+		await tick();
+		siteButton?.focus({ preventScroll: true });
 		siteOpen = true;
-		styled = true;
 	}
 	function panel(view: string) {
 		ed.select(null);
@@ -768,7 +774,7 @@
 		helpOpen = false;
 		setTimeout(() => {
 			if (step === 'card') add('elements');
-			if (step === 'style') showSite();
+			if (step === 'style') showDesign();
 			if (step === 'preview') togglePreview();
 			if (step === 'structure') panel('sections');
 			if (step === 'publish') {
@@ -1111,6 +1117,8 @@
 			// Escape belongs to the reader first, not to the preview behind it.
 			if (
 				event.key === 'Escape' &&
+				!event.defaultPrevented &&
+				!publishOpen &&
 				!(event.target instanceof Element && event.target.closest('[role=dialog], dialog[open]'))
 			)
 				togglePreview();
@@ -1272,6 +1280,12 @@
 			site.profile?.avatar
 		);
 	});
+	const profile = $derived({
+		avatar,
+		onphoto,
+		fallbackName: site.profile?.displayName || site.handle,
+		fallbackDescription: site.profile?.description ?? ''
+	});
 </script>
 
 <svelte:window
@@ -1313,6 +1327,7 @@
 {#snippet structure()}
 	<Sidebar
 		{ed}
+		{profile}
 		{split}
 		bind:view={tab}
 		onguide={() => {
@@ -1438,8 +1453,8 @@
 				<IconButton label="Redo" disabled={!ed.snap.canRedo} onclick={() => ed.redo()}>
 					<Icon img={Redo2} size={18} />
 				</IconButton>
-			{:else}<span class="px-2 text-sm font-medium">Preview</span>{/if}
-			<span class="flex-1"></span>
+			{:else}<span class="px-2 text-sm font-medium max-sm:sr-only">Preview</span>{/if}
+			<span class="flex-1" class:hidden={ed.preview && small.current}></span>
 			{#if !small.current || ed.preview}
 				<ToggleGroup
 					aria-label="Arrangement"
@@ -1465,6 +1480,7 @@
 			{#if ed.preview}<Button
 					bind:ref={editButton}
 					variant="secondary"
+					class="min-w-11 max-sm:mr-1.5 max-[380px]:[&_svg]:hidden"
 					size="sm"
 					onclick={togglePreview}
 				>
@@ -1493,7 +1509,7 @@
 					<Icon img={Eye} size={19} />
 				</IconButton>
 			{/if}
-			{#if guest}<div class={ed.preview ? 'hidden' : 'flex items-center gap-2'}>
+			{#if guest}<div class="flex items-center gap-2">
 					<GuestDraft
 						bind:this={guestDraft}
 						oncancelDiscard={() => siteButton?.focus({ preventScroll: true })}
@@ -1504,7 +1520,7 @@
 						{buffered}
 						bind:open={publishOpen}
 					/>
-				</div>{:else if !ed.preview}
+				</div>{:else}
 				<Button
 					bind:ref={publishButton}
 					size="sm"
@@ -1524,13 +1540,12 @@
 		>
 			<SiteSettings
 				{ed}
-				{avatar}
+				{profile}
 				{favicon}
 				{openGraphImage}
 				{preparing}
 				{pictureError}
 				{chooseImage}
-				{onphoto}
 				{owner}
 				name={String(ed.doc.site.value.name || getName(site))}
 				onaddress={addresses
@@ -1649,12 +1664,9 @@
 					{#snippet identity()}
 						<Profile
 							{ed}
-							{avatar}
-							{onphoto}
+							{profile}
 							header={headerLook?.separate ? slots.profileLayout : headerLook?.layout}
 							separate={headerLook?.separate}
-							fallbackName={site.profile?.displayName || site.handle}
-							fallbackDescription={site.profile?.description ?? ''}
 						/>
 					{/snippet}
 					{#snippet navigation()}
@@ -1719,14 +1731,7 @@
 							</div>
 						{:else if side}
 							<div class="@5xl/wrapper:sticky @5xl/wrapper:top-16 @5xl/wrapper:self-start">
-								<Profile
-									{ed}
-									{avatar}
-									fallbackName={site.profile?.displayName || site.handle}
-									fallbackDescription={site.profile?.description ?? ''}
-									{onphoto}
-									side
-								/>
+								<Profile {ed} {profile} side />
 							</div>
 						{:else}
 							<div></div>
@@ -1738,13 +1743,7 @@
 								</div>
 							{:else if ed.profile && !side && !headerLook}
 								<div data-profile-column class={narrowIntro ? 'mx-auto max-w-xl' : undefined}>
-									<Profile
-										{onphoto}
-										{ed}
-										{avatar}
-										fallbackName={site.profile?.displayName || site.handle}
-										fallbackDescription={site.profile?.description ?? ''}
-									/>
+									<Profile {ed} {profile} />
 								</div>
 							{/if}
 							{#each ed.content as section (section.id)}

@@ -1152,12 +1152,12 @@ test.describe('small screen', () => {
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.setViewportSize({ width: 320, height: 640 });
 		await start(page, 'Grid');
-		await page.getByRole('button', { name: 'Site settings' }).tap();
+		await page.getByRole('button', { name: 'Design', exact: true }).tap();
 		const panel = page.getByRole('dialog');
-		await panel.getByRole('tab', { name: 'Themes' }).tap();
-		await panel.getByRole('radio', { name: 'Playful' }).tap();
-		await panel.getByRole('radio', { name: 'Light' }).tap();
-		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Wobbly', exact: true }).press('Enter');
+		const light = page.getByRole('button', { name: 'Use light colors' });
+		if (await light.isVisible()) await light.tap();
+		await page.getByRole('button', { name: 'Done', exact: true }).tap();
 		await page.getByRole('button', { name: 'Write text' }).tap();
 		await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toBeFocused();
 		await page.locator('[data-settings-button]').tap();

@@ -3,6 +3,7 @@
 	import { ChevronDown, House, Trash2, Plus, FileText, EyeOff } from '@sketchyicons/svelte';
 	import { navPage, setDraftNavigation } from '@atmo-dev/kit/page-editor/core';
 	import ProfileLayout from './ProfileLayout.svelte';
+	import type { ProfileDetails } from './ProfileFields.svelte';
 	import { masthead, setHeader } from '../header.ts';
 	import HeaderTools from '../canvas/HeaderTools.svelte';
 	import { sectionLook } from '../../page/section-look.ts';
@@ -14,6 +15,7 @@
 
 	let {
 		ed,
+		profile,
 		split,
 		view = $bindable('pages'),
 		onguide,
@@ -22,6 +24,7 @@
 		onopen
 	}: {
 		ed: EditorState;
+		profile: ProfileDetails;
 		split: import('#lib/page-blocks/types.ts').SplitControls;
 		view?: string;
 		onguide: () => void;
@@ -80,14 +83,14 @@
 	}
 </script>
 
-{#snippet fixedRow(profile: boolean)}
+{#snippet fixedRow(isProfile: boolean)}
 	<div class={rowHeader}>
-		<HeaderTools {ed} {profile} structure />
+		<HeaderTools {ed} profile={isProfile ? profile : undefined} structure />
 		<IconButton
 			size="sm"
-			label={profile ? 'Hide profile' : 'Hide header'}
+			label={isProfile ? 'Hide profile' : 'Hide header'}
 			onclick={() => {
-				if (profile) ed.setProfile(ed.page, 'none');
+				if (isProfile) ed.setProfile(ed.page, 'none');
 				else setHeader(ed, { layout: 'none', fade: look?.fade }, false);
 			}}
 		>
