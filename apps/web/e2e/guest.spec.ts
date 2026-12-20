@@ -335,11 +335,11 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 	await start(page, 'Grid');
 	const drawing = page.locator('[data-node][aria-label=Drawing]');
 	const add = button('Add drawing');
+	const canvas = page.getByRole('img', { name: 'Drawing canvas' });
 	for (const cancel of [true, false]) {
-		await button('Add a card').click();
+		await button('Add content').click();
 		await button('Drawing').click();
 		await expect(add).toBeDisabled();
-		const canvas = page.getByRole('img', { name: 'Drawing canvas' });
 		await canvas.click();
 		await expect(add).toBeEnabled();
 		await button('Clear drawing').click();
@@ -354,12 +354,33 @@ test('Drawing requires ink and keeps the finished SVG through undo, reload and P
 	await button('Undo').click();
 	await expect(drawing).toHaveCount(0);
 	await button('Redo').click();
-	await expect(drawing).toBeVisible();
+	const svg = drawing.locator('img[src^="data:image/svg+xml"]');
+	await expect(svg).toBeVisible();
+	const original = (await svg.getAttribute('src'))!;
+	const replace = drawing.getByRole('button', { name: /^(Edit|Replace) drawing$/ });
+	for (const cancel of [true, false]) {
+		await drawing.hover();
+		await replace.click();
+		await expect(button('Done')).toBeDisabled();
+		await expect(button('Unlock card')).toHaveCount(0);
+		await canvas.click({ position: { x: 45, y: 80 } });
+		if (cancel) {
+			await button('Cancel').click();
+			await expect(svg).toHaveAttribute('src', original);
+		} else await button('Done').click();
+	}
+	await expect(svg).not.toHaveAttribute('src', original);
+	const replacement = (await svg.getAttribute('src'))!;
+	await button('Undo').click();
+	await expect(svg).toHaveAttribute('src', original);
+	await button('Redo').click();
+	await expect(svg).toHaveAttribute('src', replacement);
 	await page.locator('[data-guest-draft=saved]').waitFor();
 	await page.reload();
-	await expect(drawing).toBeVisible();
+	await expect(svg).toHaveAttribute('src', replacement);
 	await button('Preview').click();
 	const image = page.locator('[data-preview] img[src^="data:image/svg+xml"]');
+	await expect(image).toHaveAttribute('src', replacement);
 	await expect(image).toBeVisible();
 	expect(decodeURIComponent((await image.getAttribute('src'))!)).toContain('<path d=');
 });
