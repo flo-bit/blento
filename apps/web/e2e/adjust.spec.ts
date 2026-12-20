@@ -81,7 +81,7 @@ test('portfolio boundaries preview, cancel, undo and persist as a single edit', 
 	const grid = page.locator('[data-layout=Grid]');
 	const first = grid.locator('[data-media-id]').first();
 	await first.click();
-	await first.getByRole('button', { name: 'Crop image' }).click();
+	await button(page, 'Crop').click();
 	await expect(grid.getByRole('slider', { name: 'Spacing' })).toBeHidden();
 	await button(page, 'Done').click();
 	const columns = grid.getByRole('slider', { name: 'Columns' });
