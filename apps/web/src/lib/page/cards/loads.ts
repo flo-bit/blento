@@ -4,10 +4,11 @@
  * these with a reader over the render's context, so the data and the recorded reads are the same.
  */
 import type { BlobRef, PageNode, SourceReader, SourceResult } from '@atmo-dev/kit/page';
+import { listNode, recordsBinding, repoRecords } from '@atmo-dev/kit/page';
 import { isMethod, isRecord } from '@atmo-dev/kit/page-sources';
 
 import { isDid, petUri, readPet } from './atmochi/pet.ts';
-import { readActivities, readActivity } from './for-my/activity.ts';
+import { FOR_MY_COLLECTION, readActivities, readActivity } from './for-my/activity.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -331,8 +332,27 @@ export async function atmochiPet(node: PageNode, sources: SourceReader) {
 	return readPet(data.value, did, (record as { endpoint?: string }).endpoint) ?? undefined;
 }
 
-/** The activity a for-my card shows (the newest or the one picked). Null when there is none. */
+/** The owner's last 100 activities, as the week card reads them. */
+const lastActivities = (sources: SourceReader) =>
+	recordList(
+		{
+			id: 'activities',
+			kind: 'container',
+			...listNode(repoRecords(FOR_MY_COLLECTION, 100), recordsBinding('compact'))
+		} as PageNode,
+		sources
+	);
+
+/**
+ * The activity a for-my card shows: the one picked, or the latest. Null when there is none. Record
+ * keys are when a record was written, not when the activity was (an import of old runs writes new
+ * keys), so the latest is the newest start among the last activities written.
+ */
 export async function forMyActivity(node: PageNode, sources: SourceReader) {
+	if (obj(node.content).context) {
+		const list = await lastActivities(sources);
+		return list && (readActivities(list)[0] ?? null);
+	}
 	const { record } = await sources.resolveNode(node);
 	if (!record || record.status === 'unavailable')
 		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;

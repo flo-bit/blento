@@ -34,6 +34,7 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch
 		// Streamplace's URL only changes the fallback. The actual source is always the owner.
 		kind !== 'latestLivestream' &&
 		(kind === 'pinnedPost' ||
+			kind === 'forMyActivity' ||
 			component === SourceSettings ||
 			!!definition?.onUrlHandler ||
 			['rssFeed', 'gif', 'blueskyMedia', 'githubContributors', 'margin', 'statusphere'].includes(

@@ -16,6 +16,7 @@
 		timeOf,
 		type Activity
 	} from './activity.ts';
+	import ClientLink from './ClientLink.svelte';
 	import SportIcon from './SportIcon.svelte';
 
 	// `data.loaded`: the activity `load` read (null: none); read in the browser only when the
@@ -90,6 +91,8 @@
 		</div>
 		{#if example}
 			<p class="note">Sign in to show your latest activity</p>
+		{:else}
+			<ClientLink {activity} {editing} />
 		{/if}
 	{:else if record === null || (guest && !editing)}
 		<p class="m-auto text-center text-sm opacity-75">No activity yet</p>
@@ -129,6 +132,8 @@
 		align-items: center;
 		gap: 0.4rem;
 		min-width: 0;
+		/* Room for the app's logo in the corner. */
+		padding-right: 1.5rem;
 		font-size: 0.8rem;
 		opacity: 0.75;
 	}
@@ -220,7 +225,8 @@
 		}
 		.route {
 			display: block;
-			padding: 0;
+			/* Below the app's logo. */
+			padding: 1.5rem 0 0;
 		}
 		.mark {
 			display: grid;

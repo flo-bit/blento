@@ -9,6 +9,7 @@ export const FOR_MY = 'https://www.for-my.space';
 const DECIMAL = /^\d{1,9}(\.\d{1,6})?$/;
 const AT_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/;
 const SPORT = /^[a-z][a-z0-9_]{0,31}$/;
+const HTTPS = /^https:\/\/[^\s/?#]+\/\S*$/;
 
 export type Units = 'km' | 'mi';
 
@@ -32,6 +33,10 @@ export interface Activity {
 	elevationGain?: number;
 	/** [lat, lng] pairs. */
 	route?: [number, number][];
+	/** `createdWith.clientId`: the writing app's OAuth client metadata URL. Self-declared. */
+	clientId?: string;
+	/** The writing app, once its metadata was read and checked (`client.ts`). */
+	client?: import('./client.ts').ForMyClient;
 }
 
 type Data = Record<string, unknown>;
@@ -110,6 +115,9 @@ export function readActivity(value: unknown, uri?: unknown): Activity | undefine
 		route: route && route.length > 1 ? route : undefined
 	};
 	if (typeof uri === 'string' && AT_URI.test(uri)) activity.uri = uri;
+	const clientId = obj(record.createdWith).clientId;
+	if (typeof clientId === 'string' && clientId.length <= 2048 && HTTPS.test(clientId))
+		activity.clientId = clientId;
 	for (const key of Object.keys(activity) as (keyof Activity)[])
 		if (activity[key] === undefined) delete activity[key];
 	return activity;

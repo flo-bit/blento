@@ -13,6 +13,7 @@
 		lastSevenDays,
 		type Activity
 	} from './activity.ts';
+	import ClientLink from './ClientLink.svelte';
 
 	// `data.loaded`: the owner's last activities, newest first. Which fall in the last 7 days is
 	// decided by the visitor's clock and calendar, so the page's HTML is the same whenever it is
@@ -87,6 +88,8 @@
 		</div>
 		{#if example}
 			<p class="note">Sign in to show your week</p>
+		{:else}
+			<ClientLink activity={activities?.[0]} {editing} />
 		{/if}
 	{:else if guest && !editing}
 		<p class="m-auto text-center text-sm opacity-75">No activities yet</p>
@@ -131,6 +134,8 @@
 	.meta {
 		font-size: 0.8rem;
 		opacity: 0.75;
+		/* Room for the app's logo in the corner. */
+		padding-right: 1.5rem;
 	}
 	.headline {
 		font-family: var(--theme-font-heading, inherit);
@@ -204,7 +209,8 @@
 		}
 		.bars {
 			display: flex;
-			margin-top: 0;
+			/* Below the app's logo. */
+			margin-top: 1.5rem;
 		}
 	}
 	@container for-my-week (height < 100px) {

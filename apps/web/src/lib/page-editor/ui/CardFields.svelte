@@ -3,6 +3,7 @@
 	import { inheritedLook, explicitLook } from '#lib/page/look.ts';
 	import { Input } from '@atmo-dev/kit';
 	import GrainSource from './GrainSource.svelte';
+	import ForMyActivitySource from './ForMyActivitySource.svelte';
 	import MapPicker from './MapPicker.svelte';
 	import { storedSnapshot } from '../map-snapshot.svelte.ts';
 	import LiveAccount from './LiveAccount.svelte';
@@ -112,6 +113,8 @@
 			if (!error) onclose();
 		}}
 	/>
+{:else if type?.cardType === 'forMyActivity'}
+	<ForMyActivitySource {ed} {node} />
 {:else if type?.cardType === 'grain-gallery'}
 	<GrainSource {ed} {node} {onclose} />
 {:else if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}

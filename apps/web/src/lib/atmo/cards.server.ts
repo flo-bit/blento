@@ -21,6 +21,8 @@ import type { Item } from '#lib/types.ts';
 import { normalizeFeedUrl } from '#lib/cards/content/RSSFeedCard/util.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 import * as loads from '#lib/page/cards/loads.ts';
+import type { Activity } from '#lib/page/cards/for-my/activity.ts';
+import { fetchClient } from './for-my-client.server.ts';
 import { loadGrain } from './grain.server.ts';
 import { loadMedia } from './media.server.ts';
 import { sourceReader } from '@atmo-dev/kit/page-sources';
@@ -90,6 +92,12 @@ interface Context {
 /** What one adapter adds: `key` under the card type's entry, or the whole entry when no key. */
 type Result = { key?: string; value: unknown } | undefined;
 type Adapter = (node: AnyNode, item: Item, context: Context) => Promise<Result>;
+
+/** An activity with the app that wrote it, so the stored page links to it. */
+async function withClient<T extends Activity>(activity: T): Promise<T> {
+	const client = activity.clientId && (await fetchClient(activity.clientId));
+	return client ? { ...activity, client } : activity;
+}
 
 const ADAPTERS: Record<string, Adapter> = {
 	async 'grain-gallery'(_node, item, { ctx }) {
@@ -192,11 +200,15 @@ const ADAPTERS: Record<string, Adapter> = {
 
 	async forMyActivity(node, item, { ctx }) {
 		const value = await loads.forMyActivity(node as never, reader(ctx));
-		return value === undefined ? undefined : { key: item.id, value };
+		return value === undefined
+			? undefined
+			: { key: item.id, value: value && (await withClient(value)) };
 	},
 
 	async forMyWeek(node, _item, { ctx }) {
 		const value = await loads.forMyWeek(node as never, reader(ctx));
+		// The card links to the newest activity, in the app that wrote it.
+		if (value?.[0]) value[0] = await withClient(value[0]);
 		return value && { value };
 	},
 

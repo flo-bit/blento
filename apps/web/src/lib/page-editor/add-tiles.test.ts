@@ -139,7 +139,7 @@ describe('Content picker tiles', () => {
 			['Social', ['Bluesky', 'Friends', 'Guestbook', 'Events']],
 			['Writing & reading', ['Articles', 'RSS', 'Semble', 'Margin', 'Popfeed']],
 			['Developer', ['GitHub', 'npmx', 'My Atmosphere']],
-			['Widgets', ['Clock', 'Countdown', 'Map', 'Contact card', 'WebTile']],
+			['Widgets', ['Clock', 'Countdown', 'Sport', 'Map', 'Contact card', 'WebTile']],
 			['Creative', ['Drawing', 'Fluid text', 'Status', 'Atmochi', 'RPG character']]
 		]);
 		expect(GROUPS[0]).toBe('Basics');
