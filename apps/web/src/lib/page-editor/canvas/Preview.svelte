@@ -7,7 +7,6 @@
 	import { isBoard } from '#lib/page/board.ts';
 	import { publicLook, sectionLook } from '#lib/page/section-look.ts';
 	import { kindOf } from '../document.ts';
-	import { toHtml } from '../markdown.ts';
 
 	let {
 		section,
@@ -56,9 +55,8 @@
 {:else if layout.view === 'flow'}
 	<Section isMobile={phone} node={{ ...common, type: 'flow', horizontal: false, wrap: false }} />
 {:else if kind === 'text'}
-	<div id={section.id} class="prose dark:prose-invert mx-auto px-6 py-5">
-		{@html toHtml(String((section.content as Record<string, unknown>)?.text ?? ''))}
-	</div>
+	{@const leaf = leaves.get(section.id)}
+	{#if leaf}<Section isMobile={phone} node={{ ...leaf, width: common.width }} />{/if}
 {:else if stored && stored.type !== 'profile'}
 	<Section isMobile={phone} node={stored} />
 {:else}

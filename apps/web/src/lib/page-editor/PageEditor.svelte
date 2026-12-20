@@ -115,6 +115,8 @@
 	import SourceControls from './ui/SourceControls.svelte';
 	import { sectionMotion } from './canvas/section-motion.ts';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
+	import Prose from '#lib/components/site/Prose.svelte';
+	import { textAlignClasses, textSizeClasses } from '../page/cards/text/styles.ts';
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
 	import InlineCrop from './canvas/InlineCrop.svelte';
 	import { IMAGE_MENU, type ImageMenu } from './canvas/ImageAction.svelte';
@@ -708,7 +710,8 @@
 
 	let docked = $derived(sidebar && !small.current);
 	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
-	let column = $derived(device === 'desktop' && !narrow && docked ? 'max-w-4xl' : 'max-w-lg');
+	let desktopColumn = $derived(device === 'desktop' && !narrow && docked);
+	let column = $derived(desktopColumn ? 'max-w-4xl' : 'max-w-lg');
 
 	// These layouts render no content until the author adds their first item.
 	const needsItems = new Set([
@@ -1717,6 +1720,7 @@
 					{#if !slots.rail}{@render masthead()}{/if}
 					<div
 						data-preview={ed.preview || undefined}
+						style:--normal-column={desktopColumn ? 'var(--container-4xl)' : undefined}
 						data-header-fade={(ed.preview && headerLook?.fade) || undefined}
 						class={[
 							'mx-auto',
@@ -1807,6 +1811,7 @@
 													: (isBlock(kind) || kind === 'links') &&
 														!(kind === 'card' && blockOptions(section).frame === 'bleed') &&
 														'px-4 pt-6 pb-8 lg:px-10',
+												kind === 'text' && 'text-section pt-6 pb-8',
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
 													'mx-auto w-full max-w-xl',
@@ -1872,8 +1877,13 @@
 													/>
 												{/key}
 											{:else if layout.canvas === 'Text'}
-												<div
-													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 mx-auto w-full px-6 py-5"
+												{@const data = leaves.get(section.id)?.item.cardData}
+												<Prose
+													size="md"
+													class={[
+														textAlignClasses[data?.textAlign],
+														data?.textSize ? textSizeClasses[data.textSize] : undefined
+													]}
 												>
 													{#key `${ed.open}:${section.id}:${ed.historyRevision}`}
 														<MarkdownField
@@ -1885,7 +1895,7 @@
 															onchange={(markdown) => ed.setText(section, markdown)}
 														/>
 													{/key}
-												</div>
+												</Prose>
 											{:else}
 												{@const feed = readFeed(section)}
 												{@const shown = feed

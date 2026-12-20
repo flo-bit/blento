@@ -141,7 +141,13 @@
 	{@const Free = node.sectionKind === 'canvas' ? CanvasView : Board}
 	<Free {node} {solo} />
 {:else}
-	<div id={node.id} class={['px-4 pt-6 pb-8 lg:px-10', node.width === 'narrow' && narrow]}>
+	<div
+		id={node.id}
+		class={[
+			section.kind === 'text' ? 'text-section pt-6 pb-8' : 'px-4 pt-6 pb-8 lg:px-10',
+			node.width === 'narrow' && narrow
+		]}
+	>
 		<Row leaf={node} {section} />
 	</div>
 {/if}

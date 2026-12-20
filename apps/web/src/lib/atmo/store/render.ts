@@ -63,8 +63,9 @@ import { safePath } from './links.ts';
  * 31: link to share cards that exclude hidden sections and their backgrounds.
  * 32: List and Featured layouts for connected lists, with RSS and article images.
  * 33: Single map captions, media consent gates and distinct live card states.
+ * 34: standalone Text sections use the responsive page column.
  */
-export const RENDER_VERSION = 33;
+export const RENDER_VERSION = 34;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */
