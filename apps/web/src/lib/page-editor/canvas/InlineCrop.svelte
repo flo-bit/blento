@@ -62,7 +62,8 @@
 			!ed.cardFeed(node) &&
 			(ed.typeOf(node)?.cardType === 'image' || ed.typeOf(node)?.type === 'link')
 	);
-	const card = $derived(direct && placement === 'card');
+	// Gallery tiles use the same Edit image menu and in-frame Done button as cards.
+	const card = $derived(direct && (placement === 'card' || placement === 'tile'));
 	let active = $state(false);
 	let imageAnchor = $state<HTMLButtonElement>();
 	let trigger = $state<HTMLButtonElement>();

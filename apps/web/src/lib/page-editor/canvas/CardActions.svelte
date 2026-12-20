@@ -72,28 +72,51 @@
 	const wholeCard = $derived(controls.target && !map);
 	const centered = $derived(contextual && controls.kind !== 'bigsocial' && !setup);
 	let editingNode: PageNode | undefined;
-	function previewPin(value?: Record<string, unknown>) {
+	let commitPin: (() => void) | undefined;
+	function previewPin(value?: Record<string, unknown>, commit?: () => void) {
 		// The sheet can remain mounted during its closing animation.
-		if (untrack(() => open)) mapDraft = value;
+		if (untrack(() => open)) {
+			mapDraft = value;
+			commitPin = commit;
+		}
 	}
-	function setOpen(next: boolean) {
+	$effect(() => {
+		if (!open || !mapDraft) return;
+		const accept = () => setOpen(false, true);
+		ed.mapSnapshots.acceptPreview = accept;
+		return () => {
+			if (ed.mapSnapshots.acceptPreview === accept) ed.mapSnapshots.acceptPreview = undefined;
+		};
+	});
+	function setOpen(next: boolean, immediate = false) {
 		if (next) editingNode = node;
 		else if (open && mapDraft && editingNode === ed.find(node.id)?.node) {
-			// Click-away and Done commit the last valid pin once. Cancel clears the
-			// preview first; history changes must never write a stale pin back.
+			// Click-away uses the same bounded capture as Done. If selection is
+			// leaving, commit the pin synchronously before the picker unmounts.
+			if (!immediate && commitPin && selected && !ed.settingsOpen && !ed.preview) {
+				commitPin();
+				return;
+			}
+			ed.mapSnapshots.flush();
+			if (!open) return;
 			const message = ed.editCard(node, { ...ed.settingsOf(node), ...mapDraft });
 			if (message) ed.say(message);
 		}
-		if (!next) mapDraft = undefined;
+		if (!next) {
+			mapDraft = undefined;
+			commitPin = undefined;
+		}
 		open = next;
 	}
 	$effect(() => {
-		if (!selected || ed.settingsOpen) untrack(() => setOpen(false));
+		// Setup actions open the shared settings sheet instead of a local one.
+		if (!selected || ed.settingsOpen !== controls.setup) untrack(() => setOpen(false));
 	});
 	function activate(event: MouseEvent) {
 		event.stopPropagation();
 		ed.select(node.id);
 		if (controls.setup) {
+			open = centered;
 			ed.settingsOpen = true;
 		} else if (controls.replace) {
 			const definition = CardDefinitionsByType[controls.kind];
@@ -138,6 +161,7 @@
 		type="button"
 		bind:this={anchor}
 		data-draggable={wholeCard || centered ? '' : undefined}
+		data-settings-button={controls.setup && open ? 'center' : undefined}
 		aria-label={action}
 		title={action}
 		aria-expanded={controls.replace
@@ -197,7 +221,7 @@
 			{anchor}
 			toggleAnchor
 			bind:open={() => open, setOpen}
-			side={controls.target && !row ? 'right' : 'bottom'}
+			side={centered || wholeCard ? 'center' : controls.target && !row ? 'right' : 'bottom'}
 		>
 			<div class="grid gap-3">
 				{#key ed.historyRevision}<CardFields

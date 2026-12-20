@@ -77,8 +77,8 @@ test('Gallery crop works on natural, scrolling and slideshow frames', async ({ p
 		await page.keyboard.press('Escape');
 		const tile = group.locator(`[data-layout=${layout}] [data-node]`).first();
 		const image = tile.locator('img');
-		await tile.hover();
-		await tile.getByRole('button', { name: 'Crop image' }).click();
+		await tile.getByRole('button', { name: 'Edit image' }).click();
+		await button(page, 'Crop').click();
 		await page.getByRole('slider', { name: 'Zoom' }).fill('150');
 		await button(page, 'Reposition image').press('ArrowRight');
 		await expect(image).not.toHaveCSS('object-position', '50% 50%');
@@ -96,7 +96,7 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await add(page, 'Gallery');
 	const group = page.getByRole('group', { name: 'gallery editor' });
 	const picker = page.waitForEvent('filechooser');
-	await group.getByRole('button', { name: /drop photos/ }).click();
+	await group.getByRole('button', { name: 'Add photos' }).click();
 	await (await picker).setFiles(photos);
 	const images = group.locator('img[data-photo]');
 	await expect(images).toHaveCount(3);
@@ -104,13 +104,16 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await expect(images).toHaveCount(0);
 	await button(page, 'Redo').click();
 	await expect(images).toHaveCount(3);
+	const menu = page.getByRole('dialog', { name: 'Edit image' });
 	await button(page, 'Edit image').first().click();
+	await expect(menu).toBeVisible();
 	await page.keyboard.press('Escape');
 	await button(page, 'Add caption').click();
 	const caption = page.getByRole('textbox', { name: 'Caption' });
 	await caption.fill('On the trail');
 	await caption.press('Enter');
 	await button(page, 'Edit image').last().click();
+	await expect(menu).toBeVisible();
 	await page.keyboard.press('Escape');
 	const overlay = group.locator('[data-node]').first().locator('.caption');
 	await overlay.getByText('On the trail').click();
@@ -124,7 +127,8 @@ test('Gallery keeps batched uploads, order and captions through history and Prev
 	await expect(group.locator('[data-node]').first()).toContainText('On the trail');
 	await group.locator('[data-node]').first().press('ArrowRight');
 	await expect(group.locator('[data-node]').nth(1)).toContainText('On the trail');
-	await group.locator('[data-settings-button]').click();
+	await group.locator('[data-node]').nth(1).press('Enter');
+	await expect(menu).toBeVisible();
 	await page.getByLabel('Alt text', { exact: true }).fill('Corgi');
 	const url = page.getByRole('textbox', { name: 'URL', exact: true });
 	await url.fill('https://example.org/trail');
@@ -325,9 +329,17 @@ test('Carousel photos share one keyboard menu and keep their controls after reor
 	const first = slides.first();
 	const second = slides.nth(1);
 	const original = await first.locator('img').getAttribute('src');
+	const rail = group.locator('[data-layout=carousel]');
+	const width = await rail.evaluate((el) => el.scrollWidth);
 	await first.press('Enter');
 	const menu = page.getByRole('dialog', { name: 'Edit image' });
 	await expect(page.getByRole('dialog')).toHaveCount(1);
+	await expect(menu).toBeInViewport({ ratio: 1 });
+	const track = (await rail.boundingBox())!;
+	const panel = (await menu.boundingBox())!;
+	expect(panel.x).toBeGreaterThanOrEqual(track.x - 1);
+	expect(panel.x + panel.width).toBeLessThanOrEqual(track.x + track.width + 1);
+	expect(await rail.evaluate((el) => el.scrollWidth)).toBe(width);
 	await expect(menu.getByLabel('URL')).toBeVisible();
 	await expect(menu.getByRole('button', { name: 'Crop' })).toBeVisible();
 	await menu.getByLabel('Alt text').fill('Puppy');
@@ -430,10 +442,10 @@ test.describe('Narrow media editor', () => {
 		const slide = group.locator('[data-node]').nth(1);
 		const edit = slide.getByRole('button', { name: 'Edit image' });
 		await edit.tap();
-		await page
-			.getByRole('dialog', { name: 'Edit image' })
-			.getByRole('button', { name: 'Crop' })
-			.tap();
+		const menu = page.getByRole('dialog', { name: 'Edit image' });
+		await expect(menu).toBeInViewport({ ratio: 0.99 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+		await menu.getByRole('button', { name: 'Crop' }).tap();
 		const done = slide.getByRole('button', { name: 'Done' });
 		await expect(done).toBeInViewport({ ratio: 1 });
 		await expect(
@@ -441,8 +453,10 @@ test.describe('Narrow media editor', () => {
 				'.grip:visible, .card-label:visible, [data-remove]:visible, .edit-image:visible'
 			)
 		).toHaveCount(0);
-		const reset = (await slide.getByRole('button', { name: 'Reset' }).boundingBox())!;
-		const finish = (await done.boundingBox())!;
+		// Measure both in one frame while the phone sheet's scroll adjustment settles.
+		const [reset, finish] = await slide
+			.getByRole('button', { name: /^(Reset|Done)$/ })
+			.evaluateAll((buttons) => buttons.map((el) => el.getBoundingClientRect().toJSON()));
 		expect(finish.y).toBeCloseTo(reset.y);
 		expect(finish.x - reset.x - reset.width).toBeLessThan(10);
 		await slide.getByRole('slider', { name: 'Zoom' }).fill('180');
@@ -504,9 +518,9 @@ test.describe('Narrow media editor', () => {
 			const caption = tile.getByRole('button', { name: 'Add caption' });
 			await caption.tap();
 			await tile.getByRole('textbox', { name: 'Caption' }).press('Enter');
-			const crop = tile.getByRole('button', { name: 'Crop image' });
 			const before = (await tile.boundingBox())!;
-			await crop.tap();
+			await tile.tap();
+			await button(page, 'Crop').tap();
 			const done = button(page, 'Done');
 			const zoom = page.getByRole('dialog').getByRole('slider', { name: 'Zoom' });
 			await expect(zoom).toBeVisible();
@@ -533,13 +547,19 @@ test.describe('Narrow media editor', () => {
 		const tile = group.locator('[data-media-id]').last();
 		await tile.scrollIntoViewIfNeeded();
 		const height = await group.evaluate((el) => el.offsetHeight);
+		await expect(group.locator('[data-remove]')).toHaveCount(0);
 		await tile.tap();
 		await button(page, 'Close dialog').tap();
-		const replace = tile.getByRole('button', { name: 'Replace photo' });
-		await expect(replace).toBeVisible();
-		await expect(tile.getByRole('button', { name: 'Delete Image 3' })).toBeVisible();
-		await tile.getByRole('button', { name: 'Crop image' }).tap();
-		await expect(replace).toBeHidden();
+		await expect(group.locator('[data-remove]')).toHaveCount(1);
+		const remove = tile.getByRole('button', { name: 'Remove photo 3' });
+		await expect(remove).toBeVisible();
+		await expect(
+			tile.getByRole('button', { name: /Replace photo|Settings|Crop image/ })
+		).toHaveCount(0);
+		await tile.tap();
+		await expect(button(page, 'Replace')).toBeVisible();
+		await button(page, 'Crop').tap();
+		await expect(remove).toBeHidden();
 		await page.getByRole('slider', { name: 'Zoom' }).fill('180');
 		await expect(tile.locator('img')).toHaveCSS('transform', 'matrix(1.8, 0, 0, 1.8, 0, 0)');
 		await button(page, 'Done').tap();
@@ -549,11 +569,15 @@ test.describe('Narrow media editor', () => {
 		await caption.evaluate((el) =>
 			window.scrollBy(0, el.getBoundingClientRect().top - (innerHeight - 110))
 		);
-		const box = (await replace.boundingBox())!;
+		const box = (await remove.boundingBox())!;
+		expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
 		const tileBox = (await tile.boundingBox())!;
 		expect(box.y).toBeLessThan(tileBox.y + tileBox.height / 2);
 		await caption.tap();
 		await expect(group.getByRole('textbox', { name: 'Caption' })).toBeFocused();
+		await page.keyboard.press('Escape');
+		await remove.tap();
+		await expect(group.locator('img[data-photo]')).toHaveCount(2);
 	});
 
 	test('Gallery takes a dropped file as Replace on the top half and Add on the bottom', async ({

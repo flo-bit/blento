@@ -10,13 +10,13 @@
 		ed,
 		handle,
 		open = $bindable(false),
-		offer,
+		choosing,
 		onregistration
 	}: {
 		ed: EditorState;
 		handle: string;
 		open?: boolean;
-		offer: boolean;
+		choosing: boolean;
 		onregistration: (url: string | null, free: boolean) => void;
 	} = $props();
 	const root = subdomainRoot();
@@ -30,46 +30,34 @@
 	let error = $state('');
 	let checking = $state(false);
 	let mode = $state<'overview' | 'name' | 'release' | 'rename'>('overview');
-	let offered = false;
-	let firstFor: string | undefined;
 	let draftUrl = $derived(freeCanonical(ed.doc.site.value.canonicalUrl, current));
 	let generation = 0;
 	let retry = $state(0);
 
 	$effect(() => {
 		const did = owner;
-		const visible = open;
-		const prompt = offer && !offered;
+		if (!open) return;
+		const prompt = choosing;
 		void retry;
-		if (!visible && !prompt) return;
 		const id = ++generation;
 		const abort = new AbortController();
 		busy = false;
 		error = '';
 		mode = 'overview';
-		if (prompt) offered = true;
-		if (visible && firstFor === did) {
-			firstFor = undefined;
-			mode = 'name';
-		} else {
-			loaded = false;
-			void domainRequest(did, { free: true, signal: abort.signal })
-				.then((result) => {
-					if (id !== generation || ed.did !== did) return;
-					current = result.name;
-					if (!visible && current) return;
-					if (!visible) {
-						firstFor = did;
-						open = true;
-					}
-					name = current ?? suggestName(handle);
-					loaded = true;
-				})
-				.catch(() => {
-					if (!abort.signal.aborted)
-						error = 'Couldn’t load your address. Check your account and try again.';
-				});
-		}
+		loaded = false;
+		void domainRequest(did, { free: true, signal: abort.signal })
+			.then((result) => {
+				if (id !== generation || ed.did !== did) return;
+				current = result.name;
+				onregistration(current ? subdomainUrl(current) : null, true);
+				if (prompt && !current) mode = 'name';
+				name = current ?? suggestName(handle);
+				loaded = true;
+			})
+			.catch(() => {
+				if (!abort.signal.aborted)
+					error = 'Couldn’t load your address. Check your account and try again.';
+			});
 		return () => {
 			generation++;
 			abort.abort();
@@ -122,6 +110,8 @@
 				body: release ? undefined : { name }
 			});
 			if (generation !== id || ed.did !== did || !open) return;
+			if (!release && result.name !== name)
+				throw new Error('Couldn’t confirm this address. Reopen Domains to check.');
 			current = result.name;
 			onregistration(current ? subdomainUrl(current) : null, true);
 			const url = freeCanonical(ed.doc.site.value.canonicalUrl, current);
@@ -131,10 +121,11 @@
 				return;
 			}
 			open = false;
-			ed.say(
-				(release ? 'Address released.' : `${current}.${root} is yours.`) +
-					(url === undefined ? '' : ' Publish to update site links.')
-			);
+			if (!choosing)
+				ed.say(
+					(release ? 'Address released.' : `${current}.${root} is yours.`) +
+						(url === undefined ? '' : ' Publish to update site links.')
+				);
 		} catch (cause) {
 			if (generation === id)
 				error = cause instanceof Error ? cause.message : 'Reopen Domains to check the address.';

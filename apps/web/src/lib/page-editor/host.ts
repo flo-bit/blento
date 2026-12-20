@@ -89,7 +89,9 @@ export interface BlentoHostOptions {
 	legacy?: () => Promise<PageDocument>;
 }
 
-export function blentoHost(options: BlentoHostOptions): PageHost {
+export function blentoHost(
+	options: BlentoHostOptions
+): PageHost & { drafts?: ReturnType<typeof idbDrafts> } {
 	const session = options.viewer?.did;
 	const own = (repo: string) => {
 		if (!session || repo !== session) {

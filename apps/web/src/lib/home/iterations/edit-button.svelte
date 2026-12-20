@@ -69,6 +69,8 @@
 		try {
 			if (onpick) {
 				await onpick(layout, choice);
+				// An editor may ask for confirmation and stay on the picker.
+				busy = false;
 				return;
 			}
 			const { readTrial, trialWriter } = await import('#lib/page-editor/guest.ts');

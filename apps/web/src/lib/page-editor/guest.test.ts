@@ -65,6 +65,37 @@ describe('Guest draft revisions', () => {
 		expect(change.mock.calls[1][0]).toBe(change.mock.calls[0][1]!.revision);
 		expect(change.mock.calls[1][1]!.doc).toBe(ed.doc);
 	});
+	it('replaces only the committed draft and never gives the old editor the new revision', async () => {
+		const commit = Promise.withResolvers<boolean>();
+		const change = vi
+			.fn<NonNullable<Parameters<typeof trialWriter>[1]>>()
+			.mockReturnValueOnce(commit.promise)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValue(false);
+		const writer = trialWriter(undefined, change);
+		const pending = writer.write(newGuest());
+		await Promise.resolve();
+		const copy = {
+			doc: newGuest(),
+			images: new Map([['blob:photo', new Blob(['image'])]]),
+			siteFiles: [new ArrayBuffer(8)]
+		};
+		const current = () => true;
+		const switching = writer.replace(copy, current);
+		const late = writer.write(newGuest());
+		await Promise.resolve();
+		expect(change).toHaveBeenCalledTimes(1);
+		commit.resolve(true);
+		expect(await Promise.all([pending, switching, late])).toEqual([true, true, false]);
+		const revision = change.mock.calls[0][1]!.revision;
+		expect(change.mock.calls[1]).toEqual([
+			revision,
+			{ ...copy, revision: expect.any(String) },
+			current
+		]);
+		expect(change.mock.calls[1][1]!.revision).not.toBe(revision);
+		expect(change.mock.calls[2][0]).toBe(revision);
+	});
 	it('reads stored photos into blobs of their own, so a later save cannot break them', async () => {
 		// Firefox backs a stored Blob by the IndexedDB record that the next autosave replaces.
 		const stored = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
@@ -96,7 +127,9 @@ describe('Guest draft revisions', () => {
 		});
 		const create = vi.spyOn(URL, 'createObjectURL');
 		try {
-			const trial = (await readTrial())!;
+			expect(await readTrial('draft', 'older')).toBeUndefined();
+			expect(create).not.toHaveBeenCalled();
+			const trial = (await readTrial('draft', 'r1'))!;
 			const blobs = create.mock.calls.map(([blob]) => blob as Blob);
 			expect(blobs).toHaveLength(2);
 			expect(blobs).not.toContain(stored);

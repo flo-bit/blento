@@ -94,12 +94,70 @@ test('the starter offers redo and standalone writing follows the same history as
 
 async function startSections(
 	page: Page,
-	parts: { kind: string; options?: Record<string, string> }[] = [{ kind: 'text' }, { kind: 'grid' }]
+	parts: { kind: string; options?: Record<string, string>; frame?: Record<string, string> }[] = [
+		{ kind: 'text' },
+		{ kind: 'grid' }
+	]
 ) {
 	const layout = Buffer.from(JSON.stringify({ version: 1, parts })).toString('base64url');
 	await page.goto(`/edit/try#layout=${layout}`);
 	await button(page, 'Use this layout').click();
 }
+
+test('Text fills its column up to Normal without narrowing Wide or Full backgrounds', async ({
+	page
+}) => {
+	const parts = ['narrow', 'normal', 'wide', 'full'].map((width) => ({
+		kind: 'text',
+		frame: { width, surface: 'wash' }
+	}));
+	await startSections(page, [
+		...parts,
+		{ kind: 'text' },
+		{ kind: 'text', frame: { textMeasure: 'narrow' } }
+	]);
+	const fields = page.getByRole('textbox', { name: 'Text', exact: true });
+	for (let i = 0; i < 6; i++)
+		await fields.nth(i).fill('Notes from the coast. ' + 'longword'.repeat(12));
+	const paragraphs = page.locator('[data-atmo-site=editor] .text-section .prose p');
+	for (const preview of [false, true]) {
+		if (preview) {
+			await button(page, 'Preview').click();
+			await expect(page.locator('[data-preview]')).toBeVisible();
+		}
+		await expect(paragraphs).toHaveCount(6);
+		for (const width of [1440, 800, 390]) {
+			await page.setViewportSize({ width, height: 900 });
+			const sizes = await paragraphs.evaluateAll((ps) =>
+				ps.map((p) => {
+					const frame = p.closest('.text-section')!.getBoundingClientRect();
+					const text = p.getBoundingClientRect();
+					return {
+						frame: frame.width,
+						width: text.width,
+						center: text.left + text.width / 2,
+						overflow: p.scrollWidth > p.clientWidth
+					};
+				})
+			);
+			const [narrow, normal, wide, full, auto, measured] = sizes;
+			const gutter = width === 1440 ? 40 : width === 800 ? 24 : 16;
+			for (const box of [narrow, normal, auto]) expect(box.width).toBe(box.frame - 2 * gutter);
+			for (const box of [narrow, normal, wide, full, auto]) expect(box.center).toBe(width / 2);
+			expect(wide.width).toBe(normal.width);
+			expect(full.width).toBe(normal.width);
+			expect(sizes.some((s) => s.overflow)).toBe(false);
+			if (width === 1440) {
+				expect([narrow.frame, normal.frame, wide.frame, full.frame]).toEqual([
+					576, 896, 1280, 1440
+				]);
+				expect(measured.width).toBeLessThan(normal.width);
+			}
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		}
+		await page.setViewportSize({ width: 1440, height: 900 });
+	}
+});
 
 test('Escape from Now card insertion returns to the local trigger', async ({ page }) => {
 	await startSections(page, [{ kind: 'now' }]);
@@ -110,6 +168,54 @@ test('Escape from Now card insertion returns to the local trigger', async ({ pag
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(add).toBeFocused();
 });
+
+for (const [kind, action] of [
+	['Image', 'Edit image'],
+	['Clock', 'Change timezone']
+]) {
+	test(`full-width ${kind} opens its editor over the action without widening the page`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1360, height: 900 });
+		await startSections(page, [
+			{ kind: 'card', frame: { width: 'full' }, options: { frame: 'bleed', height: 'regular' } },
+			{ kind: 'grid' }
+		]);
+		await button(page, 'Choose content').click();
+		const picker = kind === 'Image' ? page.waitForEvent('filechooser') : null;
+		await page.getByRole('dialog').getByRole('button', { name: kind, exact: true }).click();
+		if (picker) await (await picker).setFiles('static/home/corgi.webp');
+		const edit = button(page, action);
+		await edit.hover();
+		const pill = (await edit.locator('.edit-pill').boundingBox())!;
+		expect((await edit.boundingBox())!.width).toBe(1360);
+		const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+		const before = await width();
+		await edit.click();
+		const panel = page.getByRole('dialog', { name: action });
+		await expect(panel).toBeInViewport({ ratio: 1 });
+		await expect
+			.poll(async () => {
+				const box = (await panel.boundingBox())!;
+				return Math.hypot(
+					box.x + box.width / 2 - pill.x - pill.width / 2,
+					box.y + box.height / 2 - pill.y - pill.height / 2
+				);
+			})
+			.toBeLessThan(2);
+		expect(await width()).toBe(before);
+		await page.setViewportSize({ width: 820, height: 360 });
+		await page.evaluate(() => window.scrollTo(0, 300));
+		await expect(panel).toBeInViewport({ ratio: 1 });
+		await expect.poll(async () => (await panel.boundingBox())!.y).toBeGreaterThan(56);
+		expect(await width()).toBe(820);
+		await page.keyboard.press('Escape');
+		await expect(panel).toHaveCount(0);
+		await expect(page.locator('[data-solo] :focus')).toHaveCount(1);
+		await button(page, 'Preview').click();
+		await expect(edit).toHaveCount(0);
+	});
+}
 
 test.describe('full-bleed Card section', () => {
 	test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true });
@@ -125,6 +231,11 @@ test.describe('full-bleed Card section', () => {
 		// A sized clock puts its own label action in the top left rather than the middle.
 		await card.getByRole('button', { name: 'Settings', exact: true }).tap();
 		await page.getByRole('radio', { name: 'Analog' }).tap();
+		await page.keyboard.press('Escape');
+		await button(page, 'Change timezone').tap();
+		const sheet = page.getByRole('dialog', { name: 'Change timezone' });
+		await expect(sheet.getByText('Timezone', { exact: true })).toBeInViewport({ ratio: 1 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 		await page.keyboard.press('Escape');
 		const label = card.getByRole('button', { name: 'Add label' });
 		await expect(label).toBeVisible();
@@ -349,20 +460,24 @@ test('a layout link is optional, opens with consent and never replaces an existi
 			}
 		})
 	);
-	await b('Templates').click();
-	await page.getByRole('button', { name: /^Product/ }).click();
-	await b('Start editing').click();
+	if ((await b('Templates: Blank').getAttribute('aria-expanded')) !== 'true')
+		await b('Templates: Blank').click();
+	await b('Links').click();
+	await b('Start editing: Links').click();
+	const original = await page.locator('[data-section]').first().getAttribute('data-section');
 	await b('Site settings').click();
 	await page.getByLabel('Site name', { exact: true }).fill('Secret sender');
 	await page.getByText('Share this page’s layout').click();
-	const share = page.getByRole('checkbox', { name: /Use this layout/ });
+	const share = page.getByRole('checkbox', { name: /Build a page like this/ });
 	await expect(share).not.toBeChecked();
 	await share.check();
 	await b('Copy layout link').click();
 	const url = await page.locator('body').getAttribute('data-clip');
 	expect(url).toContain('/edit/try#layout=');
 	const hash = new URL(url!).hash;
-	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toContain('Secret sender');
+	expect(Buffer.from(hash.slice(8), 'base64url').toString()).not.toMatch(
+		/Secret sender|App directory|atmo.tools|https?:/
+	);
 	await page.keyboard.press('Escape');
 	await saved(page);
 	await page.reload();
@@ -379,7 +494,8 @@ test('a layout link is optional, opens with consent and never replaces an existi
 	await b('Add as new page').click();
 	await expect(page.locator('[data-section="section-1"]')).toBeVisible();
 	await b('Undo').click();
-	await expect(page.locator('[data-section="hero"]')).toBeVisible();
+	await expect(page.locator(`[data-section="${original}"]`)).toBeVisible();
+	await expect(page.getByText('App directory', { exact: true })).toBeVisible();
 	await b('Site settings').click();
 	await expect(page.getByLabel('Site name', { exact: true })).toHaveValue('Secret sender');
 });

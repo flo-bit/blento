@@ -16,6 +16,79 @@ function fixture() {
 	return { repo, host, initial, open };
 }
 
+it('publishes without a domain or chosen images and celebrates only the first full write', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('bento');
+	expect(ed.publishLabel).toBe('Publish');
+	expect(repo.log).toEqual([]);
+	const first = ed.save();
+	expect(ed.publishLabel).toBe('Publishing…');
+	expect(await ed.save()).toBeUndefined();
+	expect(await first).toEqual({ details: '' });
+	expect(ed.note).toBeNull();
+	expect(ed.publishLabel).toBe('Published');
+	expect(repo.get('page.atmo.site', 'self')).not.toHaveProperty('canonicalUrl');
+	ed.setSiteText('name', 'Updated');
+	expect(ed.publishLabel).toBe('Publish changes');
+	expect(await ed.save()).toBeUndefined();
+	expect(ed.note?.text).toBe('Changes published');
+	expect(ed.publishLabel).toBe('Published');
+});
+
+it('shares only confirmed metadata across first publish, local edits, replay and updates', async () => {
+	const { repo, open, host, initial } = fixture();
+	const ed = open();
+	ed.start('bento');
+	ed.setSiteText('name', 'First garden');
+	ed.setSiteText('description', 'Published description');
+	ed.setScheme('dark');
+	const image = repo.seedBlob(new Uint8Array([1]), 'image/png');
+	const imageCid = image.ref.$link;
+	ed.setSharingImage('openGraphImage', image);
+	expect(ed.publishedDetails).toBeUndefined();
+	expect(await ed.save()).toEqual({ details: '' });
+	const first = structuredClone(ed.publishedDetails);
+	expect(first).toMatchObject({
+		title: 'First garden',
+		imageCid,
+		story: { description: 'Published description', theme: { scheme: 'dark' } }
+	});
+	ed.setSiteText('name', 'Next garden');
+	ed.setSiteText('description', 'Not yet public');
+	ed.setScheme('light');
+	ed.setSharingImage('openGraphImage');
+	expect(ed.publishedDetails).toEqual(first);
+	await ed.core.drafts.flush();
+	const next = open(await loadStored(host, initial));
+	await next.restoreDrafts();
+	expect(next.doc.site.value.name).toBe('Next garden');
+	expect(next.publishedDetails).toEqual(first);
+	repo.fail = (call) => call.startsWith('putRecord ');
+	await next.save();
+	expect(next.publishedDetails).toEqual(first);
+	repo.fail = () => false;
+	await next.save();
+	expect(next.publishedDetails).toMatchObject({
+		title: 'Next garden',
+		imageCid: undefined,
+		story: { description: 'Not yet public', theme: { scheme: 'light' } }
+	});
+});
+
+it('keeps the first publish retryable after a refused write, without celebrating or a second toast', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('bento');
+	repo.fail = (call) => call.startsWith('putRecord ');
+	expect(await ed.save()).toBeUndefined();
+	expect(ed.snap.lastSave?.error).toBeDefined();
+	expect(ed.note).toBeNull();
+	expect(ed.publishLabel).toBe('Publish');
+	repo.fail = () => false;
+	expect(await ed.save()).toEqual({ details: '' });
+});
+
 it('keeps domain changes in the signed-in draft until publication, including removal', async () => {
 	const { repo, open, host, initial } = fixture();
 	const ed = open();
@@ -63,7 +136,7 @@ it('does not adopt the winning publisher’s page CID after an overlapping first
 	const stale = open();
 	stale.start('bento');
 	stale.addFromUrl('https://stale.test');
-	await stale.save();
+	expect(await stale.save()).toBeUndefined();
 	expect(raced).toBe(true);
 	expect(stale.publish).toBe('conflict');
 	expect(repo.get('page.atmo.page', key)).toEqual(winner.page.value);
@@ -94,8 +167,10 @@ it('warns on a partial first save and can retry its own successful page write', 
 	const ed = open();
 	ed.start('bento');
 	repo.fail = (call) => call === 'putRecord page.atmo.site/self';
-	await ed.save();
+	expect(await ed.save()).toBeUndefined();
 	expect(ed.partialPublish).toBe(true);
+	expect(ed.partialMessage).toContain('new site isn’t live yet');
+	expect(ed.note).toBeNull();
 	expect(ed.page.cid).toBeTruthy();
 	repo.fail = () => false;
 	ed.addFromUrl('https://retry.test');
@@ -103,6 +178,67 @@ it('warns on a partial first save and can retry its own successful page write', 
 	expect(ed.doc.site.cid).toBeTruthy();
 	expect(ed.partialPublish).toBe(false);
 	expect(repo.get('page.atmo.page', key)).toEqual(ed.page.value);
+});
+
+it('retries a failed deletion after site/self as an update without claiming first success', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('multipage');
+	repo.fail = (call) => call === 'putRecord page.atmo.site/self';
+	expect(await ed.save()).toBeUndefined();
+	const other = ed.pages.find((page) => page !== ed.home)!;
+	expect(other.cid).toBeTruthy();
+	ed.removePage(other);
+	repo.fail = (call) => call.startsWith('deleteRecord ');
+	expect(await ed.save()).toBeUndefined();
+	expect(ed.doc.site.cid).toBeTruthy();
+	expect(ed.partialPublish).toBe(true);
+	expect(ed.partialMessage).toContain('already public');
+	expect(ed.publishedDetails).toBeUndefined();
+	expect(ed.publishLabel).toBe('Publish changes');
+	expect(ed.note?.action?.label).toBe('Try again');
+	repo.fail = () => false;
+	ed.runNoteAction();
+	await expect.poll(() => ed.publishLabel).toBe('Published');
+	expect(ed.partialPublish).toBe(false);
+	expect(ed.note?.text).toBe('Changes published');
+	expect(repo.get('page.atmo.page', other.rkey)).toBeUndefined();
+	expect(repo.log.filter((line) => line === 'putRecord page.atmo.site/self')).toHaveLength(2);
+});
+
+it('distinguishes a first site that went live with newer local edits still pending', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('bento');
+	ed.setSiteText('name', 'First version');
+	const saving = ed.save();
+	ed.setSiteText('name', 'Still local');
+	expect(await saving).toBeUndefined();
+	expect(repo.get('page.atmo.site', 'self')).toMatchObject({ name: 'First version' });
+	expect(ed.doc.site.value.name).toBe('Still local');
+	expect(ed.publishedDetails).toBeUndefined();
+	expect(ed.note?.text).toBe('Your site is live. You still have unpublished changes.');
+	expect(ed.publishLabel).toBe('Publish changes');
+});
+
+it('the explicit blank Blento base never authorizes a different viewer or replaces a new site', async () => {
+	const { repo, host, initial, open } = fixture();
+	repo.seed('app.blento.card', 'original', { text: 'Original' });
+	host.legacy = { migrate: async () => initial };
+	host.viewer = { did: 'did:example:other' };
+	const foreign = open();
+	foreign.start('bento');
+	expect(await foreign.save()).toBeUndefined();
+	expect(foreign.snap.lastSave?.error).toMatchObject({ kind: 'blocked', reason: 'owner' });
+	host.viewer = { did: owner };
+	const ed = open();
+	ed.start('bento');
+	repo.seed('page.atmo.site', 'self', { name: 'Other tab' });
+	expect(await ed.save()).toBeUndefined();
+	expect(ed.publish).toBe('conflict');
+	expect(repo.get('page.atmo.site', 'self')).toEqual({ name: 'Other tab' });
+	expect(repo.get('app.blento.card', 'original')).toEqual({ text: 'Original' });
+	expect(repo.log.filter((line) => line.startsWith('putRecord '))).toEqual([]);
 });
 
 it('discarding an old conflict does not delete a newer signed-in draft', async () => {

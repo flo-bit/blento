@@ -94,6 +94,18 @@
 		font-family: var(--theme-font-body);
 	}
 
+	/* Automatic Text sections have no frame but use the same inset as Normal. */
+	.section-frame,
+	.text-section {
+		--frame-gutter: clamp(1rem, 3cqw, 2.5rem);
+	}
+	.text-section {
+		padding-inline: var(--frame-gutter);
+	}
+	.text-section > .prose {
+		overflow-wrap: anywhere;
+	}
+
 	/* The same frame applies to the canvas, Preview and the published page. */
 	.atmo-framed-image,
 	.profile-avatar img {
@@ -402,7 +414,9 @@
 :is([data-atmo-site], .section-frame)[data-text-measure] .prose.text-center :is(p, ol, ul) {
 	margin-inline: auto;
 }
-:is([data-atmo-site], .section-frame)[data-text-measure] .prose.text-right :is(p, ol, ul) {
+:is([data-atmo-site], .section-frame)[data-text-measure]
+	:is(.prose.text-right, .text-section > .prose.text-end)
+	:is(p, ol, ul) {
 	margin-inline-start: auto;
 }
 

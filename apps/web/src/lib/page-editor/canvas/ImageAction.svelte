@@ -91,7 +91,7 @@
 	data-draggable
 	aria-label="Edit image"
 	aria-expanded={expanded}
-	data-settings-button={card ? '' : undefined}
+	data-settings-button={card ? 'center' : undefined}
 	class="edit-image absolute inset-0 grid size-full cursor-pointer place-items-center rounded-[inherit]"
 	hidden={active}
 	use:photoDrop={{ disabled: externalDrop || active, replace }}
@@ -168,7 +168,7 @@
 		title="Edit image"
 		{anchor}
 		toggleAnchor
-		side="right"
+		side="center"
 		bind:open
 		onCloseAutoFocus={(event) => {
 			if (cropping) event.preventDefault();

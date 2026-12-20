@@ -1,29 +1,42 @@
 <script lang="ts">
 	import { Avatar, Button, Menu, MenuItem, MenuSeparator, Modal } from '@atmo-dev/kit';
-	import { ChartColumn, ExternalLink, LogOut, Share2, UserRound } from '@sketchyicons/svelte';
+	import {
+		ChartColumn,
+		ExternalLink,
+		LogOut,
+		RotateCcw,
+		Share2,
+		UserRound
+	} from '@sketchyicons/svelte';
+	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
+	import type { PublishedWebsite } from '#lib/components/qr/website.ts';
 	import { editorViews } from '#lib/website/analytics/analytics.remote.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import DeleteWebsite from './DeleteWebsite.svelte';
 
 	let {
 		ed,
+		website,
 		handle,
 		avatar,
 		href,
 		write,
 		preparing,
 		draftConflict,
+		discard,
 		active = $bindable(false),
 		leaving = $bindable(false)
 	}: {
 		ed: EditorState;
+		website: PublishedWebsite;
 		handle: string;
 		avatar?: string;
 		href: string;
 		write: boolean;
 		preparing: boolean;
 		draftConflict: boolean;
+		discard?: (reviewed: PageDocument) => Promise<string | undefined>;
 		active?: boolean;
 		leaving?: boolean;
 	} = $props();
@@ -35,9 +48,11 @@
 		| 'Account settings'
 		| 'Analytics'
 		| 'Sign out'
+		| 'Discard unpublished changes?'
 		| 'Delete website'
 		| 'Website deleted'
 	>();
+	let reviewed = $state.raw<PageDocument>();
 	let busy = $state(false);
 	let error = $state('');
 	const identity = $derived(handle && handle !== 'handle.invalid' ? `@${handle}` : ed.did);
@@ -45,11 +60,13 @@
 	const pending = $derived(preparing || ed.publish === 'saving' || ed.snap.saving);
 	const changed = $derived(
 		ed.snap.dirty ||
+			ed.mapSnapshots.pending ||
 			draftConflict ||
 			ed.stale.length > 0 ||
 			ed.partialPublish ||
 			ed.doc.tasks.some((task) => task.kind === 'uploadImage')
 	);
+	const canDiscard = $derived(!!discard && ed.hasDiscardableChanges && !draftConflict);
 	const windows = [
 		['day', 'Last 24 hours'],
 		['week', 'Last 7 days'],
@@ -66,7 +83,15 @@
 			return;
 		}
 		dialog = undefined;
+		reviewed = undefined;
 		error = '';
+	}
+
+	async function confirmDiscard() {
+		if (busy || !reviewed || !discard) return;
+		busy = true;
+		error = (await discard(reviewed)) ?? '';
+		busy = false;
 	}
 
 	async function signOut(confirmed = false) {
@@ -103,7 +128,7 @@
 <Menu
 	label="Account"
 	align="start"
-	class="max-h-[calc(100dvh-5rem)] w-60 overflow-y-auto"
+	class="max-h-[calc(100dvh-5rem)] {canDiscard ? 'w-72' : 'w-60'} overflow-y-auto"
 	bind:open={menu}
 	onCloseAutoFocus={(event) => {
 		if (dialog) event.preventDefault();
@@ -125,6 +150,18 @@
 	{#if published}
 		<MenuItem icon={ExternalLink} {href} target="_blank">View website</MenuItem>
 		<MenuItem icon={Share2} onselect={() => (dialog = 'Share website')}>Share website</MenuItem>
+		{#if canDiscard}
+			<MenuItem
+				icon={RotateCcw}
+				disabled={pending}
+				onselect={() => {
+					reviewed = ed.doc;
+					dialog = 'Discard unpublished changes?';
+				}}
+			>
+				Discard unpublished changes…
+			</MenuItem>
+		{/if}
 	{/if}
 	<MenuItem
 		icon={ChartColumn}
@@ -159,7 +196,7 @@
 >
 	<div class="grid min-w-0 gap-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
 		{#if dialog === 'Share website' && published}
-			{#key href}<ShareLink {href} />{/key}
+			{#key href}<ShareLink {href} {website} />{/key}
 		{:else if dialog === 'Analytics' && stats}
 			{#await stats}
 				<p role="status">Loading page views…</p>
@@ -199,6 +236,27 @@
 					</Button>
 				</div>
 			{/if}
+		{:else if dialog === 'Discard unpublished changes?'}
+			<p>
+				Remove all unpublished edits for <strong>{identity}</strong> from this browser, including changes
+				to every page, site settings and local media? This can’t be undone.
+			</p>
+			<p>The editor will reopen the latest published version. Your live website won’t change.</p>
+			{#if error}<p role="alert">{error}</p>
+			{:else if !canDiscard || reviewed !== ed.doc}<p role="alert">
+					The draft changed. Check your edits and try again.
+				</p>{/if}
+			<div class="flex flex-wrap justify-end gap-2">
+				<Button variant="secondary" data-autofocus disabled={busy} onclick={close}>Cancel</Button>
+				<Button
+					class="bg-red-700 text-white hover:bg-red-800 dark:bg-red-700 dark:text-white dark:hover:bg-red-800"
+					loading={busy}
+					disabled={busy || pending || !canDiscard || reviewed !== ed.doc}
+					onclick={confirmDiscard}
+				>
+					Discard changes
+				</Button>
+			</div>
 		{:else if dialog === 'Delete website'}
 			<DeleteWebsite
 				{ed}

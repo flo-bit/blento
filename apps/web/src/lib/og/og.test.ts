@@ -5,6 +5,7 @@ import { autoLayout, fits, LAYOUTS, pickLayout } from './card.ts';
 import { fixtures } from './fixtures.ts';
 import { cardImages, clean, layoutNode, plain } from './layouts.ts';
 import { localAssets } from './local-assets.ts';
+import { renderPreviews } from './preview.ts';
 import { readShare } from './read.ts';
 import { renderShareCard, withoutImages } from './render.ts';
 import { shareCard, shareUrl, shareVersion } from './share.ts';
@@ -29,6 +30,20 @@ const blob = (cid: string, mimeType = 'image/jpeg') => ({
 	size: 1000
 });
 const CID = (c: string) => `bafkrei${c.repeat(52)}`;
+
+it('draws just the public layout for a first review, including a site with no photos', async () => {
+	const assets = localAssets(() => undefined);
+	for (const shareCard of [undefined, 'editorial']) {
+		const source = {
+			site: { name: 'Paper Zoo', description: 'Prints', theme: { shareCard } },
+			page: {}
+		};
+		const result = await renderPreviews(source, assets, true);
+		expect(result.images).toHaveLength(1);
+		expect(result.images[0].layout).toBe(shareCard ?? 'profile');
+		expect(result.images[0].src).toMatch(/^data:image\/jpeg;base64,\/9j/);
+	}
+});
 
 describe('reading a page', () => {
 	it('takes cards from the stored page, not from anyone else', () => {

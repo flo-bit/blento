@@ -122,6 +122,7 @@
 			<Sheet
 				bind:open={photoOpen}
 				anchor={photoButton}
+				side="center"
 				toggleAnchor
 				title="Edit image"
 				class="w-fit"

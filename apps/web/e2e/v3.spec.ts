@@ -7,7 +7,15 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { atmoPerson, clearRecords, getRecord, putRecord, records, type Person } from './network';
+import {
+	atmoPerson,
+	clearRecords,
+	getRecord,
+	putRecord,
+	records,
+	publish,
+	type Person
+} from './network';
 
 test.skip(process.env.E2E_EDITOR !== 'v3', 'needs E2E_EDITOR=v3');
 
@@ -40,13 +48,6 @@ async function open(page: Page, person: Person) {
 	// FirstPage is fixed and its ready wrapper has no height until a layout is chosen.
 	await expect(page.locator('[data-page-editor="v3"][data-ready]')).toBeAttached({
 		timeout: 120_000
-	});
-}
-
-async function publish(page: Page) {
-	await page.getByRole('button', { name: 'Publish', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Published', exact: true })).toBeVisible({
-		timeout: 60_000
 	});
 }
 
@@ -279,7 +280,7 @@ test('a conflict between two tabs: Overwrite, then Reload and Reapply', async ({
 	await page.getByLabel('Site name').fill('From tab one');
 	await publish(page);
 	await second.getByLabel('Site name').fill('From tab two');
-	await second.getByRole('button', { name: 'Publish', exact: true }).click();
+	await second.getByRole('button', { name: 'Publish changes', exact: true }).click();
 	const conflict = second.getByRole('dialog', { name: 'This site changed somewhere else' });
 	await expect(conflict).toBeVisible({ timeout: 60_000 });
 	await shot(second, '84-conflict');
@@ -290,7 +291,7 @@ test('a conflict between two tabs: Overwrite, then Reload and Reapply', async ({
 	expect((await stored(person)).site.value.name).toBe('From tab two');
 	// Tab one is stale now: Reload keeps its edit to reapply.
 	await page.getByLabel('Site name').fill('Back in tab one');
-	await page.getByRole('button', { name: 'Publish', exact: true }).click();
+	await page.getByRole('button', { name: 'Publish changes', exact: true }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Reload' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'newer version' })).toBeVisible();
 	await expect(page.getByLabel('Site name')).toHaveValue('From tab two');

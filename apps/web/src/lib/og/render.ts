@@ -5,7 +5,8 @@
 import { initSync, Renderer } from '@takumi-rs/wasm';
 import type { FontId } from '@atmo-dev/kit/page-theme';
 import { fits, pickLayout, type ImageRef, type ShareCard, type ShareContent } from './card.ts';
-import { cardIcons, cardImages, HEIGHT, imageKey, layoutNode, WIDTH } from './layouts.ts';
+import { cardGraphics, cardImages, HEIGHT, imageKey, layoutNode, WIDTH } from './layouts.ts';
+import { iconArt, miniatureArt, type Art } from '#lib/page/cards/miniature-art.ts';
 
 export interface RenderAssets {
 	wasm: WebAssembly.Module | BufferSource;
@@ -72,11 +73,16 @@ export async function drawShareCard(
 				data: await assets.font('noto-sans', weight)
 			});
 		const draw = (drawn: ShareCard, images: typeof usable) => {
-			const icons = cardIcons(drawn).flatMap(([src, platform, fill]) => {
-				const svg = assets.icon(platform)?.replace(/<svg\b/, `<svg fill="${fill}"`);
+			const root = layoutNode(drawn);
+			const icons = cardGraphics(root).flatMap((src) => {
+				const [kind, name, value, light] = src.split(':');
+				const svg =
+					kind === 'mini'
+						? miniatureArt(name as Art, value, light === '1')
+						: iconArt(assets.icon(name), `#${value}`);
 				return svg ? [{ src, data: new TextEncoder().encode(svg) }] : [];
 			});
-			return renderer.render(layoutNode(drawn) as never, {
+			return renderer.render(root as never, {
 				width: WIDTH,
 				height: HEIGHT,
 				format,
@@ -106,6 +112,13 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 	const content: ShareContent = {
 		...c,
 		avatar: ok(c.avatar),
+		grid: c.grid && {
+			...c.grid,
+			cells: c.grid.cells.map((cell) => {
+				const card = cell.card;
+				return 'image' in card ? { ...cell, card: { ...card, image: ok(card.image) } } : cell;
+			})
+		},
 		banner: ok(c.banner),
 		hero: ok(c.hero),
 		photos: c.photos.filter((p) => ok(p)),
@@ -129,6 +142,7 @@ function contentImages(c: ShareContent): string[] {
 		c.banner,
 		c.hero,
 		c.article?.cover,
+		...(c.grid?.cells.map(({ card }) => ('image' in card ? card.image : undefined)) ?? []),
 		...c.photos,
 		...c.tiles.map((t) => (t.kind === 'photo' || t.kind === 'link' ? t.image : undefined))
 	].flatMap((ref) => (ref ? [imageKey(ref)] : []));

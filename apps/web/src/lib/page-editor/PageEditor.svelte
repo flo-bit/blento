@@ -6,6 +6,9 @@
 	 * sidebar holds the structure. Every change is a core command (undo, drafts, save pipeline).
 	 */
 	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page as route } from '$app/state';
+	import { user } from '#lib/atproto/index.ts';
 	import NewLink from './ui/NewLink.svelte';
 	import DesignPicker from './design/Picker.svelte';
 	import { applyChoice, readChoice, type Choice } from './design/catalog.ts';
@@ -15,8 +18,11 @@
 	import { isSocialGroup } from '../page/social.ts';
 	import { inheritedLook, newMapStyle } from '../page/look.ts';
 	import SiteAddress from './ui/SiteAddress.svelte';
+	import FirstPublish from './ui/FirstPublish.svelte';
 	import Account from './ui/Account.svelte';
 	import { PUBLIC_DOMAIN } from '$app/env/public';
+	import { CDN_URL } from '#lib/atproto/settings.ts';
+	import { publicActor } from '#lib/components/qr/website.ts';
 	import { canonicalHost } from '#lib/subdomains/domains.ts';
 	import { subdomainsEnabled } from '#lib/subdomains/host.ts';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
@@ -27,11 +33,11 @@
 		Modal,
 		ToggleGroup,
 		ToggleGroupItem,
-		WorkspaceSidebar,
-		launchConfetti
+		WorkspaceSidebar
 	} from '@atmo-dev/kit';
 	import {
 		Eye,
+		LayoutTemplate,
 		PenLine,
 		Paintbrush,
 		Monitor,
@@ -72,6 +78,7 @@
 	import type { Component } from 'svelte';
 	import { feedMessage, leafOf, repositoryPreviews } from './bridge.ts';
 	import { loadStored } from './reload.ts';
+	import { discardChanges } from './discard.ts';
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { canvasClipboard } from './compose-clipboard.ts';
@@ -85,6 +92,8 @@
 	import GrainPicker from './ui/GrainPicker.svelte';
 	import { elementOf, familyOf, type Element } from './registry.ts';
 	import AddButton from './ui/AddButton.svelte';
+	import FloatingControl from './ui/FloatingControl.svelte';
+	import GuestTemplates from './ui/GuestTemplates.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import { pickerDrag, type PickerItem } from './picker-drag.ts';
 	import { acceptsContent, type Placement } from './placement.ts';
@@ -94,14 +103,22 @@
 	import GuestDraft from './ui/GuestDraft.svelte';
 	import NewDrawing from './ui/NewDrawing.svelte';
 	import Guide from './ui/Guide.svelte';
-	import { clearStartingPoint } from './drafts.ts';
+	import { clearStartingPoint, startingPoint, type BlentoReview } from './drafts.ts';
 	import { guestProjects } from './projects.ts';
 	import { setProjects } from '../page/projects-context.ts';
 	import { localProjects } from '../page/projects.ts';
-	import { importTrial, readTrial, type Trial, type TrialWriter } from './guest.ts';
+	import {
+		hasTrial,
+		importTrial,
+		readTrial,
+		trialRevision,
+		type Trial,
+		type TrialWriter
+	} from './guest.ts';
 	import MarkdownField from './ui/MarkdownField.svelte';
 	import Settings from './ui/Settings.svelte';
 	import Sheet, { editorSheets } from './ui/Sheet.svelte';
+	import { MapSnapshots } from './map-snapshot.svelte.ts';
 	import Sidebar from './ui/Sidebar.svelte';
 	import SiteSettings from './ui/SiteSettings.svelte';
 	import Grid from './canvas/Grid.svelte';
@@ -115,6 +132,8 @@
 	import SourceControls from './ui/SourceControls.svelte';
 	import { sectionMotion } from './canvas/section-motion.ts';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
+	import Prose from '#lib/components/site/Prose.svelte';
+	import { textAlignClasses, textSizeClasses } from '../page/cards/text/styles.ts';
 	import PhotoPaper from '#lib/atmo/view/PhotoPaper.svelte';
 	import InlineCrop from './canvas/InlineCrop.svelte';
 	import { IMAGE_MENU, type ImageMenu } from './canvas/ImageAction.svelte';
@@ -147,15 +166,18 @@
 	let {
 		data,
 		v3,
+		ondiscard,
 		contentFirst = false,
 		dress = (view) => view
 	}: {
 		/** Optional content-only workspace lock. */
 		contentFirst?: boolean;
+		ondiscard?: (doc: PageDocument, address: string) => void;
 		data: WebsiteData & { canonicalUrl?: string; authDid?: string | null };
 		v3: {
 			doc: PageDocument;
 			views: Record<string, PageView>;
+			refreshOnOpen?: boolean;
 			pds?: string;
 			guest?: {
 				failed: boolean;
@@ -165,7 +187,10 @@
 				setupNavigation?: (ed: EditorState) => void;
 			};
 			write: boolean;
-			review?: boolean;
+			review?: BlentoReview;
+			transfer?: 'ask' | 'skip' | { revision?: string };
+			choseBlank?: boolean;
+			offerBlento?: boolean;
 			base: string;
 		};
 		/** Adds to the page's look, from the theme that is shown: stored, or being tried in Design. */
@@ -175,16 +200,20 @@
 	// svelte-ignore state_referenced_locally
 	const initial = v3.doc;
 	const icons = new SiteIcons();
-	let draftConflict = $state(false);
+	let storageConflict = $state(false);
 	// svelte-ignore state_referenced_locally
 	const host = blentoHost({
 		icons,
-		onDraftConflict: () => (draftConflict = true),
+		onDraftConflict: () => (storageConflict = true),
 		blankSite: initial.origin === 'blank',
 		viewer: data.authDid ? { did: data.authDid } : null,
 		write: v3.write,
 		pds: v3.pds,
-		...(initial.origin === 'legacy' ? { legacy: async () => initial } : {})
+		// Kit refuses a first save over Blento records without a migration base.
+		// An explicit Start fresh or Continue choice freezes the blank base instead.
+		...(initial.origin === 'legacy' || (v3.choseBlank && v3.offerBlento)
+			? { legacy: async () => initial }
+			: {})
 	});
 	const guest = untrack(() => v3.guest);
 	setLibrary(() =>
@@ -200,17 +229,25 @@
 	if (guest) delete host.drafts;
 	else icons.attach(host.repo);
 	onMount(() => () => icons.dispose());
-	let trial = $state.raw<Trial>();
+	let trial = $state(false);
+	let opening = $state(false);
+	let trialProblem = $state('');
 	let publishOpen = $state(false);
 	let guestDraft = $state<ReturnType<typeof GuestDraft>>();
 	const owner = $derived(
 		!guest && data.authDid === initial.did && host.viewer?.did === initial.did
 	);
+	let acknowledged = $state(false);
+	const loss = $derived(
+		owner && !acknowledged && initial.origin === 'legacy' && typeof v3.review === 'object'
+			? v3.review
+			: undefined
+	);
 	const addresses = $derived(owner && v3.write && subdomainsEnabled());
 	let accountOpen = $state(false);
 	let leaving = $state(false);
 	let addressOpen = $state(false);
-	let offerAddress = $state(false);
+	let firstPublish = $state(false);
 	let helpOpen = $state(false);
 	let previewed = $state(false);
 	let styled = $state(false);
@@ -223,6 +260,10 @@
 		load,
 		untrack(() => contentFirst)
 	);
+	setContext(MapSnapshots, ed.mapSnapshots);
+	onMount(() => () => ed.mapSnapshots.dispose());
+	ed.checkDraftGeneration = host.drafts?.currentGeneration;
+	const draftConflict = $derived(storageConflict || ed.draftDiscarded);
 	editorCoverLinks(ed);
 	// Let Settings close during compression, but never carry a replacement
 	// into Preview, another page, or past the lifetime of this editor.
@@ -258,13 +299,34 @@
 
 	// Draft canonical URLs can be unconnected, or resurrected by Undo after a release.
 	// Use the server's verified address until a registration actually changes.
-	const actor = $derived(
-		data.handle && data.handle !== 'handle.invalid' ? data.handle : initial.did
-	);
-	const fallbackAddress = $derived(`${PUBLIC_DOMAIN || 'https://atmo.page'}/${actor}`);
+	const actor = $derived(data.handle && publicActor(data.handle) ? data.handle : initial.did);
+	const origin = PUBLIC_DOMAIN || 'https://atmo.page';
+	const fallbackAddress = $derived(`${origin}/p/${actor}`);
+	const website = $derived.by(() => {
+		const details = ed.publishedDetails;
+		return {
+			did: initial.did,
+			title: details?.title || data.profile?.displayName || actor,
+			story: details?.story,
+			image: details?.imageCid
+				? `${CDN_URL}/img/feed_fullsize/plain/${initial.did}/${details.imageCid}@jpeg`
+				: undefined
+		};
+	});
+	// canonicalSiteUrl also returns the old /<actor> redirect when no domain is bound.
+	const connected = $derived.by(() => {
+		if (!data.canonicalUrl || !URL.canParse(data.canonicalUrl)) return;
+		const url = new URL(data.canonicalUrl);
+		if (
+			url.protocol === 'https:' &&
+			url.href === `${url.origin}/` &&
+			url.origin !== new URL(origin).origin
+		)
+			return data.canonicalUrl;
+	});
 	let registered = $state<string | null>();
 	const publicAddress = $derived(
-		(registered === undefined ? data.canonicalUrl : registered) || fallbackAddress
+		(registered === undefined ? connected : registered) || fallbackAddress
 	);
 
 	// --- How the published site draws the pages ------------------------------------------------
@@ -435,7 +497,7 @@
 		const key = shape;
 		if (!firstShape) {
 			firstShape = key;
-			if (initial.origin !== 'legacy') return;
+			if (initial.origin !== 'legacy' && !v3.refreshOnOpen) return;
 		}
 		clearTimeout(refreshing);
 		refreshing = setTimeout(() => untrack(() => refresh()), 900);
@@ -503,9 +565,39 @@
 		};
 	});
 	const closeSheets = editorSheets();
+	let templatesButton = $state<HTMLButtonElement | null>(null);
+	const canBrowse = $derived(
+		guest && !ed.projects && !guest.setupNavigation && !user.pending && !user.isLoggedIn
+	);
+	// A reload can leave an earlier picker's history entry underneath this one.
+	// Never reopen one belonging to a previous editor.
+	const pickerKey = guest && crypto.randomUUID();
+	const browsing = $derived(
+		canBrowse && !ed.blank && !ed.preview && route.state.guestTemplates === pickerKey
+	);
+	// Keep the editor (including undo, pending saves and local uploads) mounted behind
+	// a shallow history entry. Back returns to the same draft, not a fresh read of storage.
+	function browse() {
+		(document.activeElement as HTMLElement | null)?.blur();
+		closeSheets();
+		ed.select(null);
+		void goto('', { shallow: true, state: { guestTemplates: pickerKey } });
+	}
+	$effect.pre(() => {
+		if (!browsing) return;
+		const top = window.scrollY;
+		window.scrollTo({ top: 0, behavior: 'instant' });
+		return () => {
+			void tick().then(() => {
+				templatesButton?.focus({ preventScroll: true });
+				window.scrollTo({ top, behavior: 'instant' });
+			});
+		};
+	});
 	let priorSidebar = false;
 	function showDesign() {
 		closeSheets();
+		ed.mapSnapshots.flush();
 		ed.select(null);
 		adding = null;
 		priorSidebar = sidebar;
@@ -571,23 +663,25 @@
 			restored = true;
 			return;
 		}
-		if (v3.review)
+		if (owner && v3.review === true)
 			ed.say(
 				'Review your Blento copy before publishing. Some cards may look different or need media.'
 			);
-		void ed
-			.restoreDrafts()
+		// A post-discard remount already retired the reviewed base in the same
+		// transaction. Never adopt a choice made after that transaction.
+		const published =
+			owner && initial.origin === 'stored' && initial.site.cid && !v3.refreshOnOpen
+				? host.drafts?.openPublished(initial.did).catch(() => {})
+				: undefined;
+		void Promise.resolve(published)
+			.then(() => ed.restoreDrafts())
 			.then(async ({ stale }) => {
 				ed.stale = stale;
-				if (ed.blank && !ed.snap.dirty && !stale.length && v3.write)
-					trial = await readTrial().catch(() => undefined);
+				if (!pristine() || v3.transfer === 'skip') return;
+				if (typeof v3.transfer === 'object') await useTrial(v3.transfer.revision);
+				else trial = await hasTrial().catch(() => false);
 			})
 			.finally(() => (restored = true));
-	});
-
-	$effect(() => {
-		if (!guest && ed.doc.site.cid && !ed.partialPublish && ed.publish === 'idle')
-			void clearStartingPoint(initial.did).catch(() => {});
 	});
 
 	// --- Adding --------------------------------------------------------------------------------
@@ -668,6 +762,9 @@
 			target = element ? { id, element } : null;
 		});
 	});
+	function cardSide(anchor?: HTMLElement | null) {
+		return anchor?.matches('[data-settings-button="center"], [data-node]') ? 'center' : 'right';
+	}
 	const imageMenu = setContext<ImageMenu>(IMAGE_MENU, new SvelteMap());
 	const imageTools = $derived(ed.selected ? imageMenu.get(ed.selected) : undefined);
 	let selected = $derived(ed.selectedNode);
@@ -708,7 +805,8 @@
 
 	let docked = $derived(sidebar && !small.current);
 	// Keep the desktop arrangement usable when the sidebar takes the canvas below 1024px.
-	let column = $derived(device === 'desktop' && !narrow && docked ? 'max-w-4xl' : 'max-w-lg');
+	let desktopColumn = $derived(device === 'desktop' && !narrow && docked);
+	let column = $derived(desktopColumn ? 'max-w-4xl' : 'max-w-lg');
 
 	// These layouts render no content until the author adds their first item.
 	const needsItems = new Set([
@@ -727,6 +825,7 @@
 	let editButton = $state<HTMLButtonElement | null>(null);
 	function togglePreview() {
 		closeSheets();
+		ed.mapSnapshots.flush();
 		if (!ed.preview) editingPosition = { page: ed.open, y: window.scrollY };
 		phonePreview = 'phone';
 		ed.preview = !ed.preview;
@@ -803,18 +902,54 @@
 		)
 			return false;
 		ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
-		trial = undefined;
-		offerAddress = true;
+		trial = false;
 		if (links.length) ed.addFromUrls(links);
 		return true;
 	}
-	function useTrial() {
-		if (!trial || !ed.blank || ed.snap.dirty || ed.stale.length) return;
+	let active = true;
+	onDestroy(() => (active = false));
+	function pristine() {
+		return (
+			active &&
+			owner &&
+			v3.write &&
+			v3.doc.did === initial.did &&
+			ed.doc.origin === 'blank' &&
+			ed.unpublished &&
+			ed.blank &&
+			!ed.snap.dirty &&
+			!ed.stale.length &&
+			!draftConflict
+		);
+	}
+	async function useTrial(expected?: string) {
+		if (opening || !pristine()) return;
+		opening = true;
+		trialProblem = '';
 		try {
-			startCopy(trial);
+			const copy = await readTrial('draft', expected);
+			const { base, existing } = await startingPoint(initial.did);
+			if (
+				!pristine() ||
+				existing ||
+				!!base !== !!v3.choseBlank ||
+				(base &&
+					(base.doc.origin !== 'blank' || base.doc.site.value.home !== initial.site.value.home))
+			) {
+				storageConflict = true;
+				trialProblem = 'Your account draft changed. Reload to review it.';
+			} else if (!copy || (await trialRevision()) !== (copy.revision ?? 'legacy')) {
+				trialProblem = 'The browser draft changed. Open the latest version instead?';
+			} else if (pristine() && startCopy(copy)) {
+				if (expected) firstPublish = true;
+				return;
+			} else throw new Error('Could not copy draft');
 		} catch {
-			ed.say('Could not open this draft. It’s still in this browser.');
+			trialProblem = 'Could not open this draft. It’s still in this browser.';
+		} finally {
+			opening = false;
 		}
+		trial = true;
 	}
 	function addLocal(section: PageNode) {
 		rememberInsertionTrigger();
@@ -1101,7 +1236,16 @@
 		contextCard = id;
 	}
 	function keydown(event: KeyboardEvent) {
-		if (!restored || event.isComposing || ed.feedDraft || accountOpen || addressOpen) return;
+		if (
+			browsing ||
+			!restored ||
+			event.isComposing ||
+			ed.feedDraft ||
+			accountOpen ||
+			addressOpen ||
+			firstPublish
+		)
+			return;
 		if (original) {
 			if (event.key === 'Escape') {
 				event.preventDefault();
@@ -1185,6 +1329,7 @@
 		ed,
 		() =>
 			!restored ||
+			browsing ||
 			ed.contentOnly ||
 			!!adding ||
 			!!creating ||
@@ -1192,6 +1337,7 @@
 			!!original ||
 			siteOpen ||
 			publishOpen ||
+			firstPublish ||
 			accountOpen ||
 			helpOpen ||
 			addressOpen
@@ -1202,15 +1348,12 @@
 		sticker: 'Add sticker',
 		page: 'Add a page'
 	};
-	let label = $derived(
-		ed.snap.saving || ed.publish === 'saving'
-			? 'Publishing'
-			: !v3.write
-				? 'Saving is off'
-				: ed.dirty
-					? 'Publish'
-					: 'Published'
-	);
+	function requestPublish() {
+		if (ed.unpublished) {
+			pictureError = '';
+			firstPublish = true;
+		} else void ed.save();
+	}
 	async function copyAddress(url: string) {
 		try {
 			await navigator.clipboard.writeText(url);
@@ -1224,12 +1367,33 @@
 		const last = ed.snap.lastSave;
 		if (!last || last.error || wasStored || !last.written.length) return;
 		wasStored = true;
-		untrack(() => launchConfetti());
+		// Only this editor's first successful publish retires its own Blento base.
+		if (owner && ed.doc.site.cid) void clearStartingPoint(initial.did, initial).catch(() => {});
 	});
 	let pictureInput = $state<HTMLInputElement>();
 	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
 	let buffered = $state(false);
+	async function discard(reviewed: PageDocument) {
+		if (!ondiscard || !host.drafts) return 'This draft can’t be discarded here.';
+		const result = await discardChanges(
+			ed,
+			reviewed,
+			host.drafts,
+			() =>
+				active &&
+				owner &&
+				restored &&
+				!leaving &&
+				!draftConflict &&
+				!preparing &&
+				!buffered &&
+				reviewed.did === initial.did &&
+				v3.doc.did === initial.did
+		);
+		if (typeof result === 'string') return result;
+		ondiscard(result, publicAddress);
+	}
 	let pictureTarget: SiteImage = 'icon';
 	let pictureError = $state('');
 	function onphoto() {
@@ -1246,7 +1410,7 @@
 		if (!file || preparing) return;
 		const target = pictureTarget;
 		function error(message: string) {
-			if (siteOpen) pictureError = message;
+			if (siteOpen || firstPublish) pictureError = message;
 			else ed.say(message);
 		}
 		if (file.size > 10_000_000) {
@@ -1280,6 +1444,7 @@
 	}
 	const favicon = $derived(sharingPreview('favicon'));
 	const openGraphImage = $derived(sharingPreview('openGraphImage'));
+	const homeImage = $derived(siteImage(ed.home?.value, 'openGraphImage'));
 	let avatar = $derived.by(() => {
 		const value = ed.doc.site.value;
 		const local = restored && icons.preview(value);
@@ -1323,12 +1488,14 @@
 	{#if owner}
 		<Account
 			{ed}
+			{website}
 			handle={data.handle}
 			avatar={data.profile?.avatar || avatar}
 			href={publicAddress}
 			write={v3.write}
 			preparing={preparing || buffered}
 			{draftConflict}
+			discard={ondiscard ? discard : undefined}
 			bind:active={accountOpen}
 			bind:leaving
 		/>
@@ -1354,7 +1521,8 @@
 <div
 	class="[--atmo-sidebar-width:296px]"
 	data-page-editor="v3"
-	inert={!!original}
+	inert={!!original || browsing}
+	class:browsing
 	data-designing={original ? '' : undefined}
 	data-ready={restored || undefined}
 >
@@ -1432,11 +1600,38 @@
 				{ed}
 				handle={data.handle}
 				bind:open={addressOpen}
-				offer={offerAddress}
+				choosing={firstPublish}
 				onregistration={(url, free) => {
 					if (!free || !canonicalHost(publicAddress)) registered = url;
 				}}
 			/>{/if}
+		{#if firstPublish}
+			<FirstPublish
+				{ed}
+				{website}
+				href={publicAddress}
+				defaultHref={fallbackAddress}
+				replacesBlento={!!v3.offerBlento}
+				handle={data.handle}
+				name={String(ed.doc.site.value.name || profile.fallbackName)}
+				bio={String(ed.doc.site.value.description ?? profile.fallbackDescription)}
+				pageImage={homeImage && host.images.blobUrl(ed.did, homeImage, { size: 'full' })}
+				{avatar}
+				{favicon}
+				{openGraphImage}
+				{preparing}
+				{pictureError}
+				{chooseImage}
+				blocked={!owner || !v3.write || !!loss || buffered || draftConflict || !!ed.stale.length}
+				{addressOpen}
+				onaddress={addresses ? () => (addressOpen = true) : undefined}
+				onclose={() => {
+					firstPublish = false;
+					pictureError = '';
+					void tick().then(() => publishButton?.focus({ preventScroll: true }));
+				}}
+			/>
+		{/if}
 		<header
 			class:hidden={!!original}
 			class="editor-header border-base-300/70 dark:border-base-700 dark:bg-base-900/95 sticky top-0 z-40 flex items-center border-b bg-white/95 backdrop-blur-md sm:gap-1.5"
@@ -1531,15 +1726,25 @@
 						bind:open={publishOpen}
 					/>
 				</div>{:else}
+				{#if ed.unpublished && !ed.partialPublish}<span
+						class="text-base-500 dark:text-base-400 mr-2 text-xs max-md:hidden"
+					>
+						Not published
+					</span>{/if}
 				<Button
 					bind:ref={publishButton}
 					size="sm"
-					class="max-[370px]:px-2 sm:min-w-22 max-[370px]:[&_svg]:hidden"
+					class="max-sm:px-2 max-sm:text-[.6875rem] sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
-					disabled={preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
-					onclick={() => ed.save()}
+					aria-describedby={loss ? 'blento-review' : undefined}
+					disabled={ed.draftDiscarded ||
+						!!loss ||
+						preparing ||
+						!v3.write ||
+						(!ed.dirty && ed.publish !== 'saving')}
+					onclick={requestPublish}
 				>
-					{label}
+					{v3.write ? ed.publishLabel : 'Saving is off'}
 				</Button>
 			{/if}
 		</header>
@@ -1582,15 +1787,39 @@
 			{/if}
 		</Modal>
 
+		{#if loss}
+			<div
+				class="border-base-300 dark:border-base-800 dark:bg-base-900 sticky top-(--atmo-nav-top) z-40 flex items-center justify-center gap-3 border-b bg-white px-4 py-2 text-sm"
+			>
+				<p id="blento-review" role="status">
+					{#if loss.omitted}{loss.omitted === 1 ? '1 card' : `${loss.omitted} cards`} couldn’t be copied.{/if}
+					{#if loss.partial}Some cards could only be copied in part.{/if}
+					Your original Blento is unchanged.
+				</p>
+				<Button
+					size="sm"
+					variant="secondary"
+					class="shrink-0"
+					aria-describedby="blento-review"
+					onclick={() => (acknowledged = true)}
+				>
+					Got it
+				</Button>
+			</div>
+		{/if}
 		{#if draftConflict}
 			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
-				Another tab changed this draft. Some edits are only in this tab. Copy them before reloading.
+				{#if ed.draftDiscarded}
+					This draft was discarded in another tab. Copy anything you need, then reload before
+					publishing.
+				{:else}
+					Another tab changed this draft. Some edits are only in this tab. Copy them before
+					reloading.
+				{/if}
 			</p>
 		{/if}
-		{#if ed.partialPublish}
-			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
-				Publishing stopped. Some changes are already public. Check your site before retrying.
-			</p>
+		{#if ed.partialPublish && !firstPublish}
+			<p role="alert" class="border-b px-4 py-2 text-center text-sm">{ed.partialMessage}</p>
 		{/if}
 		{#if ed.stale.length}
 			<div
@@ -1717,6 +1946,7 @@
 					{#if !slots.rail}{@render masthead()}{/if}
 					<div
 						data-preview={ed.preview || undefined}
+						style:--normal-column={desktopColumn ? 'var(--container-4xl)' : undefined}
 						data-header-fade={(ed.preview && headerLook?.fade) || undefined}
 						class={[
 							'mx-auto',
@@ -1807,6 +2037,7 @@
 													: (isBlock(kind) || kind === 'links') &&
 														!(kind === 'card' && blockOptions(section).frame === 'bleed') &&
 														'px-4 pt-6 pb-8 lg:px-10',
+												kind === 'text' && 'text-section pt-6 pb-8',
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
 													'mx-auto w-full max-w-xl',
@@ -1872,8 +2103,13 @@
 													/>
 												{/key}
 											{:else if layout.canvas === 'Text'}
-												<div
-													class="prose-base-color prose prose-base dark:prose-invert prose-a:no-underline prose-a:text-accent-600 mx-auto w-full px-6 py-5"
+												{@const data = leaves.get(section.id)?.item.cardData}
+												<Prose
+													size="md"
+													class={[
+														textAlignClasses[data?.textAlign],
+														data?.textSize ? textSizeClasses[data.textSize] : undefined
+													]}
 												>
 													{#key `${ed.open}:${section.id}:${ed.historyRevision}`}
 														<MarkdownField
@@ -1885,7 +2121,7 @@
 															onchange={(markdown) => ed.setText(section, markdown)}
 														/>
 													{/key}
-												</div>
+												</Prose>
 											{:else}
 												{@const feed = readFeed(section)}
 												{@const shown = feed
@@ -1983,7 +2219,7 @@
 					title="Sources"
 					{anchor}
 					align="start"
-					side={ed.find(id)?.parent ? 'right' : 'bottom'}
+					side={ed.find(id)?.parent ? cardSide(anchor) : 'bottom'}
 					bind:open={
 						() => true,
 						(value) => {
@@ -2040,7 +2276,7 @@
 				title={imageTools && !contextCard ? 'Edit image' : ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
-				side={selectedCard ? 'right' : 'bottom'}
+				side={selectedCard ? cardSide(anchor) : 'bottom'}
 				align="start"
 			>
 				{#key selected.id}
@@ -2060,7 +2296,21 @@
 		{/if}
 
 		{#if !ed.preview && !ed.contentOnly}
-			<div class="floating-add pointer-events-none fixed z-30">
+			{#if canBrowse && !sidebar && !adding && !ed.settingsOpen && !ed.insertion}
+				<div class="floating floating-templates pointer-events-none fixed z-30">
+					<FloatingControl fromLeft>
+						<Button
+							bind:ref={templatesButton}
+							variant="secondary"
+							class="min-h-11 rounded-full shadow-md"
+							onclick={browse}
+						>
+							<Icon img={LayoutTemplate} size={17} /> Templates
+						</Button>
+					</FloatingControl>
+				</div>
+			{/if}
+			<div class="floating floating-add pointer-events-none fixed z-30">
 				<AddButton
 					bind:ref={plus}
 					onchoose={add}
@@ -2152,13 +2402,13 @@
 			{/if}
 		</Sheet>
 
-		{#if ed.note}
+		{#if ed.note && !firstPublish}
 			<div
 				role="status"
 				class="rounded-panel border-base-300 bg-base-50 dark:border-base-800 dark:bg-base-900 fixed top-16 left-1/2 z-50 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-3 border py-2 pr-2 pl-4 text-sm shadow-sm"
 			>
 				{ed.note.text}
-				{#if ed.note.text === 'Published' && publicAddress}
+				{#if ed.note.text === 'Changes published' && publicAddress}
 					{@const url = publicAddress}
 					<Button variant="secondary" size="sm" href={url} target="_blank" rel="noopener">
 						View site
@@ -2176,7 +2426,7 @@
 		<Modal
 			bind:open={() => ed.publish === 'conflict', (value) => !value && (ed.publish = 'idle')}
 			title="This site changed somewhere else"
-			description={ed.partialPublish
+			description={ed.partialPublish && !ed.unpublished
 				? 'Some changes are already public. Another version prevented the rest from publishing.'
 				: 'Another version was found while publishing. Reload to review it before replacing it.'}
 		>
@@ -2206,7 +2456,9 @@
 		<FirstPage
 			account={owner ? account : undefined}
 			{trial}
-			onimport={useTrial}
+			{opening}
+			problem={trialProblem}
+			onimport={() => useTrial()}
 			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}
 			gift={!!guest && !guest.failed && !ed.projects}
 			name={site.profile?.displayName}
@@ -2218,7 +2470,9 @@
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 	{#if guest && restored && !guest.failed && !ed.projects}<LayoutGift {ed} />{/if}
 </div>
-{#if original && audition}
+{#if browsing && guestDraft}
+	<GuestTemplates {ed} draft={guestDraft} />
+{:else if original && audition}
 	<DesignPicker
 		current={original}
 		stored={designStored}
@@ -2230,6 +2484,13 @@
 <style>
 	[data-designing] {
 		overflow-anchor: none;
+	}
+	/* Keep the grid and media at their real width while out of the document flow. */
+	.browsing {
+		position: fixed;
+		inset: 0;
+		overflow: hidden;
+		visibility: hidden;
 	}
 	.editor-header.hidden {
 		display: none;
@@ -2244,10 +2505,19 @@
 		padding-left: max(var(--gutter), env(safe-area-inset-left));
 		padding-right: max(var(--gutter), env(safe-area-inset-right));
 	}
-	.floating-add {
+	.floating {
 		--edge: clamp(1rem, 3vw, 1.5rem);
-		right: calc(var(--edge) + env(safe-area-inset-right));
 		bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+	}
+	.floating-add {
+		right: calc(var(--edge) + env(safe-area-inset-right));
+	}
+	.floating-templates {
+		left: calc(var(--edge) + env(safe-area-inset-left));
+	}
+	/* Keep hit testing on the canvas while dragging or resizing through this corner. */
+	main:active ~ .floating-templates :global(*) {
+		pointer-events: none;
 	}
 	main :global([data-node]) {
 		scroll-margin-block: calc(var(--atmo-nav-top) + 1.5rem) calc(5rem + env(safe-area-inset-bottom));
@@ -2434,7 +2704,7 @@
 	}
 	@media (width < 48rem), (pointer: coarse) {
 		main:has(:global(:is(input:not([type='file']), textarea, [contenteditable='true']):focus))
-			~ .floating-add {
+			~ .floating {
 			visibility: hidden;
 		}
 	}

@@ -18,6 +18,22 @@ if (
 }
 export const PDS = pds.origin;
 
+export async function publish(page: Page) {
+	const first = page.getByRole('button', { name: 'Publish', exact: true });
+	if (await first.isVisible()) {
+		await first.click();
+		const ready = page.getByRole('dialog', { name: 'Ready to publish?' });
+		await ready.getByRole('button', { name: 'Publish', exact: true }).click();
+		await page
+			.getByRole('dialog', { name: 'Your site is live!' })
+			.getByRole('button', { name: 'Close dialog' })
+			.click({ timeout: 60_000 });
+	} else await page.getByRole('button', { name: 'Publish changes' }).click();
+	await expect(page.getByRole('button', { name: 'Published', exact: true })).toBeVisible({
+		timeout: 60_000
+	});
+}
+
 export interface Person {
 	did: string;
 	handle: string;

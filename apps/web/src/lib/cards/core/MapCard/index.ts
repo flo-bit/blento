@@ -1,11 +1,9 @@
 import type { CardDefinition } from '../../types';
 import CreateMapCardModal from './CreateMapCardModal.svelte';
-import MapCard from './MapCard.svelte';
 import MapCardSettings from './MapCardSettings.svelte';
 
 export const MapCardDefinition = {
 	type: 'mapLocation',
-	contentComponent: MapCard,
 	createNew: (item) => {
 		item.w = 4;
 		item.h = 4;

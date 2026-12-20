@@ -1,13 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { MapLibre, Marker } from 'svelte-maplibre-gl';
-	import { setWorkerUrl, type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
+	import type { Map as MapLibreMap } from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
-	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-	import style from './watercolor.json';
-	import { WatercolorLayer } from './watercolor.ts';
+	import { atlasStyle, finishStyle } from './map-style.ts';
 	import MapCredits from './MapCredits.svelte';
-	import { hidePlaceLabels } from './card-labels.ts';
 	// Florian’s Watercolor Atlas: Liberty with the Watercolor palette baked in,
 	// then one geographic pigment pass below the labels. Same public tiles as Map.
 	let {
@@ -17,6 +14,7 @@
 		interactive = false,
 		watercolor = true,
 		credits = true,
+		marker = true,
 		captioned = false,
 		onpick
 	}: {
@@ -27,17 +25,13 @@
 		watercolor?: boolean;
 		/** Off where the card draws the credits above its own link overlay. */
 		credits?: boolean;
+		marker?: boolean;
 		captioned?: boolean;
 		onpick?: (lat: number, lon: number, zoom: number) => void;
 	} = $props();
-	setWorkerUrl(workerUrl);
 	let map = $state.raw<MapLibreMap>();
 	const center = $derived({ lng: lon, lat });
-	const options = $derived({
-		style: watercolor
-			? (style as StyleSpecification)
-			: 'https://tiles.openfreemap.org/styles/liberty'
-	});
+	const options = $derived({ style: atlasStyle(watercolor) });
 	export function zoomBy(step: number) {
 		if (map) map.jumpTo({ zoom: Math.round(map.getZoom()) + step });
 	}
@@ -53,13 +47,8 @@
 	}
 	function loaded() {
 		if (!map) return;
-		if (captioned) hidePlaceLabels(map);
-		if (!watercolor) return;
 		try {
-			map.addLayer(
-				new WatercolorLayer(),
-				style.layers.find((layer) => layer.type === 'symbol')?.id
-			);
+			finishStyle(map, watercolor, captioned);
 		} catch {
 			/* The palette and markers remain usable without WebGL postprocessing. */
 		}
@@ -84,7 +73,7 @@
 	{interactive}
 	scrollZoom={interactive}
 >
-	{#if !onpick}<Marker lnglat={center}>
+	{#if !onpick && marker}<Marker lnglat={center}>
 			{#snippet content()}<div
 					class="bg-accent-500 size-4 rounded-full ring-2 ring-white"
 				></div>{/snippet}

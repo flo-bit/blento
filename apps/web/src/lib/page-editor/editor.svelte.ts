@@ -6,6 +6,10 @@
  */
 import * as TID from '@atcute/tid';
 import type { SiteIcons } from './site-icons.ts';
+import { siteImage } from '../page/site-images.ts';
+import { readShare } from '../og/read.ts';
+import { siteTheme } from '../atmo/theme.ts';
+import type { StoryDetails } from '../components/qr/website.ts';
 import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
@@ -91,6 +95,8 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { imageChanges } from './image-changes.ts';
+import { MapSnapshots, type MapCapture } from './map-snapshot.svelte.ts';
+import { snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { drawingReplay } from './drawing-recovery.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
@@ -141,10 +147,55 @@ export type AddKind = 'elements' | 'sections' | 'page' | 'sticker';
 
 const SEVERAL_KEY = 'page-editor:several-sections';
 
+// Capture just the public fields, before draft replay or after a confirmed save.
+// A draft retains its base CIDs, so a CID alone is not proof of publication.
+function shareDetails(doc: PageDocument) {
+	if (!doc.site.cid) return;
+	const site = doc.site.value;
+	const home = doc.pages.find(
+		(page) => site.home === `at://${doc.did}/page.atmo.page/${page.rkey}`
+	);
+	const page = home?.cid ? home.value : undefined;
+	const image = siteImage(page, 'openGraphImage') ?? siteImage(site, 'openGraphImage');
+	let story: StoryDetails | undefined;
+	if (page) {
+		try {
+			// Project the same visible, owner-blob-only content as the OG card. Don't
+			// retain a live document, uploaded bytes, link targets or editor tasks.
+			const content = readShare({ site, page }, true);
+			story = {
+				theme: siteTheme(site.theme, page.theme),
+				description: content.description,
+				photos: content.photos.slice(0, 4).map(({ cid }) => cid),
+				links: content.links.slice(0, 3).map(({ title }) => title),
+				grid: content.grid,
+				avatar: content.avatar?.cid
+			};
+		} catch {
+			// A malformed legacy section must not stop loading or saving the editor.
+		}
+	}
+	return {
+		title: typeof site.name === 'string' ? site.name.trim() : undefined,
+		imageCid: image?.ref.$link,
+		story
+	};
+}
+
 export class EditorState {
 	projects?: ReturnType<typeof import('./projects.ts').guestProjects>;
 	core: CorePageEditor;
 	readonly imageChanges = imageChanges(this);
+	readonly mapSnapshots = new MapSnapshots();
+	#withSnapshot(node: PageNode, tasks: PageTask[], settings: CardSettings) {
+		return this.mapSnapshots.apply(
+			node,
+			tasks,
+			this.page.key ?? this.open,
+			{ page: this.page.value.theme, site: this.doc.site.value.theme },
+			settings.mapCapture as MapCapture | undefined
+		);
+	}
 	snap = $state.raw<EditorSnapshot>(null!);
 	/** Record key of the page shown. */
 	open = $state('');
@@ -209,6 +260,24 @@ export class EditorState {
 	contentOnly = $state(false);
 	publish = $state<PublishState>('idle');
 	partialPublish = $state(false);
+	publishedDetails = $state.raw<ReturnType<typeof shareDetails>>();
+	get unpublished() {
+		return this.doc.origin !== 'stored' && this.doc.site.cid === null;
+	}
+	get partialMessage() {
+		return this.unpublished
+			? 'Some pages were saved, but your new site isn’t live yet.'
+			: 'Publishing stopped. Some changes are already public. Check your site before retrying.';
+	}
+	get publishLabel() {
+		if (this.snap.saving || this.publish === 'saving') return 'Publishing…';
+		if (this.unpublished) return 'Publish';
+		return this.dirty ? 'Publish changes' : 'Published';
+	}
+	discarding = false;
+	draftDiscarded = $state(false);
+	checkDraftGeneration?: () => Promise<boolean>;
+	reapplying = $state(false);
 	/** Drafts whose base changed: offered to reapply. */
 	stale = $state.raw<RecordDraft[]>([]);
 	/** A short message at the bottom, with an optional action. */
@@ -230,8 +299,13 @@ export class EditorState {
 		readonly contentFirst = false
 	) {
 		this.core = core;
-		this.#load = load;
+		this.#load = async () => {
+			const stored = await load();
+			this.publishedDetails = shareDetails(stored);
+			return stored;
+		};
 		this.snap = core.get();
+		this.publishedDetails = shareDetails(this.doc);
 		this.open = this.home?.rkey ?? core.get().doc.pages[0].rkey;
 		core.subscribe((snapshot) => {
 			const changed = snapshot.doc !== this.snap.doc;
@@ -276,7 +350,20 @@ export class EditorState {
 	}
 	/** Something to publish: an edit, or a site not stored yet (a legacy site migrates on its first save). */
 	get dirty() {
-		return this.snap.dirty || (this.doc.site.cid === null && !this.blank);
+		return (
+			this.mapSnapshots.pending || this.snap.dirty || (this.doc.site.cid === null && !this.blank)
+		);
+	}
+	get hasDiscardableChanges() {
+		return (
+			!!this.doc.site.cid &&
+			this.snap.dirty &&
+			// Repairs on open can mark a site dirty without a single local edit.
+			(this.snap.canUndo || this.snap.canRedo) &&
+			!this.partialPublish &&
+			!this.stale.length &&
+			!this.reapplying
+		);
 	}
 	get blank() {
 		return isBlank(this.doc);
@@ -425,10 +512,12 @@ export class EditorState {
 	// Reset stateful legacy field components when history replaces their values.
 	historyRevision = $state(0);
 	undo() {
+		this.mapSnapshots.flush();
 		this.core.undo();
 		this.historyRevision++;
 	}
 	redo() {
+		this.mapSnapshots.flush();
 		this.core.redo();
 		this.historyRevision++;
 	}
@@ -663,6 +752,7 @@ export class EditorState {
 				type.cardType,
 				typeof settings.look === 'string' ? settings.look : undefined
 			);
+			Object.assign(made, this.#withSnapshot(made.node, made.tasks, settings));
 		}
 		// Both picker choices override defaults. An ordinary paste still inherits its Look.
 		const collection = type.cardType === 'plyr-fm-collection' && supportsAlbum(settings.href);
@@ -1203,21 +1293,29 @@ export class EditorState {
 		const tx = outer
 			? { run: outer.run, commit() {}, cancel() {} }
 			: this.core.transaction(map ? {} : { key: `card:${node.id}` });
-		// The picker commits the pin and its optional override in one undo step.
-		if (
-			map &&
-			'look' in settings &&
-			(settings.look === undefined || typeof settings.look === 'string')
-		) {
+		// A picker result is only valid for the revision it was opened on. Let Kit
+		// validate and patch the location before checking the camera against it.
+		if (map) {
+			if (this.find(node.id)?.node !== node) return 'This map changed. Choose it again.';
+			const { mapCapture: _capture, ...pin } = settings;
+			const edited = tx.run('editCard', { page: this.open, node: node.id, settings: pin });
+			if ('error' in edited) {
+				tx.cancel();
+				return edited.error.message;
+			}
+			let next = this.find(node.id)!.node;
+			if ('look' in pin && (pin.look === undefined || typeof pin.look === 'string'))
+				next = withLook(next, 'mapLocation', pin.look);
 			const result = tx.run('replaceNode', {
 				page: this.open,
-				node: withLook(node, 'mapLocation', settings.look),
-				tasks: tasksOf(this.doc, this.page, everyId([node]))
+				...this.#withSnapshot(next, tasksOf(this.doc, this.page, everyId([next])), settings)
 			});
 			if ('error' in result) {
 				tx.cancel();
 				return result.error.message;
 			}
+			tx.commit();
+			return;
 		}
 		// The generic card writer rebuilds the link. Patch only the edited fields so
 		// imported icon files, colours, descriptions and foreign metadata survive.
@@ -1299,10 +1397,6 @@ export class EditorState {
 			});
 		}
 		const outcome = tx.run('editCard', { page: this.open, node: node.id, settings });
-		if (map && 'error' in outcome) {
-			tx.cancel();
-			return outcome.error.message;
-		}
 		tx.commit();
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}
@@ -1343,6 +1437,14 @@ export class EditorState {
 		const next = { ...node, style: { ...obj(node.style) } } as Data;
 		writeColor(next, color);
 		const style = obj(next.style);
+		if (this.#pendingSnapshot(node)) {
+			this.core.run('replaceNode', {
+				page: this.open,
+				node: next as PageNode,
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			return;
+		}
 		this.core.run('setStyle', {
 			page: this.open,
 			node: node.id,
@@ -1352,9 +1454,30 @@ export class EditorState {
 			}
 		});
 	}
+	// Kit's setStyle inverse replaces a node without its pending uploads.
+	#pendingSnapshot(node: PageNode) {
+		return (
+			node.content?.$type === 'page.atmo.content#location' &&
+			this.pageTasks.some(
+				(task) => task.node === node.id && 'field' in task && task.field === snapshotField
+			)
+		);
+	}
 	/** A card's caption (`label`); typing joins one undo step. */
 	setLabel(node: PageNode, label: string) {
 		const tx = this.core.transaction({ key: `label:${node.id}` });
+		if (this.#pendingSnapshot(node)) {
+			const next = { ...node };
+			if (label.trim()) next.label = Array.from(label).slice(0, 300).join('');
+			else delete next.label;
+			tx.run('replaceNode', {
+				page: this.open,
+				node: next,
+				tasks: tasksOf(this.doc, this.page, everyId([node]))
+			});
+			tx.commit();
+			return;
+		}
 		tx.run('setStyle', {
 			page: this.open,
 			node: node.id,
@@ -2072,35 +2195,70 @@ export class EditorState {
 
 	// --- Publishing --------------------------------------------------------------------------
 
-	#after(result: SaveResult) {
+	#after(result: SaveResult, first = false) {
 		// A retry can fail before its first write. Keep the warning until the whole
 		// publish succeeds or the owner reloads the actual records.
 		if (!result.error) this.partialPublish = false;
 		else if (result.written.length || result.deleted.length) this.partialPublish = true;
+		// Kit rebases edits made during the write onto the new CIDs. Never share
+		// that newer preview. A partial write can also invalidate the old card.
+		const pending = result.pending || this.snap.dirty;
+		if (!result.error && !pending) this.publishedDetails = shareDetails(this.doc);
+		else if (result.written.length || result.deleted.length) this.publishedDetails = undefined;
 		if (result.error?.kind === 'conflict') {
 			this.publish = 'conflict';
 			return;
 		}
 		this.publish = 'idle';
 		if (result.error) {
-			this.say(result.error.message, { label: 'Try again', run: () => void this.save() });
+			if (!first || !this.unpublished)
+				this.say(result.error.message, { label: 'Try again', run: () => void this.save() });
 			return;
 		}
-		const notes = result.simplified.map((entry) => entry.reason);
-		this.say(
-			notes.length
-				? `Published. Simplified: ${notes.filter((note, i) => notes.indexOf(note) === i).join('; ')}.`
-				: 'Published'
-		);
+		const notes = result.simplified
+			.map((entry) => entry.reason)
+			.filter((note, i, all) => all.indexOf(note) === i);
+		const details = notes.length ? `Simplified: ${notes.join('; ')}.` : '';
+		const wentLive =
+			first && this.doc.site.cid && result.written.includes(`at://${this.did}/page.atmo.site/self`);
+		if (pending) {
+			this.say(
+				`${wentLive ? 'Your site is live. ' : ''}You still have unpublished changes. ${details}`.trim()
+			);
+			return;
+		}
+		if (wentLive) return { details };
+		this.say(details ? `Changes published. ${details}` : 'Changes published');
 	}
-	async save() {
-		if (this.publish === 'saving' || this.snap.saving) return;
+	async #publish(action: 'save' | 'overwrite') {
+		if (this.discarding || this.draftDiscarded || this.publish === 'saving' || this.snap.saving)
+			return;
 		this.publish = 'saving';
-		this.#after(await this.core.save());
+		this.note = null;
+		// An untouched tab can still hold discarded edits and perfectly valid live CIDs.
+		// Check before Kit does any work, including Overwrite's reads and uploads.
+		try {
+			if (this.checkDraftGeneration && !(await this.checkDraftGeneration())) {
+				this.draftDiscarded = true;
+				this.publish = 'idle';
+				return;
+			}
+		} catch {
+			this.publish = 'idle';
+			this.say('Couldn’t check your draft. Check browser storage and try again.');
+			return;
+		}
+		// Kit takes its write snapshot synchronously. An accepted pin belongs in
+		// that snapshot even when its optional image is still rendering.
+		this.mapSnapshots.beforePublish();
+		const first = action === 'save' && this.unpublished;
+		return this.#after(await this.core[action](), first);
 	}
-	async overwrite() {
-		this.publish = 'saving';
-		this.#after(await this.core.overwrite());
+	save() {
+		return this.#publish('save');
+	}
+	overwrite() {
+		return this.#publish('overwrite');
 	}
 	/** A brand new account gets a fresh home TID on every server load. Restore the
 	 * original blank base before replay, or all its page commands target a missing page.
@@ -2137,10 +2295,15 @@ export class EditorState {
 	async reapply() {
 		const drafts = this.stale;
 		this.stale = [];
+		this.reapplying = true;
 		const dropped: string[] = [];
-		for (const draft of drafts) {
-			const result = await reapplyDraft(drawingReplay(this.core), this.core.drafts, draft);
-			dropped.push(...result.dropped.map((entry) => entry.reason));
+		try {
+			for (const draft of drafts) {
+				const result = await reapplyDraft(drawingReplay(this.core), this.core.drafts, draft);
+				dropped.push(...result.dropped.map((entry) => entry.reason));
+			}
+		} finally {
+			this.reapplying = false;
 		}
 		if (dropped.length) this.say(`Reapplied. ${dropped.length} edits no longer had a place.`);
 	}

@@ -55,15 +55,15 @@ test('guest draft survives reload and publishing asks only for sign-in', async (
 	await expect(page.locator('[data-free]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	await page.getByRole('button', { name: 'Publish', exact: true }).click();
-	await expect(page.getByRole('dialog').getByRole('textbox')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
+	const login = page.getByRole('dialog', { name: 'Sign in to continue' });
+	await expect(login).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole('textbox', { name: 'Site name' })).toHaveValue('River', {
 		timeout: 60000
 	});
 	await expect(page.getByText('Notes from the coast')).toBeVisible();
 	await page.getByRole('button', { name: 'Publish', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Sign in to continue' })).toBeEnabled();
+	await expect(login).toBeVisible();
 });
 
 async function advancedLayout(page: import('@playwright/test').Page) {

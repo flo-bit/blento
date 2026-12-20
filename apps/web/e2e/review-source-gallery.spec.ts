@@ -72,7 +72,7 @@ test('Bluesky Media stays a photo gallery through guest reload and Preview', asy
 	await page.getByRole('tab', { name: 'Layouts' }).click();
 	await button('Gallery').click();
 	const section = page.locator('[data-section=gallery]');
-	await section.locator('[data-free]').first().click();
+	await section.getByRole('button', { name: 'Connect a source' }).click();
 	await button('Bluesky').click();
 	const input = page.getByPlaceholder('Handle, profile or post link');
 	await input.fill('https://bsky.app/profile/studio.example');

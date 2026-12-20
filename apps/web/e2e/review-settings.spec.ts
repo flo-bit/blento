@@ -129,7 +129,7 @@ for (const phone of [false, true]) {
 			const publish = button(page, 'Publish');
 			await expect(publish).toBeInViewport({ ratio: 1 });
 			await press(publish);
-			await expect(button(page, 'Sign in to continue')).toBeEnabled();
+			await expect(page.getByRole('dialog', { name: 'Sign in to continue' })).toBeVisible();
 			await page.keyboard.press('Escape');
 			await expect(publish).toBeFocused();
 			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(180);

@@ -14,6 +14,7 @@ import GrainView from './grain/GrainView.svelte';
 import BigSocialView from './bigsocial/BigSocialView.svelte';
 import ButtonView from './button/ButtonView.svelte';
 import ImageView from './image/ImageView.svelte';
+import MapView from './atlas/MapView.svelte';
 import LinkView from './link/LinkView.svelte';
 import SectionView from './section/SectionView.svelte';
 import TextView from './text/TextView.svelte';
@@ -61,6 +62,7 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	'grain-gallery': GrainView,
 	link: LinkView,
 	image: ImageView,
+	mapLocation: MapView,
 	text: TextView,
 	section: SectionView,
 	bigsocial: BigSocialView,
@@ -141,6 +143,7 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	'grain-gallery': () => import('./grain/GrainView.svelte'),
 	link: () => import('./link/LinkView.svelte'),
 	image: () => import('./image/ImageView.svelte'),
+	mapLocation: () => import('./atlas/MapView.svelte'),
 	text: () => import('./text/TextView.svelte'),
 	section: () => import('./section/SectionView.svelte'),
 	bigsocial: () => import('./bigsocial/BigSocialView.svelte'),

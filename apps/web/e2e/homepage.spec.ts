@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 // The homepage at `/`: a starter in the published renderer, the dock, and the guest handoff.
@@ -21,6 +22,62 @@ test('Blank opens the editor with just a profile and stays open on reload', asyn
 	await expect(page.locator('[data-plus]')).toBeVisible();
 	await expect(page.locator('[data-section]')).toHaveCount(0);
 	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
+});
+
+test('Gallery starter appends local photos in order and restores the whole album', async ({
+	page
+}) => {
+	await page.goto('/?layout=gallery');
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await expect(button('Add photos')).toHaveCount(0);
+	await button('Start editing: Gallery').click();
+	const gallery = page.getByRole('group', { name: 'gallery editor' });
+	const photos = gallery.locator('img[data-photo]');
+	await expect(photos).toHaveCount(6, { timeout: 60000 });
+	const album = () =>
+		photos.evaluateAll((images) =>
+			Promise.all(
+				images.map(async (image) => {
+					const file = await (await fetch((image as HTMLImageElement).src)).blob();
+					return file.size;
+				})
+			)
+		);
+	const original = await album();
+	const add = gallery.getByRole('button', { name: 'Add photos' });
+	await expect(add).toBeInViewport();
+	async function choose(files: string[]) {
+		const picker = page.waitForEvent('filechooser');
+		await add.press('Enter');
+		await (await picker).setFiles(files);
+	}
+	const corgi = 'static/home/corgi.webp';
+	const up = 'static/home/up.webp';
+	await choose([]);
+	await expect(button('Undo')).toBeDisabled();
+	await choose([corgi]);
+	await choose([corgi]);
+	await choose([up, corgi]);
+	const sizes = [corgi, corgi, up, corgi].map((path) => statSync(path).size);
+	const all = [...original, ...sizes];
+	await expect.poll(album).toEqual(all);
+	await expect(page.locator('[data-section]')).toHaveCount(1);
+	await button('Undo').click();
+	await expect.poll(album).toEqual(all.slice(0, -2));
+	await button('Redo').click();
+	await expect.poll(album).toEqual(all);
+	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+	await page.reload();
+	await expect.poll(album).toEqual(all);
+	await gallery.locator('[data-node]').first().press('Enter');
+	await expect(button('Replace')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await button('Remove photo 1').press('Enter');
+	await expect.poll(album).toEqual(all.slice(1));
+	await button('Preview').click();
+	await expect(add).toHaveCount(0);
+	await expect(page.locator('[data-remove]')).toHaveCount(0);
+	await expect(page.locator('img[data-photo]')).toHaveCount(all.length - 1);
 });
 
 const heading = (page: Page) =>
@@ -313,6 +370,83 @@ test.describe('touch', () => {
 		expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 	});
 });
+
+for (const mobile of [false, true]) {
+	test.describe(`guest templates on ${mobile ? 'phone' : 'desktop'}`, () => {
+		test.use(
+			mobile ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } } : {}
+		);
+		test('browse, cancel and confirm a styled replacement', async ({ page }, info) => {
+			const button = (name: string) => page.getByRole('button', { name, exact: true });
+			const activate = (name: string) =>
+				mobile ? button(name).tap() : button(name).press('Enter');
+			const name = page.getByRole('textbox', { name: 'Site name' });
+			const templates = button('Templates');
+			const ask = page.getByRole('dialog', { name: 'Switch templates?' });
+			await page.goto('/?layout=links');
+			await expect(templates).toHaveCount(0);
+			await activate('Start editing: Links');
+			await expect(name).toHaveValue('Open Web Club', { timeout: 60000 });
+			await name.fill('My own club');
+			if (mobile) await expect(templates).toBeHidden();
+			await name.blur();
+			await expect(templates).toBeInViewport();
+			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
+			await page.screenshot({ path: info.outputPath('editor.png') });
+			await activate('Preview');
+			await expect(templates).toHaveCount(0);
+			await activate('Edit');
+			await activate('Templates');
+			await expect(page.locator('#switcher-layout[data-ready]')).toBeVisible();
+			await expect(templates).toHaveCount(0);
+			await activate('Bento');
+			await expect(button('Start editing: Bento')).toBeVisible();
+			await page.screenshot({ path: info.outputPath('picker.png') });
+			await activate('Start editing: Bento');
+			await expect(ask).toBeVisible();
+			await expect(button('Cancel')).toBeFocused();
+			await page.screenshot({ path: info.outputPath('confirm.png') });
+			await activate('Cancel');
+			await expect(ask).toBeHidden();
+			await activate('Back to draft');
+			await expect(templates).toBeFocused();
+			await expect(name).toHaveValue('My own club');
+			await activate('Templates');
+			await expect(button('Back to draft')).toBeVisible();
+			await page.goBack();
+			await expect(name).toHaveValue('My own club');
+			await activate('Templates');
+			await activate('Bento');
+			await expect(button('Start editing: Bento')).toBeVisible();
+			await fan(page, /^Themes/);
+			await activate('Postcard');
+			await activate('Start editing: Bento');
+			await activate('Switch template');
+			await expect(name).toHaveValue('Mina Mori', { timeout: 60000 });
+			await expect(name).toHaveCSS('font-family', /Source Serif/);
+			await page.reload();
+			await expect(name).toHaveValue('Mina Mori');
+			const photo = page.locator('[data-node] img[src^="blob:"]').first();
+			await expect(photo).toBeVisible();
+			await page.screenshot({ path: info.outputPath('switched.png') });
+			const src = (await photo.getAttribute('src'))!;
+			await page.evaluate(() => scrollTo({ top: 200, behavior: 'instant' }));
+			const offset = await page.evaluate(() => scrollY);
+			await activate('Templates');
+			await expect(button('Back to draft')).toBeVisible();
+			await page.keyboard.press('ControlOrMeta+z');
+			await activate('Start editing: Blank');
+			await expect(ask).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(ask).toHaveCount(0);
+			await expect(button('Back to draft')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(photo).toHaveAttribute('src', src);
+			await expect(name).toHaveValue('Mina Mori');
+			await expect.poll(() => page.evaluate(() => scrollY)).toBe(offset);
+		});
+	});
+}
 
 test('the exposed ends of desktop cards select without stealing clicks from the dock', async ({
 	page

@@ -45,6 +45,13 @@ const FIXTURES: Record<string, PageNode> = {
 		},
 		{ presentation: { $type: 'page.atmo.presentation#image' } }
 	),
+	mapLocation: leaf({
+		$type: 'page.atmo.content#location',
+		latitude: '52.5',
+		longitude: '13.4',
+		name: 'Berlin',
+		zoom: 11
+	}),
 	text: leaf({ $type: 'page.atmo.content#text', text: 'Hi [x](javascript:alert(1))' }),
 	section: leaf(
 		{ $type: 'page.atmo.content#text', text: 'Heading' },

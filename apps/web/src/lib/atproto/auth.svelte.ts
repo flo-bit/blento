@@ -9,6 +9,7 @@ import {
 import { browser } from '$app/env';
 import { BSKY_API_URL, SITE } from './settings';
 import { clearHint, hasHint } from './session-hint';
+import { publishReturn } from '#lib/page-editor/publish-intent.ts';
 
 let cachedProfile = $state<AppBskyActorDefs.ProfileViewDetailed | null>(null);
 let cachedDid = $state<Did | null>(null);
@@ -119,10 +120,10 @@ export const user: {
  * which is where someone signing in from the start page or the login page wants to go. From
  * anywhere else (a guestbook, an event) they come back to the page they were on.
  */
-function returnTo(): string {
+function returnTo(revision?: string): string {
 	const { pathname, search } = window.location;
 	return pathname === '/' || pathname === '/login' || pathname === '/edit/try'
-		? '/login'
+		? publishReturn(revision)
 		: pathname + search;
 }
 
@@ -133,7 +134,7 @@ function leaveCustomDomain(): boolean {
 	return true;
 }
 
-export async function login(identifier: string) {
+export async function login(identifier: string, revision?: string) {
 	if (leaveCustomDomain()) return;
 
 	let handle = identifier.trim().replace(/^@/, '');
@@ -141,12 +142,12 @@ export async function login(identifier: string) {
 	if (!handle.startsWith('did:') && !handle.includes('.') && handle.length > 3) {
 		handle += '.bsky.social';
 	}
-	await oauthLogin(handle, { returnTo: returnTo() });
+	await oauthLogin(handle, { returnTo: returnTo(revision) });
 }
 
-export async function signup() {
+export async function signup(revision?: string) {
 	if (leaveCustomDomain()) return;
-	await oauthSignup({ returnTo: returnTo() });
+	await oauthSignup({ returnTo: returnTo(revision) });
 }
 
 /** Signs out, then loads the start page. Rejects when the session could not be ended. */

@@ -49,7 +49,9 @@ test('onboarding reserves one base, respects an existing owner draft and rejects
 			() => true
 		);
 		const before = (await startingPoint(did)).base;
-		await clearStartingPoint(did);
+		await clearStartingPoint(did, point('unrelated').doc);
+		if (!(await startingPoint(did)).base) throw new Error('Removed another Blento base');
+		await clearStartingPoint(did, before!.doc);
 		const drafts = idbDrafts();
 		await drafts.get(k.index);
 		await drafts.set(k.page, { revision: 'owner', did });
@@ -206,3 +208,194 @@ test('restored revisions advance on own commits only, including deletes', async 
 	}, keys);
 	expect(result).toEqual({ before: { revision: 'a2' }, after: [], conflicts: 3 });
 });
+
+test('owner discard is atomic across pages, leaves other accounts alone and fences stale writers', async ({
+	page
+}) => {
+	const result = await page.evaluate(async (k) => {
+		const { idbDrafts }: StorageModule = await import(k.module);
+		const did = 'did:plc:test';
+		const owner = idbDrafts();
+		const other = idbDrafts();
+		let conflicts = 0;
+		const stale = idbDrafts(undefined, () => conflicts++);
+		await Promise.all([
+			owner.get(k.index),
+			stale.get(k.index),
+			other.get(k.index.replace('test', 'other'))
+		]);
+		const site = { v: 1, did, collection: 'page.atmo.site', rkey: 'self', revision: 'site' };
+		const home = { v: 1, did, collection: 'page.atmo.page', rkey: 'home', revision: 'page' };
+		await owner.set(k.site, site);
+		await owner.set(k.page, home);
+		const foreign = k.site.replace('test', 'other');
+		await other.set(foreign, { ...site, did: 'did:plc:other' });
+		for (const [identity, current] of [
+			['did:plc:other', true],
+			[did, false]
+		] as const) {
+			const discarded = await owner
+				.discard(identity, () => current)
+				.then(
+					() => true,
+					() => false
+				);
+			if (discarded || !(await owner.get(k.site)) || !(await owner.get(k.page)))
+				throw new Error('Unsafe discard');
+		}
+		await owner.discard(did, () => true);
+		if ((await stale.currentGeneration()) || (await owner.currentGeneration()))
+			throw new Error('Stale save allowed');
+		await owner.set(k.site, site);
+		await stale.set(k.page + '2', { ...home, rkey: 'home2' });
+		const clean = idbDrafts();
+		const index = await clean.get(k.index);
+		if (!(await clean.currentGeneration()) || !(await other.currentGeneration()))
+			throw new Error('Unrelated save blocked');
+		const gone = !(await clean.get(k.site)) && !(await clean.get(k.page));
+		await clean.set(k.page, { ...home, revision: 'new' });
+		return {
+			empty: !index,
+			gone,
+			conflicts,
+			next: await clean.get(k.index),
+			foreign: await other.get(foreign)
+		};
+	}, keys);
+	expect(result).toMatchObject({
+		empty: true,
+		gone: true,
+		conflicts: 1,
+		next: [keys.page],
+		foreign: { did: 'did:plc:other' }
+	});
+});
+
+test('a later Blento starting point blocks a published editor from removing any draft', async ({
+	page
+}) => {
+	const result = await page.evaluate(async (k) => {
+		const { idbDrafts, startingPoint }: StorageModule = await import(k.module);
+		const did = 'did:plc:test';
+		const base = {
+			review: { omitted: 1, partial: false },
+			doc: {
+				did,
+				origin: 'legacy',
+				site: { cid: null, value: { home: `at://${did}/page.atmo.page/home` } },
+				pages: [{ rkey: 'home', cid: null, value: { site: `at://${did}/page.atmo.site/self` } }],
+				tasks: [],
+				deleted: []
+			}
+		} as unknown as import('../src/lib/page-editor/drafts.ts').StartingPoint;
+		const owner = idbDrafts();
+		await owner.openPublished(did);
+		await owner.get(k.index);
+		await startingPoint(did, base);
+		await owner.set(k.site, {
+			v: 1,
+			did,
+			collection: 'page.atmo.site',
+			rkey: 'self',
+			revision: 'site'
+		});
+		const discarded = await owner
+			.discard(did, () => true)
+			.then(
+				() => true,
+				() => false
+			);
+		return { discarded, saved: await startingPoint(did), site: await owner.get(k.site) };
+	}, keys);
+	expect(result).toMatchObject({
+		discarded: false,
+		saved: { existing: true, base: { review: { omitted: 1 } } },
+		site: { revision: 'site' }
+	});
+});
+
+test('opening a published site cannot retire an unverified onboarding record', async ({ page }) => {
+	const result = await page.evaluate(async (k) => {
+		const { idbDrafts }: StorageModule = await import(k.module);
+		const did = 'did:plc:test';
+		const owner = idbDrafts();
+		await owner.get(k.index);
+		const db = await new Promise<IDBDatabase>((resolve) => {
+			const request = indexedDB.open('page-editor-v3');
+			request.onsuccess = () => resolve(request.result);
+		});
+		const key = `onboarding:${did}`;
+		db.transaction('drafts', 'readwrite')
+			.objectStore('drafts')
+			.put({ doc: { did: 'did:plc:other' } }, key);
+		const refused = await owner.openPublished(did).then(
+			() => false,
+			() => true
+		);
+		const saved = await new Promise<unknown>((resolve) => {
+			const request = db.transaction('drafts').objectStore('drafts').get(key);
+			request.onsuccess = () => resolve(request.result);
+		});
+		db.close();
+		return { refused, saved };
+	}, keys);
+	expect(result).toEqual({ refused: true, saved: { doc: { did: 'did:plc:other' } } });
+});
+
+for (const action of ['discard', 'undo', 'replace'] as const)
+	test(`keeps a verified Blento base until its last indexed draft is gone: ${action}`, async ({
+		page
+	}) => {
+		const result = await page.evaluate(
+			async ({ k, action }) => {
+				const { idbDrafts, startingPoint }: StorageModule = await import(k.module);
+				const did = 'did:plc:test';
+				const base = {
+					doc: {
+						did,
+						origin: 'legacy',
+						site: { cid: null, value: { home: `at://${did}/page.atmo.page/home` } },
+						pages: [
+							{ rkey: 'home', cid: null, value: { site: `at://${did}/page.atmo.site/self` } }
+						],
+						tasks: [],
+						deleted: []
+					}
+				} as unknown as import('../src/lib/page-editor/drafts.ts').StartingPoint;
+				await startingPoint(did, base);
+				const old = idbDrafts();
+				await old.get(k.index);
+				const draft = { v: 1, did, collection: 'page.atmo.site', rkey: 'self', revision: 'old' };
+				await old.set(k.site, draft);
+				const owner = idbDrafts();
+				await owner.openPublished(did);
+				if (!(await startingPoint(did)).base) throw new Error('Lost replay base');
+				await owner.get(k.index);
+				await owner.get(k.site);
+				await owner.set(k.site, { ...draft, revision: 'replayed' });
+				if (action === 'replace') {
+					const request = indexedDB.open('page-editor-v3');
+					await new Promise<void>((resolve) => {
+						request.onsuccess = () => {
+							const tx = request.result.transaction('drafts', 'readwrite');
+							tx.objectStore('drafts').put({ ...base, review: true }, `onboarding:${did}`);
+							tx.oncomplete = () => resolve();
+							request.result.close();
+						};
+					});
+				}
+				if (action === 'undo') await owner.delete(k.site);
+				else
+					await owner
+						.discard(did, () => true)
+						.catch((cause) => {
+							if (action !== 'replace') throw cause;
+						});
+				const { existing, base: saved } = await startingPoint(did);
+				return { existing, hasBase: !!saved, replaced: saved?.review === true };
+			},
+			{ k: keys, action }
+		);
+		const kept = action === 'replace';
+		expect(result).toEqual({ existing: kept, hasBase: kept, replaced: kept });
+	});

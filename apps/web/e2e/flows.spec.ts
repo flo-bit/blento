@@ -175,7 +175,8 @@ test('an anonymous visitor makes no session request', async ({ page, person }) =
 	});
 	await page.goto(`/p/${person.handle}`, { waitUntil: 'networkidle' });
 	await expect(page.getByText('Original browser text', { exact: true })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Edit website' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
 	expect(sessions).toEqual([]);
 	expect((await page.context().cookies()).some((cookie) => cookie.name === 'signed_in')).toBe(
 		false
@@ -200,16 +201,19 @@ test('a signed-in visitor sees the edit button on their own site only', async ({
 	const response = await page.goto(`/p/${person.handle}`);
 	expect(await response!.text()).not.toContain('authDid');
 	expect((await (await session).json()).did).toBe(person.did);
-	const edit = page.getByRole('link', { name: 'Edit', exact: true });
+	const edit = page.getByRole('link', { name: 'Edit website' });
+	const share = page.getByRole('button', { name: 'Share', exact: true });
+	await expect(share).toBeVisible();
 	await expect(edit).toBeVisible();
-	await expect(edit).toHaveAttribute('href', `/${person.handle}/edit`);
+	await expect(edit).toHaveAttribute('href', `/${person.did}/edit`);
 
 	// Someone else's site: no button.
 	const other = await createPerson();
 	await seedPage(other);
 	await page.goto(`/p/${other.handle}`, { waitUntil: 'networkidle' });
 	await expect(page.getByText('Original browser text', { exact: true })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+	await expect(edit).toHaveCount(0);
+	await expect(share).toHaveCount(0);
 });
 
 test('signing out clears the hint cookie', async ({ page, context, person }) => {
