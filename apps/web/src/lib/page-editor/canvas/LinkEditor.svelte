@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon } from '@atmo-dev/kit';
+	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { Link, Image } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import LinkImage from '../ui/LinkImage.svelte';
@@ -242,7 +242,12 @@
 	</div>
 {/if}
 {#if selected && !ed.settingsOpen}
-	<Sheet title={track ? 'Change music' : 'Change URL'} {anchor} toggleAnchor bind:open={editing}>
+	<Sheet
+		title={track ? 'Change music' : button ? 'Edit link' : 'Change URL'}
+		{anchor}
+		toggleAnchor
+		bind:open={editing}
+	>
 		<form
 			onsubmit={(event) => {
 				event.preventDefault();
@@ -250,6 +255,26 @@
 			}}
 		>
 			<Destination {ed} {button} bind:address invalid={!!error} onchange={apply} />
+			{#if button}
+				<label class="mt-3 grid gap-1 text-sm font-medium">
+					Button text
+					<Input
+						maxlength={300}
+						value={title}
+						oninput={(event) => {
+							// Don't insert Kit's fallback "Link" mid-keystroke when replacing the label.
+							const text = event.currentTarget.value;
+							if (text.trim()) change({ text });
+						}}
+						onblur={(event) => {
+							const text = event.currentTarget.value.trim();
+							if (text !== title) change({ text });
+						}}
+					/>
+				</label>
+				<!-- Keep Enter submitting the URL now that the form has two fields. -->
+				<button type="submit" hidden>Done</button>
+			{/if}
 			{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
 					{error}
 				</p>{/if}

@@ -16,7 +16,7 @@
 
 <ToggleGroup
 	aria-label="Profile"
-	class="flex w-fit flex-wrap"
+	class="flex w-fit flex-wrap max-sm:[&>button]:px-2"
 	bind:value={() => (position === 'none' ? 'none' : (style ?? position)), change}
 >
 	<ToggleGroupItem value="top">Top</ToggleGroupItem>

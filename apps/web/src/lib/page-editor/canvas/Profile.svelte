@@ -5,6 +5,7 @@
 	import { Button, Icon } from '@atmo-dev/kit';
 	import { Sparkles, Camera, Crop, ImagePlus, Pencil } from '@sketchyicons/svelte';
 	import HeaderTools from './HeaderTools.svelte';
+	import type { ProfileDetails } from '../ui/ProfileFields.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import Avatar from '#lib/components/site/Avatar.svelte';
 	import InlineCrop from './InlineCrop.svelte';
@@ -15,24 +16,19 @@
 
 	let {
 		ed,
-		avatar,
-		onphoto,
-		fallbackName,
-		fallbackDescription,
+		profile,
 		side = false,
 		separate = false,
 		header
 	}: {
 		header?: import('#lib/page/header.ts').HeaderLayout;
 		ed: EditorState;
-		avatar?: string;
-		onphoto: () => void;
-		fallbackName: string;
-		fallbackDescription: string;
+		profile: ProfileDetails;
 		side?: boolean;
 		separate?: boolean;
 	} = $props();
 
+	const { avatar, onphoto, fallbackName, fallbackDescription } = $derived(profile);
 	let photoButton = $state<HTMLButtonElement>();
 	let photoOpen = $state(false);
 	let cropping = $state(false);
@@ -199,7 +195,7 @@
 			></textarea>{/if}{/if}
 	{#if !ed.preview && !ed.contentOnly}
 		<div class={['profile-edit absolute z-10', header ? '-top-7 left-0' : 'top-1 right-6']}>
-			<HeaderTools {ed} profile />
+			<HeaderTools {ed} {profile} />
 		</div>
 	{/if}
 </div>

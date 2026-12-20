@@ -1,3 +1,17 @@
+<script module lang="ts">
+	import { getContext, setContext } from 'svelte';
+
+	// Toolbar dialogs replace the editor's sheets. A keyboard activation has no
+	// outside pointer event, and a pointer dismissal can arrive after the click.
+	const sheets = Symbol('editor sheets');
+	export function editorSheets() {
+		const open = setContext(sheets, new Set<() => void>());
+		return () => {
+			for (const close of open) close();
+		};
+	}
+</script>
+
 <script lang="ts">
 	// Settings next to the thing: a popover on wide screens, a sheet from the bottom on phones.
 	// The page stays visible and live behind both.
@@ -37,6 +51,15 @@
 		children: Snippet;
 	} = $props();
 
+	const active = getContext<Set<() => void> | undefined>(sheets);
+	$effect(() => {
+		if (!open || !active) return;
+		const close = () => (open = false);
+		active.add(close);
+		return () => {
+			active.delete(close);
+		};
+	});
 	const phone = new MediaQuery('(width < 48rem)', false);
 	// A phone keyboard can shrink the visual viewport without changing dvh.
 	// Let the browser handle pinch zoom instead of chasing its viewport.
@@ -126,7 +149,11 @@
 		bind:ref={sheet}
 		bind:open
 		{title}
-		onOpenAutoFocus={(event) => event.preventDefault()}
+		onOpenAutoFocus={(event) => {
+			// Stay inside the modal without raising the phone keyboard.
+			event.preventDefault();
+			sheet?.focus({ preventScroll: true });
+		}}
 		{onCloseAutoFocus}
 		class={cn(
 			'top-auto bottom-0 left-0 max-h-[68dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 has-[[data-pin-preview]]:max-h-[94dvh] sm:p-5 sm:pb-8 [&>header_h2]:text-base',
@@ -140,8 +167,10 @@
 		{@render children()}
 	</Modal>
 {:else}
+	<!-- Kit may keep the closing portal mounted for an exit animation. -->
 	<Popover
 		bind:open
+		inert={!open}
 		customAnchor={button ? undefined : anchor}
 		onInteractOutside={(event) => {
 			if (toggleAnchor && anchor?.contains(event.target as Node)) event.preventDefault();

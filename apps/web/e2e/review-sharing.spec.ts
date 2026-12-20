@@ -46,13 +46,12 @@ for (const width of [1280, 320]) {
 		}
 		async function open() {
 			await b('Site settings').click();
-			await panel.getByRole('tab', { name: 'Sharing' }).click();
 		}
 		const icon = panel.getByAltText('Favicon preview');
 		const og = panel.getByAltText('Open Graph preview');
 		const avatar = page.locator('[data-profile] img').first();
 		const head = page.locator('head link[rel=icon]').last();
-		await b('Start editing').click();
+		await b('Start editing: Blank').click();
 		await upload('Add site picture', 80, 80, '#ad5cde');
 		await expect(avatar).toHaveJSProperty('naturalWidth', 80);
 		await open();

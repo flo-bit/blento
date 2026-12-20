@@ -25,14 +25,15 @@
 	import NewPage from '../ui/NewPage.svelte';
 	import OrderHandle from '../ui/OrderHandle.svelte';
 	import ProfileLayout from '../ui/ProfileLayout.svelte';
+	import ProfileFields, { type ProfileDetails } from '../ui/ProfileFields.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
 	import Sheet from '../ui/Sheet.svelte';
 
 	let {
 		ed,
-		profile = false,
+		profile,
 		structure = false
-	}: { ed: EditorState; profile?: boolean; structure?: boolean } = $props();
+	}: { ed: EditorState; profile?: ProfileDetails; structure?: boolean } = $props();
 	const label = $derived(profile ? 'Edit profile' : 'Edit header');
 	const choices = [
 		['bar', 'Horizontal'],
@@ -90,9 +91,10 @@
 </script>
 
 {#if profile}
-	<Sheet title="Profile on this page" align="start" class="w-fit" button={trigger}>
+	<Sheet title="Edit profile" align="start" class="w-[22rem]" button={trigger}>
 		<div class="grid gap-2 text-sm">
-			<h3 class="hidden font-semibold md:block">Profile on this page</h3>
+			<ProfileFields {ed} {profile} description />
+			<h3 class="mt-2 font-semibold">Profile on this page</h3>
 			<ProfileLayout {ed} page={ed.page} />
 		</div>
 	</Sheet>
