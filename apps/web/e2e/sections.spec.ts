@@ -169,6 +169,54 @@ test('Escape from Now card insertion returns to the local trigger', async ({ pag
 	await expect(add).toBeFocused();
 });
 
+for (const [kind, action] of [
+	['Image', 'Edit image'],
+	['Clock', 'Change timezone']
+]) {
+	test(`full-width ${kind} opens its editor over the action without widening the page`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1360, height: 900 });
+		await startSections(page, [
+			{ kind: 'card', frame: { width: 'full' }, options: { frame: 'bleed', height: 'regular' } },
+			{ kind: 'grid' }
+		]);
+		await button(page, 'Choose content').click();
+		const picker = kind === 'Image' ? page.waitForEvent('filechooser') : null;
+		await page.getByRole('dialog').getByRole('button', { name: kind, exact: true }).click();
+		if (picker) await (await picker).setFiles('static/home/corgi.webp');
+		const edit = button(page, action);
+		await edit.hover();
+		const pill = (await edit.locator('.edit-pill').boundingBox())!;
+		expect((await edit.boundingBox())!.width).toBe(1360);
+		const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+		const before = await width();
+		await edit.click();
+		const panel = page.getByRole('dialog', { name: action });
+		await expect(panel).toBeInViewport({ ratio: 1 });
+		await expect
+			.poll(async () => {
+				const box = (await panel.boundingBox())!;
+				return Math.hypot(
+					box.x + box.width / 2 - pill.x - pill.width / 2,
+					box.y + box.height / 2 - pill.y - pill.height / 2
+				);
+			})
+			.toBeLessThan(2);
+		expect(await width()).toBe(before);
+		await page.setViewportSize({ width: 820, height: 360 });
+		await page.evaluate(() => window.scrollTo(0, 300));
+		await expect(panel).toBeInViewport({ ratio: 1 });
+		await expect.poll(async () => (await panel.boundingBox())!.y).toBeGreaterThan(56);
+		expect(await width()).toBe(820);
+		await page.keyboard.press('Escape');
+		await expect(panel).toHaveCount(0);
+		await expect(page.locator('[data-solo] :focus')).toHaveCount(1);
+		await button(page, 'Preview').click();
+		await expect(edit).toHaveCount(0);
+	});
+}
+
 test.describe('full-bleed Card section', () => {
 	test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true });
 	test('touch keeps the label and section actions independently reachable', async ({
@@ -183,6 +231,11 @@ test.describe('full-bleed Card section', () => {
 		// A sized clock puts its own label action in the top left rather than the middle.
 		await card.getByRole('button', { name: 'Settings', exact: true }).tap();
 		await page.getByRole('radio', { name: 'Analog' }).tap();
+		await page.keyboard.press('Escape');
+		await button(page, 'Change timezone').tap();
+		const sheet = page.getByRole('dialog', { name: 'Change timezone' });
+		await expect(sheet.getByText('Timezone', { exact: true })).toBeInViewport({ ratio: 1 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 		await page.keyboard.press('Escape');
 		const label = card.getByRole('button', { name: 'Add label' });
 		await expect(label).toBeVisible();
