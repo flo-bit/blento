@@ -1,3 +1,18 @@
+import { drawingBlob } from '@blento/legacy-migrate';
+
+// The same bundled originals used by the app and its starter pages. An exact
+// CID match is safe to draw offline even before the owner's first upload.
+let originals: Map<string, string> | undefined;
+export function bundledDrawing(cid: string) {
+	originals ??= new Map(
+		[bicycle].map(({ strokesJson, viewBox }) => {
+			const { blob, svg } = drawingBlob(strokesJson, viewBox);
+			return [blob.ref.$link, svg];
+		})
+	);
+	return originals.get(cid);
+}
+
 /** A bicycle, in the stroke format the editor's Drawing card records. */
 type Point = [number, number];
 

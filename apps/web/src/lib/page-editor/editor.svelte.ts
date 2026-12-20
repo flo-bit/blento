@@ -162,12 +162,13 @@ function shareDetails(doc: PageDocument) {
 		try {
 			// Project the same visible, owner-blob-only content as the OG card. Don't
 			// retain a live document, uploaded bytes, link targets or editor tasks.
-			const content = readShare({ site, page });
+			const content = readShare({ site, page }, true);
 			story = {
 				theme: siteTheme(site.theme, page.theme),
 				description: content.description,
 				photos: content.photos.slice(0, 4).map(({ cid }) => cid),
 				links: content.links.slice(0, 3).map(({ title }) => title),
+				grid: content.grid,
 				avatar: content.avatar?.cid
 			};
 		} catch {

@@ -7,6 +7,10 @@
  */
 import type { ImageRef, ShareCard, ShareContent, Tile } from './card.ts';
 import type { ShareTheme } from './theme.ts';
+import { clean, plain } from '#lib/page/share-content.ts';
+import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
+import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
+export { clean, plain } from '#lib/page/share-content.ts';
 
 export const WIDTH = 1200;
 export const HEIGHT = 630;
@@ -35,29 +39,6 @@ const image = (ref: ImageRef, style: Style): OgNode => ({
 	src: imageKey(ref),
 	style: { objectFit: 'cover', ...style }
 });
-
-/** Emoji have no glyphs in the card fonts; drop them instead of drawing boxes. */
-export function clean(value: string | undefined, limit = 300): string {
-	return Array.from(
-		(value ?? '')
-			.replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}|\u{20E3}|[\u{1F3FB}-\u{1F3FF}]/gu, '')
-			.replace(/[\p{Bidi_Control}]/gu, '')
-			.replace(/[\p{Cc}\s]+/gu, ' ')
-			.trim()
-	)
-		.slice(0, limit)
-		.join('')
-		.toWellFormed();
-}
-
-/** Markdown marks that would show as characters on the card. */
-export function plain(value: string | undefined): string {
-	return (value ?? '')
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-		.replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
-		.replace(/(\*\*|__|\*|_|`|~~)(.+?)\1/g, '$2');
-}
 
 const family = (id: string) => `${id}, noto-sans`;
 
@@ -397,7 +378,137 @@ function tileNode(tile: Tile, t: ShareTheme, w: number, h: number): OgNode {
 	}
 }
 
+function mark(part: Part, t: ShareTheme): OgNode {
+	const { x, y, w, h } = part;
+	const style = { position: 'absolute', left: x, top: y, width: w, height: h };
+	switch (part.kind) {
+		case 'rect':
+			return box({
+				...style,
+				backgroundColor: part.fill,
+				borderRadius: part.radius,
+				opacity: part.opacity
+			});
+		case 'line':
+			return {
+				type: 'text',
+				text: part.text,
+				style: {
+					...style,
+					fontSize: part.size,
+					color: part.color,
+					fontWeight: part.bold ? 700 : 400,
+					lineClamp: 1,
+					textOverflow: 'ellipsis',
+					lineHeight: 1.2,
+					textAlign: part.align,
+					opacity: part.opacity,
+					fontFamily: family(part.bold ? t.heading : t.body)
+				}
+			};
+		case 'icon':
+			return { type: 'image', src: iconKey(part.platform, part.color), style };
+		case 'art':
+			return {
+				type: 'image',
+				src: `mini:${part.art}:${part.cid}:${Number(part.light)}`,
+				style: {
+					...style,
+					objectFit: part.art === 'map' || part.art === 'wash' ? 'cover' : 'contain'
+				}
+			};
+		case 'image': {
+			const { x: px, y: py, zoom } = part.frame ?? { x: 500, y: 500, zoom: 100 };
+			const width = (w * zoom) / 100,
+				height = (h * zoom) / 100;
+			return image(
+				{ cid: part.cid },
+				{
+					...style,
+					width,
+					height,
+					left: ((w - width) * px) / 1000,
+					top: ((h - height) * py) / 1000,
+					objectPosition: `${px / 10}% ${py / 10}%`
+				}
+			);
+		}
+	}
+}
+
+function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNode {
+	const name = content.title ?? content.name;
+	const bio = plain(content.title ? content.name : content.description);
+	const identity = !!(name || bio || content.avatar);
+	const layout = fitGrid(
+		grid,
+		identity ? 758 : WIDTH - 72,
+		564,
+		grid.phone ? t.grid.margin : t.grid.wide,
+		t.grid.radius
+	);
+	const width = Math.min(524, WIDTH - layout.width - 128);
+	const left = (WIDTH - width - layout.width - 48) / 2;
+	const offset = identity ? left + width + 48 : (WIDTH - layout.width) / 2;
+	return box({ ...surface(t), position: 'relative' }, [
+		identity &&
+			box(
+				{
+					position: 'absolute',
+					left,
+					top: 0,
+					width,
+					height: HEIGHT,
+					flexDirection: 'column',
+					justifyContent: 'center',
+					gap: 18
+				},
+				[
+					content.avatar && avatar(content, { ...t, radius: 0 }, 162, false),
+					name && text(name, t, { size: fit(name, width, 2, 68, 42), lines: 2, heading: true }),
+					name &&
+						t.grid.rule &&
+						box({ width: '100%', height: 5, borderBottom: `5px ${t.grid.rule} ${t.ink}` }),
+					bio && text(bio, t, { size: 29, lines: 4 }),
+					!bio && address(content, t, 26)
+				]
+			),
+		...layout.cells.map(({ x, y, w, h, radius, card }) =>
+			box(
+				{
+					position: 'absolute',
+					left: offset + x,
+					top: (HEIGHT - layout.height) / 2 + y,
+					width: w,
+					height: h,
+					overflow: 'hidden',
+					borderRadius: radius,
+					...(card.surface !== 'transparent' &&
+						t.shadow && {
+							boxShadow: t.shadow === 'block' ? `4px 5px 0 ${t.ink}` : '0 6px 12px rgba(0,0,0,0.15)'
+						})
+				},
+				[
+					...miniParts(card, w, h, t).map((part) => mark(part, t)),
+					card.surface !== 'transparent' &&
+						t.border &&
+						box({
+							position: 'absolute',
+							left: 0,
+							top: 0,
+							width: w,
+							height: h,
+							borderRadius: radius,
+							border: `${t.border}px solid ${t.ink}`
+						})
+				]
+			)
+		)
+	]);
+}
+
 function bento(content: ShareContent, t: ShareTheme): OgNode {
+	if (content.grid) return placedBento(content, content.grid, t);
 	const unit = 170,
 		gap = 18;
 	const grid = 3 * unit + 2 * gap;
@@ -694,7 +805,7 @@ export function layoutNode(card: ShareCard): OgNode {
 export function cardImages(card: ShareCard): ImageRef[] {
 	const refs = new Map<string, ImageRef>();
 	const walk = (node: OgNode) => {
-		if (node.type === 'image' && !node.src.startsWith('icon:')) {
+		if (node.type === 'image' && /^(avatar|blob):/.test(node.src)) {
 			const [kind, cid] = node.src.split(':');
 			refs.set(node.src, { cid, ...(kind === 'avatar' && { avatar: true }) });
 		}
@@ -704,16 +815,13 @@ export function cardImages(card: ShareCard): ImageRef[] {
 	return [...refs.values()];
 }
 
-/** Every platform icon a card draws, as `[key, platform, fill]`. */
-export function cardIcons(card: ShareCard): [string, string, string][] {
-	const found = new Map<string, [string, string, string]>();
+/** Only app-supplied illustrations and platform icons, never remote assets. */
+export function cardGraphics(root: OgNode) {
+	const found = new Set<string>();
 	const walk = (node: OgNode) => {
-		if (node.type === 'image' && node.src.startsWith('icon:')) {
-			const [, platform, fill] = node.src.split(':');
-			found.set(node.src, [node.src, platform, `#${fill}`]);
-		}
+		if (node.type === 'image' && /^(icon|mini):/.test(node.src)) found.add(node.src);
 		if (node.type === 'container') node.children?.forEach(walk);
 	};
-	walk(layoutNode(card));
-	return [...found.values()];
+	walk(root);
+	return [...found];
 }

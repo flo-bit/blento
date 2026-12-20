@@ -634,6 +634,28 @@ export function isPlaced(node: AnyNode): boolean {
 	);
 }
 
+/** Exact placed cells, also used to select the visible part of a static miniature. */
+export function readPlacement(node: AnyNode) {
+	const placement = obj(node.placement);
+	const narrow = obj(placement.default) as Cell;
+	const wide = obj(placement.wide ?? placement.default) as Cell;
+	const position = {
+		x: wide.x ?? 0,
+		y: wide.y ?? 0,
+		w: wide.width ?? 2,
+		h: wide.height ?? 2,
+		mobileX: narrow.x ?? 0,
+		mobileY: narrow.y ?? 0,
+		mobileW: narrow.width ?? 4,
+		mobileH: narrow.height ?? 4
+	};
+	const span: Leaf['span'] = {
+		narrow: [narrow.width ?? 1, narrow.height ?? 1],
+		wide: [wide.width ?? narrow.width ?? 1, wide.height ?? narrow.height ?? 1]
+	};
+	return { position, span };
+}
+
 /** A node as a leaf the renderer can draw, or null when there is nothing to show. */
 export function toLeaf(node: AnyNode, ctx: ItemContext): Leaf | null {
 	return readNode(node, ctx)?.leaf ?? null;
@@ -647,9 +669,7 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	const mapped = content(node, ctx);
 	if (!mapped) return null;
 	const style = obj(node.style);
-	const placement = obj(node.placement);
-	const narrow = obj(placement.default) as Cell;
-	const wide = obj(placement.wide ?? placement.default) as Cell;
+	const { position, span } = readPlacement(node);
 
 	// Card colour: the stored role, else a palette colour, else the card type's own default.
 	const own = nodeColor(style.color);
@@ -682,14 +702,7 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 	}
 	const item: Item = {
 		id: node.id,
-		x: wide.x ?? 0,
-		y: wide.y ?? 0,
-		w: wide.width ?? 2,
-		h: wide.height ?? 2,
-		mobileX: narrow.x ?? 0,
-		mobileY: narrow.y ?? 0,
-		mobileW: narrow.width ?? 4,
-		mobileH: narrow.height ?? 4,
+		...position,
 		cardType: mapped.cardType ?? 'atmo',
 		cardData: { ...data, label: str(data.label) ?? str(node.label) },
 		color
@@ -704,10 +717,7 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 		id: node.id,
 		item,
 		body: 'body' in mapped ? mapped.body : { kind: 'card' },
-		span: {
-			narrow: [narrow.width ?? 1, narrow.height ?? 1],
-			wide: [wide.width ?? narrow.width ?? 1, wide.height ?? narrow.height ?? 1]
-		},
+		span,
 		style: own.style,
 		width: style.width === 'narrow' || style.width === 'full' ? style.width : undefined
 	};

@@ -1,7 +1,10 @@
 import { isDid } from '@atcute/lexicons/syntax';
 import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
-import { blobRef } from '#lib/og/read.ts';
+import { blobRef, rasterCid } from '#lib/page/share-content.ts';
+import { isPhotoSlot } from '#lib/og/preview-photo.ts';
+import { showsIdentity, viewGrid } from '#lib/page/miniature.ts';
+import { storyGrid } from './story-grid.ts';
 import { leaves } from '#lib/page/layout.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
@@ -38,7 +41,7 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 
 // Only run for the owner when Share opens. The published renderer already did
 // the routing and removed hidden sections. Don't read the DOM or external URLs.
-export function viewStory(view: AtmoView): StoryDetails {
+export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
 	for (const { item } of leaves(view.sections)) {
@@ -48,7 +51,25 @@ export function viewStory(view: AtmoView): StoryDetails {
 		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
 			links.push(cardData.title);
 	}
-	return { theme: view.theme, description: view.description, photos, links };
+	const grid = viewGrid(view.sections);
+	const profile = view.sections.find((section) => section.type === 'profile');
+	const prefix = `${CDN_URL}/img/avatar/plain/${view.did}/`;
+	const avatar =
+		typeof picture === 'string' && picture.startsWith(prefix) && picture.endsWith('@jpeg')
+			? picture.slice(prefix.length, -5)
+			: blobRef(picture)?.cid;
+	return {
+		theme: view.theme,
+		description: view.description,
+		photos,
+		links,
+		grid,
+		...(grid &&
+			showsIdentity(view.header, !!profile) &&
+			!profile?.hidePicture &&
+			avatar &&
+			rasterCid.test(avatar) && { avatar })
+	};
 }
 
 async function preview(src: string, signal: AbortSignal) {
@@ -94,6 +115,29 @@ export async function pictures(
 	// still supply a card, as can a published article with no static photos.
 	const card = await load(src);
 	return card ? [card] : [];
+}
+
+/** Unlike the gallery, missing media must not move any other cell. */
+export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
+	const result = new Map<string, ImageBitmap>();
+	if (!validOwner(did) || !story.grid) return result;
+	const ids = new Set([
+		story.avatar,
+		...story.grid.cells.map(({ card }) => ('image' in card ? card.image?.cid : undefined))
+	]);
+	await Promise.all(
+		[...ids]
+			.filter((cid): cid is string => !!cid && rasterCid.test(cid) && !isPhotoSlot(cid))
+			.slice(0, 6)
+			.map(async (cid) => {
+				const image = await preview(
+					`${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@jpeg`,
+					signal
+				).catch(() => undefined);
+				if (image) result.set(cid, image);
+			})
+	);
+	return result;
 }
 
 type Context = CanvasRenderingContext2D;
@@ -202,7 +246,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	canvas.height = 1920;
 	const ctx = canvas.getContext('2d');
 	if (!ctx) throw new Error('Canvas unavailable');
-	const story = website.view?.did === website.did ? viewStory(website.view) : website.story;
+	const story =
+		website.view?.did === website.did ? viewStory(website.view, website.avatar) : website.story;
 	const style = storyStyle(story?.theme);
 	const heading = (size: number) => `${style.heading} ${size}px ${style.titleFont}`;
 	const body = (size: number) => `500 ${size}px ${style.bodyFont}`;
@@ -210,11 +255,13 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		document.fonts?.load(heading(100)),
 		document.fonts?.load(body(48))
 	]);
-	const images = await pictures(
-		website,
-		story,
-		AbortSignal.any([signal, AbortSignal.timeout(6000)])
-	);
+	const timeout = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
+	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
+	const grid = !custom && story?.grid;
+	const media = grid
+		? await gridPictures(website.did, story!, timeout)
+		: new Map<string, ImageBitmap>();
+	const images = grid ? [] : await pictures(website, story, timeout);
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -235,32 +282,72 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !images.length && story?.links.length ? story.links : [];
-		const visual = images.length || links.length;
-		const title = lines(ctx, text, heading, visual ? 116 : 166, visual ? 2 : 3);
+		const links = !grid && !images.length && story?.links.length ? story.links : [];
+		const visual = grid || images.length || links.length;
+		const avatar = grid && story?.avatar && media.get(story.avatar);
+		const width = avatar ? 570 : 920;
+		const title = lines(ctx, text, heading, grid ? 80 : visual ? 116 : 166, visual ? 2 : 3, width);
 		const description =
 			story?.description &&
-			lines(ctx, story.description, body, Math.min(title.size, visual ? 42 : 52), visual ? 2 : 4);
+			lines(
+				ctx,
+				story.description,
+				body,
+				Math.min(title.size, grid ? 32 : visual ? 42 : 52),
+				visual ? 2 : 4,
+				width
+			);
 		// Two long lines plus a bio still have to clear the top edge of the prints.
 		if (images.length && description && title.rows.length > 1)
 			title.size = Math.min(title.size, 76);
 		const line = title.size * 1.08;
 		const intro = description ? description.size * 1.3 * description.rows.length + 20 : 0;
-		const center = images.length ? 343 : links.length ? 500 : 800;
+		const center = grid
+			? 80 + Math.max(80, (title.rows.length * line + intro) / 2)
+			: images.length
+				? 343
+				: links.length
+					? 500
+					: 800;
 		const top = center - (title.rows.length * line + intro) / 2;
+		if (avatar) {
+			ctx.save();
+			ctx.beginPath();
+			ctx.roundRect(155, center - 80, 160, 160, style.avatarRound ? 80 : 0);
+			ctx.clip();
+			const edge = Math.min(avatar.width, avatar.height);
+			ctx.drawImage(
+				avatar,
+				(avatar.width - edge) / 2,
+				(avatar.height - edge) / 2,
+				edge,
+				edge,
+				155,
+				center - 80,
+				160,
+				160
+			);
+			ctx.restore();
+			ctx.textAlign = 'left';
+		}
+		const x = avatar ? 350 : 540;
 		ctx.font = heading(title.size);
-		title.rows.forEach((row, i) => ctx.fillText(row, 540, top + (i + 0.5) * line));
+		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
+		if (grid && style.rule)
+			ctx.fillRect(avatar ? x : 180, top + title.rows.length * line + 3, avatar ? width : 720, 5);
 		if (description) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>
 				ctx.fillText(
 					row,
-					540,
+					x,
 					top + title.rows.length * line + 20 + (i + 0.5) * description.size * 1.3
 				)
 			);
 		}
-		if (images.length) gallery(ctx, images, style);
+		ctx.textAlign = 'center';
+		if (grid) await storyGrid(ctx, grid, style, media, center * 2 - 48, signal);
+		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {
 				const y = 975 + (i - (links.length - 1) / 2) * 178;
@@ -289,6 +376,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			)
 		);
 	} finally {
+		for (const image of media.values()) image.close();
 		for (const image of images) image.close();
 	}
 }

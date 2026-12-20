@@ -25,7 +25,13 @@ export function storyStyle(theme: ThemeView = siteTheme({})) {
 		const px = (value: string) => (parseFloat(value) || 0) * (value.endsWith('rem') ? 16 : 1);
 		const { 'data-texture': texture, 'data-shadow': shadow } = theme.attributes;
 		return {
+			dark: page.classList.contains('dark'),
 			paper: get('theme-page-bg'),
+			onAccent: get('design-on') || get('theme-card-accent-text'),
+			gridMargin: px(get('theme-card-margin')),
+			gridRadius: px(get('theme-card-radius')),
+			avatarRound: px(get('theme-avatar-radius')) > 0,
+			rule: theme.attributes['data-rule'],
 			ink: get('theme-text'),
 			accent: get('design-accent') || get('accent-500'),
 			secondary: get('design-secondary') || get('accent-500'),

@@ -999,7 +999,8 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		: await shareImageUrl(
 				shareCard({
 					site,
-					page,
+					// Use the very placements pageSections repaired for this view.
+					page: migrated ? page : { ...page, sections: nodes },
 					profile: shareProfile(identity.records, did, profile),
 					handle: handle === did ? undefined : handle,
 					domain: siteCanonical ? new URL(siteCanonical).host : undefined,
@@ -1098,6 +1099,7 @@ export async function loadShareSource(options: {
 	return {
 		site,
 		page,
+		repair: loaded.migrated ? undefined : repairGrid,
 		profile: shareProfile(identity.records, did, profile),
 		handle: handle === did ? undefined : handle,
 		domain: canonical ? new URL(canonical).host : undefined,
