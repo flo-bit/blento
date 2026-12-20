@@ -60,13 +60,8 @@
 			width = el.clientWidth;
 			if (!el.classList.contains('rail')) return;
 			const start = (el.firstElementChild as HTMLElement | null)?.offsetLeft ?? 0;
-			const inset = trailing ? parseFloat(getComputedStyle(el).scrollPaddingLeft) - start : 0;
-			const overflow = el.scrollWidth - el.clientWidth;
-			const items = Array.from(el.children, (child) => {
-				const x = (child as HTMLElement).offsetLeft - start;
-				return x >= overflow ? x : Math.max(0, x - inset);
-			});
-			points = stops(items, overflow);
+			const items = Array.from(el.children, (child) => (child as HTMLElement).offsetLeft - start);
+			points = stops(items, el.scrollWidth - el.clientWidth);
 			position = el.scrollLeft;
 		}
 		function loaded(event: Event) {
@@ -354,10 +349,6 @@
 		width: min(86cqw, var(--tile));
 		aspect-ratio: 1;
 		container: card / size;
-	}
-	/* Keep the insert button before the snapped card fully visible, even with no gap. */
-	[data-layout='carousel'].editing {
-		scroll-padding-left: calc(22px + var(--gap) / 2);
 	}
 	[data-layout='carousel'].editing .tile {
 		width: min(86cqw, var(--tile), calc(100cqw - var(--gap) - 36px));

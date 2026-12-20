@@ -16,7 +16,7 @@ const record = (collection: string, value: object) => ({
 });
 
 // Neither the discovery route nor any external read may reach the network.
-async function open(
+async function intercept(
 	page: Page,
 	baseURL: string | undefined,
 	collections?: string[],
@@ -29,7 +29,11 @@ async function open(
 	await page.route(/^https?:/, async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
-		if (request.method() !== 'GET') return route.abort();
+		if (request.method() !== 'GET') {
+			await route.abort();
+			if (url.pathname !== '/api/csp-report') throw Error(`Unexpected request: ${url}`);
+			return;
+		}
 		if (url.origin === origin) {
 			if (collections && url.pathname === '/src/routes/edit/try/+page.svelte')
 				return route.fulfill({
@@ -43,8 +47,10 @@ async function open(
 			}
 			if (url.pathname === '/api/session')
 				return route.fulfill({ json: { did: collections ? did : null } });
-			if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_app/remote/'))
-				return route.abort();
+			if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_app/remote/')) {
+				await route.abort();
+				throw Error(`Unexpected lookup: ${url}`);
+			}
 			return route.continue();
 		}
 		if (collections && url.href === `https://plc.directory/${did}`)
@@ -79,6 +85,16 @@ async function open(
 		if (['fetch', 'xhr'].includes(request.resourceType())) calls.external.push(url.href);
 		return route.abort();
 	});
+	return calls;
+}
+
+async function open(
+	page: Page,
+	baseURL: string | undefined,
+	collections?: string[],
+	failed = false
+) {
+	const calls = await intercept(page, baseURL, collections, failed);
 	await page.goto(collections ? '/edit/try?picker' : '/edit/try');
 	if (!collections) await start(page, 'Grid');
 	await page.locator('[data-section=grid] [data-free]').first().click();
@@ -108,6 +124,76 @@ async function paste(field: Locator, raw: string | null, inserted = raw!, replac
 		{ raw, inserted, replace }
 	);
 }
+
+for (const layout of ['List', 'Grid'] as const) {
+	test(`${layout} filters pasted profiles and keeps the original Link fallback`, async ({
+		page,
+		baseURL
+	}) => {
+		const calls = await intercept(page, baseURL);
+		await page.goto('/edit/try');
+		await start(page, layout);
+		const search = page.getByLabel('Search, or paste a link');
+		const add = button(page, 'Add content');
+		const profile = 'https://www.instagram.com/example';
+		const option = (name: string) => page.getByRole('option').filter({ hasText: name });
+		await add.click();
+		await paste(search, profile);
+		await expect(option('Add as Big social icon')).toHaveCount(layout === 'List' ? 0 : 1);
+		await expect(option('Add as Link')).toBeVisible();
+		await option('Add as Social icons').click();
+		await expect(page.locator('[data-social-icons] [data-icon-index]')).toHaveCount(1);
+		await button(page, 'Undo').click();
+		await expect(page.locator('[data-node]')).toHaveCount(0);
+		await add.click();
+		await paste(search, profile);
+		await option('Add as Link').click();
+		await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Link');
+		await button(page, 'Preview').click();
+		await expect(page.locator(`[data-preview] a[href="${profile}"]`)).toBeVisible();
+		expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+	});
+}
+
+test('Carousel picker inserts links before, between and after slides in paste order', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page);
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await button(page, 'Carousel').click();
+	const rail = page.locator('[data-layout=carousel]');
+	const cards = rail.locator('[data-node]');
+	const urls = ['one', 'two', 'three', 'four', 'five'].map((id) => `https://example.org/${id}`);
+	async function insert(trigger: string, ...addresses: string[]) {
+		await button(page, trigger).click();
+		await paste(page.getByLabel('Search, or paste a link'), addresses.join('\n'));
+		await page
+			.getByRole('option', { name: addresses.length > 1 ? /^Add 2 items/ : /^Add as Link/ })
+			.click();
+	}
+	await insert('Add content', urls[3]);
+	await expect(button(page, 'Insert before slide 1')).toBeInViewport({ ratio: 1 });
+	await insert('Insert before slide 1', urls[0]);
+	await insert('Insert before slide 2', urls[1], urls[2]);
+	await expect(cards).toHaveCount(4);
+	await page.getByRole('banner').getByRole('button', { name: 'Undo' }).click();
+	await expect(cards).toHaveCount(2);
+	await button(page, 'Redo').click();
+	await expect(cards).toHaveCount(4);
+	await insert('Add content', urls[4]);
+	await expect(cards).toHaveCount(5);
+	await button(page, 'Preview').click();
+	await expect
+		.poll(() =>
+			rail.locator('a[href]').evaluateAll((links) => links.map((a) => a.getAttribute('href')))
+		)
+		.toEqual(urls);
+	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+});
 
 test('guest article lookup requires one verified replacement or explicit Find', async ({
 	page,
@@ -199,7 +285,10 @@ for (const failed of [false, true]) {
 	}) => {
 		const calls = await open(page, baseURL, [documents], failed);
 		const personal = page.locator('[data-group="Your content"]');
-		await personal.locator('[data-tile=app-articles]').click();
+		const articles = personal.locator('[data-tile=app-articles]');
+		await expect(articles).toBeVisible();
+		expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+		await articles.click();
 		await expect.poll(() => calls.reads).toContain(publications);
 		if (failed) {
 			await page.waitForTimeout(500);
@@ -214,6 +303,8 @@ for (const failed of [false, true]) {
 			await button(page, 'Latest article').click();
 			await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(1);
 		}
+		expect(calls.discovery).toEqual([]);
+		expect(calls.external).toEqual([]);
 	});
 }
 

@@ -461,6 +461,14 @@ test.describe('Narrow media editor', () => {
 		const append = rail.getByRole('button', { name: 'Add content' });
 		await append.tap();
 		await button(page, 'Clock').tap();
+		const first = button(page, 'Insert before slide 1');
+		await expect(first).toBeInViewport({ ratio: 1 });
+		await first.tap();
+		await button(page, 'Heading').tap();
+		await expect(rail.locator('[data-node]').first()).toHaveAttribute('aria-label', 'Heading 1');
+		await page.keyboard.press('Escape');
+		await button(page, 'Undo').tap();
+		await expect(rail.locator('[data-node]')).toHaveAttribute('aria-label', 'Clock 1');
 		await button(page, 'Next slide').tap();
 		await expect(append).toBeInViewport({ ratio: 0.99 });
 		await append.tap();

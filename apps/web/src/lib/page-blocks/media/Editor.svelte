@@ -419,12 +419,12 @@
 						onchange={(label) => ed.setLabel(node, label)}
 					/>
 				{/snippet}
-				{#if kind === 'carousel' && i > 0 && !ed.contentOnly}
+				{#if kind === 'carousel' && !ed.contentOnly}
 					<button
 						type="button"
 						data-free
 						aria-label="Insert before slide {i + 1}"
-						class="bg-base-50 text-base-800 hover:text-accent-600 dark:bg-base-800 dark:text-base-100 focus-visible:outline-accent-500 absolute top-1/2 z-20 grid size-8 -translate-1/2 cursor-pointer place-items-center rounded-full shadow-md ring-1 ring-current/15"
+						class="insert-slide bg-base-50 text-base-800 hover:text-accent-600 dark:bg-base-800 dark:text-base-100 focus-visible:outline-accent-500 absolute top-1/2 z-20 grid size-8 -translate-1/2 cursor-pointer place-items-center rounded-full shadow-md ring-1 ring-current/15"
 						style:left="calc(var(--gap) / -2)"
 						onclick={(event) => {
 							event.stopPropagation();
@@ -706,6 +706,12 @@
 	}
 	.editor :global(.media):has(> .strip-boundary) {
 		position: relative;
+	}
+	/* Keep the insert button visible both at the start and after snapping to a slide. */
+	.editor :global([data-layout='carousel']):has(.insert-slide) {
+		--inset: calc(22px + var(--gap) / 2);
+		padding-left: var(--inset);
+		scroll-padding-left: var(--inset);
 	}
 	.editor :global(.tile):has(:global(.adjust)) {
 		z-index: 1;
