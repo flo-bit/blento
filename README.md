@@ -26,6 +26,8 @@ See [docs/CustomCards](./docs/CustomCards.md)
 
 Contributions are very welcome, see [docs/Contributing](./docs/Contributing.md) for more info.
 
+After `pnpm install --frozen-lockfile`, run `pnpm dev:playground` for the [offline publishing playground](./apps/web/e2e/publish-sandbox/README.md). It uses a fictional account and saves only in your browser.
+
 For automated checks and isolated browser tests, see [docs/Testing](./docs/Testing.md).
 For the Kit/rich-text security update, integration checks and remaining dependency advisories, see [docs/DependencySecurity](./docs/DependencySecurity.md).
 

@@ -1,0 +1,60 @@
+// Standalone browser fixture. Neither SvelteKit's router nor its server/remote plugins are used.
+import { dirname, resolve } from 'node:path';
+import { build } from 'vite';
+import { origin, root } from './options.mjs';
+import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import tailwindcss from '@tailwindcss/vite';
+
+const here = import.meta.dirname;
+const lib = resolve(here, '../../src/lib');
+if (process.env.PUBLIC_ATMO_WRITE !== '0') throw Error('Run with PUBLIC_ATMO_WRITE=0');
+
+await build({
+	configFile: false,
+	logLevel: 'warn',
+	root: here,
+	envDir: false,
+	define: {
+		__PLAYGROUND_ORIGIN__: JSON.stringify(origin),
+		indexedDB: 'globalThis.sandboxDatabases',
+		localStorage: 'globalThis.sandboxPreferences'
+	},
+	publicDir: '../../static',
+	build: { outDir: root, emptyOutDir: true },
+	resolve: {
+		dedupe: ['bits-ui', '@internationalized/date', 'svelte'],
+		alias: { '$app/env/public': resolve(here, 'kit.ts') }
+	},
+	plugins: [
+		{
+			name: 'local-publish-fixture',
+			enforce: 'pre',
+			/** @param {string} source @param {string | undefined} importer */
+			resolveId(source, importer) {
+				if (source.startsWith('$app/')) return resolve(here, 'kit.ts');
+				if (/\.remote(\.ts)?$/.test(source)) return resolve(here, 'offline.ts');
+				if (!importer) return;
+				const file = resolve(dirname(importer), source.replace(/^#lib\//, `${lib}/`)).replace(
+					/\.ts$/,
+					''
+				);
+				if (file === `${lib}/page-editor/host`) return resolve(here, 'host.ts');
+				if (importer.endsWith('/page-editor/bridge.ts') && file === `${lib}/page/bridge/item`)
+					return resolve(here, 'drawing.ts');
+				if (/\/atproto\/(index|auth\.svelte|LoginModal\.svelte|methods)$/.test(file))
+					return resolve(here, 'offline.ts');
+				// Store the .example canonical in the records, but open/copy the loopback result.
+				if (importer.endsWith('/SiteAddress.svelte') && file === `${lib}/subdomains/host`)
+					return resolve(here, 'address.ts');
+				if (file === `${lib}/page-editor/ui/CustomDomain.svelte`)
+					return resolve(here, 'NoDomains.svelte');
+			}
+		},
+		svelte({
+			configFile: false,
+			preprocess: vitePreprocess(),
+			compilerOptions: { experimental: { async: true } }
+		}),
+		tailwindcss()
+	]
+});
