@@ -20,6 +20,8 @@ await build({
 		localStorage: 'globalThis.sandboxPreferences'
 	},
 	publicDir: '../../static',
+	// The miniature bridge imports Kit components even in the self-contained OG worker.
+	worker: { plugins: () => [svelte({ configFile: false, preprocess: vitePreprocess() })] },
 	build: { outDir: root, emptyOutDir: true },
 	resolve: {
 		dedupe: ['bits-ui', '@internationalized/date', 'svelte'],
@@ -41,6 +43,8 @@ await build({
 					''
 				);
 				if (file === `${lib}/page-editor/host`) return resolve(here, 'host.ts');
+				if (source === './Body.svelte' && file === `${lib}/atmo/view/Body.svelte`)
+					return resolve(here, 'LocalBody.svelte');
 				if (importer.endsWith('/page-editor/bridge.ts') && file === `${lib}/page/bridge/item`)
 					return resolve(here, 'drawing.ts');
 				if (/\/atproto\/(index|auth\.svelte|LoginModal\.svelte|methods)$/.test(file))

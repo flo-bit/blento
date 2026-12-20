@@ -31,6 +31,8 @@ export function published(doc: PageDocument, path: string) {
 	const leaf = (node: Parameters<typeof leafOf>[0]) => leafOf(node, doc, undefined, undefined);
 	view.stickers = stickerViews(sections, leaf);
 	view.sectionPhotos = [...photoViews(sections, leaf).values()];
+	const icon = doc.site.value.icon?.image;
+	if (icon) data.publication.icon = { ...icon, objectUrl: imageUrl(iconCid(doc.site.value)) };
 	view.base = site;
 	view.handle = data.handle = data.profile.handle = handle;
 	view.canonical = location.href;
@@ -44,7 +46,8 @@ export function published(doc: PageDocument, path: string) {
 			view.navigation.push({ href, label: item.label, current: href === path, external: false });
 	}
 	for (const leaf of leaves(view.sections)) {
-		if (leaf.body.kind === 'image') leaf.body.src = imageUrl(leaf.body.src) ?? leaf.body.src;
+		if (leaf.body.kind === 'image' && leaf.item.cardType !== 'draw')
+			leaf.body.src = imageUrl(leaf.body.src) ?? leaf.body.src;
 		const href = String(leaf.item.cardData.href);
 		if (href.startsWith('at://')) leaf.item.cardData.href = pageHref(pages, home, site, href) ?? '';
 	}

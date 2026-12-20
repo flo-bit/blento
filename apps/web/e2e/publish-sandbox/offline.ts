@@ -40,10 +40,13 @@ export async function previewShareCards(input: {
 		);
 	const content = readShare(source);
 	const blobs = new Map<string, Uint8Array>();
-	for (const image of [content.avatar, ...content.photos]) {
-		const file = image && repo.blobs.get(image.cid);
-		if (image && file) blobs.set(image.cid, file.bytes);
-		else if (image && input.single && Object.hasOwn(starters, image.cid)) {
+	// Grid link photos and map snapshots need not be in the general photo list.
+	const grid = content.grid?.cells.map(({ card }) => ('image' in card ? card.image : undefined));
+	for (const image of [content.avatar, ...content.photos, ...(grid ?? [])]) {
+		if (!image || blobs.has(image.cid)) continue;
+		const file = repo.blobs.get(image.cid);
+		if (file) blobs.set(image.cid, file.bytes);
+		else if (input.single && Object.hasOwn(starters, image.cid)) {
 			const media = await fetch(starters[image.cid as keyof typeof starters]);
 			blobs.set(image.cid, new Uint8Array(await media.arrayBuffer()));
 		}

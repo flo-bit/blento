@@ -1,5 +1,6 @@
 import { chromium, expect } from '@playwright/test';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,11 +14,87 @@ const examples = [
 	['carousel', 'dark', 390],
 	['links&theme=Swiss&colors=Marble', 'light', 390],
 	['gallery&theme=Blueprint&colors=Diazo', 'dark', 1280],
-	['gallery&theme=Scrapbook', 'light', 390],
-	['links&theme=Terminal', 'dark', 390]
+	['gallery&theme=Scrapbook', 'light', 390, 'custom'],
+	['links&theme=Terminal', 'dark', 390, 'long'],
+	['grid', 'light', 1280],
+	['grid', 'light', 390],
+	['grid&theme=Blueprint&colors=Diazo', 'dark', 1280, 'edited'],
+	['grid&theme=Blueprint&colors=Diazo', 'dark', 390, 'edited'],
+	['grid', 'light', 390, 'custom'],
+	['grid', 'light', 1280, 'long'],
+	['grid', 'light', 390, 'mixed']
 ];
+
+// Change only the starter written by this test's fresh homepage. Neither the fixture
+// build nor the app has a switch, alternate layout or source rewrite for these cases.
+function changeStarter(variant) {
+	const put = IDBObjectStore.prototype.put;
+	IDBObjectStore.prototype.put = function (value, key) {
+		if (this.name === 'local' && key === 'draft') {
+			const { children } = value.doc.pages[0].value.sections.find((s) => s.preset === 'grid');
+			const city = children.find((node) => node.id === 'preview-city');
+			if (!city || children.length !== 6) throw Error('Expected the Osaka starter');
+			if (variant === 'edited') {
+				for (const { placement } of children) {
+					const { wide, default: phone } = placement;
+					wide.x = (wide.x + 4) % 8;
+					phone.y = phone.y < 7 ? phone.y + 6 : phone.y < 13 ? phone.y - 7 : phone.y + 2;
+				}
+				city.style.imageFrame = { ratio: 'original', x: 900, y: 180, zoom: 145 };
+				children.push({
+					id: 'preview-note',
+					kind: 'leaf',
+					content: {
+						$type: 'page.atmo.content#text',
+						format: 'markdown',
+						text: 'Notes from the night train'
+					},
+					style: { surface: 'accent', look: 'display', align: 'center', verticalAlign: 'center' },
+					placement: {
+						$type: 'page.atmo.placement#gridCell',
+						default: { x: 0, y: 13, width: 8, height: 2 },
+						wide: { x: 0, y: 6, width: 8, height: 2 }
+					}
+				});
+			} else {
+				const extra = [
+					{ $type: 'page.atmo.content#link', uri: 'https://github.com/mina' },
+					{ $type: 'page.atmo.content#link', uri: 'https://bsky.app/profile/mina.example' },
+					{
+						$type: 'page.atmo.content#link',
+						uri: 'https://www.example.com/posts',
+						title: 'Notebook'
+					},
+					{
+						$type: 'page.atmo.content#embed',
+						provider: 'spotify',
+						uri: 'https://open.spotify.com/playlist/OfflineExample'
+					}
+				];
+				extra.forEach((content, i) =>
+					children.push({
+						id: `extra-${i}`,
+						kind: 'leaf',
+						content,
+						...(i < 2 && { presentation: { $type: 'page.atmo.presentation#icon' } }),
+						placement: {
+							$type: 'page.atmo.placement#gridCell',
+							default: { x: i * 2, y: 17, width: 2, height: 2 },
+							wide: { x: i * 2, y: 6, width: 2, height: 2 }
+						}
+					})
+				);
+			}
+		}
+		return put.call(this, value, key);
+	};
+}
+
+// The public and editor addresses may differ. Compare the composition above the address.
+const composition = (png) =>
+	sharp(png).extract({ left: 0, top: 0, width: 1080, height: 1300 }).raw().toBuffer();
 try {
-	for (const [index, [choice, colorScheme, width]] of examples.entries()) {
+	for (const [index, [choice, colorScheme, width, variant]] of examples.entries()) {
 		const label = `${index}-${choice.split('&')[0]}-${colorScheme}-${width}`;
 		const context = await browser.newContext({
 			viewport: { width, height: 844 },
@@ -78,13 +155,28 @@ try {
 			return bytes;
 		};
 		try {
+			const grid = choice.startsWith('grid');
+			if (variant === 'edited') await page.emulateMedia({ colorScheme: 'light' });
 			await page.goto(origin + '/?layout=' + choice);
+			if (variant === 'edited' || variant === 'mixed') await page.evaluate(changeStarter, variant);
 			await page
 				.getByRole('button', { name: /Start editing:/ })
 				.first()
 				.click();
 			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
-			if (index === 5) {
+			if (variant === 'edited') {
+				await button('Design').click();
+				const picker = page.getByRole('dialog', { name: 'Design' });
+				const dark = button('Use dark colors');
+				if (!(await dark.isVisible())) await button('Use light colors').click();
+				await dark.click();
+				await picker.getByRole('button', { name: /^Customize/ }).click();
+				await picker.getByRole('combobox', { name: 'Corners', exact: true }).selectOption('lg');
+				await button('Done').click();
+				await page.emulateMedia({ colorScheme });
+				await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
+			}
+			if (variant === 'long') {
 				await button('Site settings').click();
 				await page
 					.getByRole('dialog')
@@ -101,14 +193,18 @@ try {
 			await expect(ready.getByAltText('Link preview')).toHaveJSProperty('naturalWidth', 1200, {
 				timeout: 10000
 			});
+			await expect(ready.getByAltText('Link preview')).toHaveJSProperty('naturalHeight', 630);
+			const src = await ready.getByAltText('Link preview').getAttribute('src');
+			expect(src).toMatch(/^data:image\/jpeg;base64,/);
+			await writeFile(join(out, label + '-og.jpg'), Buffer.from(src.split(',')[1], 'base64'));
 			await shot('first');
-			if (index === 0) {
+			if (width === 1280 && colorScheme === 'light' && !variant) {
 				await page.emulateMedia({ colorScheme: 'dark' });
 				await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
 				await shot('switched');
 				await page.emulateMedia({ colorScheme });
 			}
-			if (index === 4) {
+			if (variant === 'custom') {
 				await button('Site icon and link preview').click();
 				const pending = page.waitForEvent('filechooser');
 				await button('Choose Link preview').click();
@@ -136,9 +232,22 @@ try {
 				page.getByRole('link', { name: 'View website' }).click()
 			]);
 			await expect(live.locator('[data-atmo-site=stored]')).toBeVisible();
+			if (grid) {
+				await expect(live.locator('.grid-card')).toHaveCount(
+					variant === 'edited' ? 7 : variant === 'mixed' ? 10 : 6
+				);
+				const drawing = live.locator('.grid-card img.object-contain[src^="blob:"]').first();
+				await expect.poll(() => drawing.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+				if (variant === 'edited')
+					await expect(live.getByText('Notes from the night train')).toBeVisible();
+			}
 			await shot('page', live);
-			await button('Share', live).click();
-			await download('public', live);
+			const sandbox = await live.locator('.sandbox').boundingBox();
+			const share = button('Share', live);
+			expect(sandbox.x + sandbox.width).toBeLessThan((await share.boundingBox()).x);
+			await share.click();
+			const published = await download('public', live);
+			if (grid) expect((await composition(published)).equals(await composition(first))).toBe(true);
 			await shot('public-share', live);
 			await live.close();
 			await page.bringToFront();
@@ -157,7 +266,7 @@ try {
 			const next = await download('account');
 			expect(next.equals(first)).toBe(true);
 			await shot('account-dialog');
-			if (index === 0) {
+			if (width === 1280 && colorScheme === 'light' && !variant) {
 				await button('Close dialog').click();
 				await page.evaluate(() => {
 					window.createImageBitmap = async () => {

@@ -118,10 +118,6 @@
 		bottom: auto;
 	}
 	@media (min-width: 64rem) {
-		.published {
-			left: auto;
-			right: 8px;
-		}
 		.published a {
 			display: none;
 		}

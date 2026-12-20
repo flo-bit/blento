@@ -30,4 +30,4 @@ node apps/web/e2e/publish-sandbox/check.mjs
 node apps/web/e2e/publish-sandbox/story-check.mjs
 ```
 
-The scripts use fresh desktop and phone contexts, reject unexpected traffic and print temporary directories for screenshots and downloads. They cover sign-in, draft conflicts, retry, publishing, updates, sharing, system appearance and local preview rendering.
+The scripts use fresh desktop and phone contexts, reject unexpected traffic and print temporary directories for screenshots and downloads. They cover sign-in, draft conflicts, retry, publishing, updates, sharing and system appearance. The story check saves first-publish JPEGs and Story PNGs for grid and non-grid pages, including edited and mixed Bento examples seeded only in the test browser. It also checks that private edits stay out of published exports.
