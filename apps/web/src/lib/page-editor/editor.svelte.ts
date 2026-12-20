@@ -664,12 +664,11 @@ export class EditorState {
 			);
 		}
 		// Only an explicit Album pick opts in. A pasted collection still inherits its Look.
-		if (
+		const album =
 			type.cardType === 'plyr-fm-collection' &&
 			settings.look === 'album' &&
-			supportsAlbum(settings.href)
-		)
-			made.node = withLook(made.node, type.cardType, settings.look);
+			supportsAlbum(settings.href);
+		if (album) made.node = withLook(made.node, type.cardType, 'album');
 		if (split) {
 			const next = replaceSide(section, split.split, made.node);
 			if (!next) return { error: 'This side contains other content. Add a new Split instead.' };
@@ -740,9 +739,14 @@ export class EditorState {
 				}
 			}
 		];
-		// The empty-grid starter is only a shortcut. Give a feed its readable
-		// default size there, but honor a specific gap in an existing layout.
-		if (grid && slot && slot.section === section.id && (!feed || section.children?.length)) {
+		// Empty-grid shortcuts should not shrink a feed or a full tracklist.
+		// Still honor a specific gap in an existing layout.
+		if (
+			grid &&
+			slot &&
+			slot.section === section.id &&
+			(!(feed || album) || section.children?.length)
+		) {
 			const arrangement = this.gridArrangement(section);
 			const own =
 				arrangement === 'wide' ? { w: item.w, h: item.h } : { w: item.mobileW, h: item.mobileH };

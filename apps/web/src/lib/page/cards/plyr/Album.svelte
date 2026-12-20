@@ -10,7 +10,7 @@
 		SkipBack,
 		SkipForward
 	} from '@sketchyicons/svelte';
-	import { safeHref, safeSrc } from '../../safe.ts';
+	import { cellStyle, safeHref, safeSrc } from '../../safe.ts';
 
 	let {
 		item,
@@ -37,6 +37,17 @@
 	// when advancing through releases with different artwork on individual songs.
 	const cover = $derived(safeSrc(tracks.find((track) => track.artwork)?.artwork));
 	let broken = $state<string>();
+	let list: HTMLDivElement;
+	const rows = $state<HTMLButtonElement[]>([]);
+	// Keep the playing row visible on long releases without moving the page or stealing focus.
+	$effect(() => {
+		if (!active) return;
+		const row = rows[index];
+		if (!row) return;
+		if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+		else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
+			list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+	});
 	const action = $derived(
 		status === 'playing'
 			? 'Pause'
@@ -81,7 +92,7 @@
 					plyr.fm <Icon img={ArrowUpRight} size={14} />
 				</a>
 			</div>
-			<strong class="block truncate">
+			<strong class="line-clamp-2 wrap-anywhere" class:long={item.title.length > 14}>
 				{item.title || (item.kind === 'album' ? 'Album' : 'Playlist')}
 			</strong>
 			{#if artists.length}
@@ -90,12 +101,13 @@
 				</span>
 			{/if}
 		</div>
-		<div class="tracks" role="group" aria-label="Tracks">
+		<div class="tracks" bind:this={list} role="group" aria-label="Tracks">
 			{#each tracks as track, i (i)}
 				{@const current = active && i === index}
 				<button
 					type="button"
 					class="track"
+					bind:this={rows[i]}
 					aria-current={current || undefined}
 					aria-label={`${current ? action : 'Play'} ${track.title}${track.artist ? ` by ${track.artist}` : ''}`}
 					onclick={() => player.toggle(item, i)}
@@ -164,7 +176,7 @@
 					disabled={!active || !player.duration}
 					aria-valuetext={`${time(elapsed)}${duration ? ` of ${time(duration)}` : ''}`}
 					oninput={(event) => player.seek(event.currentTarget.valueAsNumber)}
-					style:--progress={`${duration ? (100 * elapsed) / duration : 0}%`}
+					style={cellStyle({ '--progress': `${duration ? (100 * elapsed) / duration : 0}%` })}
 				/>
 				<span class="time" aria-hidden="true">{time(elapsed)}</span>
 			{/if}
@@ -180,10 +192,9 @@
 		--pad: clamp(12px, 5cqmin, 32px);
 		--gap: clamp(8px, 3cqmin, 20px);
 		display: grid;
-		grid-template: 'art identity' auto 'tracks tracks' minmax(
-				0,
-				1fr
-			) 'transport transport' auto / min(31cqw, 30cqh) 1fr;
+		grid-template:
+			'art identity' auto 'tracks tracks' minmax(0, 1fr)
+			'transport transport' auto / min(31cqw, 30cqh) 1fr;
 		align-items: center;
 		height: 100%;
 		gap: var(--gap);
@@ -217,7 +228,11 @@
 		margin-top: 0.35em;
 		opacity: 0.8;
 	}
+	strong.long {
+		font-size: clamp(18px, 6.8cqmin, 36px);
+	}
 	.tracks {
+		position: relative;
 		grid-area: tracks;
 		max-height: 100%;
 		min-width: 0;
@@ -276,9 +291,14 @@
 		background: var(--theme-button-bg);
 		color: var(--theme-button-text);
 	}
+	:global([data-card-surface='accent']) .transport .play {
+		background: var(--c-text);
+		color: var(--c-bg);
+	}
 	.transport .fallback {
 		flex: 1;
 		aspect-ratio: auto;
+		min-height: 24px;
 		font-size: 0.8em;
 		text-decoration: underline;
 		border-radius: 0;
@@ -322,10 +342,9 @@
 	}
 	@container album (min-width: 560px) and (min-aspect-ratio: 3/2) {
 		.sleeve {
-			grid-template: 'art identity' auto 'art tracks' minmax(0, 1fr) 'art transport' auto / min(
-					100cqh,
-					50cqw
-				) minmax(0, 1fr);
+			grid-template:
+				'art identity' auto 'art tracks' minmax(0, 1fr) 'art transport' auto / min(100cqh, 50cqw)
+				minmax(0, 1fr);
 			column-gap: clamp(16px, 4cqw, 48px);
 			padding-left: 0;
 			padding-right: clamp(16px, 4cqw, 48px);
@@ -337,12 +356,11 @@
 			font-size: clamp(28px, 12cqh, 64px);
 		}
 	}
-	@container album (min-height: 460px) and (max-aspect-ratio: 1/1) {
+	@container album ((min-height: 460px) and (max-aspect-ratio: 1/1)) or ((max-width: 255px) and (min-height: 320px)) {
 		.sleeve {
-			grid-template: 'art' min(68cqw, 38cqh) 'identity' auto 'tracks' minmax(
-					0,
-					1fr
-				) 'transport' auto / minmax(0, 1fr);
+			grid-template:
+				'art' min(68cqw, 38cqh) 'identity' auto 'tracks' minmax(0, 1fr)
+				'transport' auto / minmax(0, 1fr);
 		}
 		.art {
 			width: auto;
@@ -356,8 +374,11 @@
 			--pad: 9px;
 			font-size: 13px;
 		}
-		strong {
+		strong,
+		strong.long {
 			font-size: 17px;
+			-webkit-line-clamp: 1;
+			line-clamp: 1;
 		}
 		.edition,
 		.transport .time {
@@ -367,7 +388,7 @@
 			padding-block: 6px;
 		}
 	}
-	@container album (max-width: 175px) or (max-height: 155px) {
+	@container album (max-width: 145px) or (max-height: 155px) {
 		.sleeve {
 			grid-template: 'identity' auto 'tracks' minmax(0, 1fr) 'transport' auto / minmax(0, 1fr);
 		}

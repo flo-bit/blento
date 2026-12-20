@@ -4,7 +4,7 @@
 	interface Session {
 		player: PlyrPlayer;
 		users: number;
-		items: Map<string, PlyrItem>;
+		items: Map<string, { item: PlyrItem; viewers: number }>;
 	}
 	const sessions = new WeakMap<object, Session>();
 </script>
@@ -69,18 +69,26 @@
 		requested = undefined;
 		if (!shared || !api || !url) return;
 		const controller = new AbortController();
+		let viewed: { item: PlyrItem; viewers: number } | undefined;
 		void (async () => {
 			try {
-				const result = shared.items.get(url) ?? (await api.readPlyr(url, controller.signal));
+				const result = shared.items.get(url)?.item ?? (await api.readPlyr(url, controller.signal));
 				if (controller.signal.aborted) return;
 				if (!result.tracks.length) throw new Error('No available tracks');
-				if (!shared.items.has(url)) shared.items.set(url, result);
-				item = shared.items.get(url);
+				viewed = shared.items.get(url) ?? { item: result, viewers: 0 };
+				shared.items.set(url, viewed);
+				viewed.viewers++;
+				item = viewed.item;
 			} catch {
 				if (!controller.signal.aborted) failed = true;
 			}
 		})();
-		return () => controller.abort();
+		return () => {
+			controller.abort();
+			// Changing the source or leaving Preview must not strand audio in a sibling card.
+			if (viewed && !--viewed.viewers && shared.player.item === viewed.item)
+				shared.player.destroy();
+		};
 	});
 	// A track plyr.fm only streams in its own player: once play is pressed, that player (for the
 	// whole list, so the queue stays) replaces the card, instead of Kit's extra "Load" button.

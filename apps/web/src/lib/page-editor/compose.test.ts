@@ -10,7 +10,7 @@ import { cardSlot } from '../page/card.ts';
 import { pastedLinks } from './paste-links.ts';
 import { draftImages } from './drafts.ts';
 import { elementOf } from './registry.ts';
-import { eligibleLooks } from '../page/look.ts';
+import { eligibleLooks, explicitLook } from '../page/look.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 function fixture() {
@@ -149,7 +149,7 @@ it('only offers Album on native collections and leaves older embed-only links al
 		eligibleLooks(kind, 'https://plyr.fm/playlist/pls_aaaaaaaaaaaaaaaaaaaaaaaa.3abc').at(-1)?.id
 	).toBe('album');
 	expect(ed.addElement(elementOf(kind)!, { href, look: 'album' })).toHaveProperty('id');
-	expect(ed.find(ed.selected!)!.node.style?.look).toBeUndefined();
+	expect(explicitLook(ed.find(ed.selected!)!.node.style)).toBeUndefined();
 });
 
 it.each(['track/trk_', 'album/alb_', 'playlist/pls_'])(
@@ -162,7 +162,7 @@ it.each(['track/trk_', 'album/alb_', 'playlist/pls_'])(
 		expect(ed.typeOf(original)?.cardType).toBe(
 			prefix.startsWith('track') ? 'plyr-fm' : 'plyr-fm-collection'
 		);
-		expect(original.style?.look).toBeUndefined();
+		expect(explicitLook(original.style)).toBeUndefined();
 		ed.setLook(original, 'vinyl');
 		const copy = duplicateCard(ed, cardOf(ed)!)!;
 		await ed.core.drafts.flush();

@@ -34,7 +34,7 @@ export const music = (): Section[] => [
 	withSectionLook(
 		prose(
 			'liner',
-			'## Liner notes\n\nA tape demo, a rain demo and a first day with a harmonica. Three sketches by [David Hawk](https://plyr.fm/u/eurocity.band).'
+			'## Liner notes\n\nOn *demos*, [David Hawk](https://plyr.fm/u/eurocity.band) collects three sketches: a tape demo, a rain demo and a first day with a harmonica.'
 		),
 		{ width: 'normal' }
 	)

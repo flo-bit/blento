@@ -22,12 +22,13 @@ function track(rkey: string) {
 	};
 }
 
-/** One second of silence. */
+/** Silence long enough to pause and seek even on a busy runner. */
 function wav() {
 	const rate = 8000;
-	const buffer = Buffer.alloc(44 + rate);
+	const length = rate * 8;
+	const buffer = Buffer.alloc(44 + length);
 	buffer.write('RIFF', 0);
-	buffer.writeUInt32LE(36 + rate, 4);
+	buffer.writeUInt32LE(36 + length, 4);
 	buffer.write('WAVEfmt ', 8);
 	buffer.writeUInt32LE(16, 16);
 	buffer.writeUInt16LE(1, 20);
@@ -37,7 +38,7 @@ function wav() {
 	buffer.writeUInt16LE(1, 32);
 	buffer.writeUInt16LE(8, 34);
 	buffer.write('data', 36);
-	buffer.writeUInt32LE(rate, 40);
+	buffer.writeUInt32LE(length, 40);
 	buffer.fill(128, 44);
 	return buffer;
 }
@@ -98,8 +99,22 @@ test.beforeEach(async ({ page, baseURL }) => {
 									}
 					}
 				});
-			if (url.origin === 'https://media.plyr.fm')
-				return route.fulfill({ headers: cors, contentType: 'audio/wav', body: wav() });
+			if (url.origin === 'https://media.plyr.fm') {
+				// Chromium only makes HTTP audio seekable when the server honors its byte ranges.
+				const body = wav();
+				const range = /^bytes=(\d+)-/.exec(route.request().headers().range ?? '');
+				const start = Number(range?.[1] ?? 0);
+				return route.fulfill({
+					status: range ? 206 : 200,
+					headers: {
+						...cors,
+						'accept-ranges': 'bytes',
+						...(range && { 'content-range': `bytes ${start}-${body.length - 1}/${body.length}` })
+					},
+					contentType: 'audio/wav',
+					body: body.subarray(start)
+				});
+			}
 			if (url.origin === 'https://plyr.fm' && url.pathname.startsWith('/embed/'))
 				return route.fulfill({ contentType: 'text/html', body: '<p>plyr.fm player</p>' });
 			return route.abort();
@@ -109,13 +124,16 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 test('saved audio rows still play the bundled tracks and remain editable', async ({ page }) => {
 	await page.goto('/edit/try');
+	await start(page, 'Grid');
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
 	// Open an older guest draft, not the current starter. The original MP3s still live here.
 	await page.evaluate(async () => {
 		const guest = '/src/lib/page-editor/guest.ts';
 		const content = '/src/lib/home/iterations/preview-content.ts';
-		const { newGuest, trialWriter } = await import(guest);
+		const { readTrial, trialWriter } = await import(guest);
 		const { block, written } = await import(content);
-		const doc = newGuest();
+		const saved = await readTrial();
+		const doc = structuredClone(saved.doc);
 		doc.pages[0].value.sections = [
 			block(
 				'tracks',
@@ -130,10 +148,11 @@ test('saved audio rows still play the bundled tracks and remain editable', async
 				{ playAudio: true, audioCover: 'preview-orbit' }
 			)
 		];
-		await trialWriter().write(doc);
+		if (!(await trialWriter(saved).write(doc))) throw new Error('Legacy draft not written');
 	});
 	await page.reload();
 	const row = page.locator('[data-node]').filter({ hasText: 'Transit · 0:38' }).last();
+	await expect(row).toBeVisible();
 	await row.hover();
 	await row.getByRole('button', { name: 'Change music' }).click();
 	await expect(page.getByRole('textbox', { name: 'URL' })).toHaveValue(/\/transit\.mp3$/);
@@ -155,6 +174,65 @@ test('saved audio rows still play the bundled tracks and remain editable', async
 		expect(asset.ok()).toBe(true);
 	}
 });
+
+const release = 'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
+for (const mode of ['click', 'drag', 'player']) {
+	test(`Music picker: ${mode} keeps the chosen Look, source, undo and draft`, async ({ page }) => {
+		await page.setViewportSize({ width: 1320, height: 1000 });
+		await page.goto('/edit/try');
+		await start(page, 'Grid');
+		if (mode === 'click') await page.locator('[data-section=grid] [data-free]').first().click();
+		else await page.locator('[data-plus]').click();
+		await page.locator('[data-tile=music]').click();
+		await page.getByLabel('Song, album or playlist link').fill(release);
+		const option = page
+			.getByRole('option')
+			.filter({ hasText: mode === 'player' ? 'Add as plyr.fm player' : 'Add as Album' });
+		if (mode === 'drag') {
+			await option.hover();
+			const r = (await option.boundingBox())!;
+			await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(r.x + r.width / 2 - 20, r.y + r.height / 2);
+			await expect(page.locator('[data-picker-drag]')).toBeVisible();
+			const g = (await page.locator('[data-transfer-grid]').boundingBox())!;
+			await page.mouse.move(g.x + g.width * 0.7, g.y + g.height * 0.3, { steps: 8 });
+			await page.mouse.up();
+		} else await option.click();
+		const album = card(page).locator('.album');
+		const face = mode === 'player' ? card(page).locator('.surface.compact') : album;
+		await expect(face).toBeVisible();
+		await page.getByTitle('Undo', { exact: true }).click();
+		await expect(card(page)).toHaveCount(0);
+		await page.getByTitle('Redo', { exact: true }).click();
+		await expect(face).toBeVisible();
+		await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+		await page.reload();
+		await expect(face).toBeVisible();
+		if (mode === 'player') {
+			await card(page)
+				.locator('xpath=ancestor::*[@data-node][1]')
+				.click({ position: { x: 10, y: 25 } });
+			await page.getByRole('button', { name: 'Settings', exact: true }).click();
+			await page.getByText('Album', { exact: true }).click();
+			await expect(album).toBeVisible();
+			await page.keyboard.press('Escape');
+		}
+		await card(page).locator('xpath=ancestor::*[@data-node][1]').hover();
+		await page.getByRole('button', { name: 'Change music' }).click();
+		const field = page.getByRole('dialog').locator('input[type=url]');
+		await expect(field).toHaveValue(release.replace('/album/', '/embed/album/'));
+		const replacement = `https://plyr.fm/playlist/pls_${DID}.3changed`;
+		await field.fill(replacement);
+		await field.press('Enter');
+		await expect(album).toContainText('Second release');
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await expect(album.locator('a')).toHaveAttribute('href', replacement);
+		await album.getByRole('button', { name: 'Play Song one', exact: true }).click();
+		await expect(album.getByRole('button', { name: 'Pause Song one', exact: true })).toBeVisible();
+	});
+}
 
 test('Album uses the shared native queue and hands off provider-only tracks without autoplay', async ({
 	page
@@ -227,8 +305,13 @@ for (const width of [390, 820, 1360]) {
 			await add(page, 'one');
 			await page.keyboard.press('Escape');
 			const edit = page.getByRole('button', { name: 'Change music' });
-			if (width < 1000) await edit.tap();
-			else {
+			if (width < 1000) {
+				// Escape cleared the selection. Touch has no hover to reveal the action.
+				await card(page)
+					.locator('xpath=ancestor::*[@data-node][1]')
+					.tap({ position: { x: 16, y: 30 } });
+				await edit.tap();
+			} else {
 				await card(page).locator('xpath=ancestor::*[@data-node][1]').hover();
 				await expect(edit).toHaveCSS('opacity', '1');
 				await edit.press('Enter');
