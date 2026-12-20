@@ -21,6 +21,7 @@
 	import { maxPastedLinks } from '../paste-links.ts';
 	import {
 		accountInput,
+		albumChoice,
 		contactAddress,
 		countNames,
 		linkChoices,
@@ -47,6 +48,7 @@
 	import { alsoReads, contentNames, families, pickerTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
+	import MusicExample from './MusicExample.svelte';
 	import ActionRow from './ActionRow.svelte';
 	import { integrationTarget, changed } from '../placement.ts';
 	import { kindOf } from '../document.ts';
@@ -93,6 +95,7 @@
 	let resultsList = $state<HTMLElement>();
 	let appPanel = $state<HTMLElement>();
 	let category = $state<'music' | 'more'>();
+	const inMusic = $derived(category === 'music');
 	const trail: { key: string; top: number }[] = [];
 	async function choose(entry: Result, index?: number) {
 		if (index !== undefined) active = index;
@@ -105,13 +108,17 @@
 		await tick();
 		// Honor the app's preferred field without summoning a touch keyboard on open.
 		const preferred = matchMedia('(pointer: fine)').matches
-			? appPanel?.querySelector<HTMLElement>('[data-autofocus]')
+			? (appPanel ?? field)?.querySelector<HTMLElement>('[data-autofocus]')
 			: null;
 		(preferred ?? document.getElementById(`${resultsId}-back`))?.focus({ preventScroll: true });
 	}
 	async function back() {
 		if (app || family) app = family = undefined;
-		else category = undefined;
+		else {
+			category = undefined;
+			query = '';
+			active = 0;
+		}
 		const returnTo = trail.pop();
 		await tick();
 		const scroller = field?.querySelector('[data-choices]');
@@ -388,9 +395,23 @@
 			fitting.filter((entry) => entry.family && available.includes(entry.type.type)).map(item)
 		)
 	);
+	// Listening history still needs its own setup, not a song link. Now accepts only these tiles.
+	const listening = $derived(
+		picker.songs.filter((entry) =>
+			['listenbrainz', 'recentTealFMPlays', 'recentRockskyPlays'].includes(entry.key)
+		)
+	);
+	const services = $derived(picker.songs.filter((entry) => !listening.includes(entry)));
+	const collection = $derived(fitting.some((e) => e.type.cardType === 'plyr-fm-collection'));
+	async function tryAlbum(href: string) {
+		query = href;
+		active = 0;
+		await tick();
+		resultsList?.querySelector('button')?.focus();
+	}
 	const groups = $derived.by(() => {
 		if (category === 'more') return picker.other;
-		if (category === 'music') return [{ name: 'Basics', entries: picker.songs }];
+		if (inMusic) return listening.length ? [{ name: 'Listening history', entries: listening }] : [];
 		const basic = picker.basic.map((entry) => ({
 			...entry,
 			name: gallery ? entry.name : (contentNames[entry.key] ?? entry.name),
@@ -420,6 +441,7 @@
 	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
 		const found: Result[] = fitting.filter((e) => matches(e, words)).map(item);
+		if (inMusic) return found.filter((entry) => entry.group === 'Music');
 		const has = (w: string, e: Result) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w);
 		const appsFound = apps.filter((e) => words.every((w) => has(w, e)));
 		// Former entries (Latest post, Blog posts, My RSVPs) lead to the app that offers them.
@@ -459,7 +481,7 @@
 		return all.sort((a, b) => rank(a) - rank(b));
 	}
 	function linked(batch: string[]): Result[] {
-		const group = fitting.find((e) => e.type === socialIcons);
+		const group = !inMusic && fitting.find((e) => e.type === socialIcons);
 		const joined = batch.join(' ');
 		const icons = group && socialBatch(joined);
 		const social: Result[] =
@@ -505,25 +527,40 @@
 			];
 		}
 		const href = batch[0];
-		const { direct: first, bluesky, articles, preferArticles } = linkChoices(ed, href);
+		const { direct: first, bluesky, articles, preferArticles } = linkChoices(ed, href, inMusic);
 		const options: Result[] = bluesky ? lookup('bluesky', href) : [];
 		const writing = articles ? lookup('articles', typed?.bare ? text : href) : [];
 		if (preferArticles) options.push(...writing);
 		if (first) {
 			const { element, settings } = first;
 			const grain = element.type.cardType === 'grain-gallery';
+			const album = albumChoice(first);
 			options.push({
 				key: 'link',
 				drag: grain ? { app: 'grain', initial: href } : first,
-				name: `Add as ${element.name}`,
+				name: album ? 'Add as plyr.fm player' : `Add as ${element.name}`,
 				icon: element.icon,
 				logo: logoOf(element.type.type, element.family),
-				hint: '',
+				hint: album ? 'Auto' : '',
 				run: () => integrate({ kind: 'card', element, settings })
 			});
+			if (album) {
+				const choice: Result = {
+					key: 'album',
+					drag: album,
+					name: 'Add as Album',
+					icon: element.icon,
+					logo: logoOf(element.type.type, element.family),
+					hint: 'plyr.fm',
+					run: () => integrate({ kind: 'card', ...album })
+				};
+				if (inMusic) options.unshift(choice);
+				else options.push(choice);
+			}
 		}
 		// Another variant of the same service reads this link too (a repository's contributors).
-		for (const other of alsoReads(fitting, href, first?.element))
+		for (const other of alsoReads(fitting, href, first?.element)) {
+			if (inMusic && other.element.group !== 'Music') continue;
 			options.push({
 				key: `also-${other.element.type.type}`,
 				drag: other,
@@ -533,6 +570,7 @@
 				hint: '',
 				run: () => onpick(other.element, other.settings)
 			});
+		}
 		const plain = fitting.find((e) => e.type.cardType === 'link');
 		if (plain && plain !== first?.element && /^https?:/i.test(href))
 			options.push({
@@ -543,6 +581,7 @@
 				hint: '',
 				run: () => onpick(plain, { href })
 			});
+		if (inMusic) return options;
 		if (!preferArticles) options.push(...writing);
 		// Profiles make good social icons. A specific song, video or post is not a profile.
 		if (first && !['link', 'bigsocial', 'githubProfile'].includes(first.element.type.cardType))
@@ -578,7 +617,7 @@
 	}
 	const results = $derived.by((): Result[] => {
 		if (!text || batchError) return [];
-		const contact = contactAddress(text);
+		const contact = !inMusic && contactAddress(text);
 		const button = fitting.find((e) => e.type.cardType === 'button');
 		if (contact && button)
 			return [
@@ -591,7 +630,8 @@
 					run: () => onpick(button, { href: contact.href, text })
 				}
 			];
-		if (accountInput(text)) return [...lookup('bluesky', text), ...lookup('articles', text)];
+		if (!inMusic && accountInput(text))
+			return [...lookup('bluesky', text), ...lookup('articles', text)];
 		if (!links) return named();
 		return typed?.bare ? [...named(), ...linked(links)] : linked(links);
 	});
@@ -632,7 +672,12 @@
 </script>
 
 {#snippet tiles(entries: Result[], wide = false)}
-	<div class={['grid gap-1', wide ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-3 md:grid-cols-4']}>
+	<div
+		class={[
+			'grid gap-1',
+			wide ? 'grid-cols-2 md:grid-cols-3' : inMusic ? 'grid-cols-3' : 'grid-cols-3 md:grid-cols-4'
+		]}
+	>
 		{#each entries as entry (entry.key)}
 			<button
 				data-tile={entry.key}
@@ -671,6 +716,11 @@
 	>
 		{#if value === 'layouts'}{@render tiles(layoutEntries, true)}
 		{:else}
+			{#if inMusic && services.length}
+				<p class="text-base-600 dark:text-base-400 px-1 text-xs leading-relaxed text-balance">
+					{services.map((entry) => entry.name).join(' · ')}
+				</p>
+			{/if}
 			{#each groups as group, index (group.name)}
 				<section data-group={group.name} aria-label={group.name}>
 					{#if index || group.name !== 'Basics'}<h3
@@ -681,6 +731,7 @@
 					{@render tiles(group.entries)}
 				</section>
 			{/each}
+			{#if inMusic && collection}<MusicExample ontry={tryAlbum} />{/if}
 		{/if}
 	</div>
 {/snippet}
@@ -746,20 +797,21 @@
 			/>
 		{/each}
 	</div>
-{:else if category}
-	{@const menu = category === 'music' ? music : more}
+{:else if category === 'more' || (inMusic && !services.length)}
+	{@const menu = inMusic ? music : more}
 	{@render header(menu.name, menu.icon, undefined)}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col">
 		{@render browse('content')}
 	</div>
 {:else}
+	{#if inMusic}{@render header(music.name, music.icon, undefined)}{/if}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col gap-2">
 		<Input
 			type="search"
-			aria-label="Search, or paste a link"
+			aria-label={inMusic ? 'Song, album or playlist link' : 'Search, or paste a link'}
 			aria-controls={text ? resultsId : undefined}
 			aria-activedescendant={results[active] ? `${resultsId}-${active}` : undefined}
-			placeholder="Search or paste a link"
+			placeholder={inMusic ? 'Song, album or playlist link' : 'Search or paste a link'}
 			spellcheck={false}
 			class="max-md:text-base"
 			enterkeyhint="go"
@@ -795,7 +847,7 @@
 				}
 			}}
 		/>
-		{@render destinationLabel()}
+		{#if !inMusic}{@render destinationLabel()}{/if}
 		{#if text}
 			<ul
 				id={resultsId}
@@ -839,7 +891,7 @@
 						</span>
 					</li>{/each}
 			</ul>
-		{:else if locked}{@render browse('content')}
+		{:else if locked || inMusic}{@render browse('content')}
 		{:else}
 			<Tabs
 				items={[
