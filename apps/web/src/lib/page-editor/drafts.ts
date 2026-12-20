@@ -3,7 +3,7 @@
  * are JSON. Without IndexedDB (private windows, SSR) every call resolves and keeps nothing; the
  * core then keeps drafts in memory.
  */
-import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+import type { PageDocument, RecordDraft } from '@atmo-dev/kit/page-editor/core';
 import type { PageHost } from '@atmo-dev/kit/page';
 import type { SiteIcons } from './site-icons.ts';
 
@@ -87,9 +87,19 @@ export async function startingPoint(did: string, choice?: StartingPoint, resumeK
 	);
 }
 
-export async function clearStartingPoint(did: string) {
+export async function clearStartingPoint(did: string, publishedBase: PageDocument) {
 	const database = await db();
-	database?.transaction(STORE, 'readwrite').objectStore(STORE).delete(`onboarding:${did}`);
+	if (!database) return;
+	const store = database.transaction(STORE, 'readwrite').objectStore(STORE);
+	const key = `onboarding:${did}`;
+	const saved = store.get(key);
+	saved.onsuccess = () => {
+		if (
+			publishedBase.did === did &&
+			JSON.stringify(saved.result?.doc) === JSON.stringify(publishedBase)
+		)
+			store.delete(key);
+	};
 }
 
 // Kit 0.46.2 gives each edit a UUID. Older drafts can lack one; compare their original
@@ -97,6 +107,14 @@ export async function clearStartingPoint(did: string) {
 type StoredDraft = { revision?: string; localIcon?: Blob; siteBytes?: ArrayBuffer[] };
 function revision(record?: StoredDraft): string | undefined {
 	return record?.revision ?? JSON.stringify(record);
+}
+
+function ownerRecord(record: RecordDraft | undefined, key: string, did: string) {
+	if (record?.v !== 1 || record.did !== did || !record.revision) return false;
+	const prefix = `page.atmo.draft:${did}:`;
+	return record.collection === 'page.atmo.site'
+		? record.rkey === 'self' && key === `${prefix}site:self`
+		: record.collection === 'page.atmo.page' && key === `${prefix}page:${record.rkey}`;
 }
 
 /** Kit drafts contain a replay log as well as the current page. Keep local uploads alongside
@@ -169,12 +187,19 @@ export function idbDrafts(
 	icons?: Pick<SiteIcons, 'bytes' | 'restore'>,
 	onConflict?: () => void,
 	blankSite = false
-): NonNullable<PageHost['drafts']> {
+): NonNullable<PageHost['drafts']> & {
+	discard: (did: string, current: () => boolean) => Promise<void>;
+} {
 	const images = draftImages();
 	const expected = new Map<string, string>();
 	const conflicts = new Set<string>();
 	let initial: Set<string> | undefined;
 	let indexKey: string | undefined;
+	// Replayed edits get fresh revisions. Never discard an entry that Kit ignored,
+	// couldn't replay, or hasn't committed through this editor's store.
+	const written = new Set<string>();
+	let generation: string | undefined;
+	let retired = false;
 
 	function conflict(key: string) {
 		if (!conflicts.has(key)) {
@@ -194,14 +219,20 @@ export function idbDrafts(
 	async function change(key: string, record?: StoredDraft) {
 		const database = await db();
 		const index = indexKey;
-		if (!database || !index || conflicts.has(key)) return;
+		if (!database || !index || retired || conflicts.has(key)) return;
 		await new Promise<void>((resolve) => {
 			const tx = database.transaction(STORE, 'readwrite');
 			const store = tx.objectStore(STORE);
 			const current = store.get(key);
+			const epoch = store.get(`${index}:generation`);
 			const keys = store.get(index);
 			let changed = false;
 			keys.onsuccess = () => {
+				// Even a different page in an older tab must not revive discarded edits.
+				if (epoch.result !== generation) {
+					conflict(key);
+					return;
+				}
 				if (!matches(key, current.result)) return;
 				const entries = new Set<string>(keys.result);
 				// Fresh accounts get a different home TID on every load. Don't mix two
@@ -227,8 +258,13 @@ export function idbDrafts(
 			tx.oncomplete = () => {
 				if (changed) {
 					const next = revision(record);
-					if (next === undefined) expected.delete(key);
-					else expected.set(key, next);
+					if (next === undefined) {
+						expected.delete(key);
+						written.delete(key);
+					} else {
+						expected.set(key, next);
+						written.add(key);
+					}
 				}
 				resolve();
 			};
@@ -239,7 +275,9 @@ export function idbDrafts(
 		get: async (key) => {
 			const database = await db();
 			if (!database) return;
-			const request = database.transaction(STORE).objectStore(STORE).get(key);
+			const store = database.transaction(STORE).objectStore(STORE);
+			const epoch = !initial && key.endsWith(':index') ? store.get(`${key}:generation`) : undefined;
+			const request = store.get(key);
 			const result = await new Promise<unknown>((resolve) => {
 				request.onsuccess = () => resolve(request.result);
 				request.onerror = () => {
@@ -249,6 +287,7 @@ export function idbDrafts(
 			});
 			if (!initial && key.endsWith(':index')) {
 				indexKey = key;
+				generation = epoch?.result;
 				initial = new Set(Array.isArray(result) ? result : []);
 			}
 			if (key === indexKey) return result;
@@ -275,6 +314,59 @@ export function idbDrafts(
 			}
 			await change(key, record);
 		},
-		delete: (key) => change(key)
+		delete: (key) => change(key),
+		async discard(did, current) {
+			const database = await db();
+			const index = `page.atmo.draft:${did}:index`;
+			if (
+				!database ||
+				retired ||
+				index !== indexKey ||
+				!written.size ||
+				written.size !== expected.size
+			)
+				throw new Error('Unverified drafts');
+			// Compare the entire index and every revision in ONE transaction. A failed
+			// read, changed tab or aborted delete must leave all pages and media intact.
+			await new Promise<void>((resolve, reject) => {
+				const tx = database.transaction(STORE, 'readwrite');
+				const store = tx.objectStore(STORE);
+				const epoch = store.get(`${index}:generation`);
+				const onboarding = store.get(`onboarding:${did}`);
+				const drafts = [...written].map((key) => ({ key, request: store.get(key) }));
+				const keys = store.get(index);
+				tx.onabort = () => reject(tx.error ?? new Error('Drafts changed'));
+				tx.oncomplete = () => {
+					retired = true;
+					resolve();
+				};
+				keys.onsuccess = () => {
+					const entries = keys.result;
+					if (
+						!current() ||
+						conflicts.size ||
+						epoch.result !== generation ||
+						onboarding.result !== undefined ||
+						!Array.isArray(entries) ||
+						entries.length !== drafts.length ||
+						!drafts.every(({ key, request }) => {
+							const record = request.result;
+							return (
+								entries.includes(key) &&
+								ownerRecord(record, key, did) &&
+								record.revision === expected.get(key)
+							);
+						})
+					)
+						return tx.abort();
+					for (const { key } of drafts) store.delete(key);
+					store.delete(index);
+					const fence = store.put(crypto.randomUUID(), `${index}:generation`);
+					fence.onsuccess = () => {
+						if (!current()) tx.abort();
+					};
+				};
+			});
+		}
 	};
 }

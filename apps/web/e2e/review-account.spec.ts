@@ -65,6 +65,8 @@ async function open(
 		if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<p>Home</p>' });
 		if (path.startsWith('/_app/remote/')) {
 			const call = path.split('/').pop()!;
+			// Opening settings also draws link previews. They are not account actions.
+			if (call === 'previewShareCards') return route.fulfill({ status: 503, json: {} });
 			log.calls.push(call);
 			if (call === 'editorViews')
 				return route.fulfill({ json: remote({ available: true, day: 5, week: 29, month: 106 }) });

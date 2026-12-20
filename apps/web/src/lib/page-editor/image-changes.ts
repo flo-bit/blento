@@ -87,6 +87,9 @@ export function imageChanges(ed: EditorState) {
 	}
 	return {
 		begin,
+		get pending() {
+			return pending.size > 0;
+		},
 		// Check each document change, including removal and a URL changed back
 		// before compression finishes. A title edit does not retire an upload.
 		prune(standIn: string) {

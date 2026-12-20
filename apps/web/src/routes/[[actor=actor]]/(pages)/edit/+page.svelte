@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import PageEditor from '#lib/page-editor/PageEditor.svelte';
+	import OwnerEditor from '#lib/page-editor/OwnerEditor.svelte';
 	import BlentoChoice from '#lib/page-editor/BlentoChoice.svelte';
 	import { takePublish } from '#lib/page-editor/publish-intent.ts';
 	let { data } = $props();
@@ -29,12 +29,12 @@
 					revision={intent.did === data.authDid ? intent.revision : undefined}
 				>
 					{#snippet editor(doc, review, transfer, choseBlank)}
-						<PageEditor {data} v3={{ ...data.v3!, doc, review, transfer, choseBlank }} />
+						<OwnerEditor {data} v3={{ ...data.v3!, doc, review, transfer, choseBlank }} />
 					{/snippet}
 				</BlentoChoice>
 			{/if}
 		{:else}
-			<PageEditor {data} v3={data.v3} />
+			<OwnerEditor {data} v3={data.v3} />
 		{/if}
 	{/key}
 {/if}

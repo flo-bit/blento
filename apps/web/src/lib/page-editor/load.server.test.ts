@@ -41,7 +41,7 @@ const notFound: Response = {
 const down: Response = { ok: false, status: 502, data: { error: 'UpstreamFailure' } };
 
 /** A PDS holding `records` (`collection/rkey` → value). `fail` answers instead when it returns. */
-function pds(
+function scriptedClient(
 	records: Record<string, Data>,
 	fail?: (nsid: string, params: Data) => Response | void
 ) {
@@ -71,7 +71,10 @@ function pds(
 			};
 		}
 	};
-	return strictReader(client as unknown as Client, did);
+	return client as unknown as Client;
+}
+function pds(...args: Parameters<typeof scriptedClient>) {
+	return strictReader(scriptedClient(...args), did);
 }
 
 const card = (text: string) => ({
@@ -115,6 +118,31 @@ it('native cards do not register competing renderers or adapted loaders', async 
 			expect(definition?.loadDataServer, type).toBeUndefined();
 		}
 	}
+});
+
+it('reads only the signed-in publication for discard, without synthesizing a home or importing Blento', async () => {
+	const { GET } = await import('../../routes/api/editor/published/+server.ts');
+	const read = (client: Client, expected = did) =>
+		GET({
+			locals: { client, did, session: null },
+			request: new Request('https://example.test/api/editor/published', {
+				headers: { 'x-expected-did': expected }
+			})
+		} as unknown as Parameters<typeof GET>[0]);
+	const client = scriptedClient(storedSite);
+	const response = await read(client);
+	expect(response.headers.get('cache-control')).toContain('no-store');
+	expect(await response.json()).toEqual(await loadDoc(did, pds(storedSite)));
+	await expect(read(client, 'did:plc:bob')).rejects.toMatchObject({ status: 409 });
+	await expect(
+		read(scriptedClient({ 'app.blento.card/3text': card('old') }))
+	).rejects.toMatchObject({ status: 404 });
+	await expect(
+		read(scriptedClient({ [`${SITE}/self`]: storedSite[`${SITE}/self`] }))
+	).rejects.toThrow('Missing published home');
+	await expect(
+		read(scriptedClient(storedSite, (_, params) => (params.cursor ? down : undefined)))
+	).rejects.toThrow(ReadError);
 });
 
 describe('loading the editor document', () => {

@@ -76,6 +76,7 @@
 	import type { Component } from 'svelte';
 	import { feedMessage, leafOf, repositoryPreviews } from './bridge.ts';
 	import { loadStored } from './reload.ts';
+	import { discardChanges } from './discard.ts';
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { canvasClipboard } from './compose-clipboard.ts';
@@ -163,15 +164,18 @@
 	let {
 		data,
 		v3,
+		ondiscard,
 		contentFirst = false,
 		dress = (view) => view
 	}: {
 		/** Optional content-only workspace lock. */
 		contentFirst?: boolean;
+		ondiscard?: (doc: PageDocument) => void;
 		data: WebsiteData & { canonicalUrl?: string; authDid?: string | null };
 		v3: {
 			doc: PageDocument;
 			views: Record<string, PageView>;
+			refreshOnOpen?: boolean;
 			pds?: string;
 			guest?: {
 				failed: boolean;
@@ -480,7 +484,7 @@
 		const key = shape;
 		if (!firstShape) {
 			firstShape = key;
-			if (initial.origin !== 'legacy') return;
+			if (initial.origin !== 'legacy' && !v3.refreshOnOpen) return;
 		}
 		clearTimeout(refreshing);
 		refreshing = setTimeout(() => untrack(() => refresh()), 900);
@@ -659,11 +663,6 @@
 				else trial = await hasTrial().catch(() => false);
 			})
 			.finally(() => (restored = true));
-	});
-
-	$effect(() => {
-		if (!guest && ed.doc.site.cid && !ed.partialPublish && ed.publish === 'idle')
-			void clearStartingPoint(initial.did).catch(() => {});
 	});
 
 	// --- Adding --------------------------------------------------------------------------------
@@ -1344,10 +1343,40 @@
 			ed.say(url);
 		}
 	}
+	let wasStored = initial.site.cid !== null;
+	$effect(() => {
+		const last = ed.snap.lastSave;
+		if (!last || last.error || wasStored || !last.written.length) return;
+		wasStored = true;
+		// Only this editor's first successful publish retires its own Blento base.
+		if (owner && ed.doc.site.cid) void clearStartingPoint(initial.did, initial).catch(() => {});
+	});
 	let pictureInput = $state<HTMLInputElement>();
 	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
 	let buffered = $state(false);
+	let disposed = false;
+	onDestroy(() => (disposed = true));
+	async function discard(reviewed: PageDocument) {
+		if (!ondiscard || !host.drafts) return 'This draft can’t be discarded here.';
+		const result = await discardChanges(
+			ed,
+			reviewed,
+			host.drafts,
+			() =>
+				!disposed &&
+				owner &&
+				restored &&
+				!leaving &&
+				!draftConflict &&
+				!preparing &&
+				!buffered &&
+				reviewed.did === initial.did &&
+				v3.doc.did === initial.did
+		);
+		if (typeof result === 'string') return result;
+		ondiscard(result);
+	}
 	let pictureTarget: SiteImage = 'icon';
 	let pictureError = $state('');
 	function onphoto() {
@@ -1447,6 +1476,7 @@
 			write={v3.write}
 			preparing={preparing || buffered}
 			{draftConflict}
+			discard={ondiscard ? discard : undefined}
 			bind:active={accountOpen}
 			bind:leaving
 		/>

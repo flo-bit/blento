@@ -28,7 +28,11 @@ const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
 const sectionsOf = (value: Data): AnyNode[] =>
 	Array.isArray(value.sections) ? (value.sections as AnyNode[]) : [];
 
-async function storedDocument(did: Did, read: Reader): Promise<PageDocument | null> {
+export async function storedDocument(
+	did: Did,
+	read: Reader,
+	requireHome = false
+): Promise<PageDocument | null> {
 	const site = await read.get(SITE, 'self');
 	if (!site) return null;
 	if (typeof site.value?.home !== 'string') throw new Error('page.atmo.site/self has no home');
@@ -42,6 +46,12 @@ async function storedDocument(did: Did, read: Reader): Promise<PageDocument | nu
 			value: record.value as PageDocument['pages'][number]['value']
 		}))
 		.sort((a, b) => Number(b.rkey === homeKey) - Number(a.rkey === homeKey));
+	// Discard must never substitute an empty recovery page for a missing publication.
+	if (
+		requireHome &&
+		(pages[0]?.rkey !== homeKey || site.value.home !== `at://${did}/${PAGE}/${homeKey}`)
+	)
+		throw new Error('Missing published home');
 	if (pages[0]?.rkey !== homeKey) {
 		const home = await read.get(PAGE, homeKey);
 		pages.unshift({

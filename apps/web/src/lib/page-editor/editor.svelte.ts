@@ -234,6 +234,8 @@ export class EditorState {
 		if (this.unpublished) return 'Publish';
 		return this.dirty ? 'Publish changes' : 'Published';
 	}
+	discarding = false;
+	reapplying = $state(false);
 	/** Drafts whose base changed: offered to reapply. */
 	stale = $state.raw<RecordDraft[]>([]);
 	/** A short message at the bottom, with an optional action. */
@@ -303,6 +305,17 @@ export class EditorState {
 	get dirty() {
 		return (
 			this.mapSnapshots.pending || this.snap.dirty || (this.doc.site.cid === null && !this.blank)
+		);
+	}
+	get hasDiscardableChanges() {
+		return (
+			!!this.doc.site.cid &&
+			this.snap.dirty &&
+			// Repairs on open can mark a site dirty without a single local edit.
+			(this.snap.canUndo || this.snap.canRedo) &&
+			!this.partialPublish &&
+			!this.stale.length &&
+			!this.reapplying
 		);
 	}
 	get blank() {
@@ -2167,7 +2180,7 @@ export class EditorState {
 		this.say(details ? `Changes published. ${details}` : 'Changes published');
 	}
 	async save() {
-		if (this.publish === 'saving' || this.snap.saving) return;
+		if (this.discarding || this.publish === 'saving' || this.snap.saving) return;
 		// Kit takes its write snapshot synchronously. An accepted pin belongs in
 		// that snapshot even when its optional image is still rendering.
 		this.mapSnapshots.beforePublish();
@@ -2177,6 +2190,7 @@ export class EditorState {
 		return this.#after(await this.core.save(), first);
 	}
 	async overwrite() {
+		if (this.discarding) return;
 		this.mapSnapshots.beforePublish();
 		this.publish = 'saving';
 		this.#after(await this.core.overwrite());
@@ -2216,10 +2230,15 @@ export class EditorState {
 	async reapply() {
 		const drafts = this.stale;
 		this.stale = [];
+		this.reapplying = true;
 		const dropped: string[] = [];
-		for (const draft of drafts) {
-			const result = await reapplyDraft(drawingReplay(this.core), this.core.drafts, draft);
-			dropped.push(...result.dropped.map((entry) => entry.reason));
+		try {
+			for (const draft of drafts) {
+				const result = await reapplyDraft(drawingReplay(this.core), this.core.drafts, draft);
+				dropped.push(...result.dropped.map((entry) => entry.reason));
+			}
+		} finally {
+			this.reapplying = false;
 		}
 		if (dropped.length) this.say(`Reapplied. ${dropped.length} edits no longer had a place.`);
 	}
