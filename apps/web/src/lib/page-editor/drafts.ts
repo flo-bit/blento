@@ -30,18 +30,29 @@ export type StartingPoint = { doc: PageDocument; review?: BlentoReview };
 // Kit stores changes relative to the original document. Keep that immutable base even
 // before the first edit. Race two choices against each other AND the Kit draft index.
 export async function startingPoint(did: string, choice?: StartingPoint, resumeKey?: string) {
+	return readStartingPoint(did, { choice, resumeKey });
+}
+
+async function readStartingPoint(
+	did: string,
+	{
+		choice,
+		resumeKey,
+		published
+	}: { choice?: StartingPoint; resumeKey?: string; published?: boolean }
+) {
 	const database = await db();
 	if (!database) throw new Error('Local drafts unavailable');
 	return new Promise<{ base?: StartingPoint; existing: boolean; legacyDraft: boolean }>(
 		(resolve, reject) => {
-			const tx = database.transaction(STORE, choice ? 'readwrite' : 'readonly');
+			const tx = database.transaction(STORE, choice || published ? 'readwrite' : 'readonly');
 			const store = tx.objectStore(STORE);
 			const key = `onboarding:${did}`;
 			const saved = store.get(key);
 			const index = store.get(`page.atmo.draft:${did}:index`);
 			tx.onabort = () => reject(tx.error);
 			index.onsuccess = () => {
-				const entries: string[] = index.result ?? [];
+				const entries: string[] = index.result === undefined ? [] : index.result;
 				if (
 					!Array.isArray(entries) ||
 					entries.some(
@@ -70,7 +81,7 @@ export async function startingPoint(did: string, choice?: StartingPoint, resumeK
 						!base.doc.pages.length ||
 						base.doc.site.value?.home !== `at://${did}/page.atmo.page/${base.doc.pages[0].rkey}` ||
 						base.doc.pages.some(
-							(page) => page.cid !== null || page.value?.site !== `at://${did}/page.atmo.site/self`
+							(page) => page?.cid !== null || page.value?.site !== `at://${did}/page.atmo.site/self`
 						) ||
 						!Array.isArray(base.doc.tasks) ||
 						!Array.isArray(base.doc.deleted) ||
@@ -80,6 +91,9 @@ export async function startingPoint(did: string, choice?: StartingPoint, resumeK
 					tx.abort();
 					return;
 				}
+				// Publication on another device supersedes a starting choice, but never
+				// remove the replay base from under even one outstanding Kit draft.
+				if (published && base && !existing) store.delete(key);
 				if (base && !saved.result) store.add(base, key);
 				tx.oncomplete = () => resolve({ base, existing, legacyDraft });
 			};
@@ -188,6 +202,8 @@ export function idbDrafts(
 	onConflict?: () => void,
 	blankSite = false
 ): NonNullable<PageHost['drafts']> & {
+	openPublished: (did: string) => Promise<void>;
+	currentGeneration: () => Promise<boolean>;
 	discard: (did: string, current: () => boolean) => Promise<void>;
 } {
 	const images = draftImages();
@@ -200,6 +216,9 @@ export function idbDrafts(
 	const written = new Set<string>();
 	let generation: string | undefined;
 	let retired = false;
+	// Only the validated base already present when we opened a stored site can
+	// be retired alongside the last draft. Never adopt a later choice.
+	let priorBase: { key: string; snapshot: string } | undefined;
 
 	function conflict(key: string) {
 		if (!conflicts.has(key)) {
@@ -247,6 +266,13 @@ export function idbDrafts(
 				} else {
 					store.delete(key);
 					entries.delete(key);
+					const prior = priorBase;
+					if (!entries.size && prior) {
+						const saved = store.get(prior.key);
+						saved.onsuccess = () => {
+							if (JSON.stringify(saved.result) === prior.snapshot) store.delete(prior.key);
+						};
+					}
 				}
 				store.put([...entries], index);
 				changed = true;
@@ -272,6 +298,23 @@ export function idbDrafts(
 	}
 
 	return {
+		async openPublished(did) {
+			const { base, existing } = await readStartingPoint(did, { published: true });
+			if (base && existing)
+				priorBase = { key: `onboarding:${did}`, snapshot: JSON.stringify(base) };
+		},
+		async currentGeneration() {
+			// No IDB when the editor opened? There is no shared draft to fence.
+			if (retired) return false;
+			if (!indexKey) return true;
+			const database = await db();
+			if (!database) throw new Error('Local drafts unavailable');
+			const request = database.transaction(STORE).objectStore(STORE).get(`${indexKey}:generation`);
+			return new Promise<boolean>((resolve, reject) => {
+				request.onsuccess = () => resolve(request.result === generation);
+				request.onerror = () => reject(request.error);
+			});
+		},
 		get: async (key) => {
 			const database = await db();
 			if (!database) return;
@@ -285,7 +328,7 @@ export function idbDrafts(
 					resolve(undefined);
 				};
 			});
-			if (!initial && key.endsWith(':index')) {
+			if (!initial && key.endsWith(':index') && !request.error) {
 				indexKey = key;
 				generation = epoch?.result;
 				initial = new Set(Array.isArray(result) ? result : []);
@@ -346,7 +389,9 @@ export function idbDrafts(
 						!current() ||
 						conflicts.size ||
 						epoch.result !== generation ||
-						onboarding.result !== undefined ||
+						(onboarding.result !== undefined &&
+							(priorBase?.key !== `onboarding:${did}` ||
+								JSON.stringify(onboarding.result) !== priorBase.snapshot)) ||
 						!Array.isArray(entries) ||
 						entries.length !== drafts.length ||
 						!drafts.every(({ key, request }) => {
@@ -361,6 +406,7 @@ export function idbDrafts(
 						return tx.abort();
 					for (const { key } of drafts) store.delete(key);
 					store.delete(index);
+					if (onboarding.result !== undefined) store.delete(`onboarding:${did}`);
 					const fence = store.put(crypto.randomUUID(), `${index}:generation`);
 					fence.onsuccess = () => {
 						if (!current()) tx.abort();

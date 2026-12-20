@@ -198,11 +198,11 @@
 	// svelte-ignore state_referenced_locally
 	const initial = v3.doc;
 	const icons = new SiteIcons();
-	let draftConflict = $state(false);
+	let storageConflict = $state(false);
 	// svelte-ignore state_referenced_locally
 	const host = blentoHost({
 		icons,
-		onDraftConflict: () => (draftConflict = true),
+		onDraftConflict: () => (storageConflict = true),
 		blankSite: initial.origin === 'blank',
 		viewer: data.authDid ? { did: data.authDid } : null,
 		write: v3.write,
@@ -260,6 +260,8 @@
 	);
 	setContext(MapSnapshots, ed.mapSnapshots);
 	onMount(() => () => ed.mapSnapshots.dispose());
+	ed.checkDraftGeneration = host.drafts?.currentGeneration;
+	const draftConflict = $derived(storageConflict || ed.draftDiscarded);
 	editorCoverLinks(ed);
 	// Let Settings close during compression, but never carry a replacement
 	// into Preview, another page, or past the lifetime of this editor.
@@ -654,8 +656,14 @@
 			ed.say(
 				'Review your Blento copy before publishing. Some cards may look different or need media.'
 			);
-		void ed
-			.restoreDrafts()
+		// A post-discard remount already retired the reviewed base in the same
+		// transaction. Never adopt a choice made after that transaction.
+		const published =
+			owner && initial.origin === 'stored' && initial.site.cid && !v3.refreshOnOpen
+				? host.drafts?.openPublished(initial.did).catch(() => {})
+				: undefined;
+		void Promise.resolve(published)
+			.then(() => ed.restoreDrafts())
 			.then(async ({ stale }) => {
 				ed.stale = stale;
 				if (!pristine() || v3.transfer === 'skip') return;
@@ -1716,7 +1724,11 @@
 					class="max-sm:px-2 max-sm:text-[.6875rem] sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
 					aria-describedby={loss ? 'blento-review' : undefined}
-					disabled={!!loss || preparing || !v3.write || (!ed.dirty && ed.publish !== 'saving')}
+					disabled={ed.draftDiscarded ||
+						!!loss ||
+						preparing ||
+						!v3.write ||
+						(!ed.dirty && ed.publish !== 'saving')}
 					onclick={requestPublish}
 				>
 					{v3.write ? ed.publishLabel : 'Saving is off'}
@@ -1784,7 +1796,13 @@
 		{/if}
 		{#if draftConflict}
 			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
-				Another tab changed this draft. Some edits are only in this tab. Copy them before reloading.
+				{#if ed.draftDiscarded}
+					This draft was discarded in another tab. Copy anything you need, then reload before
+					publishing.
+				{:else}
+					Another tab changed this draft. Some edits are only in this tab. Copy them before
+					reloading.
+				{/if}
 			</p>
 		{/if}
 		{#if ed.partialPublish && !firstPublish}

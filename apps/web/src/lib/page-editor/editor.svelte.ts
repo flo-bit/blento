@@ -235,6 +235,8 @@ export class EditorState {
 		return this.dirty ? 'Publish changes' : 'Published';
 	}
 	discarding = false;
+	draftDiscarded = $state(false);
+	checkDraftGeneration?: () => Promise<boolean>;
 	reapplying = $state(false);
 	/** Drafts whose base changed: offered to reapply. */
 	stale = $state.raw<RecordDraft[]>([]);
@@ -2179,21 +2181,35 @@ export class EditorState {
 		if (wentLive) return { details };
 		this.say(details ? `Changes published. ${details}` : 'Changes published');
 	}
-	async save() {
-		if (this.discarding || this.publish === 'saving' || this.snap.saving) return;
+	async #publish(action: 'save' | 'overwrite') {
+		if (this.discarding || this.draftDiscarded || this.publish === 'saving' || this.snap.saving)
+			return;
+		this.publish = 'saving';
+		this.note = null;
+		// An untouched tab can still hold discarded edits and perfectly valid live CIDs.
+		// Check before Kit does any work, including Overwrite's reads and uploads.
+		try {
+			if (this.checkDraftGeneration && !(await this.checkDraftGeneration())) {
+				this.draftDiscarded = true;
+				this.publish = 'idle';
+				return;
+			}
+		} catch {
+			this.publish = 'idle';
+			this.say('Couldn’t check your draft. Check browser storage and try again.');
+			return;
+		}
 		// Kit takes its write snapshot synchronously. An accepted pin belongs in
 		// that snapshot even when its optional image is still rendering.
 		this.mapSnapshots.beforePublish();
-		const first = this.unpublished;
-		this.publish = 'saving';
-		this.note = null;
-		return this.#after(await this.core.save(), first);
+		const first = action === 'save' && this.unpublished;
+		return this.#after(await this.core[action](), first);
 	}
-	async overwrite() {
-		if (this.discarding) return;
-		this.mapSnapshots.beforePublish();
-		this.publish = 'saving';
-		this.#after(await this.core.overwrite());
+	save() {
+		return this.#publish('save');
+	}
+	overwrite() {
+		return this.#publish('overwrite');
 	}
 	/** A brand new account gets a fresh home TID on every server load. Restore the
 	 * original blank base before replay, or all its page commands target a missing page.

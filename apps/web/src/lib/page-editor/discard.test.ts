@@ -8,6 +8,7 @@ import {
 import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { discardChanges } from './discard.ts';
+import { idbDrafts } from './drafts.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 function fixture() {
@@ -56,6 +57,39 @@ it('waits for autosave and prevents concurrent publish and discard while confirm
 	await result;
 	expect(discard).toHaveBeenCalledOnce();
 	expect(repo.log).toEqual([]);
+});
+
+it.each(['save', 'overwrite'] as const)(
+	'blocks %s, including retries, from a discarded generation',
+	async (action) => {
+		const { ed, repo } = fixture();
+		if (action === 'overwrite') ed.publish = 'conflict';
+		ed.checkDraftGeneration = vi.fn().mockResolvedValue(false);
+		await ed[action]();
+		expect(ed.draftDiscarded).toBe(true);
+		expect(ed.publish).toBe('idle');
+		expect(ed.doc.site.value.name).toBe('Unpublished garden');
+		await ed.save();
+		await ed.overwrite();
+		expect(ed.checkDraftGeneration).toHaveBeenCalledOnce();
+		expect(repo.log).toEqual([]);
+	}
+);
+
+it('keeps edits on a failed generation read and allows recovery without requiring IndexedDB', async () => {
+	const { ed, repo } = fixture();
+	ed.checkDraftGeneration = vi.fn().mockRejectedValue(new Error('Read failed'));
+	await ed.save();
+	expect(ed.note?.text).toMatch(/browser storage/);
+	expect(ed.dirty).toBe(true);
+	expect(ed.draftDiscarded).toBe(false);
+	expect(repo.log).toEqual([]);
+	const unavailable = idbDrafts();
+	await unavailable.get(`page.atmo.draft:${did}:index`);
+	ed.checkDraftGeneration = unavailable.currentGeneration;
+	const save = vi.spyOn(ed.core, 'save');
+	await ed.save();
+	expect(save).toHaveBeenCalledOnce();
 });
 
 it.each(['partial', 'stale', 'saving', 'unpublished', 'changed', 'image'])(

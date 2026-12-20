@@ -47,7 +47,9 @@ async function open(page: Page, baseURL: string | undefined, extra = '') {
 		}
 		return route.continue();
 	});
-	await page.goto('/edit/try?discard' + extra);
+	// Only the stale-tab test needs a clickable Publish button. All writes are
+	// intercepted above and the underlying server remains write-disabled.
+	await page.goto(extra === '&publish' ? '/edit/try' : '/edit/try?discard' + extra);
 	await expect(ready(page)).toBeAttached({ timeout: 45000 });
 	return log;
 }
@@ -213,6 +215,66 @@ test('a newer revision in a second tab survives the first tab’s confirmation',
 	await expect(name(second)).toHaveValue('Later draft');
 	expect(log.errors).toEqual([]);
 });
+
+test('a tab without further edits cannot publish after another tab discards its draft', async ({
+	context,
+	page,
+	baseURL
+}) => {
+	const log = await open(page, baseURL, '&publish');
+	await rename(page);
+	await expect.poll(async () => (await drafts(page)).length).toBe(1);
+	const second = await context.newPage();
+	const log2 = await open(second, baseURL);
+	await review(second);
+	await button(second, 'Discard changes').click();
+	await expect(dialog(second)).toHaveCount(0);
+	await button(page, 'Publish').click();
+	await expect(page.getByRole('alert')).toContainText('discarded in another tab');
+	await expect(page.getByRole('alert')).toContainText('reload before publishing');
+	await expect(button(page, 'Publish')).toBeDisabled();
+	await button(page, 'Site settings').click();
+	await expect(name(page)).toHaveValue('Local edits');
+	expect(await drafts(page)).toEqual([]);
+	expect([...log.errors, ...log2.errors]).toEqual([]);
+});
+
+for (const origin of ['blank', 'legacy'] as const)
+	test(`publication elsewhere retires an orphaned ${origin} choice before discard or site deletion`, async ({
+		page,
+		baseURL
+	}) => {
+		const log = await open(page, baseURL);
+		const doc = blankDocument(did, '3lcqwrgw7yy22');
+		doc.origin = origin;
+		const module = '/src/lib/page-editor/drafts.ts';
+		await page.evaluate(
+			async ({ module, doc }) => {
+				const { startingPoint } = await import(module);
+				await startingPoint(doc.did, { doc });
+			},
+			{ module, doc }
+		);
+		await page.reload();
+		await expect(ready(page)).toBeAttached();
+		// The same lookup that a blank editor uses after Delete website.
+		const lookup = () =>
+			page.evaluate(
+				async ({ module, did }) => {
+					const { startingPoint } = await import(module);
+					return (await startingPoint(did)).base;
+				},
+				{ module, did }
+			);
+		expect(await lookup()).toBeUndefined();
+		await rename(page);
+		await review(page);
+		await button(page, 'Discard changes').click();
+		await expect(dialog(page)).toHaveCount(0);
+		expect(await drafts(page)).toEqual([]);
+		expect(await lookup()).toBeUndefined();
+		expect(log.errors).toEqual([]);
+	});
 
 test('a guest draft in the same browser stays independent of owner discard', async ({
 	context,
