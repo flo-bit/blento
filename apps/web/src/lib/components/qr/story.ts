@@ -4,7 +4,7 @@ import { safePath } from '#lib/atmo/store/links.ts';
 import { blobRef, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { showsIdentity, viewGrid } from '#lib/page/miniature.ts';
-import { storyGrid } from './story-grid.ts';
+import { column, margin, storyGrid, storyLayout } from './story-grid.ts';
 import { leaves } from '#lib/page/layout.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
@@ -149,7 +149,8 @@ function lines(
 	font: (size: number) => string,
 	size: number,
 	max: number,
-	width = 920
+	width = 920,
+	role?: 'profile' | 'address'
 ) {
 	const segments = new Intl.Segmenter();
 	const chars = Array.from(
@@ -170,13 +171,21 @@ function lines(
 			const next = rows[last] + char;
 			if (ctx.measureText(next).width <= width) rows[last] = next;
 			else {
-				const space = next.lastIndexOf(' ');
-				if (space > 0) rows[last] = next.slice(0, space);
+				// Keep the separator visible when wrapping an address.
+				const space =
+					role === 'address'
+						? Math.max(
+								rows[last].lastIndexOf('/'),
+								rows[last].lastIndexOf('-'),
+								rows[last].lastIndexOf('.')
+							)
+						: next.lastIndexOf(' ');
+				if (space > 0) rows[last] = next.slice(0, space + 1).trimEnd();
 				rows.push(space > 0 ? next.slice(space + 1) : char);
 				if (rows.length > max) break;
 			}
 		}
-		if (rows.length <= max || size <= 36) {
+		if (rows.length <= max || size <= (role === 'profile' ? 56 : 36)) {
 			if (rows.length > max)
 				rows[max - 1] =
 					Array.from(segments.segment(rows[max - 1]), ({ segment }) => segment)
@@ -239,7 +248,7 @@ function gallery(ctx: Context, images: ImageBitmap[], style: StoryStyle) {
 	}
 }
 
-/** A vertical edition of the published site. Leave the lower quarter free for a link sticker. */
+/** A vertical edition of the published site. */
 export async function storyImage(href: string, website: PublishedWebsite, signal: AbortSignal) {
 	const canvas = document.createElement('canvas');
 	canvas.width = 1080;
@@ -285,15 +294,27 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		const links = !grid && !images.length && story?.links.length ? story.links : [];
 		const visual = grid || images.length || links.length;
 		const avatar = grid && story?.avatar && media.get(story.avatar);
-		const width = avatar ? 570 : 920;
-		const title = lines(ctx, text, heading, grid ? 80 : visual ? 116 : 166, visual ? 2 : 3, width);
+		// Short grids leave room for the original stacked phone profile.
+		const stacked = grid && grid.rows <= grid.columns * 1.25;
+		const portrait = avatar ? (stacked ? 312 : 216) : 0;
+		const side = avatar && !stacked;
+		const width = grid ? column - (side ? portrait + 36 : 0) : 920;
+		const title = lines(
+			ctx,
+			text,
+			heading,
+			grid && !stacked ? 96 : visual ? 116 : 166,
+			visual ? 2 : 3,
+			width,
+			grid ? 'profile' : undefined
+		);
 		const description =
 			story?.description &&
 			lines(
 				ctx,
 				story.description,
 				body,
-				Math.min(title.size, grid ? 32 : visual ? 42 : 52),
+				Math.min(title.size, grid && !stacked ? 40 : visual ? 42 : 52),
 				visual ? 2 : 4,
 				width
 			);
@@ -302,18 +323,26 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			title.size = Math.min(title.size, 76);
 		const line = title.size * 1.08;
 		const intro = description ? description.size * 1.3 * description.rows.length + 20 : 0;
-		const center = grid
-			? 80 + Math.max(80, (title.rows.length * line + intro) / 2)
+		const address = grid
+			? lines(ctx, label, body, 54, 2, column, 'address')
+			: lines(ctx, label, body, 50, 2);
+		const copy = title.rows.length * line + intro;
+		const above = stacked && avatar ? portrait + 32 : 0;
+		const profile = above ? above + copy : Math.max(portrait, copy);
+		const layout = grid && storyLayout(grid, profile, address.rows.length * 64, style);
+		const center = layout
+			? layout.top + (profile + above) / 2
 			: images.length
 				? 343
 				: links.length
 					? 500
 					: 800;
-		const top = center - (title.rows.length * line + intro) / 2;
+		const top = center - copy / 2;
 		if (avatar) {
 			ctx.save();
 			ctx.beginPath();
-			ctx.roundRect(155, center - 80, 160, 160, style.avatarRound ? 80 : 0);
+			const y = above ? top - above : center - portrait / 2;
+			ctx.roundRect(margin, y, portrait, portrait, style.avatarRound ? portrait / 2 : 0);
 			ctx.clip();
 			const edge = Math.min(avatar.width, avatar.height);
 			ctx.drawImage(
@@ -322,19 +351,18 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				(avatar.height - edge) / 2,
 				edge,
 				edge,
-				155,
-				center - 80,
-				160,
-				160
+				margin,
+				y,
+				portrait,
+				portrait
 			);
 			ctx.restore();
-			ctx.textAlign = 'left';
 		}
-		const x = avatar ? 350 : 540;
+		if (grid) ctx.textAlign = 'left';
+		const x = grid ? margin + column - width : 540;
 		ctx.font = heading(title.size);
 		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if (grid && style.rule)
-			ctx.fillRect(avatar ? x : 180, top + title.rows.length * line + 3, avatar ? width : 720, 5);
+		if (grid && style.rule) ctx.fillRect(x, top + title.rows.length * line + 3, width, 5);
 		if (description) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>
@@ -346,7 +374,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			);
 		}
 		ctx.textAlign = 'center';
-		if (grid) await storyGrid(ctx, grid, style, media, center * 2 - 48, signal);
+		if (layout) await storyGrid(ctx, layout, style, media, signal);
 		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {
@@ -366,9 +394,15 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			ctx.fillStyle = style.accent;
 			ctx.fillRect(444, top - 75, 192, 12);
 		}
-		const address = lines(ctx, label, body, 50, 2);
+		ctx.font = address.font;
 		ctx.fillStyle = style.ink;
-		address.rows.forEach((row, i) => ctx.fillText(row, 540, (visual ? 1370 : 1250) + i * 58));
+		address.rows.forEach((row, i) =>
+			ctx.fillText(
+				row,
+				540,
+				layout ? layout.address + 32 + i * 64 : (visual ? 1370 : 1250) + i * 58
+			)
+		);
 		return await new Promise<Blob>((resolve, reject) =>
 			canvas.toBlob(
 				(blob) => (blob ? resolve(blob) : reject(new Error('Export failed'))),
