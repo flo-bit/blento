@@ -91,6 +91,7 @@ import { isSticker } from '../page/stickers.ts';
 import { newTile, webTile } from './webtile.ts';
 import { atmochiPet, newPet } from './atmochi.ts';
 import { newPinned, pinnedPost } from './pinned.ts';
+import { forMyActivity, forMyWeek, newForMy } from './for-my.ts';
 import { tileAddress } from '../page/webtile.ts';
 import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
@@ -436,6 +437,8 @@ export class EditorState {
 		if (plyr) return elementOf(plyr.cardType)?.type;
 		if (atmochiPet.match(node)) return atmochiPet;
 		if (pinnedPost.match(node)) return pinnedPost;
+		if (forMyActivity.match(node)) return forMyActivity;
+		if (forMyWeek.match(node)) return forMyWeek;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
 	}
 	elementOf(node: PageNode): Element | undefined {
@@ -736,13 +739,15 @@ export class EditorState {
 							? newPet(this.did, this.page.key ?? this.open, id, placement)
 							: type === pinnedPost
 								? newPinned(settings, this.did, this.page.key ?? this.open, id, placement)
-								: newCardNode(type, settings, {
-										id,
-										page: this.page.key ?? this.open,
-										did: this.did,
-										...(type.defaultColor ? { color: type.defaultColor } : {}),
-										...(placement ? { placement } : {})
-									});
+								: type === forMyActivity || type === forMyWeek
+									? newForMy(type, settings, this.did, this.page.key ?? this.open, id, placement)
+									: newCardNode(type, settings, {
+											id,
+											page: this.page.key ?? this.open,
+											did: this.did,
+											...(type.defaultColor ? { color: type.defaultColor } : {}),
+											...(placement ? { placement } : {})
+										});
 		if ('error' in made) return made;
 		if (target) {
 			if (made.node.content?.$type !== 'page.atmo.content#link')

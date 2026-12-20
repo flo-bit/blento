@@ -45,6 +45,8 @@ import PopfeedView from './popfeed/PopfeedView.svelte';
 import BufoView from './bufo/BufoView.svelte';
 import RpgView from './rpg/RpgView.svelte';
 import AtmochiView from './atmochi/AtmochiView.svelte';
+import ForMyActivityView from './for-my/ForMyActivityView.svelte';
+import ForMyWeekView from './for-my/ForMyWeekView.svelte';
 import EventView from './event/EventView.svelte';
 import UpcomingEventsView from './upcoming-events/UpcomingEventsView.svelte';
 import GuestbookView from './guestbook/GuestbookView.svelte';
@@ -95,6 +97,8 @@ export const VIEWS: Readonly<Record<string, StagedView>> = {
 	bufoStatus: BufoView,
 	rpgActor: RpgView,
 	atmochiPet: AtmochiView,
+	forMyActivity: ForMyActivityView,
+	forMyWeek: ForMyWeekView,
 	event: EventView,
 	upcomingEvents: UpcomingEventsView,
 	guestbook: GuestbookView,
@@ -128,6 +132,8 @@ export const LOADED_KEYS: Readonly<
 	bufoStatus: () => undefined,
 	rpgActor: () => undefined,
 	atmochiPet: () => undefined,
+	forMyActivity: (_settings, _did, id) => id,
+	forMyWeek: () => undefined,
 	event: (_settings, _did, id) => id,
 	upcomingEvents: () => undefined,
 	guestbook: (settings) => String(settings.uri),
@@ -176,6 +182,8 @@ export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: Staged
 	bufoStatus: () => import('./bufo/BufoView.svelte'),
 	rpgActor: () => import('./rpg/RpgView.svelte'),
 	atmochiPet: () => import('./atmochi/AtmochiView.svelte'),
+	forMyActivity: () => import('./for-my/ForMyActivityView.svelte'),
+	forMyWeek: () => import('./for-my/ForMyWeekView.svelte'),
 	event: () => import('./event/EventView.svelte'),
 	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte'),
 	guestbook: () => import('./guestbook/GuestbookView.svelte'),

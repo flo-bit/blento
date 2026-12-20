@@ -152,7 +152,10 @@ const CHOICES: Readonly<Record<string, readonly LookChoice[]>> = {
 	friends: [look('people', 'List', 'rows')],
 	margin: [look('quote', 'Quotes', 'quote')],
 	sembleCollection: [look('feature', 'Feature', 'feature')],
-	latestLivestream: [look('compact', 'No picture', 'type')]
+	latestLivestream: [look('compact', 'No picture', 'type')],
+	// Auto is metric.
+	forMyActivity: [look('miles', 'Miles', 'type')],
+	forMyWeek: [look('miles', 'Miles', 'type')]
 };
 
 /** Every choice of a card type, Auto first. Empty when the type has one look only. */

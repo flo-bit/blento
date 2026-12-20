@@ -20,6 +20,7 @@ import { AUTO, explicitLook, inheritedLook, readLook, type LookThemes } from '..
 import { iconHex, isSocialGroup, readSocial, SOCIAL_PRESET } from '../social.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { PET_COLLECTION, petUri } from '../cards/atmochi/pet.ts';
+import { FOR_MY_COLLECTION } from '../cards/for-my/activity.ts';
 
 type Data = Record<string, unknown>;
 export type AnyNode = Data & { id: string; children?: AnyNode[] };
@@ -320,6 +321,7 @@ const RECORD_CARDS: Record<string, (uri: string, node: AnyNode) => Card> = {
 	'social.grain.gallery': (uri, node) =>
 		card('grain-gallery', { galleryUri: uri, href: str(obj(node.fallback).uri) }),
 	'actor.rpg.sprite': () => card('rpgActor'),
+	[FOR_MY_COLLECTION]: (uri) => card('forMyActivity', { uri }),
 	// A link card to the feed; the view builder fills in its name, avatar and description.
 	'app.bsky.feed.generator': (uri, node) => {
 		const parts = atParts(uri)!;
@@ -344,7 +346,8 @@ const LATEST_CARDS: Record<string, (node: AnyNode) => Card> = {
 	'xyz.statusphere.status': () => card('statusphere', { mode: 'statusphere' }),
 	'io.zzstoatzz.status.record': () => card('bufoStatus'),
 	'place.stream.livestream': (node) =>
-		card('latestLivestream', { href: str(obj(node.fallback).uri) })
+		card('latestLivestream', { href: str(obj(node.fallback).uri) }),
+	[FOR_MY_COLLECTION]: () => card('forMyActivity')
 };
 
 function recordRef(node: AnyNode, ctx: ItemContext): Mapped {
@@ -374,7 +377,8 @@ const REPO_LISTS: Record<string, string> = {
 	'community.lexicon.calendar.event': 'upcomingEvents',
 	'community.lexicon.calendar.rsvp': 'upcomingRsvps',
 	'dev.npmx.feed.like': 'npmxLikes',
-	'social.popfeed.feed.review': 'recentPopfeedReviews'
+	'social.popfeed.feed.review': 'recentPopfeedReviews',
+	[FOR_MY_COLLECTION]: 'forMyWeek'
 };
 
 const sourceOf = (node: AnyNode): Data => {

@@ -23,6 +23,7 @@ import {
 	Contact,
 	Database,
 	Disc3,
+	Footprints,
 	GitBranch,
 	Heading,
 	Heart,
@@ -60,6 +61,7 @@ import { bigSocialSettings } from './social.ts';
 import { webTile } from './webtile.ts';
 import { atmochiPet } from './atmochi.ts';
 import { pinnedPost } from './pinned.ts';
+import { forMyActivity, forMyWeek } from './for-my.ts';
 import { configuredFeed } from '../page/feed.ts';
 import { blocks, isBlock } from '../page/blocks.ts';
 import { sections, type SectionKind } from '../page/sections.ts';
@@ -126,7 +128,8 @@ export const FAMILIES: Record<string, string> = {
 	plyr: 'plyr.fm',
 	listenbrainz: 'ListenBrainz',
 	github: 'GitHub',
-	status: 'Status'
+	status: 'Status',
+	formy: 'Sport'
 };
 /** Tile order inside each category: card families, `app-<id>` integrations and extras. */
 export const TILE_ORDER = [
@@ -164,6 +167,7 @@ export const TILE_ORDER = [
 	'atprotocollections',
 	'clock',
 	'countdown',
+	'formy',
 	'mapLocation',
 	'vcard',
 	'webtile',
@@ -607,6 +611,26 @@ const SPECS: Spec[] = [
 		keywords: 'pet tamagotchi creature sprite game'
 	},
 	{
+		cardType: 'forMyActivity',
+		name: 'Sport activity',
+		icon: Footprints,
+		group: 'Widgets',
+		family: 'formy',
+		variant: 'Activity',
+		about: 'Your latest run, ride or swim',
+		keywords: 'for-my sport run running ride cycling swim marathon race strava garmin kimbia'
+	},
+	{
+		cardType: 'forMyWeek',
+		name: 'Sport week',
+		icon: Footprints,
+		group: 'Widgets',
+		family: 'formy',
+		variant: 'Last 7 days',
+		about: 'Your distance and time this week',
+		keywords: 'for-my sport run running ride cycling swim training week totals strava kimbia'
+	},
+	{
 		cardType: 'rpgActor',
 		name: 'RPG character',
 		icon: Swords,
@@ -616,7 +640,7 @@ const SPECS: Spec[] = [
 ];
 
 /** The type a new card of a legacy card type is (the creatable one of its kinds). */
-const cardTypes = [...coreCardTypes, webTile, atmochiPet, pinnedPost];
+const cardTypes = [...coreCardTypes, webTile, atmochiPet, pinnedPost, forMyActivity, forMyWeek];
 const byType = new Map(
 	cardTypes
 		.filter((type) => type.create && type.type === type.cardType)

@@ -7,6 +7,7 @@ import type { BlobRef, PageNode, SourceReader, SourceResult } from '@atmo-dev/ki
 import { isMethod, isRecord } from '@atmo-dev/kit/page-sources';
 
 import { isDid, petUri, readPet } from './atmochi/pet.ts';
+import { readActivities, readActivity } from './for-my/activity.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -328,6 +329,21 @@ export async function atmochiPet(node: PageNode, sources: SourceReader) {
 		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;
 	const data = record.data as RecordEntry;
 	return readPet(data.value, did, (record as { endpoint?: string }).endpoint) ?? undefined;
+}
+
+/** The activity a for-my card shows (the newest or the one picked). Null when there is none. */
+export async function forMyActivity(node: PageNode, sources: SourceReader) {
+	const { record } = await sources.resolveNode(node);
+	if (!record || record.status === 'unavailable')
+		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;
+	const data = record.data as RecordEntry;
+	return readActivity(data.value, data.uri) ?? null;
+}
+
+/** The owner's last 100 activities without their routes, newest first: what the week totals need. */
+export async function forMyWeek(node: PageNode, sources: SourceReader) {
+	const list = await recordList(node, sources);
+	return list && readActivities(list).map(({ route: _route, ...activity }) => activity);
 }
 
 /** The record an event card names (its value), or undefined. */

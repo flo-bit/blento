@@ -190,6 +190,16 @@ const ADAPTERS: Record<string, Adapter> = {
 		return value && { value };
 	},
 
+	async forMyActivity(node, item, { ctx }) {
+		const value = await loads.forMyActivity(node as never, reader(ctx));
+		return value === undefined ? undefined : { key: item.id, value };
+	},
+
+	async forMyWeek(node, _item, { ctx }) {
+		const value = await loads.forMyWeek(node as never, reader(ctx));
+		return value && { value };
+	},
+
 	async atprotocollections(node, _item, { ctx }) {
 		const value = await loads.atprotocollections(node as never, reader(ctx));
 		return value && { value };
