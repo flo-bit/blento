@@ -195,6 +195,115 @@ test('Carousel picker inserts links before, between and after slides in paste or
 	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
 });
 
+const album = 'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
+const musicField = (page: Page) => page.getByLabel('Song, album or playlist link');
+
+test('Music accepts links without a lookup and preserves keyboard navigation and Undo', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await open(page, baseURL);
+	const music = page.locator('[data-tile=music]');
+	const field = musicField(page);
+	const cards = page.locator('[data-section=grid] [data-node]');
+	const options = page.getByRole('option');
+	await music.press('Enter');
+	await expect(field).toBeFocused();
+	await expect(page.getByRole('link', { name: /Share your music/ })).toHaveAttribute(
+		'href',
+		'https://plyr.fm/'
+	);
+	await expect(page.getByRole('dialog').locator('iframe,audio,video')).toHaveCount(0);
+	await button(page, 'Try album').click();
+	await expect(field).toHaveValue(album);
+	await expect(options).toHaveText([/Add as Album/, /Add as plyr.fm player/, 'Add as Link']);
+	await field.fill('https://plyr.fm/album/');
+	const suffix = album.split('/').at(-1)!;
+	await paste(field, suffix, suffix, false);
+	await expect(options.first()).toHaveText(/Add as Album/);
+	await field.fill('https://user:pass@plyr.fm/track/1');
+	await expect(options).toHaveCount(0);
+	await field.fill('Spotify');
+	await expect(options).toHaveText([/Spotify/]);
+	for (const url of [
+		'https://example.org/song',
+		'https://example.org/open.spotify.com/album/abc',
+		'https://example.org/?next=https://music.apple.com/us/album/demo/1234'
+	]) {
+		await field.fill(url);
+		await expect(options).toHaveText(['Add as Link']);
+	}
+	await field.fill('https://open.spotify.com/album/abc');
+	await expect(options).toHaveText(['Add as Spotify', 'Add as Link']);
+	await field.press('ArrowDown');
+	await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+	await button(page, 'Back').click();
+	await expect(music).toBeFocused();
+	await expect(page.getByLabel('Search, or paste a link')).toHaveValue('');
+	await music.press('Enter');
+	await paste(
+		field,
+		'https://open.spotify.com/album/abc\nhttps://music.apple.com/us/album/demo/1234'
+	);
+	await expect(options).toHaveText([/Add 2 items.*Spotify, Apple Music/]);
+	await expect(cards).toHaveCount(0);
+	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+	await field.press('Enter');
+	await expect(cards).toHaveCount(2);
+	await page.getByRole('banner').getByRole('button', { name: 'Undo' }).click();
+	await expect(cards).toHaveCount(0);
+});
+
+test('Music keeps owner listening shortcuts and limits Carousel to fitting providers', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await open(page, baseURL, ['fm.teal.alpha.feed.play', 'app.rocksky.scrobble']);
+	const personal = page.locator('[data-group="Your content"]');
+	await expect(personal.locator('[data-tile=recentTealFMPlays]')).toBeVisible();
+	await expect(personal.locator('[data-tile=recentRockskyPlays]')).toBeVisible();
+	await page.locator('[data-tile=music]').click();
+	await musicField(page).fill('https://soundcloud.com/artist/track');
+	await expect(page.getByRole('option')).toHaveText(['Add as SoundCloud', 'Add as Link']);
+	await musicField(page).clear();
+	await page.locator('[data-tile=listenbrainz]').click();
+	await button(page, 'Back').click();
+	await expect(page.locator('[data-tile=listenbrainz]')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await button(page, 'Carousel').click();
+	await page.locator('[data-layout=carousel]').getByRole('button', { name: 'Add content' }).click();
+	await page.locator('[data-tile=music]').click();
+	await expect(button(page, 'Try album')).toHaveCount(0);
+	await expect(page.locator('[data-tile=recentRockskyPlays]')).toHaveCount(0);
+	await musicField(page).fill(album);
+	await expect(page.getByRole('option')).toHaveText(['Add as Link']);
+	await musicField(page).fill('https://open.spotify.com/playlist/abc');
+	await expect(page.getByRole('option')).toHaveText(['Add as Spotify', 'Add as Link']);
+	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+});
+
+test.describe('Music on touch screens', () => {
+	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	test('opens without the keyboard and saves an explicit plain link choice', async ({
+		page,
+		baseURL
+	}) => {
+		await open(page, baseURL);
+		await page.locator('[data-tile=music]').tap();
+		await expect(musicField(page)).not.toBeFocused();
+		await musicField(page).tap();
+		await paste(musicField(page), album);
+		await page.getByRole('option', { name: 'Add as Link' }).tap();
+		await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Link');
+		await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+		await page.reload();
+		await button(page, 'Preview').tap();
+		await expect(page.locator(`[data-preview] a[href="${album}"]`)).toBeVisible();
+	});
+});
+
 test('guest article lookup requires one verified replacement or explicit Find', async ({
 	page,
 	baseURL

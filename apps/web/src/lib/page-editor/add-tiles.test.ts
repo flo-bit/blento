@@ -14,7 +14,7 @@ import {
 	type Element
 } from './registry.ts';
 import { alsoReads, contentNames, families, groupTiles, pickerTiles } from './add-tiles.ts';
-import { linkChoices } from './add-search.ts';
+import { albumChoice, linkChoices } from './add-search.ts';
 import { integrationEntries, isSourceElement, appOf, eventFeed } from './integrations.ts';
 import { placement, integrationTarget } from './placement.ts';
 import { platformAddress, platformQuery } from './social.ts';
@@ -257,6 +257,12 @@ describe('Content picker search', () => {
 describe('Link-first choices', () => {
 	it.each([
 		['https://open.spotify.com/album/abc', 'spotify-list-embed'],
+		['https://open.spotify.com/playlist/abc?si=example', 'spotify-list-embed'],
+		['https://music.apple.com/us/album/demo/1234', 'apple-music-embed'],
+		['https://soundcloud.com/artist/track', 'soundcloud-embed'],
+		['https://artist.bandcamp.com/track/song', 'bandcamp-embed'],
+		['https://plyr.fm/track/trk_aaaaaaaaaaaaaaaaaaaaaaaa.3example', 'plyr-fm'],
+		['https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s', 'plyr-fm-collection'],
 		['https://youtu.be/abcd1234XYZ', 'youtubeVideo'],
 		['https://bsky.app/profile/a.example/post/abc?share=1', 'blueskyPost'],
 		[`https://atmo.rsvp/p/${did}/e/meet`, 'event'],
@@ -275,6 +281,29 @@ describe('Link-first choices', () => {
 		expect(validateRecord(ed.page.value)).toEqual([]);
 		ed.undo();
 		expect(ed.doc.pages).toEqual(before.pages);
+	});
+	it('offers Album alongside Auto only for supported plyr.fm collections that fit', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const choice = (url: string) => albumChoice(linkChoices(ed, url).direct);
+		const album = 'album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
+		for (const path of [album, 'playlist/pls_aaaaaaaaaaaaaaaaaaaaaaaa.3example']) {
+			const embed = `https://plyr.fm/embed/${path}`;
+			const direct = linkChoices(ed, `https://plyr.fm/${path}?share=1`).direct;
+			expect(albumChoice(direct)?.settings).toEqual({ href: embed, look: 'album' });
+			expect(choice(embed)?.settings).toEqual({ href: embed, look: 'album' });
+			expect(direct?.settings).toEqual({ href: embed });
+		}
+		for (const url of [
+			'https://plyr.fm/track/trk_aaaaaaaaaaaaaaaaaaaaaaaa.3example',
+			'https://plyr.fm/u/artist.example/album/slug',
+			'https://plyr.fm/playlist/abc-123',
+			'https://open.spotify.com/album/abc'
+		])
+			expect(choice(url)).toBeUndefined();
+		ed.addSection('links', 'carousel');
+		ed.beginAdd('local', ed.section!);
+		expect(choice(`https://plyr.fm/${album}`)).toBeUndefined();
 	});
 	it('keeps plain sites first, suggests Articles for feeds and respects restricted destinations', () => {
 		const ed = guest();
