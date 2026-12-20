@@ -27,6 +27,8 @@
 	let story = $state('');
 	let failed = $state(false);
 	let status = $state('');
+	let copied = $state(0);
+	let attempt = 0;
 	const nativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 	const allowed = $derived(!website || publicWebsite(href));
 
@@ -51,21 +53,34 @@
 		};
 	});
 
+	$effect(() => {
+		if (!copied) return;
+		const timer = setTimeout(() => (copied = 0), 1800);
+		return () => clearTimeout(timer);
+	});
+
 	async function copy() {
+		const id = ++attempt;
 		try {
 			await navigator.clipboard.writeText(href);
-			status = 'Link copied';
+			if (id !== attempt) return;
+			status = '';
+			copied = id;
 		} catch {
+			if (id !== attempt) return;
+			copied = 0;
 			status = 'Select the link above to copy it.';
 		}
 	}
 
 	async function share() {
+		const id = ++attempt;
+		copied = 0;
 		status = '';
 		try {
 			await navigator.share({ url: href });
 		} catch (error) {
-			if (!(error instanceof Error && error.name === 'AbortError')) {
+			if (id === attempt && !(error instanceof Error && error.name === 'AbortError')) {
 				status = 'Couldn’t share. Copy the link instead.';
 			}
 		}
@@ -100,7 +115,11 @@
 				data-autofocus
 				onclick={copy}
 			>
-				{#if website}<Icon img={Copy} size={16} />{/if}Copy link
+				{#if website}<Icon img={Copy} size={16} />{/if}
+				<span class="grid">
+					<span class="col-start-1 row-start-1" class:invisible={!!copied}>Copy link</span>
+					<span class="col-start-1 row-start-1" class:invisible={!copied}>Copied</span>
+				</span>
 			</Button>
 			{#if nativeShare}
 				<Button variant="secondary" class="min-h-11 flex-1" onclick={share}>
@@ -108,7 +127,7 @@
 				</Button>
 			{/if}
 		</div>
-		<p role="status" class="empty:hidden">{status}</p>
+		<p role="status" class:sr-only={!status}>{status || (copied ? 'Link copied' : '')}</p>
 		{#if website}
 			<Button
 				variant="secondary"
