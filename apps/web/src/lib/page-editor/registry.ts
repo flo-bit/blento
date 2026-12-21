@@ -123,6 +123,7 @@ type Spec = Omit<Element, 'type'> & { cardType: string };
 /** The tile names of services with several variants. */
 export const FAMILIES: Record<string, string> = {
 	social: 'Social icons',
+	video: 'Video',
 	plyr: 'plyr.fm',
 	listenbrainz: 'ListenBrainz',
 	github: 'GitHub',
@@ -238,7 +239,8 @@ const SPECS: Spec[] = [
 		name: 'Video',
 		icon: Video,
 		group: 'Photos & video',
-		keywords: 'movie clip mp4',
+		family: 'video',
+		keywords: 'movie clip mp4 upload youtube vimeo bluesky channel',
 		needs: 'create'
 	},
 	{
@@ -246,6 +248,7 @@ const SPECS: Spec[] = [
 		name: 'YouTube',
 		icon: Play,
 		group: 'Photos & video',
+		family: 'video',
 		keywords: 'video',
 		needs: 'create'
 	},

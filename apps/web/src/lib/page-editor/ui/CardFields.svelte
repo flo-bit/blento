@@ -3,6 +3,7 @@
 	import { inheritedLook, explicitLook } from '#lib/page/look.ts';
 	import { Button, Input } from '@atmo-dev/kit';
 	import { musicCard } from '../music-link.ts';
+	import VideoPicker from './VideoPicker.svelte';
 	import GrainSource from './GrainSource.svelte';
 	import MapPicker from './MapPicker.svelte';
 	import { storedSnapshot } from '../map-snapshot.svelte.ts';
@@ -63,6 +64,7 @@
 		}))
 	);
 	let error = $state('');
+	let changeVideo = $state(false);
 	let written = untrack(() => JSON.stringify(item.cardData));
 	$effect(() => {
 		const next = JSON.stringify(item.cardData);
@@ -143,7 +145,9 @@
 	/>
 {:else if type?.cardType === 'grain-gallery'}
 	<GrainSource {ed} {node} {onclose} />
-{:else if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
+{:else if primary && (changeVideo || type?.cardType === 'youtubeVideo' || type?.cardType === 'video')}
+	<VideoPicker {ed} {node} {onclose} />
+{:else if primary && (type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
 	<SourceSettings bind:item {onclose} />
 {:else if type?.cardType === 'rssFeed'}
 	<SettingsField label="Title">
@@ -176,4 +180,10 @@
 {:else if definition?.settingsComponent}
 	<definition.settingsComponent bind:item {onclose} />
 {/if}
+{#if primary && !changeVideo && type?.cardType === 'blueskyPost'}<Button
+		variant="secondary"
+		onclick={() => (changeVideo = true)}
+	>
+		Change video
+	</Button>{/if}
 {#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}

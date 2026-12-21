@@ -279,6 +279,8 @@
 		setProjects({ projects: () => ed.projects?.views });
 	}
 	guest?.setupNavigation?.(ed);
+	ed.canUploadVideo = () =>
+		!!(owner && v3.write && ed.did === initial.did && v3.doc.did === initial.did);
 	ed.ownerPds = () =>
 		owner && ed.did === initial.did && v3.doc.did === initial.did ? v3.pds : undefined;
 	if (!guest && host.viewer?.did === initial.did)

@@ -31,6 +31,7 @@ import { storedSong } from '../page/cards/music/address.ts';
 import { musicCard, musicLink, musicSource } from './music-link.ts';
 import { articleStyle } from '../page/article.ts';
 import { articleCard, readArticle, editArticle } from './article-card.ts';
+import { videoSource } from '../page/video-link.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -346,6 +347,7 @@ export class EditorState {
 	#load: () => Promise<PageDocument>;
 	/** The already resolved repository endpoint, only while this editor belongs to the viewer. */
 	ownerPds?: () => string | undefined;
+	canUploadVideo?: () => boolean;
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string; url?: string }[]>;
 	/** The signed-in owner's handle, for naming their own sources. */
@@ -929,6 +931,31 @@ export class EditorState {
 		return { id };
 	}
 
+	/** Change the source atomically, retaining both grid arrangements and the section's styling. */
+	replaceVideo(original: PageNode, element: Element, settings: CardSettings) {
+		const at = this.find(original.id);
+		if (this.preview || at?.node !== original || !at.parent)
+			return 'This card changed. Choose it again.';
+		const section = kindOf(at.parent);
+		if (!fits(section === 'card' || section === 'split' ? 'grid' : section, element))
+			return 'That video does not fit here.';
+		const type = coreCardForNew(element.type.cardType, settings) ?? element.type;
+		const made = newCardNode(type, settings, {
+			id: original.id,
+			page: this.page.key ?? this.open,
+			did: this.did
+		});
+		if ('error' in made) return made.error;
+		const node = {
+			...original,
+			content: made.node.content,
+			presentation: made.node.presentation,
+			fallback: made.node.fallback
+		};
+		const result = this.core.run('replaceNode', { page: this.open, node, tasks: made.tasks });
+		if ('error' in result) return 'Could not change the video.';
+	}
+
 	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
 	detect(text: string, musicOnly = false): { element: Element; settings: CardSettings } | null {
 		const fitting = this.fitting;
@@ -948,17 +975,21 @@ export class EditorState {
 		} catch {
 			return null;
 		}
-		if (!/^https?:$/.test(url.protocol)) return null;
+		if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
 		const music = musicSource(text.trim(), fitting);
 		if (music) return music;
+		const video = videoSource(text);
+		const source = video && fitting.find((entry) => entry.type.cardType === video.cardType);
+		if (source && video) return { element: source, settings: video.settings };
+		// Unlisted Vimeo links carry a secret in the path or h parameter. Never auto-save it.
+		if (
+			/^(?:(?:www|player)\.)?vimeo\.com$/.test(url.hostname) &&
+			(url.searchParams.has('h') || /^\/(?:video\/)?\d+\/.+/.test(url.pathname))
+		)
+			return null;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
-		if (
-			found &&
-			element &&
-			element.type.cardType !== 'grain-gallery' &&
-			!musicCard(element.type.cardType)
-		)
+		if (found && element && !musicCard(element.type.cardType) && !['grain-gallery', 'youtubeVideo'].includes(element.type.cardType))
 			return { element, settings: found.settings as CardSettings };
 		const link = fitting.find((entry) => entry.type.cardType === 'link');
 		return link ? { element: link, settings: { href: url.href } } : null;

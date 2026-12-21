@@ -122,7 +122,7 @@ describe('Content picker tiles', () => {
 		const all = elements;
 		expect(contentTab(all, integrationEntries(target))).toEqual([
 			['Basics', ['Link', 'Text', 'Image', 'Button', 'Heading', 'Social icons']],
-			['Photos & video', ['Video', 'YouTube', 'GIF', 'Grain', 'Livestream']],
+			['Photos & video', ['Video', 'GIF', 'Grain', 'Livestream']],
 			[
 				'Music',
 				[

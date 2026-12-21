@@ -64,7 +64,7 @@ export function linkChoices(ed: EditorState, href: string, musicOnly = false) {
 	let direct;
 	if (found && (type === 'event' || type === 'blueskyPost')) {
 		if (isResourceUri(found.settings.uri))
-			direct = { ...found, settings: { ...found.settings, href } };
+			direct = type === 'blueskyPost' ? found : { ...found, settings: { ...found.settings, href } };
 	} else if (found && (!isSourceElement(found.element) || type === 'grain-gallery')) {
 		direct = found;
 	}

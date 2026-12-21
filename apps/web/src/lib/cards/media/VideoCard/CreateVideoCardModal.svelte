@@ -5,7 +5,18 @@
 	import type { CreationModalComponentProps } from '../../types';
 	import { uploadVideoToBsky, type UploadProgress } from './upload';
 
-	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
+	let {
+		item = $bindable(),
+		oncreate,
+		oncancel,
+		inline = false
+	}: CreationModalComponentProps & { inline?: boolean } = $props();
+	$effect(() => {
+		const url = previewUrl;
+		return () => {
+			if (url) URL.revokeObjectURL(url);
+		};
+	});
 
 	// Bluesky's video service caps uploads; keep a friendly client-side guard.
 	const MAX_SIZE = 100 * 1024 * 1024; // 100 MB
@@ -108,21 +119,15 @@
 	}
 </script>
 
-<Modal title="Add a Video" onclose={oncancel}>
+{#snippet upload()}
 	<div>
 		<p class="text-base-600 dark:text-base-400 mb-2 text-sm">
-			Upload a video — it's hosted on Bluesky's video service and streamed from your account.
+			Uploads are hosted on Bluesky’s video service.
 		</p>
 
 		{#if previewUrl}
 			<div class="bg-base-100 dark:bg-base-800 overflow-hidden rounded-lg border">
-				<video
-					src={previewUrl}
-					muted
-					loop
-					autoplay
-					playsinline
-					class="aspect-video w-full object-cover"
+				<video src={previewUrl} muted controls playsinline class="aspect-video w-full object-cover"
 				></video>
 				<div class="flex items-center justify-between gap-2 p-3">
 					<span class="truncate text-sm">{fileName}</span>
@@ -179,6 +184,9 @@
 
 	<div class="mt-4 flex justify-end gap-2">
 		<Button onclick={handleCancel} variant="ghost">Cancel</Button>
-		<Button onclick={handleCreate} disabled={!isReady || isUploading}>Create</Button>
+		<Button onclick={handleCreate} disabled={!isReady || isUploading}>Use video</Button>
 	</div>
-</Modal>
+{/snippet}
+{#if inline}{@render upload()}{:else}<Modal title="Add a Video" onclose={oncancel}>
+		{@render upload()}
+	</Modal>{/if}

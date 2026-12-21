@@ -49,6 +49,7 @@
 	import { alsoReads, contentNames, families, pickerTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
+	import VideoPicker from './VideoPicker.svelte';
 	import MusicExample from './MusicExample.svelte';
 	import { musicCard } from '../music-link.ts';
 	import ActionRow from './ActionRow.svelte';
@@ -450,7 +451,7 @@
 	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
 		const matching = fitting.filter((e) => matches(e, words));
-		const found = matching.filter((e) => !musicCard(e.type.cardType)).map(item);
+		const found: Result[] = matching.filter((e) => e.family !== 'video' && !musicCard(e.type.cardType)).map(item);
 		// Searching by service should open the same input as searching for Music.
 		const players = matching.filter((e) => musicCard(e.type.cardType));
 		if (players.length)
@@ -459,6 +460,9 @@
 				group: 'Music',
 				hint: players.length === 1 ? players[0].name : ''
 			});
+		const video = tilesByFamily.find((tile) => tile.key === 'video');
+		if (video && matching.some((e) => e.family === 'video'))
+			found.unshift(video);
 		if (inMusic) return found.filter((entry) => entry.group === 'Music');
 		const has = (w: string, e: Result) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w);
 		const appsFound = apps.filter((e) => words.every((w) => has(w, e)));
@@ -799,6 +803,11 @@
 					initial={app.initial}
 					onchoose={integrate}
 				/>{/key}{/key}
+	</div>
+{:else if family?.key === 'video' && members.length}
+	{@render header('Video', members[0].icon, undefined)}
+	<div bind:this={appPanel} class="min-h-0 overflow-y-auto p-3">
+		<VideoPicker {ed} {onpick} {onclose} />
 	</div>
 {:else if family && members.length}
 	{@const first = members[0]}

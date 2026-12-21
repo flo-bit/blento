@@ -107,7 +107,8 @@ export function alsoReads(fitting: readonly Element[], href: string, detected?: 
 		return [];
 	}
 	return fitting.flatMap((element) => {
-		if (element === detected || !element.family || element.family === 'social') return [];
+		if (element === detected || !element.family || ['social', 'video'].includes(element.family))
+			return [];
 		if (isSourceElement(element) || !/^https?:$/.test(url.protocol)) return [];
 		const settings = element.type.create?.fromUrl?.(url);
 		return settings ? [{ element, settings: settings as Record<string, unknown> }] : [];

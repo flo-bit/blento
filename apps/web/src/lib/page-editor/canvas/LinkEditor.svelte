@@ -14,6 +14,8 @@
 	import SiteButton from '#lib/page/cards/button/SiteButton.svelte';
 	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import { videoSource } from '#lib/page/video-link.ts';
+	import VideoPicker from '../ui/VideoPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import EditLine from './EditLine.svelte';
 	import InlineCrop from './InlineCrop.svelte';
@@ -58,6 +60,7 @@
 	);
 	let anchor = $state<HTMLButtonElement>();
 	let editing = $state(false);
+	let changeVideo = $state(false);
 	let address = $state('');
 	let error = $state('');
 	let selected = $derived(ed.selected === node.id);
@@ -67,6 +70,7 @@
 	export function editAddress() {
 		original = node;
 		address = href;
+		changeVideo = false;
 		error = '';
 		editing = true;
 	}
@@ -281,6 +285,8 @@
 					else editing = false;
 				}}
 			/>
+		{:else if changeVideo}
+			<VideoPicker {ed} {node} onclose={() => (editing = false)} />
 		{:else}
 			<form
 				onsubmit={(event) => {
@@ -313,6 +319,13 @@
 						{error}
 					</p>{/if}
 			</form>
+			{#if !button && videoSource(href)?.cardType === 'link'}<Button
+					class="mt-2"
+					variant="secondary"
+					onclick={() => (changeVideo = true)}
+				>
+					Change video
+				</Button>{/if}
 		{/if}
 		{#if row && icon}<Button
 				class="mt-2"

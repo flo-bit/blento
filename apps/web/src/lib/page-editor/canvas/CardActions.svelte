@@ -44,6 +44,7 @@
 	const action = $derived.by(() => {
 		if (controls.target) return controls.target;
 		if (controls.kind === 'draw') return 'Edit drawing';
+		if (['video', 'youtubeVideo'].includes(controls.kind)) return 'Change video';
 		if (controls.kind === 'friends') return 'Edit friends';
 		if (controls.kind === 'pinnedPost') return 'Change account';
 		if (controls.kind === 'latestLivestream') return 'Edit look';
