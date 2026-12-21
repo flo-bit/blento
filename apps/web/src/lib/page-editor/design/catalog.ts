@@ -79,6 +79,10 @@ export const palettes = {
 	Dusk: {
 		light: ['d5ceff', 'f4f3ff', '19143e', '4830aa', 'bc3064'],
 		dark: ['0b0921', '241d4d', 'faf3ff', 'ada7ff', 'ff9ca7']
+	},
+	Zinc: {
+		light: ['fafafa', 'ffffff', '18181b', '27272a', '71717a'],
+		dark: ['101012', '1d1d20', 'fafafa', 'f4f4f5', 'a1a1aa']
 	}
 } satisfies Record<string, Record<Mode, Swatch>>;
 export type Palette = keyof typeof palettes;
@@ -105,7 +109,7 @@ export type Design = TypeChoices & {
 	shadow?: 'lift' | 'block' | 'halo';
 	rule?: 'double' | 'solid' | 'dashed';
 	border?: 1 | 2 | 3;
-	outline?: 'ink' | 'muted' | 'secondary';
+	outline?: 'ink' | 'muted' | 'subtle' | 'secondary';
 };
 export const wobbly: Design = {
 	name: 'Wobbly',
@@ -318,7 +322,23 @@ export const designs: Design[] = [
 		outline: 'secondary',
 		cardLooks: { text: 'display', clock: 'analog', button: 'stamp' }
 	},
-	wobbly
+	wobbly,
+	{
+		name: 'Minimal',
+		palette: 'Zinc',
+		scheme: 'light',
+		preset: 'classic-1',
+		heading: 'geist',
+		body: 'geist',
+		cardRadius: 'lg',
+		buttonRadius: 'md',
+		surface: 'bordered',
+		density: 'normal',
+		headingTracking: 'regular',
+		weight: 700,
+		outline: 'subtle',
+		cardLooks: { text: 'display', clock: 'auto', button: 'classic' }
+	}
 ];
 export type ColorRole = 'accent' | 'secondary' | 'base';
 export type Choice = {

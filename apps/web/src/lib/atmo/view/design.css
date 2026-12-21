@@ -39,6 +39,9 @@
 [data-atmo-site][data-outline='muted'] {
 	--design-stroke: color-mix(in srgb, var(--theme-text) 32%, transparent);
 }
+[data-atmo-site][data-outline='subtle'] {
+	--design-stroke: color-mix(in srgb, var(--theme-text) 14%, transparent);
+}
 [data-atmo-site][data-shadow='block'] {
 	--design-shade: 4px 5px 0 var(--design-stroke);
 }

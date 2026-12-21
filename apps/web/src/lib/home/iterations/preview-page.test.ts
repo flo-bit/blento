@@ -147,9 +147,9 @@ describe('the homepage draws the starter as it would be published', () => {
 		const starts = entries.map(({ id }) => layoutDefault(id));
 		expect(new Set(starts.map((c) => `${c.design.name}/${c.palette}`)).size).toBe(entries.length);
 		const used = new Set(starts.map((c) => c.design.name));
-		// Candy started Canvas, which is not offered for now; it stays in the style picker.
-		for (const design of homeDesigns)
-			if (design.name !== 'Candy') expect(used).toContain(design.name);
+		// Candy started the retired Canvas. Minimal is opt-in, not a template default.
+		const optional = homeDesigns.map(({ name }) => name).filter((name) => !used.has(name));
+		expect(optional).toEqual(['Candy', 'Minimal']);
 		expect(designs).toContain(starts[0].design);
 	});
 });

@@ -155,6 +155,16 @@ it('uses independent card, button and label shapes, panel colors, outline and pa
 	expect(override.finish.buttonRadius).toBe(0);
 	expect(shareTheme(blueprint, { buttonRadius: 'full' }).finish.buttonRadius).toBeGreaterThan(0);
 	expect(shareTheme(blueprint, { surface: 'flat' }).border).toBe(0);
+	const minimal = design('Minimal');
+	expect(shareTheme(minimal)).toMatchObject({
+		border: 1,
+		panel: '#ffffff',
+		finish: { opacity: 0.14, marks: undefined }
+	});
+	expect(shareTheme(minimal, { scheme: 'dark', surface: 'flat' })).toMatchObject({
+		border: 0,
+		panel: '#1d1d20'
+	});
 	const soft = shareTheme(design('Candy'));
 	expect(soft.finish).toMatchObject({ stroke: soft.secondary, marks: undefined });
 	expect(soft.finish.labelRadius).toBeGreaterThan(0);

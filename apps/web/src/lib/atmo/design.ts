@@ -36,7 +36,8 @@ const cardThemes = [
 	'Museum',
 	'Midnight',
 	'Postcard',
-	'Wobbly'
+	'Wobbly',
+	'Minimal'
 ];
 function object(value: unknown) {
 	return (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<
@@ -91,7 +92,7 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 		const hints = {
 			texture: pick(finish.texture, surfaces),
 			rule: pick(finish.rule, ['solid', 'double', 'dashed']),
-			outline: pick(finish.outline, ['ink', 'secondary', 'muted']),
+			outline: pick(finish.outline, ['ink', 'secondary', 'muted', 'subtle']),
 			// The Cards control changes the surface, not the saved design finish.
 			// Keep the shadow available if they switch back, but not on Flat or Border.
 			shadow:
