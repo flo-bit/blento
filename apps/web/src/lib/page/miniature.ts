@@ -6,12 +6,11 @@ import { mediaSection, type MiniMedia } from './miniature-media.ts';
 import {
 	isRows,
 	linkRows,
-	listRows,
 	openingRows,
+	printedIdentity,
 	textRows,
 	type MiniRows
 } from './miniature-rows.ts';
-import { bindingView, configuredFeed, feedView } from './feed.ts';
 import { variantOf } from './sections.ts';
 import { isSocialGroup } from './social.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
@@ -112,10 +111,12 @@ function minimize<T>(
 export function openingDetails(
 	opening: MiniGrid | MiniMedia | MiniRows,
 	name: string,
-	description?: string
+	description?: string,
+	/** Every form in which the export prints the identity. Only rows read it. */
+	printed = printedIdentity(name, description)
 ) {
 	if (isRows(opening)) {
-		const rows = openingRows(opening, name, description);
+		const rows = openingRows(opening, printed);
 		return rows ? { rows } : {};
 	}
 	if ('cards' in opening) return { media: opening };
@@ -138,29 +139,21 @@ export function openingDetails(
 	return { grid: opening };
 }
 
-/** A Text section that is only the masthead may hand over to the rows below it.
- * `openingRows` decides. Nothing else ever reads past the opening section. */
-function withNext(text: MiniRows | undefined, rest: () => unknown) {
-	const next = text && (rest() as object | undefined);
-	if (text && isRows(next) && next.kind !== 'text') text.next = next;
-	return text;
-}
-
 /** The owner button gets only the existing published view. */
 export function viewMiniature(sections: ViewNode[]): MiniGrid | MiniMedia | MiniRows | undefined {
-	for (const [index, section] of sections.entries()) {
+	for (const section of sections) {
 		if (section.type === 'profile') continue;
 		if (section.type === 'leaf') {
 			if (section.hidden) continue;
-			if (section.body.kind === 'list')
-				return listRows(section, section.body.view, section.frame ?? {}, true);
-			return withNext(textRows(section, section.frame ?? {}, true), () =>
-				viewMiniature(sections.slice(index + 1))
-			);
+			// A generated List has no static entries: it ends the search, with no miniature.
+			return textRows(section, section.frame ?? {}, true);
 		}
 		if (section.type === 'flow') {
 			const kind = section.sectionKind;
-			const children = section.children.filter((child) => child.type !== 'leaf' || !child.hidden);
+			// Nested sections keep their stored visibility hint, like leaves.
+			const children = section.children.filter(
+				(child) => child.type === 'profile' || !child.hidden
+			);
 			if (!children.length && !section.label) continue;
 			if (!kind)
 				return linkRows(
@@ -208,7 +201,7 @@ export function storedMiniature(
 		platformHex: (platform) => platformsData[platform]?.hex,
 		detectPlatform
 	};
-	for (const [index, node] of nodes.entries()) {
+	for (const node of nodes) {
 		const { style, preset } = node;
 		const look = sectionLook({ style });
 		if (
@@ -218,25 +211,13 @@ export function storedMiniature(
 			(node.content as { $type?: string })?.$type === 'page.atmo.content#profile'
 		)
 			continue;
-		if (preset === 'canvas' || isBoard(node)) return;
+		// A generated List has no static entries: it ends the search, with no miniature.
+		if (node.generatedChildren || preset === 'canvas' || isBoard(node)) return;
 		const slim = phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow';
-		if (node.generatedChildren) {
-			const leaf = toLeaf(node, ctx);
-			if (!leaf) continue;
-			const feed = configuredFeed(node as unknown as PageNode);
-			return listRows(
-				leaf,
-				feedView(feed?.presentation, bindingView(node as unknown as PageNode)),
-				look,
-				slim
-			);
-		}
 		if (node.kind === 'leaf' || (node.kind !== 'container' && !Array.isArray(node.children))) {
 			const leaf = toLeaf(node, ctx);
 			if (!leaf) continue;
-			return withNext(textRows(leaf, look, slim), () =>
-				storedMiniature(nodes.slice(index + 1), lookThemes, phone, repair)
-			);
+			return textRows(leaf, look, slim);
 		}
 		const grid = (node.layout as { $type?: string })?.$type === 'page.atmo.layout#grid';
 		// pageSections suppresses labels only for raw legacy conversions.

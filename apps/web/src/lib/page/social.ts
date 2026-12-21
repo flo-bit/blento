@@ -10,6 +10,8 @@ export type SocialLink = {
 	image?: unknown;
 	title?: string;
 	color?: string;
+	/** The stored visibility hint, kept for share images. The page does not read it. */
+	hidden?: true;
 };
 
 // A group and a single tile share the legacy card type, but not a Look vocabulary.
@@ -55,6 +57,10 @@ export function readSocial(
 	return {
 		links: (isSocialGroup(node) ? node.children! : [node]).map((link) => ({
 			id: link.id,
+			...((link.style as { section?: { hidden?: unknown } } | undefined)?.section?.hidden ===
+				true && {
+				hidden: true as const
+			}),
 			...(link.content?.$type === 'page.atmo.content#link' &&
 				link.content.title && { title: link.content.title }),
 			...(link.presentation?.$type === 'page.atmo.presentation#icon' &&

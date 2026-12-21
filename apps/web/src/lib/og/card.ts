@@ -47,7 +47,7 @@ export interface ShareContent {
 	/** The opening placed Cards section, rather than a synthetic tile arrangement. */
 	grid?: MiniGrid;
 	media?: import('#lib/page/miniature-media.ts').MiniMedia;
-	/** The opening Links, List or Text section, as its own rows. */
+	/** The opening Links or Text section, as its own rows. */
 	rows?: import('#lib/page/miniature-rows.ts').MiniRows;
 }
 

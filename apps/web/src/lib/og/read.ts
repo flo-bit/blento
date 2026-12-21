@@ -11,6 +11,7 @@ import { sectionLook } from '#lib/page/section-look.ts';
 import type { ImageRef, ShareContent, Tile } from './card.ts';
 import { blobRef, clean, printable } from '#lib/page/share-content.ts';
 import { openingDetails, showsIdentity, storedMiniature } from '#lib/page/miniature.ts';
+import { printedIdentity } from '#lib/page/miniature-rows.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 export { blobRef } from '#lib/page/share-content.ts';
@@ -206,7 +207,9 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 		openingDetails(
 			found,
 			title ?? (identity || clean(source.domain, 128)),
-			pageDescription ?? description
+			pageDescription ?? description,
+			// The same forms the published view's "Page · Site" title and description have.
+			printedIdentity(title, identity || clean(source.domain, 128), pageDescription ?? description)
 		);
 	const opening = !!details && Object.keys(details).length > 0;
 	if (

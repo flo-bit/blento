@@ -81,6 +81,9 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	if (!container || node.generatedChildren || !top) return toLeaf(node, ctx);
 
 	const layout = obj(node.layout);
+	// A hidden top-level section never gets here. A nested one is still drawn by the page, so
+	// keep its stored hint for share images, which must not print it.
+	const hidden = sectionLook({ style: node.style }).hidden ? { hidden: true as const } : {};
 	const base = typeOf(layout) === 'page.atmo.layout#grid' ? 'grid' : 'links';
 	const sectionKind = variantOf(node.preset, base);
 	if (sections[sectionKind ?? base].view === 'grid') {
@@ -89,6 +92,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 		const narrow = Number(obj(layout.default).columns) || 4;
 		return {
 			type: 'grid',
+			...hidden,
 			...(sectionKind && { sectionKind }),
 			id: node.id,
 			label: repair ? undefined : str(node.label),
@@ -108,6 +112,7 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 	const align = flow.align;
 	return {
 		type: 'flow',
+		...hidden,
 		...(sectionKind && { sectionKind, options: blockOptions({ style: node.style }) }),
 		id: node.id,
 		label: repair ? undefined : str(node.label),

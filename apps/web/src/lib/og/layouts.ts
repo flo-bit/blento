@@ -11,7 +11,7 @@ import { clean, plain } from '#lib/page/share-content.ts';
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
 import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
 import type { Part } from '#lib/page/cards/miniature-parts.ts';
-import { cellParts, fitRows, isRows, type MiniRows } from '#lib/page/miniature-rows.ts';
+import { cellParts, fitRows, isRows, rowCards, type MiniRows } from '#lib/page/miniature-rows.ts';
 export { clean, plain } from '#lib/page/share-content.ts';
 
 export const WIDTH = 1200;
@@ -903,6 +903,13 @@ export function cardImages(card: ShareCard): ImageRef[] {
 		const { avatar, media } = card.content;
 		if (avatar) refs.set(imageKey(avatar), avatar);
 		for (const item of media.cards)
+			if ('image' in item && item.image) refs.set(imageKey(item.image), item.image);
+	} else if (card.layout === 'links' && card.content.rows?.kind === 'links') {
+		// A photo row's height is the picture's own. Load the bounded set (three at most)
+		// up front, so the final layout never draws a picture that was not asked for.
+		const { avatar, rows } = card.content;
+		if (avatar) refs.set(imageKey(avatar), avatar);
+		for (const item of rowCards(rows))
 			if ('image' in item && item.image) refs.set(imageKey(item.image), item.image);
 	} else walk(layoutNode(card));
 	return [...refs.values()];

@@ -1,4 +1,4 @@
-import { availableRows, fitRows, type MiniRows } from '#lib/page/miniature-rows.ts';
+import { fitRows, type MiniRows } from '#lib/page/miniature-rows.ts';
 import { drawCells } from './story-grid.ts';
 import type { StoryStyle } from './story-style.ts';
 
@@ -13,7 +13,7 @@ export async function storyRows(
 	signal: AbortSignal
 ) {
 	const layout = fitRows(
-		availableRows(rows, (cid) => images.has(cid)),
+		rows,
 		968,
 		1640 - top,
 		style.gridRadius,

@@ -166,7 +166,10 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 	};
 	// Never fill a failed opening window with a second batch from deeper
 	// sections, a hidden profile banner, or an unrelated hero.
-	if (card.layout === 'gallery' && c.media && !content.media) {
+	if (
+		(card.layout === 'gallery' && c.media && !content.media) ||
+		(card.layout === 'links' && c.rows && !content.rows)
+	) {
 		return { ...card, layout: 'profile', content: { ...content, banner: undefined, photos: [] } };
 	}
 	const layout = fits(card.layout, content) ? card.layout : pickLayout('auto', content);

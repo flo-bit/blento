@@ -1,12 +1,13 @@
-/** The opening Links, List or Text section as a compact column of rows. Like
- * the Grid and Gallery miniatures: stored public fields in, positioned marks
- * out. No DOM, renderer, link target, fetched entry or favicon. */
+/** The opening Links or Text section as a compact column of rows. Like the
+ * Grid and Gallery miniatures: stored public fields in, positioned marks out.
+ * No DOM, renderer, link target, fetched entry or favicon. A generated List has
+ * no static entries, so it never has a miniature. */
 import { imageRatios } from './image-frame.ts';
 import { miniCard, type MiniCard } from './cards/miniature.ts';
 import { miniParts, type Part } from './cards/miniature-parts.ts';
 import { brand, foreground, markColor } from './cards/bigsocial/marks.ts';
 import { detectPlatform } from './platforms.ts';
-import { clean, plain } from './share-content.ts';
+import { printable } from './share-content.ts';
 import type { Box } from './miniature.ts';
 import type { SectionLook } from './section-look.ts';
 import type { Leaf } from './types.ts';
@@ -31,7 +32,7 @@ export type MiniRow = Surface &
 		| { kind: 'card'; card: MiniCard; ratio: number }
 	);
 export type MiniRows = {
-	kind: 'links' | 'list' | 'text';
+	kind: 'links' | 'text';
 	phone: boolean;
 	/** The section's own printed heading, never its outline name. */
 	label?: string;
@@ -39,67 +40,76 @@ export type MiniRows = {
 	wrap?: true;
 	align?: 'center' | 'end';
 	rounded?: boolean;
-	/** A List's configured arrangement. Its entries are live and never copied. */
-	view?: string;
 	rows: MiniRow[];
-	/** Internal: what follows a Text section. Only used when that text is the
-	 * masthead the export already prints, and removed by `openingRows`. */
-	next?: MiniRows;
 };
 
 /** A Grid also has `rows`, as a number of tracks. */
 export const isRows = (value: object | undefined): value is MiniRows =>
 	!!value && Array.isArray((value as MiniRows).rows);
 
-const words = (value: unknown, limit = 60) =>
-	typeof value === 'string' ? clean(plain(value.slice(0, 512)), limit) : '';
+const words = (value: unknown, limit = 60) => printable(value, limit, 512);
 const aligned = (value: unknown): Align =>
 	value === 'center' || value === 'right' ? value : 'left';
 
-/** Markdown as short printed paragraphs. No markup, images, addresses or HTML. */
+/** Markdown as short printed paragraphs: one block per heading line, list item
+ * or paragraph. No markup, images, addresses or HTML (`printable`). */
 export function prose(raw: unknown, limit = 8): Block[] {
 	if (typeof raw !== 'string') return [];
 	const blocks: Block[] = [];
-	const source = raw
-		.slice(0, 4000)
-		.replace(/^\s*(```|~~~).*$/gm, '')
-		.replace(/<[^>\n]{0,200}>/g, '');
-	for (const chunk of source.split(/\n\s*\n|\n(?=\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+\.\s))/)) {
-		if (blocks.length >= limit) break;
-		if (/^[\s*_-]*$/.test(chunk)) continue;
-		const head = /^\s{0,3}(#{1,6})\s/.exec(chunk);
-		const bullet = /^\s{0,3}(?:[-*+]|\d+\.)\s/.test(chunk);
-		const text = clean(plain(chunk), head ? 90 : 320);
-		if (!text) continue;
-		blocks.push({
-			text,
-			...(head && { heading: Math.min(3, head[1].length) as 1 | 2 | 3 }),
-			...(bullet && { bullet: true as const })
-		});
+	let open: string[] = [];
+	const add = (lines: string[], extra: Partial<Block> = {}) => {
+		const text = printable(lines.join('\n'), extra.heading ? 90 : 320, 4096);
+		if (text && blocks.length < limit) blocks.push({ text, ...extra });
+	};
+	const close = () => {
+		if (open.length) add(open);
+		open = [];
+	};
+	let fence = false;
+	for (const line of raw.slice(0, 4096).split('\n').slice(0, 200)) {
+		if (/^\s{0,3}(```|~~~)/.test(line)) {
+			close();
+			fence = !fence;
+		} else if (fence) continue;
+		else if (/^[\s*_=-]*$/.test(line)) close();
+		else {
+			const head = /^\s{0,3}(#{1,6})\s/.exec(line);
+			const bullet = /^\s{0,3}(?:[-*+]|\d+\.)\s/.test(line);
+			if (head || bullet) close();
+			// A heading ends at its own line, with or without a blank line after it.
+			if (head) add([line], { heading: Math.min(3, head[1].length) as 1 | 2 | 3 });
+			else if (bullet) add([line], { bullet: true });
+			else open.push(line);
+		}
+		if (blocks.length >= limit) return blocks;
 	}
+	close();
 	return blocks;
 }
 
 const TEXT_SIZES = [18, 20, 24, 30, 36, 48];
 const HEADING_SIZES = [18, 24, 36, 48];
-const OUTLINE = ['outline', 'hairline', 'brackets', 'ticket', 'stamp'];
+const OUTLINE = ['outline', 'hairline', 'ticket', 'stamp'];
 const PLAIN = ['minimal', 'underline', 'editorial', 'marker'];
 const LEADER = ['index', 'arrow-row'];
 const size = (list: number[], index: unknown, fallback: number) =>
 	(typeof index === 'number' && list[index]) || fallback;
+/** A feed card's name is read live from its record. The stored view has only that. */
+export const LIVE = /^https:\/\/bsky\.app\/profile\/[^/]+\/feed\//;
 
-/** One row, or null where the static column has to end. */
-function rowOf(leaf: Leaf, compact: boolean): MiniRow | null {
+/** One row. `null` where the static column has to end, `undefined` for a row
+ * with nothing safe or visible to print, which is left out. */
+function rowOf(leaf: Leaf, compact: boolean): MiniRow | null | undefined {
 	const { item, body } = leaf;
 	// A stored view is plain data: never trust its shape beyond what is read here.
 	if (!item || !body) return null;
 	const data = item.cardData ?? {};
 	if (body.kind === 'social') {
 		const marks = body.group.links
-			.filter((link) => brand(link.platform)?.svg)
+			.filter((link) => !link.hidden && brand(link.platform)?.svg)
 			.slice(0, 8)
 			.map((link) => ({ platform: link.platform, hex: markColor(link.platform, link.color) }));
-		if (!marks.length) return null;
+		if (!marks.length) return;
 		const { align } = body.group;
 		return {
 			kind: 'icons',
@@ -108,33 +118,36 @@ function rowOf(leaf: Leaf, compact: boolean): MiniRow | null {
 			align: align === 'center' ? 'center' : align === 'end' ? 'right' : 'left'
 		};
 	}
-	if (body.kind === 'fallback')
-		return {
-			kind: 'link',
-			surface: 'base',
-			title: words(body.title),
-			detail: words(body.description, 90)
-		};
+	if (body.kind === 'fallback') {
+		const title = words(body.title);
+		return title
+			? { kind: 'link', surface: 'base', title, detail: words(body.description, 90) }
+			: undefined;
+	}
 	if (body.kind !== 'card' && body.kind !== 'image') return null;
 	const card = miniCard(leaf);
 	const base: Surface = { surface: card.surface, ...(card.tint && { tint: card.tint }) };
 	switch (item.cardType) {
 		case 'vcard':
 		case 'link': {
-			const host = words(data.domain, 36).replace(/^www\./i, '');
+			const href = typeof data.href === 'string' ? data.href : '';
+			if (LIVE.test(href)) return;
+			// Only a web address has a host worth printing. Never one made up from another scheme.
+			const web = URL.canParse(href) && /^https?:$/.test(new URL(href).protocol);
+			const title =
+				words(data.title) ||
+				words(data.displayName) ||
+				(web ? words(new URL(href).hostname.replace(/^www\./i, ''), 36) : '') ||
+				(item.cardType === 'vcard' ? 'Contact' : '');
+			if (!title) return;
+			const detail = words(data.description, 90);
 			const platform =
-				item.cardType === 'link' && data.favicon && typeof data.href === 'string'
-					? detectPlatform(data.href)
-					: undefined;
+				item.cardType === 'link' && data.favicon && web ? detectPlatform(href) : undefined;
 			return {
 				...base,
 				kind: 'link',
-				title:
-					words(data.title) ||
-					words(data.displayName) ||
-					host ||
-					(item.cardType === 'vcard' ? 'Contact' : ''),
-				detail: words(data.description, 90),
+				title,
+				detail: detail === title ? '' : detail,
 				...(platform && brand(platform)?.svg && { platform })
 			};
 		}
@@ -161,7 +174,7 @@ function rowOf(leaf: Leaf, compact: boolean): MiniRow | null {
 			};
 		}
 		case 'bigsocial': {
-			if (card.kind !== 'social') return null;
+			if (card.kind !== 'social') return;
 			const look = typeof data.look === 'string' ? data.look : '';
 			const identity = look === 'signature' || look === 'profile';
 			return {
@@ -175,25 +188,35 @@ function rowOf(leaf: Leaf, compact: boolean): MiniRow | null {
 				title: identity ? brand(card.platform)?.title || words(data.title || data.label, 32) : ''
 			};
 		}
-		case 'section':
-			return {
-				...base,
-				kind: 'heading',
-				text: words(data.text, 90),
-				size: size(HEADING_SIZES, data.textSize, 24),
-				align: aligned(data.textAlign)
-			};
-		case 'text':
-			return {
-				...base,
-				kind: 'text',
-				blocks: prose(data.text, 4),
-				size: Math.min(30, size(TEXT_SIZES, data.textSize, 16)),
-				align: aligned(data.textAlign)
-			};
+		case 'section': {
+			const text = words(data.text, 90);
+			return text
+				? {
+						...base,
+						kind: 'heading',
+						text,
+						size: size(HEADING_SIZES, data.textSize, 24),
+						align: aligned(data.textAlign)
+					}
+				: undefined;
+		}
+		case 'text': {
+			const blocks = prose(data.text, 4);
+			return blocks.length
+				? {
+						...base,
+						kind: 'text',
+						blocks,
+						size: Math.min(30, size(TEXT_SIZES, data.textSize, 16)),
+						align: aligned(data.textAlign)
+					}
+				: undefined;
+		}
 	}
 	if (card.kind === 'fallback')
-		return card.text ? { ...base, kind: 'link', title: card.text, detail: '' } : null;
+		return card.text ? { ...base, kind: 'link', title: card.text, detail: '' } : undefined;
+	// A photo that is not there yet, and a drawing with only a pen mark, say nothing.
+	if (card.kind === 'drawing' || (card.kind === 'photo' && !card.image)) return;
 	const timer = item.cardType === 'clock' || item.cardType === 'countdown';
 	const ratio =
 		card.kind === 'photo'
@@ -205,13 +228,6 @@ function rowOf(leaf: Leaf, compact: boolean): MiniRow | null {
 				: (leaf.span?.wide[0] ?? 2) / (leaf.span?.wide[1] ?? 1);
 	return { ...base, kind: 'card', card, ratio: Math.max(0, Math.min(6, ratio || 0)) };
 }
-
-const empty = (row: MiniRow) =>
-	(row.kind === 'link' && !row.title) ||
-	(row.kind === 'heading' && !row.text) ||
-	(row.kind === 'text' && !row.blocks.length) ||
-	(row.kind === 'card' &&
-		(row.card.kind === 'drawing' || (row.card.kind === 'photo' && !row.card.image)));
 
 function frame(look: SectionLook, phone: boolean) {
 	return {
@@ -231,18 +247,18 @@ export function linkRows(
 	const images = new Set<string>();
 	for (const leaf of items) {
 		const row = leaf && rowOf(leaf, !!flow.horizontal);
-		if (!row || rows.length === 8) break;
+		if (row === null || rows.length === 8) break;
+		if (!row) continue;
 		if (row.kind === 'card' && 'image' in row.card && row.card.image) {
-			const { cid } = row.card.image;
-			if (images.size >= 3 && !images.has(cid)) row.card = { ...row.card, image: undefined };
-			else images.add(cid);
+			// Past the bounded picture budget the column ends, rather than show an empty frame.
+			if (images.size >= 3 && !images.has(row.card.image.cid)) break;
+			images.add(row.card.image.cid);
 		}
 		rows.push(row);
 	}
 	const label = words(flow.label, 60);
-	const useful = rows.filter((row) => !empty(row));
-	// Two links, or a titled section with one, read as a list. Less is a fragment.
-	if (useful.length < (label ? 1 : 2) || useful.length * 2 <= rows.length) return;
+	// Two rows, or a titled section with one, read as a list. Less is a fragment.
+	if (rows.length < (label ? 1 : 2)) return;
 	return {
 		kind: 'links',
 		...frame(look, phone),
@@ -256,20 +272,18 @@ export function linkRows(
 
 /** A Text section, from the same leaf the page renders as prose. */
 export function textRows(leaf: Leaf, look: SectionLook, phone: boolean): MiniRows | undefined {
-	if (leaf.body.kind !== 'card' || leaf.item.cardType !== 'text') return;
+	if (leaf.body?.kind !== 'card' || leaf.item?.cardType !== 'text') return;
 	const data = leaf.item.cardData ?? {};
 	const blocks = prose(data.text);
 	if (!blocks.length) return;
-	const card = miniCard(leaf);
 	return {
 		kind: 'text',
 		...frame(look, phone),
 		rows: [
 			{
 				kind: 'text',
-				// A Text section is the page's own prose, with no card behind it.
+				// A Text section is the page's own prose: no card and no card colour behind it.
 				surface: 'transparent',
-				...(card.tint && { tint: card.tint }),
 				blocks,
 				size: Math.min(30, size(TEXT_SIZES, data.textSize, 16)),
 				align: aligned(data.textAlign)
@@ -278,54 +292,51 @@ export function textRows(leaf: Leaf, look: SectionLook, phone: boolean): MiniRow
 	};
 }
 
-const VIEWS = ['card', 'compact', 'list', 'featured', 'grid', 'gallery', 'carousel', 'headlines'];
-/** A List section: its heading and arrangement. Entries stay on the live page. */
-export function listRows(
-	leaf: Leaf,
-	view: unknown,
-	look: SectionLook,
-	phone: boolean
-): MiniRows | undefined {
-	if (leaf.body.kind !== 'list') return;
-	const label = words(leaf.item.cardData?.label, 60);
-	return {
-		kind: 'list',
-		...frame(look, phone),
-		...(label && { label }),
-		...(typeof view === 'string' && VIEWS.includes(view) && { view }),
-		rows: []
-	};
+/** Every way the export may already print the page's identity: a title, each
+ * part of a combined “Page · Site” title, and the description. */
+export function printedIdentity(...values: (string | undefined)[]) {
+	return values
+		.flatMap((value) => (value ? [value, ...value.split(' · ')] : []))
+		.map((value) => printable(value, 320).toLowerCase())
+		.filter(Boolean);
 }
 
-/** Drop a Text section that only repeats the printed name and description, in
- * favour of the rows directly below it. Any other text stands on its own. */
-export function openingRows(
-	opening: MiniRows,
-	name: string,
-	description?: string
-): MiniRows | undefined {
-	const { next, ...section } = opening;
-	if (section.kind !== 'text') return section;
-	const row = section.rows[0];
-	const printed = [name, description ?? ''].map((value) => words(value, 320).toLowerCase());
-	if (row.kind === 'text' && row.blocks.every((b) => printed.includes(b.text.toLowerCase())))
-		return next && openingRows(next, name, description);
-	return section;
+/** A Text section minus the leading lines the export already prints as the
+ * identity. Text that says nothing else has no miniature: the previous card
+ * stands, and nothing below it is promoted in its place. */
+export function openingRows(opening: MiniRows, printed: string[]): MiniRows | undefined {
+	if (opening.kind !== 'text') return opening;
+	const [row] = opening.rows;
+	if (row?.kind !== 'text') return;
+	const blocks = [...row.blocks];
+	while (blocks.length && printed.includes(blocks[0].text.toLowerCase())) blocks.shift();
+	return blocks.length ? { ...opening, rows: [{ ...row, blocks }] } : undefined;
 }
 
 export const rowCards = (section: MiniRows) =>
 	section.rows.flatMap((row) => (row.kind === 'card' ? [row.card] : []));
 
-/** A missing picture leaves its row in place, like a placed Grid cell. */
-export function availableRows(section: MiniRows, available: (cid: string) => boolean): MiniRows {
-	return {
-		...section,
-		rows: section.rows.map((row) =>
+/** A flow closes up around a missing picture. With nothing left there is no
+ * miniature, and no other pictures are fetched to stand in. */
+export function availableRows(
+	section: MiniRows,
+	available: (cid: string) => boolean
+): MiniRows | undefined {
+	const rows = section.rows
+		.filter(
+			(row) =>
+				row.kind !== 'card' ||
+				!('image' in row.card) ||
+				!row.card.image ||
+				row.card.kind !== 'photo' ||
+				available(row.card.image.cid)
+		)
+		.map((row) =>
 			row.kind === 'card' && 'image' in row.card && row.card.image && !available(row.card.image.cid)
 				? { ...row, card: { ...row.card, image: undefined } }
 				: row
-		)
-	};
+		);
+	return rows.length ? { ...section, rows } : undefined;
 }
 
 // --- Layout ---------------------------------------------------------------------------------
@@ -415,7 +426,11 @@ function pen(theme: RowTheme, surface: Surface) {
 		rect,
 		line,
 		fill: surface.tint?.fill ?? (accent ? theme.accent : theme.panel),
-		ink: surface.tint?.ink ?? (accent ? theme.onAccent : theme.ink)
+		// A card colour belongs to a painted card. Bare text is in the page's own ink.
+		ink:
+			surface.surface === 'transparent'
+				? theme.ink
+				: (surface.tint?.ink ?? (accent ? theme.onAccent : theme.ink))
 	};
 }
 
@@ -477,6 +492,7 @@ function make(
 	row: MiniRow,
 	width: number,
 	room: number,
+	frame: number,
 	s: number,
 	theme: RowTheme,
 	compact: boolean,
@@ -659,8 +675,10 @@ function make(
 				gap = 10 * s;
 			const count = Math.max(1, Math.min(row.marks.length, Math.floor((width + gap) / (d + gap))));
 			const total = count * d + (count - 1) * gap;
+			// In a horizontal flow the group is only as wide as its marks: the flow aligns it.
+			const span = compact ? total : width;
 			const left =
-				row.align === 'center' ? (width - total) / 2 : row.align === 'right' ? width - total : 0;
+				row.align === 'center' ? (span - total) / 2 : row.align === 'right' ? span - total : 0;
 			row.marks.slice(0, count).forEach(({ platform, hex }, i) => {
 				const x = left + i * (d + gap);
 				rect(`#${hex}`, { x, y: 0, w: d, h: d }, d / 2);
@@ -675,7 +693,7 @@ function make(
 				});
 			});
 			return {
-				w: compact ? total : width,
+				w: span,
 				h: d,
 				radius: 0,
 				surface: { surface: 'transparent' },
@@ -726,119 +744,12 @@ function make(
 			const own = card.kind === 'photo' && card.image ? natural(card.image.cid) : undefined;
 			const ratio = Math.max(0.6, Math.min(6, row.ratio || own || 1.5));
 			const w = compact ? Math.min(width, 160 * s * Math.min(ratio, 2)) : width;
-			const h = Math.min(w / ratio, room * 0.62);
+			// Sized by the frame, not by what is left of it: a card that does not fit
+			// whole is left to the page, never drawn as a sliver.
+			const h = Math.min(w / ratio, frame * 0.46);
 			return { w, h, surface: card, card, parts: [] };
 		}
 	}
-}
-
-/** Placeholder entries in the List's own arrangement: where its live rows go. */
-function entries(
-	section: MiniRows,
-	width: number,
-	height: number,
-	s: number,
-	theme: RowTheme
-): Made[] {
-	const { view } = section;
-	const made: Made[] = [];
-	const bar = (parts: Part[], x: number, y: number, w: number, h: number, opacity = 0.16) =>
-		parts.push({ kind: 'rect', fill: theme.ink, x, y, w, h, radius: h / 2, opacity });
-	const block = (parts: Part[], x: number, y: number, w: number, h: number) =>
-		parts.push({ kind: 'rect', fill: theme.ink, x, y, w, h, radius: 10 * s, opacity: 0.1 });
-	const open: Surface = { surface: 'transparent' };
-	if (view === 'grid' || view === 'gallery' || view === 'carousel') {
-		const columns = view === 'carousel' ? 1 : section.phone ? 2 : 3;
-		const gap = 12 * s;
-		const w = view === 'carousel' ? width * 0.78 : (width - gap * (columns - 1)) / columns;
-		// Grid and carousel entries are words on a faint tile. Only a gallery has pictures.
-		const h = view === 'gallery' ? w : 132 * s;
-		const count =
-			view === 'carousel'
-				? 2
-				: columns * Math.max(1, Math.min(3, Math.floor((height + gap) / (h + gap))));
-		for (let i = 0; i < count; i++) {
-			const parts: Part[] = [];
-			if (view === 'gallery') block(parts, 0, 0, w, h);
-			else {
-				parts.push({ kind: 'rect', fill: theme.ink, x: 0, y: 0, w, h, radius: 0, opacity: 0.06 });
-				const inner = w - 24 * s;
-				bar(parts, 12 * s, 14 * s, inner * 0.4, 8 * s);
-				bar(parts, 12 * s, 34 * s, inner * 0.9, 12 * s, 0.34);
-				bar(parts, 12 * s, 54 * s, inner * [0.6, 0.45, 0.75][i % 3], 12 * s, 0.34);
-				bar(parts, 12 * s, 82 * s, inner * 0.92, 8 * s);
-				bar(parts, 12 * s, 98 * s, inner * 0.7, 8 * s);
-			}
-			made.push({ w, h, radius: 16 * s, surface: open, parts });
-		}
-		return made;
-	}
-	const card = view === 'card';
-	const brief = view === 'compact' || view === 'headlines';
-	const pad = card ? 20 * s : 0;
-	const h = (brief ? 44 : view === 'list' ? 80 : 92) * s + (card ? 32 * s : 0);
-	const gap = (card ? 12 : brief ? 16 : view === 'list' ? 0 : 28) * s;
-	if (view === 'featured') {
-		// The lead entry in larger type. Its picture, if any, is on the live page only.
-		const parts: Part[] = [];
-		bar(parts, 0, 4 * s, width * 0.24, 9 * s);
-		bar(parts, 0, 28 * s, width * 0.9, 20 * s, 0.34);
-		bar(parts, 0, 60 * s, width * 0.62, 20 * s, 0.34);
-		bar(parts, 0, 98 * s, width * 0.94, 9 * s);
-		bar(parts, 0, 116 * s, width * 0.7, 9 * s);
-		made.push({ w: width, h: 126 * s, radius: 0, surface: open, parts });
-		made.push({ w: 0, h: 12 * s, radius: 0, surface: open, parts: [] });
-		height -= 162 * s;
-	}
-	const count = Math.max(
-		view === 'featured' ? 0 : 2,
-		Math.min(5, Math.floor((height + gap) / (h + gap)))
-	);
-	const widths = [0.78, 0.6, 0.86, 0.52, 0.7];
-	for (let i = 0; i < count; i++) {
-		const parts: Part[] = [];
-		const w = width - 2 * pad;
-		const top = card ? 16 * s : view === 'list' ? 12 * s : 0;
-		if (card)
-			parts.push({
-				kind: 'rect',
-				fill: theme.ink,
-				x: 0,
-				y: 0,
-				w: width,
-				h,
-				radius: 0,
-				opacity: 0.06
-			});
-		if (view === 'list' && i)
-			parts.push({
-				kind: 'rect',
-				fill: theme.ink,
-				x: 0,
-				y: 0,
-				w: width,
-				h: Math.max(1, s),
-				radius: 0,
-				opacity: 0.14
-			});
-		bar(parts, pad, top + 2 * s, w * 0.22, 9 * s);
-		bar(parts, pad, top + 24 * s, w * widths[i % 5], 14 * s, 0.34);
-		if (!brief) {
-			bar(parts, pad, top + 54 * s, w * 0.94, 9 * s);
-			if (view !== 'list') bar(parts, pad, top + 72 * s, w * widths[(i + 2) % 5], 9 * s);
-		}
-		made.push({
-			w: width,
-			h,
-			// A card entry is a quiet tint, without the card border or shadow.
-			...(card ? {} : { radius: 0 }),
-			surface: open,
-			parts
-		});
-		if (i < count - 1 && gap > 12 * s)
-			made.push({ w: 0, h: gap - 12 * s, radius: 0, surface: open, parts: [] });
-	}
-	return made;
 }
 
 function arrange(
@@ -876,30 +787,6 @@ function arrange(
 		place({ w: width, h: px * 1.3, radius: 0, surface: { surface: 'transparent' }, parts }, 0, 0);
 		y = px * 1.3 + gap;
 	}
-	if (section.kind === 'list') {
-		const made = entries(section, width, height - y, s, theme);
-		if (section.view === 'grid' || section.view === 'gallery' || section.view === 'carousel') {
-			let x = 0;
-			for (const item of made) {
-				if (x + item.w > width + 0.01 && section.view !== 'carousel') {
-					x = 0;
-					y += item.h + gap;
-				}
-				if (y + item.h > height + 0.01) break;
-				place(item, x, y);
-				x += item.w + gap;
-				shown++;
-			}
-			y += (made[0]?.h ?? 0) + gap;
-		} else
-			for (const item of made) {
-				if (y + item.h > height + 0.01) break;
-				place(item, 0, y);
-				y += item.h + gap;
-				if (item.w) shown++;
-			}
-		return { cells, height: Math.min(height, Math.max(0, y - gap)), shown, cut };
-	}
 	if (section.horizontal) {
 		// One line of intrinsic shapes. Without wrap the page lets it run on.
 		let line: Made[] = [];
@@ -924,7 +811,7 @@ function arrange(
 			return true;
 		};
 		for (const row of section.rows) {
-			const item = make(row, width, height - y, s, theme, true, natural);
+			const item = make(row, width, height - y, height, s, theme, true, natural);
 			const used = line.reduce((sum, other) => sum + other.w + gap, 0);
 			if (line.length && used + item.w > width + 0.01) {
 				if (!section.wrap || !flush()) break;
@@ -934,8 +821,9 @@ function arrange(
 		flush();
 	} else
 		for (const row of section.rows) {
-			const item = make(row, width, height - y, s, theme, false, natural);
-			if (item.h <= 0 || y + item.h > height + 0.01) break;
+			const item = make(row, width, height - y, height, s, theme, false, natural);
+			if (item.h <= 0) continue;
+			if (y + item.h > height + 0.01) break;
 			cut ||= !!item.cut;
 			const x =
 				item.w < width && row.kind === 'social' && section.align
@@ -967,25 +855,21 @@ export function fitRows(
 	/** Page px across the column at the densest print: 350 holds up in a feed. */
 	densest = 350
 ) {
-	const { next: _next, ...own } = section;
-	void _next;
+	const own = section;
 	// Prose stays readable in a feed: a long text ends in an ellipsis instead.
 	const loose = width / 250,
 		dense = width / (own.kind === 'text' ? Math.min(densest, 300) : densest);
 	let best = arrange(own, width, height, dense, radius, theme, natural);
 	// Never trade a row the densest print can show for larger type.
 	const goal = Math.min(best.shown, own.kind === 'links' ? 5 : 1);
-	if (own.kind === 'list')
-		best = arrange(own, width, height, (loose + dense) / 2, radius, theme, natural);
-	else
-		for (let i = 0; i < 5; i++) {
-			const s = loose - ((loose - dense) * i) / 5;
-			const tried = arrange(own, width, height, s, radius, theme, natural);
-			if (tried.shown >= goal && !tried.cut) {
-				best = tried;
-				break;
-			}
+	for (let i = 0; i < 5; i++) {
+		const s = loose - ((loose - dense) * i) / 5;
+		const tried = arrange(own, width, height, s, radius, theme, natural);
+		if (tried.shown >= goal && !tried.cut) {
+			best = tried;
+			break;
 		}
+	}
 	return { width, height: best.height, cells: best.cells };
 }
 

@@ -1,15 +1,14 @@
 import { isDid } from '@atcute/lexicons/syntax';
 import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
-import { blobRef, rasterCid } from '#lib/page/share-content.ts';
+import { blobRef, printable, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
 import { storyGrid, storyMedia } from './story-grid.ts';
 import { storyRows } from './story-rows.ts';
-import { rowCards } from '#lib/page/miniature-rows.ts';
-import { leaves } from '#lib/page/layout.ts';
-import type { AtmoView } from '#lib/page/types.ts';
+import { availableRows, LIVE, printedIdentity, rowCards } from '#lib/page/miniature-rows.ts';
+import type { AtmoView, Leaf, ViewNode } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
 import { paper, storyStyle, type StoryStyle } from './story-style.ts';
 
@@ -42,21 +41,41 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 		return url.href;
 }
 
+// Every leaf a share may read. Unlike the page, never one under a hidden nested section.
+function shown(nodes: ViewNode[], out: Leaf[] = []) {
+	for (const node of nodes) {
+		if (node.type === 'profile' || node.hidden) continue;
+		if (node.type === 'leaf') out.push(node);
+		else shown(node.children, out);
+	}
+	return out;
+}
+
 // Only run for the owner when Share opens. The published renderer already did
 // the routing and removed hidden sections. Don't read the DOM or external URLs.
 export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
-	for (const { item, hidden } of leaves(view.sections)) {
-		if (hidden) continue;
+	for (const { item } of shown(view.sections)) {
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
 		if (ref && !photos.includes(ref.cid) && photos.length < 4) photos.push(ref.cid);
-		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
-			links.push(cardData.title);
+		// Printed words only. A feed card's name was read live, so it is left out.
+		const title =
+			cardType === 'link' && !LIVE.test(String(cardData?.href ?? ''))
+				? printable(cardData?.title, 80)
+				: '';
+		if (title && links.length < 3) links.push(title);
 	}
 	const found = viewMiniature(view.sections);
-	const details = found && openingDetails(found, view.title, view.description);
+	const details =
+		found &&
+		openingDetails(
+			found,
+			view.title,
+			view.description,
+			printedIdentity(view.title, view.description)
+		);
 	// A Text masthead that only repeats the identity is no opening of its own.
 	const opening = !!details && Object.keys(details).length > 0;
 	const profile = view.sections.find((section) => section.type === 'profile');
@@ -71,8 +90,9 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		photos,
 		links,
 		...(opening && details),
-		...(opening &&
-			showsIdentity(view.header, !!profile) &&
+		// The picture policy of the stored card and the first-publish Story: shown unless the
+		// profile hides it, or an opening is drawn on a page that shows no identity.
+		...((!opening || showsIdentity(view.header, !!profile)) &&
 			!profile?.hidePicture &&
 			avatar &&
 			rasterCid.test(avatar) && { avatar })
@@ -270,12 +290,14 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
 	const flow = !custom && story?.media;
-	const rows = !custom && !grid && !flow && story?.rows;
+	const listed = !custom && !grid && !flow && story?.rows;
 	const media =
-		grid || flow || rows
+		grid || flow || listed
 			? await gridPictures(website.did, story!, timeout)
 			: new Map<string, ImageBitmap>();
-	const images = grid || flow || rows ? [] : await pictures(website, story, timeout);
+	const images = grid || flow || listed ? [] : await pictures(website, story, timeout);
+	// Rows close up around a picture that did not load. No other pictures stand in.
+	const rows = listed && availableRows(listed, (cid) => media.has(cid));
 	// Rows use the same full-height frame as a Gallery: profile above, address below.
 	const section = (flow && availableMedia(flow, (cid) => media.has(cid))) || rows;
 	try {
