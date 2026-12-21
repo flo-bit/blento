@@ -172,7 +172,7 @@ test('RSS is a native updating section and a tile in a grid', async ({ page }) =
 async function lift(page: Page, name: string, layout = false) {
 	await plus(page).click();
 	if (layout) await page.getByRole('tab', { name: 'Layouts' }).click();
-	const tile = button(page, name);
+	const tile = page.getByRole('dialog', { name: 'Add' }).getByRole('button', { name, exact: true });
 	await tile.scrollIntoViewIfNeeded();
 	const r = (await tile.boundingBox())!;
 	await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
@@ -334,4 +334,189 @@ test('a platform found by name starts its address when clicked or dragged', asyn
 		await button(page, 'Cancel').click();
 		await expect(grid.locator('[data-node]')).toHaveCount(0);
 	}
+});
+
+// The dashed footprint drawn in a Grid while something is held over it, in page pixels.
+const footprint = (page: Page) =>
+	page.locator('section[data-transfer] [data-transfer-grid]').evaluate((grid) => {
+		const box = grid.getBoundingClientRect();
+		const mark = getComputedStyle(grid, '::after');
+		const scale = box.width / (grid as HTMLElement).offsetWidth;
+		return [
+			box.x + parseFloat(mark.left) * scale,
+			box.y + parseFloat(mark.top) * scale,
+			parseFloat(mark.width) * scale,
+			parseFloat(mark.height) * scale
+		].map(Math.round);
+	});
+const boxes = (page: Page) =>
+	page.locator('[data-transfer-grid] > [data-node]').evaluateAll((els) =>
+		Object.fromEntries(
+			els.map((el) => {
+				const r = el.getBoundingClientRect();
+				return [
+					el.getAttribute('data-node')!,
+					[r.x, r.y + scrollY, r.width, r.height].map(Math.round)
+				];
+			})
+		)
+	);
+const settled = async (page: Page) => {
+	let last = '';
+	await expect
+		.poll(async () => {
+			const now = JSON.stringify(await boxes(page));
+			const same = now === last;
+			last = now;
+			return same;
+		})
+		.toBe(true);
+	return boxes(page);
+};
+/** Holds a tile from Add over the Grid, at fractions of the grid's width from its corner. */
+async function hold(page: Page, name: string, fx: number, fy: number) {
+	await lift(page, name);
+	const r = (await page.locator('[data-transfer-grid]').boundingBox())!;
+	await page.mouse.move(r.x + r.width * fx, r.y + r.width * fy, { steps: 8 });
+	await expect(page.locator('section[data-transfer]')).toHaveCount(1);
+	const ghost = (await page.locator('[data-picker-drag]').boundingBox())!;
+	// The copy of the tile is held under the pointer, large enough to see.
+	expect(ghost.width).toBeGreaterThan(60);
+	expect(ghost.height).toBeGreaterThan(40);
+	const shown = await footprint(page);
+	return [shown[0], shown[1] + (await page.evaluate(() => scrollY)), shown[2], shown[3]];
+}
+for (const device of ['Desktop', 'Phone']) {
+	test(`a card from Add lands on the footprint shown, in the ${device} layout`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1320, height: 950 });
+		await add(page, 'Grid');
+		if (device === 'Phone') await page.getByRole('radio', { name: 'Phone' }).click();
+		const cards = page.locator('[data-transfer-grid] > [data-node]');
+		const drop = async (fx: number, fy: number, count: number, name = 'Clock') => {
+			const before = await settled(page);
+			const shown = await hold(page, name, fx, fy);
+			await shot(page, `footprint-${device}-${count}`);
+			await page.mouse.up();
+			await expect(cards).toHaveCount(count);
+			const after = await settled(page);
+			const id = Object.keys(after).find((key) => !(key in before))!;
+			// Released where it was shown, and nothing else moved.
+			expect(after[id]).toEqual(shown);
+			for (const key of Object.keys(before)) expect(after[key]).toEqual(before[key]);
+			return shown;
+		};
+		// Free space: the place under the pointer, not the first free one.
+		const first = await drop(0.75, 0.12, 1);
+		const grid = (await page.locator('[data-transfer-grid]').boundingBox())!;
+		if (device === 'Desktop') expect(first[0]).toBeGreaterThan(grid.x + grid.width * 0.45);
+		// Released over that card: the nearest free place, straight below it.
+		const second = await drop(0.75, 0.16, 2);
+		expect(second[0]).toBe(first[0]);
+		expect(second[1]).toBeGreaterThan(first[1]);
+		// One undo step each, and the same place again on redo.
+		const placed = await settled(page);
+		await button(page, 'Undo').click();
+		await expect(cards).toHaveCount(1);
+		await button(page, 'Redo').click();
+		await expect(cards).toHaveCount(2);
+		expect(await settled(page)).toEqual(placed);
+		// Scrolled, with a setup dialog between the release and the card.
+		await drop(0.25, 0.9, 3);
+		await page.evaluate(() => window.scrollTo(0, 260));
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+		const before = await settled(page);
+		const shown = await hold(page, 'Link', 0.8, device === 'Desktop' ? 0.85 : 1.6);
+		await page.mouse.up();
+		const url = page.getByRole('dialog').getByLabel('URL');
+		await url.fill('https://example.org/studio');
+		await url.press('Enter');
+		await expect(cards).toHaveCount(4);
+		const after = await settled(page);
+		const id = Object.keys(after).find((key) => !(key in before))!;
+		expect(after[id]).toEqual(shown);
+		for (const key of Object.keys(before)) expect(after[key]).toEqual(before[key]);
+		// Escape while holding adds nothing; a plain click still adds to the first free place.
+		await hold(page, 'Clock', 0.5, 0.3);
+		await page.keyboard.press('Escape');
+		await page.mouse.up();
+		await expect(page.locator('[data-picker-drag]')).toHaveCount(0);
+		await expect(cards).toHaveCount(4);
+		await plus(page).click();
+		await page.getByRole('dialog', { name: 'Add' }).getByRole('button', { name: 'Clock' }).click();
+		await expect(cards).toHaveCount(5);
+	});
+}
+test('a drop beside a List row or below the last section lands at the nearest place', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 950 });
+	await add(page, 'https://example.org/one');
+	await add(page, 'https://example.org/two');
+	await add(page, 'Grid');
+	const rows = page.locator('[data-row] [data-node]');
+	const ids = () => rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-node')));
+	const [one, two] = await ids();
+	await plus(page).click();
+	await search(page).fill('https://example.org/three');
+	const option = (await page.getByRole('option').first().boundingBox())!;
+	await page.mouse.move(option.x + option.width / 2, option.y + option.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(option.x + option.width / 2 - 20, option.y + option.height / 2);
+	// In the gap just above the second row, not on a row.
+	const second = (await rows.nth(1).boundingBox())!;
+	await page.mouse.move(second.x + second.width / 2, second.y - 4, { steps: 8 });
+	await expect(page.locator('[data-insert]')).toHaveCount(1);
+	await shot(page, 'list-between');
+	await page.mouse.up();
+	await expect(rows).toHaveCount(3);
+	const now = await ids();
+	expect([now[0], now[2]]).toEqual([one, two]);
+	await button(page, 'Undo').click();
+	await expect(rows).toHaveCount(2);
+	// Below the last section: still into the Grid, under the pointer's columns.
+	const cards = page.locator('[data-transfer-grid] > [data-node]');
+	await lift(page, 'Clock');
+	const grid = (await page.locator('[data-transfer-grid]').boundingBox())!;
+	await page.mouse.move(grid.x + grid.width * 0.8, grid.y + grid.height + 140, { steps: 8 });
+	await expect(page.locator('section[data-transfer]')).toHaveCount(1);
+	const shown = await footprint(page);
+	await page.mouse.up();
+	await expect(cards).toHaveCount(1);
+	const placed = Object.values(await settled(page))[0];
+	const top = await page.evaluate(() => scrollY);
+	expect(placed).toEqual([shown[0], shown[1] + top, shown[2], shown[3]]);
+	expect(placed[0]).toBeGreaterThan(grid.x + grid.width * 0.45);
+});
+test('a card dragged out of its Grid is followed by a copy and returns on Escape', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 950 });
+	await add(page, 'https://example.org/one');
+	await add(page, 'Grid');
+	await add(page, 'Clock');
+	const card = page.locator('[data-transfer-grid] > [data-node]');
+	const before = await settled(page);
+	const from = (await card.boundingBox())!;
+	const row = (await page.locator('[data-row]').boundingBox())!;
+	await page.mouse.move(from.x + 40, from.y + 40);
+	await page.mouse.down();
+	await page.mouse.move(from.x + 70, from.y + 70, { steps: 4 });
+	await expect(page.locator('[data-picker-drag]')).toHaveCount(0);
+	await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2, { steps: 10 });
+	const ghost = page.locator('[data-picker-drag]');
+	await expect(ghost).toBeVisible();
+	const held = (await ghost.boundingBox())!;
+	expect(held.y).toBeLessThan(row.y + row.height);
+	await expect(page.locator('[data-section=links]')).toHaveAttribute(
+		'data-transfer',
+		'Move to List'
+	);
+	await shot(page, 'move-ghost');
+	await page.keyboard.press('Escape');
+	await page.mouse.up();
+	await expect(ghost).toHaveCount(0);
+	expect(await settled(page)).toEqual(before);
+	await expect(page.locator('[data-row]')).toHaveCount(1);
 });

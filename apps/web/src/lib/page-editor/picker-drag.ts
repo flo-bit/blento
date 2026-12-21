@@ -3,6 +3,7 @@ import type { Element } from './registry.ts';
 import { familyMembers, liveFeed } from './registry.ts';
 import type { layouts } from './add-layouts.ts';
 import {
+	dragGhost,
 	dropMarker,
 	edgeScroll,
 	holdsHistory,
@@ -30,7 +31,6 @@ export type PickerItem =
 export function pickerDrag(
 	ed: EditorState,
 	event: PointerEvent,
-	name: string,
 	item: PickerItem,
 	collapse: () => void,
 	finish: (target?: Placement) => void
@@ -39,12 +39,14 @@ export function pickerDrag(
 	if (event.button !== 0 || !event.isPrimary || event.pointerType === 'touch') return;
 	const start = ed.insertion;
 	const column = document.querySelector<HTMLElement>('[data-editor-content]');
-	if (!start || !column) return;
+	const tile = event.currentTarget;
+	if (!start || !column || !(tile instanceof HTMLElement)) return;
+	const root = column.closest<HTMLElement>('[data-atmo-site]') ?? column;
 	const marker = dropMarker(ed);
 	let seam: HTMLElement | undefined;
 	let frame = 0;
 	let pointer = event;
-	let ghost: HTMLElement | undefined;
+	let ghost: ReturnType<typeof dragGhost> | undefined;
 	const clear = () => {
 		marker.clear();
 		if (seam) delete seam.dataset.dropSide;
@@ -52,32 +54,55 @@ export function pickerDrag(
 	};
 	function find(x: number, y: number): Placement | undefined {
 		const hit = document.elementFromPoint(x, y);
-		if (!hit || !column!.contains(hit) || !stillValid(ed, start!)) return;
-		const el = hit.closest<HTMLElement>('[data-section]');
-		if (!el) {
-			if (ed.content.length || !hit.closest('[data-empty-page]')) return;
-			seam = hit.closest<HTMLElement>('[data-empty-page]')!;
+		if (!hit || !root.contains(hit) || !stillValid(ed, start!)) return;
+		let el = column!.contains(hit) ? hit.closest<HTMLElement>('[data-section]') : null;
+		if (!ed.content.length) {
+			seam = column!.querySelector<HTMLElement>('[data-empty-page]') ?? undefined;
+			if (!seam) return;
 			seam.dataset.dropSide = 'before';
 			return placement(ed, 'seam');
+		}
+		// Above or below the sections, or in their margins: the nearest one, at its nearest point.
+		let beyond = false;
+		if (!el) {
+			const bounds = column!.getBoundingClientRect();
+			if (x < bounds.left || x > bounds.right) return;
+			let near = Infinity;
+			for (const other of column!.querySelectorAll<HTMLElement>('[data-section]')) {
+				const r = other.getBoundingClientRect();
+				const far = Math.hypot(
+					Math.max(r.left - x, 0, x - r.right),
+					Math.max(r.top - y, 0, y - r.bottom)
+				);
+				if (far < near) [el, near] = [other, far];
+			}
+			if (!el) return;
+			const r = el.getBoundingClientRect();
+			beyond = y < r.top || y > r.bottom;
+			x = Math.max(r.left + 1, Math.min(r.right - 1, x));
+			y = Math.max(r.top + 1, Math.min(r.bottom - 1, y));
 		}
 		const section = ed.content.find((s) => s.id === el.dataset.section);
 		if (!section) return;
 		const box = el.getBoundingClientRect();
 		const before = y < box.top + box.height / 2;
 		const boundary = before ? box.top : box.bottom;
+		const edge = Math.min(22, box.height / 4);
+		const boundaryDrop = () => {
+			seam = el!;
+			seam.dataset.dropSide = before ? 'before' : 'after';
+			return placement(ed, before ? 'before' : 'seam', section);
+		};
 		// Layouts snap to the nearest boundary. Content in the middle must fit this section.
 		if (
 			'layout' in item ||
-			Math.abs(y - boundary) <= Math.min(22, box.height / 4) ||
-			hit.closest('[data-seam]')
-		) {
-			const side = before ? 'before' : 'after';
-			seam = el;
-			seam.dataset.dropSide = side;
-			return placement(ed, before ? 'before' : 'seam', section);
-		}
+			(!beyond && (Math.abs(y - boundary) <= edge || hit.closest('[data-seam]')))
+		)
+			return boundaryDrop();
+		// Past the first or last section: into it when it takes this content, else beside it.
+		if (beyond) y = before ? box.top + edge + 1 : box.bottom - edge - 1;
 		const target = placement(ed, 'local', section);
-		if (!target.collection) return;
+		if (!target.collection) return beyond ? boundaryDrop() : undefined;
 		const member =
 			'family' in item
 				? familyMembers(item.family).find((entry) => acceptsContent(target, entry))
@@ -91,7 +116,7 @@ export function pickerDrag(
 							(entry) => entry.id === item.app
 						)
 		)
-			return;
+			return beyond ? boundaryDrop() : undefined;
 		const drop = marker.mark(
 			el,
 			section,
@@ -107,9 +132,7 @@ export function pickerDrag(
 		if (!ghost) return;
 		const { clientX: x, clientY: y } = pointer;
 		const target = find(x, y);
-		ghost.style.left = `${Math.max(4, Math.min(innerWidth - ghost.offsetWidth - 4, x + 14))}px`;
-		ghost.style.top = `${Math.max(4, Math.min(innerHeight - ghost.offsetHeight - 4, y + 12))}px`;
-		ghost.style.opacity = target ? '1' : '0.55';
+		ghost.move(x, y, !!target);
 		return target;
 	}
 	function scroll() {
@@ -127,12 +150,7 @@ export function pickerDrag(
 		if (e.pointerId !== event.pointerId) return;
 		if (!ghost) {
 			if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 6) return;
-			ghost = document.createElement('span');
-			ghost.dataset.pickerDrag = '';
-			ghost.textContent = name;
-			ghost.className =
-				'pointer-events-none fixed z-[100] rounded-full border border-base-300 bg-base-50 px-3 py-1 text-sm text-base-950 shadow-md dark:border-base-700 dark:bg-base-900 dark:text-base-100';
-			document.body.appendChild(ghost);
+			ghost = dragGhost(tile as HTMLElement, event);
 			document.getSelection()?.removeAllRanges();
 			collapse();
 		}

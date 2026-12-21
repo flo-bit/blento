@@ -97,8 +97,8 @@ export function destinations(ed: EditorState, card: Card) {
 	});
 }
 
-// Never compact or push existing cards. Prefer the actual drop cell or the old placement,
-// then try just the possible collision boundaries (including below the last occupied row).
+// Never compact or push existing cards. Prefer the free place nearest the drop or the old
+// placement, then try just the possible collision boundaries (including below the last row).
 export function freeCell(
 	card: { type: Card['type']; node?: PageNode },
 	section: PageNode,
@@ -123,9 +123,19 @@ export function freeCell(
 			(b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height
 		);
 	if (point) {
-		const x = Math.max(0, Math.min(8 - width, Math.round(point.x - width / 2)));
-		const y = Math.max(0, Math.round(point.y - height / 2));
-		if (free(x, y)) return { x, y, width, height };
+		// The free place nearest the pointer, on the grid's own steps (`dropOf`): column pairs,
+		// and row pairs on a phone. The row below the last card is always free.
+		const rows = arrangement === 'wide' ? 1 : 2;
+		const at = { x: point.x - width / 2, y: point.y - height / 2 };
+		const last = Math.max(0, Math.ceil(at.y), ...occupied.map((c) => c.y + c.height)) + rows;
+		let best: { x: number; y: number; far: number } | undefined;
+		for (let y = 0; y <= last; y += rows) {
+			for (let x = 0; x <= 8 - width; x += 2) {
+				const far = (x - at.x) ** 2 + (y - at.y) ** 2;
+				if ((!best || far < best.far) && free(x, y)) best = { x, y, far };
+			}
+		}
+		if (best) return { x: best.x, y: best.y, width, height };
 	}
 	if (old && free(old.x, old.y)) return { ...old, width, height };
 	for (const y of [0, ...occupied.map((c) => c.y + c.height).sort((a, b) => a - b)]) {

@@ -1066,12 +1066,11 @@
 	}>();
 	let stopDrag: (() => void) | undefined;
 	onDestroy(() => stopDrag?.());
-	function lift(event: PointerEvent, name: string, item: PickerItem) {
+	function lift(event: PointerEvent, _name: string, item: PickerItem) {
 		stopDrag?.();
 		stopDrag = pickerDrag(
 			ed,
 			event,
-			name,
 			item,
 			() => {
 				adding = null;
@@ -2671,17 +2670,18 @@
 		background: var(--accent-700);
 		font: 500 0.8125rem/1.5 system-ui;
 	}
+	/* The footprint the card will take: its cell less the gutter, as the grid draws cards. */
 	main :global(section[data-transfer] [data-transfer-grid])::after {
 		content: '';
 		position: absolute;
 		pointer-events: none;
 		z-index: 20;
-		left: var(--drop-x);
-		top: var(--drop-y);
-		width: var(--drop-w);
-		height: var(--drop-h);
+		left: calc(var(--drop-x) + var(--drop-m, 0px));
+		top: calc(var(--drop-y) + var(--drop-m, 0px));
+		width: calc(var(--drop-w) - 2 * var(--drop-m, 0px));
+		height: calc(var(--drop-h) - 2 * var(--drop-m, 0px));
 		border: 2px dashed var(--accent-600);
-		border-radius: 1rem;
+		border-radius: var(--radius-card, 1rem);
 		background: color-mix(in srgb, var(--accent-500) 12%, transparent);
 	}
 	main :global([data-transfer] .canvas-frame)::after {

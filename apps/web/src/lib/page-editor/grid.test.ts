@@ -5,6 +5,7 @@ import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import { cellOf, openEditor, sectionsOf } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { boundsOf, dropOf, nudged, presetsFor, resized, type Hysteresis } from './canvas/rules.ts';
+import { freeCell } from './compose.ts';
 
 const did = 'did:plc:fixture';
 const cell = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
@@ -178,5 +179,44 @@ describe('the card colour, through the core', () => {
 		expect(cellOf(node(), 'wide')).toEqual(cell(2, 0, 4, 2));
 		ed.undo();
 		expect(cellOf(node(), 'wide')).toEqual(cell(0, 0, 2, 2));
+	});
+});
+
+describe('where a card dragged in from Add lands', () => {
+	const type = {
+		size: { default: { width: 8, height: 4 }, wide: { default: { width: 4, height: 2 } } }
+	};
+	const grid = (...cells: ReturnType<typeof cell>[]) =>
+		sectionsOf(docWith(cells.map((at, i) => leaf(`c${i}`, at))).pages[0])[0];
+	const drop = (
+		section: PageNode,
+		x: number,
+		y: number,
+		arrangement: 'wide' | 'default' = 'wide'
+	) => freeCell({ type } as Parameters<typeof freeCell>[0], section, arrangement, { x, y });
+
+	it('uses the place under the pointer, on column pairs', () => {
+		expect(drop(grid(), 6.1, 1.2)).toEqual(cell(4, 0, 4, 2));
+		expect(drop(grid(), 3.4, 5)).toEqual(cell(2, 4, 4, 2));
+		expect(drop(grid(cell(0, 0, 4, 2)), 6, 1)).toEqual(cell(4, 0, 4, 2));
+	});
+
+	it('takes the nearest free place when the pointer is over a card, never the first one', () => {
+		const section = grid(cell(4, 0, 4, 2));
+		// Over the lower half of the card: straight below it, not the free place at the far left.
+		expect(drop(section, 6, 1.4)).toEqual(cell(4, 2, 4, 2));
+		// Over its left edge: beside it.
+		expect(drop(section, 3.2, 0.8)).toEqual(cell(0, 0, 4, 2));
+		// A full row: below, in the pointer's columns.
+		expect(drop(grid(cell(0, 0, 4, 2), cell(4, 0, 4, 2)), 6, 0.5)).toEqual(cell(4, 2, 4, 2));
+	});
+
+	it('leaves every other card where it is, and snaps to row pairs on a phone', () => {
+		const section = grid(cell(0, 0, 4, 2), cell(4, 0, 4, 2), cell(0, 2, 8, 2));
+		const before = JSON.stringify(section);
+		const at = drop(section, 4, 3);
+		expect(at.y).toBeGreaterThanOrEqual(4);
+		expect(JSON.stringify(section)).toBe(before);
+		expect(drop(grid(), 4, 5.4, 'default')).toEqual(cell(0, 4, 8, 4));
 	});
 });
