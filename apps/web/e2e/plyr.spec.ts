@@ -122,6 +122,38 @@ test.beforeEach(async ({ page, baseURL }) => {
 	);
 });
 
+test('Orbit serves a static sleeve until metadata arrives without starting playback', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const playback: string[] = [];
+	page.on('request', (request) => {
+		if (/getPlayback|media\.plyr\.fm|plyr\.fm\/embed\//.test(request.url()))
+			playback.push(request.url());
+	});
+	let releaseMetadata!: () => void;
+	const waiting = new Promise<void>((resolve) => (releaseMetadata = resolve));
+	await page.route('**/fm.plyr.unspecced.getAlbum?*', async (route) => {
+		await waiting;
+		await route.fallback();
+	});
+	const response = await page.goto('/?layout=music');
+	const sleeve = page.locator('[data-plyr]');
+	try {
+		expect(await response!.text()).toMatch(/data-plyr="loading"[^]*?David Hawk/);
+		await expect(sleeve).toContainText('David Hawk');
+		await expect(sleeve.locator('audio,iframe,button')).toHaveCount(0);
+		const height = await sleeve.evaluate((el) => el.clientHeight);
+		releaseMetadata();
+		await expect(sleeve).toContainText('First release');
+		await expect(sleeve).not.toContainText('David Hawk');
+		expect(await sleeve.evaluate((el) => el.clientHeight)).toBe(height);
+		expect(playback).toEqual([]);
+	} finally {
+		releaseMetadata();
+	}
+});
+
 test('saved audio rows still play the bundled tracks and remain editable', async ({ page }) => {
 	await page.goto('/edit/try');
 	await start(page, 'Grid');

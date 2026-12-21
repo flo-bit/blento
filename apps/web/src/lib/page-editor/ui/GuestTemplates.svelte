@@ -31,7 +31,12 @@
 		failed = false;
 		try {
 			const copy = await starter(confirmed.layout, confirmed.choice, location.origin);
-			if (active) await draft.replace(copy, () => active && confirmed === selection && !blocked);
+			if (active)
+				await draft.replace(
+					copy,
+					() => active && confirmed === selection && !blocked,
+					confirmed.layout === 'blank'
+				);
 		} catch {
 			failed = true;
 		} finally {

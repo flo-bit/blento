@@ -135,6 +135,7 @@
 					controls.kind === 'draw' ? structuredClone(ed.typeOf(node)?.create?.blank?.() ?? {}) : {}
 			};
 			definition.createNew?.(item);
+			if (controls.kind === 'guestbook') item.cardData.href = ed.settingsOf(node).href;
 			replacement = item;
 		} else setOpen(!open);
 	}

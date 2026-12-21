@@ -119,6 +119,35 @@ describe('subdomain hosts', () => {
 		expect(key('https://one.atmo.page/', { 'X-Custom-Domain': 'two.atmo.page' })).toBe(one);
 	});
 
+	it('keeps deep paths when a custom domain is pending or the old subdomain is gone', async () => {
+		const { publishedAddress } = await import('./canonical');
+		const options = {
+			platform: platform(),
+			handle: 'one.test',
+			did: 'did:plc:one',
+			publicationUrl: 'https://pending.example'
+		};
+		expect((await publishedAddress(options, '/blog/post')).page).toBe(
+			'https://one.atmo.page/blog/post'
+		);
+		expect(
+			(
+				await publishedAddress(
+					{ ...options, did: 'did:plc:none', publicationUrl: 'https://old.atmo.page' },
+					'/blog/post'
+				)
+			).page
+		).toBe('https://atmo.page/p/one.test/blog/post');
+		expect(
+			(
+				await publishedAddress(
+					{ ...options, did: 'did:plc:custom', publicationUrl: 'https://pending.example/path' },
+					'/'
+				)
+			).page
+		).toBe('https://atmo.page/p/one.test');
+	});
+
 	it('canonical URL: bound custom domain, then subdomain, then the handle path', async () => {
 		const { canonicalSiteUrl } = await import('./canonical');
 		const p = platform();

@@ -8,10 +8,6 @@
 	import { sectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import RowCard from './RowCard.svelte';
-	import { flip } from 'svelte/animate';
-	import { fly } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
 	import { trackTransfer } from '../compose-drag.ts';
@@ -43,12 +39,10 @@
 	);
 	let narrow = $derived((sectionLook(section).width ?? section.style?.width) === 'narrow');
 	let dragging = $state<string | null>(null);
-	let duration = $derived(prefersReducedMotion.current ? 0 : 190);
-	// FLIP remembers the size before a drag. Only animate reordering, never
-	// scale rows back to that stale width when the section preset commits.
-	const reorder: typeof flip = (element, boxes, options) =>
-		boxes.from.width === boxes.to.width ? flip(element, boxes, options) : { duration: 0 };
 	let views = $state<Record<string, RowCard>>({});
+	export function isDragging() {
+		return !!dragging;
+	}
 
 	function keys(event: KeyboardEvent, node: PageNode) {
 		if (onkey(event, node)) return;
@@ -80,8 +74,6 @@
 				// Above the section's width grips, which would otherwise take a tap on its controls.
 				(selected || dragging === node.id) && 'z-20'
 			]}
-			animate:reorder={{ duration, easing: cubicOut }}
-			in:fly={{ y: 8, duration, easing: cubicOut }}
 		>
 			<!-- A native target prevents touch hit testing from snapping to the adjacent row button. -->
 			<button

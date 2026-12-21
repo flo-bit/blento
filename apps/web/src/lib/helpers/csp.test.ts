@@ -83,7 +83,7 @@ describe('a stored page’s policy', () => {
 	// As atmo.page sent it for /p/jyc.dev on 8 Dec 2026: the configured policy plus the hash of
 	// Kit's hydration script. No nonce.
 	const live =
-		"frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com https://embed.music.apple.com https://bandcamp.com https://w.soundcloud.com https://plyr.fm https://stream.place https://www.kickstarter.com https://baserow.io https://www.baserow.io; worker-src 'self' blob:; object-src 'none'; script-src 'self' 'unsafe-hashes' 'sha256-AwpOGcmyOPva4zBGH89QxNrsBwEBwVnp3MNQ9LLJjzg=' 'sha256-55FVTxwEL0JH6rYDOYjvZqMeDNn9DxaXRARt2hnHO58=' 'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I=' https://umami-wispy-dream-8048.fly.dev https://www.youtube.com 'sha256-8NjZBIxhbwRP9nBiizmKmSyzab8rMUHjA0eYD5i7OLQ='; base-uri 'self'; report-uri /api/csp-report";
+		"frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com https://embed.music.apple.com https://bandcamp.com https://w.soundcloud.com https://plyr.fm https://stream.place https://www.kickstarter.com https://baserow.io https://www.baserow.io; worker-src 'self' blob:; object-src 'none'; script-src 'self' 'unsafe-hashes' 'sha256-AwpOGcmyOPva4zBGH89QxNrsBwEBwVnp3MNQ9LLJjzg=' 'sha256-55FVTxwEL0JH6rYDOYjvZqMeDNn9DxaXRARt2hnHO58=' 'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I=' https://www.youtube.com 'sha256-8NjZBIxhbwRP9nBiizmKmSyzab8rMUHjA0eYD5i7OLQ='; base-uri 'self'; report-uri /api/csp-report";
 
 	it('has no nonce, only hashes', () => {
 		expect(live).not.toMatch(/nonce-/);

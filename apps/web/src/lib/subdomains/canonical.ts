@@ -1,5 +1,6 @@
 import { PUBLIC_DOMAIN } from '$app/env/public';
-import { subdomainRoot, subdomainUrl, subdomainsEnabled } from './host';
+import { subdomainUrl, subdomainsEnabled } from './host';
+import { canonicalHost } from './domains.ts';
 import { subdomainNameOf } from './resolve';
 
 /**
@@ -19,8 +20,8 @@ export async function canonicalSiteUrl({
 	handle: string | undefined;
 	publicationUrl: string | undefined;
 }): Promise<string> {
-	const site = PUBLIC_DOMAIN || 'https://blento.app';
-	const custom = customDomainOf(publicationUrl, site);
+	const site = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
+	const custom = canonicalHost(publicationUrl);
 	if (custom) {
 		try {
 			if ((await platform?.env?.CUSTOM_DOMAINS?.get(custom)) === did) return `https://${custom}/`;
@@ -36,16 +37,13 @@ export async function canonicalSiteUrl({
 	return `${site}/${actor}`;
 }
 
-function customDomainOf(url: string | undefined, site: string): string | undefined {
-	try {
-		const { protocol, hostname } = new URL(url ?? '');
-		const host = hostname.toLowerCase();
-		if (protocol !== 'https:' || host === new URL(site).hostname) return;
-		if (host === 'blento.app' || host === subdomainRoot() || host.endsWith(`.${subdomainRoot()}`)) {
-			return;
-		}
-		return host;
-	} catch {
-		return;
-	}
+/** Public pages live under /p/<actor>, not under the short homepage redirect. */
+export async function publishedAddress(
+	options: Parameters<typeof canonicalSiteUrl>[0],
+	path: string
+) {
+	const url = new URL(await canonicalSiteUrl(options));
+	const domain = url.pathname === '/' ? url.host : undefined;
+	const home = domain ? url.origin : `${url.origin}/p${url.pathname}`;
+	return { domain, home, page: home + (path === '/' ? '' : path) };
 }

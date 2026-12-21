@@ -84,6 +84,8 @@ export const noAction: QrAction = () => {};
 export interface CardData {
 	settings: Record<string, any>;
 	color?: string;
+	/** Static player fallback already resolved from the public record. */
+	media?: import('./types.ts').Leaf['media'];
 	/** What the type's `load` returned for this node, when it loads anything. */
 	loaded?: unknown;
 }

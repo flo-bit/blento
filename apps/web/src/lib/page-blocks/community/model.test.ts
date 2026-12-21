@@ -30,6 +30,10 @@ describe('community links', () => {
 			href,
 			uri: 'at://name.example/app.bsky.feed.post/3kabc'
 		});
+		expect(postLink(href.replace('name.example', 'did:web:name.example'))?.uri).toBe(
+			'at://did:web:name.example/app.bsky.feed.post/3kabc'
+		);
+		expect(postLink(href.replace('name.example', 'did:example:atmo-guest'))).toBeUndefined();
 		expect(postLink(href.replace('bsky.app', 'other.example'))).toBeUndefined();
 		expect(postLink('https://bsky.app/profile/name.example')).toBeUndefined();
 	});

@@ -102,9 +102,12 @@
 	import LayoutGift from './ui/LayoutGift.svelte';
 	import GuestDraft from './ui/GuestDraft.svelte';
 	import NewDrawing from './ui/NewDrawing.svelte';
+	import NewFriends from './ui/NewFriends.svelte';
 	import Guide from './ui/Guide.svelte';
 	import { clearStartingPoint, startingPoint, type BlentoReview } from './drafts.ts';
 	import { guestProjects } from './projects.ts';
+	import { count } from '#lib/product.ts';
+	import { watchFirstEdit } from './first-edit.ts';
 	import { setProjects } from '../page/projects-context.ts';
 	import { localProjects } from '../page/projects.ts';
 	import {
@@ -130,7 +133,8 @@
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
 	import SourceControls from './ui/SourceControls.svelte';
-	import { sectionMotion } from './canvas/section-motion.ts';
+	import { layoutMotion } from './canvas/layout-motion.ts';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
 	import Prose from '#lib/components/site/Prose.svelte';
 	import { textAlignClasses, textSizeClasses } from '../page/cards/text/styles.ts';
@@ -428,7 +432,6 @@
 	let stickers = $derived(stickerViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	const photos = $derived(photoViews(ed.sections, (node) => leaves.get(node.id) ?? null));
 	let pageRoot = $state<HTMLDivElement>();
-	ed.beforeSectionMove = () => sectionMotion(pageRoot, ed.zoom);
 	let stickerFile = $state<HTMLInputElement>();
 	let stickerPage = '';
 	let cancelLift: (() => void) | undefined;
@@ -650,6 +653,45 @@
 	setIsRealMobile(() => small.current);
 	setIsCoarse(() => coarse.current);
 
+	// A soft keyboard can cover the bottom of the canvas without resizing the layout.
+	// Follow focus and keyboard changes, not scrolling or browser pinch zoom.
+	$effect(() => {
+		const root = pageRoot;
+		const view = window.visualViewport;
+		if (!root || !view || !touch || ed.preview) return;
+		let frame = 0;
+		const reveal = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				const field = document.activeElement;
+				if (view.scale !== 1 || innerHeight - view.height <= 80) {
+					root.style.marginBottom = '';
+					return;
+				}
+				if (
+					!root.contains(field) ||
+					!field?.matches('textarea, input:not([type=range]), [contenteditable=true]')
+				)
+					return;
+				const bottom = view.offsetTop + view.height;
+				root.style.marginBottom = `${Math.max(0, innerHeight - bottom)}px`;
+				const box = field.getBoundingClientRect();
+				// Leave the caret in long documents to the browser.
+				if (box.height < view.height - 80 && box.bottom > bottom - 12) {
+					window.scrollBy({ top: box.bottom - bottom + 12, behavior: 'instant' });
+				}
+			});
+		};
+		view.addEventListener('resize', reveal);
+		root.addEventListener('focusin', reveal);
+		return () => {
+			cancelAnimationFrame(frame);
+			view.removeEventListener('resize', reveal);
+			root.removeEventListener('focusin', reveal);
+			root.style.marginBottom = '';
+		};
+	});
+
 	onMount(() => {
 		// Section titles of cards became Heading elements on open: say so, the next publish writes it.
 		if (unlabelCalls(initial).some((call) => call.name === 'insertNode'))
@@ -732,7 +774,15 @@
 	}
 	let target = $state.raw<{ id: string; element: HTMLElement } | null>(null);
 	let anchor = $derived(target && target.id === ed.selected ? target.element : null);
-	let grids = $state<Record<string, { editText?(id: string): void; stacked?(): boolean }>>({});
+	let grids = $state<
+		Record<string, { editText?(id: string): void; stacked?(): boolean; isDragging?(): boolean }>
+	>({});
+	const draggingCard = $derived(Object.values(grids).some((grid) => grid?.isDragging?.()));
+	$effect(() => {
+		const root = pageRoot;
+		if (!root || ed.preview || draggingCard || prefersReducedMotion.current) return;
+		return untrack(() => layoutMotion(ed, root));
+	});
 	/** A type made with Blento's creation dialog (a map's place, a video's file). */
 	let creating = $state<{
 		element: Element;
@@ -852,7 +902,14 @@
 		const previous = editingPosition;
 		void tick().then(() => {
 			if (ed.preview !== preview) return;
-			(preview ? editButton : previewButton)?.focus({ preventScroll: true });
+			const target = preview ? editButton : previewButton;
+			target?.focus({ preventScroll: true });
+			if (!prefersReducedMotion.current) {
+				target?.animate(
+					{ opacity: [0.4, 1], scale: [0.96, 1] },
+					{ duration: 150, easing: 'ease-out' }
+				);
+			}
 			if (preview) window.scrollTo({ top: 0, behavior: 'instant' });
 			else
 				requestAnimationFrame(() => {
@@ -884,12 +941,26 @@
 			if (step === 'preview') togglePreview();
 			if (step === 'structure') panel('sections');
 			if (step === 'publish') {
-				if (guest) publishOpen = true;
-				else publishButton?.focus();
+				if (guest) {
+					if (!ed.projects) count('publish_intent');
+					publishOpen = true;
+				} else publishButton?.focus();
 			}
 		}, 100);
 	}
-	function startCopy({ doc, siteFiles }: Trial, links: string[] = []) {
+	let importing = false;
+	$effect(() => {
+		if (restored && !ed.projects) return untrack(() => watchFirstEdit(ed, () => importing));
+	});
+	function startCopy(copy: Trial, links: string[] = []) {
+		importing = true;
+		try {
+			return applyCopy(copy, links);
+		} finally {
+			importing = false;
+		}
+	}
+	function applyCopy({ doc, siteFiles }: Trial, links: string[]) {
 		if (!ed.blank) return false;
 		const draft = importTrial(doc, ed.doc);
 		icons.restore(siteFiles);
@@ -1065,7 +1136,9 @@
 		const modal =
 			kind === 'draw'
 				? NewDrawing
-				: element.needs === 'create' && definition?.creationModalComponent;
+				: kind === 'friends'
+					? NewFriends
+					: element.needs === 'create' && definition?.creationModalComponent;
 		if (!settings && modal) {
 			const item: Item = {
 				id: 'new',
@@ -1349,6 +1422,7 @@
 		page: 'Add a page'
 	};
 	function requestPublish() {
+		count('publish_intent');
 		if (ed.unpublished) {
 			pictureError = '';
 			firstPublish = true;
@@ -1357,6 +1431,7 @@
 	async function copyAddress(url: string) {
 		try {
 			await navigator.clipboard.writeText(url);
+			count('share_copy');
 			ed.say('Link copied');
 		} catch {
 			ed.say(url);
@@ -2700,6 +2775,16 @@
 			transition:
 				opacity 120ms,
 				color 120ms;
+		}
+		/* Press the glyph, not the hit target or its popover anchor. */
+		.editor-header :global(button > svg),
+		[data-editing] :global(:is([data-settings-button], [data-remove], .card-action) > svg) {
+			transition: scale 130ms ease-out;
+		}
+		.editor-header :global(button:active > svg),
+		[data-editing] :global(:is([data-settings-button], [data-remove], .card-action):active > svg) {
+			scale: 0.9;
+			transition-duration: 80ms;
 		}
 	}
 	@media (width < 48rem), (pointer: coarse) {

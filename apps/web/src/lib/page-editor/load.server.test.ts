@@ -288,11 +288,12 @@ it('recovers the same draft after an interrupted first publish without touching 
 	expect(repo.get(SITE, 'self')).toBeUndefined();
 	expect(repo.list(PAGE)).toHaveLength(1);
 	repo.fail = () => false;
-	// After a reload, never assume that the previously created page belongs to us.
+	// A reload can finish an identical import without overwriting the existing page.
+	const pages = structuredClone(repo.list(PAGE));
 	const resumed = resume();
-	expect((await resumed.save()).error?.kind).toBe('conflict');
-	expect((await resumed.overwrite()).error).toBeFalsy();
-	expect(repo.list(PAGE)).toHaveLength(1);
+	expect((await resumed.save()).error).toBeFalsy();
+	expect(repo.list(PAGE)).toEqual(pages);
+	expect(repo.log.filter((call) => call.startsWith(`putRecord ${PAGE}/`))).toHaveLength(1);
 	expect((await loadDocument(owner, read)).doc.origin).toBe('stored');
 	expect(repo.list('app.blento.card')).toEqual(original);
 	const saved = repo.list(PAGE)[0].value;

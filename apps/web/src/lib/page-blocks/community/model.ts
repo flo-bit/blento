@@ -25,9 +25,12 @@ export function postLink(value: unknown) {
 	const href = destination(value);
 	const match =
 		href &&
-		/^https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([a-z\d_-]{1,64})\/?(?:[?#].*)?$/i.exec(href);
-	if (!match || !(handle.test(match[1]) || /^did:plc:[a-z2-7]{24}$/.test(match[1]))) return;
+		/^https?:\/\/(?:www\.)?bsky\.app\/profile\/([^/]+)\/post\/([a-z\d_-]{1,64})\/?(?:[?#].*)?$/i.exec(
+			href
+		);
+	if (!match) return;
 	const [, actor, key] = match;
+	if (!handle.test(actor.replace(/^did:web:/, '')) && !/^did:plc:[a-z2-7]{24}$/.test(actor)) return;
 	return {
 		href: `https://bsky.app/profile/${actor}/post/${key}`,
 		uri: `at://${actor}/app.bsky.feed.post/${key}`

@@ -17,8 +17,8 @@
 		image?: string;
 	};
 
-	// `data.loaded`: the entries `load` read; in the browser (`live`) only when the render had
-	// none. Drawn after mount either way, as before (an effect).
+	// Render stored entries (including an empty feed) before hydration. Only missing data
+	// needs a browser read.
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const settings = $derived(data?.settings ?? {});
@@ -27,11 +27,12 @@
 	const address = $derived(typeof settings.href === 'string' ? settings.href.trim() : '');
 	const feedUrl = $derived(normalizeFeedUrl(address));
 	const preloaded = $derived(data?.loaded as RssFeedItem[] | undefined);
-	let feed = $state<RssFeedItem[] | undefined>();
+	let live = $state<RssFeedItem[] | undefined>();
+	const feed = $derived(preloaded ?? live);
 	let pending = $state(true);
 
 	$effect(() => {
-		feed = preloaded;
+		live = undefined;
 		if (!feedUrl || preloaded) return;
 		pending = true;
 		let active = true;
@@ -44,7 +45,7 @@
 			.catch(() => undefined)
 			.then((items) => {
 				if (!active) return;
-				feed = items;
+				live = items;
 				pending = false;
 			});
 		return () => {

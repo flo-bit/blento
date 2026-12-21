@@ -3,6 +3,7 @@ import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-ed
 import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { loadStored } from './reload.ts';
+import { SiteIcons } from './site-icons.ts';
 import { editCanonical } from './ui/domain-client.ts';
 
 const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -178,6 +179,57 @@ it('warns on a partial first save and can retry its own successful page write', 
 	expect(ed.doc.site.cid).toBeTruthy();
 	expect(ed.partialPublish).toBe(false);
 	expect(repo.get('page.atmo.page', key)).toEqual(ed.page.value);
+});
+
+it('resumes after a failed site picture upload and refresh without rewriting the saved page', async () => {
+	const { repo, host, open } = fixture();
+	const icons = new SiteIcons();
+	icons.attach(host.repo);
+	const ed = open();
+	ed.start('bento');
+	ed.setSiteText('name', 'Photo garden');
+	const picture = await icons.add(
+		new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])])
+	);
+	ed.setSitePicture(picture);
+	await ed.core.drafts.flush();
+	repo.fail = (call) => call.startsWith('uploadBlob ');
+	await ed.save();
+	expect(ed.partialPublish).toBe(true);
+	expect(repo.get('page.atmo.site', 'self')).toBeUndefined();
+	const saved = repo.get('page.atmo.page', key);
+	expect(saved).toBeDefined();
+	await ed.core.drafts.flush();
+
+	const next = open(blankDocument(owner, '3lcqwrgw7yy23'));
+	await next.restoreDrafts();
+	repo.fail = () => false;
+	expect(await next.save()).toEqual({ details: '' });
+	expect(repo.get('page.atmo.site', 'self')).toMatchObject({
+		name: 'Photo garden',
+		icon: { image: picture }
+	});
+	expect(repo.blobs.has(picture.ref.$link)).toBe(true);
+	expect(repo.get('page.atmo.page', key)).toEqual(saved);
+	expect(repo.log.filter((line) => line.startsWith('putRecord page.atmo.page/'))).toHaveLength(1);
+});
+
+it('keeps the conflict after refresh if the partially published page has changed', async () => {
+	const { repo, open } = fixture();
+	const ed = open();
+	ed.start('bento');
+	await ed.core.drafts.flush();
+	repo.fail = (call) => call === 'putRecord page.atmo.site/self';
+	await ed.save();
+	await ed.core.drafts.flush();
+	const next = open();
+	await next.restoreDrafts();
+	next.addFromUrl('https://different.example');
+	repo.fail = () => false;
+	await next.save();
+	expect(next.publish).toBe('conflict');
+	expect(repo.get('page.atmo.site', 'self')).toBeUndefined();
+	expect(repo.log.filter((line) => line.startsWith('putRecord page.atmo.page/'))).toHaveLength(1);
 });
 
 it('retries a failed deletion after site/self as an update without claiming first success', async () => {

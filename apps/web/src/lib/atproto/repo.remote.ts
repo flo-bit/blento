@@ -178,12 +178,15 @@ async function upload(input: { bytes: number[]; mimeType: string }, expectedDid?
 
 export const createRecord = command(
 	v.object({
+		expectedDid: v.string(),
 		collection: collectionSchema,
 		record: v.record(v.string(), v.unknown())
 	}),
 	async (input) => {
 		const { locals } = getRequestEvent();
 		if (!locals.client || !locals.did) error(401, 'Not authenticated');
+		// The account may have changed in another tab since the guestbook dialog opened.
+		if (locals.did !== input.expectedDid) error(403, 'Your signed-in account changed.');
 		// page.atmo records have keys the editor chooses; they are only ever put.
 		if (isAtmo(input.collection)) error(400, 'page.atmo records are written with putRecord');
 

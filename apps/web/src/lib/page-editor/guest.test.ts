@@ -6,6 +6,8 @@ import { leafOf } from './bridge.ts';
 import { cellOf, kindOf, openEditor } from './document.ts';
 import { importTrial, newGuest, readTrial, trialWriter } from './guest.ts';
 import { profileLinks } from './starter.ts';
+import { elementOf } from './registry.ts';
+import { cardSlot } from '../page/card.ts';
 import { legacySheet } from './sticker-sheet.fixture.ts';
 import { draftImages } from './drafts.ts';
 import { SiteIcons, iconCid } from './site-icons.ts';
@@ -826,6 +828,56 @@ describe('Getting started', () => {
 		ed.start('sections');
 		expect(ed.content.map(kindOf)).toEqual(['text', 'grid']);
 		expect(ed.several).toBe(true);
+	});
+	it('rebinds owner fallbacks on import without changing explicit friends, posts or prose', async () => {
+		const source = editor();
+		source.start('blank');
+		source.setSeveral(true);
+		const guestUrl = `https://bsky.app/profile/${source.did}`;
+		const friend = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+		const uri = `at://${friend}/app.bsky.feed.post/3lcqwrgw7yy33`;
+		const add = (kind: string, settings?: Record<string, unknown>) => {
+			source.slot = cardSlot(source.open);
+			const result = source.addElement(elementOf(kind)!, settings);
+			if ('error' in result) throw new Error(result.error);
+			return result.id;
+		};
+		const friends = add('friends', { friends: [friend] });
+		const book = add('guestbook', {
+			uri,
+			href: `https://bsky.app/profile/${friend}/post/3lcqwrgw7yy33`
+		});
+		const text = add('text', { text: guestUrl });
+		const ids = [
+			'latestPost',
+			'pinnedPost',
+			'blueskyFeed',
+			'recentPopfeedReviews',
+			'atprotocollections',
+			'atmochiPet',
+			'rpgActor'
+		].map((kind) => add(kind));
+		const blank = blankDocument(owner, '3lcqwrgw7yy22');
+		const repo = new FakeRepo(owner);
+		const target = new EditorState(openEditor(repo.host(), blank), async () => blank);
+		const draft = importTrial(source.doc, blank);
+		target.edit((current) => {
+			current.site = draft.site;
+			current.pages = draft.pages;
+			current.tasks = draft.tasks;
+		});
+		for (const id of ids) {
+			const node = JSON.stringify(target.find(id)!.node);
+			expect(node).not.toContain(source.did);
+			expect(node).toContain(owner);
+		}
+		expect(target.settingsOf(target.find(friends)!.node).friends).toEqual([friend]);
+		expect(target.settingsOf(target.find(book)!.node).uri).toBe(uri);
+		expect(target.settingsOf(target.find(text)!.node).text).toBe(guestUrl);
+		expect(JSON.stringify(source.doc)).not.toContain(owner);
+		await target.core.refreshWritable();
+		expect((await target.core.save()).error).toBeFalsy();
+		expect(JSON.stringify([...repo.records.values()]).split(source.did)).toHaveLength(2);
 	});
 	it('imports into an empty editor, then publishes only on request to the new owner', async () => {
 		const source = editor();

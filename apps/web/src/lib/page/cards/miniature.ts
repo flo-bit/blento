@@ -1,5 +1,6 @@
 import { contrast, namedRamp, oklchTo8bit } from '@atmo-dev/kit/page-theme';
 import type { Leaf } from '../types.ts';
+import { demos } from './plyr/starter.ts';
 import {
 	blobRef,
 	label as literal,
@@ -73,10 +74,6 @@ function tint(leaf: Leaf) {
 	return { fill, ink: contrast(rgb, { r: 0, g: 0, b: 0 }) > 4.58 ? '#000000' : '#ffffff' };
 }
 
-// The already credited release from MusicExample and homepage-music-credits.md.
-// Match the exact canonical player, never the page, its title or the node id.
-const demos = 'https://plyr.fm/embed/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
-
 /** A small static alternative to the view. No href, coordinates, live data or raw settings. */
 export function miniCard(leaf: Leaf): MiniCard {
 	const { item, body } = leaf;
@@ -100,7 +97,7 @@ export function miniCard(leaf: Leaf): MiniCard {
 		const title =
 			playerTitle(data.label, 32) || playerTitle(data.title) || playerTitle(leaf.media?.title);
 		const image = leaf.media?.image;
-		const known = !title && !image && provider === 'plyr.fm' && data.href === demos;
+		const known = !title && !image && provider === 'plyr.fm' && data.href === demos.href;
 		const edition =
 			item.cardType === 'plyr-fm-collection'
 				? data.href.includes('/playlist/')
@@ -112,10 +109,10 @@ export function miniCard(leaf: Leaf): MiniCard {
 			kind: 'player',
 			provider,
 			face,
-			title: title || (known ? 'demos' : ''),
+			title: title || (known ? demos.title : ''),
 			image: image && rasterCid.test(image.cid) ? image : undefined,
 			edition: known ? '3 tracks · 12:39' : edition,
-			...(known && { artist: 'David Hawk' })
+			...(known && { artist: demos.artist })
 		};
 	}
 	switch (item.cardType) {

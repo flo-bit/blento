@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { canonicalHost, customHost, disconnectedCanonical, freeCanonical } from './domains.ts';
 import { DELETE, GET, POST } from '../../routes/api/activate-domain/v3/+server.ts';
-import { editCanonical } from '../page-editor/ui/domain-client.ts';
+import { domainRequest, editCanonical } from '../page-editor/ui/domain-client.ts';
 
 vi.mock('$app/env/public', () => ({
 	PUBLIC_DOMAIN: 'https://atmo.page',
@@ -194,6 +194,24 @@ describe('v3 custom domains', () => {
 		expect(keys.get(reverse)).toBe(domain);
 		expect((await request('status')).body.remaining).toBeUndefined();
 	});
+});
+
+it('gives a recovery step after a network or gateway failure without hiding DNS errors', async () => {
+	vi.stubGlobal(
+		'fetch',
+		vi
+			.fn()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValueOnce(new Response('<html>Bad gateway</html>', { status: 502 }))
+			.mockResolvedValueOnce(Response.json({ error: 'Wrong CNAME target.' }, { status: 400 }))
+	);
+	try {
+		for (let i = 0; i < 2; i++)
+			await expect(domainRequest(did, {})).rejects.toThrow('Reopen Domains and try again.');
+		await expect(domainRequest(did, {})).rejects.toThrow('Wrong CNAME target.');
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 describe('draft addresses', () => {

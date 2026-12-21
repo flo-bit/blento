@@ -26,6 +26,7 @@ import {
 } from '#lib/atproto/methods.ts';
 import { contrail, ensureInit, getServerClient } from '#lib/contrail/index.ts';
 import { span } from '#lib/helpers/timing.ts';
+import { publishedAddress } from '#lib/subdomains/canonical.ts';
 import { siteAbsent, siteMissing } from './site-absence.server.ts';
 import type { CacheService } from '#lib/helpers/cache.ts';
 import { sanitize } from '#lib/page/sanitize.ts';
@@ -965,6 +966,13 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 	const icon = pendingIcon
 		? { $type: 'blob', ref: { $link: pendingIcon.cid }, mimeType: pendingIcon.mimeType, size: 0 }
 		: obj(obj(site.icon).image);
+	// Editor views supply the draft candidate to the editor. Public pages must check the
+	// binding, even between publishing a replacement and connecting it.
+	const candidate = siteCanonicalUrl(site);
+	const address = options.loaded
+		? undefined
+		: await publishedAddress({ platform, did, handle, publicationUrl: candidate }, path);
+	const siteCanonical = address ? (address.domain ? address.home : undefined) : candidate;
 	const legacy: WebsiteData = {
 		page: 'blento.self',
 		did,
@@ -973,7 +981,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 			name: str(site.name),
 			description: typeof site.description === 'string' ? site.description : undefined,
 			icon: icon.$type === 'blob' ? (icon as never) : undefined,
-			url: siteCanonicalUrl(site),
+			url: siteCanonical,
 			preferences: { profilePosition: position ?? 'side', hideProfileSection: !position }
 		},
 		profile,
@@ -987,7 +995,6 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 
 	const name = legacy.publication.name || profile.displayName || handle;
 	const title = documentTitle ?? str(page.title);
-	const siteCanonical = siteCanonicalUrl(site);
 	const header = readHeader(page.theme);
 	const favicon = siteImage(site, 'favicon');
 	// A page's own image wins over the site's.
@@ -1036,7 +1043,9 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 				: undefined) ??
 			profile.avatar,
 		canonical:
-			canonical ?? (siteCanonical ? siteCanonical + (path === '/' ? '' : path) : undefined),
+			canonical ??
+			address?.page ??
+			(siteCanonical ? siteCanonical + (path === '/' ? '' : path) : undefined),
 		theme: siteTheme(site.theme, page.theme, options.preset),
 		...(Object.keys(covers).length && { covers }),
 		...(obj(page.theme).shareLayout === true && {
@@ -1103,14 +1112,17 @@ export async function loadShareSource(options: {
 			document = result.share;
 		}
 	}
-	const canonical = siteCanonicalUrl(site);
+	const { domain } = await publishedAddress(
+		{ platform, did, handle, publicationUrl: siteCanonicalUrl(site) },
+		path
+	);
 	return {
 		site,
 		page,
 		repair: loaded.migrated ? undefined : repairGrid,
 		profile: shareProfile(identity.records, did, profile),
 		handle: handle === did ? undefined : handle,
-		domain: canonical ? new URL(canonical).host : undefined,
+		domain,
 		document
 	};
 }

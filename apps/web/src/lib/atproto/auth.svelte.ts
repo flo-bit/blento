@@ -1,6 +1,7 @@
 import { type AppBskyActorDefs } from '@atcute/bluesky';
 import type { Did } from '@atcute/lexicons';
 import { page } from '$app/state';
+import { count } from '#lib/product.ts';
 import {
 	login as oauthLogin,
 	logout as oauthLogout,
@@ -134,6 +135,17 @@ function leaveCustomDomain(): boolean {
 	return true;
 }
 
+function signInStart() {
+	const route = page.route?.id;
+	if (
+		page.data?.homepage ||
+		route === '/(auth)/login' ||
+		route === '/edit/try' ||
+		route === '/[[actor=actor]]/(pages)/edit'
+	)
+		count('sign_in_start');
+}
+
 export async function login(identifier: string, revision?: string) {
 	if (leaveCustomDomain()) return;
 
@@ -142,11 +154,13 @@ export async function login(identifier: string, revision?: string) {
 	if (!handle.startsWith('did:') && !handle.includes('.') && handle.length > 3) {
 		handle += '.bsky.social';
 	}
+	signInStart();
 	await oauthLogin(handle, { returnTo: returnTo(revision) });
 }
 
 export async function signup(revision?: string) {
 	if (leaveCustomDomain()) return;
+	signInStart();
 	await oauthSignup({ returnTo: returnTo(revision) });
 }
 

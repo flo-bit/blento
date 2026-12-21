@@ -2,6 +2,8 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { building, dev } from '$app/env';
 import { RELOGIN_COOKIE, getAuth } from '#lib/atproto/server/oauth.ts';
 import { getPlatform } from '#lib/server/platform.ts';
+import { productPath } from '#lib/product.ts';
+import { productRequest, recordProduct } from '#lib/server/product.ts';
 import { isDidBlocked } from '#lib/helpers/moderation.ts';
 import { isProbePath } from '#lib/helpers/probe-paths.ts';
 import { isPublicPageRoute, resolvePublicPage } from '#lib/helpers/public-page-cache.ts';
@@ -58,6 +60,8 @@ export const handle: Handle = async (input) => {
 };
 
 const handleRequest: Handle = async ({ event, resolve }) => {
+	if (event.request.method === 'POST' && event.url.pathname === productPath)
+		return productRequest(event.request, event.url);
 	// Cheap fallback for alternate hosts/proxies that do not pass through the zone WAF.
 	if (isProbePath(event.url.pathname)) {
 		return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -168,6 +172,8 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			// A thrown redirect (the OAuth callback): Kit adds the jar's cookies to it. Kit refuses
 			// `cookies.set` once `resolve` has finished; then the hint waits for the next request.
 			const change = hint();
+			if (change?.value === '1' && event.url.pathname === '/oauth/callback')
+				recordProduct(event.url.origin, 'sign_in_complete');
 			if (change) {
 				try {
 					event.cookies.set(HINT_COOKIE, change.value, change.options);

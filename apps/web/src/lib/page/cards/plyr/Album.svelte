@@ -15,19 +15,26 @@
 	let {
 		item,
 		player,
-		loadFrame
-	}: {
-		item: PlyrItem;
-		player: PlyrPlayer;
-		loadFrame: () => void;
-	} = $props();
-	const tracks = $derived(item.tracks);
-	const active = $derived(player.item === item);
-	const index = $derived(active ? player.index : 0);
+		loadFrame,
+		preview
+	}: { loadFrame: () => void } & (
+		| { item: PlyrItem; player: PlyrPlayer; preview?: never }
+		| {
+				item?: never;
+				player?: never;
+				preview: { title: string; artist?: string; edition: string; failed: boolean };
+		  }
+	) = $props();
+	const title = $derived(
+		preview?.title ?? (item?.title || (item?.kind === 'album' ? 'Album' : 'Playlist'))
+	);
+	const tracks = $derived(item?.tracks ?? []);
+	const active = $derived(player && item && player.item === item ? player : undefined);
+	const index = $derived(active?.index ?? 0);
 	const song = $derived(tracks[index]);
-	const status = $derived(active ? player.status : 'idle');
-	const elapsed = $derived(active ? player.position : 0);
-	const duration = $derived((active && player.duration) || song.duration);
+	const status = $derived(active?.status ?? 'idle');
+	const elapsed = $derived(active?.position ?? 0);
+	const duration = $derived(active?.duration || song?.duration);
 	const artists = $derived([...new Set(tracks.map((track) => track.artist).filter(Boolean))]);
 	const total = $derived(
 		tracks.every((track) => track.duration) &&
@@ -37,11 +44,11 @@
 	// when advancing through releases with different artwork on individual songs.
 	const cover = $derived(safeSrc(tracks.find((track) => track.artwork)?.artwork));
 	let broken = $state<string>();
-	let list: HTMLDivElement;
+	let list = $state<HTMLDivElement>();
 	const rows = $state<HTMLButtonElement[]>([]);
 	// Keep the playing row visible on long releases without moving the page or stealing focus.
 	$effect(() => {
-		if (!active) return;
+		if (!active || !list) return;
 		const row = rows[index];
 		if (!row) return;
 		if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
@@ -78,109 +85,121 @@
 			{/if}
 		</div>
 		<div class="identity min-w-0">
-			<div class="edition flex items-center justify-between gap-2 text-xs tabular-nums">
+			<div class="edition flex min-h-6 items-center justify-between gap-2 text-xs tabular-nums">
 				<span class="truncate">
-					{tracks.length}
-					{tracks.length === 1 ? 'track' : 'tracks'}{total ? ` · ${time(total)}` : ''}
+					{#if preview}{preview.edition}{:else}
+						{tracks.length}
+						{tracks.length === 1 ? 'track' : 'tracks'}{total ? ` · ${time(total)}` : ''}
+					{/if}
 				</span>
-				<a
-					class="inline-flex min-h-6 shrink-0 items-center gap-0.5 hover:underline"
-					href={safeHref(item.href)}
-					target="_blank"
-					rel="noreferrer"
-				>
-					plyr.fm <Icon img={ArrowUpRight} size={14} />
-				</a>
+				{#if item}<a
+						class="inline-flex min-h-6 shrink-0 items-center gap-0.5 hover:underline"
+						href={safeHref(item.href)}
+						target="_blank"
+						rel="noreferrer"
+					>
+						plyr.fm <Icon img={ArrowUpRight} size={14} />
+					</a>{/if}
 			</div>
-			<strong class="line-clamp-2 wrap-anywhere" class:long={item.title.length > 14}>
-				{item.title || (item.kind === 'album' ? 'Album' : 'Playlist')}
-			</strong>
-			{#if artists.length}
+			<strong class="line-clamp-2 wrap-anywhere" class:long={title.length > 14}>{title}</strong>
+			{#if preview?.artist}
+				<span class="artist block truncate">{preview.artist}</span>
+			{:else if artists.length}
 				<span class="artist block truncate">
 					{artists.length > 2 ? 'Various artists' : artists.join(' · ')}
 				</span>
 			{/if}
 		</div>
-		<div class="tracks" bind:this={list} role="group" aria-label="Tracks">
-			{#each tracks as track, i (i)}
-				{@const current = active && i === index}
+		{#if preview}
+			<div class="transport preview text-sm">
+				{#if preview.failed}
+					<button type="button" class="fallback" onclick={loadFrame}>Load plyr.fm player</button>
+				{:else}
+					<span role="status">Loading plyr.fm…</span>
+				{/if}
+			</div>
+		{:else if item && player}
+			<div class="tracks" bind:this={list} role="group" aria-label="Tracks">
+				{#each tracks as track, i (i)}
+					{@const current = active && i === index}
+					<button
+						type="button"
+						class="track"
+						bind:this={rows[i]}
+						aria-current={current || undefined}
+						aria-label={`${current ? action : 'Play'} ${track.title}${track.artist ? ` by ${track.artist}` : ''}`}
+						onclick={() => player.toggle(item, i)}
+					>
+						<span class="number">
+							{#if current}<Icon
+									img={status === 'playing' ? Pause : Play}
+									fill="currentColor"
+									size={13}
+								/>{:else}{String(i + 1).padStart(2, '0')}{/if}
+						</span>
+						<span class="min-w-0 flex-1">
+							<span class="line-clamp-2 wrap-anywhere">{track.title}</span>
+							{#if artists.length > 2 && track.artist}<small class="block truncate opacity-75">
+									{track.artist}
+								</small>{/if}
+						</span>
+						{#if track.duration}<span class="time">{time(track.duration)}</span>{/if}
+					</button>
+				{/each}
+			</div>
+			<div class="transport">
+				{#if tracks.length > 1}
+					<button
+						type="button"
+						aria-label="Previous track"
+						disabled={!index}
+						onclick={() => player.toggle(item, index - 1)}
+					>
+						<Icon img={SkipBack} size={16} fill="currentColor" />
+					</button>
+				{/if}
 				<button
 					type="button"
-					class="track"
-					bind:this={rows[i]}
-					aria-current={current || undefined}
-					aria-label={`${current ? action : 'Play'} ${track.title}${track.artist ? ` by ${track.artist}` : ''}`}
-					onclick={() => player.toggle(item, i)}
+					class="play"
+					aria-label={`${action} ${song.title}`}
+					onclick={() => player.toggle(item, index)}
 				>
-					<span class="number">
-						{#if current}<Icon
-								img={status === 'playing' ? Pause : Play}
-								fill="currentColor"
-								size={13}
-							/>{:else}{String(i + 1).padStart(2, '0')}{/if}
-					</span>
-					<span class="min-w-0 flex-1">
-						<span class="line-clamp-2 wrap-anywhere">{track.title}</span>
-						{#if artists.length > 2 && track.artist}<small class="block truncate opacity-75">
-								{track.artist}
-							</small>{/if}
-					</span>
-					{#if track.duration}<span class="time">{time(track.duration)}</span>{/if}
+					<Icon
+						img={status === 'loading' ? LoaderCircle : status === 'playing' ? Pause : Play}
+						fill={status === 'loading' ? 'none' : 'currentColor'}
+						size={18}
+					/>
 				</button>
-			{/each}
-		</div>
-		<div class="transport">
-			{#if tracks.length > 1}
-				<button
-					type="button"
-					aria-label="Previous track"
-					disabled={!index}
-					onclick={() => player.toggle(item, index - 1)}
-				>
-					<Icon img={SkipBack} size={16} fill="currentColor" />
-				</button>
-			{/if}
-			<button
-				type="button"
-				class="play"
-				aria-label={`${action} ${song.title}`}
-				onclick={() => player.toggle(item, index)}
-			>
-				<Icon
-					img={status === 'loading' ? LoaderCircle : status === 'playing' ? Pause : Play}
-					fill={status === 'loading' ? 'none' : 'currentColor'}
-					size={18}
-				/>
-			</button>
-			{#if tracks.length > 1}
-				<button
-					type="button"
-					aria-label="Next track"
-					disabled={index === tracks.length - 1}
-					onclick={() => player.toggle(item, index + 1)}
-				>
-					<Icon img={SkipForward} size={16} fill="currentColor" />
-				</button>
-			{/if}
-			{#if status === 'error'}
-				<button type="button" class="fallback" onclick={loadFrame}>Load plyr.fm player</button>
-				<span role="alert" class="sr-only">Playback failed</span>
-			{:else}
-				<input
-					type="range"
-					aria-label={`Seek ${song.title}`}
-					min="0"
-					max={duration || 1}
-					value={elapsed}
-					step="0.1"
-					disabled={!active || !player.duration}
-					aria-valuetext={`${time(elapsed)}${duration ? ` of ${time(duration)}` : ''}`}
-					oninput={(event) => player.seek(event.currentTarget.valueAsNumber)}
-					style={cellStyle({ '--progress': `${duration ? (100 * elapsed) / duration : 0}%` })}
-				/>
-				<span class="time" aria-hidden="true">{time(elapsed)}</span>
-			{/if}
-		</div>
+				{#if tracks.length > 1}
+					<button
+						type="button"
+						aria-label="Next track"
+						disabled={index === tracks.length - 1}
+						onclick={() => player.toggle(item, index + 1)}
+					>
+						<Icon img={SkipForward} size={16} fill="currentColor" />
+					</button>
+				{/if}
+				{#if status === 'error'}
+					<button type="button" class="fallback" onclick={loadFrame}>Load plyr.fm player</button>
+					<span role="alert" class="sr-only">Playback failed</span>
+				{:else}
+					<input
+						type="range"
+						aria-label={`Seek ${song.title}`}
+						min="0"
+						max={duration || 1}
+						value={elapsed}
+						step="0.1"
+						disabled={!active || !player.duration}
+						aria-valuetext={`${time(elapsed)}${duration ? ` of ${time(duration)}` : ''}`}
+						oninput={(event) => player.seek(event.currentTarget.valueAsNumber)}
+						style={cellStyle({ '--progress': `${duration ? (100 * elapsed) / duration : 0}%` })}
+					/>
+					<span class="time" aria-hidden="true">{time(elapsed)}</span>
+				{/if}
+			</div>
+		{/if}
 	</div>
 </div>
 
@@ -285,6 +304,9 @@
 		width: clamp(26px, 9cqmin, 44px);
 		aspect-ratio: 1;
 		border-radius: 100%;
+	}
+	.transport.preview {
+		min-height: clamp(32px, 12cqmin, 54px);
 	}
 	.transport .play {
 		width: clamp(32px, 12cqmin, 54px);

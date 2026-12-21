@@ -9,6 +9,7 @@
 		UserRound
 	} from '@sketchyicons/svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { count } from '#lib/product.ts';
 	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
 	import type { PublishedWebsite } from '#lib/components/qr/website.ts';
 	import { editorViews } from '#lib/website/analytics/analytics.remote.ts';
@@ -196,7 +197,7 @@
 >
 	<div class="grid min-w-0 gap-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
 		{#if dialog === 'Share website' && published}
-			{#key href}<ShareLink {href} {website} />{/key}
+			{#key href}<ShareLink {href} {website} editor onshare={count} />{/key}
 		{:else if dialog === 'Analytics' && stats}
 			{#await stats}
 				<p role="status">Loading page views…</p>

@@ -64,7 +64,7 @@
 	]}
 >
 	{#snippet picture()}
-		{#if !avatar && ed.did === 'did:example:atmo-guest'}
+		{#if !ed.preview && !avatar && ed.did === 'did:example:atmo-guest'}
 			<div
 				class="profile-avatar bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300 font-hand grid size-28 place-items-center rounded-full text-5xl"
 				aria-hidden="true"
@@ -78,7 +78,13 @@
 			{#key avatar}<Avatar
 					src={avatar}
 					style={cellStyle(crop ?? {})}
-					class="profile-avatar border-base-300 dark:border-base-700 size-28 shrink-0 rounded-full border object-cover [&>div]:size-full"
+					class={[
+						'profile-avatar shrink-0 rounded-full border object-cover [&>div]:size-full',
+						ed.preview
+							? 'border-base-400 dark:border-base-800 size-32'
+							: 'border-base-300 dark:border-base-700 size-28',
+						ed.preview && side && '@5xl/wrapper:size-44'
+					]}
 				/>{/key}
 		{/if}
 	{/snippet}
@@ -163,7 +169,7 @@
 	{#if ed.preview}
 		<h1 class="profile-name w-full text-4xl font-bold wrap-anywhere">{name || fallbackName}</h1>
 		{#if (separate || header !== 'bar') && (description || fallbackDescription)}<p
-				class="profile-description text-base-600 dark:text-base-400 whitespace-pre-wrap"
+				class="profile-description text-base-600 dark:text-base-400 wrap-anywhere whitespace-pre-wrap"
 			>
 				{description || fallbackDescription}
 			</p>{/if}

@@ -66,6 +66,9 @@
 	const board = $derived(isBoard(section));
 	let dragging = $state<string | null>(null);
 	let views = $state<Record<string, Leaf>>({});
+	export function isDragging() {
+		return !!dragging;
+	}
 
 	const hit = (a: Cell, b: Cell) =>
 		a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -378,7 +381,7 @@
 					]}
 				>
 					<span
-						class="text-base-700 group-hover/starter:text-accent-600 dark:bg-base-800 dark:text-base-200 dark:group-hover/starter:text-accent-300 grid size-10 place-items-center rounded-full bg-white shadow-sm transition-transform group-hover/starter:scale-110 motion-reduce:transform-none"
+						class="text-base-700 group-hover/starter:text-accent-600 dark:bg-base-800 dark:text-base-200 dark:group-hover/starter:text-accent-300 grid size-10 place-items-center rounded-full bg-white shadow-sm motion-safe:transition-transform motion-safe:group-hover/starter:scale-110"
 					>
 						<Icon img={quick === 'text' ? Type : quick === 'image' ? Image : Plus} size={20} />
 					</span>{label}
@@ -440,8 +443,8 @@
 				// Above the section's width grips, which would otherwise take a tap on its controls.
 				selected && 'z-[11] outline-2',
 				dragging === node.id
-					? 'z-20 scale-[1.03] cursor-grabbing shadow-2xl'
-					: 'transition-all duration-150 motion-reduce:transition-none',
+					? 'z-20 cursor-grabbing shadow-2xl motion-safe:scale-[1.03]'
+					: 'transition-[scale,box-shadow,outline-color] duration-150 motion-reduce:transition-none',
 				!touch && 'hover:outline-accent-500/60 hover:outline-2',
 				!touch && !ed.contentOnly && 'cursor-grab'
 			]}

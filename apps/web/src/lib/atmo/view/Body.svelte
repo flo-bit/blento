@@ -26,6 +26,7 @@
 		{editing}
 		{section}
 		item={leaf.item}
+		media={leaf.media}
 		legacy={(type) => CardDefinitionsByType[type]?.contentComponent}
 	/>
 {:else if body.kind === 'image'}

@@ -209,6 +209,20 @@ export function unlabelCalls(doc: PageDocument): CommandCall[] {
 /** A new, empty cards section. */
 export const newGrid = (id: string) => blankSection('grid', id);
 
+// Kit stamps a new updatedAt on every attempt. Compare everything else, including
+// nested content and media, regardless of the PDS's JSON object key order.
+function pageBody(record: unknown) {
+	return JSON.stringify({ ...obj(record), updatedAt: undefined }, (_, value) =>
+		value && typeof value === 'object' && !Array.isArray(value)
+			? Object.fromEntries(
+					Object.keys(value)
+						.sort()
+						.map((key) => [key, value[key]])
+				)
+			: value
+	);
+}
+
 /**
  * Opens a document in the core editor with stored section labels already converted (not an undo
  * step). The records as read are marked as stored afterwards, so the converted pages count as
@@ -223,23 +237,31 @@ export function openEditor(
 	// migration. Another tab can have published that page since the site check. Only
 	// retry pages this editor already holds; replacing others needs explicit Overwrite.
 	let firstSave: PageDocument | undefined;
-	const guard = (collection: string, rkey: string, swap?: string | null) => {
-		if (!firstSave || collection !== 'page.atmo.page' || !swap) return;
+	const unknownPage = (collection: string, rkey: string, swap?: string | null) => {
+		if (!firstSave || collection !== 'page.atmo.page' || !swap) return false;
 		const known = [...firstSave.pages, ...firstSave.deleted].find((item) => item.rkey === rkey);
-		if (known?.cid !== swap) throw new Error('InvalidSwap');
+		return known?.cid !== swap;
 	};
 	const repo = { ...host.repo };
 	if (host.repo.putRecord)
 		repo.putRecord = async (input) => {
-			guard(input.collection, input.rkey, input.swapRecord);
 			// Drafts and edits from before pins changed shape can still hold one a PDS refuses.
 			const record =
 				input.collection === 'page.atmo.page' ? upgradePins(input.record) : input.record;
+			if (unknownPage(input.collection, input.rkey, input.swapRecord)) {
+				// A refresh after the page write but before site/self loses the in-memory CID.
+				// An identical page needs no write. Never replace a different or moving target.
+				const saved = await host.repo.getRecord(input.repo, input.collection, input.rkey);
+				if (!saved || saved.cid !== input.swapRecord || pageBody(saved.value) !== pageBody(record))
+					throw new Error('InvalidSwap');
+				return { uri: saved.uri, cid: saved.cid };
+			}
 			return host.repo.putRecord!({ ...input, record });
 		};
 	if (host.repo.deleteRecord)
 		repo.deleteRecord = async (input) => {
-			guard(input.collection, input.rkey, input.swapRecord);
+			if (unknownPage(input.collection, input.rkey, input.swapRecord))
+				throw new Error('InvalidSwap');
 			return host.repo.deleteRecord!(input);
 		};
 	const editor = createPageEditor({ ...host, repo }, convert(recoverDrawings(doc)), options);

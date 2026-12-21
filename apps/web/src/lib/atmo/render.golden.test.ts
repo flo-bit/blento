@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { PUBLIC_DOMAIN } from '$app/env/public';
 import { writeColor } from '@atmo-dev/kit/page-editor/core';
 import type { Did } from '@atcute/lexicons';
 import { migrate, type LegacyRecord } from '@blento/legacy-migrate';
@@ -42,7 +43,7 @@ vi.mock('$app/server', async (original) => ({
 		})
 }));
 
-const { loadView } = await import('./view.server.ts');
+const { loadView, loadShareSource } = await import('./view.server.ts');
 const { default: Site } = await import('./view/Site.svelte');
 const { clearDidDocuments } = await import('#lib/atproto/did-documents.ts');
 
@@ -161,6 +162,29 @@ beforeEach(() => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+});
+
+it('uses only a bound address for public metadata, profile links and share cards', async () => {
+	const { did, handle, records }: Bundle = fixture('multipage/bundle.json');
+	const site = records.find((r) => r.uri.endsWith('/page.atmo.site/self'))!;
+	const candidate = 'https://pending.example.org';
+	site.value.canonicalUrl = candidate;
+	network(records, { [did]: handle });
+	for (const bound of [false, true]) {
+		const get = async (host: string) =>
+			bound && host === 'pending.example.org' ? did : 'did:example:other';
+		const platform = { env: { CUSTOM_DOMAINS: { get } } } as unknown as App.Platform;
+		const options = { did, platform, path: '/about', base: `/p/${handle}` };
+		const { view, data } = await loadView(options);
+		const { head } = await render(Site, { props: { view, data } });
+		const home = bound ? candidate : `${PUBLIC_DOMAIN || 'https://atmo.page'}/p/${handle}`;
+		expect(head).toContain(`rel="canonical" href="${home}/about"`);
+		expect(head).toContain(`property="og:url" content="${home}/about"`);
+		expect(data.publication?.url).toBe(bound ? candidate : undefined);
+		expect((await loadShareSource(options))?.domain).toBe(
+			bound ? 'pending.example.org' : undefined
+		);
+	}
 });
 
 describe('golden renders', () => {

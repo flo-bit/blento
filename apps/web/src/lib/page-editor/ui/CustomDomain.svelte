@@ -93,7 +93,7 @@
 				active = domain;
 				onregistration(`https://${domain}`);
 				remaining = result.remaining;
-				message = 'Connected. DNS and certificate changes can take time.';
+				message = 'Your HTTPS certificate may take time. Open your site before sharing the link.';
 				step = 'summary';
 				return;
 			}
@@ -131,7 +131,13 @@
 				Try again
 			</Button>{:else}<p role="status">Loading…</p>{/if}
 	{:else if step === 'summary'}
-		{#if active}<p>{active} is connected.</p>{/if}
+		{#if active}
+			<p>
+				<a class="underline" href={`https://${active}/`} target="_blank" rel="noopener noreferrer">
+					{active}
+				</a> is connected.
+			</p>
+		{/if}
 		{#if remaining}
 			<p>Couldn’t disconnect {remaining}.</p>
 			<Button size="sm" variant="secondary" disabled={busy} onclick={() => run('cleanup')}>
@@ -218,11 +224,21 @@
 				autocomplete="off"
 				autocapitalize="off"
 				bind:value={input}
+				oninput={() => (error = '')}
 				disabled={busy}
 			/>
+			<p>In your domain’s DNS settings, add a CNAME record:</p>
+			<div>
+				<p>Name: <code>{candidate ?? 'www.example.com'}</code></p>
+				<p>Target: <code>{DNS_TARGET}</code></p>
+			</div>
 			<p>
-				Add a CNAME pointing to <code>{DNS_TARGET}</code> at your DNS provider. Verification updates your
-				draft only.
+				Some providers need just <code>www</code> for <code>www.example.com</code>. On Cloudflare,
+				choose DNS only.
+			</p>
+			<p>
+				Save the record, then verify. DNS changes can take time. Verification only updates your
+				draft.
 			</p>
 			{#if input && !candidate}<p>
 					Enter a custom domain without a path or port.
@@ -235,7 +251,7 @@
 		{:else}
 			<p>
 				Connect {draft} now? {active
-					? `This disconnects ${active}. Remove its old DNS record at your provider too.`
+					? `This disconnects ${active}. HTTPS may not work right away. Remove the old DNS record only after the switch succeeds.`
 					: ''}
 			</p>
 		{/if}
@@ -257,7 +273,7 @@
 					disabled={busy || !candidate || candidate === active}
 					onclick={() => run('verify')}
 				>
-					Verify and use in draft
+					{busy ? 'Checking DNS…' : 'Verify and use in draft'}
 				</Button>
 			{:else if step === 'activate'}<Button
 					size="sm"

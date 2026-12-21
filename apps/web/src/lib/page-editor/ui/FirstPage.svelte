@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { count } from '#lib/product.ts';
 	import { onDestroy, type Snippet } from 'svelte';
 	import { Button, Checkbox, Label } from '@atmo-dev/kit';
 	import { page } from '$app/state';
@@ -57,6 +58,7 @@
 		let adopted = false;
 		try {
 			adopted = onpick(copy, include && acceptsLinks(layout) ? links : []);
+			if (adopted) count(layout === 'blank' ? 'start_blank' : 'start_template');
 			if (!adopted) throw Error('This page changed while opening a starter.');
 		} finally {
 			if (!adopted) release(copy.doc);
