@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Button, Icon, Modal, launchConfetti } from '@atmo-dev/kit';
+	import { Button, Icon, Modal } from '@atmo-dev/kit';
 	import { ChevronRight, Globe, Image } from '@sketchyicons/svelte';
+	import { count } from '#lib/product.ts';
 	import ShareLink, { shareDialog } from '#lib/components/qr/ShareLink.svelte';
 	import type { PublishedWebsite } from '#lib/components/qr/website.ts';
 	import { subdomainRoot } from '#lib/subdomains/host.ts';
@@ -74,8 +75,17 @@
 			return;
 		}
 		await tick();
-		dialog?.querySelector('h2')?.focus();
-		void launchConfetti();
+		const heading = dialog?.querySelector('h2');
+		heading?.focus();
+		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			heading?.animate(
+				[
+					{ opacity: 0.4, transform: 'translateY(6px) scale(.96)', transformOrigin: 'left center' },
+					{ opacity: 1, transform: 'none', transformOrigin: 'left center' }
+				],
+				{ duration: 460, easing: 'cubic-bezier(.16, 1, .3, 1)' }
+			);
+		}
 	}
 </script>
 
@@ -101,7 +111,7 @@
 	<div class="grid min-w-0 grid-cols-1 gap-4 text-sm">
 		{#if success}
 			{#if success.details}<p role="status">{success.details}</p>{/if}
-			<ShareLink {href} {website} showView />
+			<ShareLink {href} {website} showView editor onshare={count} />
 		{:else}
 			<div class="border-base-200 dark:border-base-800 overflow-hidden rounded-xl border">
 				{#if pageImage || openGraphImage}

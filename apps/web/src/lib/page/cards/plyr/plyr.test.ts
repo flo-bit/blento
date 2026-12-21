@@ -7,17 +7,24 @@ import { render } from 'svelte/server';
 import { withoutGlobalFetch } from '@atmo-dev/kit/page-sources';
 import { PlyrPlayer } from '@atmo-dev/kit/plyr';
 import Album from './Album.svelte';
+import { demos } from './starter.ts';
 import { PAGE_HOST, type PageViewHost } from '../../context.ts';
 import { VIEWS } from '../views.ts';
 
 const host: PageViewHost = { did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', blobUrl: () => undefined };
 
-async function draw(cardType: string, href: unknown, editing = false, look?: string) {
+async function draw(
+	cardType: string,
+	href: unknown,
+	editing = false,
+	look?: string,
+	title?: string
+) {
 	const { result, attempts } = await withoutGlobalFetch(() =>
 		render(VIEWS[cardType], {
 			props: {
 				node: { id: 'n', kind: 'leaf' },
-				data: { settings: { href, look } },
+				data: { settings: { href, look }, media: { title } },
 				live: undefined,
 				editing
 			},
@@ -43,10 +50,19 @@ describe('plyr.fm card', () => {
 		});
 	}
 
-	it('keeps the existing server shell for Album without embedding live metadata', async () => {
-		const href = 'https://plyr.fm/embed/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
-		const html = await draw('plyr-fm-collection', href, false, 'album');
-		expect(html).toBe(await draw('plyr-fm-collection', href));
+	it('shows the credited starter sleeve only for the exact release and Album look', async () => {
+		const album = (href: string, title?: string) =>
+			draw('plyr-fm-collection', href, false, 'album', title);
+		const html = await album(demos.href);
+		expect(html).toContain('demos');
+		expect(html).toContain('David Hawk');
+		expect(html).toContain('3 tracks · 12:39');
+		expect(html).not.toMatch(/<img|<button|<iframe|<audio|<input/);
+		expect(await draw('plyr-fm-collection', demos.href, false, 'auto')).not.toContain('David Hawk');
+		const other = `${demos.href}x`;
+		expect(await album(other)).not.toContain('David Hawk');
+		expect(await album(other, 'Night music')).toContain('Night music');
+		expect(await album(other, 'https://example.org')).not.toContain('example.org');
 	});
 
 	it('omits missing artists and incomplete totals without losing track controls or known durations', () => {

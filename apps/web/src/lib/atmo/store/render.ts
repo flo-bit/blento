@@ -69,8 +69,11 @@ import { safePath } from './links.ts';
  * 37: link to share cards with the opening Grid's responsive miniature.
  * 38: Gallery, Carousel and player miniatures, stored captions, Grid finishes and map credits.
  * 39: Links and Text miniatures, visible profile pictures and nested section visibility hints.
+ * 40: Three independent builds used this version for Album and RSS first paint,
+ *     Umami removal, and canonical URLs based on verified domains.
+ * 41: Render all three changes together, invalidating each version 40 variant.
  */
-export const RENDER_VERSION = 39;
+export const RENDER_VERSION = 41;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

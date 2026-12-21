@@ -218,6 +218,7 @@
 		collisionPadding={padding}
 		{onCloseAutoFocus}
 		aria-label={title}
+		data-editor-popover={center ? 'center' : 'anchor'}
 		class={cn(
 			'border-base-300 dark:border-base-600 dark:bg-base-800 max-h-[min(34rem,calc(100dvh-2rem),var(--bits-popover-content-available-height,100dvh))] w-80 overflow-y-auto rounded-2xl bg-white shadow-[0_3px_8px_#0001,0_14px_48px_#0002] dark:shadow-[0_14px_48px_#0007]',
 			className
@@ -227,3 +228,21 @@
 		{@render children()}
 	</Popover>
 {/if}
+
+<style>
+	/* Bits positions the outer wrapper and reports the final side after collision handling. */
+	@media (prefers-reduced-motion: no-preference) {
+		:global([data-editor-popover='anchor']) {
+			transform-origin: var(--bits-floating-transform-origin, center);
+		}
+		:global([data-editor-popover][data-state='open']) {
+			animation: open-panel 140ms cubic-bezier(0.2, 0.75, 0.25, 1);
+		}
+	}
+	@keyframes open-panel {
+		from {
+			opacity: 0;
+			scale: 0.97;
+		}
+	}
+</style>

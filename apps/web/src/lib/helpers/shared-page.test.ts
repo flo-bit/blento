@@ -19,9 +19,13 @@ const cache = {
 	match: vi.fn(async (key: Request) => store.get(key.url)?.clone()),
 	put: vi.fn(async (key: Request, response: Response) => void store.set(key.url, response))
 };
+const product = vi.fn();
 const writeDataPoint = vi.fn();
 vi.mock('#lib/server/platform.ts', () => ({
-	getPlatform: () => ({ env: { ANALYTICS: { writeDataPoint } }, caches: { default: cache } })
+	getPlatform: () => ({
+		env: { ANALYTICS: { writeDataPoint }, PRODUCT_EVENTS: { writeDataPoint: product } },
+		caches: { default: cache }
+	})
 }));
 
 const { handle } = await import('../../hooks.server');
@@ -98,6 +102,34 @@ beforeEach(() => {
 	});
 });
 
+it('counts only a callback that establishes sign-in and preserves the redirect', async () => {
+	const redirect = new Response(null, { status: 303 });
+	for (const success of [false, true]) {
+		auth.handle.mockImplementationOnce(async ({ event }) => {
+			if (success) event.cookies.set('did', 'new', { path: '/' });
+			throw redirect;
+		});
+		await expect(
+			handle({ event: event('https://atmo.page/oauth/callback', ''), resolve: render })
+		).rejects.toBe(redirect);
+		expect(product).toHaveBeenCalledTimes(success ? 1 : 0);
+	}
+	expect(product).toHaveBeenCalledWith({ blobs: ['sign_in_complete'] });
+	expect(writeDataPoint).not.toHaveBeenCalled();
+});
+
+it('keeps the count endpoint out of sessions, owner metrics and page rendering', async () => {
+	const ev = event('https://atmo.page/api/product-event', '', undefined, 'POST');
+	ev.request.headers.set('Origin', 'null');
+	ev.request.headers.set('Sec-Fetch-Site', 'same-origin');
+	ev.request.headers.set('X-Atmo-Event', 'home');
+	expect((await handle({ event: ev, resolve: render })).status).toBe(204);
+	expect(product).toHaveBeenCalledWith({ blobs: ['home'] });
+	expect(auth.handle).not.toHaveBeenCalled();
+	expect(render).not.toHaveBeenCalled();
+	expect(writeDataPoint).not.toHaveBeenCalled();
+});
+
 describe('shared public pages', () => {
 	it('anonymous and signed-in visitors get the same bytes from one cached copy', async () => {
 		const url = 'https://atmo.page/p/alice.test';
@@ -126,6 +158,7 @@ describe('shared public pages', () => {
 		for (let i = 0; i < 3; i++) await handle({ event: event(url, ''), resolve: render });
 		expect(render).toHaveBeenCalledOnce();
 		expect(writeDataPoint).toHaveBeenCalledTimes(3);
+		expect(product).not.toHaveBeenCalled();
 		expect(writeDataPoint).toHaveBeenLastCalledWith({
 			indexes: ['did:plc:alice'],
 			blobs: ['did:plc:alice', 'alice.test', 'self', '', '']

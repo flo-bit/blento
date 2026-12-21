@@ -224,7 +224,10 @@
 					"migrations_dir": "migrations/subdomains"
 				}
 			],
-			"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "atmo_page_pageviews" }],
+			"analytics_engine_datasets": [
+				{ "binding": "ANALYTICS", "dataset": "atmo_page_pageviews" },
+				{ "binding": "PRODUCT_EVENTS", "dataset": "atmo_page_product" }
+			],
 			"triggers": { "crons": ["*/5 * * * *"] }
 		},
 		"staging": {

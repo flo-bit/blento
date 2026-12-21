@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { siBluesky } from 'simple-icons';
 	import Button from '../../components/Button.svelte';
 	import { getPageHost } from '../../context.ts';
@@ -9,7 +8,7 @@
 	import PostReader from '../fit/PostReader.svelte';
 	import type { FitPost } from '../fit/types.ts';
 	import LiveStatus from '../LiveStatus.svelte';
-	import { nodeFor } from '../live.svelte.ts';
+	import { nodeFor, useLive } from '../live.svelte.ts';
 	import * as loads from '../loads.ts';
 	import type { ViewProps } from '../views.ts';
 	import AppExample from '../apps/AppExample.svelte';
@@ -29,12 +28,21 @@
 	const auto = $derived(section?.kind === 'guestbook');
 
 	type Reply = { $type: string; post: unknown };
-	// svelte-ignore state_referenced_locally
-	const stored = data?.loaded as Reply[] | undefined;
-	let replies = $state.raw<Reply[]>(stored ?? []);
-	let fresh = $state.raw<Reply[]>();
-	let pending = $state(true);
-	let unavailable = $state(false);
+	const stored = $derived(data?.loaded as Reply[] | undefined);
+	const uri = $derived(String(settings.uri ?? ''));
+	const live = useLive<Reply[]>(
+		host,
+		(sources) =>
+			loads.guestbook(nodeFor('guestbook', settings, host.did), sources) as Promise<
+				Reply[] | undefined
+			>,
+		() => !uri,
+		() => uri
+	);
+	const pending = $derived(live.pending);
+	const unavailable = $derived(!live.value && !stored);
+	let shown = $state.raw<Reply[]>();
+	const replies = $derived(shown ?? stored ?? []);
 	let paged = $state(false);
 	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 	const posts = $derived(toFitPosts(replies));
@@ -45,31 +53,18 @@
 	const fill = $derived([1, 2, 3].map((cols) => Math.min(6, Math.ceil(posts.length / cols) || 1)));
 	const count = $derived(`${posts.length} ${posts.length === 1 ? 'reply' : 'replies'}`);
 
-	onMount(async () => {
-		const sources = settings.uri ? host.liveSources?.() : undefined;
-		if (!settings.uri || !sources) {
-			unavailable = !stored;
-			pending = false;
-			return;
-		}
-		try {
-			const result = (await loads.guestbook(nodeFor('guestbook', settings, host.did), sources)) as
-				Reply[] | undefined;
-			if (result?.length) fresh = result;
-			unavailable = !result && !stored;
-		} catch (e) {
-			unavailable = !stored;
-			console.error('Failed to load guestbook replies', e);
-		}
-		pending = false;
+	// Change source and Undo keep the card mounted. Never show the previous thread's replies.
+	$effect(() => {
+		void uri;
+		shown = undefined;
+		reading = undefined;
+		paged = false;
 	});
 
 	// New replies wait for a visitor who is reading one or has paged on, so nothing moves
 	// under them. They arrive once the book is back at its first page.
 	$effect(() => {
-		if (!fresh || reading || paged) return;
-		replies = fresh;
-		fresh = undefined;
+		if (live.value?.length && !reading && !paged) shown = live.value;
 	});
 </script>
 

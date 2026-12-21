@@ -51,7 +51,13 @@ export function importTrial(source: PageDocument, target: PageDocument) {
 	const home = target.pages[0].rkey;
 	// Only rewrite references, not occurrences of IDs in prose or URLs to other people.
 	const draft = toDraft(recoverDrawings(source));
-	const rewrite = (value: unknown): unknown => {
+	// Owner queries are symbolic, but their portable fallback links contain the draft DID.
+	const ownerLinks = new Map(
+		['https://bsky.app/profile/', 'https://popfeed.social/profile/', 'https://pdsls.dev/at://'].map(
+			(prefix) => [prefix + guest, prefix + target.did] as const
+		)
+	);
+	const rewrite = (value: unknown, fallback = false): unknown => {
 		if (typeof value === 'string') {
 			if (value === guest) return target.did;
 			if (value.startsWith(`at://${guest}/`))
@@ -59,9 +65,16 @@ export function importTrial(source: PageDocument, target: PageDocument) {
 					.replace(`at://${guest}/page.atmo.page/${first}`, `at://${guest}/page.atmo.page/${home}`)
 					.replace(`at://${guest}/`, `at://${target.did}/`);
 		}
-		if (Array.isArray(value)) return value.map(rewrite);
+		if (Array.isArray(value)) return value.map((entry) => rewrite(entry));
 		if (value && typeof value === 'object')
-			return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v)]));
+			return Object.fromEntries(
+				Object.entries(value).map(([k, v]) => [
+					k,
+					fallback && k === 'uri' && typeof v === 'string'
+						? (ownerLinks.get(v) ?? rewrite(v))
+						: rewrite(v, k === 'fallback')
+				])
+			);
 		return value;
 	};
 	draft.did = target.did;

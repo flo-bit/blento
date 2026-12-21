@@ -11,6 +11,7 @@
 	let { item = $bindable() }: SettingsComponentProps = $props();
 
 	let dids = $derived((item.cardData.friends ?? []) as string[]);
+	const lastFriend = $derived(item.id !== 'new' && dids.length === 1);
 
 	let profiles = $state<Record<string, FriendsProfile | null>>({});
 
@@ -34,7 +35,7 @@
 	function addFriend(actor: { did: string; handle: string }) {
 		query = '';
 		if (!item.cardData.friends) item.cardData.friends = [];
-		if (item.cardData.friends.includes(actor.did)) return;
+		if (dids.length >= 25 || dids.includes(actor.did)) return;
 		item.cardData.friends = [...item.cardData.friends, actor.did];
 		fetchProfile(actor.did);
 	}
@@ -56,22 +57,24 @@
 					<span class="text-base-700 dark:text-base-200 flex-1 truncate text-sm">
 						{profile === undefined ? 'Loading…' : (profile?.handle ?? did)}
 					</span>
-					<button
-						type="button"
-						class="text-base-400 dark:text-base-500 shrink-0 cursor-pointer rounded-md p-1 hover:text-rose-500"
-						aria-label="Remove friend"
-						onclick={() => removeFriend(did)}
-					>
-						<svg
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							class="size-4"
+					{#if !lastFriend}
+						<button
+							type="button"
+							class="text-base-400 dark:text-base-500 shrink-0 cursor-pointer rounded-md p-1 hover:text-rose-500"
+							aria-label="Remove friend"
+							onclick={() => removeFriend(did)}
 						>
-							<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-						</svg>
-					</button>
+							<svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								class="size-4"
+							>
+								<path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+							</svg>
+						</button>
+					{/if}
 				</div>
 			{/each}
 		</div>
@@ -79,11 +82,15 @@
 		<p class="text-base-500 dark:text-base-400 text-xs">No friends added yet.</p>
 	{/if}
 
-	<ActorSearchField
-		bind:value={query}
-		{searchActors}
-		onSelect={addFriend}
-		label="Add a friend"
-		placeholder="Add a friend by handle"
-	/>
+	{#if dids.length < 25}
+		<ActorSearchField
+			bind:value={query}
+			{searchActors}
+			onSelect={addFriend}
+			label="Add a friend"
+			placeholder="Add a friend by handle"
+		/>
+	{:else}
+		<p class="text-base-500 dark:text-base-400 text-xs">Up to 25 friends per card.</p>
+	{/if}
 </SettingsSection>

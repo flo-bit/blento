@@ -244,7 +244,8 @@ test('split: two uploaded cards keep independent crops and one Undo restores a r
 	await upload('right');
 	await expect(split.locator('img')).toHaveCount(2);
 	const right = split.locator('[data-split-side=copy]');
-	await right.getByRole('button', { name: 'Crop image' }).click();
+	await right.getByRole('button', { name: 'Edit image' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Crop', exact: true }).click();
 	await page.getByRole('slider', { name: 'Zoom' }).fill('175');
 	await button(page, 'Done').click();
 	await changeCard(page, 'left');
@@ -279,9 +280,18 @@ test('split: edit two texts inline, then replace one with a live card', async ({
 		await expect(split.getByText(`On the ${side}`)).toBeVisible();
 	}
 	await changeCard(page, 'right');
-	await button(page, 'Blog posts').click();
-	await button(page, 'Add card').click();
-	await expect(split.getByRole('button', { name: /Edit feed/ })).toBeVisible();
+	const url = 'https://journal.example/rss';
+	await page.route('**/api/article-discovery?*', (route) =>
+		route.fulfill({ json: { kind: 'feed', url, feed: url } })
+	);
+	await page.route('**/*getRssFeed?*', (route) =>
+		route.fulfill({ json: { feed: { url }, items: [] } })
+	);
+	await button(page, 'Articles').click();
+	await page.getByLabel('Article, blog, feed or Atmosphere handle').fill(url);
+	await button(page, 'Find').click();
+	await button(page, 'Recent articles').click();
+	await expect(split.getByRole('button', { name: /^Edit source: RSS feed/ })).toBeVisible();
 	await expect(split.getByText('On the left')).toBeVisible();
 	await button(page, 'Undo').click();
 	await button(page, 'Preview').click();
@@ -297,7 +307,8 @@ test('split: photo, alt text, responsive ordering and undo remove', async ({ pag
 	await field(page, 'URL').fill('github.com/example');
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await photo(page);
-	await button(page, 'Crop image').click();
+	await button(page, 'Edit image').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Crop', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('slider', { name: 'Zoom' }).fill('200');
 	const view = button(page, 'Reposition image');
@@ -314,7 +325,7 @@ test('split: photo, alt text, responsive ordering and undo remove', async ({ pag
 	await field(page, 'Alt text').fill('Two color swatches');
 	await page.getByRole('radio', { name: 'Right', exact: true }).click();
 	await page.getByRole('radio', { name: 'Photo first', exact: true }).click();
-	await button(page, 'Remove photo').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Remove photo' }).click();
 	await page.keyboard.press('Escape');
 	const split = page.locator('[data-story=split]');
 	await expect(split.locator('img')).toHaveCount(0);
@@ -386,6 +397,48 @@ test.describe('small screen', () => {
 		isMobile: true,
 		colorScheme: 'dark'
 	});
+	test('phone Preview wraps a contact address and uses the published profile fallback', async ({
+		page
+	}) => {
+		await field(page, 'Site name').fill('West Light');
+		const bio = 'Portraits: bookings@westlightphotography.example';
+		await field(page, 'Description').fill(bio);
+		await button(page, 'Preview').tap();
+		const profile = page.locator('[data-profile]');
+		await expect(profile.locator('.profile-avatar svg')).toBeVisible();
+		await expect(profile.locator('.profile-avatar')).toHaveCSS('width', '128px');
+		const description = profile.getByText(bio);
+		await expect(description).toBeVisible();
+		expect(await description.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	});
+	test('an inline question stays above a simulated phone keyboard without chasing pinch zoom', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await add(page, 'Accordion');
+		await field(page, 'Question').fill('Where do we meet?');
+		await field(page, 'Answer').fill('Upstairs at the old library.');
+		await button(page, 'Add question').tap();
+		const next = field(page, 'Question').last();
+		await expect(next).toBeFocused();
+		const bottom = () => next.evaluate((el) => el.getBoundingClientRect().bottom);
+		const resize = (scale: number) =>
+			page.evaluate(async (scale) => {
+				const viewport = window.visualViewport!;
+				Object.defineProperties(viewport, {
+					height: { configurable: true, value: 310 },
+					scale: { configurable: true, value: scale }
+				});
+				viewport.dispatchEvent(new Event('resize'));
+				await new Promise(requestAnimationFrame);
+			}, scale);
+		await resize(1.5);
+		expect(await bottom()).toBeGreaterThan(310);
+		await resize(1);
+		await expect.poll(bottom).toBeLessThan(310);
+		await page.keyboard.type('How much?');
+		await expect(next).toHaveValue('How much?');
+	});
 	test('Split: touch swaps the stack and restores the title group in one edit', async ({
 		page
 	}, info) => {
@@ -420,15 +473,23 @@ test.describe('small screen', () => {
 			else {
 				await section.getByLabel('Upload images').setInputFiles('static/home/corgi.webp');
 			}
-			await section.getByRole('button', { name: 'Edit image' }).tap();
-			await button(page, 'Close dialog').tap();
 			const image = section.locator(kind === 'Gallery' ? 'img[data-photo]' : 'img');
 			await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-			const toggle = section.getByRole('button', { name: 'Crop image' });
-			const before = await toggle.boundingBox();
-			await toggle.tap();
-			expect(await button(page, 'Done').boundingBox()).toEqual(before);
-			if (kind === 'Split') await expect(button(page, 'Replace photo')).toBeHidden();
+			await section.getByRole('button', { name: 'Edit image' }).tap();
+			if (kind === 'Split') {
+				await button(page, 'Close dialog').tap();
+				await image.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+				const toggle = section.getByRole('button', { name: 'Crop image' });
+				const before = await toggle.boundingBox();
+				await toggle.tap();
+				expect(await button(page, 'Done').boundingBox()).toEqual(before);
+				await expect(button(page, 'Replace photo')).toBeHidden();
+			} else {
+				await page
+					.getByRole('dialog', { name: 'Edit image' })
+					.getByRole('button', { name: 'Crop' })
+					.tap();
+			}
 			const frame = button(page, 'Reposition image');
 			const box = (await frame.boundingBox())!;
 			const x = box.x + box.width / 2,
@@ -436,6 +497,12 @@ test.describe('small screen', () => {
 			await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
 			const zoom = page.getByRole('slider', { name: 'Zoom' });
 			const slider = (await zoom.boundingBox())!;
+			if (kind === 'Gallery') {
+				const done = (await button(page, 'Done').boundingBox())!;
+				expect(done.y).toBe(slider.y);
+				expect(done.x).toBeGreaterThan(slider.x + slider.width);
+				expect(done.x + done.width).toBeLessThanOrEqual(box.x + box.width);
+			}
 			expect(slider.y).toBeGreaterThan(box.y);
 			expect(slider.y + slider.height).toBeLessThan(box.y + box.height);
 			await zoom.tap();

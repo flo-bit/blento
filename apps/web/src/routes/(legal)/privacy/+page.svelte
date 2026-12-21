@@ -112,6 +112,11 @@
 	Individual visitors are not tracked across pages or sessions, and no persistent identifier is
 	stored on your device.
 </p>
+<p>
+	Separately, we use the same service to count builder visits, page starts, edits, sign-ins,
+	publishing and sharing. These counters record only predefined actions, not your content, account,
+	web address or a visitor identifier.
+</p>
 <ul>
 	<li><strong>Purpose:</strong> understanding aggregate site usage to guide improvements.</li>
 	<li>

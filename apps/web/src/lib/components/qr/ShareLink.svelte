@@ -6,7 +6,7 @@
 
 <script lang="ts">
 	import { Button, Icon } from '@atmo-dev/kit';
-	import { Copy, Download, Share2, ArrowUpRight } from '@sketchyicons/svelte';
+	import { Check, Copy, Download, Share2, ArrowUpRight } from '@sketchyicons/svelte';
 	import QRCodeDisplay from '#lib/page/components/QRCodeDisplay.svelte';
 	import { publicWebsite, type PublishedWebsite } from './website.ts';
 
@@ -15,12 +15,16 @@
 		icon,
 		iconColor,
 		website,
+		onshare,
+		editor = false,
 		showView = false
 	}: {
 		href: string;
 		icon?: string;
 		iconColor?: string;
 		website?: PublishedWebsite;
+		onshare?: (action: 'share_copy' | 'share_native') => void;
+		editor?: boolean;
 		showView?: boolean;
 	} = $props();
 	let png = $state('');
@@ -63,6 +67,7 @@
 		const id = ++attempt;
 		try {
 			await navigator.clipboard.writeText(href);
+			onshare?.('share_copy');
 			if (id !== attempt) return;
 			status = '';
 			copied = id;
@@ -79,6 +84,7 @@
 		status = '';
 		try {
 			await navigator.share({ url: href });
+			onshare?.('share_native');
 		} catch (error) {
 			if (id === attempt && !(error instanceof Error && error.name === 'AbortError')) {
 				status = 'Couldn’t share. Copy the link instead.';
@@ -115,7 +121,7 @@
 				data-autofocus
 				onclick={copy}
 			>
-				{#if website}<Icon img={Copy} size={16} />{/if}
+				{#if website}<Icon img={editor && copied ? Check : Copy} size={16} />{/if}
 				<span class="grid">
 					<span class="col-start-1 row-start-1" class:invisible={!!copied}>Copy link</span>
 					<span class="col-start-1 row-start-1" class:invisible={!copied}>Copied</span>

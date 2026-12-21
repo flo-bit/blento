@@ -1,4 +1,5 @@
 /** Orbit is a listening journal, not the featured musician’s own site. */
+import { demos } from '#lib/page/cards/plyr/starter.ts';
 import { withSectionLook } from '#lib/page/section-look.ts';
 import { grid, place, siteOf, written, type Section } from './preview-content.ts';
 import { prose } from './preview-notes.ts';
@@ -19,12 +20,7 @@ export const music = (): Section[] => [
 			place(heading('name-page', journal.name, 'display'), [0, 0, 3, 2], [0, 0, 2, 1]),
 			place(heading('intro', journal.description, 'auto'), [3, 0, 3, 2], [2, 0, 6, 1]),
 			place(
-				written(
-					'album',
-					'plyr-fm-collection',
-					{ href: 'https://plyr.fm/embed/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s' },
-					{ style: { look: 'album' } }
-				),
+				written('album', 'plyr-fm-collection', { href: demos.href }, { style: { look: 'album' } }),
 				[0, 2, 8, 13],
 				[0, 1, 8, 4]
 			)

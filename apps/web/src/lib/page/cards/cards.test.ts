@@ -214,6 +214,30 @@ describe('card types off Item', () => {
 		});
 	}
 
+	it('serves preloaded RSS entries, including the empty state, without a live read', async () => {
+		const feed = (loaded?: unknown[]) =>
+			render(VIEWS.rssFeed, {
+				props: {
+					node: { id: 'n', kind: 'leaf' },
+					data: { settings: { href: 'https://blog.example/feed.xml', itemCount: 1 }, loaded },
+					live: undefined,
+					editing: false
+				},
+				context: new Map([[PAGE_HOST, host]])
+			}).body;
+		const { result, attempts } = await withoutGlobalFetch(() =>
+			feed([
+				{ title: 'First post', href: 'javascript:alert(1)' },
+				{ title: 'Second post', href: 'https://blog.example/second' }
+			])
+		);
+		expect(attempts).toEqual([]);
+		expect(result).toContain('First post');
+		expect(result).not.toMatch(/Loading feed|Second post|javascript:/);
+		expect(feed([])).toContain('No posts to show');
+		expect(feed()).toContain('role="status"');
+	});
+
 	it("edit hints follow the host's canEdit (the existing editor passes editing: false)", async () => {
 		const draw = (canEdit: boolean) =>
 			render(VIEWS.publicationList, {

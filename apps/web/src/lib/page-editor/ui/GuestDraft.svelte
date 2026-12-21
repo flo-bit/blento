@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, Modal } from '@atmo-dev/kit';
 	import { tick, untrack } from 'svelte';
+	import { count } from '#lib/product.ts';
 	import { user } from '#lib/atproto/index.ts';
 	import { atProtoLoginModalState } from '#lib/atproto/LoginModal.svelte';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -57,10 +58,13 @@
 		if (status === 'failed') return 'Go back to your draft and retry saving before switching.';
 		if (!canDiscard()) return 'Saving your draft…';
 	}
-	export async function replace(copy: Copy, current: () => boolean) {
+	export async function replace(copy: Copy, current: () => boolean, blank: boolean) {
 		const allowed = () => current() && canDiscard() && !user.pending && !user.isLoggedIn;
 		if (!allowed()) return;
-		if (await guest.writer.replace(copy, allowed)) return reload();
+		if (await guest.writer.replace(copy, allowed)) {
+			count(blank ? 'start_blank' : 'start_template');
+			return reload();
+		}
 		if (allowed()) conflict = true;
 	}
 	export function confirmDiscard() {
@@ -175,6 +179,7 @@
 	data-guest-draft={conflict ? 'conflict' : buffered && status !== 'failed' ? 'editing' : status}
 	loading={open && !user.did && !conflict && status !== 'failed' && !ed.projects}
 	onclick={() => {
+		if (!ed.projects) count('publish_intent');
 		ed.mapSnapshots.beforePublish();
 		open = true;
 	}}

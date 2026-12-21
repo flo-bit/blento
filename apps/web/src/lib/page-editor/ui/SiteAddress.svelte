@@ -29,6 +29,8 @@
 	let available = $state('');
 	let error = $state('');
 	let checking = $state(false);
+	let checkFailed = $state(false);
+	let recheck = $state(0);
 	let mode = $state<'overview' | 'name' | 'release' | 'rename'>('overview');
 	let draftUrl = $derived(freeCanonical(ed.doc.site.value.canonicalUrl, current));
 	let generation = 0;
@@ -66,6 +68,8 @@
 
 	$effect(() => {
 		if (!open || !loaded || mode !== 'name') return;
+		void recheck;
+		checkFailed = false;
 		const value = name;
 		const did = owner;
 		error = available = '';
@@ -80,7 +84,10 @@
 				if (result.available) available = value;
 				else error = result.error || 'That address isn’t available.';
 			} catch {
-				if (!abort.signal.aborted) error = 'Couldn’t check that address. Try again.';
+				if (!abort.signal.aborted) {
+					checkFailed = true;
+					error = 'Couldn’t check that address.';
+				}
 			} finally {
 				if (!abort.signal.aborted) checking = false;
 			}
@@ -251,9 +258,13 @@
 					>
 						{current ? 'Cancel' : 'Not now'}
 					</Button>
-					<Button type="submit" loading={busy} disabled={!name || available !== name || busy}>
-						{current ? 'Next' : 'Claim address'}
-					</Button>
+					{#if checkFailed}
+						<Button type="button" onclick={() => recheck++}>Try again</Button>
+					{:else}
+						<Button type="submit" loading={busy} disabled={!name || available !== name || busy}>
+							{current ? 'Next' : 'Claim address'}
+						</Button>
+					{/if}
 				</div>
 			</form>
 		{:else}

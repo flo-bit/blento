@@ -3,29 +3,36 @@
 	import Input from '#lib/components/ui/Input.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Textarea from '#lib/components/ui/Textarea.svelte';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { getDidContext } from '#lib/website/data/context.ts';
 	import Modal from '#lib/components/modal/Modal.svelte';
 	import type { CreationModalComponentProps } from '../../types';
 	import { createPost } from '#lib/atproto/methods.ts';
 	import { user } from '#lib/atproto/auth.svelte.ts';
-	import { parseBlueskyPostUrl } from '../BlueskyPostCard/utils';
+	import { postLink } from '#lib/page-blocks/community/model.ts';
 
 	let { item = $bindable(), oncreate, oncancel }: CreationModalComponentProps = $props();
 
-	let mode = $state<'create' | 'existing'>('create');
+	const owner = getDidContext();
+	const canPost = $derived(!!owner && owner !== 'did:example:atmo-guest' && user.did === owner);
+	let mode = $state<'create' | 'existing'>(
+		untrack(() => (canPost && !item.cardData.href ? 'create' : 'existing'))
+	);
+	const creating = $derived(canPost && mode === 'create');
 	let postField = $state<HTMLTextAreaElement | null>(null);
 	let urlField = $state<HTMLInputElement | null>(null);
 
 	// Each mode has one field: put the cursor in it.
 	async function setMode(next: 'create' | 'existing') {
 		mode = next;
+		errorMessage = '';
 		await tick();
 		(next === 'create' ? postField : urlField)?.focus();
 	}
 
-	const profileUrl = `https://blento.app/${user.profile?.handle ?? ''}`;
-	let postText = $state(`Comment on this post to appear on my Blento! ${profileUrl}`);
-	let postUrl = $state('');
+	const profileUrl = `https://atmo.page/p/${owner}`;
+	let postText = $state(`Reply to sign my guestbook! ${profileUrl}`);
+	let postUrl = $state<string>(untrack(() => item.cardData.href ?? ''));
 	let isPosting = $state(false);
 	let errorMessage = $state('');
 
@@ -60,6 +67,7 @@
 	}
 
 	async function handleCreateNew() {
+		if (!canPost || isPosting) return;
 		if (!postText.trim()) {
 			errorMessage = 'Post text cannot be empty.';
 			return;
@@ -70,12 +78,12 @@
 
 		try {
 			const facets = buildFacets(postText, profileUrl);
-			const response = await createPost({ text: postText, facets });
+			const response = await createPost({ expectedDid: owner, text: postText, facets });
 
 			item.cardData.uri = response.uri;
 
 			const rkey = response.uri.split('/').pop();
-			item.cardData.href = `https://bsky.app/profile/${user.profile?.handle}/post/${rkey}`;
+			item.cardData.href = `https://bsky.app/profile/${owner}/post/${rkey}`;
 
 			oncreate();
 		} catch (err) {
@@ -88,22 +96,21 @@
 
 	function handleExisting() {
 		errorMessage = '';
-		const parsed = parseBlueskyPostUrl(postUrl.trim());
+		const parsed = postLink(postUrl);
 
 		if (!parsed) {
-			errorMessage =
-				'Invalid URL. Please enter a valid Bluesky post URL (e.g., https://bsky.app/profile/handle/post/...)';
+			errorMessage = 'Paste a Bluesky post URL, not a profile.';
 			return;
 		}
 
-		item.cardData.uri = `at://${parsed.handle}/app.bsky.feed.post/${parsed.rkey}`;
-		item.cardData.href = postUrl.trim();
+		item.cardData.uri = parsed.uri;
+		item.cardData.href = parsed.href;
 
 		oncreate();
 	}
 
 	async function handleSubmit() {
-		if (mode === 'create') {
+		if (creating) {
 			await handleCreateNew();
 		} else {
 			handleExisting();
@@ -119,26 +126,28 @@
 		}}
 		class="flex flex-col gap-2"
 	>
-		<div class="flex gap-2">
-			<Button
-				size="sm"
-				variant="ghost"
-				class={mode === 'create' ? 'bg-base-200 dark:bg-base-700' : ''}
-				onclick={() => setMode('create')}
-			>
-				Create new post
-			</Button>
-			<Button
-				size="sm"
-				variant="ghost"
-				class={mode === 'existing' ? 'bg-base-200 dark:bg-base-700' : ''}
-				onclick={() => setMode('existing')}
-			>
-				Use existing post
-			</Button>
-		</div>
+		{#if canPost}
+			<div class="flex gap-2">
+				<Button
+					size="sm"
+					variant="ghost"
+					class={mode === 'create' ? 'bg-base-200 dark:bg-base-700' : ''}
+					onclick={() => setMode('create')}
+				>
+					Create new post
+				</Button>
+				<Button
+					size="sm"
+					variant="ghost"
+					class={mode === 'existing' ? 'bg-base-200 dark:bg-base-700' : ''}
+					onclick={() => setMode('existing')}
+				>
+					Use existing post
+				</Button>
+			</div>
+		{/if}
 
-		{#if mode === 'create'}
+		{#if creating}
 			<p class="text-base-500 dark:text-base-400 text-sm">
 				This will create a post on your Bluesky account. Replies to that post will appear on your
 				guestbook card.
@@ -153,8 +162,8 @@
 			/>
 		{:else}
 			<p class="text-base-500 dark:text-base-400 text-sm">
-				Paste a Bluesky post URL to use as your guestbook. Replies to that post will appear on your
-				card.
+				Paste a Bluesky post URL to show its replies here.
+				{#if !canPost}Sign in to create a new post.{/if}
 			</p>
 			<Input
 				data-autofocus
@@ -171,12 +180,14 @@
 
 		<div class="mt-4 flex justify-end gap-2">
 			<Button onclick={oncancel} variant="ghost">Cancel</Button>
-			{#if mode === 'create'}
+			{#if creating}
 				<Button type="submit" disabled={isPosting || !postText.trim()}>
 					{isPosting ? 'Posting...' : 'Post to Bluesky & Create'}
 				</Button>
 			{:else}
-				<Button type="submit" disabled={!postUrl.trim()}>Create</Button>
+				<Button type="submit" disabled={!postUrl.trim()}>
+					{item.id === 'new' ? 'Create' : 'Save'}
+				</Button>
 			{/if}
 		</div>
 	</form>

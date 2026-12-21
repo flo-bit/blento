@@ -43,6 +43,7 @@ declare global {
 				/** Free subdomain claims (migrations/subdomains). Only where PUBLIC_SUBDOMAINS is on. */
 				SUBDOMAINS_DB?: D1Database;
 				ANALYTICS: AnalyticsEngineDataset;
+				PRODUCT_EVENTS?: AnalyticsEngineDataset;
 				CLIENT_ASSERTION_KEY: string;
 				COOKIE_SECRET: string;
 				CRON_SECRET: string;

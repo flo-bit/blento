@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { Button } from '@atmo-dev/kit';
 	import { onMount, untrack, type Snippet } from 'svelte';
+	import { count } from '#lib/product.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { scrollY } from 'svelte/reactivity/window';
 	import { user } from '#lib/atproto/index.ts';
@@ -46,6 +47,7 @@
 	}
 	onMount(() => {
 		if (onpick) return;
+		count('home');
 		const back = () => (home = readHome(new URL(location.href).searchParams));
 		addEventListener('popstate', back);
 		return () => removeEventListener('popstate', back);

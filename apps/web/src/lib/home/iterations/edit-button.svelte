@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { count } from '#lib/product.ts';
 	import { contrast } from '@atmo-dev/kit/page-theme';
 	import { Button, Modal } from '@atmo-dev/kit';
 	import { revive, release } from './revive.ts';
@@ -98,6 +99,7 @@
 			} finally {
 				release(doc);
 			}
+			count(layout === 'blank' ? 'start_blank' : 'start_template');
 			await turned;
 			// A full load: the editor's theme and its warning about unsaved work stay its own.
 			// Still busy: this page stays in view until the editor's arrives.

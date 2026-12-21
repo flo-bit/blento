@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { count } from '#lib/product.ts';
 	import { onMount, type Snippet } from 'svelte';
 	import { Button } from '@atmo-dev/kit';
 	import { draftKey, type PageDocument } from '@atmo-dev/kit/page-editor/core';
@@ -73,6 +74,7 @@
 				transfer = { revision };
 			choseBlank = base.doc.origin === 'blank';
 			ready = base;
+			if (action === 'reuse' && base.doc.origin === 'legacy') count('start_blento');
 		} catch {
 			if (!offer) {
 				ready = { doc };

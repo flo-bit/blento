@@ -15,6 +15,9 @@ export async function domainRequest(
 	const path = free
 		? '/api/subdomain?v=3' + (name ? `&name=${encodeURIComponent(name)}` : '')
 		: '/api/activate-domain/v3';
+	const unavailable = () => {
+		throw new Error('Couldn’t confirm the address. Reopen Domains and try again.');
+	};
 	const response = await fetch(path, {
 		method,
 		signal,
@@ -26,8 +29,8 @@ export async function domainRequest(
 			...(previous ? { 'x-previous-name': previous } : {})
 		},
 		body: body && JSON.stringify(body)
-	});
-	const data = await response.json();
+	}).catch(unavailable);
+	const data = await response.json().catch(unavailable);
 	if (!response.ok) throw new Error(data.error || 'Reopen Domains and try again.');
 	return data;
 }

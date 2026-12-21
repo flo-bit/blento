@@ -51,11 +51,8 @@ export const FRAME_HOSTS: `https://${string}.${string}`[] = [
 	'https://www.baserow.io'
 ];
 
-/** Third-party scripts: analytics in app.html, the YouTube iframe API that Plyr loads. */
-const SCRIPT_HOSTS: `https://${string}.${string}`[] = [
-	'https://umami-wispy-dream-8048.fly.dev',
-	'https://www.youtube.com'
-];
+/** The YouTube iframe API that Plyr loads. */
+const SCRIPT_HOSTS: `https://${string}.${string}`[] = ['https://www.youtube.com'];
 
 export const CSP_REPORT_PATH = '/api/csp-report';
 

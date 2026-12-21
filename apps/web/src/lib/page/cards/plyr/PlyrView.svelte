@@ -15,6 +15,8 @@
 	import { safeEmbedSrc } from '../../embeds.ts';
 	import MediaExample from '../music/MediaExample.svelte';
 	import Album from './Album.svelte';
+	import { playerTitle } from '../../share-content.ts';
+	import { demos } from './starter.ts';
 	import { onMount } from 'svelte';
 	let { data, editing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
@@ -26,6 +28,19 @@
 	// The native player cannot read this link (an older id, a list it does not support, or
 	// plyr.fm is unreachable): plyr.fm's own player shows it instead.
 	let failed = $state(false);
+	// This is display copy only. Never synthesize tracks, artwork URLs or player state.
+	const preview = $derived.by(() => {
+		if (settings.look !== 'album' || !src || item) return;
+		const kind = new URL(src).pathname.split('/')[2];
+		if (kind !== 'album' && kind !== 'playlist') return;
+		const title = playerTitle(settings.title) || playerTitle(data?.media?.title);
+		if (!title && settings.href === demos.href) return { ...demos, failed };
+		return {
+			title: title || (kind === 'album' ? 'Album' : 'Playlist'),
+			edition: 'plyr.fm',
+			failed
+		};
+	});
 	const slot = $derived(Symbol(src));
 	let requested = $state<string>();
 	function loadFrame() {
@@ -121,6 +136,8 @@
 		<div class="grid h-full place-items-center text-sm">Invalid plyr.fm link</div>
 	{:else if failed && editing}
 		<div class="grid h-full place-items-center text-sm">plyr.fm preview unavailable</div>
+	{:else if preview && !showFrame}
+		<Album {preview} {loadFrame} />
 	{:else if failed && !showFrame}
 		<button
 			type="button"

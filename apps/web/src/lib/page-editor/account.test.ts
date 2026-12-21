@@ -3,7 +3,7 @@ import type { GenericSchema } from 'valibot';
 import { blankDocument } from '@atmo-dev/kit/page-editor/core';
 import { blentoHost } from './host.ts';
 import { SiteIcons } from './site-icons.ts';
-import { deleteRecord, putRecord, uploadBlob } from '#lib/atproto/repo.remote.ts';
+import { createRecord, deleteRecord, putRecord, uploadBlob } from '#lib/atproto/repo.remote.ts';
 
 // Run the actual host, command schemas and handlers offline, changing only the request's login.
 const locals = vi.hoisted(() => ({ did: '', client: { post: vi.fn(), get: vi.fn() } }));
@@ -77,6 +77,24 @@ it.each([
 		expect(client.post).not.toHaveBeenCalled();
 	}
 );
+
+it('only creates a guestbook post in the account that confirmed it', async () => {
+	const post = {
+		expectedDid: alice,
+		collection: 'app.bsky.feed.post',
+		record: { text: 'Guestbook' }
+	};
+	locals.did = '';
+	await expect(createRecord(post)).rejects.toMatchObject({ status: 401 });
+	locals.did = 'did:plc:bob';
+	await expect(createRecord(post)).rejects.toMatchObject({ status: 403 });
+	expect(client.post).not.toHaveBeenCalled();
+	locals.did = alice;
+	await createRecord(post);
+	expect(client.post).toHaveBeenCalledWith('com.atproto.repo.createRecord', {
+		input: { repo: alice, collection: post.collection, record: post.record }
+	});
+});
 
 it('publishes, deletes, uploads and copies for the same signed-in owner', async () => {
 	const { repo, images } = blentoHost({ viewer: { did: alice }, write: true });

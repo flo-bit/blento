@@ -445,9 +445,11 @@ export async function getPostThread({
  * Creates a Bluesky post on the authenticated user's account via server-side proxy.
  */
 export async function createPost({
+	expectedDid,
 	text,
 	facets
 }: {
+	expectedDid: string;
 	text: string;
 	facets?: Array<{
 		index: { byteStart: number; byteEnd: number };
@@ -465,5 +467,5 @@ export async function createPost({
 	}
 
 	const { createRecord } = await import('./repo.remote');
-	return createRecord({ collection: 'app.bsky.feed.post', record });
+	return createRecord({ expectedDid, collection: 'app.bsky.feed.post', record });
 }

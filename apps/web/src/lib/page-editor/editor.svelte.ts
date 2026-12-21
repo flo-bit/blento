@@ -5,6 +5,7 @@
  * pipeline see all of them.
  */
 import * as TID from '@atcute/tid';
+import { count } from '../product.ts';
 import type { SiteIcons } from './site-icons.ts';
 import { siteImage } from '../page/site-images.ts';
 import { isLayout, type Layout } from '../og/card.ts';
@@ -1790,14 +1791,12 @@ export class EditorState {
 			return error instanceof Error ? error.message : 'Could not change the feed.';
 		}
 	}
-	beforeSectionMove?: () => void;
 	moveSection(section: PageNode, by: number) {
 		const sections = this.sections;
 		const content = this.content;
 		const at = content.indexOf(section);
 		const target = content[at + by];
 		if (!target || at < 0 || !by) return;
-		this.beforeSectionMove?.();
 		this.currentId = section.id;
 		this.core.run('moveSection', {
 			page: this.open,
@@ -2226,6 +2225,9 @@ export class EditorState {
 		const details = notes.length ? `Simplified: ${notes.join('; ')}.` : '';
 		const wentLive =
 			first && this.doc.site.cid && result.written.includes(`at://${this.did}/page.atmo.site/self`);
+		if (wentLive) count('first_publish');
+		else if (!first && this.doc.site.cid && (result.written.length || result.deleted.length))
+			count('update');
 		if (pending) {
 			this.say(
 				`${wentLive ? 'Your site is live. ' : ''}You still have unpublished changes. ${details}`.trim()

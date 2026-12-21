@@ -26,6 +26,14 @@ try {
 		await context.addInitScript(() => {
 			const activity = { reads: 0, writes: 0, claims: 0 };
 			Object.assign(window, { activity });
+			// Record the reveal at its start, even if it finishes before Playwright inspects it.
+			const animate = Element.prototype.animate;
+			Element.prototype.animate = function (...args) {
+				const animation = animate.apply(this, args);
+				if (this.tagName === 'H2')
+					this.setAttribute('data-reveal', String(this === document.activeElement));
+				return animation;
+			};
 			const get = IDBObjectStore.prototype.get;
 			/** @param {Parameters<typeof get>} args */
 			IDBObjectStore.prototype.get = function (...args) {
@@ -124,7 +132,11 @@ try {
 			if (first) {
 				await confirm.or(button('Try again')).click();
 				await expect(success).toBeVisible();
-				await expect(page.locator('body > canvas')).toHaveCount(phone ? 0 : 1);
+				const heading = success.getByRole('heading', { name: 'Your site is live!' });
+				await expect(heading).toBeFocused();
+				if (phone) await expect(heading).not.toHaveAttribute('data-reveal');
+				else await expect(heading).toHaveAttribute('data-reveal', 'true');
+				await expect(page.locator('body > canvas')).toHaveCount(0);
 				await expect(success.getByText('Share on Bluesky')).toBeVisible();
 				await expect(success.getByAltText('QR code')).toBeVisible();
 				await expect(success.getByAltText('Story preview')).toBeVisible();
@@ -155,14 +167,8 @@ try {
 			await expect(link).toHaveAttribute('href', first ? href : site);
 			await expect(button('Copy link')).toBeVisible();
 			await expect(page.locator('img[src=""]')).toHaveCount(0);
-			// Capture the burst in flight, then capture the resting dialog independently.
-			if (first && !phone) await page.waitForTimeout(380);
 			await shot(label);
-			if (first && !phone) {
-				await expect(page.locator('body > canvas')).toHaveCount(0, { timeout: 10000 });
-				await shot('success-still');
-				await page.emulateMedia({ reducedMotion: 'reduce' });
-			}
+			if (first && !phone) await page.emulateMedia({ reducedMotion: 'reduce' });
 			const [tab] = await Promise.all([context.waitForEvent('page'), link.click()]);
 			await expect(tab.locator('[data-atmo-site=stored]')).toBeVisible();
 			return tab;
