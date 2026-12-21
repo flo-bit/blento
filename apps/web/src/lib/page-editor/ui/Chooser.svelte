@@ -50,6 +50,7 @@
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
 	import MusicExample from './MusicExample.svelte';
+	import { musicCard } from '../music-link.ts';
 	import ActionRow from './ActionRow.svelte';
 	import { integrationTarget, changed } from '../placement.ts';
 	import { kindOf } from '../document.ts';
@@ -378,7 +379,12 @@
 		name: 'Music',
 		icon: Music,
 		hint: '',
-		run: () => (category = 'music')
+		run: () => {
+			if (inMusic) field?.querySelector('input')?.focus();
+			category = 'music';
+			query = '';
+			active = 0;
+		}
 	};
 	const more: Result = {
 		key: 'more',
@@ -441,7 +447,16 @@
 	);
 	function named(): Result[] {
 		const words = text.toLowerCase().split(/\s+/);
-		const found: Result[] = fitting.filter((e) => matches(e, words)).map(item);
+		const matching = fitting.filter((e) => matches(e, words));
+		const found = matching.filter((e) => !musicCard(e.type.cardType)).map(item);
+		// Searching by service should open the same input as searching for Music.
+		const players = matching.filter((e) => musicCard(e.type.cardType));
+		if (players.length)
+			found.unshift({
+				...music,
+				group: 'Music',
+				hint: players.length === 1 ? players[0].name : ''
+			});
 		if (inMusic) return found.filter((entry) => entry.group === 'Music');
 		const has = (w: string, e: Result) => `${e.name} ${e.keywords ?? ''}`.toLowerCase().includes(w);
 		const appsFound = apps.filter((e) => words.every((w) => has(w, e)));

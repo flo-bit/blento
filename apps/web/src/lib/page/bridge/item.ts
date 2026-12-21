@@ -15,6 +15,7 @@ import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
 import { blobRef, playerProvider, playerTitle } from '../share-content.ts';
 import { snapshotField, snapshotOf } from '../cards/atlas/snapshot.ts';
+import { storedSong } from '../cards/music/address.ts';
 import { canonicalPlyr } from '../cards/plyr/canonical.ts';
 import { AUTO, explicitLook, inheritedLook, readLook, type LookThemes } from '../look.ts';
 import { iconHex, isSocialGroup, readSocial, SOCIAL_PRESET } from '../social.ts';
@@ -135,6 +136,8 @@ function embed(content: Data): Mapped {
 	} catch {
 		return null;
 	}
+	const song = storedSong(content);
+	if (song) return card(song.cardType, song.settings);
 	switch (content.provider) {
 		case 'youtube': {
 			const id =

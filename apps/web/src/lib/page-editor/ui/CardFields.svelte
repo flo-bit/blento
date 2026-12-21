@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { inheritedLook, explicitLook } from '#lib/page/look.ts';
-	import { Input } from '@atmo-dev/kit';
+	import { Button, Input } from '@atmo-dev/kit';
+	import { musicCard } from '../music-link.ts';
 	import GrainSource from './GrainSource.svelte';
 	import MapPicker from './MapPicker.svelte';
 	import { storedSnapshot } from '../map-snapshot.svelte.ts';
@@ -83,7 +84,35 @@
 	});
 </script>
 
-{#if type?.cardType === 'mapLocation'}
+{#if type && musicCard(type.cardType)}
+	<form
+		class="grid gap-3"
+		novalidate
+		onsubmit={(event) => {
+			event.preventDefault();
+			error =
+				ed.changeMusic(original, String(new FormData(event.currentTarget).get('music') ?? '')) ??
+				'';
+			if (!error) onclose();
+		}}
+	>
+		<SettingsField label="Song, album or playlist link">
+			<Input
+				type="url"
+				name="music"
+				aria-label="Song, album or playlist link"
+				value={String(item.cardData.href ?? '')}
+				spellcheck={false}
+				autocomplete="off"
+				oninput={() => (error = '')}
+			/>
+		</SettingsField>
+		<div class="flex justify-end gap-2">
+			<Button type="button" variant="ghost" onclick={onclose}>Cancel</Button>
+			<Button type="submit">Save</Button>
+		</div>
+	</form>
+{:else if type?.cardType === 'mapLocation'}
 	<MapPicker
 		initial={item.cardData}
 		{onpreview}

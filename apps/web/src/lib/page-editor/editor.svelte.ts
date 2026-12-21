@@ -17,8 +17,18 @@ import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
 import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
-import { AUTO, cardLooks, looksOf, newMapStyle, supportsAlbum, withLook } from '../page/look.ts';
-import { musicLink } from './music-link.ts';
+import {
+	AUTO,
+	cardLooks,
+	eligibleLooks,
+	explicitLook,
+	looksOf,
+	newMapStyle,
+	supportsAlbum,
+	withLook
+} from '../page/look.ts';
+import { storedSong } from '../page/cards/music/address.ts';
+import { musicCard, musicLink, musicSource } from './music-link.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -478,6 +488,8 @@ export class EditorState {
 		if (webTile.match(node)) return webTile;
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return elementOf(plyr.cardType)?.type;
+		const song = storedSong(obj(node.content));
+		if (song) return elementOf(song.cardType)?.type;
 		if (atmochiPet.match(node)) return atmochiPet;
 		if (pinnedPost.match(node)) return pinnedPost;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
@@ -931,14 +943,16 @@ export class EditorState {
 			return null;
 		}
 		if (!/^https?:$/.test(url.protocol)) return null;
-		const plyr = canonicalPlyr(url.href);
-		if (plyr) {
-			const element = fitting.find((entry) => entry.type.cardType === plyr.cardType);
-			if (element) return { element, settings: { href: plyr.href } };
-		}
+		const music = musicSource(text.trim(), fitting);
+		if (music) return music;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
-		if (found && element && element.type.cardType !== 'grain-gallery')
+		if (
+			found &&
+			element &&
+			element.type.cardType !== 'grain-gallery' &&
+			!musicCard(element.type.cardType)
+		)
 			return { element, settings: found.settings as CardSettings };
 		const link = fitting.find((entry) => entry.type.cardType === 'link');
 		return link ? { element: link, settings: { href: url.href } } : null;
@@ -1251,6 +1265,50 @@ export class EditorState {
 		}
 	}
 
+	/** Commit a music source only after the user confirms it, in one undo step. */
+	changeMusic(node: PageNode, input: string) {
+		const at = this.find(node.id);
+		const previous = this.typeOf(node)?.cardType;
+		if (
+			this.preview ||
+			at?.node !== node ||
+			!at.parent ||
+			!previous ||
+			!musicCard(previous) ||
+			node.content?.$type !== 'page.atmo.content#embed'
+		)
+			return 'This card changed. Choose it again.';
+		const text = input.trim();
+		const source = musicSource(text.includes('://') ? text : `https://${text}`, elements);
+		if (!source) return 'Enter a song, album or playlist link.';
+		const { element, settings } = source;
+		const kind = kindOf(at.parent);
+		if (!fits(kind === 'card' || kind === 'split' ? 'grid' : kind, element))
+			return 'This player does not fit here.';
+		const patch = element.type.write(settings, {
+			did: this.did,
+			page: this.page.key ?? this.open,
+			node: node.id
+		});
+		if ('error' in patch) return patch.error;
+		if (patch.content?.$type !== 'page.atmo.content#embed') return 'Could not change music.';
+		if (patch.content.uri === node.content.uri && patch.content.provider === node.content.provider)
+			return;
+		let next: PageNode = { ...node, content: { ...node.content, ...patch.content } };
+		const look = explicitLook(node.style);
+		if (
+			look !== undefined &&
+			!eligibleLooks(element.type.cardType, settings.href).some((choice) => choice.id === look)
+		)
+			next = withLook(next, element.type.cardType);
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: next,
+			tasks: tasksOf(this.doc, this.page, everyId([node]))
+		});
+		return 'error' in result ? result.error.message : undefined;
+	}
+
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
 		// Reading a drawing yields an image, not its strokes. A settings diff can't
@@ -1455,6 +1513,8 @@ export class EditorState {
 		const context = { did: this.did, tasks: this.pageTasks };
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return { href: plyr.href };
+		const song = storedSong(obj(node.content));
+		if (song) return song.settings;
 		const data = type.read(node, context as never);
 		if (type.type === 'button' && node.content?.$type === 'page.atmo.content#link')
 			return { ...data, description: node.content.description };

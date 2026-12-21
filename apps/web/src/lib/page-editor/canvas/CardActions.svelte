@@ -10,6 +10,7 @@
 	import Sheet from '../ui/Sheet.svelte';
 	import EditLine from './EditLine.svelte';
 	import InlineCrop from './InlineCrop.svelte';
+	import { musicCard } from '../music-link.ts';
 	import { controlsFor } from './controls.ts';
 
 	let {
@@ -37,16 +38,7 @@
 	let anchor = $state<HTMLButtonElement>();
 	let open = $state(false);
 	let replacement = $state<Item>();
-	const music = $derived(
-		[
-			'spotify-list-embed',
-			'apple-music-embed',
-			'soundcloud-embed',
-			'bandcamp-embed',
-			'plyr-fm',
-			'plyr-fm-collection'
-		].includes(controls.kind)
-	);
+	const music = $derived(musicCard(controls.kind));
 	const map = $derived(controls.kind === 'mapLocation');
 	const location = $derived(map ? String(mapDraft?.name ?? ed.settingsOf(node).name ?? '') : '');
 	const action = $derived.by(() => {
