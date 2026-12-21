@@ -5,6 +5,7 @@ import {
 	type ResolveContext
 } from '@blento/sources';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
+import { channelEntry, isChannelFeed } from './youtube-channel.ts';
 import { feedList, type Feed } from './feed.ts';
 import type { FeedEvents, ListEntry } from './types.ts';
 
@@ -148,7 +149,11 @@ export async function resolveFeed(
 				if (status === 'unavailable') unavailable?.();
 				const rows = await Promise.all(
 					items.map(async (item) => {
-						const entry = await render(item);
+						const rendered = await render(item);
+						const entry =
+							rendered && source.kind === 'rss' && isChannelFeed(source.url)
+								? channelEntry(rendered)
+								: rendered;
 						if (!entry) return;
 						const end =
 							item.kind === 'record' && source.kind === 'events'

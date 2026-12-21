@@ -1418,6 +1418,12 @@
 		(href) => {
 			add('elements');
 			if (ed.insertion) appDrop = { initial: href, target: ed.insertion };
+		},
+		(initial) => {
+			if (!ed.fitting.some((entry) => entry.family === 'video')) return false;
+			add('elements');
+			appDrop = { family: 'video', initial, target: ed.insertion! };
+			return true;
 		}
 	);
 	const titles: Record<AddKind, string> = {

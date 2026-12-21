@@ -4,6 +4,9 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import type { Item } from '#lib/types.ts';
 	import VideoUpload from '#lib/cards/media/VideoCard/CreateVideoCardModal.svelte';
+	import { youtubeChannel } from '#lib/page/youtube-channel.ts';
+	import type { Feed } from '#lib/page/feed.ts';
+	import ChannelChoices from './ChannelChoices.svelte';
 	import { videoSource } from '#lib/page/video-link.ts';
 	import { elementOf, type Element } from '../registry.ts';
 	import type { EditorState } from '../editor.svelte.ts';
@@ -12,15 +15,20 @@
 		ed,
 		node,
 		onpick,
+		initial,
+		onfeed,
 		onclose
 	}: {
 		ed: EditorState;
 		node?: PageNode;
+		initial?: string;
+		onfeed?: (feed: Feed) => void;
 		onpick?: (element: Element, settings: Record<string, unknown>) => void;
 		onclose: () => void;
 	} = $props();
 	const original = untrack(() => node);
-	let address = $state('');
+	let address = $state(untrack(() => initial ?? ''));
+	const channel = $derived(youtubeChannel(address));
 	let error = $state('');
 	let upload = $state<Item>();
 	const source = $derived(videoSource(address));
@@ -48,6 +56,7 @@
 		class="grid gap-3"
 		onsubmit={(e) => {
 			e.preventDefault();
+			if (channel) return;
 			if (source) save(source.cardType, source.settings);
 			else error = 'Enter a public YouTube, Vimeo or Bluesky post link.';
 		}}
@@ -61,43 +70,50 @@
 			bind:value={address}
 			oninput={() => (error = '')}
 		/>
-		<p class="text-base-500 text-sm">
-			{source?.cardType === 'link'
-				? 'Opens on Vimeo.'
-				: source?.cardType === 'blueskyPost'
-					? 'Shows the Bluesky post, including its video if available.'
-					: 'YouTube, Vimeo or a Bluesky video post'}
-		</p>
-		<Button type="submit" disabled={!address.trim()}>
-			{original ? 'Change video' : 'Add video'}
-		</Button>
-		{#if ed.canUploadVideo?.()}
-			<Button
-				type="button"
-				variant="secondary"
-				onclick={() => {
-					error = '';
-					upload = {
-						id: 'video',
-						x: 0,
-						y: 0,
-						w: 2,
-						h: 2,
-						mobileX: 0,
-						mobileY: 0,
-						mobileW: 4,
-						mobileH: 4,
-						cardType: 'video',
-						cardData: {}
-					};
-				}}
-			>
-				Upload video
-			</Button>
+		{#if channel}
+			{#if onfeed}{#key address}<ChannelChoices {channel} {onfeed} />{/key}
+			{:else}<p class="text-sm">Use Add to show a channel. Choose a single video here.</p>{/if}
 		{:else}
-			<p class="text-base-500 text-center text-xs">
-				{ed.ownerPds?.() ? 'Video uploads are unavailable.' : 'Sign in to upload a video.'}
+			<p class="text-base-500 text-sm">
+				{source?.cardType === 'link'
+					? 'Opens on Vimeo.'
+					: source?.cardType === 'blueskyPost'
+						? 'Shows the Bluesky post, including its video if available.'
+						: onfeed
+							? 'YouTube video or channel, Vimeo or a Bluesky video post'
+							: 'YouTube, Vimeo or a Bluesky video post'}
 			</p>
+			<Button type="submit" disabled={!address.trim()}>
+				{original ? 'Change video' : 'Add video'}
+			</Button>
+			{#if ed.canUploadVideo?.()}
+				<Button
+					type="button"
+					variant="secondary"
+					onclick={() => {
+						error = '';
+						upload = {
+							id: 'video',
+							x: 0,
+							y: 0,
+							w: 2,
+							h: 2,
+							mobileX: 0,
+							mobileY: 0,
+							mobileW: 4,
+							mobileH: 4,
+							cardType: 'video',
+							cardData: {}
+						};
+					}}
+				>
+					Upload video
+				</Button>
+			{:else}
+				<p class="text-base-500 text-center text-xs">
+					{ed.ownerPds?.() ? 'Video uploads are unavailable.' : 'Sign in to upload a video.'}
+				</p>
+			{/if}
 		{/if}
 	</form>
 {/if}

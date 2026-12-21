@@ -8,6 +8,7 @@
 	import PostReader from '#lib/page/cards/fit/PostReader.svelte';
 	import type { FitPost } from '#lib/page/cards/fit/types.ts';
 	import { safeSrc } from '#lib/page/safe.ts';
+	import { hasChannelPoster } from '#lib/page/youtube-channel.ts';
 	import { entryDate, summarize, type EntrySummary } from '#lib/page/feed-entry.ts';
 
 	let {
@@ -176,6 +177,9 @@
 						view === 'card' && 'bg-base-200/50 dark:bg-base-950/50 rounded-card px-5 py-4'
 					]}
 				>
+					{#if (view === 'grid' || view === 'carousel') && hasChannelPoster(entry)}
+						{@render thumb(summarize(entry), 'mb-2 aspect-video w-full rounded-lg')}
+					{/if}
 					{#if date}
 						<time
 							datetime={date.toISOString()}

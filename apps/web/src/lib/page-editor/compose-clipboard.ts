@@ -1,4 +1,5 @@
 import { likelyArticleInput, singleArticleInput } from './article-input.ts';
+import { youtubeChannel } from '../page/youtube-channel.ts';
 import { maxPastedLinks, pastedLinks } from './paste-links.ts';
 import { validImage } from '../page-blocks/media/upload.ts';
 import type { EditorState } from './editor.svelte.ts';
@@ -10,7 +11,8 @@ const marker = 'application/x-atmo-page-card';
 export function canvasClipboard(
 	ed: EditorState,
 	blocked: () => boolean,
-	choose?: (href: string) => void
+	choose?: (href: string) => void,
+	channel?: (url: string) => boolean
 ) {
 	let copied: { key: string; card: Card } | undefined;
 	let composing = false;
@@ -93,6 +95,7 @@ export function canvasClipboard(
 			if (links.some((link) => link.startsWith('at://') && !ed.detect(link))) return;
 		}
 		event.preventDefault();
+		if (links?.length === 1 && youtubeChannel(links[0]) && channel?.(links[0])) return;
 		ed.beginAdd();
 		try {
 			if (file) {

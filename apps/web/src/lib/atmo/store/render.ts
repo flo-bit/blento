@@ -73,6 +73,7 @@ import { safePath } from './links.ts';
  *     Umami removal, and canonical URLs based on verified domains.
  * 41: Render all three changes together, invalidating each version 40 variant.
  * 42: Render Spotify tracks and Apple Music songs with their gated players.
+ * 42: Show validated video thumbnails in YouTube channel grids and carousels.
  */
 export const RENDER_VERSION = 42;
 /** Item pages prerendered per site, from the site's own lists (§1). */

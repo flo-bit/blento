@@ -49,6 +49,7 @@
 	import { alsoReads, contentNames, families, pickerTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
+	import { youtubeChannel } from '#lib/page/youtube-channel.ts';
 	import VideoPicker from './VideoPicker.svelte';
 	import MusicExample from './MusicExample.svelte';
 	import { musicCard } from '../music-link.ts';
@@ -145,7 +146,9 @@
 	);
 	/** A tile with several variants, opened to choose one. */
 	let family = $state<{ key: string; prefill?: string } | undefined>(
-		untrack(() => (initialApp?.family ? { key: initialApp.family } : undefined))
+		untrack(() =>
+			initialApp?.family ? { key: initialApp.family, prefill: initialApp.initial } : undefined
+		)
 	);
 	const target = $derived(ed.insertion);
 	const locked = $derived(target?.entry === 'local');
@@ -167,6 +170,9 @@
 		target?.collection && kindOf(target.collection) === 'gallery' ? target.collection : undefined
 	);
 	const destination = $derived(integrationTarget(ed, target));
+	const channels = $derived(
+		!!target && destination.feeds && !ed.splitSlot && ed.cardSlot?.card !== 'replace'
+	);
 	function integrate(choice: IntegrationChoice) {
 		if (!ed.validAdd) {
 			ed.say(changed);
@@ -551,6 +557,15 @@
 		const href = batch[0];
 		const { direct: first, bluesky, articles, preferArticles } = linkChoices(ed, href, inMusic);
 		const options: Result[] = bluesky ? lookup('bluesky', href) : [];
+		const video = tilesByFamily.find((tile) => tile.key === 'video');
+		if (!inMusic && channels && video && youtubeChannel(href))
+			options.push({
+				key: 'channel',
+				name: 'YouTube channel',
+				hint: 'Grid, carousel or latest video',
+				icon: video.icon,
+				run: () => (family = { key: 'video', prefill: href })
+			});
 		const writing = articles ? lookup('articles', typed?.bare ? text : href) : [];
 		if (preferArticles) options.push(...writing);
 		if (first) {
@@ -807,7 +822,13 @@
 {:else if family?.key === 'video' && members.length}
 	{@render header('Video', members[0].icon, undefined)}
 	<div bind:this={appPanel} class="min-h-0 overflow-y-auto p-3">
-		<VideoPicker {ed} {onpick} {onclose} />
+		<VideoPicker
+			{ed}
+			{onpick}
+			{onclose}
+			initial={family.prefill}
+			onfeed={channels ? (feed) => integrate({ kind: 'feed', feed }) : undefined}
+		/>
 	</div>
 {:else if family && members.length}
 	{@const first = members[0]}
