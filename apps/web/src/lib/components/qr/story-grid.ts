@@ -1,6 +1,7 @@
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
 import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
-import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
+import type { Part } from '#lib/page/cards/miniature-parts.ts';
+import { cellParts } from '#lib/page/miniature-rows.ts';
 import { iconArt, miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import type { StoryStyle } from './story-style.ts';
 import { platformSvg } from '#lib/page/platforms.ts';
@@ -129,9 +130,11 @@ export async function storyMedia(
 	ctx.restore();
 }
 
-async function drawCells(
+export async function drawCells(
 	ctx: Context,
-	layout: ReturnType<typeof fitGrid>,
+	layout: Omit<ReturnType<typeof fitGrid>, 'cells'> & {
+		cells: (ReturnType<typeof fitGrid>['cells'][number] & { parts?: Part[] })[];
+	},
 	style: StoryStyle,
 	images: Map<string, ImageBitmap>,
 	top: number,
@@ -142,7 +145,7 @@ async function drawCells(
 	const cells = layout.cells.map(({ card, w, h, ...rest }) => {
 		if ('image' in card && card.image && !images.has(card.image.cid))
 			card = { ...card, image: undefined };
-		return { ...rest, w, h, card, parts: miniParts(card, w, h, style, rail) };
+		return { ...rest, w, h, card, parts: cellParts({ ...rest, card, w, h }, style, rail) };
 	});
 	await Promise.allSettled(
 		cells.flatMap(({ parts }) =>

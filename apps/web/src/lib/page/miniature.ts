@@ -3,6 +3,18 @@
 import { isBoard } from './board.ts';
 import { blockOptions } from './blocks.ts';
 import { mediaSection, type MiniMedia } from './miniature-media.ts';
+import {
+	isRows,
+	linkRows,
+	listRows,
+	openingRows,
+	textRows,
+	type MiniRows
+} from './miniature-rows.ts';
+import { bindingView, configuredFeed, feedView } from './feed.ts';
+import { variantOf } from './sections.ts';
+import { isSocialGroup } from './social.ts';
+import type { PageNode } from '@atmo-dev/kit/page';
 import { detectPlatform, platformsData } from './platforms.ts';
 import { profileStyle, type HeaderLook } from './header.ts';
 import { readPlacement, isPlaced, toLeaf, type AnyNode, type ItemContext } from './bridge/item.ts';
@@ -97,7 +109,15 @@ function minimize<T>(
 
 /** A music grid can use its first row as the page masthead. The export
  * already prints that exact identity, so give the release the full space. */
-export function openingDetails(opening: MiniGrid | MiniMedia, name: string, description?: string) {
+export function openingDetails(
+	opening: MiniGrid | MiniMedia | MiniRows,
+	name: string,
+	description?: string
+) {
+	if (isRows(opening)) {
+		const rows = openingRows(opening, name, description);
+		return rows ? { rows } : {};
+	}
 	if ('cards' in opening) return { media: opening };
 	const { cells, columns } = opening;
 	const last = cells.at(-1)!;
@@ -118,18 +138,37 @@ export function openingDetails(opening: MiniGrid | MiniMedia, name: string, desc
 	return { grid: opening };
 }
 
+/** A Text section that is only the masthead may hand over to the rows below it.
+ * `openingRows` decides. Nothing else ever reads past the opening section. */
+function withNext(text: MiniRows | undefined, rest: () => unknown) {
+	const next = text && (rest() as object | undefined);
+	if (text && isRows(next) && next.kind !== 'text') text.next = next;
+	return text;
+}
+
 /** The owner button gets only the existing published view. */
-export function viewMiniature(sections: ViewNode[]) {
-	for (const section of sections) {
+export function viewMiniature(sections: ViewNode[]): MiniGrid | MiniMedia | MiniRows | undefined {
+	for (const [index, section] of sections.entries()) {
 		if (section.type === 'profile') continue;
 		if (section.type === 'leaf') {
 			if (section.hidden) continue;
-			return;
+			if (section.body.kind === 'list')
+				return listRows(section, section.body.view, section.frame ?? {}, true);
+			return withNext(textRows(section, section.frame ?? {}, true), () =>
+				viewMiniature(sections.slice(index + 1))
+			);
 		}
 		if (section.type === 'flow') {
 			const kind = section.sectionKind;
 			const children = section.children.filter((child) => child.type !== 'leaf' || !child.hidden);
 			if (!children.length && !section.label) continue;
+			if (!kind)
+				return linkRows(
+					children.map((node) => (node.type === 'leaf' ? node : null)),
+					section,
+					section.frame ?? {},
+					true
+				);
 			if (kind !== 'gallery' && kind !== 'carousel') return;
 			return mediaSection(
 				kind,
@@ -161,7 +200,7 @@ export function storedMiniature(
 	lookThemes: ItemContext['lookThemes'],
 	phone: boolean,
 	repair?: (children: AnyNode[]) => void
-) {
+): MiniGrid | MiniMedia | MiniRows | undefined {
 	const ctx: ItemContext = {
 		did: '',
 		todo: [],
@@ -169,7 +208,7 @@ export function storedMiniature(
 		platformHex: (platform) => platformsData[platform]?.hex,
 		detectPlatform
 	};
-	for (const node of nodes) {
+	for (const [index, node] of nodes.entries()) {
 		const { style, preset } = node;
 		const look = sectionLook({ style });
 		if (
@@ -179,10 +218,25 @@ export function storedMiniature(
 			(node.content as { $type?: string })?.$type === 'page.atmo.content#profile'
 		)
 			continue;
-		if (node.generatedChildren || preset === 'canvas' || isBoard(node)) return;
+		if (preset === 'canvas' || isBoard(node)) return;
+		const slim = phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow';
+		if (node.generatedChildren) {
+			const leaf = toLeaf(node, ctx);
+			if (!leaf) continue;
+			const feed = configuredFeed(node as unknown as PageNode);
+			return listRows(
+				leaf,
+				feedView(feed?.presentation, bindingView(node as unknown as PageNode)),
+				look,
+				slim
+			);
+		}
 		if (node.kind === 'leaf' || (node.kind !== 'container' && !Array.isArray(node.children))) {
-			if (!toLeaf(node, ctx)) continue;
-			return;
+			const leaf = toLeaf(node, ctx);
+			if (!leaf) continue;
+			return withNext(textRows(leaf, look, slim), () =>
+				storedMiniature(nodes.slice(index + 1), lookThemes, phone, repair)
+			);
 		}
 		const grid = (node.layout as { $type?: string })?.$type === 'page.atmo.layout#grid';
 		// pageSections suppresses labels only for raw legacy conversions.
@@ -213,6 +267,37 @@ export function storedMiniature(
 			);
 			if (result === null && !labeled) continue;
 			return result ?? undefined;
+		}
+		if (!variantOf(preset, 'links')) {
+			// A plain flow is a Links section. It ends at a nested section.
+			const rows: (Leaf | null)[] = [];
+			for (const child of children) {
+				if (
+					Array.isArray(child.children) &&
+					!child.generatedChildren &&
+					!isSocialGroup(child as unknown as PageNode)
+				) {
+					rows.push(null);
+					break;
+				}
+				const leaf = toLeaf(child, ctx);
+				if (leaf) rows.push(leaf);
+			}
+			if (!rows.length && !labeled) continue;
+			const flow = (
+				(node.layout as { $type?: string })?.$type === 'page.atmo.layout#flow' ? node.layout : {}
+			) as { direction?: string; wrap?: boolean; align?: string };
+			return linkRows(
+				rows,
+				{
+					label: labeled ? (node.label as string) : undefined,
+					horizontal: flow.direction === 'horizontal',
+					wrap: flow.wrap === true,
+					align: flow.align
+				},
+				look,
+				narrow
+			);
 		}
 		// pageSections drops unknown leaves without a fallback before the
 		// opening window is selected. Nested sections and lists still count.

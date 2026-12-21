@@ -10,7 +10,8 @@ import type { ShareTheme } from './theme.ts';
 import { clean, plain } from '#lib/page/share-content.ts';
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
 import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
-import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
+import type { Part } from '#lib/page/cards/miniature-parts.ts';
+import { cellParts, fitRows, isRows, type MiniRows } from '#lib/page/miniature-rows.ts';
 export { clean, plain } from '#lib/page/share-content.ts';
 
 export const WIDTH = 1200;
@@ -440,7 +441,7 @@ function mark(part: Part, t: ShareTheme): OgNode {
 
 function miniature(
 	content: ShareContent,
-	grid: MiniGrid | MiniMedia,
+	grid: MiniGrid | MiniMedia | MiniRows,
 	t: ShareTheme,
 	natural: (cid: string) => number | undefined = () => undefined
 ): OgNode {
@@ -462,13 +463,15 @@ function miniature(
 				t.grid.radius,
 				natural
 			)
-		: fitGrid(
-				grid,
-				identity ? 758 : WIDTH - 72,
-				564,
-				grid.phone ? t.grid.margin : t.grid.wide,
-				t.grid.radius
-			);
+		: isRows(grid)
+			? fitRows(grid, identity ? 540 : 680, 548, t.grid.radius, t, natural)
+			: fitGrid(
+					grid,
+					identity ? 758 : WIDTH - 72,
+					564,
+					grid.phone ? t.grid.margin : t.grid.wide,
+					t.grid.radius
+				);
 	const width = Math.min(524, WIDTH - layout.width - 128);
 	const left = (WIDTH - width - layout.width - 48) / 2;
 	const offset = identity
@@ -547,8 +550,9 @@ function miniature(
 				]
 			),
 		...viewport(
-			layout.cells.map(({ x, y, w, h, radius, card }) =>
-				box(
+			layout.cells.map((cell) => {
+				const { x, y, w, h, radius, card } = cell;
+				return box(
 					{
 						position: 'absolute',
 						left: media ? x : offset + x,
@@ -564,7 +568,7 @@ function miniature(
 							})
 					},
 					[
-						...miniParts(card, w, h, t, rail).map((part) => mark(part, t)),
+						...cellParts(cell, t, rail).map((part) => mark(part, t)),
 						card.surface !== 'transparent' &&
 							t.border &&
 							box({
@@ -577,8 +581,8 @@ function miniature(
 								border: `${t.border}px solid ${t.ink}`
 							})
 					]
-				)
-			)
+				);
+			})
 		)
 	]);
 }
@@ -873,9 +877,13 @@ export function layoutNode(card: ShareCard, natural?: (cid: string) => number | 
 		case 'cover':
 			return cover(content, theme);
 		case 'editorial':
-			return editorial(content, theme);
+			return content.rows?.kind === 'text'
+				? miniature(content, content.rows, theme, natural)
+				: editorial(content, theme);
 		case 'links':
-			return links(content, theme);
+			return content.rows && content.rows.kind !== 'text'
+				? miniature(content, content.rows, theme, natural)
+				: links(content, theme);
 	}
 }
 

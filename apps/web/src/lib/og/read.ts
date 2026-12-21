@@ -189,7 +189,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	walk(visible);
 
 	const doc = source.document;
-	const opening =
+	const found =
 		!doc &&
 		storedMiniature(
 			visible as AnyNode[],
@@ -197,6 +197,17 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			phone,
 			source.repair
 		);
+	const title = clean(doc?.title ?? str(page.title), 160) || undefined;
+	const pageDescription = str(page.description);
+	// A Text masthead that only repeats the identity is no opening of its own.
+	const details =
+		found &&
+		openingDetails(
+			found,
+			title ?? (identity || clean(source.domain, 128)),
+			pageDescription ?? description
+		);
+	const opening = !!details && Object.keys(details).length > 0;
 	if (
 		opening &&
 		!showsIdentity(
@@ -209,8 +220,6 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	const picture = defImage(site.icon) ?? profile.avatar;
 	const avatar = picture && profilePicture ? { ...picture, avatar: true } : undefined;
 	const banner = profile.banner;
-	const title = clean(doc?.title ?? str(page.title), 160) || undefined;
-	const pageDescription = str(page.description);
 	return {
 		name,
 		...(title && title !== name && { title }),
@@ -226,7 +235,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 		tiles: tiles.slice(0, MAX_TILES),
 		links: links.slice(0, MAX_LINKS),
 		...(hero && { hero }),
-		...(opening && openingDetails(opening, title ?? name, pageDescription ?? description)),
+		...(opening && details),
 		...(gridTiles && { gridTiles: Math.min(gridTiles, MAX_TILES) }),
 		...(doc && {
 			article: {

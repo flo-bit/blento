@@ -6,6 +6,8 @@ import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
 import { storyGrid, storyMedia } from './story-grid.ts';
+import { storyRows } from './story-rows.ts';
+import { rowCards } from '#lib/page/miniature-rows.ts';
 import { leaves } from '#lib/page/layout.ts';
 import type { AtmoView } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
@@ -53,7 +55,10 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
 			links.push(cardData.title);
 	}
-	const opening = viewMiniature(view.sections);
+	const found = viewMiniature(view.sections);
+	const details = found && openingDetails(found, view.title, view.description);
+	// A Text masthead that only repeats the identity is no opening of its own.
+	const opening = !!details && Object.keys(details).length > 0;
 	const profile = view.sections.find((section) => section.type === 'profile');
 	const prefix = `${CDN_URL}/img/avatar/plain/${view.did}/`;
 	const avatar =
@@ -65,7 +70,7 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		description: view.description,
 		photos,
 		links,
-		...(opening && openingDetails(opening, view.title, view.description)),
+		...(opening && details),
 		...(opening &&
 			showsIdentity(view.header, !!profile) &&
 			!profile?.hidePicture &&
@@ -122,7 +127,10 @@ export async function pictures(
 /** Unlike the gallery, missing media must not move any other cell. */
 export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
 	const result = new Map<string, ImageBitmap>();
-	const cards = story.media?.cards ?? story.grid?.cells.map((cell) => cell.card);
+	const cards =
+		story.media?.cards ??
+		story.grid?.cells.map((cell) => cell.card) ??
+		(story.rows && rowCards(story.rows));
 	if (!validOwner(did) || !cards) return result;
 	const ids = new Set([
 		story.avatar,
@@ -262,12 +270,14 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
 	const flow = !custom && story?.media;
+	const rows = !custom && !grid && !flow && story?.rows;
 	const media =
-		grid || flow
+		grid || flow || rows
 			? await gridPictures(website.did, story!, timeout)
 			: new Map<string, ImageBitmap>();
-	const images = grid || flow ? [] : await pictures(website, story, timeout);
-	const section = flow && availableMedia(flow, (cid) => media.has(cid));
+	const images = grid || flow || rows ? [] : await pictures(website, story, timeout);
+	// Rows use the same full-height frame as a Gallery: profile above, address below.
+	const section = (flow && availableMedia(flow, (cid) => media.has(cid))) || rows;
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -360,7 +370,9 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		}
 		ctx.textAlign = 'center';
 		if (grid) await storyGrid(ctx, grid, style, media, center * 2 - 48, signal);
-		else if (section) await storyMedia(ctx, section, style, media, center * 2 - 52, signal);
+		else if (rows) await storyRows(ctx, rows, style, media, center * 2 - 52, signal);
+		else if (section && 'cards' in section)
+			await storyMedia(ctx, section, style, media, center * 2 - 52, signal);
 		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {
