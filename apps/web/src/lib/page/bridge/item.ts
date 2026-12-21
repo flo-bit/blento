@@ -725,6 +725,12 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 		explicitLook(style) === undefined
 			? inheritedLook(key, ctx.lookThemes ?? {}, data.href, style)
 			: readLook(key, style);
+	if (
+		look === 'editorial' &&
+		mapped.cardType === 'link' &&
+		articleStyle(node as unknown as PageNode)
+	)
+		data.article = true;
 	if (look !== AUTO) {
 		data.look = look;
 		if (social) social.look = look;

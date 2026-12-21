@@ -1,0 +1,146 @@
+import { test, expect } from '@playwright/test';
+import { stories, origin } from './fixtures/writing.ts';
+import { start } from './fixtures/start.ts';
+const shots = process.env.WRITING_SHOTS;
+test.skip(!!process.env.E2E_PDS, 'Guest only');
+test.beforeEach(async ({ page, baseURL }) => {
+	if (new URL(baseURL!).hostname !== '127.0.0.1') throw Error('Local only');
+	await page.routeWebSocket('**/*', (socket) => socket.close());
+	await page.route('**/*', (route) => {
+		const req = route.request(),
+			url = new URL(req.url());
+		if (req.method() !== 'GET') return route.abort();
+		if (url.pathname === '/api/article-discovery')
+			return route.fulfill({ json: { kind: 'feed', url: `${origin}/rss`, feed: `${origin}/rss` } });
+		if (url.origin === baseURL) return route.continue();
+		const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+		const cid = 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy';
+		if (url.pathname.endsWith('resolveHandle')) return route.fulfill({ json: { did } });
+		if (url.href === `https://plc.directory/${did}`)
+			return route.fulfill({
+				json: {
+					id: did,
+					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.journal.example' }]
+				}
+			});
+		if (url.hostname === 'pds.journal.example') {
+			const publication = {
+				cid,
+				uri: `at://${did}/site.standard.publication/notes`,
+				value: { $type: 'site.standard.publication', name: 'Field notes', url: origin }
+			};
+			const documents = stories.slice(0, 5).map((story, i) => ({
+				cid,
+				uri: `at://${did}/site.standard.document/story${i}`,
+				value: {
+					$type: 'site.standard.document',
+					site: publication.uri,
+					path: `/story/${i}`,
+					title: story.title,
+					description: story.summary,
+					publishedAt: story.date
+				}
+			}));
+			return route.fulfill({
+				json: url.pathname.endsWith('getRecord')
+					? publication
+					: {
+							records:
+								url.searchParams.get('collection') === 'site.standard.publication'
+									? [publication]
+									: documents
+						}
+			});
+		}
+		if (url.pathname.endsWith('getRssFeed'))
+			return route.fulfill({ json: { feed: { url: `${origin}/rss` }, items: stories } });
+		if (stories.some((s) => s.image === url.href))
+			return route.fulfill({
+				path: `static/home/preview${url.pathname}`,
+				contentType: 'image/webp'
+			});
+		return route.abort();
+	});
+});
+for (const width of [1360, 390])
+	test.describe(`${width}`, () => {
+		test.use({
+			viewport: { width, height: width === 390 ? 844 : 900 },
+			hasTouch: width === 390,
+			isMobile: width === 390
+		});
+		test('Articles layout survives Undo, reload and Preview', async ({ page }) => {
+			await page.goto('/edit/try');
+			await start(page, 'Blank');
+			const button = (name: string) => page.getByRole('button', { name, exact: true });
+			await page.locator('[data-plus]').click();
+			await button('Articles').click();
+			const input = page.getByLabel('Article, blog, feed or Atmosphere handle');
+			await input.fill(width === 390 ? 'journal.example' : `${origin}/rss`);
+			await input.press('Enter');
+			await button('Recent articles').click();
+			const section = page.locator('[data-section]').first();
+			await expect(section.locator('[data-feed-layout=featured]')).toContainText(stories[0].title);
+			if (shots) await page.screenshot({ path: `${shots}/${width}-featured-editor.png` });
+			await section.click({ position: { x: 20, y: 40 } });
+			const trigger = section.locator('[data-layout-button]');
+			if (width === 390) await trigger.tap();
+			else await trigger.click();
+			await page.locator('[data-layout-choice=headlines]').click();
+			await page.locator('[data-layout-choice=list]').click();
+			await page.keyboard.press('Escape');
+			await expect(section.locator('[data-feed-layout=list]')).toBeVisible();
+			await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+			await expect(section.locator('[data-feed-layout=headlines]')).toContainText('2026');
+			if (shots) await page.screenshot({ path: `${shots}/${width}-editor.png` });
+			await page.reload();
+			await expect(section.locator('[data-feed-layout=headlines]')).toContainText(stories[0].title);
+			await button('Preview').click();
+			await expect(page.locator('[data-preview] [data-feed-layout=headlines]')).toContainText(
+				stories[0].title
+			);
+			if (shots) await page.screenshot({ path: `${shots}/${width}-preview.png` });
+		});
+		test('published writing', async ({ page }) => {
+			await page.route('**/src/routes/edit/try/+page.svelte*', (route) =>
+				route.fulfill({
+					contentType: 'text/javascript',
+					body: `export {default} from '/e2e/fixtures/Writing.svelte'`
+				})
+			);
+			for (const layout of [
+				'featured',
+				'article',
+				'list',
+				'carousel',
+				'headlines',
+				'grid',
+				'featured&plain'
+			]) {
+				const dark = ['list', 'article', 'featured&plain'].includes(layout);
+				await page.goto(`/edit/try?layout=${layout}${dark ? '&scheme=dark&preset=mono-1' : ''}`);
+				const writing = page.locator('#writing');
+				await expect(writing).toContainText(stories[0].title);
+				await page.evaluate(async () => {
+					await document.fonts.ready;
+					await Promise.all(
+						[...document.images].map((img) => {
+							img.loading = 'eager';
+							return img.decode().catch(() => {});
+						})
+					);
+				});
+				if (shots)
+					await page.screenshot({ path: `${shots}/${width}-${layout}.png`, fullPage: true });
+				if (layout === 'carousel') {
+					const last = writing.getByRole('link').last();
+					await last.focus();
+					await expect(last).toBeInViewport();
+				}
+				if (layout === 'featured&plain') await expect(writing.locator('img')).toHaveCount(0);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+					width
+				);
+			}
+		});
+	});

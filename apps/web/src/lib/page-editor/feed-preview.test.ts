@@ -12,6 +12,7 @@ import {
 	readFeed,
 	validateFeed,
 	withFeed,
+	writingFeed,
 	type Feed
 } from '../page/feed.ts';
 import type { FeedEvents } from '../page/types.ts';
@@ -45,6 +46,19 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+it('limits writing layouts to individual blogs and non-channel feeds', () => {
+	const blog = { kind: 'blog', count: 3 } as const;
+	const channel = {
+		kind: 'rss',
+		url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv',
+		count: 3
+	} as const;
+	expect(writingFeed({ sources: [blog], count: 3 })).toBe(true);
+	expect(writingFeed({ sources: [channel], count: 3 })).toBe(false);
+	expect(writingFeed(feed)).toBe(false);
+	expect(writingFeed({ sources: [blog, feed.sources[1]], count: 3 })).toBe(false);
+});
+
 it('only fits post-only carousels, even when other sources return no items', () => {
 	const posts = { kind: 'posts', count: 2 } as const;
 	const carousel: Feed = { sources: [posts], count: 2, presentation: 'carousel' };
@@ -62,7 +76,8 @@ it.each([
 	['section', false],
 	['bento', true],
 	['section', true],
-	['section', 'gallery']
+	['section', 'gallery'],
+	['section', 'writing']
 ] as const)(
 	'saves and renders live data in %s, in Preview and published HTML (posts: %s)',
 	async (layout, posts) => {
@@ -75,13 +90,16 @@ it.each([
 			const section = ed.addSection('links', 'split');
 			ed.slot = { section, page: ed.open, split: 'media', original: ed.find(section)!.node };
 		}
-		const configured: Feed = posts
-			? {
-					sources: [{ kind: 'posts', authorDid: other, count: 2, mediaOnly: true }],
-					count: 2,
-					presentation: posts === 'gallery' ? 'gallery' : 'carousel'
-				}
-			: { ...feed, presentation: layout === 'section' ? 'grid' : 'carousel' };
+		const configured: Feed =
+			posts === 'writing'
+				? { sources: [feed.sources[1]], count: 2, presentation: 'featured' }
+				: posts
+					? {
+							sources: [{ kind: 'posts', authorDid: other, count: 2, mediaOnly: true }],
+							count: 2,
+							presentation: posts === 'gallery' ? 'gallery' : 'carousel'
+						}
+					: { ...feed, presentation: layout === 'section' ? 'grid' : 'carousel' };
 		if (layout === 'section') ed.setSeveral(true);
 		const result =
 			layout === 'section' && ed.addList(configured)
@@ -182,6 +200,12 @@ it.each([
 		}).body;
 		const html = render(Site, { props: { view, data } }).body;
 		for (const output of [preview, html]) {
+			if (posts === 'writing') {
+				expect(output).toContain('data-feed-layout="featured"');
+				expect(output).toContain('From the reader');
+				expect(output).toContain('class="writing ');
+				continue;
+			}
 			if (posts === 'gallery') {
 				expect(output).toContain('data-layout="Grid"');
 				expect(output).toContain('data-photo');

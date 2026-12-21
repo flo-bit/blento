@@ -49,7 +49,7 @@
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import { bindingView, feedView, postCarousel, readFeed } from '../page/feed.ts';
+	import { bindingView, feedView, postCarousel, readFeed, writingFeed } from '../page/feed.ts';
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
@@ -414,6 +414,7 @@
 							? {
 									...body,
 									view: feedView(feed.presentation, bindingView(node)),
+									writing: writingFeed(feed),
 									postCarousel: postCarousel(feed, guest ? undefined : ed.did)
 								}
 							: body;
@@ -2128,6 +2129,11 @@
 														!(kind === 'card' && blockOptions(section).frame === 'bleed') &&
 														'px-4 pt-6 pb-8 lg:px-10',
 												kind === 'text' && 'text-section pt-6 pb-8',
+												// Keep the layout picker margin inside the section, clear of the floating handle.
+												kind === 'list' &&
+													!ed.contentOnly &&
+													writingFeed(readFeed(section)) &&
+													'flow-root',
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
 													'mx-auto w-full max-w-xl',

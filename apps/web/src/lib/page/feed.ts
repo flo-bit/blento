@@ -10,6 +10,7 @@ import {
 	TOOLS_ATMO,
 	type PageNode
 } from '@atmo-dev/kit/page';
+import { isChannelFeed } from './youtube-channel.ts';
 import { normalizeFeedUrl } from './cards/rss/util.ts';
 
 export type FeedSource = {
@@ -75,6 +76,12 @@ export function feedView(presentation?: Presentation, binding?: 'compact' | 'car
 
 /** Decide from the configured sources, not today's entries. A mixed feed can temporarily
  * contain only posts while its other sources are empty or unavailable. */
+export function writingFeed(feed?: Feed) {
+	if (!feed || feed.sources.length !== 1) return false;
+	const [source] = feed.sources;
+	return source.kind === 'blog' || (source.kind === 'rss' && !isChannelFeed(source.url));
+}
+
 export function postCarousel(feed?: Feed, owner?: string) {
 	if (
 		feed?.presentation !== 'carousel' ||

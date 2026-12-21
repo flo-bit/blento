@@ -15,10 +15,12 @@
 		entries,
 		view,
 		carousel,
+		writing = false,
 		fill = false
 	}: {
 		entries: ListEntry[];
 		carousel?: { more?: string };
+		writing?: boolean;
 		fill?: boolean;
 		view?: 'card' | 'compact' | import('#lib/page/feed.ts').Presentation;
 	} = $props();
@@ -30,7 +32,18 @@
 	);
 	let reading = $state.raw<{ post: FitPost; trigger: HTMLElement }>();
 	const day = entryDate;
-	const summaries = $derived(view === 'list' || view === 'featured' ? entries.map(summarize) : []);
+	// Leave the original stack and binding-specific views intact on older pages.
+	const editorial = $derived(
+		writing &&
+			(view === 'featured' ||
+				view === 'list' ||
+				view === 'grid' ||
+				view === 'carousel' ||
+				view === 'headlines')
+	);
+	const summaries = $derived(
+		editorial || view === 'list' || view === 'featured' ? entries.map(summarize) : []
+	);
 	const short = (date: Date) =>
 		date.toLocaleDateString('en-us', { year: 'numeric', month: 'short', day: 'numeric' });
 </script>
@@ -90,6 +103,48 @@
 	{/if}
 {:else if view === 'gallery'}
 	<PostGallery {entries} />
+{:else if editorial}
+	<div class="writing min-w-0 wrap-anywhere" data-feed-layout={view} class:fill>
+		<div class="stories">
+			{#each summaries as item, i (i)}
+				{@const date = day(item.date)}
+				{@const lead = view === 'featured' && !i}
+				{@const archive = view === 'headlines'}
+				{#if archive && date && (!i || day(summaries[i - 1].date)?.getUTCFullYear() !== date.getUTCFullYear())}
+					<h3 class="year">{date.getUTCFullYear()}</h3>
+				{:else if archive && !date && i && day(summaries[i - 1].date)}
+					<h3 class="year">Undated</h3>
+				{/if}
+				<article class:lead class:secondary={view === 'featured' && !lead}>
+					{#if !archive && item.image}
+						{#key item.image}<img
+								src={safeSrc(item.image)}
+								alt=""
+								decoding="async"
+								loading="lazy"
+								onerror={(e) => e.currentTarget.setAttribute('hidden', '')}
+							/>{/key}
+					{/if}
+					<div class="copy">
+						{#if date}
+							<time datetime={date.toISOString()}>
+								{date.toLocaleDateString('en-US', {
+									year: archive ? undefined : 'numeric',
+									month: 'short',
+									day: 'numeric',
+									timeZone: 'UTC'
+								})}
+							</time>
+						{/if}
+						<h4>{@render link(item)}</h4>
+						{#if item.excerpt && !archive && (lead || view !== 'featured' || !item.image)}<p>
+								{item.excerpt}
+							</p>{/if}
+					</div>
+				</article>
+			{/each}
+		</div>
+	</div>
 {:else if view === 'list'}
 	<ul data-feed-layout="list" class="flex min-w-0 flex-col wrap-anywhere">
 		{#each summaries as item, index (index)}
@@ -228,3 +283,193 @@
 		{/each}
 	</div>
 {/if}
+
+<style>
+	.writing {
+		container: writing / inline-size;
+		--rule: color-mix(in srgb, currentColor 15%, transparent);
+	}
+	.stories {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: clamp(1rem, 3cqi, 1.75rem);
+	}
+	.stories article {
+		position: relative;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+	.stories img {
+		width: 100%;
+		aspect-ratio: 3/2;
+		object-fit: cover;
+		border-radius: min(var(--card-inner-radius, 0.8rem), 1rem);
+		background: var(--rule);
+	}
+	.copy {
+		display: grid;
+		min-width: 0;
+		gap: 0.45rem;
+		align-content: center;
+		flex: 1;
+	}
+	.stories time {
+		font-size: 0.8rem;
+		opacity: 0.76;
+		font-variant-numeric: tabular-nums;
+	}
+	.stories h4,
+	.year {
+		font-family: var(--theme-font-heading);
+		font-weight: 650;
+		font-size: clamp(1.1rem, 2.7cqi, 1.4rem);
+		line-height: 1.2;
+		text-wrap: pretty;
+	}
+	.stories h4,
+	.stories p {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		line-clamp: 3;
+		-webkit-line-clamp: 3;
+		overflow: hidden;
+	}
+	.stories article:focus-within {
+		outline: 2px solid currentColor;
+		outline-offset: -2px;
+		border-radius: 0.25rem;
+	}
+	@media (hover: hover) {
+		.stories article:has(a:hover) h4 {
+			text-decoration: underline;
+			text-underline-offset: 0.14em;
+			text-decoration-thickness: 1px;
+		}
+	}
+	.stories p {
+		font-size: 0.93rem;
+		line-height: 1.55;
+		opacity: 0.8;
+	}
+	.stories .lead {
+		grid-column: 1/-1;
+		gap: clamp(1.1rem, 4cqi, 2.25rem);
+	}
+	.lead .copy {
+		gap: 0.8rem;
+	}
+	.lead h4 {
+		font-size: clamp(1.65rem, 5cqi, 3rem);
+		line-height: 1.07;
+		letter-spacing: -0.025em;
+		text-wrap: balance;
+		line-clamp: 4;
+		-webkit-line-clamp: 4;
+	}
+	.lead p {
+		font-size: clamp(0.97rem, 2.2cqi, 1.125rem);
+		max-width: 60ch;
+	}
+	.fill .lead img {
+		max-height: min(36cqh, 13rem);
+	}
+	.stories .secondary,
+	[data-feed-layout='list'] article {
+		flex-direction: row;
+		align-items: center;
+		border-top: 1px solid var(--rule);
+		padding-top: 1rem;
+	}
+	.stories .secondary img,
+	[data-feed-layout='list'] img {
+		width: clamp(4.5rem, 19cqi, 6.25rem);
+		aspect-ratio: 1;
+		flex: none;
+	}
+	.secondary p,
+	[data-feed-layout='list'] p {
+		line-clamp: 2;
+		-webkit-line-clamp: 2;
+	}
+	[data-feed-layout='list'] article:first-child {
+		border: 0;
+		padding: 0;
+	}
+	[data-feed-layout='list'] .stories {
+		gap: 1rem;
+	}
+	[data-feed-layout='headlines'] .stories {
+		gap: 0;
+	}
+	.year {
+		font-size: 1.55rem;
+		padding-bottom: 0.65rem;
+	}
+	.year:not(:first-child) {
+		padding-top: 1.6rem;
+	}
+	[data-feed-layout='headlines'] .copy {
+		grid-template-columns: 4rem minmax(0, 1fr);
+		align-items: baseline;
+		border-top: 1px solid var(--rule);
+		padding: 0.9rem 0;
+	}
+	[data-feed-layout='headlines'] h4 {
+		grid-column: 2;
+		font-size: clamp(1rem, 2.3cqi, 1.25rem);
+	}
+	[data-feed-layout='grid'] .stories {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	}
+	[data-feed-layout='carousel'] .stories {
+		display: flex;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		overscroll-behavior-x: contain;
+		padding-bottom: 0.9rem;
+		scrollbar-width: thin;
+	}
+	[data-feed-layout='carousel'] article {
+		flex: 0 0 min(87%, 21rem);
+		scroll-snap-align: start;
+	}
+	[data-feed-layout='carousel'] article:only-child {
+		flex-basis: 100%;
+	}
+	[data-feed-layout='grid'] .copy,
+	[data-feed-layout='carousel'] .copy {
+		align-content: start;
+	}
+	@container writing (min-width:38rem) {
+		[data-feed-layout='featured'] .stories:has(.secondary:nth-child(3)) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.stories .lead {
+			flex-direction: row;
+		}
+		.lead img {
+			width: 50%;
+			aspect-ratio: 5/4;
+			max-height: 24rem;
+		}
+		.secondary h4 {
+			font-size: clamp(1.125rem, 2.4cqi, 1.4rem);
+		}
+		[data-feed-layout='list'] .copy {
+			grid-template-columns: minmax(0, 1fr) auto;
+			column-gap: 1.5rem;
+			align-items: baseline;
+		}
+		[data-feed-layout='list'] time {
+			grid-area: 1/2;
+		}
+		[data-feed-layout='list'] p {
+			grid-column: 1;
+		}
+		[data-feed-layout='list'] img {
+			aspect-ratio: 5/4;
+		}
+	}
+</style>

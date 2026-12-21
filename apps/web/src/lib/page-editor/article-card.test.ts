@@ -37,7 +37,7 @@ it.each([true, false])(
 		const id = ed.selected!;
 		const node = () => ed.find(id)!.node;
 		const data = () => leafOf(node(), ed.doc, undefined, undefined)?.item.cardData;
-		expect(data()).toMatchObject({ ...first, look: 'editorial' });
+		expect(data()).toMatchObject({ ...first, article: true, look: 'editorial' });
 		ed.setCardColor(node(), 'accent');
 		ed.setLabel(node(), 'Reading');
 		for (const step of ['undo', 'undo', 'redo', 'redo'] as const) {

@@ -74,8 +74,9 @@ import { safePath } from './links.ts';
  * 41: Render all three changes together, invalidating each version 40 variant.
  * 43: Combine gated song players, article previews, YouTube channel thumbnails and
  *     page-local event snapshots, invalidating the separate version 42 builds.
+ * 44: Render editorial articles and writing layouts for blog and RSS lists.
  */
-export const RENDER_VERSION = 43;
+export const RENDER_VERSION = 44;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

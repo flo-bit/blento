@@ -5,6 +5,7 @@
 		validateFeed,
 		feedView,
 		postCarousel,
+		writingFeed,
 		type Feed,
 		type Presentation
 	} from '../../page/feed.ts';
@@ -83,6 +84,7 @@
 				>
 					<List
 						entries={result.entries}
+						writing={writingFeed(feed)}
 						view={feedView(feed.presentation, binding)}
 						{carousel}
 						fill

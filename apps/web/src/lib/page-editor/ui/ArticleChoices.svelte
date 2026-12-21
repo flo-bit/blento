@@ -11,7 +11,7 @@
 	} from '../article-input.ts';
 	import { articleSettings } from '../article-card.ts';
 	import type { ArticleLink, ArticleResult } from '../article-lookup.ts';
-	import { validateFeed } from '../../page/feed.ts';
+	import { validateFeed, writingFeed } from '../../page/feed.ts';
 	import ActionRow from './ActionRow.svelte';
 	import FeedItems from './FeedItems.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -112,7 +112,10 @@
 		return validateFeed({ sources: [{ ...source, count }], count });
 	}
 	function addFeed(count: number) {
-		if (target.feeds && source) onchoose({ kind: 'feed', feed: feed(count) });
+		if (!target.feeds || !source) return;
+		const next = feed(count);
+		if (writingFeed(next)) next.presentation = 'featured';
+		onchoose({ kind: 'feed', feed: next });
 	}
 	function addArticle(item: ArticleLink) {
 		const settings = articleSettings(item);
