@@ -16,7 +16,7 @@ const web = (value: unknown) => {
 	return href && href.length <= 2048 && /^https:\/\/[^\s"'<>]+$/i.test(href) ? href : undefined;
 };
 /** A document's cover, through the public image CDN (only for a blob of the repo itself). */
-function cover(repo: string, value: unknown) {
+export function cover(repo: string, value: unknown) {
 	const link = obj(obj(value).ref).$link;
 	if (obj(value).$type !== 'blob' || typeof link !== 'string' || !/^b[a-z2-7]{20,100}$/.test(link))
 		return;

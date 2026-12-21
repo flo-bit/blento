@@ -87,7 +87,9 @@
 		onclose: () => void;
 	} = $props();
 	const resultsId = $props.id();
-	let query = $state('');
+	let query = $state(
+		untrack(() => (!initialApp?.id && !initialApp?.family ? (initialApp?.initial ?? '') : ''))
+	);
 	const paste = articlePaste();
 	let uncertainPaste = $state(false);
 	let active = $state(0);
@@ -216,7 +218,7 @@
 				logo: TILE_LOGOS[`app-${id}`],
 				keywords: `${keywords} ${group} ${GROUP_WORDS[group]}`,
 				group,
-				hint: id === 'articles' ? 'Blog or RSS feed' : group,
+				hint: id === 'articles' ? 'Article, blog or RSS feed' : group,
 				run: () => {
 					app = { id };
 				}

@@ -115,8 +115,8 @@ async function read(feed: Feed, owner: string | undefined, ctx: ResolveContext, 
 		{ sources, count },
 		ctx,
 		undefined,
-		(item) =>
-			listEntry(item, compact, async (value) => {
+		async (item) => {
+			const entry = await listEntry(item, compact, async (value) => {
 				let site = value.site;
 				if (typeof site === 'string' && site.startsWith('at://')) {
 					const result = await resolveSource(
@@ -131,7 +131,15 @@ async function read(feed: Feed, owner: string | undefined, ctx: ResolveContext, 
 				}
 				if (typeof site === 'string' && /^https?:\/\//.test(site))
 					return site.replace(/\/$/, '') + (typeof value.path === 'string' ? value.path : '');
-			}),
+			});
+			if (
+				entry?.kind === 'link' &&
+				item.kind === 'record' &&
+				item.record.collection === 'site.standard.document'
+			)
+				return { ...entry, document: item.record.uri };
+			return entry;
+		},
 		undefined,
 		{
 			guest: !owner,

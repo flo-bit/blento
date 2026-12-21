@@ -29,6 +29,8 @@ import {
 } from '../page/look.ts';
 import { storedSong } from '../page/cards/music/address.ts';
 import { musicCard, musicLink, musicSource } from './music-link.ts';
+import { articleStyle } from '../page/article.ts';
+import { articleCard, readArticle, editArticle } from './article-card.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -483,6 +485,7 @@ export class EditorState {
 	typeOf(node: PageNode): CoreCardType | undefined {
 		// A composed row may have the same native fallback as a single-source
 		// card. Never offer its card-specific controls.
+		if (articleStyle(node)) return elementOf('link')?.type;
 		if (configuredFeed(node)) return liveFeed;
 		if (isSocialGroup(node)) return socialIcons;
 		if (webTile.match(node)) return webTile;
@@ -707,6 +710,7 @@ export class EditorState {
 		// replacements and Add below an existing section keep their chosen placement.
 		const firstLink =
 			type.cardType === 'link' &&
+			settings.article !== true &&
 			this.cardSlot?.card === 'new' &&
 			this.cardSlot.page === this.open &&
 			!this.content.length;
@@ -800,6 +804,8 @@ export class EditorState {
 										...(placement ? { placement } : {})
 									});
 		if ('error' in made) return made;
+		if (type.cardType === 'link' && settings.article === true)
+			Object.assign(made, articleCard(made.node, made.tasks, settings.document));
 		if (target) {
 			if (made.node.content?.$type !== 'page.atmo.content#link')
 				return { error: 'Could not link to that page.' };
@@ -1311,6 +1317,7 @@ export class EditorState {
 
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
+		if (articleStyle(node)) return editArticle(this, node, settings);
 		// Reading a drawing yields an image, not its strokes. A settings diff can't
 		// recreate the old upload to remove it. Swap the blob and its task together.
 		const drawing = typeof settings.strokesJson === 'string' ? this.typeOf(node) : undefined;
@@ -1507,6 +1514,7 @@ export class EditorState {
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}
 	settingsOf(node: PageNode): CardSettings {
+		if (articleStyle(node)) return readArticle(node, this.pageTasks);
 		if (isSocialGroup(node)) return {};
 		const type = this.typeOf(node);
 		if (!type) return {};

@@ -17,6 +17,7 @@
 	import { SettingsTextSize, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { textSizeClasses } from '../../page/cards/text/styles.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
+	import { articleStyle } from '#lib/page/article.ts';
 	import CardFields from './CardFields.svelte';
 	import Destination from './Destination.svelte';
 	import { readDestination } from '../destination.ts';
@@ -253,7 +254,7 @@
 						Remove
 					</Button>{/if}
 			</div>
-			{#if data.image}
+			{#if data.image && !articleStyle(node)}
 				<SettingsToggle
 					label="Fill the card with the preview image"
 					checked={!!data.showBackgroundImage}

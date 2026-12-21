@@ -7,6 +7,7 @@
  * gets a `body` of its own instead.
  */
 import { TILES, type Todo } from '@blento/legacy-migrate';
+import { articleStyle } from '../article.ts';
 import { tilePointer } from '../webtile.ts';
 import { nodeColor } from '../theme.ts';
 import { configuredFeed } from '../feed.ts';
@@ -360,6 +361,20 @@ function recordRef(node: AnyNode, ctx: ItemContext): Mapped {
 		typeOf(context) === 'page.atmo.source#routeRecord'
 			? str(context.collection)
 			: atParts(content.uri)?.collection;
+	if (collection === 'site.standard.document' && articleStyle(node as unknown as PageNode)) {
+		const preview = obj(node.fallback);
+		const href = str(preview.uri) ?? '';
+		const task = ctx.todo.find(
+			(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === 'fallback.image'
+		);
+		return card('link', {
+			href,
+			domain: hostname(href),
+			title: str(preview.title),
+			description: str(preview.description),
+			image: blobOf(preview.image) ?? (task?.kind === 'uploadImage' ? task.url : undefined)
+		});
+	}
 	// Filled in by the view builder, which reads the record.
 	if (collection === 'site.standard.document')
 		return { body: { kind: 'document', document: null }, kind: 'document' };

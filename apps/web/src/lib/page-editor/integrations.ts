@@ -36,7 +36,7 @@ const apps = [
 		name: 'Articles',
 		group: 'Writing & reading',
 		keywords:
-			'blog posts articles article writing publication standard.site leaflet pckt offprint atmosphere latest recent rss atom news feed newsletter',
+			'blog posts articles article writing publication standard.site leaflet pckt offprint substack medium atmosphere latest recent rss atom news feed newsletter',
 		icon: Newspaper
 	},
 	{

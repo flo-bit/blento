@@ -1,3 +1,4 @@
+import { likelyArticleInput, singleArticleInput } from './article-input.ts';
 import { maxPastedLinks, pastedLinks } from './paste-links.ts';
 import { validImage } from '../page-blocks/media/upload.ts';
 import type { EditorState } from './editor.svelte.ts';
@@ -6,7 +7,11 @@ import { cardOf, duplicateCard, revealCard, transfer, type Card } from './compos
 // A fresh opaque marker only. Neither authored data, task URLs, nor Kit records leave this tab.
 // A different system clipboard (even another editor's marker) never reuses a stale card.
 const marker = 'application/x-atmo-page-card';
-export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
+export function canvasClipboard(
+	ed: EditorState,
+	blocked: () => boolean,
+	choose?: (href: string) => void
+) {
 	let copied: { key: string; card: Card } | undefined;
 	let composing = false;
 	function available(event: Event) {
@@ -70,7 +75,23 @@ export function canvasClipboard(ed: EditorState, blocked: () => boolean) {
 			if (!file.type.startsWith('image/')) return;
 			if (data.files.length !== 1 || !validImage(file) || file.type === 'image/svg+xml')
 				return ed.say('Paste one PNG, JPEG, GIF or WebP up to 10 MB.');
-		} else if (!links || links.some((link) => link.startsWith('at://') && !ed.detect(link))) return;
+		} else {
+			if (!links) return;
+			// A document reference or likely writing that would otherwise be a plain link.
+			// No lookup or placement change before the user chooses the article option.
+			if (choose && links.length === 1) {
+				const href = links[0];
+				const input = singleArticleInput(href);
+				if (
+					input?.document ||
+					(input && likelyArticleInput(href) && ed.detect(href)?.element.type.cardType === 'link')
+				) {
+					event.preventDefault();
+					return choose(href);
+				}
+			}
+			if (links.some((link) => link.startsWith('at://') && !ed.detect(link))) return;
+		}
 		event.preventDefault();
 		ed.beginAdd();
 		try {

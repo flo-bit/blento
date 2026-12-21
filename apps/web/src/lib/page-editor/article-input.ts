@@ -1,4 +1,5 @@
 import {
+	type ResourceUri,
 	isCanonicalResourceUri,
 	isDid,
 	isHandle,
@@ -32,16 +33,34 @@ export function articleUrl(raw: string): URL | undefined {
 	}
 }
 
-/** Keep signed or credential-bearing URLs in the field. They can still be added as links. */
-export function canDiscover(url: URL) {
-	return !Array.from(url.searchParams.keys()).some((key) =>
-		/(?:token|secret|signature|password|auth|key|^sig$)/i.test(key)
+export function documentUri(value: string): value is ResourceUri {
+	return (
+		isCanonicalResourceUri(value) &&
+		parseCanonicalResourceUri(value).collection === 'site.standard.document'
 	);
+}
+
+/** Never submit or save private subscription, share or signed image addresses. */
+export function canDiscover(url: URL) {
+	const keys = [...url.searchParams.keys(), ...new URLSearchParams(url.hash.slice(1)).keys()];
+	return (
+		!keys.some((key) =>
+			/(?:token|secret|signature|password|auth|key|credential|^sig$|^jwt$|^access$|^sk$|^preview$)/i.test(
+				key
+			)
+		) &&
+		!/\/(?:feed\/private|private-feed|subscriber-only|action\/disable_email)\//i.test(url.pathname)
+	);
+}
+
+export function publicArticleUrl(value: string) {
+	const url = articleUrl(value);
+	return url && canDiscover(url) ? url : undefined;
 }
 
 /** Never give the third-party feed reader arbitrary query strings (including private feed tokens). */
 export function publicFeedUrl(raw: string) {
-	const url = articleUrl(raw);
+	const url = publicArticleUrl(raw);
 	if (!url || (url.search && !/^\?feed=(?:rss2?|atom|rdf)$/i.test(url.search))) return;
 	url.hash = '';
 	return url.href;
@@ -57,6 +76,7 @@ export function publicationUri(value: string) {
 export function articleInput(raw: string) {
 	const input = raw.trim();
 	if (!input || input.length > 2048) return;
+	if (documentUri(input)) return { document: input };
 	if (publicationUri(input)) return { publication: input };
 	if (isDid(input)) return { actor: input };
 	const handle = input.replace(/^@/, '').toLowerCase();
@@ -130,7 +150,7 @@ const blogHost =
  * on selection. A negative hint does not rule out discovery on a custom domain. */
 export function likelyArticleInput(input: string): boolean {
 	const parsed = articleInput(input);
-	if (parsed?.publication) return true;
+	if (parsed?.publication || parsed?.document) return true;
 	if (!parsed?.href) return false;
 	const url = new URL(parsed.href);
 	return (

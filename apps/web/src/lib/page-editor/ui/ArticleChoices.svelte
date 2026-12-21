@@ -5,11 +5,12 @@
 	import { allowedCard, type IntegrationChoice, type IntegrationTarget } from '../integrations.ts';
 	import {
 		articlePaste,
-		articleUrl,
+		publicArticleUrl,
 		publicationUri,
 		singleArticleInput
 	} from '../article-input.ts';
-	import type { ArticleResult } from '../article-lookup.ts';
+	import { articleSettings } from '../article-card.ts';
+	import type { ArticleLink, ArticleResult } from '../article-lookup.ts';
 	import { validateFeed } from '../../page/feed.ts';
 	import ActionRow from './ActionRow.svelte';
 	import FeedItems from './FeedItems.svelte';
@@ -20,12 +21,14 @@
 		owner,
 		target,
 		initialInput = '',
+		replacing = false,
 		onchoose
 	}: {
 		ed: EditorState;
 		owner?: string;
 		target: IntegrationTarget;
 		initialInput?: string;
+		replacing?: boolean;
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
 	let input = $state('');
@@ -111,9 +114,10 @@
 	function addFeed(count: number) {
 		if (target.feeds && source) onchoose({ kind: 'feed', feed: feed(count) });
 	}
-	function addLink(href: string, title?: string) {
-		if (link && articleUrl(href))
-			onchoose({ kind: 'card', element: link, settings: { href, ...(title && { title }) } });
+	function addArticle(item: ArticleLink) {
+		const settings = articleSettings(item);
+		if (link && settings) onchoose({ kind: 'card', element: link, settings });
+		else ed.say('Choose a public article link.');
 	}
 </script>
 
@@ -126,7 +130,7 @@
 >
 	<Input
 		aria-label="Article, blog, feed or Atmosphere handle"
-		placeholder="Article, blog, RSS or @handle"
+		placeholder={replacing ? 'Paste an article link' : 'Article, blog, RSS or @handle'}
 		enterkeyhint="search"
 		autocapitalize="off"
 		autocomplete="off"
@@ -183,14 +187,29 @@
 {:else if list.length === 1}
 	<p class="truncate px-2 text-sm font-medium">{list[0].name}</p>
 {/if}
-{#if result?.link && link}
+{#if result?.link && link && publicArticleUrl(result.link.href)}
 	{@const page = result.link}
-	<ActionRow
-		label={source ? 'Add as link' : page.title || 'Add as link'}
-		hint={page.href}
-		lines={2}
-		onclick={() => addLink(page.href, page.title)}
-	/>
+	{#if source && result.site}
+		<ActionRow
+			label={replacing ? 'Replace article' : 'Add as article'}
+			hint={page.title || page.href}
+			onclick={() => addArticle(page)}
+		/>
+	{:else if source && !replacing}
+		<ActionRow
+			label="Add as link"
+			hint={page.href}
+			onclick={() =>
+				onchoose({ kind: 'card', element: link, settings: { href: page.href, title: page.title } })}
+		/>
+	{:else if !source}
+		<ActionRow
+			label={page.title || (replacing ? 'Replace article' : 'Add article')}
+			hint={page.href}
+			lines={2}
+			onclick={() => addArticle(page)}
+		/>
+	{/if}
 {:else if result?.link && !source && !link}
 	<p role="status" class="px-2 text-sm">Choose a blog or feed for this section.</p>
 {/if}
@@ -208,7 +227,7 @@
 			{owner}
 			label="Choose an article"
 			empty="No articles yet."
-			onpick={(entry) => addLink(entry.href, entry.title)}
+			onpick={addArticle}
 		/>
 	{/if}
 {/if}

@@ -355,6 +355,64 @@ test.describe('Music on touch screens', () => {
 	});
 });
 
+for (const width of [1360, 390])
+	test.describe(`Article at ${width}`, () => {
+		test.use({ viewport: { width, height: 850 }, hasTouch: width === 390 });
+		test('guest adds, cancels and replaces a public article, then undoes and reloads', async ({
+			page,
+			baseURL
+		}) => {
+			const calls = await open(page, baseURL);
+			const first = 'https://notes.substack.com/p/spring';
+			const second = 'https://medium.com/@notes/autumn';
+			await paste(page.getByLabel('Search, or paste a link'), first);
+			await page.locator('[data-choice=lookup-articles]').click();
+			await button(page, 'Mock article').click();
+			const card = page.locator('[data-section=grid] [data-node]').first();
+			await expect(card).toContainText('Mock article');
+			const change = async () => {
+				if (!(await button(page, 'Change article').isVisible())) await card.click();
+				await button(page, 'Change article').click();
+				await paste(page.getByLabel('Article, blog, feed or Atmosphere handle'), second);
+				await expect(button(page, 'Mock article')).toBeVisible();
+			};
+			await change();
+			await page.keyboard.press('Escape');
+			await expect(card).toContainText('notes.substack.com');
+			await change();
+			await button(page, 'Mock article').click();
+			await expect(card).toContainText('medium.com');
+			await button(page, 'Undo').click();
+			await expect(card).toContainText('notes.substack.com');
+			await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+			await page.reload();
+			await expect(card).toContainText('notes.substack.com', { timeout: 30000 });
+			await button(page, 'Preview').click();
+			await expect(page.locator(`a[href="${first}"]`)).toBeVisible();
+			expect(calls.discovery).toEqual([first, second, second]);
+			expect(calls.external).toEqual([]);
+		});
+	});
+
+test('canvas paste offers article or plain link before any lookup', async ({ page, baseURL }) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page);
+	const href = 'https://garden.example/posts/one';
+	await page.evaluate((href) => {
+		const data = new DataTransfer();
+		data.setData('text/plain', href);
+		document.body.dispatchEvent(
+			new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+		);
+	}, href);
+	await expect(page.locator('[data-choice=lookup-articles]')).toBeVisible();
+	expect(calls.discovery).toEqual([]);
+	await page.locator('[data-choice=link]').click();
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	expect(calls.discovery).toEqual([]);
+});
+
 test('guest article lookup requires one verified replacement or explicit Find', async ({
 	page,
 	baseURL

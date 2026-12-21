@@ -1412,7 +1412,11 @@
 			firstPublish ||
 			accountOpen ||
 			helpOpen ||
-			addressOpen
+			addressOpen,
+		(href) => {
+			add('elements');
+			if (ed.insertion) appDrop = { initial: href, target: ed.insertion };
+		}
 	);
 	const titles: Record<AddKind, string> = {
 		elements: 'Add',

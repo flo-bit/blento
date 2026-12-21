@@ -1,5 +1,12 @@
 import { fetchPreviewDocument, parsePreview, tags } from '../helpers/link-preview.ts';
-import { articleUrl, canDiscover, publicationUri, publicFeedUrl } from './article-input.ts';
+import {
+	articleUrl,
+	canDiscover,
+	documentUri,
+	publicArticleUrl,
+	publicationUri,
+	publicFeedUrl
+} from './article-input.ts';
 
 const types = new Set([
 	'text/html',
@@ -25,11 +32,14 @@ export type ArticleDiscovery = {
 	kind: 'article' | 'site' | 'feed' | 'link';
 	url: string;
 	title?: string;
+	document?: string;
+	description?: string;
+	image?: string;
 	publication?: string;
 	feed?: string;
 };
 
-/** No content proxy: only return a short title, a feed address or a publication reference.
+/** No content proxy: only return preview metadata and public references.
  * One deadline covers the original page, redirects and at most two bounded discovery reads. */
 export async function discoverArticle(
 	address: string,
@@ -54,7 +64,8 @@ export async function discoverArticle(
 		.slice(0, 65536)
 		.split(/<\/head\s*>|<body\b/i, 1)[0]
 		.replace(/<!--[^]*?-->/g, '');
-	const title = parsePreview(head, url).title.slice(0, 250);
+	const preview = parsePreview(head, url);
+	const title = preview.title.slice(0, 250);
 	const meta = tags(head, 'meta');
 	const links = tags(head, 'link');
 	const rel = (name: string) => links.find((l) => l.rel?.toLowerCase() === name)?.href?.trim();
@@ -80,8 +91,19 @@ export async function discoverArticle(
 				(tag.property ?? tag.name)?.toLowerCase() === 'og:type' &&
 				tag.content?.trim().toLowerCase() === 'website'
 		);
+	const image = preview.images[0] && publicArticleUrl(preview.images[0]);
+	const metadata = {
+		...link,
+		title,
+		...(preview.description && { description: preview.description.slice(0, 300) }),
+		...(image && image.protocol === 'https:' && { image: image.href })
+	};
 	if (article || !site) {
-		return { ...link, kind: 'article', title };
+		return {
+			...metadata,
+			kind: 'article',
+			...(document && documentUri(document) && { document })
+		};
 	}
 
 	const alternate = links.find(
@@ -111,5 +133,5 @@ export async function discoverArticle(
 		findFeed().catch(() => undefined),
 		findPublication().catch(() => undefined)
 	]);
-	return { ...link, title, kind: feed || uri ? 'site' : 'link', feed, publication: uri };
+	return { ...metadata, kind: feed || uri ? 'site' : 'link', feed, publication: uri };
 }
