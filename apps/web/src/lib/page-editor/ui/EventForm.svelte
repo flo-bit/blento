@@ -23,7 +23,8 @@
 		cancel: () => void;
 	} = $props();
 	const id = $props.id();
-	const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
+	// WebKit already includes UTC, while other engines may omit it.
+	const zones = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]);
 	function fields(event?: PageEvent) {
 		const timezone = event?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 		return {

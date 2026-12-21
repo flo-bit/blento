@@ -64,6 +64,14 @@ test('guests can make a page-only event without a link', async ({ page, baseURL 
 			? route.continue()
 			: route.abort()
 	);
+	// Exercise WebKit's UTC-inclusive list even when the suite runs in Chromium.
+	await page.addInitScript(() => {
+		const supported = Intl.supportedValuesOf;
+		Intl.supportedValuesOf = (key) => {
+			const values = supported(key);
+			return key === 'timeZone' && !values.includes('UTC') ? [...values, 'UTC'] : values;
+		};
+	});
 	await page.goto('/edit/try');
 	await page.getByRole('button', { name: /Start editing/ }).click();
 	await page.getByRole('button', { name: 'Add content', exact: true }).click();
@@ -73,6 +81,7 @@ test('guests can make a page-only event without a link', async ({ page, baseURL 
 		.first()
 		.click();
 	await page.getByRole('button', { name: /Create event/ }).click();
+	await expect(page.locator('datalist option[value="UTC"]')).toHaveCount(1);
 	await page.getByLabel('Event name').fill('Workshop');
 	await page.getByLabel('Starts', { exact: true }).fill('2028-04-04T20:00');
 	await page.getByRole('button', { name: 'Add event', exact: true }).click();
