@@ -7,6 +7,7 @@
 import * as TID from '@atcute/tid';
 import type { SiteIcons } from './site-icons.ts';
 import { siteImage } from '../page/site-images.ts';
+import { isLayout, type Layout } from '../og/card.ts';
 import { readShare } from '../og/read.ts';
 import { siteTheme } from '../atmo/theme.ts';
 import type { StoryDetails } from '../components/qr/website.ts';
@@ -2098,7 +2099,8 @@ export class EditorState {
 		});
 	}
 	/** The share card layout (`lib/og`): a layout name, or undefined for Auto. */
-	setShareCard(layout?: string) {
+	setShareCard(layout?: Layout) {
+		if (layout !== undefined && !isLayout(layout)) return;
 		return this.edit((draft) => {
 			const site = draft.site.value;
 			const theme = { ...obj(site.theme) };

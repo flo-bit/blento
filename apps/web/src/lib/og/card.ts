@@ -6,16 +6,10 @@
 import type { ShareTheme } from './theme.ts';
 import type { MiniGrid } from '#lib/page/miniature.ts';
 
-export const LAYOUTS = [
-	'profile',
-	'bento',
-	'gallery',
-	'cover',
-	'editorial',
-	'links',
-	'split'
-] as const;
+export const LAYOUTS = ['profile', 'bento', 'gallery', 'cover', 'editorial', 'links'] as const;
 export type Layout = (typeof LAYOUTS)[number];
+/** A Split is an Auto rendering, not another stored choice. */
+export type RenderLayout = Layout | 'split';
 /** What a site stores: a layout, or `auto` (absent) to follow the page's content. */
 export type Choice = Layout | 'auto';
 export const isLayout = (value: unknown): value is Layout => LAYOUTS.includes(value as Layout);
@@ -60,13 +54,13 @@ export interface ShareContent {
 }
 
 export interface ShareCard {
-	layout: Layout;
+	layout: RenderLayout;
 	content: ShareContent;
 	theme: ShareTheme;
 }
 
 /** Whether a layout has enough to work with. */
-export function fits(layout: Layout, content: ShareContent): boolean {
+export function fits(layout: RenderLayout, content: ShareContent): boolean {
 	switch (layout) {
 		case 'profile':
 			return true;
@@ -86,7 +80,7 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 }
 
 /** The automatic choice: what the page is mostly made of. */
-export function autoLayout(content: ShareContent): Layout {
+export function autoLayout(content: ShareContent): RenderLayout {
 	if (content.article) return content.article.cover ? 'cover' : 'editorial';
 	if (content.grid) return 'bento';
 	if (content.media) return 'gallery';
@@ -109,7 +103,7 @@ export function autoLayout(content: ShareContent): Layout {
 }
 
 /** The stored choice when the content allows it, else the automatic one. */
-export function pickLayout(choice: unknown, content: ShareContent): Layout {
+export function pickLayout(choice: unknown, content: ShareContent): RenderLayout {
 	if (isLayout(choice) && fits(choice, content)) return choice;
 	const auto = autoLayout(content);
 	return fits(auto, content) ? auto : 'profile';

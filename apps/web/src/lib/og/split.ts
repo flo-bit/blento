@@ -10,7 +10,6 @@ import {
 	type MiniSplit,
 	type SplitBox
 } from '#lib/page/miniature-split.ts';
-import { plain } from '#lib/page/share-content.ts';
 import type { ShareContent } from './card.ts';
 import type { OgNode } from './layouts.ts';
 import type { ShareTheme } from './theme.ts';
@@ -37,8 +36,8 @@ export function splitNode(
 	{ width: WIDTH, height: HEIGHT, box, mark, avatar, surface, family }: SplitTools
 ): OgNode {
 	const name = content.title ?? content.name;
-	const bio = plain(content.title ? content.name : content.description);
-	const masthead = isMasthead(split, name);
+	const bio = content.title ? content.name : content.description;
+	const masthead = isMasthead(split, content.name, content.description, !!content.avatar);
 	const head = masthead ? 0 : 132;
 	const margin = 40;
 	const layout = fitSplit(split, WIDTH - 2 * margin, HEIGHT - head - 2 * margin, {
@@ -95,7 +94,7 @@ export function splitNode(
 				]
 			);
 		}
-		const { copy, title, text, button, gap } = item;
+		const { copy, title, text, pills, button, gap } = item;
 		const { text: ink, button: fill, onButton: on } = copyColors(item.ink, tones);
 		const flex = { left: 'flex-start', center: 'center', right: 'flex-end' }[copy.align];
 		return box(
@@ -129,13 +128,17 @@ export function splitNode(
 						lineHeight: 1.5,
 						textAlign: copy.align
 					}),
-				copy.buttons.length > 0 &&
+				pills.length > 0 &&
 					box(
-						{ gap: button * 0.65, marginTop: button * 0.4, justifyContent: flex },
-						copy.buttons.map((label, i) =>
+						{ width: item.w, gap: button * 0.65, marginTop: button * 0.4, justifyContent: flex },
+						pills.map(({ label, w }, i) =>
 							box(
 								{
-									padding: `${button * 0.82}px ${button * 1.4}px`,
+									width: w,
+									height: button * 2.94,
+									alignItems: 'center',
+									justifyContent: 'center',
+									overflow: 'hidden',
 									borderRadius: 999,
 									...(i
 										? { border: `${Math.max(1.5, button / 10)}px solid ${ink}` }
@@ -143,6 +146,7 @@ export function splitNode(
 								},
 								[
 									words(label, button, 1, {
+										maxWidth: w - button * 1.6,
 										color: i ? ink : on,
 										fontFamily: family(t.body),
 										fontWeight: 600,

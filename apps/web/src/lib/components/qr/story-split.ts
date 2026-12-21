@@ -62,6 +62,10 @@ export async function storySplit(
 			const image = images.get(cid);
 			return image && image.width / image.height;
 		},
+		measure(label, size) {
+			ctx.font = body(size, 600);
+			return ctx.measureText(label).width;
+		},
 		count(text, size, width, max, bold) {
 			ctx.font = bold ? title(size) : body(size);
 			return wrap(ctx, text, width, max).length;
@@ -109,7 +113,7 @@ export async function storySplit(
 	ctx.textBaseline = 'middle';
 	for (const box of layout.boxes) {
 		if (box.kind !== 'copy') continue;
-		const { copy } = box;
+		const { copy, pills } = box;
 		const { text: ink, button: fill, onButton } = copyColors(box.ink, tones);
 		const edge =
 			left + box.x + (copy.align === 'center' ? box.w / 2 : copy.align === 'right' ? box.w : 0);
@@ -121,7 +125,7 @@ export async function storySplit(
 			: [];
 		ctx.font = body(box.text.size);
 		const text = copy.text ? wrap(ctx, copy.text, box.text.width, box.text.lines) : [];
-		const pill = copy.buttons.length ? box.button * 2.94 + 6.4 : 0;
+		const pill = pills.length ? box.button * 3.34 : 0;
 		const blocks = [
 			head.length * box.title.size * 1.09,
 			text.length * box.text.size * 1.5,
@@ -150,9 +154,8 @@ export async function storySplit(
 		if (text.length) line += box.gap;
 		if (pill) {
 			ctx.font = body(box.button, 600);
-			const widths = copy.buttons.map((label) => ctx.measureText(label).width + box.button * 2.8);
 			const gap = box.button * 0.65;
-			const total = widths.reduce((sum, w) => sum + w, 0) + gap * (widths.length - 1);
+			const total = pills.reduce((sum, { w }) => sum + w, 0) + gap * (pills.length - 1);
 			let x =
 				left +
 				box.x +
@@ -163,10 +166,10 @@ export async function storySplit(
 						: 0);
 			const h = box.button * 2.94;
 			ctx.textAlign = 'center';
-			copy.buttons.forEach((label, i) => {
-				if (x + widths[i] > left + box.x + box.w + 1 && i) return;
+			line += box.button * 0.4;
+			pills.forEach(({ label, w }, i) => {
 				ctx.beginPath();
-				ctx.roundRect(x, line + 6.4, widths[i], h, h / 2);
+				ctx.roundRect(x, line, w, h, h / 2);
 				if (i) {
 					ctx.lineWidth = Math.max(2, box.button / 10);
 					ctx.strokeStyle = ink;
@@ -177,9 +180,10 @@ export async function storySplit(
 					ctx.fill();
 					ctx.fillStyle = onButton;
 				}
-				ctx.fillText(label, x + widths[i] / 2, line + 6.4 + h / 2, widths[i] - box.button);
+				const [text] = wrap(ctx, label, w - box.button * 1.6, 1);
+				ctx.fillText(text, x + w / 2, line + h / 2, w - box.button * 1.6);
 				ctx.fillStyle = ink;
-				x += widths[i] + gap;
+				x += w + gap;
 			});
 		}
 	}

@@ -5,7 +5,12 @@ import { blobRef, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
-import { availableSplit, isMasthead } from '#lib/page/miniature-split.ts';
+import {
+	availableSplit,
+	isMasthead,
+	shownSplitLeaves,
+	viewSplitLeaves
+} from '#lib/page/miniature-split.ts';
 import { storySplit } from './story-split.ts';
 import { storyGrid, storyMedia } from './story-grid.ts';
 import { leaves } from '#lib/page/layout.ts';
@@ -47,7 +52,12 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
-	for (const { item, hidden } of leaves(view.sections)) {
+	const visible = view.sections.flatMap((section) =>
+		section.type === 'flow' && section.sectionKind === 'split'
+			? shownSplitLeaves(viewSplitLeaves(section))
+			: leaves([section])
+	);
+	for (const { item, hidden } of visible) {
 		if (hidden) continue;
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
@@ -296,11 +306,12 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !grid && !section && !images.length && story?.links.length ? story.links : [];
+		const links =
+			!grid && !section && !panels && !images.length && story?.links.length ? story.links : [];
 		const visual = grid || section || images.length || links.length;
 		// A Split that opens with the site's name already is the profile.
-		const masthead = split && isMasthead(split, name);
 		const avatar = (grid || section) && story?.avatar && media.get(story.avatar);
+		const masthead = split && isMasthead(split, name, story?.description, !!avatar);
 		const width = section ? (avatar ? 772 : 968) : avatar ? 570 : 920;
 		const title = lines(ctx, text, heading, grid ? 80 : visual ? 116 : 166, visual ? 2 : 3, width);
 		const description =

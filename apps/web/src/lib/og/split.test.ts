@@ -7,6 +7,8 @@ import { block, grid, photo, place, words, written } from '#lib/home/iterations/
 import { starterView } from '#lib/home/iterations/starter.ts';
 import { gridPictures, viewStory } from '#lib/components/qr/story.ts';
 import { fitSplit, isMasthead, type SplitBox } from '#lib/page/miniature-split.ts';
+import { isLayout, LAYOUTS } from './card.ts';
+import { renderPreviews } from './preview.ts';
 import { cardImages, layoutNode } from './layouts.ts';
 import { localAssets } from './local-assets.ts';
 import { readShare } from './read.ts';
@@ -172,8 +174,12 @@ it('follows the side, width, shape, crops, tone, order and buttons the owner cho
 	expect(words.y).toBeLessThan(picture.y);
 	expect(owner().split).toEqual(phone);
 
-	for (const story of [card.content, readShare({ site, page }, true), owner()])
+	for (const story of [card.content, readShare({ site, page }, true), owner()]) {
 		expect(JSON.stringify(story.split)).not.toMatch(/PRIVATE|Never shown|example\.com|javascript/);
+		expect(JSON.stringify(story.links)).not.toContain('Never shown');
+	}
+	expect(JSON.stringify(card.content.tiles)).not.toContain('Never shown');
+	expect(shareCard({ site, page }, 'links').layout).toBe('links');
 	const version = await shareVersion(card);
 	Object.assign(intro.style!.block as object, { side: 'left' });
 	expect(await shareVersion(shareCard({ site, page }))).not.toBe(version);
@@ -207,9 +213,79 @@ it('reads a Split of two cards as columns, each with its own surface', () => {
 	expect(owner().split).toEqual(readShare({ site, page }, true).split);
 });
 
+it('uses a real Split thumbnail for Auto, not a seventh stored layout', async () => {
+	const { site, page } = paperZoo();
+	const picker = await renderPreviews({ site, page }, assets());
+	const first = await renderPreviews({ site, page }, assets(), true);
+	expect(picker.auto).toBe('split');
+	expect(picker.images.find((image) => image.layout === picker.auto)).toEqual(first.images[0]);
+	expect(first.images[0].src).toMatch(/^data:image\/jpeg;base64,\/9j/);
+	expect(isLayout('split')).toBe(false);
+	expect(LAYOUTS).toEqual(['profile', 'bento', 'gallery', 'cover', 'editorial', 'links']);
+});
+
+it('fits whole pills before aligning the line, even in a narrow copy column', () => {
+	const { site, page, sections } = paperZoo();
+	const [intro] = sections;
+	for (const [i, label] of ['Book a table', 'Find us', 'More info'].entries()) {
+		intro.children!.push(button(`btn${i}`, label) as never);
+		for (const position of [4, 5]) {
+			intro.style = { block: { tone: 'accent', photoWidth: 68, position, side: 'right' } };
+			const split = readShare({ site, page }).split!;
+			for (const phone of [false, true]) {
+				const { boxes } = fitSplit({ ...split, phone }, 1120, 550, {
+					print: { title: 1.12, text: 1.42 }
+				});
+				const copy = boxes.find((box) => box.kind === 'copy')!;
+				const width =
+					copy.pills.reduce((sum, pill) => sum + pill.w, 0) +
+					(copy.pills.length - 1) * copy.button * 0.65;
+				expect(copy.pills[0].label).toBe('Book a table');
+				expect(width).toBeLessThanOrEqual(copy.w + 0.01);
+			}
+		}
+	}
+});
+
+it('uses base ink on an opaque note and drops displaced or unsupported content', () => {
+	const { site, page, sections, owner } = paperZoo();
+	const [intro] = sections;
+	const note = written(
+		'note',
+		'text',
+		{ text: 'Read the visitor guide.' },
+		{ style: { surface: 'base', splitSide: 'copy' } }
+	);
+	intro.children!.push(button('no', 'Displaced action') as never, note as never);
+	for (const style of [{ block: { tone: 'accent' } }, { section: { surface: 'dusk' } }]) {
+		intro.style = style;
+		const content = readShare({ site, page });
+		const copy = fitSplit(content.split!, 1120, 550).boxes.find((box) => box.kind === 'copy')!;
+		expect(copy.ink).toBe('ink');
+		expect(JSON.stringify(content)).not.toContain('Displaced action');
+		expect(owner().split).toEqual(readShare({ site, page }, true).split);
+	}
+	intro.children!.pop();
+	intro.children!.push({
+		kind: 'leaf',
+		id: 'foreign',
+		style: { splitSide: 'copy' },
+		label: 'Private label',
+		content: {
+			$type: 'page.atmo.content#recordRef',
+			uri: 'at://did:example:owner/app.bsky.feed.generator/feed'
+		},
+		fallback: { title: 'Feed', uri: 'https://example.com/feed' }
+	} as never);
+	const content = readShare({ site, page });
+	expect(content.split).toBeUndefined();
+	expect(owner().split).toBeUndefined();
+	expect(JSON.stringify(content)).not.toMatch(/Private label|Displaced action|Feed/);
+});
+
 it('respects an explicit layout or image, and keeps the old card when a Split has no picture', async () => {
 	const { doc, site, page, sections, owner } = paperZoo();
-	for (const layout of ['profile', 'editorial', 'cover', 'bento'] as const)
+	for (const layout of ['profile', 'editorial', 'cover', 'bento', 'gallery'] as const)
 		expect(shareCard({ site, page }, layout).layout).toBe(layout);
 	expect(
 		shareCard({ site: { ...site, theme: { ...site.theme, shareCard: 'split' } }, page }).layout

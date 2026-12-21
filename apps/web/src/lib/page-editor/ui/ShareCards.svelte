@@ -9,12 +9,12 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	import { previewShareCards } from '#lib/og/preview.remote.ts';
 	import { reviewPage } from '../preview-images.ts';
-	import { isLayout, type Layout } from '#lib/og/card.ts';
+	import { isLayout, type RenderLayout } from '#lib/og/card.ts';
 
 	// Settings > Sharing: the link preview as it will look, and the other layouts to pick from.
 	let { ed, fallback }: { ed: EditorState; fallback?: Snippet } = $props();
 
-	const NAMES: Record<Layout, string> = {
+	const NAMES: Record<RenderLayout, string> = {
 		profile: 'Profile',
 		bento: 'Bento',
 		gallery: 'Gallery',
@@ -24,8 +24,8 @@
 		split: 'Split'
 	};
 	type Preview = {
-		auto: Layout;
-		images: { layout: Layout; src: string; pendingPhotos?: boolean }[];
+		auto: RenderLayout;
+		images: { layout: RenderLayout; src: string; pendingPhotos?: boolean }[];
 	};
 	let preview = $state<Preview>();
 	let failed = $state(false);
@@ -33,10 +33,13 @@
 		(ed.doc.site.value.theme as { shareCard?: unknown } | undefined)?.shareCard
 	);
 	const choice = $derived(isLayout(stored) ? stored : 'auto');
-	const shown = $derived(
-		preview?.images.find((i) => i.layout === (choice === 'auto' ? preview?.auto : choice)) ??
-			preview?.images.find((i) => i.layout === preview?.auto)
-	);
+	const auto = $derived(preview?.images.find((i) => i.layout === preview?.auto));
+	const shown = $derived(preview?.images.find((i) => i.layout === choice) ?? auto);
+	const options = $derived([
+		{ layout: 'auto' as const, src: auto?.src },
+		...(preview?.images.flatMap(({ layout, src }) => (isLayout(layout) ? [{ layout, src }] : [])) ??
+			[])
+	]);
 
 	// The publish link always points home, even when opened from a subpage.
 	// Track the page key, not every new editor snapshot while the command is in flight.
@@ -114,7 +117,7 @@
 			role="radiogroup"
 			aria-label="Link preview layout"
 		>
-			{#each [{ layout: 'auto' as const, src: preview.images.find((i) => i.layout === preview?.auto)?.src }, ...preview.images] as option (option.layout)}
+			{#each options as option (option.layout)}
 				<button
 					type="button"
 					role="radio"

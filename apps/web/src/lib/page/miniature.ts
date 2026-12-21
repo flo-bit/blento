@@ -136,7 +136,7 @@ export function viewMiniature(sections: ViewNode[]) {
 			const kind = section.sectionKind;
 			const children = section.children.filter((child) => child.type !== 'leaf' || !child.hidden);
 			if (kind === 'split') {
-				const split = viewSplit(sections.slice(index));
+				const split = viewSplit(sections, index);
 				if (split === null) continue;
 				return split;
 			}
@@ -165,6 +165,26 @@ export function viewMiniature(sections: ViewNode[]) {
 	}
 }
 
+function context(lookThemes: ItemContext['lookThemes']): ItemContext {
+	return {
+		did: '',
+		todo: [],
+		lookThemes,
+		platformHex: (platform) => platformsData[platform]?.hex,
+		detectPlatform
+	};
+}
+
+/** A Split renders its direct leaves, not the contents of nested sections. */
+export function storedSplitLeaves(children: AnyNode[], lookThemes: ItemContext['lookThemes']) {
+	const ctx = context(lookThemes);
+	return children.flatMap((child) => {
+		if (child.generatedChildren) return [null];
+		if (child.children) return [];
+		return toLeaf(child, ctx) ?? [];
+	});
+}
+
 /** OG and confirmed editor snapshots have stored records, not rendered views.
  * Reuse the published leaf reader, without tasks, live data or a page load. */
 export function storedMiniature(
@@ -173,14 +193,8 @@ export function storedMiniature(
 	phone: boolean,
 	repair?: (children: AnyNode[]) => void
 ) {
-	const ctx: ItemContext = {
-		did: '',
-		todo: [],
-		lookThemes,
-		platformHex: (platform) => platformsData[platform]?.hex,
-		detectPlatform
-	};
-	for (const node of nodes) {
+	const ctx = context(lookThemes);
+	for (const [index, node] of nodes.entries()) {
 		const { style, preset } = node;
 		const look = sectionLook({ style });
 		if (
@@ -212,35 +226,33 @@ export function storedMiniature(
 		if (!children.length && !labeled) continue;
 		const narrow = phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow';
 		if (!grid && preset === 'split') {
-			// The following Splits belong to the same opening, as on the page.
-			const run: Parameters<typeof openingSplit>[0] = [];
-			for (const next of nodes.slice(nodes.indexOf(node))) {
-				const style = sectionLook({ style: next.style });
-				if (
-					style.hidden ||
-					isSticker({ preset: next.preset }) ||
-					isSectionPhoto({ preset: next.preset })
-				)
-					continue;
-				if (next.preset !== 'split' || !Array.isArray(next.children) || next.generatedChildren)
-					break;
-				run.push({
-					leaves: next.children
-						.filter(
-							({ style, preset }) =>
-								!sectionLook({ style }).hidden &&
-								!isSticker({ preset }) &&
-								!isSectionPhoto({ preset })
-						)
-						.flatMap((child) => {
-							if (child.generatedChildren || child.children) return [null];
-							return toLeaf(child, ctx) ?? [];
-						}),
-					options: blockOptions({ style: next.style }),
-					look: style
-				});
-			}
-			const split = openingSplit(run, phone);
+			// The following Splits belong to the same opening, as on the page. Read each
+			// once and only as far as the panels that can show.
+			const run = function* () {
+				for (let i = index; i < nodes.length; i++) {
+					const next = nodes[i];
+					const style = sectionLook({ style: next.style });
+					if (
+						style.hidden ||
+						isSticker({ preset: next.preset }) ||
+						isSectionPhoto({ preset: next.preset })
+					)
+						continue;
+					if (next.preset !== 'split' || !Array.isArray(next.children) || next.generatedChildren)
+						return;
+					const legacy = (next.style as { width?: string } | undefined)?.width;
+					yield {
+						// A hidden child stays in: the page still gives it its slot.
+						leaves: storedSplitLeaves(next.children, lookThemes),
+						options: blockOptions({ style: next.style }),
+						look: {
+							...style,
+							...(legacy === 'narrow' && !style.width && { width: 'narrow' as const })
+						}
+					};
+				}
+			};
+			const split = openingSplit(run(), phone);
 			if (split === null) continue;
 			return split;
 		}

@@ -3,22 +3,20 @@
  * arrangements come from the same panels, as on the page: side by side from
  * 36rem, stacked below it. No DOM, image bytes, theme CSS or renderer. */
 import { deriveRamp, oklchTo8bit } from '@atmo-dev/kit/page-theme';
-import { imageRatios, type ImageFrame } from './image-frame.ts';
+import { imageRatios } from './image-frame.ts';
 import { miniCard, type MiniCard } from './cards/miniature.ts';
 import type { Box } from './miniature.ts';
 import { safeHref } from './safe.ts';
 import type { SectionLook } from './section-look.ts';
-import { clean } from './share-content.ts';
+import { blobRef, clean } from './share-content.ts';
 import { appearance } from './story-look.ts';
 import type { Leaf, ViewNode } from './types.ts';
 
 /** A Split replaced by one ordinary card per side reads as two columns. */
 export type MiniSlot = {
 	card: MiniCard;
-	/** Width over height. Absent on both: the picture's own shape. */
+	/** Width over height. Absent: the picture's own shape. */
 	ratio?: number;
-	/** A content row's height at the page's own scale, in CSS px. */
-	height?: number;
 };
 export type MiniCopy = {
 	title: string;
@@ -52,79 +50,94 @@ const string = (value: unknown) => (typeof value === 'string' ? value : '');
 const isPhoto = (leaf: Leaf) => leaf.item.cardType === 'image' || leaf.body.kind === 'image';
 const pictured = (card: MiniCard) => ('image' in card && card.image ? card.image.cid : undefined);
 
-/** How Row.svelte sizes a card outside a grid: by its content, its crop or its stored span. */
+const picture = (leaf: Leaf) =>
+	leaf.body.kind === 'card' &&
+	leaf.item.cardType === 'image' &&
+	!!blobRef(leaf.item.cardData?.image);
+const note = (leaf: Leaf) =>
+	leaf.body.kind === 'card' && (leaf.item.cardType === 'text' || leaf.item.cardType === 'section');
+
+/** Assign the same slots as story/View.svelte before filtering. A replacement displaces
+ * the entire side, and a field we cannot show never promotes the one behind it. */
+function splitParts(items: (Leaf | null)[]) {
+	if (items.some((item) => !item || item.hidden)) return;
+	const leaves = items as Leaf[];
+	const media = leaves.find((item) => item.splitSide === 'media');
+	const copy = leaves.find((item) => item.splitSide === 'copy');
+	const story = leaves.filter((item) => !item.splitSide);
+	const photo = media ?? story.find(isPhoto);
+	if ((photo && !picture(photo)) || (copy && !picture(copy) && !note(copy))) return;
+	const fields = copy
+		? []
+		: story.filter((item) => !isPhoto(item) && item.item.cardType !== 'button').slice(0, 2);
+	const buttons = copy
+		? []
+		: story.filter(
+				({ item }) =>
+					item.cardType === 'button' &&
+					safeHref(string(item.cardData?.href)) &&
+					string(item.cardData?.text).trim()
+			);
+	return { photo, copy, fields, buttons };
+}
+
+/** Generic gallery, tile and link fallbacks must not walk behind either side. */
+export function shownSplitLeaves(items: (Leaf | null)[]) {
+	const parts = splitParts(items);
+	if (!parts) return [];
+	const { photo, copy, fields, buttons } = parts;
+	return [photo, copy, ...fields.filter(note), ...buttons].filter((item): item is Leaf => !!item);
+}
+
+/** The only replacements drawn: an uploaded picture, or a note of plain static words. */
 function slot(leaf: Leaf): MiniSlot {
 	const card = miniCard(leaf);
-	// ListSurface only paints words, buttons and marks that were given a colour.
-	if (!leaf.item.color && ['text', 'button', 'social'].includes(card.kind))
-		card.surface = 'transparent';
-	switch (card.kind) {
-		case 'photo':
-			return { card: { ...card, label: '' }, ratio: imageRatios[card.frame.ratio] || undefined };
-		case 'link':
-			return { card: { ...card, image: undefined }, height: 76 };
-		// Words are set like the page's own row, not like a grid tile. See `row`.
-		case 'text':
-			return { card };
-		case 'button':
-		case 'social':
-			return { card, height: 64 };
-		case 'clock':
-			return { card, height: 104 };
-		case 'fallback':
-			return { card, height: 76 };
-	}
-	const [w, h] = leaf.span?.wide ?? [2, 1];
-	return { card, ratio: Math.max(0.5, Math.min(3, w / h || 1)) };
+	// ListSurface only paints words that were given a colour.
+	if (!leaf.item.color && card.kind === 'text') card.surface = 'transparent';
+	if (card.kind === 'photo')
+		return { card: { ...card, label: '' }, ratio: imageRatios[card.frame.ratio] || undefined };
+	return { card };
 }
 
-// The same test as the opening Grid: something to recognise, not a grey box.
-function useful({ card }: MiniSlot) {
-	if (card.kind === 'photo') return !!card.image;
-	if (card.kind === 'player') return !!(card.title || card.image);
-	if (card.kind === 'link') return !!(card.title || card.host);
-	if (card.kind === 'text' || card.kind === 'button') return !!card.text;
-	return card.kind !== 'fallback' && card.kind !== 'drawing';
-}
+const lead = (slot: MiniSlot | undefined) => slot?.card.kind === 'photo' && !!slot.card.image;
 
-/** One Split, from its visible leaves. null: the section draws nothing. */
+/** One Split, from its direct leaves. null: the section draws nothing.
+ * 'unsupported': it draws something a static miniature cannot stand for. */
 export function splitPanel(
-	items: Leaf[],
+	items: (Leaf | null)[],
 	options: Record<string, unknown>,
 	look: SectionLook,
 	phone: boolean
-): MiniPanel | null {
+): MiniPanel | null | 'unsupported' {
 	const o = appearance(options, false);
-	const mediaCard = items.find((item) => item.splitSide === 'media');
-	const copyCard = items.find((item) => item.splitSide === 'copy');
-	const story = items.filter((item) => !item.splitSide);
-	const photo = story.find(isPhoto);
-	const buttons = story.filter((item) => item.item.cardType === 'button');
-	const fields = story.filter((item) => !isPhoto(item) && item.item.cardType !== 'button');
+	const parts = splitParts(items);
+	if (!parts) return 'unsupported';
+	const { copy: copyCard, photo, fields, buttons } = parts;
 	let media: MiniSlot | undefined;
-	if (mediaCard) media = slot(mediaCard);
-	else if (photo && (photo.body.kind === 'image' || photo.item.cardData?.image)) {
+	if (photo?.splitSide) media = slot(photo);
+	else if (photo) {
 		const card = miniCard(photo);
-		const frame: ImageFrame | undefined =
-			card.kind === 'photo' ? (phone && o.phoneFrame) || card.frame : undefined;
+		if (card.kind !== 'photo') return 'unsupported';
 		media = {
 			// The panel is the section's own frame, never a card or its label.
-			card:
-				card.kind === 'photo'
-					? { ...card, frame: frame!, label: '', surface: 'transparent', tint: undefined }
-					: { ...card, surface: 'transparent', tint: undefined },
+			card: {
+				...card,
+				frame: (phone && o.phoneFrame) || card.frame,
+				label: '',
+				surface: 'transparent',
+				tint: undefined
+			},
 			ratio: { square: 1, landscape: 4 / 3, portrait: 4 / 5 }[o.shape] ?? 1
 		};
 	}
+	// The page prints these fields as they are stored: never read as Markdown.
+	const field = (leaf: Leaf | undefined, limit: number) =>
+		leaf && note(leaf) ? clean(string(leaf.item.cardData?.text).slice(0, 1024), limit) : '';
 	const copy: MiniCopy = {
-		title: clean(string(fields[0]?.item.cardData?.text).slice(0, 512), 120),
-		text: clean(string(fields[1]?.item.cardData?.text).slice(0, 1024), 320),
+		title: field(fields[0], 120),
+		text: field(fields[1], 320),
 		// Only the words. A button without a destination is not drawn by the page either.
 		buttons: buttons
-			.filter(
-				({ item }) =>
-					safeHref(string(item.cardData?.href)) && string(item.cardData?.text).trim() !== ''
-			)
 			.slice(0, 3)
 			.map(({ item }) => clean(string(item.cardData?.text).slice(0, 256), 32))
 			.filter(Boolean),
@@ -154,25 +167,28 @@ export function splitPanel(
 	};
 }
 
-/** `sections` starts at the first Split and holds only what the page draws, in
- * order. null: this Split is empty, look further. undefined: not a miniature. */
-export function openingSplit(
-	sections: { leaves: (Leaf | null)[]; options: Record<string, unknown>; look: SectionLook }[],
-	phone: boolean
-): MiniSplit | null | undefined {
+export type SplitRun = Iterable<{
+	leaves: (Leaf | null)[];
+	options: Record<string, unknown>;
+	look: SectionLook;
+}>;
+
+/** `sections` starts at the first Split and yields the following ones on demand, each
+ * read once and only up to the last panel that can show. null: this Split is empty,
+ * look further. undefined: not a miniature. */
+export function openingSplit(sections: SplitRun, phone: boolean): MiniSplit | null | undefined {
 	const panels: MiniPanel[] = [];
 	const images = new Set<string>();
 	for (const { leaves, options, look } of sections) {
-		if (panels.length === PANELS) break;
-		// A nested section or live list cannot be reduced to one of the two sides.
-		if (leaves.includes(null)) break;
-		const panel = splitPanel(leaves as Leaf[], options, look, phone);
+		const panel = splitPanel(leaves, options, look, phone);
+		if (panel === 'unsupported') break;
+		// An empty Split takes no room. Only a leading one lets the caller look further.
 		if (!panel) {
 			if (panels.length) continue;
 			return null;
 		}
-		// The lead has to carry the picture. Words alone belong to the text previews.
-		if (!panel.media || !useful(panel.media)) break;
+		// Every panel has to carry a real picture. Words alone belong to the text previews.
+		if (!lead(panel.media)) break;
 		for (const side of [panel.media, panel.card]) {
 			const cid = side && pictured(side.card);
 			if (cid) images.add(cid);
@@ -180,33 +196,52 @@ export function openingSplit(
 		// One bounded batch of owner blobs for either output, with the profile picture.
 		if (images.size > 5) break;
 		panels.push(panel);
+		if (panels.length === PANELS) break;
 	}
 	return panels.length ? { phone, panels } : undefined;
 }
 
+export const viewSplitLeaves = (section: Extract<ViewNode, { type: 'flow' }>) =>
+	section.children
+		.filter((child) => child.type === 'leaf')
+		.map((child) => (child.body.kind !== 'list' && child.body.kind !== 'social' ? child : null));
+
 /** The published view: hidden sections are already gone, hidden leaves are marked. */
-export function viewSplit(sections: ViewNode[], phone = true) {
-	const run: Parameters<typeof openingSplit>[0] = [];
-	for (const section of sections) {
-		if (section.type !== 'flow' || section.sectionKind !== 'split') break;
-		run.push({
-			leaves: section.children
-				.filter((child) => child.type !== 'leaf' || !child.hidden)
-				.map((child) =>
-					child.type === 'leaf' && child.body.kind !== 'list' && child.body.kind !== 'social'
-						? child
-						: null
-				),
-			options: section.options ?? {},
-			look: section.frame ?? {}
-		});
+export function viewSplit(sections: ViewNode[], from = 0, phone = true) {
+	function* run() {
+		for (let i = from; i < sections.length; i++) {
+			const section = sections[i];
+			if (section.type !== 'flow' || section.sectionKind !== 'split') return;
+			yield {
+				leaves: viewSplitLeaves(section),
+				options: section.options ?? {},
+				// Older pages keep the width on the section itself.
+				look: {
+					...section.frame,
+					...(section.width === 'narrow' && !section.frame?.width && { width: 'narrow' as const })
+				}
+			};
+		}
 	}
-	return openingSplit(run, phone);
+	return openingSplit(run(), phone);
 }
 
-/** A Split that opens with the site's own name is the masthead. Don't print it twice. */
-export const isMasthead = (split: MiniSplit, name: string | undefined) =>
-	!!name && clean(name, 120).toLowerCase() === split.panels[0].copy?.title.toLowerCase();
+/** A Split is the page's masthead when it opens with the site's own name and there is no
+ * portrait or different introduction it would hide. `title` may carry a page title in front
+ * (`Page · Site`), as the published view has it. */
+export function isMasthead(
+	split: MiniSplit,
+	title: string | undefined,
+	description?: string,
+	portrait = false
+) {
+	const copy = split.panels[0].copy;
+	const same = (a: string | undefined, b: string) =>
+		!!a && !!b && clean(a, 320).toLowerCase() === b.toLowerCase();
+	if (portrait || !copy || !title) return false;
+	if (!same(title, copy.title) && !same(title.split(' · ').pop(), copy.title)) return false;
+	return !clean(description, 320) || same(description, copy.text);
+}
 
 export const splitImages = (split: MiniSplit) =>
 	split.panels.flatMap(({ media, card }) =>
@@ -217,19 +252,15 @@ export const splitImages = (split: MiniSplit) =>
 	);
 
 /** A panel without its picture is no longer that panel: stop before it, and
- * never fill the room with a later one. A card only loses its thumbnail. */
+ * never fill the room with a later one. */
 export function availableSplit(split: MiniSplit, available: (cid: string) => boolean) {
 	const panels: MiniPanel[] = [];
 	for (const panel of split.panels) {
 		const cid = panel.media && pictured(panel.media.card);
 		if (cid && !available(cid)) break;
 		const other = panel.card && pictured(panel.card.card);
-		const card = panel.card;
-		panels.push(
-			card && other && !available(other)
-				? { ...panel, card: { ...card, card: { ...card.card, image: undefined } as MiniCard } }
-				: panel
-		);
+		if (other && !available(other)) break;
+		panels.push(panel);
 	}
 	return panels.length ? { ...split, panels } : undefined;
 }
@@ -247,6 +278,8 @@ export type SplitBox = Box &
 				ink: string;
 				title: { size: number; lines: number; width: number };
 				text: { size: number; lines: number; width: number };
+				/** The labels that fit on one line inside the column, each with its width. */
+				pills: { label: string; w: number }[];
 				button: number;
 				gap: number;
 		  }
@@ -305,6 +338,8 @@ const estimate: Count = (text, size, width, max, bold) =>
 		max,
 		Math.max(1, Math.ceil((Array.from(text).length * size * (bold ? 0.6 : 0.52)) / width))
 	);
+type Measure = (text: string, size: number) => number;
+const pillWidth: Measure = (text, size) => Array.from(text).length * size * 0.6;
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 
 /** The section's inner width on the page, in CSS px. Below 576 a Split stacks. */
@@ -328,6 +363,7 @@ function row(
 	cardRadius: number,
 	natural: (cid: string) => number | undefined,
 	measure: Count,
+	label: Measure,
 	scale: number
 ) {
 	const count: Count = (value, size, width, max, bold) =>
@@ -361,8 +397,6 @@ function row(
 			const size = slot.card.heading ? prose * 1.5 * 1.2 : prose * 1.5;
 			return lines(slot, w - 2 * pad.x) * size + 2 * pad.y;
 		}
-		// Words keep the thumbnail's larger type.
-		if (slot.height) return slot.height * print.text;
 		const cid = pictured(slot.card);
 		const shape = slot.ratio ?? (cid ? natural(cid) : undefined) ?? 4 / 3;
 		return w / between(0.35, shape, 3);
@@ -380,10 +414,19 @@ function row(
 	const pw = Math.min(cw, text * 27);
 	const titleLines = copy?.title ? count(copy.title, title, tw, 3, true) : 0;
 	const textLines = copy?.text ? count(copy.text, text, pw, side ? 7 : 5, false) : 0;
+	// The page wraps its buttons. One line of whole pills, chosen before they are aligned.
+	const pills: { label: string; w: number }[] = [];
+	let used = 0;
+	for (const name of copy?.buttons ?? []) {
+		const w = Math.min(cw, label(name, button * scale) / scale + button * 2.8);
+		if (pills.length && used + button * 0.65 + w > cw) break;
+		used += (pills.length ? button * 0.65 : 0) + w;
+		pills.push({ label: name, w });
+	}
 	const heights = [
 		titleLines * title * 1.09,
 		textLines * text * 1.5,
-		copy?.buttons.length ? button * 2.94 + 6.4 : 0
+		pills.length ? button * 3.34 : 0
 	].filter(Boolean);
 	const ch = panel.card
 		? tall(panel.card, cw)
@@ -491,9 +534,13 @@ function row(
 				align: card.align,
 				place: 'start'
 			},
-			ink: card.tint?.ink ?? (card.surface === 'accent' ? 'accent' : tone),
+			// An opaque card brings its own ink. Only a transparent one reads on what is behind it.
+			ink:
+				card.tint?.ink ??
+				(card.surface === 'accent' ? 'accent' : card.surface === 'base' ? 'ink' : tone),
 			title: { size, lines: rows, width: w - 2 * pad.x },
 			text: { size, lines: rows, width: w - 2 * pad.x },
+			pills: [],
 			button: 0,
 			gap: 0
 		});
@@ -512,6 +559,7 @@ function row(
 			ink: tone,
 			title: { size: title, lines: titleLines, width: tw },
 			text: { size: text, lines: room, width: pw },
+			pills,
 			button,
 			gap: copyGap
 		});
@@ -543,13 +591,16 @@ export function fitSplit(
 		print = { title: 1, text: 1 },
 		cardRadius = 12,
 		natural = () => undefined,
-		count = estimate
+		count = estimate,
+		measure = pillWidth
 	}: {
 		clip?: boolean;
 		print?: { title: number; text: number };
 		cardRadius?: number;
 		natural?: (cid: string) => number | undefined;
 		count?: Count;
+		/** The width of a button label at a size. */
+		measure?: Measure;
 	} = {}
 ) {
 	const widths = split.panels.map((panel) => reference(panel, split.phone));
@@ -558,7 +609,7 @@ export function fitSplit(
 	// Choose the panels before any picture is known, so the images asked for
 	// and the images drawn are the same set.
 	const guess = split.panels.map((panel, i) =>
-		row(panel, widths[i], print, cardRadius, () => undefined, count, scale)
+		row(panel, widths[i], print, cardRadius, () => undefined, count, measure, scale)
 	);
 	let shown = 1;
 	let total = guess[0].height;
@@ -573,7 +624,7 @@ export function fitSplit(
 	}
 	const rows = split.panels
 		.slice(0, shown)
-		.map((panel, i) => row(panel, widths[i], print, cardRadius, natural, count, scale));
+		.map((panel, i) => row(panel, widths[i], print, cardRadius, natural, count, measure, scale));
 	total = rows.reduce((sum, r, i) => sum + r.height + (i ? rows[i - 1].space + r.space : 0), 0);
 	// The opening panel is always whole. Only what follows may run under the fold.
 	const whole = clip ? rows[0].height : total;
@@ -602,6 +653,7 @@ export function fitSplit(
 				scaled.title.width *= scale;
 				scaled.text = { ...scaled.text, size: scaled.text.size * scale };
 				scaled.text.width *= scale;
+				scaled.pills = scaled.pills.map((pill) => ({ ...pill, w: pill.w * scale }));
 				scaled.button *= scale;
 				scaled.gap *= scale;
 				scaled.band = { y: (y + scaled.band.y) * scale, h: scaled.band.h * scale };
