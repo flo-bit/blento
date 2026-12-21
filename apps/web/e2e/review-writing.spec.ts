@@ -63,6 +63,37 @@ test.beforeEach(async ({ page, baseURL }) => {
 		return route.abort();
 	});
 });
+test('a stack of articles converted to Carousel keeps the published slide style', async ({
+	page
+}) => {
+	await page.goto('/edit/try');
+	await start(page, 'Grid');
+	const grid = page.locator('[data-section=grid]');
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await grid.locator('[data-free]').first().click();
+	await button('Articles').click();
+	const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+	await field.fill(`${origin}/rss`);
+	await field.press('Enter');
+	await button('Recent articles').click();
+	await grid.locator('[data-node]').press('Enter');
+	await page.locator('[data-layout-choice=stack]').click();
+	await page.keyboard.press('Escape');
+	await button('Edit grid').press('Enter');
+	const layout = page.getByRole('group', { name: 'Layout', exact: true });
+	await expect(layout.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
+	await expect(layout.getByRole('radio', { name: 'Gallery', exact: true })).toHaveCount(0);
+	await layout.getByRole('radio', { name: 'Carousel', exact: true }).click();
+	await page.keyboard.press('Escape');
+	const slides = page.locator('[data-layout=carousel] [data-feed-layout=featured]');
+	for (const mode of ['Editor', 'Preview']) {
+		if (mode === 'Preview') await button('Preview').click();
+		await expect(slides).toHaveCount(5);
+		await expect(slides.first()).toContainText(stories[0].title);
+		await expect(slides.first()).not.toHaveClass(/writing/);
+	}
+});
+
 for (const width of [1360, 390])
 	test.describe(`${width}`, () => {
 		test.use({

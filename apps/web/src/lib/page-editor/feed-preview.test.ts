@@ -84,22 +84,31 @@ it.each([
 	['bento', true],
 	['section', true],
 	['section', 'gallery'],
-	['section', 'writing']
+	['section', 'writing'],
+	['carousel', 'stack'],
+	['carousel', 'unset']
 ] as const)(
 	'saves and renders live data in %s, in Preview and published HTML (posts: %s)',
 	async (layout, posts) => {
 		const repo = new FakeRepo(did);
 		const doc = blankDocument(did, '3lcqwrgw7yy22');
 		const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
-		ed.start(layout === 'split' || layout === 'section' ? 'links' : layout);
+		ed.start(
+			layout === 'split' || layout === 'section' || layout === 'carousel' ? 'links' : layout
+		);
+		if (layout === 'carousel') ed.addSection('links', 'carousel');
 		if (layout === 'split') {
 			ed.setSeveral(true);
 			const section = ed.addSection('links', 'split');
 			ed.slot = { section, page: ed.open, split: 'media', original: ed.find(section)!.node };
 		}
 		const configured: Feed =
-			posts === 'writing'
-				? { sources: [feed.sources[1]], count: 2, presentation: 'featured' }
+			posts === 'writing' || layout === 'carousel'
+				? {
+						sources: [feed.sources[1]],
+						count: 2,
+						...(posts !== 'unset' && { presentation: posts === 'stack' ? 'stack' : 'featured' })
+					}
 				: posts
 					? {
 							sources: [{ kind: 'posts', authorDid: other, count: 2, mediaOnly: true }],
@@ -195,7 +204,10 @@ it.each([
 			}
 		});
 		const published = leaves(view.sections).find((leaf) => leaf.id === id);
-		expect(published?.body).toMatchObject({ kind: 'list', view: configured.presentation });
+		expect(published?.body).toMatchObject({
+			kind: 'list',
+			...(configured.presentation && { view: configured.presentation })
+		});
 		const preview = render(Preview, {
 			props: {
 				section,
@@ -207,6 +219,13 @@ it.each([
 		}).body;
 		const html = render(Site, { props: { view, data } }).body;
 		for (const output of [preview, html]) {
+			if (layout === 'carousel') {
+				expect(output).toContain('data-layout="carousel"');
+				expect(output).toContain('data-feed-layout="featured"');
+				expect(output).toContain('From the reader');
+				expect(output).not.toContain('class="writing ');
+				continue;
+			}
 			if (posts === 'writing') {
 				expect(output).toContain('data-feed-layout="featured"');
 				expect(output).toContain('From the reader');

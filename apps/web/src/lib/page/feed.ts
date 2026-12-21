@@ -103,6 +103,12 @@ export function writingFeed(feed?: Feed) {
 	return !!feed && feedFamily(feed) === 'Articles';
 }
 
+/** A Carousel projects each entry as Featured, but a default or stack feed
+ * keeps the original non-editorial rendering even inside that section. */
+export function writingLayout(feed?: Feed) {
+	return !!feed?.presentation && feed.presentation !== 'stack' && writingFeed(feed);
+}
+
 export function postCarousel(feed?: Feed, owner?: string) {
 	if (
 		feed?.presentation !== 'carousel' ||

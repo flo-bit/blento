@@ -72,7 +72,13 @@ import {
 } from '@atmo-dev/kit/page';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
-import { configuredFeed, photoLimit, feedView, postCarousel, writingFeed } from '#lib/page/feed.ts';
+import {
+	configuredFeed,
+	photoLimit,
+	feedView,
+	postCarousel,
+	writingLayout
+} from '#lib/page/feed.ts';
 import { listEntry as renderEntry, resolveFeed } from '#lib/page/resolve-feed.ts';
 import {
 	depRecorder,
@@ -868,8 +874,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 				if (limit) body.photoLimit = limit;
 				const carousel = postCarousel(feed, did);
 				if (carousel) body.postCarousel = carousel;
-				if (writingFeed(feed) && feed?.presentation && feed.presentation !== 'stack')
-					body.writing = true;
+				if (writingLayout(feed)) body.writing = true;
 				if (view) leaf.body.view = view;
 			} else if (leaf.body.kind === 'document') {
 				const result = await loadDocument(node, dataContext, str(site.publication));

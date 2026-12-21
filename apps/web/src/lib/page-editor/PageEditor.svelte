@@ -55,7 +55,7 @@
 		feedView,
 		postCarousel,
 		readFeed,
-		writingFeed
+		writingLayout
 	} from '../page/feed.ts';
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
@@ -419,7 +419,7 @@
 							? {
 									...body,
 									view: feedView(feed.presentation, bindingView(node)),
-									writing: writingFeed(feed),
+									writing: writingLayout(feed),
 									photoLimit: photoLimit(feed),
 									postCarousel: postCarousel(feed, guest ? undefined : ed.did)
 								}

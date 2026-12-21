@@ -154,7 +154,7 @@ import {
 	type Entry,
 	type Placement
 } from './placement.ts';
-import { freeCell, withoutCanvasCard } from './compose.ts';
+import { fitsCard, freeCell, withoutCanvasCard } from './compose.ts';
 import { cardSlot, replaceCard, type CardSlot } from '../page/card.ts';
 import {
 	elementFor,
@@ -2049,13 +2049,13 @@ export class EditorState {
 		}
 		return !section.children?.some((child) => {
 			const element = elementFor(this.typeOf(child));
-			return !element || !fits(layout, element);
+			return !element || !fitsCard(layout, element, child);
 		});
 	}
 	/** Conversions preserve every child, including pending media. Never flatten a designed section. */
 	setLayout(section: PageNode, layout: SimpleLayout) {
 		if (kindOf(section) === layout) return;
-		if (!this.canChangeLayout(section, layout)) {
+		if (this.find(section.id)?.node !== section || !this.canChangeLayout(section, layout)) {
 			this.say('This layout can’t show all your content. Add another layout instead.');
 			return;
 		}

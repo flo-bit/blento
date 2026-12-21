@@ -56,14 +56,17 @@ function transferable(section: PageNode) {
 		(isCanvas(section) && !section.generatedChildren && !isConnected(section))
 	);
 }
+/** Unlike the picker, a move or a layout change has the actual sources to check. */
+export function fitsCard(kind: ReturnType<typeof kindOf>, element: Element, node: PageNode) {
+	return (
+		fits(kind, element) &&
+		(kind !== 'gallery' ||
+			element.type.cardType !== 'liveFeed' ||
+			gallerySources(configuredFeed(node)?.sources ?? []))
+	);
+}
 export function accepts(section: PageNode, card: Card) {
-	if (
-		kindOf(section) === 'gallery' &&
-		card.element.type.cardType === 'liveFeed' &&
-		!gallerySources(configuredFeed(card.node)?.sources ?? [])
-	)
-		return false;
-	return transferable(section) && fitsSection(section, card.element);
+	return transferable(section) && fitsCard(kindOf(section), card.element, card.node);
 }
 
 // A Canvas host and its child leave together. Keep the rest of the board's pending uploads.
