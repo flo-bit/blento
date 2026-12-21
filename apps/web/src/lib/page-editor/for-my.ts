@@ -94,7 +94,7 @@ export const forMyActivity: CoreCardType = {
 	create: { blank: () => ({}) }
 };
 
-/** Totals of the owner's last 7 days, from their last 100 activities. */
+/** Totals of the last 7 days of the owner or of `repo`, from their last 100 activities. */
 export const forMyWeek: CoreCardType = {
 	type: 'forMyWeek',
 	cardType: 'forMyWeek',
@@ -115,11 +115,17 @@ export const forMyWeek: CoreCardType = {
 		return (
 			source.$type === 'page.atmo.source#repoRecords' &&
 			source.collection === FOR_MY_COLLECTION &&
-			!source.repo &&
 			obj(generated.binding).$type === 'page.atmo.binding#records'
 		);
 	},
-	read: () => ({}),
+	read(node) {
+		const name = obj(node.generatedChildren).input;
+		const input = (Array.isArray(node.inputs) ? node.inputs : []).find(
+			(entry) => obj(entry).name === name
+		);
+		const repo = obj(obj(input).source).repo;
+		return typeof repo === 'string' ? { repo } : {};
+	},
 	write: (settings, ctx) => parts('forMyWeek', settings, ctx),
 	create: { blank: () => ({}) }
 };

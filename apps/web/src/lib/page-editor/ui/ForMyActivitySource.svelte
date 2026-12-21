@@ -12,7 +12,8 @@
 	import type { EditorState } from '../editor.svelte.ts';
 	import { DID, parseActivityInput } from '../for-my.ts';
 
-	let { ed, node }: { ed: EditorState; node: PageNode } = $props();
+	// `week`: the 7-day card, which follows an account and pins nothing.
+	let { ed, node, week = false }: { ed: EditorState; node: PageNode; week?: boolean } = $props();
 
 	// svelte-ignore state_referenced_locally
 	const initial = ed.settingsOf(node);
@@ -42,9 +43,13 @@
 			error = ed.editCard(node, {}) ?? '';
 			return;
 		}
-		const { account, rkey } = parseActivityInput(text);
+		const parsed = parseActivityInput(text);
+		const { account } = parsed;
+		const rkey = week ? undefined : parsed.rkey;
 		if (!account && !rkey) {
-			error = 'Paste an account, or an activity’s link or record key.';
+			error = week
+				? 'Paste a handle or DID.'
+				: 'Paste an account, or an activity’s link or record key.';
 			return;
 		}
 		const did = account ? await didOf(account) : ed.did;
@@ -61,17 +66,21 @@
 	}
 </script>
 
-<SettingsField label="Activity">
+<SettingsField label={week ? 'Account' : 'Activity'}>
 	<Input
 		bind:value={text}
-		placeholder="Latest"
+		placeholder={week ? 'You' : 'Latest'}
 		aria-describedby="for-my-activity-help"
 		onchange={apply}
 		onkeydown={(event) => event.key === 'Enter' && apply()}
 	/>
 	<p id="for-my-activity-help" class="text-xs opacity-70">
-		Leave empty for your latest. Paste an account for its latest, or an activity’s link or record
-		key to pin it.
+		{#if week}
+			Leave empty for your activities. Paste a handle to show someone else’s week.
+		{:else}
+			Leave empty for your latest. Paste an account for its latest, or an activity’s link or record
+			key to pin it.
+		{/if}
 	</p>
 	{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
 </SettingsField>

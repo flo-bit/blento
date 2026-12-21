@@ -35,6 +35,7 @@ export function controlsFor(type: CoreCardType | undefined, grid: boolean, touch
 		kind !== 'latestLivestream' &&
 		(kind === 'pinnedPost' ||
 			kind === 'forMyActivity' ||
+			kind === 'forMyWeek' ||
 			component === SourceSettings ||
 			!!definition?.onUrlHandler ||
 			['rssFeed', 'gif', 'blueskyMedia', 'githubContributors', 'margin', 'statusphere'].includes(

@@ -649,13 +649,18 @@ const kinds: CardKind[] = [
 		kind: 'forMyWeek',
 		cardType: 'forMyWeek',
 		level: 'content',
-		parts: () =>
-			listNode(
-				repoRecords(FOR_MY_COLLECTION, 100),
+		parts: (data, ctx) => {
+			const input = repoRecords(FOR_MY_COLLECTION, 100);
+			// Another account's week: `repo` is that account's DID, absent for the owner.
+			const repo = str(data.repo);
+			if (repo && DID_ACTOR.test(repo) && repo !== ctx.did) Object.assign(input.source, { repo });
+			return listNode(
+				input,
 				recordsBinding('compact'),
 				undefined,
 				fallback('Activities', FOR_MY)
-			) as Parts
+			) as Parts;
+		}
 	},
 
 	// --- Lists ----------------------------------------------------------------------------------

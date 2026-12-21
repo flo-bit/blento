@@ -115,6 +115,8 @@
 	/>
 {:else if type?.cardType === 'forMyActivity'}
 	<ForMyActivitySource {ed} {node} />
+{:else if type?.cardType === 'forMyWeek'}
+	<ForMyActivitySource {ed} {node} week />
 {:else if type?.cardType === 'grain-gallery'}
 	<GrainSource {ed} {node} {onclose} />
 {:else if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}

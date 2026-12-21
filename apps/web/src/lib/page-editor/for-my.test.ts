@@ -151,4 +151,29 @@ it('adds the week card as a list of the owner activities that reads back as itse
 	]);
 	expect(leaf(saved)).toMatchObject({ item: { cardType: 'forMyWeek' } });
 	expect(forMyWeek.match(saved as never)).toBe(true);
+	expect(forMyWeek.read(saved as never)).toEqual({});
+
+	// Another account's week.
+	expect(ed.editCard(ed.find(id)!.node, { repo: other })).toBeFalsy();
+	const theirs = find((await publish()).sections, id)!;
+	expect(theirs.inputs).toEqual([
+		{
+			name: 'main',
+			source: {
+				$type: 'page.atmo.source#repoRecords',
+				collection: 'space.for-my.activity',
+				limit: 100,
+				repo: other
+			}
+		}
+	]);
+	expect(forMyWeek.match(theirs as never)).toBe(true);
+	expect(forMyWeek.read(theirs as never)).toEqual({ repo: other });
+	expect(leaf(theirs)).toMatchObject({
+		item: { cardType: 'forMyWeek', cardData: { repo: other } }
+	});
+
+	// The owner's own account is the plain week.
+	expect(ed.editCard(ed.find(id)!.node, { repo: did })).toBeFalsy();
+	expect(forMyWeek.read(ed.find(id)!.node)).toEqual({});
 });

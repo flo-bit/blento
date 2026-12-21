@@ -404,8 +404,11 @@ function list(node: AnyNode): Mapped {
 	if (configuredFeed(node as unknown as PageNode)) return generic;
 
 	if (typeOf(source) === 'page.atmo.source#repoRecords') {
-		if (source.repo) return generic;
 		const collection = String(source.collection);
+		if (source.repo)
+			return collection === FOR_MY_COLLECTION && !generated.maxItems
+				? card('forMyWeek', { repo: source.repo })
+				: generic;
 		if (collection === 'site.standard.document') {
 			// The legacy card: every document of the account, linking to where it is published.
 			return binding.publication || binding.itemPage || generated.maxItems
