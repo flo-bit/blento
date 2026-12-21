@@ -4,7 +4,15 @@ import type { PageNode } from '@atmo-dev/kit/page';
 import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import { cellOf, openEditor, sectionsOf } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
-import { boundsOf, dropOf, nudged, presetsFor, resized, type Hysteresis } from './canvas/rules.ts';
+import {
+	boundsOf,
+	dropOf,
+	nudged,
+	presetsFor,
+	resized,
+	risen,
+	type Hysteresis
+} from './canvas/rules.ts';
 import { freeCell } from './compose.ts';
 
 const did = 'did:plc:fixture';
@@ -218,5 +226,126 @@ describe('where a card dragged in from Add lands', () => {
 		expect(at.y).toBeGreaterThanOrEqual(4);
 		expect(JSON.stringify(section)).toBe(before);
 		expect(drop(grid(), 4, 5.4, 'default')).toEqual(cell(0, 4, 8, 4));
+	});
+});
+
+describe('deleting a Grid card closes the gap under it', () => {
+	const at = (cells: Record<string, ReturnType<typeof cell>>) =>
+		Object.entries(cells).map(([id, c]) => ({ id, cell: c }));
+	const moved = (cards: ReturnType<typeof at>, gone: ReturnType<typeof cell>) =>
+		Object.fromEntries(risen(cards, gone).map((card) => [card.id, card.cell]));
+
+	it('raises the cards below, and the cards below those, by the room that opened', () => {
+		const cards = at({ b: cell(0, 2, 4, 2), c: cell(0, 4, 4, 2), other: cell(4, 0, 4, 2) });
+		expect(moved(cards, cell(0, 0, 4, 2))).toEqual({ b: cell(0, 0, 4, 2), c: cell(0, 2, 4, 2) });
+	});
+
+	it('never moves sideways, other columns, or cards above', () => {
+		const cards = at({ above: cell(0, 0, 2, 2), right: cell(4, 4, 4, 2), under: cell(0, 4, 2, 2) });
+		expect(moved(cards, cell(0, 2, 2, 2))).toEqual({ under: cell(0, 2, 2, 2) });
+	});
+
+	it('keeps a wide card under a neighbour that still holds it up', () => {
+		// The wide card spans both columns: the card left in the right column keeps it down.
+		const cards = at({ right: cell(4, 0, 4, 2), wide: cell(0, 2, 8, 2), last: cell(0, 4, 4, 2) });
+		expect(moved(cards, cell(0, 0, 4, 2))).toEqual({});
+		// A shorter neighbour lets it rise only as far as that neighbour.
+		const mixed = at({ right: cell(4, 0, 4, 1), wide: cell(0, 4, 8, 2), last: cell(0, 6, 2, 2) });
+		expect(moved(mixed, cell(0, 0, 4, 4))).toEqual({
+			wide: cell(0, 1, 8, 2),
+			last: cell(0, 3, 2, 2)
+		});
+	});
+
+	it('keeps gaps that were already there', () => {
+		// A deliberate empty row between the deleted card and the next one stays one row.
+		const cards = at({ far: cell(0, 5, 4, 2), spacer: cell(4, 2, 4, 2), below: cell(4, 6, 4, 2) });
+		expect(moved(cards, cell(0, 0, 4, 2))).toEqual({ far: cell(0, 3, 4, 2) });
+		expect(moved(cards, cell(4, 0, 4, 1))).toEqual({
+			spacer: cell(4, 1, 4, 2),
+			below: cell(4, 5, 4, 2)
+		});
+	});
+
+	const open = (children: unknown[]) => {
+		const doc = docWith(children);
+		const ed = new EditorState(openEditor(new FakeRepo(did).host(), doc), async () => doc);
+		const cells = (arrangement: 'wide' | 'default' = 'wide') =>
+			Object.fromEntries(
+				childrenOf(sectionsOf(ed.page)[0]).map((node) => [
+					node.id,
+					cellOf(node as PageNode, arrangement)
+				])
+			);
+		return { ed, cells, section: () => JSON.stringify(sectionsOf(ed.page)[0]) };
+	};
+
+	const both = (id: string, wide: ReturnType<typeof cell>, phoneY: number) =>
+		leaf(id, wide, {
+			placement: {
+				$type: 'page.atmo.placement#gridCell',
+				default: cell(0, phoneY, 8, wide.height * 2),
+				wide
+			}
+		});
+	const after = {
+		b: cell(0, 0, 4, 2),
+		c: cell(0, 2, 4, 2),
+		d: cell(4, 0, 4, 2),
+		e: cell(4, 4, 4, 2)
+	};
+
+	it('is one edit: Undo restores the exact layout and Redo closes the gap again', () => {
+		// The phone arrangement follows the desktop one (reading order), as a new grid does.
+		const { ed, cells, section } = open([
+			both('a', cell(0, 0, 4, 2), 0),
+			both('b', cell(0, 2, 4, 2), 8),
+			both('c', cell(0, 4, 4, 2), 12),
+			both('d', cell(4, 0, 4, 2), 4),
+			both('e', cell(4, 4, 4, 2), 16)
+		]);
+		const before = section();
+		ed.remove('a');
+		expect(cells()).toEqual(after);
+		expect(cells('default')).toEqual({
+			b: cell(0, 0, 8, 4),
+			d: cell(0, 4, 8, 4),
+			c: cell(0, 8, 8, 4),
+			e: cell(0, 12, 8, 4)
+		});
+		ed.undo();
+		expect(section()).toBe(before);
+		ed.redo();
+		expect(cells()).toEqual(after);
+		ed.undo();
+		expect(section()).toBe(before);
+	});
+
+	it('closes each arrangement on its own when the phone layout was arranged by hand', () => {
+		const { ed, cells, section } = open([
+			both('a', cell(0, 0, 4, 2), 12),
+			both('b', cell(0, 2, 4, 2), 16),
+			both('c', cell(0, 4, 4, 2), 0),
+			both('d', cell(4, 0, 4, 2), 6),
+			both('e', cell(4, 4, 4, 2), 22)
+		]);
+		const before = section();
+		ed.remove('a');
+		expect(cells()).toEqual(after);
+		// Only what was under it on the phone rises, by its height; the gaps at 4 and 10 stay.
+		expect(cells('default')).toEqual({
+			c: cell(0, 0, 8, 4),
+			d: cell(0, 6, 8, 4),
+			b: cell(0, 12, 8, 4),
+			e: cell(0, 18, 8, 4)
+		});
+		ed.undo();
+		expect(section()).toBe(before);
+	});
+
+	it('changes nothing else when no card sits under the deleted one', () => {
+		const { ed, cells } = open([leaf('a', cell(0, 0, 4, 2)), leaf('b', cell(4, 2, 4, 2))]);
+		ed.remove('a');
+		expect(cells()).toEqual({ b: cell(4, 2, 4, 2) });
 	});
 });

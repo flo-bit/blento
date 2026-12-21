@@ -27,6 +27,12 @@ import {
 	blankDocument,
 	blankSection,
 	cellsOf,
+	cellOf as gridCellOf,
+	editedOnOf,
+	isEditableGrid,
+	itemOf,
+	mirrorLayout,
+	setItemCell,
 	coreCardForNew,
 	coreCardType,
 	editCalls,
@@ -80,6 +86,7 @@ import {
 	type Cell,
 	type ProfilePosition
 } from './document.ts';
+import { risen } from './canvas/rules.ts';
 import {
 	isRecipe,
 	recipeSections,
@@ -185,6 +192,42 @@ function shareDetails(doc: PageDocument) {
 		imageCid: image?.ref.$link,
 		story
 	};
+}
+
+/** Where the rest of a Grid goes once `at.node` is deleted from it (`risen`), per arrangement. */
+function closeGap(at: { node: PageNode; parent?: PageNode }) {
+	const grid = at.parent;
+	if (!grid || kindOf(grid) !== 'grid' || !isEditableGrid(grid) || isCanvas(grid)) return [];
+	const rest = (grid.children ?? []).filter((node) => node.id !== at.node.id);
+	const lead = editedOnOf(cellsOf(grid));
+	const next = new Map(rest.map((node) => [node.id, itemOf(node)]));
+	// While one arrangement follows the other, only the leading one is edited and then mirrored.
+	const arrangements: Arrangement[] =
+		lead === 1 ? ['wide'] : lead === 2 ? ['default'] : ['wide', 'default'];
+	for (const arrangement of arrangements) {
+		const cards = rest.map((node) => ({ id: node.id, cell: cellOf(node, arrangement) }));
+		for (const { id, cell } of risen(cards, cellOf(at.node, arrangement)))
+			setItemCell(next.get(id)!, arrangement, cell);
+	}
+	if (lead === 1 || lead === 2) mirrorLayout([...next.values()], lead === 2);
+	return (['wide', 'default'] as const).flatMap((arrangement) => {
+		const cells = rest.flatMap((node) => {
+			const cell = gridCellOf(next.get(node.id)!, arrangement);
+			const old = cellOf(node, arrangement);
+			return old.x === cell.x &&
+				old.y === cell.y &&
+				old.width === cell.width &&
+				old.height === cell.height
+				? []
+				: [
+						{
+							node: node.id,
+							cell: { x: cell.x, y: cell.y, width: cell.width, height: cell.height }
+						}
+					];
+		});
+		return cells.length ? [{ arrangement, cells }] : [];
+	});
 }
 
 export class EditorState {
@@ -1508,9 +1551,12 @@ export class EditorState {
 		}
 		const photo = photoFor(this, id);
 		const tx = this.core.transaction();
+		// The cards under a deleted Grid card rise into its place, in the same undo step.
+		const rise = at?.parent && at.path.length === 2 && at.node.id === id ? closeGap(at) : [];
 		if (
 			'error' in tx.run('removeNode', { page: this.open, node: id }) ||
-			(photo && 'error' in tx.run('removeNode', { page: this.open, node: photo.id }))
+			(photo && 'error' in tx.run('removeNode', { page: this.open, node: photo.id })) ||
+			rise.some((cells) => 'error' in tx.run('setCells', { page: this.open, ...cells }))
 		) {
 			tx.cancel();
 			return;

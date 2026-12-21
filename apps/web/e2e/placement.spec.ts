@@ -520,3 +520,52 @@ test('a card dragged out of its Grid is followed by a copy and returns on Escape
 	expect(await settled(page)).toEqual(before);
 	await expect(page.locator('[data-row]')).toHaveCount(1);
 });
+test('deleting a Grid card raises the cards under it in one undo step that survives a reload', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 950 });
+	await add(page, 'Grid');
+	const cards = page.locator('[data-transfer-grid] > [data-node]');
+	// Two columns: three cards on the left, and on the right two with an empty row between.
+	for (const [i, [fx, fy]] of [
+		[0.25, 0.1],
+		[0.25, 0.37],
+		[0.25, 0.62],
+		[0.75, 0.1],
+		[0.75, 0.62]
+	].entries()) {
+		await hold(page, 'Clock', fx, fy);
+		await page.mouse.up();
+		await expect(cards).toHaveCount(i + 1);
+	}
+	const before = await settled(page);
+	const [a, b, c, d, e] = Object.keys(before);
+	expect(before[e][1]).toBe(before[c][1]);
+	await shot(page, 'delete-before');
+	await cards.first().click({ position: { x: 12, y: 100 } });
+	await cards.first().locator('[data-remove]').click();
+	await expect(cards).toHaveCount(4);
+	const after = await settled(page);
+	await shot(page, 'delete-after');
+	// The cards under it take its place and the one after. The other column keeps its gap.
+	expect(after).toEqual({ [b]: before[a], [c]: before[b], [d]: before[d], [e]: before[e] });
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(cards).toHaveCount(5);
+	expect(await settled(page)).toEqual(before);
+	await button(page, 'Redo').click();
+	await expect(cards).toHaveCount(4);
+	expect(await settled(page)).toEqual(after);
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+	await page.reload();
+	await expect(cards).toHaveCount(4);
+	expect(await settled(page)).toEqual(after);
+	// The phone arrangement is closed too: no gap at the top and no overlaps.
+	await page.getByRole('radio', { name: 'Phone' }).click();
+	await expect.poll(async () => Object.values(await boxes(page))[0][2]).toBeLessThan(400);
+	const phone = Object.values(await settled(page)).sort((x, y) => x[1] - y[1]);
+	const grid = (await page.locator('[data-transfer-grid]').boundingBox())!;
+	expect(phone[0][1] - grid.y).toBeLessThan(20);
+	for (const [i, card] of phone.slice(1).entries())
+		expect(card[1]).toBeGreaterThanOrEqual(phone[i][1] + phone[i][3]);
+	expect(phone[3][1] - phone[0][1]).toBeLessThan(phone[0][3] * 3 + 80);
+});
