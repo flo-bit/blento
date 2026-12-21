@@ -195,6 +195,52 @@ test('Carousel picker inserts links before, between and after slides in paste or
 	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
 });
 
+test('mixed sources in Add keep single-link choices out of a batch', async ({ page, baseURL }) => {
+	const calls = await open(page, baseURL);
+	const field = page.getByLabel('Search, or paste a link');
+	const channel = 'https://www.youtube.com/@example';
+	const article = 'https://example.org/blog/story';
+	await paste(field, channel);
+	await expect(page.locator('[data-choice=channel]')).toBeVisible();
+	await paste(field, article);
+	await expect(page.locator('[data-choice=channel]')).toHaveCount(0);
+	await expect(page.locator('[data-choice=lookup-articles]')).toBeVisible();
+	await paste(
+		field,
+		[
+			'https://open.spotify.com/track/abc',
+			'https://youtu.be/abcd1234XYZ?si=secret',
+			article,
+			channel
+		].join('\n')
+	);
+	await expect(page.locator('[data-choice=lookup-articles]')).toHaveCount(0);
+	await expect(page.locator('[data-choice=batch]')).toContainText('Add 4 items');
+	expect(calls.discovery).toEqual([]);
+	await field.press('Enter');
+	const cards = page.locator('[data-section=grid] [data-node]');
+	await expect(cards).toHaveCount(4);
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(cards).toHaveCount(0);
+	await page.getByTitle('Redo', { exact: true }).click();
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+	await page.reload();
+	await expect(cards).toHaveCount(4);
+	const saved = await page.evaluate(async () => {
+		const guest = '/src/lib/page-editor/guest.ts';
+		const { readTrial } = await import(guest);
+		return (await readTrial()).doc;
+	});
+	const grid = saved.pages[0].value.sections.find((s: { preset?: string }) => s.preset === 'grid');
+	expect(grid.children).toMatchObject([
+		{ content: { provider: 'spotify' } },
+		{ content: { provider: 'youtube' } },
+		{ content: { $type: 'page.atmo.content#link', uri: article } },
+		{ content: { $type: 'page.atmo.content#link', uri: channel } }
+	]);
+	expect(JSON.stringify(grid)).not.toContain('secret');
+});
+
 const album = 'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
 const musicField = (page: Page) => page.getByLabel('Song, album or playlist link');
 

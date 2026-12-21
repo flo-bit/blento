@@ -312,6 +312,16 @@ describe('Link-first choices', () => {
 			'https://example.org/feed.xml'
 		])
 			expect(music(href), href).toMatchObject({ element: { name: 'Link' }, settings: { href } });
+		const youtube = 'https://music.youtube.com/watch?list=abc&v=abcd1234XYZ&si=secret';
+		expect(music(youtube)?.settings).toEqual(ed.detect(youtube)?.settings);
+		expect(music(youtube)?.settings.href).toBe('https://www.youtube.com/watch?v=abcd1234XYZ');
+		for (const href of [
+			'https://vimeo.com/123/hash',
+			'https://player.vimeo.com/video/123?h=secret'
+		]) {
+			expect(music(href)).toBeUndefined();
+			expect(ed.detect(href)).toBeNull();
+		}
 		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
 		ed.addSection('links', 'gallery');
 		ed.beginAdd('local', ed.section!);

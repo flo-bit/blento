@@ -25,6 +25,14 @@ export function youtubeId(url: URL) {
 		return /^\/embed\/([\w-]{11})\/?$/.exec(pathname)?.[1];
 }
 
+/** Unlisted Vimeo links carry a secret in the path or h parameter. Never auto-save it. */
+export function unlistedVimeo(url: URL) {
+	return (
+		/^(?:(?:www|player)\.)?vimeo\.com\.?$/.test(url.hostname) &&
+		(url.searchParams.has('h') || /^\/(?:video\/)?\d+\/.+/.test(url.pathname))
+	);
+}
+
 export function videoSource(input: string) {
 	const url = publicVideoUrl(input);
 	if (!url) return;

@@ -23,9 +23,8 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 			? r.continue()
 			: r.abort()
 	);
-	await page.goto('/?layout=blank');
+	await page.goto('/edit/try');
 	await button(page, 'Start editing: Blank').click({ timeout: 90000 });
-	await page.waitForURL('**/edit/try');
 	await expect(plus(page)).toBeVisible({ timeout: 60000 });
 });
 test('first links, selected collection, clear selection, seam and local picker', async ({

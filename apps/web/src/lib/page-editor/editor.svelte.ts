@@ -31,7 +31,7 @@ import { storedSong } from '../page/cards/music/address.ts';
 import { musicCard, musicLink, musicSource } from './music-link.ts';
 import { articleStyle } from '../page/article.ts';
 import { articleCard, readArticle, editArticle } from './article-card.ts';
-import { videoSource } from '../page/video-link.ts';
+import { unlistedVimeo, videoSource } from '../page/video-link.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -993,15 +993,15 @@ export class EditorState {
 		const video = videoSource(text);
 		const source = video && fitting.find((entry) => entry.type.cardType === video.cardType);
 		if (source && video) return { element: source, settings: video.settings };
-		// Unlisted Vimeo links carry a secret in the path or h parameter. Never auto-save it.
-		if (
-			/^(?:(?:www|player)\.)?vimeo\.com$/.test(url.hostname) &&
-			(url.searchParams.has('h') || /^\/(?:video\/)?\d+\/.+/.test(url.pathname))
-		)
-			return null;
+		if (unlistedVimeo(url)) return null;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
-		if (found && element && !musicCard(element.type.cardType) && !['grain-gallery', 'youtubeVideo'].includes(element.type.cardType))
+		if (
+			found &&
+			element &&
+			!musicCard(element.type.cardType) &&
+			!['grain-gallery', 'youtubeVideo'].includes(element.type.cardType)
+		)
 			return { element, settings: found.settings as CardSettings };
 		const link = fitting.find((entry) => entry.type.cardType === 'link');
 		return link ? { element: link, settings: { href: url.href } } : null;
