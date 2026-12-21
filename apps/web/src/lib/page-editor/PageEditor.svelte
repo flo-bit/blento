@@ -265,7 +265,11 @@
 		untrack(() => contentFirst)
 	);
 	setContext(MapSnapshots, ed.mapSnapshots);
-	onMount(() => () => ed.mapSnapshots.dispose());
+	onMount(() => () => {
+		ed.mapSnapshots.dispose();
+		for (const url of ed.eventCovers) URL.revokeObjectURL(url);
+		ed.eventCovers.length = 0;
+	});
 	ed.checkDraftGeneration = host.drafts?.currentGeneration;
 	const draftConflict = $derived(storageConflict || ed.draftDiscarded);
 	editorCoverLinks(ed);

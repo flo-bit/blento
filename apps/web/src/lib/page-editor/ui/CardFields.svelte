@@ -6,6 +6,7 @@
 	import VideoPicker from './VideoPicker.svelte';
 	import GrainSource from './GrainSource.svelte';
 	import MapPicker from './MapPicker.svelte';
+	import EventForm from './EventForm.svelte';
 	import { storedSnapshot } from '../map-snapshot.svelte.ts';
 	import LiveAccount from './LiveAccount.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
@@ -114,6 +115,16 @@
 			<Button type="submit">Save</Button>
 		</div>
 	</form>
+{:else if type?.cardType === 'event' && item.cardData.event}
+	<EventForm
+		initial={item.cardData.event}
+		hasCover={!!(item.cardData.cover || item.cardData.pendingCover)}
+		cancel={onclose}
+		save={(settings) => {
+			error = ed.editCard(original, settings) ?? '';
+			if (!error) onclose();
+		}}
+	/>
 {:else if type?.cardType === 'mapLocation'}
 	<MapPicker
 		initial={item.cardData}

@@ -44,7 +44,7 @@ const apps = [
 		name: 'Events',
 		group: 'Social',
 		keywords:
-			'calendar meetup rsvp rsvps going attending atmo.rsvp smokesignal upcoming next event',
+			'calendar meetup rsvp rsvps going attending atmo.rsvp smokesignal upcoming next event luma lu.ma eventbrite ra.co resident advisor guild.host ical ics',
 		icon: CalendarDays
 	},
 	{

@@ -47,6 +47,7 @@
 		if (['video', 'youtubeVideo'].includes(controls.kind)) return 'Change video';
 		if (controls.kind === 'friends') return 'Edit friends';
 		if (controls.kind === 'pinnedPost') return 'Change account';
+		if (controls.kind === 'event' && ed.settingsOf(node).event) return 'Edit event';
 		if (controls.kind === 'latestLivestream') return 'Edit look';
 		if (controls.kind === 'webtile') return 'Edit WebTile';
 		return music && contextual ? 'Change music' : 'Change source';

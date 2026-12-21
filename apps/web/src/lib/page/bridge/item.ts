@@ -15,6 +15,7 @@ import { splitSide } from '../split.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
 import { blobRef, playerProvider, playerTitle } from '../share-content.ts';
+import { coverField, snapshotOf as eventSnapshot } from '../cards/event/snapshot.ts';
 import { snapshotField, snapshotOf } from '../cards/atlas/snapshot.ts';
 import { storedSong } from '../cards/music/address.ts';
 import { canonicalPlyr } from '../cards/plyr/canonical.ts';
@@ -499,6 +500,16 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 	const value = obj(node.content);
 	const presentation = typeOf(node.presentation);
 	if (node.generatedChildren) return list(node);
+	const snapshot = eventSnapshot(node as unknown as PageNode);
+	if (snapshot) {
+		const task = ctx.todo.find(
+			(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === coverField
+		);
+		return card('event', {
+			...snapshot,
+			pendingCover: task?.kind === 'uploadImage' ? task.url : undefined
+		});
+	}
 	// An image whose blob is still to be uploaded again: the node holds a placeholder until then.
 	const whole = pendingBlob(ctx, node.id, 'content');
 	if (whole) return card('image', { image: whole.blob, alt: whole.task.alt ?? '', href: '' });

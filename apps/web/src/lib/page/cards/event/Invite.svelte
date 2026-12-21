@@ -79,7 +79,9 @@
 	href={safeHref(invite.href)}
 	target="_blank"
 	rel="noopener noreferrer"
-	aria-label={`${invite.name}${invite.cancelled ? ', cancelled' : ''}. View event`}
+	aria-label={invite.href
+		? `${invite.name}${invite.cancelled ? ', cancelled' : ''}. View event`
+		: undefined}
 	use:qr={{ context: { title: invite.name } }}
 >
 	{#if look === 'ticket'}

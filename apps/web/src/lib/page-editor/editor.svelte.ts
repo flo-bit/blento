@@ -117,6 +117,8 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { imageChanges } from './image-changes.ts';
+import { snapshotOf as eventSnapshot, coverField } from '../page/cards/event/snapshot.ts';
+import { writePageEvent } from './page-event.ts';
 import { MapSnapshots, type MapCapture } from './map-snapshot.svelte.ts';
 import { snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { drawingReplay } from './drawing-recovery.ts';
@@ -248,6 +250,7 @@ export class EditorState {
 	core: CorePageEditor;
 	readonly imageChanges = imageChanges(this);
 	readonly mapSnapshots = new MapSnapshots();
+	readonly eventCovers: string[] = [];
 	#withSnapshot(node: PageNode, tasks: PageTask[], settings: CardSettings) {
 		return this.mapSnapshots.apply(
 			node,
@@ -491,6 +494,7 @@ export class EditorState {
 		if (configuredFeed(node)) return liveFeed;
 		if (isSocialGroup(node)) return socialIcons;
 		if (webTile.match(node)) return webTile;
+		if (eventSnapshot(node)) return elementOf('event')?.type;
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return elementOf(plyr.cardType)?.type;
 		const song = storedSong(obj(node.content));
@@ -798,13 +802,21 @@ export class EditorState {
 							? newPet(this.did, this.page.key ?? this.open, id, placement)
 							: type === pinnedPost
 								? newPinned(settings, this.did, this.page.key ?? this.open, id, placement)
-								: newCardNode(type, settings, {
-										id,
-										page: this.page.key ?? this.open,
-										did: this.did,
-										...(type.defaultColor ? { color: type.defaultColor } : {}),
-										...(placement ? { placement } : {})
-									});
+								: type.cardType === 'event' && settings.event
+									? writePageEvent(
+											{ id, kind: 'leaf', ...(placement && { placement }) },
+											[],
+											this.page.key ?? this.open,
+											settings,
+											this.eventCovers
+										)
+									: newCardNode(type, settings, {
+											id,
+											page: this.page.key ?? this.open,
+											did: this.did,
+											...(type.defaultColor ? { color: type.defaultColor } : {}),
+											...(placement ? { placement } : {})
+										});
 		if ('error' in made) return made;
 		if (type.cardType === 'link' && settings.article === true)
 			Object.assign(made, articleCard(made.node, made.tasks, settings.document));
@@ -1349,6 +1361,20 @@ export class EditorState {
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
 		if (articleStyle(node)) return editArticle(this, node, settings);
+		if (eventSnapshot(node)) {
+			if (this.find(node.id)?.node !== node || this.preview)
+				return 'This event changed. Choose it again.';
+			const patch = writePageEvent(
+				node,
+				tasksOf(this.doc, this.page, everyId([node])),
+				this.page.key ?? this.open,
+				settings,
+				this.eventCovers
+			);
+			if ('error' in patch) return patch.error;
+			const result = this.core.run('replaceNode', { page: this.open, ...patch });
+			return 'error' in result ? result.error.message : undefined;
+		}
 		// Reading a drawing yields an image, not its strokes. A settings diff can't
 		// recreate the old upload to remove it. Swap the blob and its task together.
 		const drawing = typeof settings.strokesJson === 'string' ? this.typeOf(node) : undefined;
@@ -1550,6 +1576,13 @@ export class EditorState {
 		const type = this.typeOf(node);
 		if (!type) return {};
 		const context = { did: this.did, tasks: this.pageTasks };
+		const snapshot = eventSnapshot(node);
+		if (snapshot) {
+			const task = context.tasks.find(
+				(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === coverField
+			);
+			return { ...snapshot, pendingCover: task?.kind === 'uploadImage' ? task.url : undefined };
+		}
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return { href: plyr.href };
 		const song = storedSong(obj(node.content));

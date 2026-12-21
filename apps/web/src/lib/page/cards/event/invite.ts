@@ -25,7 +25,7 @@ const obj = (value: unknown): Record<string, unknown> =>
 	value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-function zone(value: unknown): string | undefined {
+export function zone(value: unknown): string | undefined {
 	const name = str(value);
 	if (!name || name.length > 64) return undefined;
 	try {
