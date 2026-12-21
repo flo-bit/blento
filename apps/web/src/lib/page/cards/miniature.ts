@@ -1,6 +1,6 @@
 import { contrast, namedRamp, oklchTo8bit } from '@atmo-dev/kit/page-theme';
 import type { Leaf } from '../types.ts';
-import { blobRef, clean, plain, playerProvider, playerTitle, rasterCid } from '../share-content.ts';
+import { blobRef, playerProvider, playerTitle, printable, rasterCid } from '../share-content.ts';
 import { readFrame, type ImageFrame } from '../image-frame.ts';
 import { cameraKey, cameraOf } from './atlas/snapshot.ts';
 import { brand, markColor } from './bigsocial/marks.ts';
@@ -43,8 +43,8 @@ export type MiniCard = {
 	| { kind: 'fallback'; text: string }
 );
 
-const words = (value: unknown, limit = 60) =>
-	typeof value === 'string' ? clean(plain(value.slice(0, 512)), limit) : '';
+// Printed words only: never a link target, an image address or markup.
+const words = (value: unknown, limit = 60) => printable(value, limit, 512);
 
 // A drawing is an SVG, not an image CDN blob. Retain only its ID to match
 // bundled artwork. Never use a PDS address or accept SVG from the page.
@@ -122,7 +122,9 @@ export function miniCard(leaf: Leaf): MiniCard {
 				};
 			break;
 		case 'link': {
-			const host = words(data.domain, 36).replace(/^www\./i, '');
+			// The bridge derives a host from any address. Only a web address has one to print.
+			const web = typeof data.href !== 'string' || /^https?:\/\//i.test(data.href);
+			const host = web ? words(data.domain, 36).replace(/^www\./i, '') : '';
 			const title = words(data.title, 64);
 			const image = blobRef(data.image);
 			if (!title && !host && !image) break;

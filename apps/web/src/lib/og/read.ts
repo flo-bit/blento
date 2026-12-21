@@ -9,7 +9,7 @@ import { isSticker } from '#lib/page/stickers.ts';
 import { isSectionPhoto, photoLook } from '#lib/page/section-photo.ts';
 import { sectionLook } from '#lib/page/section-look.ts';
 import type { ImageRef, ShareContent, Tile } from './card.ts';
-import { blobRef, clean, plain } from '#lib/page/share-content.ts';
+import { blobRef, clean, printable } from '#lib/page/share-content.ts';
 import { openingDetails, showsIdentity, storedMiniature } from '#lib/page/miniature.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
@@ -97,8 +97,9 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 				const raw = str(content.text) ?? '';
 				// Markdown that opens with a heading: the heading is the tile's title.
 				const lead = /^\s*#{1,6}\s+(.+)\n+([\s\S]*)$/.exec(raw);
-				const title = lead ? clean(plain(lead[1]), 80) : undefined;
-				const text = clean(plain(lead ? lead[2] : raw), 200);
+				// Printed words only: never a link target, an image address or markup.
+				const title = lead ? printable(lead[1], 80) : undefined;
+				const text = printable(lead ? lead[2] : raw, 200);
 				if (!title && text.length < 2) return;
 				const heading = presentation === `${P}heading` || (!!title && !text);
 				if (presentation === `${P}button`) tiles.push({ kind: 'accent', text: title ?? text });
@@ -109,7 +110,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			case `${C}link`: {
 				const uri = str(content.uri) ?? '';
 				if (uri.startsWith('data:')) return;
-				const title = clean(str(content.title), 80);
+				const title = printable(str(content.title), 80);
 				const platform = detectPlatform(uri) ?? undefined;
 				const known =
 					platform && platform !== 'mail' && platformsData[platform] ? platform : undefined;
@@ -149,7 +150,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			default: {
 				// A node this renderer does not know: its stored fallback, as the page shows it.
 				const fallback = obj(node.fallback);
-				const title = clean(str(fallback.title), 80);
+				const title = printable(str(fallback.title), 80);
 				const uri = str(fallback.uri) ?? '';
 				if (title && /^https?:/.test(uri)) {
 					links.push({ title, host: host(uri) });
