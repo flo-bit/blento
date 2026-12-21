@@ -75,8 +75,15 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	const tiles: Tile[] = [];
 	const links: ShareContent['links'] = [];
 	let hero: ImageRef | undefined;
-	let profileShown = sections.length === 0;
-	let profilePicture = true;
+	// Identity is decided from the page's own visible top-level profile and header, before
+	// and apart from the capped walk below: the content budget is never an identity decision.
+	const profileNode = visible.find((node) => typeOf(node.content) === `${C}profile`);
+	const identityShown = showsIdentity(readHeader(page.theme), !!profileNode);
+	// The actor banner decorates a profile the page shows. An empty page keeps its default.
+	// Show picture is about the avatar alone.
+	const profileShown = sections.length === 0 || (!!profileNode && identityShown);
+	// Never with Profile Off, a hidden header, no visible profile at all, or Show picture off.
+	const profilePicture = identityShown && obj(profileNode?.style).hidePicture !== true;
 	const seen = new Set<string>();
 	const photo = (ref: ImageRef | undefined) => {
 		if (!ref || seen.has(ref.cid)) return;
@@ -147,8 +154,6 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 				return;
 			}
 			case `${C}profile`:
-				profileShown = true;
-				profilePicture = obj(node.style).hidePicture !== true;
 				return;
 			default: {
 				// A node this renderer does not know: its stored fallback, as the page shows it.
@@ -218,15 +223,6 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			)
 		);
 	const opening = !!details && Object.keys(details).length > 0;
-	// Only a picture the page itself shows, with or without an opening: never with Profile Off,
-	// a hidden header, no visible profile at all, or Show picture off.
-	if (
-		!showsIdentity(
-			readHeader(page.theme),
-			visible.some((node) => typeOf(node.content) === `${C}profile`)
-		)
-	)
-		profilePicture = false;
 	const name = identity || (opening ? clean(source.domain, 128) : 'atmo.page');
 	const picture = defImage(site.icon) ?? profile.avatar;
 	const avatar = picture && profilePicture ? { ...picture, avatar: true } : undefined;

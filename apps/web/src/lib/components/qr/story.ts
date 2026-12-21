@@ -136,9 +136,13 @@ export async function pictures(
 			.map((cid) => load(`${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@jpeg`))
 	);
 	const usable = photos.filter((image): image is ImageBitmap => !!image);
-	// The owner has a picture that this page does not show. An older generated card may
-	// still carry it, so the card is not used to fill the frame either.
-	if (site.view && site.avatar && story && !story.avatar && !site.image) return usable;
+	// This page does not show its profile or its picture. A generated card, also the versioned
+	// one the page links, may be older and still carry them, so it never fills the frame.
+	// Only an uploaded image (above) and the page's own photos may.
+	if (site.view) {
+		const profile = site.view.sections.find((section) => section.type === 'profile');
+		if (!showsIdentity(site.view.header, !!profile) || profile?.hidePicture) return usable;
+	}
 	if (!src || usable.length || site.story || story?.links.length || site.view?.openGraphImage)
 		return usable;
 	// A partial save has no trustworthy local snapshot. The public route can
