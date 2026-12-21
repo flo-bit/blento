@@ -437,16 +437,16 @@ const layouts: Record<string, Drawing> = {
 	gallery: draw(
 		'amber',
 		() =>
-			pic(3, 3, 34, 31, 'amber') +
-			pic(3, 37, 34, 22, 'amber', true) +
-			pic(40, 3, 34, 56, 'amber', true) +
-			pic(77, 3, 34, 21, 'amber') +
-			pic(77, 27, 34, 32, 'amber')
+			pic(6, 4, 31, 27, 'amber') +
+			pic(6, 35, 31, 23, 'amber', true) +
+			pic(41, 4, 32, 54, 'amber', true) +
+			pic(77, 4, 31, 23, 'amber') +
+			pic(77, 31, 31, 27, 'amber')
 	),
 	hero: draw(
 		'violet',
 		({ m }) =>
-			pic(3, 3, 108, 56, 'violet') +
+			pic(8, 3, 98, 56, 'violet') +
 			rect(12, 13, 46, 7, ink, 2.5) +
 			rect(12, 24, 32, 3.4, ink, 1.7, ' opacity=".7"') +
 			rect(12, 35, 28, 11, plate, 5.5) +

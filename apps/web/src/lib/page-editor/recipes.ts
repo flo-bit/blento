@@ -9,6 +9,22 @@ export const simpleLayouts = ['grid', 'links', 'gallery', 'carousel', 'hero', 'c
 export type SimpleLayout = (typeof simpleLayouts)[number];
 export const isSimpleLayout = (kind: string): kind is SimpleLayout =>
 	simpleLayouts.some((id) => id === kind);
+/**
+ * No longer offered for a new section or as a conversion target. Sections saved with one of
+ * these still open, edit, duplicate and restore as before, as do templates that contain them.
+ */
+const retired = [
+	'canvas',
+	'collage',
+	'zine',
+	'neighbors',
+	'buttons',
+	'guestbook',
+	'webring',
+	'now',
+	'timeline'
+];
+export const isRetired = (kind: string) => retired.includes(kind);
 
 type Part = { kind: BlockKind; look?: SectionLook; options?: BlockOptions };
 interface Recipe {

@@ -112,6 +112,7 @@ import {
 	isRecipe,
 	recipeSections,
 	recipes,
+	isRetired,
 	isSimpleLayout,
 	type Starter,
 	type SimpleLayout
@@ -2036,7 +2037,7 @@ export class EditorState {
 	canChangeLayout(section: PageNode, layout: SimpleLayout) {
 		const current = kindOf(section);
 		if (current === layout) return true;
-		if (!isSimpleLayout(current)) return false;
+		if (!isSimpleLayout(current) || isRetired(layout)) return false;
 		// These layouts have roles (title, buttons, canvas slots) rather than interchangeable cards.
 		if (current === 'collage' || current === 'hero') {
 			const { pieces, sheets } = blockOptions(section);

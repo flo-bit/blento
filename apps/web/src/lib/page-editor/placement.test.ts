@@ -6,6 +6,36 @@ import { elementOf, elements } from './registry.ts';
 import { grainAddress } from '../page/cards/grain/grain.ts';
 import type { Feed } from '../page/feed.ts';
 import { integrationTarget, placement } from './placement.ts';
+import { layouts } from './add-layouts.ts';
+
+it('keeps retired layouts editable and duplicable but out of creation and conversions', () => {
+	const ed = blank();
+	for (const kind of [
+		'canvas',
+		'collage',
+		'zine',
+		'neighbors',
+		'buttons',
+		'guestbook',
+		'webring',
+		'now',
+		'timeline'
+	] as const) {
+		expect(layouts.map((entry) => entry.id)).not.toContain(kind);
+		const id = ed.addSection(kind === 'canvas' ? 'grid' : 'links', kind);
+		const current = () => ed.find(id)!.node;
+		ed.setSectionLook(current(), { name: 'Saved' });
+		const copy = ed.transferSection(current())!;
+		expect(kindOf(ed.find(copy)!.node)).toBe(kind);
+		expect(ed.sectionName(ed.find(copy)!.node)).toBe('Saved');
+		ed.undo();
+		expect(ed.find(copy)).toBeFalsy();
+		ed.redo();
+		expect(kindOf(ed.find(copy)!.node)).toBe(kind);
+	}
+	const grid = ed.find(ed.addSection('grid'))!.node;
+	expect(ed.canChangeLayout(grid, 'collage')).toBe(false);
+});
 
 const href = 'https://example.org/one';
 function blank() {

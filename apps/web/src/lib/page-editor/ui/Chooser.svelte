@@ -16,7 +16,7 @@
 		X,
 		type IconNode
 	} from '@sketchyicons/svelte';
-	import { layouts } from '../add-layouts.ts';
+	import { layoutGroups, layouts } from '../add-layouts.ts';
 	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks, needsDisclosure } from '../paste-links.ts';
 	import {
@@ -210,6 +210,8 @@
 		hint: string;
 		keywords?: string;
 		group?: Group;
+		/** Where a layout sits in the Layouts tab. */
+		section?: (typeof layoutGroups)[number];
 		drag?: PickerItem;
 		run: () => void;
 	};
@@ -279,6 +281,7 @@
 						.filter(({ id }) => id !== 'projects' || ed.projects)
 						.map((layout) => ({
 							key: `layout-${layout.id}`,
+							section: layout.group,
 							name: layout.name,
 							keywords: layout.keywords,
 							drag: { layout },
@@ -287,6 +290,14 @@
 							run: () => onlayout(layout)
 						}))
 				]
+	);
+	const layoutSections = $derived(
+		layoutGroups
+			.map((name) => ({
+				name,
+				entries: layoutEntries.filter((entry: Result) => entry.section === name)
+			}))
+			.filter((group) => group.entries.length)
 	);
 	const extras = $derived(
 		target?.entry !== 'global'
@@ -792,7 +803,16 @@
 		class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]"
 		onkeydown={tileKeys}
 	>
-		{#if value === 'layouts'}{@render tiles(layoutEntries, true)}
+		{#if value === 'layouts'}
+			{#if fixed.length}{@render tiles(fixed, true)}{/if}
+			{#each layoutSections as group (group.name)}
+				<section data-group={group.name} aria-label={group.name}>
+					<h3 class="text-base-600 dark:text-base-400 px-1 pt-3 pb-0.5 text-xs font-medium">
+						{group.name}
+					</h3>
+					{@render tiles(group.entries, true)}
+				</section>
+			{/each}
 		{:else}
 			{#if inMusic && services.length}
 				<p class="text-base-600 dark:text-base-400 px-1 text-xs leading-relaxed text-balance">
