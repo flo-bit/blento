@@ -170,6 +170,7 @@ function shareDetails(doc: PageDocument) {
 				links: content.links.slice(0, 3).map(({ title }) => title),
 				grid: content.grid,
 				media: content.media,
+				split: content.split,
 				avatar: content.avatar?.cid
 			};
 		} catch {

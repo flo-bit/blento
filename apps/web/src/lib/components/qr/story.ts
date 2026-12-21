@@ -5,6 +5,8 @@ import { blobRef, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
+import { availableSplit, isMasthead } from '#lib/page/miniature-split.ts';
+import { storySplit } from './story-split.ts';
 import { storyGrid, storyMedia } from './story-grid.ts';
 import { leaves } from '#lib/page/layout.ts';
 import type { AtmoView } from '#lib/page/types.ts';
@@ -122,7 +124,10 @@ export async function pictures(
 /** Unlike the gallery, missing media must not move any other cell. */
 export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
 	const result = new Map<string, ImageBitmap>();
-	const cards = story.media?.cards ?? story.grid?.cells.map((cell) => cell.card);
+	const cards =
+		story.split?.panels.flatMap(({ media, card }) => [media, card].flatMap((s) => s?.card ?? [])) ??
+		story.media?.cards ??
+		story.grid?.cells.map((cell) => cell.card);
 	if (!validOwner(did) || !cards) return result;
 	const ids = new Set([
 		story.avatar,
@@ -262,12 +267,15 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
 	const flow = !custom && story?.media;
+	const panels = !custom && story?.split;
 	const media =
-		grid || flow
+		grid || flow || panels
 			? await gridPictures(website.did, story!, timeout)
 			: new Map<string, ImageBitmap>();
-	const images = grid || flow ? [] : await pictures(website, story, timeout);
-	const section = flow && availableMedia(flow, (cid) => media.has(cid));
+	const images = grid || flow || panels ? [] : await pictures(website, story, timeout);
+	const split = panels && availableSplit(panels, (cid) => media.has(cid));
+	// A Split column shares the full-height frame of a media section.
+	const section = (flow && availableMedia(flow, (cid) => media.has(cid))) || split;
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -290,6 +298,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 					: name;
 		const links = !grid && !section && !images.length && story?.links.length ? story.links : [];
 		const visual = grid || section || images.length || links.length;
+		// A Split that opens with the site's name already is the profile.
+		const masthead = split && isMasthead(split, name);
 		const avatar = (grid || section) && story?.avatar && media.get(story.avatar);
 		const width = section ? (avatar ? 772 : 968) : avatar ? 570 : 920;
 		const title = lines(ctx, text, heading, grid ? 80 : visual ? 116 : 166, visual ? 2 : 3, width);
@@ -317,7 +327,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 						? 500
 						: 800;
 		const top = center - (title.rows.length * line + intro) / 2;
-		if (avatar) {
+		if (avatar && !masthead) {
 			const left = section ? 56 : 155;
 			ctx.save();
 			ctx.beginPath();
@@ -340,15 +350,15 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		}
 		const x = avatar ? (section ? 252 : 350) : 540;
 		ctx.font = heading(title.size);
-		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if ((grid || section) && style.rule)
+		if (!masthead) title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
+		if ((grid || section) && style.rule && !masthead)
 			ctx.fillRect(
 				avatar ? x : section ? 56 : 180,
 				top + title.rows.length * line + 3,
 				avatar || section ? width : 720,
 				5
 			);
-		if (description) {
+		if (description && !masthead) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>
 				ctx.fillText(
@@ -360,7 +370,10 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		}
 		ctx.textAlign = 'center';
 		if (grid) await storyGrid(ctx, grid, style, media, center * 2 - 48, signal);
-		else if (section) await storyMedia(ctx, section, style, media, center * 2 - 52, signal);
+		else if (split)
+			await storySplit(ctx, split, style, media, masthead ? 72 : center * 2 - 40, signal);
+		else if (section && 'cards' in section)
+			await storyMedia(ctx, section, style, media, center * 2 - 52, signal);
 		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {

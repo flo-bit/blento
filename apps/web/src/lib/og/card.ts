@@ -6,7 +6,15 @@
 import type { ShareTheme } from './theme.ts';
 import type { MiniGrid } from '#lib/page/miniature.ts';
 
-export const LAYOUTS = ['profile', 'bento', 'gallery', 'cover', 'editorial', 'links'] as const;
+export const LAYOUTS = [
+	'profile',
+	'bento',
+	'gallery',
+	'cover',
+	'editorial',
+	'links',
+	'split'
+] as const;
 export type Layout = (typeof LAYOUTS)[number];
 /** What a site stores: a layout, or `auto` (absent) to follow the page's content. */
 export type Choice = Layout | 'auto';
@@ -47,6 +55,8 @@ export interface ShareContent {
 	/** The opening placed Cards section, rather than a synthetic tile arrangement. */
 	grid?: MiniGrid;
 	media?: import('#lib/page/miniature-media.ts').MiniMedia;
+	/** The opening Split sections, side by side or stacked as the page draws them. */
+	split?: import('#lib/page/miniature-split.ts').MiniSplit;
 }
 
 export interface ShareCard {
@@ -70,6 +80,8 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 			return true;
 		case 'links':
 			return content.links.length >= 2;
+		case 'split':
+			return !!content.split;
 	}
 }
 
@@ -78,6 +90,7 @@ export function autoLayout(content: ShareContent): Layout {
 	if (content.article) return content.article.cover ? 'cover' : 'editorial';
 	if (content.grid) return 'bento';
 	if (content.media) return 'gallery';
+	if (content.split) return 'split';
 	if (content.hero) return 'cover';
 	const photos = content.photos.length;
 	const tiles = content.tiles.length;

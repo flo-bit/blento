@@ -3,6 +3,7 @@
 import { isBoard } from './board.ts';
 import { blockOptions } from './blocks.ts';
 import { mediaSection, type MiniMedia } from './miniature-media.ts';
+import { openingSplit, viewSplit, type MiniSplit } from './miniature-split.ts';
 import { detectPlatform, platformsData } from './platforms.ts';
 import { profileStyle, type HeaderLook } from './header.ts';
 import { readPlacement, isPlaced, toLeaf, type AnyNode, type ItemContext } from './bridge/item.ts';
@@ -97,7 +98,12 @@ function minimize<T>(
 
 /** A music grid can use its first row as the page masthead. The export
  * already prints that exact identity, so give the release the full space. */
-export function openingDetails(opening: MiniGrid | MiniMedia, name: string, description?: string) {
+export function openingDetails(
+	opening: MiniGrid | MiniMedia | MiniSplit,
+	name: string,
+	description?: string
+) {
+	if ('panels' in opening) return { split: opening };
 	if ('cards' in opening) return { media: opening };
 	const { cells, columns } = opening;
 	const last = cells.at(-1)!;
@@ -120,7 +126,7 @@ export function openingDetails(opening: MiniGrid | MiniMedia, name: string, desc
 
 /** The owner button gets only the existing published view. */
 export function viewMiniature(sections: ViewNode[]) {
-	for (const section of sections) {
+	for (const [index, section] of sections.entries()) {
 		if (section.type === 'profile') continue;
 		if (section.type === 'leaf') {
 			if (section.hidden) continue;
@@ -129,6 +135,11 @@ export function viewMiniature(sections: ViewNode[]) {
 		if (section.type === 'flow') {
 			const kind = section.sectionKind;
 			const children = section.children.filter((child) => child.type !== 'leaf' || !child.hidden);
+			if (kind === 'split') {
+				const split = viewSplit(sections.slice(index));
+				if (split === null) continue;
+				return split;
+			}
 			if (!children.length && !section.label) continue;
 			if (kind !== 'gallery' && kind !== 'carousel') return;
 			return mediaSection(
@@ -200,6 +211,39 @@ export function storedMiniature(
 		);
 		if (!children.length && !labeled) continue;
 		const narrow = phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow';
+		if (!grid && preset === 'split') {
+			// The following Splits belong to the same opening, as on the page.
+			const run: Parameters<typeof openingSplit>[0] = [];
+			for (const next of nodes.slice(nodes.indexOf(node))) {
+				const style = sectionLook({ style: next.style });
+				if (
+					style.hidden ||
+					isSticker({ preset: next.preset }) ||
+					isSectionPhoto({ preset: next.preset })
+				)
+					continue;
+				if (next.preset !== 'split' || !Array.isArray(next.children) || next.generatedChildren)
+					break;
+				run.push({
+					leaves: next.children
+						.filter(
+							({ style, preset }) =>
+								!sectionLook({ style }).hidden &&
+								!isSticker({ preset }) &&
+								!isSectionPhoto({ preset })
+						)
+						.flatMap((child) => {
+							if (child.generatedChildren || child.children) return [null];
+							return toLeaf(child, ctx) ?? [];
+						}),
+					options: blockOptions({ style: next.style }),
+					look: style
+				});
+			}
+			const split = openingSplit(run, phone);
+			if (split === null) continue;
+			return split;
+		}
 		if (grid) {
 			if (!placed.every(isPlaced)) {
 				if (!labeled && !children.some((child) => toLeaf(child, ctx))) continue;

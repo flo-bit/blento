@@ -129,7 +129,7 @@ export async function storyMedia(
 	ctx.restore();
 }
 
-async function drawCells(
+export async function drawCells(
 	ctx: Context,
 	layout: ReturnType<typeof fitGrid>,
 	style: StoryStyle,

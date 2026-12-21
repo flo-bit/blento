@@ -20,7 +20,8 @@
 		gallery: 'Gallery',
 		cover: 'Cover',
 		editorial: 'Editorial',
-		links: 'Links'
+		links: 'Links',
+		split: 'Split'
 	};
 	type Preview = {
 		auto: Layout;

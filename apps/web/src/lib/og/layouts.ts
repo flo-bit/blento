@@ -11,6 +11,7 @@ import { clean, plain } from '#lib/page/share-content.ts';
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
 import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
+import { splitNode } from './split.ts';
 export { clean, plain } from '#lib/page/share-content.ts';
 
 export const WIDTH = 1200;
@@ -872,6 +873,16 @@ export function layoutNode(card: ShareCard, natural?: (cid: string) => number | 
 				: gallery(content, theme);
 		case 'cover':
 			return cover(content, theme);
+		case 'split':
+			return splitNode(content, content.split!, theme, natural ?? (() => undefined), {
+				width: WIDTH,
+				height: HEIGHT,
+				box,
+				mark,
+				avatar,
+				surface,
+				family
+			});
 		case 'editorial':
 			return editorial(content, theme);
 		case 'links':
