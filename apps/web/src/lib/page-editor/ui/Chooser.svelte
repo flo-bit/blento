@@ -49,6 +49,7 @@
 	import { logoOf, TILE_LOGOS, type TileLogo } from '../tile-logos.ts';
 	import { alsoReads, contentNames, families, groupTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
+	import PickerArt from './picker-art/PickerArt.svelte';
 	import PickerHeader from './PickerHeader.svelte';
 	import { youtubeChannel } from '#lib/page/youtube-channel.ts';
 	import VideoPicker from './VideoPicker.svelte';
@@ -757,7 +758,7 @@
 				type="button"
 				class={[
 					'hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center rounded-xl px-1 text-center text-xs',
-					wide ? 'gap-1.5 py-2' : 'gap-1 py-1.5'
+					wide ? 'gap-1.5 px-1.5 py-2' : 'gap-1 py-1.5'
 				]}
 				onpointerdown={(e) => !locked && entry.drag && onlift(e, entry.name, entry.drag)}
 				onclick={() => choose(entry)}
@@ -765,14 +766,16 @@
 				<span
 					aria-hidden="true"
 					class={[
-						'bg-base-100 dark:bg-base-900 relative grid w-full place-items-center overflow-hidden rounded-xl group-hover/tile:-translate-y-0.5 motion-safe:transition-transform',
-						wide ? 'aspect-[1.8]' : 'h-10'
+						'relative grid w-full place-items-center rounded-xl group-hover/tile:-translate-y-0.5 group-active/tile:translate-y-0 group-active/tile:scale-95 motion-safe:transition-transform',
+						wide ? 'aspect-[1.84] overflow-hidden' : 'h-11'
 					]}
 				>
-					{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<TileMark
-							icon={entry.icon}
-							logo={entry.logo}
-						/>{/if}
+					<PickerArt tile={entry.key} layout={wide}>
+						{#if wide}<SectionSample kind={entry.key.slice(7)} />{:else}<TileMark
+								icon={entry.icon}
+								logo={entry.logo}
+							/>{/if}
+					</PickerArt>
 					{#if available.includes(entry.key)}<span class="text-base-500 absolute top-1 right-1">
 							<Icon img={CircleUser} size={12} />
 						</span>{/if}
