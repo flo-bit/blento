@@ -6,8 +6,13 @@
 
 	let {
 		channel,
+		action,
 		onfeed
-	}: { channel: { handle: string } | { id: string }; onfeed: (feed: Feed) => void } = $props();
+	}: {
+		action?: string;
+		channel: { handle: string } | { id: string };
+		onfeed: (feed: Feed) => void;
+	} = $props();
 	let busy = $state(false);
 	let failed = $state(false);
 	const controller = new AbortController();
@@ -46,9 +51,11 @@
 	{busy ? 'Finding channel…' : 'Updates automatically. Videos open on YouTube.'}
 </p>
 <div class="grid gap-1" aria-busy={busy}>
-	<ActionRow label="Grid" hint="6 videos" onclick={() => choose('grid')} />
-	<ActionRow label="Carousel" hint="6 videos" onclick={() => choose('carousel')} />
-	<ActionRow label="Latest video" hint="1 video" onclick={() => choose('latest')} />
+	{#if action}<ActionRow label={action} onclick={() => choose('grid')} />{:else}
+		<ActionRow label="Grid" hint="6 videos" onclick={() => choose('grid')} />
+		<ActionRow label="Carousel" hint="6 videos" onclick={() => choose('carousel')} />
+		<ActionRow label="Latest video" hint="1 video" onclick={() => choose('latest')} />
+	{/if}
 </div>
 {#if failed}<p class="text-sm" role="alert">
 		Couldn’t find this channel. Paste a channel URL starting with youtube.com/channel/UC instead.

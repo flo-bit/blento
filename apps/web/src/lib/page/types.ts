@@ -98,6 +98,7 @@ export interface Leaf {
 				/** The binding's view hint, when it changes how entries look. */
 				view?: 'card' | 'compact' | import('./feed.ts').Presentation;
 				postCarousel?: { more?: string };
+				photoLimit?: number;
 				writing?: boolean;
 		  }
 		| { kind: 'document'; document: DocumentData | null }

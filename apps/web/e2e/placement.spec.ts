@@ -105,7 +105,7 @@ test('first links, selected collection, clear selection, seam and local picker',
 	await button(page, 'Gallery').click();
 	await expect.poll(() => order(page)).toEqual(['links', 'gallery', 'grid', 'card']);
 	const gallery = page.locator('[data-section=gallery]');
-	await gallery.getByRole('button', { name: 'Connect a source' }).click();
+	await gallery.getByRole('button', { name: 'Add content' }).click();
 	await expect(page.getByRole('tab', { name: 'Layouts' })).toHaveCount(0);
 	await expect(button(page, 'Bluesky')).toBeVisible();
 	await expect(button(page, 'Grain')).toBeVisible();

@@ -71,6 +71,7 @@
 				entries={body.entries}
 				view={body.view}
 				writing={body.writing}
+				photoLimit={body.photoLimit}
 				carousel={body.postCarousel}
 				fill
 			/>

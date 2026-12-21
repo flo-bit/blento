@@ -22,6 +22,7 @@
 		target,
 		initialInput = '',
 		replacing = false,
+		combine = false,
 		onchoose
 	}: {
 		ed: EditorState;
@@ -29,6 +30,7 @@
 		target: IntegrationTarget;
 		initialInput?: string;
 		replacing?: boolean;
+		combine?: boolean;
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
 	let input = $state('');
@@ -217,7 +219,9 @@
 	<p role="status" class="px-2 text-sm">Choose a blog or feed for this section.</p>
 {/if}
 {#if source}
-	{#if target.feeds}
+	{#if combine}
+		<ActionRow label="Add blog" onclick={() => addFeed(5)} />
+	{:else if target.feeds}
 		<div class="grid gap-0.5">
 			<p class="text-base-500 px-2 text-xs">Updates automatically</p>
 			<ActionRow label="Latest article" onclick={() => addFeed(1)} />

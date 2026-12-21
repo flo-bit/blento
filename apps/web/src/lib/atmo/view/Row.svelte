@@ -57,6 +57,7 @@
 				entries={leaf.body.entries}
 				view={leaf.body.view}
 				writing={leaf.body.writing}
+				photoLimit={leaf.body.photoLimit}
 				carousel={leaf.body.postCarousel}
 			/>
 		{/if}

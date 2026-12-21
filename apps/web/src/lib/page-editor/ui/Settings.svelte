@@ -23,6 +23,7 @@
 	import { readDestination } from '../destination.ts';
 	import { controlsFor } from '../canvas/controls.ts';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
+	import SourceEditor from './SourceEditor.svelte';
 	import { readFeed } from '../../page/feed.ts';
 	import CardColor from './CardColor.svelte';
 	import CardLook from './CardLook.svelte';
@@ -100,9 +101,7 @@
 				/>{/if}
 		{:else if kind === 'grid' || kind === 'links' || kind === 'canvas'}<!-- Tools on the canvas. -->
 		{:else if feed}
-			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>
-				Edit source
-			</Button>
+			<SourceEditor {ed} id={node.id} layout onclose={() => (ed.settingsOpen = false)} />
 		{:else if kind !== 'profile' && kind !== 'text'}<p
 				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
@@ -130,7 +129,7 @@
 			</div>
 		{/if}
 	{:else if feed}
-		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit source</Button>
+		<SourceEditor {ed} id={node.id} layout onclose={() => (ed.settingsOpen = false)} />
 		{#if grid && touch && !solo && !ed.contentOnly}<CardSize {ed} {node} />{/if}
 		{#if grid}<CardColor {ed} {node} {surface} button={false} />{/if}
 	{:else}

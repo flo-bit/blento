@@ -16,11 +16,13 @@
 		view,
 		carousel,
 		writing = false,
+		photoLimit,
 		fill = false
 	}: {
 		entries: ListEntry[];
 		carousel?: { more?: string };
 		writing?: boolean;
+		photoLimit?: number;
 		fill?: boolean;
 		view?: 'card' | 'compact' | import('#lib/page/feed.ts').Presentation;
 	} = $props();
@@ -101,8 +103,8 @@
 				close={() => (reading = undefined)}
 			/>{/key}
 	{/if}
-{:else if view === 'gallery'}
-	<PostGallery {entries} />
+{:else if view === 'gallery' || photoLimit}
+	<PostGallery {entries} limit={photoLimit} layout={view} />
 {:else if editorial}
 	<div class="writing min-w-0 wrap-anywhere" data-feed-layout={view} class:fill>
 		<div class="stories">

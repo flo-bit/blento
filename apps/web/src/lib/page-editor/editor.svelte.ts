@@ -14,7 +14,15 @@ import { siteTheme } from '../atmo/theme.ts';
 import type { StoryDetails } from '../components/qr/website.ts';
 import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
-import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
+import {
+	configuredFeed,
+	gallerySources,
+	feedTitle,
+	newFeed,
+	readFeed,
+	withFeed,
+	type Feed
+} from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
 import {
@@ -729,6 +737,8 @@ export class EditorState {
 		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
 			return { error: 'This section changed. Choose a card again.' };
 		if (!split && !solo) this.slot = null;
+		if (feed && !split && !solo && kindOf(section) === 'gallery' && !gallerySources(feed.sources))
+			return { error: 'Choose photos for a gallery.' };
 		if (!fits(split || solo ? 'grid' : kindOf(section), entry))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
@@ -1928,14 +1938,12 @@ export class EditorState {
 		}
 	}
 	feedDraft = $state.raw<{ feed: Feed; node?: PageNode; section: boolean; profile?: string }>();
-	/** An existing list being edited in place: its id. */
-	sourceEditing = $state<string>();
 	openFeed(feed: Feed, node?: PageNode, section = false, profile?: string) {
 		this.settingsOpen = false;
 		// An existing list is edited where it is; only a new one goes through the form.
 		if (node && this.find(node.id)) {
 			this.feedDraft = undefined;
-			this.sourceEditing = node.id;
+			this.select(node.id, true);
 			return;
 		}
 		this.feedDraft = { feed, node, section, profile };

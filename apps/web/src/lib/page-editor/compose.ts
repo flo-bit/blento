@@ -9,6 +9,7 @@ import {
 import { tick } from 'svelte';
 import { cellOf, contentOf, kindOf, newGrid, type Cell } from './document.ts';
 import type { EditorState } from './editor.svelte.ts';
+import { gallerySources, configuredFeed } from '../page/feed.ts';
 import { isConnected } from './integrations.ts';
 import { dropCard, isCanvas, placeCard } from '../page/canvas.ts';
 import { elementOf, fits, type Element } from './registry.ts';
@@ -18,7 +19,6 @@ export function cardSection(section: PageNode) {
 	const kind = kindOf(section);
 	return (
 		!section.generatedChildren &&
-		!isConnected(section) &&
 		(kind === 'grid' ? isEditableGrid(section) : ['links', 'gallery', 'carousel'].includes(kind))
 	);
 }
@@ -48,14 +48,7 @@ export type Destination = {
 	point?: { x: number; y: number };
 };
 export function fitsSection(section: PageNode, element: Element) {
-	return (
-		fits(kindOf(section), element) &&
-		!(
-			kindOf(section) === 'gallery' &&
-			section.children?.length &&
-			element.type.cardType === 'grain-gallery'
-		)
-	);
+	return fits(kindOf(section), element);
 }
 function transferable(section: PageNode) {
 	return (
@@ -64,6 +57,12 @@ function transferable(section: PageNode) {
 	);
 }
 export function accepts(section: PageNode, card: Card) {
+	if (
+		kindOf(section) === 'gallery' &&
+		card.element.type.cardType === 'liveFeed' &&
+		!gallerySources(configuredFeed(card.node)?.sources ?? [])
+	)
+		return false;
 	return transferable(section) && fitsSection(section, card.element);
 }
 

@@ -76,7 +76,8 @@ import { safePath } from './links.ts';
  *     page-local event snapshots, invalidating the separate version 42 builds.
  * 44: Render editorial articles and writing layouts for blog and RSS lists.
  */
-export const RENDER_VERSION = 44;
+// 45: combined writing layouts and generated entries in media sections.
+export const RENDER_VERSION = 45;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

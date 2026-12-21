@@ -46,7 +46,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it('limits writing layouts to individual blogs and non-channel feeds', () => {
+it('uses writing layouts for blogs and non-channel feeds together, never for mixed content', () => {
 	const blog = { kind: 'blog', count: 3 } as const;
 	const channel = {
 		kind: 'rss',
@@ -56,7 +56,14 @@ it('limits writing layouts to individual blogs and non-channel feeds', () => {
 	expect(writingFeed({ sources: [blog], count: 3 })).toBe(true);
 	expect(writingFeed({ sources: [channel], count: 3 })).toBe(false);
 	expect(writingFeed(feed)).toBe(false);
-	expect(writingFeed({ sources: [blog, feed.sources[1]], count: 3 })).toBe(false);
+	expect(writingFeed({ sources: [blog, feed.sources[1]], count: 3 })).toBe(true);
+	expect(writingFeed({ sources: [blog, channel], count: 3 })).toBe(false);
+	expect(
+		writingFeed({
+			sources: [{ ...channel, url: 'https://youtube.com/feeds/videos.xml?playlist_id=a' }],
+			count: 3
+		})
+	).toBe(false);
 });
 
 it('only fits post-only carousels, even when other sources return no items', () => {

@@ -7,9 +7,14 @@
 	import Picture from './Picture.svelte';
 	import Lightbox from './Lightbox.svelte';
 
-	let { entries }: { entries: ListEntry[] } = $props();
-	const prefs = preferences({});
-	const photos = $derived(postPhotos(toFitPosts(entries)));
+	let { entries, limit, layout }: { entries: ListEntry[]; limit?: number; layout?: string } =
+		$props();
+	const prefs = $derived(
+		preferences(
+			layout === 'carousel' ? { layout: 'Slideshow' } : layout === 'list' ? { columns: 1 } : {}
+		)
+	);
+	const photos = $derived(postPhotos(toFitPosts(entries)).slice(0, limit));
 	let shown = $state<number | null>(null);
 </script>
 

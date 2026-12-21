@@ -39,6 +39,17 @@ export function isChannelFeed(url?: string) {
 	return !!url?.startsWith(feedPrefix) && channelId.test(url.slice(feedPrefix.length));
 }
 
+/** A saved playlist or uncanonicalized channel is still video content. Do not
+ * change how an older generic RSS binding resolves its links. */
+export function isVideoFeed(url?: string) {
+	if (!url || !URL.canParse(url)) return false;
+	const parsed = new URL(url);
+	return (
+		parsed.pathname === '/feeds/videos.xml' &&
+		/^(?:(?:www|m|music)\.)?youtube\.com$/.test(parsed.hostname)
+	);
+}
+
 export function hasChannelPoster(entry: Extract<ListEntry, { kind: 'link' }>) {
 	const id = /^https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})$/.exec(entry.href)?.[1];
 	return !!id && entry.image === poster(id);

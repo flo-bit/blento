@@ -61,7 +61,6 @@
 	import {
 		integrationEntries,
 		appOf,
-		connectGallery,
 		isSourceElement,
 		type IntegrationChoice
 	} from '../integrations.ts';
@@ -180,22 +179,20 @@
 			ed.say(changed);
 			return ondone();
 		}
-		if (
-			gallery &&
-			!gallery.children?.length &&
-			(choice.kind === 'card'
-				? choice.element.type.cardType === 'grain-gallery'
-				: choice.feed.sources[0]?.mediaOnly)
-		) {
-			if (!connectGallery(ed, gallery, choice)) ed.say(changed);
-		} else if (choice.kind === 'card') return onpick(choice.element, choice.settings);
+		if (choice.kind === 'card') return onpick(choice.element, choice.settings);
 		else if (
 			standalone ||
-			(target?.implicit && !['grid', 'links', 'canvas'].includes(kindOf(target.collection!)))
+			(target?.implicit &&
+				!['grid', 'links', 'canvas', 'carousel'].includes(kindOf(target.collection!)) &&
+				!(gallery && choice.feed.sources[0].mediaOnly))
 		) {
 			if (!ed.addList(choice.feed)) ed.say(changed);
 		} else {
-			const result = ed.addFeedRow(choice.feed);
+			const result = ed.addFeedRow(
+				target?.collection && kindOf(target.collection) === 'links'
+					? { ...choice.feed, presentation: 'list' }
+					: choice.feed
+			);
 			if ('error' in result) ed.say(result.error);
 		}
 		ondone();
@@ -451,8 +448,7 @@
 			entries: entries.map((entry) => ({
 				...entry,
 				name:
-					(destination.kind === 'gallery' || destination.kind === 'images') &&
-					entry.key === 'app-bluesky'
+					destination.kind === 'gallery' && entry.key === 'app-bluesky'
 						? entry.name
 						: (contentNames[entry.key] ?? entry.name),
 				logo: entry.key === 'github' ? entry.logo : undefined

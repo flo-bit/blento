@@ -14,6 +14,7 @@
 		Move,
 		Trash2
 	} from '@sketchyicons/svelte';
+	import { readFeed, feedTitle } from '#lib/page/feed.ts';
 	import { sections } from '#lib/page/sections.ts';
 	import { kindOf } from '../document.ts';
 	import SectionWidth from './SectionWidth.svelte';
@@ -57,7 +58,10 @@
 		other: 'section',
 		now: 'section'
 	};
-	const label = $derived(labels[kind] ?? sections[kind].name.toLowerCase());
+	const feed = $derived(readFeed(section));
+	const label = $derived(
+		feed ? feedTitle(feed) : (labels[kind] ?? sections[kind].name.toLowerCase())
+	);
 	const index = $derived(ed.content.indexOf(section));
 	let menuOpen = $state(false);
 	let editButton = $state<HTMLButtonElement>();
@@ -218,6 +222,7 @@
 		class="min-w-0! gap-1.5 px-2.5 text-xs font-medium"
 		class:movable={ed.content.length > 1}
 		data-settings={section.id}
+		data-layout-button={feed ? '' : undefined}
 		aria-label="Edit {label}"
 		aria-haspopup="dialog"
 		aria-expanded={ed.settingsOpen && ed.selected === section.id}

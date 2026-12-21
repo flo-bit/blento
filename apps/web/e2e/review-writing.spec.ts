@@ -35,10 +35,11 @@ test.beforeEach(async ({ page, baseURL }) => {
 				value: {
 					$type: 'site.standard.document',
 					site: publication.uri,
-					path: `/story/${i}`,
-					title: story.title,
+					// An original article and four syndicated duplicates from the RSS feed.
+					path: i ? `/story/${i}` : '/notes/original',
+					title: i ? story.title : 'A letter from the coast',
 					description: story.summary,
-					publishedAt: story.date
+					publishedAt: i ? story.date : '2026-09-10T12:00:00Z'
 				}
 			}));
 			return route.fulfill({
@@ -100,6 +101,50 @@ for (const width of [1360, 390])
 				stories[0].title
 			);
 			if (shots) await page.screenshot({ path: `${shots}/${width}-preview.png` });
+		});
+		test('one grid tile combines a blog and publication with one limit', async ({ page }) => {
+			await page.goto('/edit/try');
+			await start(page, 'Grid');
+			const grid = page.locator('[data-section=grid]');
+			const button = (name: string) => page.getByRole('button', { name, exact: true });
+			await grid.locator('[data-free]').first().click();
+			await button('Articles').click();
+			const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+			await field.fill(`${origin}/rss`);
+			await field.press('Enter');
+			await button('Recent articles').click();
+			const card = grid.locator('[data-node]');
+			await expect(card).toHaveCount(1);
+			await expect(card).toContainText(stories[0].title);
+			await card.press('Enter');
+			const editor = page.locator('[data-source-editor]');
+			await button('Add another blog').click();
+			await field.fill('http://127.0.0.1/private?token=secret');
+			await field.press('Enter');
+			await expect(editor).toContainText('public link');
+			await field.fill('@journal.example');
+			await field.press('Enter');
+			await button('Add blog').click();
+			await expect(editor.locator('[data-change]')).toHaveCount(2);
+			await expect(editor.locator('output')).toHaveText('5');
+			await button('Show fewer').click();
+			await expect(editor.locator('output')).toHaveText('4');
+			for (const view of ['grid', 'list', 'carousel', 'headlines', 'featured']) {
+				await editor.locator(`[data-layout-choice=${view}]`).click();
+				await expect(card.locator(`.writing[data-feed-layout=${view}] article`)).toHaveCount(4);
+			}
+			if (shots) await page.screenshot({ path: `${shots}/${width}-two-blogs.png` });
+			await page.keyboard.press('Escape');
+			await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+			await page.reload();
+			await expect(card).toHaveCount(1);
+			await expect(card.locator('.writing article')).toHaveCount(4);
+			await expect(card.locator('.writing article h4')).toHaveText([
+				'A letter from the coast',
+				...stories.slice(0, 3).map((story) => story.title)
+			]);
+			await button('Preview').click();
+			await expect(page.locator('[data-preview] .writing article')).toHaveCount(4);
 		});
 		test('published writing', async ({ page }) => {
 			await page.route('**/src/routes/edit/try/+page.svelte*', (route) =>

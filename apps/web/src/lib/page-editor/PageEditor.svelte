@@ -49,11 +49,17 @@
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import { bindingView, feedView, postCarousel, readFeed, writingFeed } from '../page/feed.ts';
+	import {
+		bindingView,
+		photoLimit,
+		feedView,
+		postCarousel,
+		readFeed,
+		writingFeed
+	} from '../page/feed.ts';
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
-	import SourceEditor from './ui/SourceEditor.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
@@ -132,7 +138,6 @@
 	import { headerSlots, readHeader } from '#lib/page/header.ts';
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
-	import SourceControls from './ui/SourceControls.svelte';
 	import { layoutMotion } from './canvas/layout-motion.ts';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
@@ -415,6 +420,7 @@
 									...body,
 									view: feedView(feed.presentation, bindingView(node)),
 									writing: writingFeed(feed),
+									photoLimit: photoLimit(feed),
 									postCarousel: postCarousel(feed, guest ? undefined : ed.did)
 								}
 							: body;
@@ -2133,11 +2139,7 @@
 														!(kind === 'card' && blockOptions(section).frame === 'bleed') &&
 														'px-4 pt-6 pb-8 lg:px-10',
 												kind === 'text' && 'text-section pt-6 pb-8',
-												// Keep the layout picker margin inside the section, clear of the floating handle.
-												kind === 'list' &&
-													!ed.contentOnly &&
-													writingFeed(readFeed(section)) &&
-													'flow-root',
+												kind === 'list' && !ed.contentOnly && 'pt-6 pb-4',
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
 													'mx-auto w-full max-w-xl',
@@ -2167,14 +2169,6 @@
 													hidden={!!look.hidden}
 													insert={(before) => add('sections', section, before)}
 												/>
-											{/if}
-											{#if !ed.contentOnly && isConnected(section)}
-												<div
-													class="bg-base-50 text-base-700 dark:bg-base-900 dark:text-base-200 relative mx-auto mb-2 flex h-8 w-fit max-w-full items-center rounded-full"
-													class:mt-6={kind === 'list'}
-												>
-													<SourceControls {ed} {section} />
-												</div>
 											{/if}
 											{#if isBlock(kind) && Block}
 												<Block
@@ -2302,40 +2296,6 @@
 				/>
 			{/if}
 		</ContextProvider>
-
-		{#if ed.sourceEditing}
-			{@const id = ed.sourceEditing}
-			{@const key = CSS.escape(id)}
-			{@const anchor = [
-				`[data-node="${key}"] [data-settings-button]`,
-				`[data-node="${key}"]`,
-				`[data-section="${key}"] [data-source-button]`,
-				`[data-section="${key}"]`
-			]
-				.map((selector) => document.querySelector<HTMLElement>(selector))
-				.find(Boolean)}
-			{#if anchor}
-				<Sheet
-					title="Sources"
-					{anchor}
-					align="start"
-					side={ed.find(id)?.parent ? cardSide(anchor) : 'bottom'}
-					bind:open={
-						() => true,
-						(value) => {
-							if (!value) ed.sourceEditing = undefined;
-						}
-					}
-				>
-					<SourceEditor
-						{ed}
-						{id}
-						layout={!!ed.find(id)?.parent}
-						onclose={() => (ed.sourceEditing = undefined)}
-					/>
-				</Sheet>
-			{/if}
-		{/if}
 
 		{#if ed.feedDraft}
 			{@const draft = ed.feedDraft}

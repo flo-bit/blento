@@ -35,7 +35,7 @@
 	let searching = $state(false);
 	const actor = $derived(searching ? undefined : (did ?? owner));
 	const own = $derived(!did || did === owner);
-	const gallery = $derived(target.kind === 'gallery' || target.kind === 'images');
+	const gallery = $derived(target.kind === 'gallery');
 	const photo = $derived(allowedCard(target, 'image'));
 	// The native Now item follows the page owner, never a searched account.
 	const latest = $derived(
@@ -44,7 +44,7 @@
 	const pinned = $derived(!gallery ? allowedCard(target, 'pinnedPost') : undefined);
 	const specific = $derived(!gallery ? allowedCard(target, 'blueskyPost') : undefined);
 	const profile = $derived(!gallery ? allowedCard(target, 'bigsocial') : undefined);
-	const automatic = $derived(target.kind === 'gallery' || (!gallery && target.feeds));
+	const automatic = $derived(gallery || target.feeds);
 	// Posts and Photos filter what is listed; nothing is added until a row is chosen.
 	const filters = $derived(!gallery && (!!photo || target.feeds) && (!!specific || target.feeds));
 	let tab = $state<'posts' | 'photos'>('posts');
@@ -84,7 +84,7 @@
 					kind: 'posts',
 					count,
 					...(did ? { authorDid: did } : {}),
-					...(mediaOnly ? { mediaOnly: true } : {})
+					...(mediaOnly ? { mediaOnly: true, photosOnly: true } : {})
 				}
 			],
 			count,
@@ -214,8 +214,8 @@
 				</ActionRow>{/if}
 		{:else if actor && automatic}<ActionRow
 				label="Recent photos"
-				hint="New photos appear by themselves"
-				onclick={() => feed(6, true)}
+				hint="Shows the last 5 photos"
+				onclick={() => feed(5, true)}
 			>
 				{#snippet leading()}{@render mark(Images)}{/snippet}
 			</ActionRow>{/if}

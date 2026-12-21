@@ -54,7 +54,7 @@
 				'bg-base-50 dark:bg-base-900 text-base-900 dark:text-base-50 rounded-xl px-3 py-2'
 		]}
 	>
-		<span class="sr-only">Edit source:</span>
+		<span class="sr-only">Edit</span>
 		<span class="line-clamp-2 text-sm font-semibold wrap-anywhere">{feedTitle(feed)}</span>
 		{#if !choose || status !== guestFeed}
 			<span class={['text-sm opacity-80', grid && example && '[@container(height<10rem)]:sr-only']}>
@@ -64,7 +64,7 @@
 		<span
 			class="text-sm font-medium underline decoration-current/40 underline-offset-3 group-hover/feed:decoration-current group-focus-visible/feed:decoration-current"
 		>
-			{choose ? 'Choose account' : 'Edit sources'}
+			{choose ? 'Choose account' : 'Edit'}
 		</span>
 	</span>
 </button>

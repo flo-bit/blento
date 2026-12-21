@@ -357,8 +357,8 @@
 				contextual && 'context-action',
 				ed.selected !== node.id && 'on-hover'
 			]}
-			aria-label="Edit live content"
-			title="Edit live content"
+			aria-label="Edit {ed.nameOf(node)}"
+			title="Edit {ed.nameOf(node)}"
 			onclick={(event) => {
 				event.stopPropagation();
 				ed.select(node.id);
@@ -366,7 +366,7 @@
 			}}
 		>
 			<Icon img={PenLine} size={16} />{#if contextual}<span class="action-label">
-					Edit source
+					Edit {ed.nameOf(node)}
 				</span>{/if}
 		</button>
 	{/if}

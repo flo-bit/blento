@@ -235,7 +235,7 @@ export function mediaTransfer(event: PointerEvent, ed: EditorState, section: Pag
 	const el = event.target;
 	if (!(el instanceof Element)) return;
 	const tile = el.closest<HTMLElement>('[data-media-id]');
-	const id = tile?.dataset.mediaId;
+	const id = tile?.querySelector<HTMLElement>('[data-node]')?.dataset.node ?? tile?.dataset.mediaId;
 	if (!tile || !id) return;
 	const grip = el.closest('.grip');
 	if (

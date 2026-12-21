@@ -1,4 +1,5 @@
 import { isDid } from '@atcute/lexicons/syntax';
+import { isChannelFeed } from '../page/youtube-channel.ts';
 import type { FeedSource } from '../page/feed.ts';
 
 export const appNames: Record<FeedSource['kind'], string> = {
@@ -43,7 +44,9 @@ export function sourceLabel(source: FeedSource, known: Known = {}): string {
 			return name || appNames.blog;
 		}
 		case 'rss':
-			return host(source.url) ?? appNames.rss;
+			return isChannelFeed(source.url)
+				? `YouTube · ${source.url?.slice(-6)}`
+				: (host(source.url) ?? appNames.rss);
 		case 'events':
 			return source.pins?.length && !source.count ? 'Pinned events' : appNames.events;
 	}
