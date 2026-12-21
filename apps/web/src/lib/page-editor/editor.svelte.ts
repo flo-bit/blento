@@ -120,7 +120,6 @@ import { imageChanges } from './image-changes.ts';
 import { snapshotOf as eventSnapshot, coverField } from '../page/cards/event/snapshot.ts';
 import { writePageEvent } from './page-event.ts';
 import { MapSnapshots, type MapCapture } from './map-snapshot.svelte.ts';
-import { snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { drawingReplay } from './drawing-recovery.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
@@ -747,16 +746,21 @@ export class EditorState {
 			mobileH: size?.default?.height ?? 4
 		};
 		const drop = this.insertion?.drop;
-		if (grid) setPositionOfNewItem(item, cellsOf(section));
-		if (grid && !isCanvas(section) && drop?.point) {
+		const siblings = grid && cellsOf(section);
+		if (siblings) setPositionOfNewItem(item, siblings);
+		if (siblings && !isCanvas(section) && drop?.point) {
 			const arrangement = this.gridArrangement(section);
-			const cell = freeCell({ type }, section, arrangement, drop.point);
-			if (arrangement === 'wide') {
-				item.x = cell.x;
-				item.y = cell.y;
-			} else {
-				item.mobileX = cell.x;
-				item.mobileY = cell.y;
+			setItemCell(item, arrangement, freeCell({ type }, section, arrangement, drop.point));
+			// Match Kit's move rule, using the lead before insertion. Only reflow the
+			// following arrangement: the active drop may deliberately leave a gap.
+			const mobile = arrangement === 'default';
+			const lead = editedOnOf(siblings);
+			if (!lead || lead === (mobile ? 2 : 1)) {
+				mirrorLayout([...siblings, item], mobile);
+				const other = mobile ? 'wide' : 'default';
+				const cells = siblings.map((s) => ({ node: s.id, cell: gridCellOf(s, other) }));
+				if (cells.length)
+					calls.push({ name: 'setCells', args: { page: this.open, arrangement: other, cells } });
 			}
 		}
 		const placement = grid
@@ -1343,7 +1347,10 @@ export class EditorState {
 		if (patch.content?.$type !== 'page.atmo.content#embed') return 'Could not change music.';
 		if (patch.content.uri === node.content.uri && patch.content.provider === node.content.provider)
 			return;
-		let next: PageNode = { ...node, content: { ...node.content, ...patch.content } };
+		// The embed title describes the old source. The authored caption lives on the node.
+		const content = { ...node.content };
+		delete content.title;
+		let next: PageNode = { ...node, content: { ...content, ...patch.content } };
 		const look = explicitLook(node.style);
 		if (
 			look !== undefined &&
@@ -1617,11 +1624,13 @@ export class EditorState {
 		const next = { ...node, style: { ...obj(node.style) } } as Data;
 		writeColor(next, color);
 		const style = obj(next.style);
-		if (this.#pendingSnapshot(node)) {
+		// Kit's setStyle inverse replaces a node without its pending uploads.
+		const tasks = tasksOf(this.doc, this.page, everyId([node]));
+		if (tasks.length) {
 			this.core.run('replaceNode', {
 				page: this.open,
 				node: next as PageNode,
-				tasks: tasksOf(this.doc, this.page, everyId([node]))
+				tasks
 			});
 			return;
 		}
@@ -1634,27 +1643,15 @@ export class EditorState {
 			}
 		});
 	}
-	// Kit's setStyle inverse replaces a node without its pending uploads.
-	#pendingSnapshot(node: PageNode) {
-		return (
-			node.content?.$type === 'page.atmo.content#location' &&
-			this.pageTasks.some(
-				(task) => task.node === node.id && 'field' in task && task.field === snapshotField
-			)
-		);
-	}
 	/** A card's caption (`label`); typing joins one undo step. */
 	setLabel(node: PageNode, label: string) {
 		const tx = this.core.transaction({ key: `label:${node.id}` });
-		if (this.#pendingSnapshot(node)) {
+		const tasks = tasksOf(this.doc, this.page, everyId([node]));
+		if (tasks.length) {
 			const next = { ...node };
 			if (label.trim()) next.label = Array.from(label).slice(0, 300).join('');
 			else delete next.label;
-			tx.run('replaceNode', {
-				page: this.open,
-				node: next,
-				tasks: tasksOf(this.doc, this.page, everyId([node]))
-			});
+			tx.run('replaceNode', { page: this.open, node: next, tasks });
 			tx.commit();
 			return;
 		}

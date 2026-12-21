@@ -187,6 +187,26 @@ it.each([
 	expect(JSON.stringify(record)).toContain(uri);
 });
 
+it('drops an old embed title on music replacement but keeps the authored caption', () => {
+	const { ed } = fixture();
+	ed.addFromUrl('https://open.spotify.com/track/xyz');
+	const id = ed.selected!;
+	const node = () => ed.find(id)!.node;
+	const content = node().content;
+	if (content?.$type !== 'page.atmo.content#embed') throw Error('Expected player');
+	ed.core.run('replaceNode', {
+		page: ed.open,
+		node: { ...node(), label: 'On repeat', content: { ...content, title: 'Old song' } }
+	});
+	expect(
+		ed.changeMusic(node(), 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example')
+	).toBeUndefined();
+	expect(node().content).not.toHaveProperty('title');
+	expect(node().label).toBe('On repeat');
+	ed.undo();
+	expect(node().content).toMatchObject({ title: 'Old song' });
+});
+
 it.each(['auto', 'album', 'vinyl'])(
 	'replaces only the music source and retains compatible %s, placement and Undo',
 	async (look) => {

@@ -82,7 +82,7 @@
 	aria-label={invite.href
 		? `${invite.name}${invite.cancelled ? ', cancelled' : ''}. View event`
 		: undefined}
-	use:qr={{ context: { title: invite.name } }}
+	use:qr={{ disabled: !invite.href, context: { title: invite.name } }}
 >
 	{#if look === 'ticket'}
 		{@render ticket()}
@@ -138,7 +138,7 @@
 		line-height: 1.2;
 		text-align: left;
 	}
-	.invite:hover b {
+	.invite[href]:hover b {
 		text-decoration: underline;
 		text-decoration-thickness: 1px;
 		text-underline-offset: 0.12em;

@@ -96,7 +96,7 @@
 	import GuestTemplates from './ui/GuestTemplates.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import { pickerDrag, type PickerItem } from './picker-drag.ts';
-	import { acceptsContent, type Placement } from './placement.ts';
+	import { acceptsContent, integrationTarget, placement, type Placement } from './placement.ts';
 	import { isConnected } from './integrations.ts';
 	import FirstPage from './ui/FirstPage.svelte';
 	import LayoutGift from './ui/LayoutGift.svelte';
@@ -1424,7 +1424,7 @@
 			if (ed.insertion) appDrop = { initial: href, target: ed.insertion };
 		},
 		(initial) => {
-			if (!ed.fitting.some((entry) => entry.family === 'video')) return false;
+			if (!integrationTarget(ed, placement(ed, 'global')).feeds) return false;
 			add('elements');
 			appDrop = { family: 'video', initial, target: ed.insertion! };
 			return true;

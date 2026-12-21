@@ -38,8 +38,17 @@ function calendar(text: string) {
 	const blocks = text.replace(/\r?\n[ \t]/g, '').split(/^BEGIN:VEVENT\s*$/im);
 	if (blocks.length !== 2 || !/^END:VEVENT\s*$/im.test(blocks[1])) return;
 	const fields = new Map<string, { value: string; tz?: string }>();
+	const nested: string[] = [];
 	for (const line of blocks[1].split(/\r?\n/)) {
-		if (line === 'END:VEVENT') break;
+		const boundary = /^(BEGIN|END):([\w-]+)$/.exec(line.trim().toUpperCase());
+		if (boundary) {
+			const [, edge, component] = boundary;
+			if (edge === 'BEGIN') nested.push(component);
+			else if (component === 'VEVENT' && !nested.length) break;
+			else if (nested.pop() !== component) return;
+			continue;
+		}
+		if (nested.length) continue;
 		const colon = line.indexOf(':');
 		if (colon < 1) continue;
 		const [key, ...params] = line.slice(0, colon).split(';');

@@ -1,3 +1,13 @@
+import { unlistedVimeo } from '../page/video-link.ts';
+import { canDiscover } from './article-input.ts';
+
+/** A valid address can still grant access to anyone who sees it. */
+export function needsDisclosure(href: string) {
+	if (!/^https?:/i.test(href)) return false;
+	const url = new URL(href);
+	return unlistedVimeo(url) || !canDiscover(url);
+}
+
 // Only claim a clipboard consisting entirely of addresses. Never extract links from prose.
 export const maxPastedLinks = 12;
 export function pastedLinks(text: string): string[] | null {

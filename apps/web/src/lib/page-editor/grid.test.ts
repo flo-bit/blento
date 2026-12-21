@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FakeRepo, childrenOf, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+import {
+	FakeRepo,
+	childrenOf,
+	cellsOf,
+	editedOnOf,
+	type PageDocument
+} from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { readNode, type AnyNode } from '#lib/page/bridge/item.ts';
 import { cellOf, openEditor, sectionsOf } from './document.ts';
@@ -279,6 +285,47 @@ describe('deleting a Grid card closes the gap under it', () => {
 			);
 		return { ed, cells, section: () => JSON.stringify(sectionsOf(ed.page)[0]) };
 	};
+
+	function dropLink(ed: EditorState, x: number) {
+		ed.beginAdd('local', ed.section);
+		ed.insertion = {
+			...ed.insertion!,
+			drop: { page: ed.open, section: 'grid', point: { x, y: 1 } }
+		};
+		const result = ed.addFromUrl('https://example.org');
+		ed.endAdd();
+		if (!result || 'error' in result) throw Error('Drop failed');
+		return result.id;
+	}
+
+	it.each(['wide', 'default'] as const)(
+		'mirrors out-of-order %s drops without moving the target',
+		(active) => {
+			const { ed, cells, section } = open([]);
+			ed.arrangement = active;
+			const other = active === 'wide' ? 'default' : 'wide';
+			const a = dropLink(ed, 6);
+			const before = section();
+			const b = dropLink(ed, 1);
+			expect(cells(active)[a].x).toBe(4);
+			expect(cells(active)[b].x).toBe(0);
+			expect(cells(other)[b].x).toBe(0);
+			expect(editedOnOf(cellsOf(ed.section!))).not.toBe(3);
+			ed.undo();
+			expect(section()).toBe(before);
+			ed.redo();
+			ed.remove(a);
+			expect(cells(other)[b]).toMatchObject({ x: 0, y: 0 });
+		}
+	);
+
+	it('preserves independent cells on drop', () => {
+		const { ed, cells } = open([leaf('a', cell(4, 3, 2, 2))]);
+		expect(editedOnOf(cellsOf(ed.section!))).toBe(3);
+		const before = cells('default').a;
+		dropLink(ed, 1);
+		expect(cells('default').a).toEqual(before);
+	});
 
 	const both = (id: string, wide: ReturnType<typeof cell>, phoneY: number) =>
 		leaf(id, wide, {

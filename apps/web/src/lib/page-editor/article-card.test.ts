@@ -38,6 +38,12 @@ it.each([true, false])(
 		const node = () => ed.find(id)!.node;
 		const data = () => leafOf(node(), ed.doc, undefined, undefined)?.item.cardData;
 		expect(data()).toMatchObject({ ...first, look: 'editorial' });
+		ed.setCardColor(node(), 'accent');
+		ed.setLabel(node(), 'Reading');
+		for (const step of ['undo', 'undo', 'redo', 'redo'] as const) {
+			ed[step]();
+			expect(data()?.image).toBe(first.image);
+		}
 		expect(node().content?.$type).toBe(
 			native ? 'page.atmo.content#recordRef' : 'page.atmo.content#link'
 		);

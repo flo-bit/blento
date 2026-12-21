@@ -63,6 +63,14 @@ it.each([undefined, 'https://lu.ma/quartet'])(
 				? { uri: source, title: 'Quartet' }
 				: { format: 'plain', text: expect.stringContaining('Quartet') }
 		);
+		const pending = ed.pageTasks;
+		expect(pending).toHaveLength(1);
+		ed.setCardColor(node(), 'accent');
+		ed.setLabel(node(), 'Concert');
+		for (const step of ['undo', 'undo', 'redo', 'redo'] as const) {
+			ed[step]();
+			expect(ed.pageTasks).toEqual(pending);
+		}
 		const updated = { ...data, name: 'New name' };
 		expect(ed.editCard(node(), { event: updated })).toBeUndefined();
 		ed.undo();
@@ -179,7 +187,7 @@ it('reads provider endpoints and named zone wall times, never raw page URLs', as
 
 it('reads only a single public calendar or structured event and checks redirects', async () => {
 	const calendar =
-		'BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Quartet\nDTSTART;TZID=Europe/Berlin:20280404T200000\nDTEND;TZID=Europe/Berlin:20280404T210000\nLOCATION:Hall\nEND:VEVENT\nEND:VCALENDAR';
+		'BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Quartet\nDTSTART;TZID=Europe/Berlin:20280404T200000\nDTEND;TZID=Europe/Berlin:20280404T210000\nLOCATION:Hall\nBEGIN:VALARM\nSUMMARY:Reminder\nLOCATION:Elsewhere\nEND:VALARM\nend:vevent  \nSUMMARY:Outside\nEND:VCALENDAR';
 	const html = `<script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': 'MusicEvent', name: event.name, startDate: '2028-04-04T20:00:00+02:00', location: { name: 'Hall' }, offers: { url: 'https://example.com/tickets' } }] })}</script>`;
 	const response = (body: string, type = 'text/calendar') =>
 		new Response(body, { headers: { 'content-type': type } });

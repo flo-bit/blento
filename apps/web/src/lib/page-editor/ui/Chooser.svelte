@@ -18,7 +18,7 @@
 	} from '@sketchyicons/svelte';
 	import { layouts } from '../add-layouts.ts';
 	import { masthead, showHeader, showProfile } from '../header.ts';
-	import { maxPastedLinks } from '../paste-links.ts';
+	import { maxPastedLinks, needsDisclosure } from '../paste-links.ts';
 	import {
 		accountInput,
 		albumChoice,
@@ -38,6 +38,7 @@
 	import {
 		FAMILIES,
 		GROUP_WORDS,
+		elementOf,
 		familyOf,
 		matches,
 		socialIcons,
@@ -51,6 +52,7 @@
 	import PickerHeader from './PickerHeader.svelte';
 	import { youtubeChannel } from '#lib/page/youtube-channel.ts';
 	import VideoPicker from './VideoPicker.svelte';
+	import ChannelChoices from './ChannelChoices.svelte';
 	import MusicExample from './MusicExample.svelte';
 	import { musicCard } from '../music-link.ts';
 	import ActionRow from './ActionRow.svelte';
@@ -440,13 +442,25 @@
 		].filter((group) => group.entries.length);
 	});
 	const members = $derived(family ? fitting.filter((e) => familyOf(e) === family!.key) : []);
+	// Lists accept feeds without supporting individual video cards.
+	const channelOnly = $derived(
+		channels &&
+			family?.key === 'video' &&
+			!members.length &&
+			family.prefill &&
+			youtubeChannel(family.prefill)
+	);
 	// A family can lose its fitting variants when the destination changes.
 	$effect(() => {
-		if (family && !members.length) family = undefined;
+		if (family && !members.length && !channelOnly) family = undefined;
 	});
 	const text = $derived(query.trim());
 	const typed = $derived(typedLinks(text));
 	const links = $derived(typed?.links);
+	const sensitive = $derived(links?.some(needsDisclosure));
+	const publicLink = $derived(
+		sensitive && links?.length === 1 && !inMusic && fitting.find((e) => e.type.cardType === 'link')
+	);
 	const batchError = $derived(
 		links && links.length > maxPastedLinks
 			? `Paste up to ${maxPastedLinks} links at once.`
@@ -558,13 +572,12 @@
 		const href = batch[0];
 		const { direct: first, bluesky, articles, preferArticles } = linkChoices(ed, href, inMusic);
 		const options: Result[] = bluesky ? lookup('bluesky', href) : [];
-		const video = tilesByFamily.find((tile) => tile.key === 'video');
-		if (!inMusic && channels && video && youtubeChannel(href))
+		if (!inMusic && channels && youtubeChannel(href))
 			options.push({
 				key: 'channel',
 				name: 'YouTube channel',
 				hint: 'Grid, carousel or latest video',
-				icon: video.icon,
+				icon: elementOf('youtubeVideo')!.icon,
 				run: () => (family = { key: 'video', prefill: href })
 			});
 		const writing = articles ? lookup('articles', typed?.bare ? text : href) : [];
@@ -654,7 +667,7 @@
 			: [];
 	}
 	const results = $derived.by((): Result[] => {
-		if (!text || batchError) return [];
+		if (!text || batchError || sensitive) return [];
 		const contact = !inMusic && contactAddress(text);
 		const button = fitting.find((e) => e.type.cardType === 'button');
 		if (contact && button)
@@ -820,6 +833,11 @@
 					onchoose={integrate}
 				/>{/key}{/key}
 	</div>
+{:else if channelOnly}
+	{@render header('YouTube channel', elementOf('youtubeVideo')!.icon, undefined)}
+	<div bind:this={appPanel} class="grid min-h-0 gap-3 overflow-y-auto p-3">
+		<ChannelChoices channel={channelOnly} onfeed={(feed) => integrate({ kind: 'feed', feed })} />
+	</div>
 {:else if family?.key === 'video' && members.length}
 	{@render header('Video', members[0].icon, undefined)}
 	<div bind:this={appPanel} class="min-h-0 overflow-y-auto p-3">
@@ -897,7 +915,21 @@
 			}}
 		/>
 		{#if !inMusic}{@render destinationLabel()}{/if}
-		{#if text}
+		{#if sensitive}
+			<div id={resultsId} class="grid gap-3 p-3 text-sm">
+				<p role="status">
+					This link may be private. Anyone can see the full address when you publish.
+				</p>
+				{#if publicLink}
+					{@const link = publicLink}
+					<Button type="button" onclick={() => onpick(link, { href: links![0] })}>
+						Add as public link
+					</Button>
+				{:else if links && links.length > 1}
+					<p>Add private links separately.</p>
+				{/if}
+			</div>
+		{:else if text}
 			<ul
 				id={resultsId}
 				data-choices

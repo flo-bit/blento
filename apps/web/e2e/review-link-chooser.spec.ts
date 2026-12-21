@@ -440,11 +440,7 @@ for (const width of [1360, 390])
 		});
 	});
 
-test('canvas paste offers article or plain link before any lookup', async ({ page, baseURL }) => {
-	const calls = await intercept(page, baseURL);
-	await page.goto('/edit/try');
-	await start(page);
-	const href = 'https://garden.example/posts/one';
+async function canvasPaste(page: Page, href: string) {
 	await page.evaluate((href) => {
 		const data = new DataTransfer();
 		data.setData('text/plain', href);
@@ -452,6 +448,105 @@ test('canvas paste offers article or plain link before any lookup', async ({ pag
 			new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
 		);
 	}, href);
+}
+
+test('canvas paste distinguishes Substack and Medium articles from profiles', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page, 'Grid');
+	const lookup = page.locator('[data-choice=lookup-articles]');
+	for (const [article, profile] of [
+		['https://notes.substack.com/p/my-article', 'https://notes.substack.com/'],
+		['https://medium.com/@author/my-article-123', 'https://medium.com/@author']
+	]) {
+		await canvasPaste(page, article);
+		await expect(lookup).toBeVisible();
+		await expect(page.locator('[data-node]')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(lookup).toHaveCount(0);
+		await canvasPaste(page, profile);
+		await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Big social icon');
+		await button(page, 'Undo').click();
+	}
+	expect(calls.discovery).toEqual([]);
+});
+
+test('private addresses require a deliberate public link choice', async ({ page, baseURL }) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page, 'Grid');
+	const field = page.getByLabel('Search, or paste a link');
+	const secret = 'https://example.org/blog/post?token=secret';
+	await canvasPaste(page, `https://example.org/\n${secret}`);
+	await expect(page.locator('[data-node]')).toHaveCount(0);
+	await canvasPaste(page, secret);
+	await expect(field).toHaveValue(secret);
+	for (const href of [
+		'https://vimeo.com/123/hash',
+		'https://player.vimeo.com/video/123?h=secret',
+		'https://youtube.com/@Example#access_token=secret',
+		`https://example.org/\n${secret}`,
+		secret
+	]) {
+		await paste(field, href);
+		await field.press('Enter');
+		await expect(page.getByText(/Anyone can see the full address/)).toBeVisible();
+		await expect(page.locator('[data-node], [data-choice]')).toHaveCount(0);
+	}
+	await button(page, 'Add as public link').click();
+	await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Link');
+	await button(page, 'Preview').click();
+	await expect(page.locator(`[data-preview] a[href="${secret}"]`)).toBeVisible();
+	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+});
+
+test('channel paste respects implicit and selected Lists and a selected Carousel', async ({
+	page,
+	baseURL
+}) => {
+	await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page, 'List');
+	const href = 'https://youtube.com/channel/UCabcdefghijklmnopqrstuv';
+	await page.route('**/tools.atmo.api.getRssFeed*', (route) =>
+		route.fulfill({ json: { items: [] } })
+	);
+	const latest = button(page, 'Latest video');
+	await page.reload();
+	await expect(page.locator('[data-plus]')).toBeVisible();
+	await canvasPaste(page, href);
+	await latest.click();
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	await button(page, 'Undo').click();
+	await canvasPaste(page, 'https://example.org/');
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	await canvasPaste(page, href);
+	await expect(latest).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(latest).toHaveCount(0);
+	await button(page, 'Add content').click();
+	await paste(page.getByLabel('Search, or paste a link'), href);
+	await page.locator('[data-choice=channel]').click();
+	await latest.click();
+	await expect(page.locator('[data-row]')).toHaveCount(2);
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await button(page, 'Carousel').click();
+	const rail = page.locator('[data-layout=carousel]');
+	await expect(rail).toBeVisible();
+	await canvasPaste(page, href);
+	await expect(rail.locator('[data-node]')).toHaveCount(1);
+	await expect(page.getByLabel('Public video link')).toHaveCount(0);
+});
+
+test('canvas paste offers article or plain link before any lookup', async ({ page, baseURL }) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page);
+	await canvasPaste(page, 'https://garden.example/posts/one');
 	await expect(page.locator('[data-choice=lookup-articles]')).toBeVisible();
 	expect(calls.discovery).toEqual([]);
 	await page.locator('[data-choice=link]').click();
