@@ -8,7 +8,7 @@
 		FilePlus,
 		Sticker,
 		LayoutTemplate,
-		LayoutGrid,
+		Images,
 		Music,
 		CornerDownLeft,
 		Image,
@@ -47,7 +47,7 @@
 		type Group
 	} from '../registry.ts';
 	import { logoOf, TILE_LOGOS, type TileLogo } from '../tile-logos.ts';
-	import { alsoReads, contentNames, families, pickerTiles } from '../add-tiles.ts';
+	import { alsoReads, contentNames, families, groupTiles } from '../add-tiles.ts';
 	import TileMark from './TileMark.svelte';
 	import PickerHeader from './PickerHeader.svelte';
 	import { youtubeChannel } from '#lib/page/youtube-channel.ts';
@@ -86,7 +86,7 @@
 		onlayout: (layout: (typeof layouts)[number]) => void;
 		onlift: (event: PointerEvent, name: string, item: PickerItem) => void;
 		/** Reopened after a drop: the app or the tile's variants, for the captured destination. */
-		initialApp?: { id?: string; family?: string; initial?: string };
+		initialApp?: { id?: string; family?: string; initial?: string; category?: 'music' | 'gallery' };
 		ondone: () => void;
 		onclose: () => void;
 	} = $props();
@@ -102,7 +102,7 @@
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
 	let appPanel = $state<HTMLElement>();
-	let category = $state<'music' | 'more'>();
+	let category = $state<'music' | 'gallery' | undefined>(untrack(() => initialApp?.category));
 	const inMusic = $derived(category === 'music');
 	const trail: { key: string; top: number }[] = [];
 	async function choose(entry: Result, index?: number) {
@@ -382,13 +382,14 @@
 				if (!controller.signal.aborted && owner === account && endpoint === repo && ed === editor)
 					available = ids;
 			})
-			.catch(() => {}); // Optional shortcuts. Search and More apps work offline.
+			.catch(() => {}); // Optional account hints. Choices never depend on this read.
 		return () => controller.abort();
 	});
 	const music: Result = {
 		key: 'music',
 		name: 'Music',
 		icon: Music,
+		drag: { category: 'music' },
 		hint: '',
 		run: () => {
 			if (inMusic) field?.querySelector('input')?.focus();
@@ -397,29 +398,37 @@
 			active = 0;
 		}
 	};
-	const more: Result = {
-		key: 'more',
-		name: 'More apps',
-		icon: LayoutGrid,
-		hint: '',
-		run: () => (category = 'more')
-	};
-	const picker = $derived(
-		pickerTiles<Result>(
-			[...originalSide, ...tilesByFamily, ...apps, ...extras.filter((e) => e.key === 'sticker')],
-			available,
-			music,
-			more,
-			fitting.filter((entry) => entry.family && available.includes(entry.type.type)).map(item)
-		)
-	);
+	const galleryChoices = $derived.by((): Result[] => {
+		const layout = layoutEntries.find((entry) => entry.key === 'layout-gallery');
+		const grain = apps.find((entry) => entry.key === 'app-grain');
+		return [
+			...(layout ? [{ ...layout, name: 'Gallery layout', icon: Images }] : []),
+			...(grain ? [{ ...grain, name: 'Grain gallery' }] : [])
+		];
+	});
+	const galleryTile = $derived.by((): Result[] => {
+		if (!galleryChoices.length) return [];
+		const only = galleryChoices.length === 1 ? galleryChoices[0] : undefined;
+		return [
+			{
+				key: 'gallery',
+				name: gallery && only?.key === 'app-grain' ? 'Grain' : 'Gallery',
+				icon: Images,
+				hint: '',
+				drag: only?.drag ?? { category: 'gallery' },
+				run: only?.run ?? (() => (category = 'gallery'))
+			}
+		];
+	});
+	const songs = $derived(tilesByFamily.filter((tile) => tile.group === 'Music'));
+	const livestream = $derived(fitting.find((e) => e.type.type === 'latestLivestream'));
 	// Listening history still needs its own setup, not a song link. Now accepts only these tiles.
 	const listening = $derived(
-		picker.songs.filter((entry) =>
+		songs.filter((entry) =>
 			['listenbrainz', 'recentTealFMPlays', 'recentRockskyPlays'].includes(entry.key)
 		)
 	);
-	const services = $derived(picker.songs.filter((entry) => !listening.includes(entry)));
+	const services = $derived(songs.filter((entry) => !listening.includes(entry)));
 	const collection = $derived(fitting.some((e) => e.type.cardType === 'plyr-fm-collection'));
 	async function tryAlbum(href: string) {
 		query = href;
@@ -428,18 +437,27 @@
 		resultsList?.querySelector('button')?.focus();
 	}
 	const groups = $derived.by(() => {
-		if (category === 'more') return picker.other;
+		if (category === 'gallery') return [{ name: 'Gallery', entries: galleryChoices }];
 		if (inMusic) return listening.length ? [{ name: 'Listening history', entries: listening }] : [];
-		const basic = picker.basic.map((entry) => ({
-			...entry,
-			name: gallery ? entry.name : (contentNames[entry.key] ?? entry.name),
-			logo: undefined
+		return groupTiles<Result>([
+			...originalSide,
+			...tilesByFamily,
+			...apps,
+			...galleryTile,
+			...(songs.length ? [music] : []),
+			...extras.filter((e) => e.key === 'sticker')
+		]).map(({ name, entries }) => ({
+			name,
+			entries: entries.map((entry) => ({
+				...entry,
+				name:
+					(destination.kind === 'gallery' || destination.kind === 'images') &&
+					entry.key === 'app-bluesky'
+						? entry.name
+						: (contentNames[entry.key] ?? entry.name),
+				logo: entry.key === 'github' ? entry.logo : undefined
+			}))
 		}));
-		return [
-			{ name: 'Basics', entries: basic },
-			{ name: 'Your content', entries: picker.personal },
-			{ name: 'Tools', entries: picker.tools }
-		].filter((group) => group.entries.length);
 	});
 	const members = $derived(family ? fitting.filter((e) => familyOf(e) === family!.key) : []);
 	// Lists accept feeds without supporting individual video cards.
@@ -726,13 +744,20 @@
 	<div
 		class={[
 			'grid gap-1',
-			wide ? 'grid-cols-2 md:grid-cols-3' : inMusic ? 'grid-cols-3' : 'grid-cols-3 md:grid-cols-4'
+			wide
+				? 'grid-cols-2 md:grid-cols-3'
+				: entries.length === 2
+					? 'grid-cols-2'
+					: entries.length === 4
+						? 'grid-cols-2 md:grid-cols-4'
+						: 'grid-cols-3'
 		]}
 	>
 		{#each entries as entry (entry.key)}
 			<button
 				data-tile={entry.key}
 				data-choice={entry.key}
+				title={available.includes(entry.key) ? 'On your account' : undefined}
 				type="button"
 				class={[
 					'hover:bg-base-100 dark:hover:bg-base-900 group/tile flex min-w-0 cursor-pointer flex-col items-center rounded-xl px-1 text-center text-xs',
@@ -744,7 +769,7 @@
 				<span
 					aria-hidden="true"
 					class={[
-						'bg-base-100 dark:bg-base-900 grid w-full place-items-center overflow-hidden rounded-xl group-hover/tile:-translate-y-0.5 motion-safe:transition-transform',
+						'bg-base-100 dark:bg-base-900 relative grid w-full place-items-center overflow-hidden rounded-xl group-hover/tile:-translate-y-0.5 motion-safe:transition-transform',
 						wide ? 'aspect-[1.8]' : 'h-10'
 					]}
 				>
@@ -752,6 +777,9 @@
 							icon={entry.icon}
 							logo={entry.logo}
 						/>{/if}
+					{#if available.includes(entry.key)}<span class="text-base-500 absolute top-1 right-1">
+							<Icon img={CircleUser} size={12} />
+						</span>{/if}
 				</span>
 				<span class="line-clamp-2 max-w-full wrap-anywhere">{entry.name}</span>
 			</button>
@@ -772,9 +800,9 @@
 					{services.map((entry) => entry.name).join(' · ')}
 				</p>
 			{/if}
-			{#each groups as group, index (group.name)}
+			{#each groups as group (group.name)}
 				<section data-group={group.name} aria-label={group.name}>
-					{#if index || group.name !== 'Basics'}<h3
+					{#if category !== 'gallery'}<h3
 							class="text-base-600 dark:text-base-400 px-1 pt-3 pb-0.5 text-xs font-medium"
 						>
 							{group.name}
@@ -846,6 +874,7 @@
 			{onpick}
 			{onclose}
 			initial={family.prefill}
+			{livestream}
 			onfeed={channels ? (feed) => integrate({ kind: 'feed', feed }) : undefined}
 		/>
 	</div>
@@ -859,13 +888,16 @@
 		{#each members as member (member.type.type)}
 			<ActionRow
 				label={member.variant ?? member.name}
-				hint={member.about}
+				hint={available.includes(member.type.type) ||
+				(member.type.type === 'statusphere' && available.includes('status'))
+					? `${member.about} · On your account`
+					: member.about}
 				onclick={() => onpick(member, undefined, family?.prefill)}
 			/>
 		{/each}
 	</div>
-{:else if category === 'more' || (inMusic && !services.length)}
-	{@const menu = inMusic ? music : more}
+{:else if category === 'gallery' || (inMusic && !services.length)}
+	{@const menu = inMusic ? music : { name: 'Gallery', icon: Images }}
 	{@render header(menu.name, menu.icon, undefined)}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col">
 		{@render browse('content')}

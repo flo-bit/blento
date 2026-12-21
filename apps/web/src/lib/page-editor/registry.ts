@@ -67,7 +67,7 @@ import { sections, type SectionKind } from '../page/sections.ts';
 const SOCIAL_WORDS =
 	'socials media profiles instagram youtube tiktok mastodon github germ bluesky twitter linkedin twitch threads facebook discord';
 
-/** The categories of the chooser, in order. Basics has no heading. */
+/** Service categories used for search terms and result hints. */
 export const GROUPS = [
 	'Basics',
 	'Photos & video',
@@ -129,52 +129,6 @@ export const FAMILIES: Record<string, string> = {
 	github: 'GitHub',
 	status: 'Status'
 };
-/** Tile order inside each category: card families, `app-<id>` integrations and extras. */
-export const TILE_ORDER = [
-	'split-default',
-	'link',
-	'text',
-	'image',
-	'button',
-	'section',
-	'social',
-	'video',
-	'youtubeVideo',
-	'gif',
-	'app-grain',
-	'latestLivestream',
-	'spotify-list-embed',
-	'apple-music-embed',
-	'soundcloud-embed',
-	'bandcamp-embed',
-	'plyr',
-	'listenbrainz',
-	'recentTealFMPlays',
-	'recentRockskyPlays',
-	'app-bluesky',
-	'friends',
-	'guestbook',
-	'app-events',
-	'app-articles',
-	'app-rss',
-	'sembleCollection',
-	'margin',
-	'recentPopfeedReviews',
-	'github',
-	'npmxLikes',
-	'atprotocollections',
-	'clock',
-	'countdown',
-	'mapLocation',
-	'vcard',
-	'webtile',
-	'draw',
-	'sticker',
-	'fluid-text',
-	'status',
-	'atmochiPet',
-	'rpgActor'
-];
 export const familyOf = (entry: Element) => entry.family ?? entry.type.type;
 /** The name of a tile: its family's, or the element's short name. */
 export const tileName = (entry: Element, single = false) =>
@@ -467,7 +421,7 @@ const SPECS: Spec[] = [
 		tile: 'Semble',
 		icon: Bookmark,
 		group: 'Writing & reading',
-		keywords: 'collection links bookmarks reading',
+		keywords: 'collections links bookmarks reading',
 		needs: 'create'
 	},
 	{

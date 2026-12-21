@@ -158,7 +158,6 @@ for (const touch of [false, true])
 			await button(page, 'Cancel').click();
 			await expect(page.locator('[data-node][aria-label=Friends]')).toHaveCount(0);
 			await button(page, 'Add content').click();
-			await button(page, 'More apps').click();
 			await button(page, 'Friends').click();
 			const choose = async (name: string) => {
 				await page.getByRole('combobox', { name: 'Add a friend' }).fill(name);

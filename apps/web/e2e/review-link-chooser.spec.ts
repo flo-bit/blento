@@ -354,10 +354,14 @@ test('Music keeps owner listening shortcuts and limits Carousel to fitting provi
 	baseURL
 }) => {
 	const calls = await open(page, baseURL, ['fm.teal.alpha.feed.play', 'app.rocksky.scrobble']);
-	const personal = page.locator('[data-group="Your content"]');
-	await expect(personal.locator('[data-tile=recentTealFMPlays]')).toBeVisible();
-	await expect(personal.locator('[data-tile=recentRockskyPlays]')).toBeVisible();
 	await page.locator('[data-tile=music]').click();
+	const listening = page.locator('[data-group="Listening history"]');
+	await expect(
+		listening.locator('[data-tile=recentTealFMPlays][title="On your account"]')
+	).toBeVisible();
+	await expect(
+		listening.locator('[data-tile=recentRockskyPlays][title="On your account"]')
+	).toBeVisible();
 	await musicField(page).fill('https://soundcloud.com/artist/track');
 	await expect(page.getByRole('option')).toHaveText(['Add as SoundCloud', 'Add as Link']);
 	await musicField(page).clear();
@@ -680,8 +684,9 @@ for (const failed of [false, true]) {
 		baseURL
 	}) => {
 		const calls = await open(page, baseURL, [documents], failed);
-		const personal = page.locator('[data-group="Your content"]');
-		const articles = personal.locator('[data-tile=app-articles]');
+		const articles = page.locator(
+			'[data-group=Media] [data-tile=app-articles][title="On your account"]'
+		);
 		await expect(articles).toBeVisible();
 		expect(calls).toEqual({ discovery: [], reads: [], external: [] });
 		await articles.click();
@@ -710,21 +715,31 @@ for (const status of [bufo, statusphere]) {
 		baseURL
 	}) => {
 		await open(page, baseURL, [status, 'app.bsky.feed.post']);
-		const personal = page.locator('[data-group="Your content"]');
+		await page.locator('[data-group=Social] [data-tile=status]').click();
 		await expect(
-			personal.locator(status === bufo ? '[data-tile=bufoStatus]' : '[data-tile=status]')
-		).toBeVisible();
+			page
+				.locator('[data-action-row]')
+				.filter({ hasText: status === bufo ? 'Bufo' : 'Statusphere' })
+		).toContainText('On your account');
 		await page.keyboard.press('Escape');
 		await page.locator('[data-plus]').click();
 		const search = page.getByLabel('Search, or paste a link');
 		await search.fill('Now');
+		// Inserting the layout schedules the owner's local preview refresh after 900ms.
+		// Block it even on slower runs, without permitting any other picker request.
+		await page.route(`${baseURL}/_app/remote/*/previewPage`, (route) => route.abort());
 		await page.getByRole('button', { name: /^Now Layout/ }).click();
 		const now = page.locator('[data-section=now]');
 		await now.hover();
 		await now.getByRole('button', { name: '+ Card', exact: true }).click();
-		await expect(personal.locator('[data-tile=app-bluesky]')).toBeVisible();
-		await expect(personal.locator('[data-tile=status]')).toHaveCount(status === bufo ? 0 : 1);
-		await expect(personal.locator('[data-tile=bufoStatus]')).toHaveCount(0);
+		const posts = page.locator(
+			'[data-group=Media] [data-tile=app-bluesky][title="On your account"]'
+		);
+		await expect(posts).toBeVisible();
+		await expect(page.locator('[data-tile=status][title="On your account"]')).toHaveCount(
+			status === bufo ? 0 : 1
+		);
+		await expect(page.locator('[data-tile=bufoStatus]')).toHaveCount(0);
 		for (const value of [
 			'@other.example',
 			'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb',
@@ -735,7 +750,7 @@ for (const status of [bufo, statusphere]) {
 			await expect(page.getByRole('button', { name: /^Add from Bluesky/ })).toHaveCount(0);
 		}
 		await search.clear();
-		await personal.locator('[data-tile=app-bluesky]').click();
+		await posts.click();
 		await expect(button(page, 'Latest post')).toBeVisible();
 		await expect(now.locator('[data-node]')).toHaveCount(0);
 	});

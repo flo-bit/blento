@@ -256,10 +256,10 @@ test('main search suggests cards without a lookup and hands the chosen address t
 	await page.locator('[data-plus]').click();
 	await expect(page.getByRole('heading', { name: 'Your content' })).toHaveCount(0);
 	await expect(button(page, 'teal.fm')).toHaveCount(0);
-	await button(page, 'More apps').click();
+	await button(page, 'Music').click();
 	await expect(button(page, 'teal.fm')).toBeVisible();
 	await button(page, 'Back').click();
-	await expect(button(page, 'More apps')).toBeFocused();
+	await expect(button(page, 'Music')).toBeFocused();
 	const search = page.getByPlaceholder('Search or paste a link');
 	for (const [url, type] of [
 		['https://open.spotify.com/album/abc', 'Spotify'],

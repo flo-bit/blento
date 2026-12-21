@@ -1,6 +1,6 @@
 import type { EditorState } from './editor.svelte.ts';
 import type { Element } from './registry.ts';
-import { familyMembers, liveFeed } from './registry.ts';
+import { elements, familyMembers, liveFeed } from './registry.ts';
 import type { layouts } from './add-layouts.ts';
 import {
 	dragGhost,
@@ -25,7 +25,8 @@ export type PickerItem =
 	| { layout: (typeof layouts)[number] }
 	| { app: string; initial?: string }
 	/** A tile with several variants: the variant is chosen after the drop. */
-	| { family: string };
+	| { family: string }
+	| { category: 'music' | 'gallery' };
 
 /** No Kit transaction until release and, for configurable content, confirmation. */
 export function pickerDrag(
@@ -103,28 +104,28 @@ export function pickerDrag(
 		if (beyond) y = before ? box.top + edge + 1 : box.bottom - edge - 1;
 		const target = placement(ed, 'local', section);
 		if (!target.collection) return beyond ? boundaryDrop() : undefined;
-		const member =
-			'family' in item
-				? familyMembers(item.family).find((entry) => acceptsContent(target, entry))
-				: undefined;
-		if (
-			'element' in item
-				? !acceptsContent(target, item.element)
-				: 'family' in item
-					? !member
-					: !integrationEntries(integrationTarget(ed, target), item.initial).some(
-							(entry) => entry.id === item.app
-						)
-		)
-			return beyond ? boundaryDrop() : undefined;
-		const drop = marker.mark(
-			el,
-			section,
-			x,
-			y,
-			{ type: 'element' in item ? item.element.type : (member?.type ?? liveFeed) },
-			true
-		);
+		// Inside a collection Gallery can only mean Grain. At a boundary it can also
+		// create a layout, so leave the choice to the reopened picker.
+		let member: Element | undefined;
+		if ('app' in item || ('category' in item && item.category === 'gallery')) {
+			const { app, initial } = 'app' in item ? item : { app: 'grain', initial: undefined };
+			if (
+				!integrationEntries(integrationTarget(ed, target), initial).some(
+					(entry) => entry.id === app
+				)
+			)
+				return beyond ? boundaryDrop() : undefined;
+		} else {
+			const candidates =
+				'element' in item
+					? [item.element]
+					: 'family' in item
+						? familyMembers(item.family)
+						: elements.filter((entry) => entry.group === 'Music');
+			member = candidates.find((entry) => acceptsContent(target, entry));
+			if (!member) return beyond ? boundaryDrop() : undefined;
+		}
+		const drop = marker.mark(el, section, x, y, { type: member?.type ?? liveFeed }, true);
 		if (drop) return { ...target, drop };
 	}
 	function update() {

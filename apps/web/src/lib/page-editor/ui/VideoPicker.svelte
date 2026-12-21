@@ -15,6 +15,7 @@
 		ed,
 		node,
 		onpick,
+		livestream,
 		initial,
 		onfeed,
 		onclose
@@ -23,7 +24,8 @@
 		node?: PageNode;
 		initial?: string;
 		onfeed?: (feed: Feed) => void;
-		onpick?: (element: Element, settings: Record<string, unknown>) => void;
+		livestream?: Element;
+		onpick?: (element: Element, settings?: Record<string, unknown>) => void;
 		onclose: () => void;
 	} = $props();
 	const original = untrack(() => node);
@@ -113,6 +115,15 @@
 				<p class="text-base-500 text-center text-xs">
 					{ed.ownerPds?.() ? 'Video uploads are unavailable.' : 'Sign in to upload a video.'}
 				</p>
+			{/if}
+			{#if livestream && !address.trim()}
+				<Button
+					type="button"
+					variant="secondary"
+					onclick={() => livestream && onpick?.(livestream)}
+				>
+					Latest livestream
+				</Button>
 			{/if}
 		{/if}
 	</form>

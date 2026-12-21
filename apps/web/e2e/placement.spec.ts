@@ -27,6 +27,60 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 	await button(page, 'Start editing: Blank').click({ timeout: 90000 });
 	await expect(plus(page)).toBeVisible({ timeout: 60000 });
 });
+for (const phone of [false, true]) {
+	const device = phone ? 'phone' : 'desktop';
+	test.describe(`Content groups on ${device}`, () => {
+		test.use({
+			hasTouch: phone,
+			isMobile: phone,
+			viewport: phone ? { width: 390, height: 844 } : { width: 1360, height: 900 }
+		});
+		test('browse, return to a lower tile, search and choose media', async ({ page }) => {
+			await plus(page).click();
+			const choices = page.locator('[data-choices]');
+			await expect(choices.getByRole('heading')).toHaveText([
+				'Basics',
+				'Media',
+				'Social',
+				'Widgets',
+				'Creative',
+				'Reading',
+				'Developer'
+			]);
+			for (const group of ['Basics', 'Media']) {
+				const rows = await choices
+					.locator(`[data-group=${group}] [data-tile]`)
+					.evaluateAll((tiles) => tiles.map((t) => (t as HTMLElement).offsetTop));
+				expect(rows).toEqual([rows[0], rows[0], rows[0], rows[3], rows[3], rows[3]]);
+				expect(rows[3]).toBeGreaterThan(rows[0]);
+			}
+			await shot(page, `${device}-top`);
+			await choices.evaluate((el) => (el.scrollTop = el.scrollHeight));
+			await expect(button(page, 'My Atmosphere')).toBeInViewport();
+			await expect(search(page)).toBeInViewport();
+			await shot(page, `${device}-lower`);
+			await button(page, 'GitHub').click();
+			await button(page, 'Back').click();
+			await expect(button(page, 'GitHub')).toBeFocused();
+			await expect(button(page, 'My Atmosphere')).toBeInViewport();
+			await search(page).fill('Semble');
+			await expect(page.getByRole('option')).toContainText('Semble collection');
+			await shot(page, `${device}-search`);
+			await search(page).clear();
+			await button(page, 'Video').click();
+			await expect(button(page, 'Latest livestream')).toBeVisible();
+			await shot(page, `${device}-video`);
+			await button(page, 'Back').click();
+			await button(page, 'Gallery').click();
+			await shot(page, `${device}-gallery`);
+			await button(page, 'Grain gallery').click();
+			await expect(page.getByLabel('Grain gallery link')).toBeVisible();
+			await button(page, 'Back').click();
+			await button(page, 'Gallery layout').click();
+			await expect.poll(() => order(page)).toEqual(['gallery']);
+		});
+	});
+}
 test('first links, selected collection, clear selection, seam and local picker', async ({
 	page
 }) => {
@@ -191,6 +245,18 @@ test('drag from Add to grid, cancel setup and Escape, then place a layout at a s
 		const r = (await grid.boundingBox())!;
 		await page.mouse.move(r.x + r.width * 0.76, r.y + r.width * 0.18, { steps: 8 });
 	};
+	await lift(page, 'Gallery');
+	await move();
+	await page.mouse.up();
+	await expect(page.getByLabel('Grain gallery link')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(cards).toHaveCount(0);
+	await lift(page, 'Music');
+	await move();
+	await page.mouse.up();
+	await expect(page.getByLabel('Song, album or playlist link')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(cards).toHaveCount(0);
 	await lift(page, 'Link');
 	await move();
 	await expect(page.locator('[data-transfer]')).toHaveCount(1);

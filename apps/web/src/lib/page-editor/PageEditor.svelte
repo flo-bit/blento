@@ -1066,6 +1066,7 @@
 			root?.querySelector<HTMLElement>('[contenteditable=true], textarea')?.focus();
 	}
 	let appDrop = $state.raw<{
+		category?: 'music' | 'gallery';
 		id?: string;
 		family?: string;
 		initial?: string;
@@ -1101,7 +1102,10 @@
 						adding = 'elements';
 					}
 				} else {
-					appDrop = { id: item.app, initial: item.initial, target };
+					if ('app' in item) appDrop = { id: item.app, initial: item.initial, target };
+					else if (item.category === 'gallery' && target.collection)
+						appDrop = { id: 'grain', target };
+					else appDrop = { category: item.category, target };
 					adding = 'elements';
 				}
 			}
