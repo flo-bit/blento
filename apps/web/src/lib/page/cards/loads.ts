@@ -7,6 +7,7 @@ import type { BlobRef, PageNode, SourceReader, SourceResult } from '@atmo-dev/ki
 import { isMethod, isRecord } from '@atmo-dev/kit/page-sources';
 
 import { isDid, petUri, readPet } from './atmochi/pet.ts';
+import { playTime } from './music/tracks.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -232,6 +233,39 @@ export async function recordList(node: PageNode, sources: SourceReader) {
 	const { generated } = await sources.resolveNode(node);
 	if (!generated || generated.status === 'unavailable') return undefined;
 	return records(generated.items).map(raw);
+}
+
+/** teal.fm's plays, and the name they had before its records left alpha. */
+const TEAL_PLAYS = 'fm.teal.feed.play';
+const TEAL_ALPHA_PLAYS = 'fm.teal.alpha.feed.play';
+/** As many plays as the card shows. */
+const TEAL_LIMIT = 99;
+
+/**
+ * The owner's teal.fm plays, newest first. The stored node keeps naming the alpha collection,
+ * which is how Kit's editor recognises the card, so the collection to read is set here. Alpha
+ * plays only fill up a short list: an account that moved has both, often with the same record key
+ * in each.
+ */
+export async function tealPlays(node: PageNode, sources: SourceReader) {
+	const read = (collection: string) =>
+		recordList(
+			{
+				...node,
+				inputs: node.inputs?.map((input) => ({
+					...input,
+					source: { ...input.source, collection }
+				}))
+			} as PageNode,
+			sources
+		);
+	const plays = await read(TEAL_PLAYS);
+	if (!plays || plays.length >= TEAL_LIMIT) return plays;
+	const rkey = (uri: string) => uri.split('/').pop();
+	const known = new Set(plays.map((play) => rkey(play.uri)));
+	const older = ((await read(TEAL_ALPHA_PLAYS)) ?? []).filter((play) => !known.has(rkey(play.uri)));
+	const playedAt = (play: { value: unknown }) => playTime(obj(play.value).playedTime) ?? 0;
+	return [...plays, ...older].sort((a, b) => playedAt(b) - playedAt(a)).slice(0, TEAL_LIMIT);
 }
 
 /** The package a `dev.npmx.feed.like` names: all of the name after `/package/`, scope included. */

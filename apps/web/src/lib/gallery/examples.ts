@@ -56,7 +56,7 @@ const plays = [
 	['Windowlicker', 'Aphex Twin'],
 	['Midnight City', 'M83']
 ].map(([trackName, artistName], i) => ({
-	uri: `at://${FLO.did}/fm.teal.alpha.feed.play/saved${i}`,
+	uri: `at://${FLO.did}/fm.teal.feed.play/saved${i}`,
 	value: { trackName, artists: [{ artistName }], playedTime: day(i) }
 }));
 

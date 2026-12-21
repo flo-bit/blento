@@ -10,6 +10,7 @@ import { matchCard } from '@atmo-dev/kit/page-cards/match';
 import { withoutGlobalFetch } from '@atmo-dev/kit/page-sources';
 import type { PageNode } from '@atmo-dev/kit/page';
 import { PAGE_HOST, type PageViewHost } from '../context.ts';
+import { tealTracks } from './music/tracks.ts';
 import { VIEWS } from './views.ts';
 
 const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -269,6 +270,25 @@ describe('card types off Item', () => {
 		expect(result.body).not.toContain('coverartarchive.org');
 		expect(result.body).not.toContain('animate-pulse');
 		expect(result.body).not.toContain('undefined');
+	});
+
+	it('a Teal play shows the cover of its `mbid:` release and links to where it was played', () => {
+		const id = '1be94b31-4338-45fe-a96f-15ab6959cfc2';
+		expect(
+			tealTracks([
+				{
+					uri: 'at://x/fm.teal.feed.play/1',
+					value: {
+						trackName: 'Song',
+						releaseMbId: `mbid:${id}`,
+						originUri: 'https://music.example/song'
+					}
+				}
+			])[0]
+		).toMatchObject({
+			art: `https://coverartarchive.org/release/${id}/front-250`,
+			href: 'https://music.example/song'
+		});
 	});
 
 	it('does not expose setup links or leave a blank strip for reviews without usable posters', () => {
