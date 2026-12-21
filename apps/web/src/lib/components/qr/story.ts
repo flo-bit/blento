@@ -1,7 +1,7 @@
 import { isDid } from '@atcute/lexicons/syntax';
 import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
-import { blobRef, printable, rasterCid } from '#lib/page/share-content.ts';
+import { blobRef, label, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
@@ -60,10 +60,10 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
 		if (ref && !photos.includes(ref.cid) && photos.length < 4) photos.push(ref.cid);
-		// Printed words only. A feed card's name was read live, so it is left out.
+		// The title as the stored card reads it. A feed card's name was read live, so it is left out.
 		const title =
 			cardType === 'link' && !LIVE.test(String(cardData?.href ?? ''))
-				? printable(cardData?.title, 80)
+				? label(cardData?.title, 80)
 				: '';
 		if (title && links.length < 3) links.push(title);
 	}
@@ -90,9 +90,9 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		photos,
 		links,
 		...(opening && details),
-		// The picture policy of the stored card and the first-publish Story: shown unless the
-		// profile hides it, or an opening is drawn on a page that shows no identity.
-		...((!opening || showsIdentity(view.header, !!profile)) &&
+		// Only a picture the page itself shows, with or without an opening: never with Profile
+		// Off, a hidden header, no profile at all, or Show picture off. Same rule as the stored card.
+		...(showsIdentity(view.header, !!profile) &&
 			!profile?.hidePicture &&
 			avatar &&
 			rasterCid.test(avatar) && { avatar })
@@ -136,6 +136,9 @@ export async function pictures(
 			.map((cid) => load(`${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@jpeg`))
 	);
 	const usable = photos.filter((image): image is ImageBitmap => !!image);
+	// The owner has a picture that this page does not show. An older generated card may
+	// still carry it, so the card is not used to fill the frame either.
+	if (site.view && site.avatar && story && !story.avatar && !site.image) return usable;
 	if (!src || usable.length || site.story || story?.links.length || site.view?.openGraphImage)
 		return usable;
 	// A partial save has no trustworthy local snapshot. The public route can
@@ -320,7 +323,9 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !grid && !section && !images.length && story?.links.length ? story.links : [];
+		// When every row picture failed, the Story is the identity alone: no links from elsewhere.
+		const links =
+			!grid && !section && !listed && !images.length && story?.links.length ? story.links : [];
 		const visual = grid || section || images.length || links.length;
 		const avatar = (grid || section) && story?.avatar && media.get(story.avatar);
 		const width = section ? (avatar ? 772 : 968) : avatar ? 570 : 920;

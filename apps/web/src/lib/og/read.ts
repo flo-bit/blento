@@ -214,8 +214,9 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			printedIdentity(title, identity || clean(source.domain, 128), pageDescription ?? description)
 		);
 	const opening = !!details && Object.keys(details).length > 0;
+	// Only a picture the page itself shows, with or without an opening: never with Profile Off,
+	// a hidden header, no visible profile at all, or Show picture off.
 	if (
-		opening &&
 		!showsIdentity(
 			readHeader(page.theme),
 			visible.some((node) => typeOf(node.content) === `${C}profile`)
