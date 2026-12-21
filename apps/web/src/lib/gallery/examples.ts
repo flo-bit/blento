@@ -201,6 +201,14 @@ const curated: Record<string, Example[]> = {
 	recentTealFMPlays: [
 		{ id: 'flo', live: true, name: 'flo-bit.dev', owner: FLO, settings: {}, saved: plays }
 	],
+	forMyActivity: FIXTURES.filter((fixture) => fixture.type === 'forMyActivity').map(
+		(fixture, i) => ({
+			id: `fixture-${i}`,
+			name: fixture.cardData.uri ? 'A race' : 'Latest',
+			settings: { ...fixture.cardData, look: undefined },
+			saved: fixture.loaded
+		})
+	),
 	githubProfile: [
 		{
 			id: 'flo',

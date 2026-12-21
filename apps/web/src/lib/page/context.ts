@@ -49,6 +49,11 @@ export interface PageViewHost {
 		mode: 'repos' | 'activity',
 		signal: AbortSignal
 	): Promise<import('./cards/tangled/adapter.ts').TangledData | null>;
+	/** The checked metadata of the app that wrote a for-my activity (its `createdWith.clientId`). */
+	forMyClient?(
+		clientId: string,
+		signal: AbortSignal
+	): Promise<import('./cards/for-my/client.ts').ForMyClient | undefined>;
 	/** The next page of an account's posts after `cursor` (a feed card scrolled to its end). */
 	morePosts?(
 		actor: string,

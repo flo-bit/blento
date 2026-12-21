@@ -4,9 +4,11 @@
  * these with a reader over the render's context, so the data and the recorded reads are the same.
  */
 import type { BlobRef, PageNode, SourceReader, SourceResult } from '@atmo-dev/kit/page';
+import { listNode, recordsBinding, repoRecords } from '@atmo-dev/kit/page';
 import { isMethod, isRecord } from '@atmo-dev/kit/page-sources';
 
 import { isDid, petUri, readPet } from './atmochi/pet.ts';
+import { FOR_MY_COLLECTION, readActivities, readActivity } from './for-my/activity.ts';
 
 type Data = Record<string, unknown>;
 const obj = (value: unknown): Data => (value && typeof value === 'object' ? (value as Data) : {});
@@ -328,6 +330,45 @@ export async function atmochiPet(node: PageNode, sources: SourceReader) {
 		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;
 	const data = record.data as RecordEntry;
 	return readPet(data.value, did, (record as { endpoint?: string }).endpoint) ?? undefined;
+}
+
+/** The last 100 activities of `repo` (absent: the owner), as the week card reads them. */
+function lastActivities(sources: SourceReader, repo?: string) {
+	const input = repoRecords(FOR_MY_COLLECTION, 100);
+	if (repo) Object.assign(input.source, { repo });
+	return recordList(
+		{
+			id: 'activities',
+			kind: 'container',
+			...listNode(input, recordsBinding('compact'))
+		} as PageNode,
+		sources
+	);
+}
+
+/**
+ * The activity a for-my card shows: the one picked, or the latest. Null when there is none. Record
+ * keys are when a record was written, not when the activity was (an import of old runs writes new
+ * keys), so the latest is the newest start among the last activities written.
+ */
+export async function forMyActivity(node: PageNode, sources: SourceReader) {
+	const context = obj(node.content).context;
+	if (context) {
+		const repo = obj(context).repo;
+		const list = await lastActivities(sources, typeof repo === 'string' ? repo : undefined);
+		return list && (readActivities(list)[0] ?? null);
+	}
+	const { record } = await sources.resolveNode(node);
+	if (!record || record.status === 'unavailable')
+		return record?.diagnostics.some(({ code }) => code === 'notFound') ? null : undefined;
+	const data = record.data as RecordEntry;
+	return readActivity(data.value, data.uri) ?? null;
+}
+
+/** The owner's last 100 activities without their routes, newest first: what the week totals need. */
+export async function forMyWeek(node: PageNode, sources: SourceReader) {
+	const list = await recordList(node, sources);
+	return list && readActivities(list).map(({ route: _route, ...activity }) => activity);
 }
 
 /** The record an event card names (its value), or undefined. */

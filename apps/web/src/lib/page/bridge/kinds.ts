@@ -51,6 +51,7 @@ import {
 } from '@blento/legacy-migrate';
 import type { AnyNode } from './item.ts';
 import { ATMOCHI, petUri } from '../cards/atmochi/pet.ts';
+import { FOR_MY, FOR_MY_COLLECTION } from '../cards/for-my/activity.ts';
 
 type Data = Record<string, unknown>;
 
@@ -620,6 +621,46 @@ const kinds: CardKind[] = [
 				'place.stream.livestream',
 				toUri(data.href) ? fallback('Livestream', data.href) : undefined
 			) as Parts
+	},
+	{
+		// The newest activity, or the one picked (`uri`), such as a race.
+		kind: 'forMyActivity',
+		cardType: 'forMyActivity',
+		level: 'content',
+		parts: (data, ctx) => {
+			const uri = str(data.uri);
+			if (uri?.split('/')[3] === FOR_MY_COLLECTION) {
+				return {
+					content: { $type: `${CONTENT}recordRef`, uri: atUri(uri, 'content.uri', ctx) },
+					fallback: fallback('Activity', FOR_MY)
+				};
+			}
+			const parts = latestRecord(FOR_MY_COLLECTION, fallback('Latest activity', FOR_MY)) as Parts;
+			// Another account's latest: `repo` is that account's DID, absent for the owner.
+			const repo = str(data.repo);
+			if (repo && DID_ACTOR.test(repo) && repo !== ctx.did) {
+				const content = parts.content as Data;
+				parts.content = { ...content, context: { ...(content.context as Data), repo } };
+			}
+			return parts;
+		}
+	},
+	{
+		kind: 'forMyWeek',
+		cardType: 'forMyWeek',
+		level: 'content',
+		parts: (data, ctx) => {
+			const input = repoRecords(FOR_MY_COLLECTION, 100);
+			// Another account's week: `repo` is that account's DID, absent for the owner.
+			const repo = str(data.repo);
+			if (repo && DID_ACTOR.test(repo) && repo !== ctx.did) Object.assign(input.source, { repo });
+			return listNode(
+				input,
+				recordsBinding('compact'),
+				undefined,
+				fallback('Activities', FOR_MY)
+			) as Parts;
+		}
 	},
 
 	// --- Lists ----------------------------------------------------------------------------------

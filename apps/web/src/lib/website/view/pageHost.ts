@@ -44,6 +44,14 @@ export function blentoPageHost(
 				now: () => new Date()
 			});
 		},
+		async forMyClient(clientId, signal) {
+			const response = await fetch(`/api/for-my-client?id=${encodeURIComponent(clientId)}`, {
+				signal
+			});
+			if (!response.ok) return undefined;
+			const { checkRelayed } = await import('#lib/page/cards/for-my/client.ts');
+			return checkRelayed(await response.json(), clientId);
+		},
 		async stickerUrl(ref) {
 			const { resolvePin } = await import('#lib/page-blocks/stickers/records.ts');
 			return resolvePin(

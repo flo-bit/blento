@@ -11,6 +11,17 @@ const blob = (cid: string) => ({
 const now = Date.UTC(2026, 11, 15, 12);
 const iso = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
+// The logo must sit on the client's own site; the test browser aborts it and the card hides it.
+const KIMBIA = {
+	clientId: 'https://kimbia.app/client-metadata.json',
+	client: {
+		name: 'Kimbia',
+		logo: 'https://kimbia.app/icons/icon-512.png',
+		home: 'https://kimbia.app/',
+		template: 'https://kimbia.app/{did}/activity/{rkey}'
+	}
+};
+
 export const PLYR_DID = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
 export const PLYR = 'https://plyr.fm/embed/track/trk_bbbbbbbbbbbbbbbbbbbbbbbb.3plyr';
 /** `getTrack` as api.plyr.fm answers it, served by the test browser (no network). */
@@ -302,6 +313,67 @@ export const FIXTURES: Fixture[] = [
 		loaded: { statuses: [{ emoji: '🙂', rkey: 'a', createdAt: iso(5) }] }
 	},
 	{ type: 'atmochiPet', cardData: {}, loaded: null },
+	{
+		type: 'forMyActivity',
+		cardData: {},
+		loaded: {
+			uri: `at://${DID}/space.for-my.activity/3run`,
+			sport: 'run',
+			title: 'Sunday long run along the canal and back through the park',
+			start: now - 86_400_000,
+			offset: 60,
+			dayOnly: false,
+			distance: 18_240,
+			movingTime: 5_712,
+			elevationGain: 142,
+			...KIMBIA,
+			route: Array.from({ length: 60 }, (_, i) => {
+				const t = (i / 59) * Math.PI * 2;
+				const r = 1 + 0.25 * Math.sin(3 * t);
+				return [48.85 + 0.012 * r * Math.sin(t), 2.33 + 0.02 * r * Math.cos(t)];
+			})
+		}
+	},
+	{
+		type: 'forMyActivity',
+		cardData: { uri: `at://${DID}/space.for-my.activity/3marathon`, look: 'miles' },
+		loaded: {
+			uri: `at://${DID}/space.for-my.activity/3marathon`,
+			sport: 'run',
+			title: 'Paris Marathon',
+			start: Date.UTC(2026, 3, 12, 6, 15),
+			offset: 120,
+			dayOnly: false,
+			distance: 42_195,
+			movingTime: 12_480,
+			officialTimeMs: 12_521_000,
+			elevationGain: 96,
+			...KIMBIA
+		}
+	},
+	{
+		type: 'forMyWeek',
+		cardData: {},
+		// Relative to the browser's clock: the card counts the visitor's last 7 days.
+		loaded: (
+			[
+				[0, 'run', 8_200, 2_520, 60],
+				[1, 'ride', 42_500, 5_400, 410],
+				[3, 'run', 10_100, 3_060, 85],
+				[4, 'swim', 1_800, 2_280, 0],
+				[6, 'run', 18_240, 5_712, 142]
+			] as const
+		).map(([daysAgo, sport, distance, movingTime, elevationGain], i) => ({
+			uri: `at://${DID}/space.for-my.activity/3week${i}`,
+			...KIMBIA,
+			sport,
+			start: Date.now() - daysAgo * 86_400_000,
+			dayOnly: false,
+			distance,
+			movingTime,
+			elevationGain
+		}))
+	},
 	{
 		type: 'event',
 		cardData: { uri: `at://${DID}/community.lexicon.calendar.event/e1` },
