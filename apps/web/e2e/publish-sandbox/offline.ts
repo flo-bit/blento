@@ -3,6 +3,7 @@ import { parseResourceUri } from '@atcute/lexicons';
 import { imageUrl, repo } from './repo.ts';
 import Og from './og.worker.ts?worker';
 import { readShare } from '#lib/og/read.ts';
+import { rowCards } from '#lib/page/miniature-rows.ts';
 import starters from '#lib/og/starter-images.json';
 import { did, handle, signedIn } from './session.ts';
 
@@ -41,7 +42,10 @@ export async function previewShareCards(input: {
 	const content = readShare(source);
 	const blobs = new Map<string, Uint8Array>();
 	// Link photos, player sleeves and map snapshots need not be in the general photo list.
-	const cards = content.media?.cards ?? content.grid?.cells.map(({ card }) => card) ?? [];
+	const cards =
+		content.media?.cards ??
+		content.grid?.cells.map(({ card }) => card) ??
+		(content.rows ? rowCards(content.rows) : []);
 	const art = cards.map((card) => ('image' in card ? card.image : undefined));
 	for (const image of [content.avatar, ...content.photos, ...art]) {
 		if (!image || blobs.has(image.cid)) continue;

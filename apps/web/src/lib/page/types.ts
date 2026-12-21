@@ -117,6 +117,8 @@ export interface Profile {
 }
 
 export interface Grid {
+	/** A nested section's stored visibility hint. Only share images read it. */
+	hidden?: true;
 	frame?: SectionLook;
 	type: 'grid';
 	sectionKind?: SectionKind;
@@ -135,6 +137,8 @@ export interface Grid {
 }
 
 export interface Flow {
+	/** A nested section's stored visibility hint. Only share images read it. */
+	hidden?: true;
 	frame?: SectionLook;
 	type: 'flow';
 	options?: Record<string, unknown>;

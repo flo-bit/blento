@@ -41,8 +41,29 @@ const examples = [
 	['gallery', 'dark', 390, 'sparse'],
 	['grid&theme=Blueprint&colors=Diazo', 'light', 390, 'profile-gallery'],
 	['carousel', 'light', 1280, 'rail'],
-	['gallery&theme=Blueprint&colors=Diazo', 'dark', 1280, 'framed']
+	['gallery&theme=Blueprint&colors=Diazo', 'dark', 1280, 'framed'],
+	['links&theme=Swiss&colors=Marble', 'light', 1280],
+	['feed', 'light', 1280, 'text'],
+	['feed', 'light', 390, 'text'],
+	['feed', 'light', 390, 'list']
 ];
+
+// Give the Feed starter a longer opening Text, or start directly with its generated List.
+function feedStarter(variant) {
+	const put = IDBObjectStore.prototype.put;
+	IDBObjectStore.prototype.put = function (value, key) {
+		if (this.name === 'local' && key === 'draft') {
+			const { sections } = value.doc.pages[0].value;
+			if (sections[0].preset !== 'text' || !sections[1].generatedChildren)
+				throw Error('Expected the Feed starter');
+			if (variant === 'list') sections.shift();
+			else
+				sections[0].content.text +=
+					'\n\n## Field notes\n\nI spent the week mapping quiet streets on the east side. The [route](https://trails.example/notes?draft=private) is ready to try.\n\n- Saturday: river walk\n- Sunday: photo swap';
+		}
+		return put.call(this, value, key);
+	};
+}
 
 // Change only the starter written by this test's fresh homepage. Neither the fixture
 // build nor the app has a switch, alternate layout or source rewrite for these cases.
@@ -224,8 +245,8 @@ async function sleevePixels(bytes, left, top) {
 }
 
 // The public and editor addresses may differ. Compare the composition above the address.
-const composition = (png) =>
-	sharp(png).extract({ left: 0, top: 0, width: 1080, height: 1300 }).raw().toBuffer();
+const composition = (png, height) =>
+	sharp(png).extract({ left: 0, top: 0, width: 1080, height }).raw().toBuffer();
 try {
 	for (const [index, [choice, colorScheme, width, variant]] of examples.entries()) {
 		if (process.env.ONLY && !process.env.ONLY.split(',').includes(String(index))) continue;
@@ -329,6 +350,7 @@ try {
 			if (grid) await checkMap(page);
 			if (variant === 'edited' || variant === 'mixed') await page.evaluate(changeStarter, variant);
 			if (mediaVariant) await page.evaluate(mediaStarter, variant);
+			if (choice === 'feed') await page.evaluate(feedStarter, variant);
 			await page
 				.getByRole('button', { name: /Start editing:/ })
 				.first()
@@ -427,6 +449,7 @@ try {
 					await expect(live.getByText('Notes from the night train')).toBeVisible();
 			}
 			if (variant === 'rail') await expect(live.locator('[data-layout=carousel]')).toBeVisible();
+			if (variant === 'text') await expect(live.getByText('Field notes')).toBeVisible();
 			if (variant === 'players' || variant === 'media-grid' || choice === 'music') {
 				await expect(live.locator('.grid-card')).toHaveCount(
 					variant === 'players' ? 4 : variant === 'media-grid' ? 5 : 3
@@ -446,8 +469,20 @@ try {
 				for (const png of [first, published])
 					expect(await sleevePixels(png, 95, 1440)).toBeGreaterThan(1000);
 			}
-			if (grid || mediaVariant || choice === 'music' || choice === 'gallery')
-				expect((await composition(published)).equals(await composition(first))).toBe(true);
+			if (
+				grid ||
+				mediaVariant ||
+				choice === 'music' ||
+				choice === 'gallery' ||
+				choice.startsWith('links') ||
+				choice === 'feed'
+			) {
+				// With no static opening, the address sits higher, just below the identity.
+				const height = variant === 'list' ? 1190 : 1300;
+				expect(
+					(await composition(published, height)).equals(await composition(first, height))
+				).toBe(true);
+			}
 			await shot('public-share', live);
 			await live.close();
 			await page.bringToFront();
@@ -466,7 +501,7 @@ try {
 			const next = await download('account');
 			expect(next.equals(first)).toBe(true);
 			await shot('account-dialog');
-			if (width === 1280 && colorScheme === 'light' && !variant) {
+			if (width === 1280 && colorScheme === 'light' && !variant && !choice.startsWith('links')) {
 				await button('Close dialog').click();
 				await page.evaluate(() => {
 					window.createImageBitmap = async () => {

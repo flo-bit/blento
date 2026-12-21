@@ -47,6 +47,8 @@ export interface ShareContent {
 	/** The opening placed Cards section, rather than a synthetic tile arrangement. */
 	grid?: MiniGrid;
 	media?: import('#lib/page/miniature-media.ts').MiniMedia;
+	/** The opening Links or Text section, as its own rows. */
+	rows?: import('#lib/page/miniature-rows.ts').MiniRows;
 }
 
 export interface ShareCard {
@@ -69,7 +71,7 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 		case 'editorial':
 			return true;
 		case 'links':
-			return content.links.length >= 2;
+			return (!!content.rows && content.rows.kind !== 'text') || content.links.length >= 2;
 	}
 }
 
@@ -78,6 +80,7 @@ export function autoLayout(content: ShareContent): Layout {
 	if (content.article) return content.article.cover ? 'cover' : 'editorial';
 	if (content.grid) return 'bento';
 	if (content.media) return 'gallery';
+	if (content.rows) return content.rows.kind === 'text' ? 'editorial' : 'links';
 	if (content.hero) return 'cover';
 	const photos = content.photos.length;
 	const tiles = content.tiles.length;

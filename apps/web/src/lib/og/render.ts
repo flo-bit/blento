@@ -8,6 +8,7 @@ import { fits, pickLayout, type ImageRef, type ShareCard, type ShareContent } fr
 import { cardGraphics, cardImages, HEIGHT, imageKey, layoutNode, WIDTH } from './layouts.ts';
 import { iconArt, miniatureArt, type Art } from '#lib/page/cards/miniature-art.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
+import { availableRows, rowCards } from '#lib/page/miniature-rows.ts';
 
 export interface RenderAssets {
 	wasm: WebAssembly.Module | BufferSource;
@@ -143,6 +144,7 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 		...c,
 		avatar: ok(c.avatar),
 		media: c.media && availableMedia(c.media, (cid) => !!ok({ cid })),
+		rows: c.rows && availableRows(c.rows, (cid) => !!ok({ cid })),
 		grid: c.grid && {
 			...c.grid,
 			cells: c.grid.cells.map((cell) => {
@@ -164,7 +166,10 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 	};
 	// Never fill a failed opening window with a second batch from deeper
 	// sections, a hidden profile banner, or an unrelated hero.
-	if (card.layout === 'gallery' && c.media && !content.media) {
+	if (
+		(card.layout === 'gallery' && c.media && !content.media) ||
+		(card.layout === 'links' && c.rows && !content.rows)
+	) {
 		return { ...card, layout: 'profile', content: { ...content, banner: undefined, photos: [] } };
 	}
 	const layout = fits(card.layout, content) ? card.layout : pickLayout('auto', content);
@@ -180,6 +185,7 @@ function contentImages(c: ShareContent): string[] {
 		c.article?.cover,
 		...(c.grid?.cells.map(({ card }) => ('image' in card ? card.image : undefined)) ?? []),
 		...(c.media?.cards.map((card) => ('image' in card ? card.image : undefined)) ?? []),
+		...(c.rows ? rowCards(c.rows).map((card) => ('image' in card ? card.image : undefined)) : []),
 		...c.photos,
 		...c.tiles.map((t) => (t.kind === 'photo' || t.kind === 'link' ? t.image : undefined))
 	].flatMap((ref) => (ref ? [imageKey(ref)] : []));

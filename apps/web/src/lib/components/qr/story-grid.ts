@@ -1,6 +1,13 @@
 import type { MiniGrid } from '#lib/page/miniature.ts';
 import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
+import {
+	fitRows,
+	isRows,
+	type FittedCell,
+	type MiniRows,
+	type RowTheme
+} from '#lib/page/miniature-rows.ts';
 import { iconArt, miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import type { StoryStyle } from './story-style.ts';
 import { platformSvg } from '#lib/page/platforms.ts';
@@ -142,12 +149,12 @@ function phoneGrid(
 }
 
 /** One column and one address baseline for both placed and flowing openings.
- * Media already uses the available frame, so it needs no phone crop adjustment. */
+ * Media and rows already fit the frame and need no phone crop adjustment. */
 export function storyLayout(
-	opening: MiniGrid | MiniMedia,
+	opening: MiniGrid | MiniMedia | MiniRows,
 	profile: number,
 	address: number,
-	style: Pick<StoryStyle, 'gridMargin' | 'gridRadius'>,
+	style: Pick<StoryStyle, 'gridMargin' | 'gridRadius'> & RowTheme,
 	natural: (cid: string) => number | undefined = () => undefined
 ) {
 	const spacing = 48;
@@ -155,17 +162,19 @@ export function storyLayout(
 	const { scale, height, cells } =
 		'cards' in opening
 			? fitMedia(opening, column, available, style.gridRadius, natural)
-			: phoneGrid(opening, available, style);
+			: isRows(opening)
+				? fitRows(opening, column, available, style.gridRadius, style, natural, 440)
+				: phoneGrid(opening, available, style);
 	const top = margin + (available - height) / 2;
 	return {
 		top,
 		scale,
 		address: top + profile + height + 2 * spacing,
-		cells: cells.map((cell) => ({
+		cells: cells.map((cell: FittedCell & { phoneHeight?: number }) => ({
 			...cell,
 			x: margin + cell.x,
 			y: top + profile + spacing + cell.y,
-			phoneHeight: 'phoneHeight' in cell ? cell.phoneHeight : cell.h
+			phoneHeight: cell.phoneHeight ?? cell.h
 		}))
 	};
 }
@@ -178,20 +187,23 @@ export async function storyGrid(
 	signal: AbortSignal
 ) {
 	const art = new Map<ArtPart, HTMLImageElement>();
-	const print = 1.5;
-	const cells = layout.cells.map(({ card, w, h, ...rest }) => {
+	const cells = layout.cells.map(({ card, w, h, parts: marks, ...rest }) => {
 		if ('image' in card && card.image && !images.has(card.image.cid))
 			card = { ...card, image: undefined };
-		const parts = miniParts(
-			card,
-			w / print,
-			h / print,
-			style,
-			layout.scale / print,
-			rest.radius / print,
-			style.border / print
-		);
-		return { ...rest, w, h, card, parts };
+		// Row marks already use output pixels. Only card artwork uses the print scale.
+		const print = marks ? 1 : 1.5;
+		const parts =
+			marks ??
+			miniParts(
+				card,
+				w / print,
+				h / print,
+				style,
+				layout.scale / print,
+				rest.radius / print,
+				style.border / print
+			);
+		return { ...rest, w, h, card, parts, print };
 	});
 	await Promise.allSettled(
 		cells.flatMap(({ parts }) =>
@@ -201,7 +213,7 @@ export async function storyGrid(
 		)
 	);
 	signal.throwIfAborted();
-	for (const { x, y, w, h, phoneHeight, radius, card, parts } of cells) {
+	for (const { x, y, w, h, phoneHeight, radius, card, parts, print } of cells) {
 		ctx.save();
 		ctx.translate(x, y);
 		ctx.beginPath();
@@ -216,7 +228,6 @@ export async function storyGrid(
 			ctx.shadowColor = 'transparent';
 		}
 		ctx.clip();
-		// Use a uniform print scale so labels remain legible on a phone.
 		ctx.save();
 		ctx.scale(print, print);
 		for (const part of parts) paint(ctx, part, style, images, art, phoneHeight / print);

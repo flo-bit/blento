@@ -1,13 +1,13 @@
 import { isDid } from '@atcute/lexicons/syntax';
 import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
-import { blobRef, rasterCid } from '#lib/page/share-content.ts';
+import { blobRef, label, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
 import { column, margin, storyGrid, storyLayout } from './story-grid.ts';
-import { leaves } from '#lib/page/layout.ts';
-import type { AtmoView } from '#lib/page/types.ts';
+import { availableRows, LIVE, printedIdentity, rowCards } from '#lib/page/miniature-rows.ts';
+import type { AtmoView, Leaf, ViewNode } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
 import { paper, storyStyle, type StoryStyle } from './story-style.ts';
 
@@ -40,20 +40,43 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 		return url.href;
 }
 
+// Every leaf a share may read. Unlike the page, never one under a hidden nested section.
+function shown(nodes: ViewNode[], out: Leaf[] = []) {
+	for (const node of nodes) {
+		if (node.type === 'profile' || node.hidden) continue;
+		if (node.type === 'leaf') out.push(node);
+		else shown(node.children, out);
+	}
+	return out;
+}
+
 // Only run for the owner when Share opens. The published renderer already did
 // the routing and removed hidden sections. Don't read the DOM or external URLs.
 export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
-	for (const { item, hidden } of leaves(view.sections)) {
-		if (hidden) continue;
+	for (const { item } of shown(view.sections)) {
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
 		if (ref && !photos.includes(ref.cid) && photos.length < 4) photos.push(ref.cid);
-		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
-			links.push(cardData.title);
+		// The title as the stored card reads it. A feed card's name was read live, so it is left out.
+		const title =
+			cardType === 'link' && !LIVE.test(String(cardData?.href ?? ''))
+				? label(cardData?.title, 80)
+				: '';
+		if (title && links.length < 3) links.push(title);
 	}
-	const opening = viewMiniature(view.sections);
+	const found = viewMiniature(view.sections);
+	const details =
+		found &&
+		openingDetails(
+			found,
+			view.title,
+			view.description,
+			printedIdentity(view.title, view.description)
+		);
+	// A Text masthead that only repeats the identity is no opening of its own.
+	const opening = !!details && Object.keys(details).length > 0;
 	const profile = view.sections.find((section) => section.type === 'profile');
 	const prefix = `${CDN_URL}/img/avatar/plain/${view.did}/`;
 	const avatar =
@@ -65,9 +88,10 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		description: view.description,
 		photos,
 		links,
-		...(opening && openingDetails(opening, view.title, view.description)),
-		...(opening &&
-			showsIdentity(view.header, !!profile) &&
+		...(opening && details),
+		// Only a picture the page itself shows, with or without an opening: never with Profile
+		// Off, a hidden header, no profile at all, or Show picture off. Same rule as the stored card.
+		...(showsIdentity(view.header, !!profile) &&
 			!profile?.hidePicture &&
 			avatar &&
 			rasterCid.test(avatar) && { avatar })
@@ -111,6 +135,13 @@ export async function pictures(
 			.map((cid) => load(`${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@jpeg`))
 	);
 	const usable = photos.filter((image): image is ImageBitmap => !!image);
+	// This page does not show its profile or its picture. A generated card, also the versioned
+	// one the page links, may be older and still carry them, so it never fills the frame.
+	// Only an uploaded image (above) and the page's own photos may.
+	if (site.view) {
+		const profile = site.view.sections.find((section) => section.type === 'profile');
+		if (!showsIdentity(site.view.header, !!profile) || profile?.hidePicture) return usable;
+	}
 	if (!src || usable.length || site.story || story?.links.length || site.view?.openGraphImage)
 		return usable;
 	// A partial save has no trustworthy local snapshot. The public route can
@@ -122,7 +153,10 @@ export async function pictures(
 /** Load only the bounded opening window, keyed by owner raster CID. */
 export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
 	const result = new Map<string, ImageBitmap>();
-	const cards = story.media?.cards ?? story.grid?.cells.map((cell) => cell.card);
+	const cards =
+		story.media?.cards ??
+		story.grid?.cells.map((cell) => cell.card) ??
+		(story.rows && rowCards(story.rows));
 	if (!validOwner(did) || !cards) return result;
 	const ids = new Set([
 		story.avatar,
@@ -271,12 +305,16 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
 	const flow = !custom && story?.media;
+	const listed = !custom && !grid && !flow && story?.rows;
 	const media =
-		grid || flow
+		grid || flow || listed
 			? await gridPictures(website.did, story!, timeout)
 			: new Map<string, ImageBitmap>();
-	const images = grid || flow ? [] : await pictures(website, story, timeout);
-	const opening = grid || (flow && availableMedia(flow, (cid) => media.has(cid)));
+	const images = grid || flow || listed ? [] : await pictures(website, story, timeout);
+	const opening =
+		grid ||
+		(flow && availableMedia(flow, (cid) => media.has(cid))) ||
+		(listed && availableRows(listed, (cid) => media.has(cid)));
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -297,7 +335,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !opening && !images.length && story?.links.length ? story.links : [];
+		// When every row picture failed, print the identity alone, not links from elsewhere.
+		const links = !opening && !listed && !images.length && story?.links.length ? story.links : [];
 		const visual = opening || images.length || links.length;
 		const avatar = opening && story?.avatar && media.get(story.avatar);
 		// Short grids leave room for the original stacked phone profile.
