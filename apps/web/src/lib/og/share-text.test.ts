@@ -184,6 +184,8 @@ it('prints titles, labels and names as written, and an address only as its web h
 		'Dave\\Smith',
 		'[A][B]',
 		'about:me Data:Science SMS:OK tel:co file:read Notes:Today',
+		'Data:Science',
+		'blob:fish and data: sets',
 		'A<B, an example.',
 		'snake_case_name and *stars*'
 	]) {
@@ -210,4 +212,6 @@ it('prints titles, labels and names as written, and an address only as its web h
 	expect(script.stored).not.toMatch(/example\.net|R7|private/);
 	expect(label('javascript://example.net/%0aalert(1)')).toBe('');
 	expect(label('ftp://files.example/private')).toBe('');
+	expect(label('data:text/html,<b>R7</b>')).toBe('');
+	expect(label('blob:https://e.test/R7')).toBe('');
 });

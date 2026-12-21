@@ -204,7 +204,17 @@ export function markdownBlocks(value: unknown): TextBlock[] {
 	if (typeof value !== 'string' || value.length > MAX_MARKDOWN) return [];
 	const out: TextBlock[] = [];
 	try {
-		blockWords(marked.lexer(value), out, 0);
+		const tokens = marked.lexer(value);
+		// The page removes `<script>` and `<style>` with everything between them, across
+		// paragraphs and code blocks alike. Where a body has such a tag as real HTML, do not
+		// guess which words remain: print none. Code that merely shows a tag is not HTML.
+		let stripped = false;
+		marked.walkTokens(tokens, (token) => {
+			if (token.type === 'html' && /<\/?(?:script|style)(?![\w-])/i.test(token.raw))
+				stripped = true;
+		});
+		if (stripped) return [];
+		blockWords(tokens, out, 0);
 	} catch {
 		return [];
 	}
@@ -227,5 +237,8 @@ export function label(value: unknown, limit = 300): string {
 	if (typeof value !== 'string') return '';
 	const text = clean(value.slice(0, 2048), 2048);
 	if (/^[a-z][a-z0-9+.-]*:\/\/\S*$/i.test(text)) return clean(hostOnly(text), limit);
-	return /^(?:javascript|data|vbscript|blob):\S/i.test(text) ? '' : clean(text, limit);
+	// An executable or embedded payload, not a name such as “Data:Science”.
+	return /^(?:javascript|vbscript):\S|^data:[\w.+-]+\/[\w.+-]+[;,]|^blob:\w+:/i.test(text)
+		? ''
+		: clean(text, limit);
 }
