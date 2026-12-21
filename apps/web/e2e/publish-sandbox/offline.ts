@@ -40,9 +40,10 @@ export async function previewShareCards(input: {
 		);
 	const content = readShare(source);
 	const blobs = new Map<string, Uint8Array>();
-	// Grid link photos and map snapshots need not be in the general photo list.
-	const grid = content.grid?.cells.map(({ card }) => ('image' in card ? card.image : undefined));
-	for (const image of [content.avatar, ...content.photos, ...(grid ?? [])]) {
+	// Link photos, player sleeves and map snapshots need not be in the general photo list.
+	const cards = content.media?.cards ?? content.grid?.cells.map(({ card }) => card) ?? [];
+	const art = cards.map((card) => ('image' in card ? card.image : undefined));
+	for (const image of [content.avatar, ...content.photos, ...art]) {
 		if (!image || blobs.has(image.cid)) continue;
 		const file = repo.blobs.get(image.cid);
 		if (file) blobs.set(image.cid, file.bytes);

@@ -287,6 +287,32 @@ describe('content from other apps', () => {
 		detectPlatform: () => null
 	};
 
+	it('serializes only missing player metadata, never unrelated embed fallbacks', () => {
+		const cid = 'bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+		const fallback = { title: 'Release', image: { image: { ...blob, ref: { $link: cid } } } };
+		const embed = (provider: string, uri: string) => ({
+			id: 'media',
+			content: { $type: 'page.atmo.content#embed', provider, uri, title: 'Live' },
+			fallback
+		});
+		for (const node of [
+			embed('giphy', 'https://giphy.com/gifs/test-abc123'),
+			embed('streamplace', 'https://stream.place/example'),
+			embed('unknown', 'https://example.com/'),
+			embed('youtube', 'https://youtube.com/watch?v=bad')
+		])
+			expect(toLeaf(node, ctx)).not.toHaveProperty('media');
+		const song = embed('plyrfm', 'https://plyr.fm/track/1');
+		expect(toLeaf(song, ctx)?.media).toStrictEqual({ title: 'Live', image: { cid } });
+		expect(toLeaf({ ...song, label: 'Live' }, ctx)?.media).toStrictEqual({ image: { cid } });
+		expect(toLeaf({ ...song, label: 'Live', fallback: undefined }, ctx)).not.toHaveProperty(
+			'media'
+		);
+		expect(toLeaf({ ...song, style: { section: { hidden: true } } }, ctx)).not.toHaveProperty(
+			'media'
+		);
+	});
+
 	it('shows the fallback of an unknown type, else nothing', () => {
 		const node = { id: 'a', kind: 'leaf', content: { $type: 'com.example.widget#x' } };
 		expect(toLeaf(node, ctx)).toBeNull();

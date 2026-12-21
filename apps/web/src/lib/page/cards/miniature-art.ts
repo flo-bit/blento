@@ -26,7 +26,10 @@ function streets(wash: boolean) {
 	</g>`;
 }
 
-export type Art = 'map' | 'wash' | 'analog' | 'drawing' | 'arrow';
+// A sleeve symbol rather than a made-up album cover or waveform.
+const disc = `<circle cx="50" cy="50" r="47" fill="#151518"/><g fill="none" stroke="#ffffff" stroke-opacity=".2" stroke-width=".6"><circle cx="50" cy="50" r="43"/><circle cx="50" cy="50" r="39"/><circle cx="50" cy="50" r="35"/><circle cx="50" cy="50" r="31"/></g><path fill="#fff" opacity=".1" d="M50 50L13 21Q26 4 47 3ZM50 50L87 79Q74 96 53 97Z"/><circle cx="50" cy="50" r="17" fill="currentColor"/><circle cx="50" cy="50" r="3" fill="#151518"/>`;
+const play = `<path d="M28 14Q28 8 34 12L90 46Q96 50 90 54L34 88Q28 92 28 86Z" fill="currentColor"/>`;
+export type Art = 'map' | 'wash' | 'analog' | 'drawing' | 'arrow' | 'disc' | 'play';
 export function miniatureArt(art: Art, cid: string, light: boolean) {
 	const color = light ? '#ffffff' : '#121212';
 	if (art === 'arrow')
@@ -36,6 +39,9 @@ export function miniatureArt(art: Art, cid: string, light: boolean) {
 		if (original)
 			return original.replace('fill="#000"', `width="256" height="256" fill="${color}"`);
 	}
-	const body = art === 'drawing' ? pen : art === 'analog' ? face : streets(art === 'wash');
+	const body =
+		art === 'map' || art === 'wash'
+			? streets(art === 'wash')
+			: { drawing: pen, analog: face, disc, play }[art];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 100 100">${body.replaceAll('currentColor', color)}</svg>`;
 }

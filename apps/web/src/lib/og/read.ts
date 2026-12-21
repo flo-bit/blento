@@ -10,7 +10,7 @@ import { isSectionPhoto, photoLook } from '#lib/page/section-photo.ts';
 import { sectionLook } from '#lib/page/section-look.ts';
 import type { ImageRef, ShareContent, Tile } from './card.ts';
 import { blobRef, clean, plain } from '#lib/page/share-content.ts';
-import { showsIdentity, storedGrid } from '#lib/page/miniature.ts';
+import { openingDetails, showsIdentity, storedMiniature } from '#lib/page/miniature.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 export { blobRef } from '#lib/page/share-content.ts';
@@ -189,18 +189,23 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	walk(visible);
 
 	const doc = source.document;
-	const grid =
+	const opening =
 		!doc &&
-		storedGrid(visible as AnyNode[], { site: site.theme, page: page.theme }, phone, source.repair);
+		storedMiniature(
+			visible as AnyNode[],
+			{ site: site.theme, page: page.theme },
+			phone,
+			source.repair
+		);
 	if (
-		grid &&
+		opening &&
 		!showsIdentity(
 			readHeader(page.theme),
 			visible.some((node) => typeOf(node.content) === `${C}profile`)
 		)
 	)
 		profilePicture = false;
-	const name = identity || (grid ? clean(source.domain, 128) : 'atmo.page');
+	const name = identity || (opening ? clean(source.domain, 128) : 'atmo.page');
 	const picture = defImage(site.icon) ?? profile.avatar;
 	const avatar = picture && profilePicture ? { ...picture, avatar: true } : undefined;
 	const banner = profile.banner;
@@ -221,7 +226,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 		tiles: tiles.slice(0, MAX_TILES),
 		links: links.slice(0, MAX_LINKS),
 		...(hero && { hero }),
-		...(grid && { grid }),
+		...(opening && openingDetails(opening, title ?? name, pageDescription ?? description)),
 		...(gridTiles && { gridTiles: Math.min(gridTiles, MAX_TILES) }),
 		...(doc && {
 			article: {

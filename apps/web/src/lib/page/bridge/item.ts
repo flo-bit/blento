@@ -13,6 +13,7 @@ import { configuredFeed } from '../feed.ts';
 import { splitSide } from '../split.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
+import { blobRef, playerProvider, playerTitle } from '../share-content.ts';
 import { snapshotField, snapshotOf } from '../cards/atlas/snapshot.ts';
 import { canonicalPlyr } from '../cards/plyr/canonical.ts';
 import { AUTO, explicitLook, inheritedLook, readLook, type LookThemes } from '../look.ts';
@@ -721,5 +722,17 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 		style: own.style,
 		width: style.width === 'narrow' || style.width === 'full' ? style.width : undefined
 	};
+	if (obj(style.section).hidden === true) leaf.hidden = true;
+	// Keep the record's small static fallback separate from player settings.
+	// An owner sharing a stored view no longer has the original node.
+	if (!leaf.hidden && playerProvider(item)) {
+		const fallback = obj(node.fallback);
+		const title =
+			playerTitle(item.cardData.label) || playerTitle(data.title)
+				? undefined
+				: playerTitle(obj(node.content).title) || playerTitle(fallback.title);
+		const image = blobRef(blobOf(fallback.image));
+		if (title || image) leaf.media = { ...(title && { title }), ...(image && { image }) };
+	}
 	return { leaf, kind: mapped.kind ?? item.cardType };
 }

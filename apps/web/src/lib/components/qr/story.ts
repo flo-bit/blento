@@ -3,7 +3,8 @@ import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
 import { blobRef, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
-import { showsIdentity, viewGrid } from '#lib/page/miniature.ts';
+import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
+import { availableMedia } from '#lib/page/miniature-media.ts';
 import { column, margin, storyGrid, storyLayout } from './story-grid.ts';
 import { leaves } from '#lib/page/layout.ts';
 import type { AtmoView } from '#lib/page/types.ts';
@@ -44,14 +45,15 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
-	for (const { item } of leaves(view.sections)) {
+	for (const { item, hidden } of leaves(view.sections)) {
+		if (hidden) continue;
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
 		if (ref && !photos.includes(ref.cid) && photos.length < 4) photos.push(ref.cid);
 		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
 			links.push(cardData.title);
 	}
-	const grid = viewGrid(view.sections);
+	const opening = viewMiniature(view.sections);
 	const profile = view.sections.find((section) => section.type === 'profile');
 	const prefix = `${CDN_URL}/img/avatar/plain/${view.did}/`;
 	const avatar =
@@ -63,8 +65,8 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		description: view.description,
 		photos,
 		links,
-		grid,
-		...(grid &&
+		...(opening && openingDetails(opening, view.title, view.description)),
+		...(opening &&
 			showsIdentity(view.header, !!profile) &&
 			!profile?.hidePicture &&
 			avatar &&
@@ -117,13 +119,14 @@ export async function pictures(
 	return card ? [card] : [];
 }
 
-/** Unlike the gallery, missing media must not move any other cell. */
+/** Load only the bounded opening window, keyed by owner raster CID. */
 export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
 	const result = new Map<string, ImageBitmap>();
-	if (!validOwner(did) || !story.grid) return result;
+	const cards = story.media?.cards ?? story.grid?.cells.map((cell) => cell.card);
+	if (!validOwner(did) || !cards) return result;
 	const ids = new Set([
 		story.avatar,
-		...story.grid.cells.map(({ card }) => ('image' in card ? card.image?.cid : undefined))
+		...cards.map((card) => ('image' in card ? card.image?.cid : undefined))
 	]);
 	await Promise.all(
 		[...ids]
@@ -226,8 +229,8 @@ function gallery(ctx: Context, images: ImageBitmap[], style: StoryStyle) {
 		const [image] = images;
 		const scale = Math.min(940 / image.width, 720 / image.height);
 		photo(image, 540, 887, image.width * scale, image.height * scale);
-	} else if (style.texture === 'grain' && style.shadow === 'lift') {
-		// Layered prints on textured, raised paper, in page order.
+	} else if (style.scrapbook) {
+		// Layered Scrapbook prints, in page order.
 		photo(images[0], 350, 832, 510, 566, -0.085);
 		photo(images[1], 756, images[2] ? 730 : 946, 408, 424, 0.095);
 		if (images[2]) photo(images[2], 635, 1080, 424, 354, 0.055);
@@ -267,10 +270,13 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const timeout = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
-	const media = grid
-		? await gridPictures(website.did, story!, timeout)
-		: new Map<string, ImageBitmap>();
-	const images = grid ? [] : await pictures(website, story, timeout);
+	const flow = !custom && story?.media;
+	const media =
+		grid || flow
+			? await gridPictures(website.did, story!, timeout)
+			: new Map<string, ImageBitmap>();
+	const images = grid || flow ? [] : await pictures(website, story, timeout);
+	const opening = grid || (flow && availableMedia(flow, (cid) => media.has(cid)));
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -291,14 +297,14 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !grid && !images.length && story?.links.length ? story.links : [];
-		const visual = grid || images.length || links.length;
-		const avatar = grid && story?.avatar && media.get(story.avatar);
+		const links = !opening && !images.length && story?.links.length ? story.links : [];
+		const visual = opening || images.length || links.length;
+		const avatar = opening && story?.avatar && media.get(story.avatar);
 		// Short grids leave room for the original stacked phone profile.
 		const stacked = grid && grid.rows <= grid.columns * 1.25;
 		const portrait = avatar ? (stacked ? 312 : 216) : 0;
 		const side = avatar && !stacked;
-		const width = grid ? column - (side ? portrait + 36 : 0) : 920;
+		const width = opening ? column - (side ? portrait + 36 : 0) : 920;
 		const title = lines(
 			ctx,
 			text,
@@ -306,7 +312,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			grid && !stacked ? 96 : visual ? 116 : 166,
 			visual ? 2 : 3,
 			width,
-			grid ? 'profile' : undefined
+			opening ? 'profile' : undefined
 		);
 		const description =
 			story?.description &&
@@ -323,13 +329,18 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			title.size = Math.min(title.size, 76);
 		const line = title.size * 1.08;
 		const intro = description ? description.size * 1.3 * description.rows.length + 20 : 0;
-		const address = grid
+		const address = opening
 			? lines(ctx, label, body, 54, 2, column, 'address')
 			: lines(ctx, label, body, 50, 2);
 		const copy = title.rows.length * line + intro;
 		const above = stacked && avatar ? portrait + 32 : 0;
 		const profile = above ? above + copy : Math.max(portrait, copy);
-		const layout = grid && storyLayout(grid, profile, address.rows.length * 64, style);
+		const layout =
+			opening &&
+			storyLayout(opening, profile, address.rows.length * 64, style, (cid) => {
+				const image = media.get(cid);
+				return image && image.width / image.height;
+			});
 		const center = layout
 			? layout.top + (profile + above) / 2
 			: images.length
@@ -358,11 +369,11 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			);
 			ctx.restore();
 		}
-		if (grid) ctx.textAlign = 'left';
-		const x = grid ? margin + column - width : 540;
+		if (opening) ctx.textAlign = 'left';
+		const x = opening ? margin + column - width : 540;
 		ctx.font = heading(title.size);
 		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if (grid && style.rule) {
+		if (opening && style.rule) {
 			const y = top + title.rows.length * line + 3;
 			if (style.rule === 'double') {
 				ctx.fillRect(x, y, width, 2);

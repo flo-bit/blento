@@ -9,6 +9,7 @@ import type { ImageRef, ShareCard, ShareContent, Tile } from './card.ts';
 import type { ShareTheme } from './theme.ts';
 import { clean, plain } from '#lib/page/share-content.ts';
 import { fitGrid, type MiniGrid } from '#lib/page/miniature.ts';
+import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
 export { clean, plain } from '#lib/page/share-content.ts';
 
@@ -427,8 +428,9 @@ function mark(part: Part, t: ShareTheme): OgNode {
 					...style,
 					width,
 					height,
-					left: ((w - width) * px) / 1000,
-					top: ((h - height) * py) / 1000,
+					left: x + ((w - width) * px) / 1000,
+					top: y + ((h - height) * py) / 1000,
+					...(part.contain && { objectFit: 'contain' }),
 					objectPosition: `${px / 10}% ${py / 10}%`
 				}
 			);
@@ -436,22 +438,88 @@ function mark(part: Part, t: ShareTheme): OgNode {
 	}
 }
 
-function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNode {
+function miniature(
+	content: ShareContent,
+	grid: MiniGrid | MiniMedia,
+	t: ShareTheme,
+	natural: (cid: string) => number | undefined = () => undefined
+): OgNode {
 	const name = content.title ?? content.name;
 	const bio = plain(content.title ? content.name : content.description);
 	const identity = !!(name || bio || content.avatar);
-	const layout = fitGrid(
-		grid,
-		identity ? 758 : WIDTH - 72,
-		564,
-		grid.phone ? t.grid.margin : t.grid.wide,
-		t.grid.radius
-	);
+	const media = 'cards' in grid;
+	const rail =
+		media &&
+		(grid.layout === 'carousel' ||
+			grid.layout === 'Filmstrip' ||
+			(grid.layout === 'Grid' && grid.columns >= grid.cards.length && grid.cards.length >= 3));
+	const bleed = media && grid.layout === 'Justified' && !grid.rounded;
+	const layout = media
+		? fitMedia(
+				grid,
+				rail ? 1120 : identity ? (bleed ? 766 : 724) : WIDTH - 72,
+				rail ? 432 : bleed ? HEIGHT : 564,
+				t.grid.radius,
+				natural
+			)
+		: fitGrid(
+				grid,
+				identity ? 758 : WIDTH - 72,
+				564,
+				grid.phone ? t.grid.margin : t.grid.wide,
+				t.grid.radius
+			);
 	const width = Math.min(524, WIDTH - layout.width - 128);
 	const left = (WIDTH - width - layout.width - 48) / 2;
-	const offset = identity ? left + width + 48 : (WIDTH - layout.width) / 2;
+	const offset = identity
+		? bleed
+			? WIDTH - layout.width
+			: left + width + 48
+		: (WIDTH - layout.width) / 2;
+	// Clip only the media viewport. Bento positions (and shadows outside its
+	// cells) stay relative to the card itself.
+	const viewport = (cells: OgNode[]) =>
+		media
+			? [
+					box(
+						{
+							position: 'absolute',
+							left: rail ? (WIDTH - layout.width) / 2 : offset,
+							top: (HEIGHT - layout.height + (rail && identity ? 116 : 0)) / 2,
+							width: layout.width,
+							height: layout.height,
+							overflow: 'hidden'
+						},
+						cells
+					)
+				]
+			: cells;
 	return box({ ...surface(t), position: 'relative' }, [
+		rail &&
+			identity &&
+			box(
+				{
+					position: 'absolute',
+					left: 48,
+					top: 0,
+					height: 155,
+					width: 1104,
+					alignItems: 'center',
+					gap: 32
+				},
+				[
+					content.avatar && avatar(content, t, 98, false),
+					name &&
+						text(name, t, {
+							size: fit(name, 490, 1, 74, 40),
+							heading: true,
+							style: { maxWidth: 520 }
+						}),
+					bio && text(bio, t, { size: 27, lines: 2, style: { flexShrink: 1, maxWidth: 560 } })
+				]
+			),
 		identity &&
+			!rail &&
 			box(
 				{
 					position: 'absolute',
@@ -465,7 +533,12 @@ function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNo
 				},
 				[
 					content.avatar && avatar(content, { ...t, radius: 0 }, 162, false),
-					name && text(name, t, { size: fit(name, width, 2, 68, 42), lines: 2, heading: true }),
+					name &&
+						text(name, t, {
+							size: fit(name, width, 2, media ? 80 : 68, 42),
+							lines: 2,
+							heading: true
+						}),
 					name &&
 						t.grid.rule &&
 						box({
@@ -477,46 +550,50 @@ function placedBento(content: ShareContent, grid: MiniGrid, t: ShareTheme): OgNo
 					!bio && address(content, t, 26)
 				]
 			),
-		...layout.cells.map(({ x, y, w, h, radius, card }) =>
-			box(
-				{
-					position: 'absolute',
-					left: offset + x,
-					top: (HEIGHT - layout.height) / 2 + y,
-					width: w,
-					height: h,
-					overflow: 'hidden',
-					borderRadius: radius,
-					...(card.surface !== 'transparent' &&
-						t.shadow && {
-							boxShadow:
-								t.shadow === 'block'
-									? `${t.finish.shadowX}px 5px 0 ${t.finish.stroke}`
-									: '0 6px 12px rgba(0,0,0,0.15)'
-						})
-				},
-				[
-					...miniParts(card, w, h, t, layout.scale, radius, t.border).map((part) => mark(part, t)),
-					card.surface !== 'transparent' &&
-						t.border &&
-						box({
-							position: 'absolute',
-							left: 0,
-							top: 0,
-							width: w,
-							height: h,
-							borderRadius: radius,
-							opacity: t.finish.opacity,
-							border: `${t.border}px solid ${t.finish.stroke}`
-						})
-				]
+		...viewport(
+			layout.cells.map(({ x, y, w, h, radius, card }) =>
+				box(
+					{
+						position: 'absolute',
+						left: media ? x : offset + x,
+						top: media ? y : (HEIGHT - layout.height) / 2 + y,
+						width: w,
+						height: h,
+						overflow: 'hidden',
+						borderRadius: radius,
+						...(card.surface !== 'transparent' &&
+							t.shadow && {
+								boxShadow:
+									t.shadow === 'block'
+										? `${t.finish.shadowX}px 5px 0 ${t.finish.stroke}`
+										: '0 6px 12px rgba(0,0,0,0.15)'
+							})
+					},
+					[
+						...miniParts(card, w, h, t, layout.scale, radius, t.border).map((part) =>
+							mark(part, t)
+						),
+						card.surface !== 'transparent' &&
+							t.border &&
+							box({
+								position: 'absolute',
+								left: 0,
+								top: 0,
+								width: w,
+								height: h,
+								borderRadius: radius,
+								opacity: t.finish.opacity,
+								border: `${t.border}px solid ${t.finish.stroke}`
+							})
+					]
+				)
 			)
 		)
 	]);
 }
 
 function bento(content: ShareContent, t: ShareTheme): OgNode {
-	if (content.grid) return placedBento(content, content.grid, t);
+	if (content.grid) return miniature(content, content.grid, t);
 	const unit = 170,
 		gap = 18;
 	const grid = 3 * unit + 2 * gap;
@@ -791,7 +868,7 @@ function links(content: ShareContent, t: ShareTheme): OgNode {
 	]);
 }
 
-export function layoutNode(card: ShareCard): OgNode {
+export function layoutNode(card: ShareCard, natural?: (cid: string) => number | undefined): OgNode {
 	const { content, theme } = card;
 	switch (card.layout) {
 		case 'profile':
@@ -799,7 +876,9 @@ export function layoutNode(card: ShareCard): OgNode {
 		case 'bento':
 			return bento(content, theme);
 		case 'gallery':
-			return gallery(content, theme);
+			return content.media
+				? miniature(content, content.media, theme, natural)
+				: gallery(content, theme);
 		case 'cover':
 			return cover(content, theme);
 		case 'editorial':
@@ -819,7 +898,14 @@ export function cardImages(card: ShareCard): ImageRef[] {
 		}
 		if (node.type === 'container') node.children?.forEach(walk);
 	};
-	walk(layoutNode(card));
+	// Row breaks depend on the pictures themselves. Load the bounded window,
+	// not whichever cells happen to fit before we know the aspect ratios.
+	if (card.layout === 'gallery' && card.content.media) {
+		const { avatar, media } = card.content;
+		if (avatar) refs.set(imageKey(avatar), avatar);
+		for (const item of media.cards)
+			if ('image' in item && item.image) refs.set(imageKey(item.image), item.image);
+	} else walk(layoutNode(card));
 	return [...refs.values()];
 }
 

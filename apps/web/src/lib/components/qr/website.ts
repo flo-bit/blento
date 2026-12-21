@@ -13,6 +13,7 @@ export type StoryDetails = {
 	links: string[];
 	avatar?: string;
 	grid?: import('#lib/page/miniature.ts').MiniGrid;
+	media?: import('#lib/page/miniature-media.ts').MiniMedia;
 };
 export type PublishedWebsite = {
 	did: string;

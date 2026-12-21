@@ -78,6 +78,9 @@ export interface DocumentData {
  * components render it; `body` says which component draws the inside.
  */
 export interface Leaf {
+	/** Optional on older stored views. Never resolve an embed to fill these. */
+	media?: { title?: string; image?: { cid: string } };
+	hidden?: true;
 	splitSide?: import('./split.ts').SplitSide;
 	frame?: SectionLook;
 	type: 'leaf';

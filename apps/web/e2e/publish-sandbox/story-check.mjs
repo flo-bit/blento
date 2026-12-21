@@ -26,7 +26,22 @@ const examples = [
 	['grid&theme=Blueprint&colors=Diazo', 'light', 1280],
 	['grid&theme=Blueprint&colors=Diazo', 'dark', 390],
 	['grid&theme=Candy&colors=Bonbon', 'light', 1280],
-	['grid&theme=Candy&colors=Bonbon', 'light', 390]
+	['grid&theme=Candy&colors=Bonbon', 'light', 390],
+	['gallery', 'light', 390],
+	['carousel', 'dark', 1280, 'rail'],
+	['carousel', 'light', 390, 'rail'],
+	['gallery&theme=Blueprint&colors=Diazo', 'dark', 390, 'framed'],
+	['gallery&theme=Scrapbook', 'light', 1280, 'masonry'],
+	['grid', 'light', 1280, 'media-grid'],
+	['grid', 'light', 390, 'media-grid'],
+	['music', 'dark', 1280],
+	['music', 'dark', 390],
+	['grid', 'light', 1280, 'players'],
+	['grid', 'light', 390, 'players'],
+	['gallery', 'dark', 390, 'sparse'],
+	['grid&theme=Blueprint&colors=Diazo', 'light', 390, 'profile-gallery'],
+	['carousel', 'light', 1280, 'rail'],
+	['gallery&theme=Blueprint&colors=Diazo', 'dark', 1280, 'framed']
 ];
 
 // Change only the starter written by this test's fresh homepage. Neither the fixture
@@ -94,6 +109,93 @@ function changeStarter(variant) {
 	};
 }
 
+// Reuse actual starter uploads, including their IDs, in other saved layouts.
+// This runs in the test browser only, before normal editing, review and publication.
+function mediaStarter(variant) {
+	const put = IDBObjectStore.prototype.put;
+	IDBObjectStore.prototype.put = function (value, key) {
+		if (this.name !== 'local' || key !== 'draft') return put.call(this, value, key);
+		const doc = value.doc;
+		const page = doc.pages[0].value;
+		const sections = page.sections;
+		const flow = (preset, children, block) => ({
+			id: 'media-opening',
+			kind: 'container',
+			preset,
+			children,
+			layout: { $type: 'page.atmo.layout#flow', direction: 'vertical' },
+			style: { section: { width: 'wide' }, block }
+		});
+		if (variant === 'rail') {
+			// The Paper Zoo starter itself is three Split sections, not a Carousel.
+			const slides = sections.map((section) => section.children[2]);
+			page.sections = [flow('carousel', slides, { size: 'Large', gap: 'Medium' })];
+		} else if (['masonry', 'framed', 'sparse'].includes(variant)) {
+			const photos = sections[1].children.reverse();
+			if (variant === 'sparse') photos.splice(1);
+			photos[0].label = 'Sunset';
+			photos[0].style = { imageFrame: { ratio: 'portrait', x: 680, y: 720, zoom: 132 } };
+			sections[1] = flow('gallery', photos, {
+				layout: variant === 'masonry' ? 'Masonry' : 'Grid',
+				columns: 3,
+				gapPx: 18,
+				rounded: true,
+				frameHeight: 125
+			});
+		} else {
+			const grid = sections[1];
+			const photo = (name) => grid.children.find((child) => child.id === `preview-${name}`);
+			const embed = (id, uri, title, provider = 'plyrfm') => ({
+				id,
+				kind: 'leaf',
+				content: { $type: 'page.atmo.content#embed', uri, provider, ...(title && { title }) }
+			});
+			const cell = ([x, y, width, height]) => ({ x, y, width, height });
+			const place = (node, phone, wide) => ({
+				...node,
+				placement: { $type: 'page.atmo.placement#gridCell', default: cell(phone), wide: cell(wide) }
+			});
+			const video = embed(
+				'film',
+				'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+				'Spring',
+				'youtube'
+			);
+			const track = embed('track', 'https://plyr.fm/track/1', 'Transit');
+			const album = embed(
+				'album',
+				'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s'
+			);
+			album.style = { look: 'album' };
+			if (variant === 'profile-gallery') {
+				const photos = [photo('city'), photo('fuji')];
+				for (const node of photos) delete node.placement;
+				sections[1] = flow('gallery', photos, { layout: 'Grid', columns: 1, frameHeight: 70 });
+			} else if (variant === 'players') {
+				const playlist = embed('playlist', 'https://plyr.fm/playlist/pls_abc', 'Late shifts');
+				playlist.fallback = { title: 'Late shifts' };
+				// The private pending sleeve must only appear after the real upload.
+				const sleeve = doc.tasks.find((task) => task.node === 'preview-city');
+				Object.assign(sleeve, { node: playlist.id, field: 'fallback.image' });
+				grid.children = [video, track, album, playlist].map((node, i) =>
+					place(node, [0, i * 4, 8, 4], [(i % 2) * 4, Math.floor(i / 2) * 3, 4, 3])
+				);
+			} else {
+				grid.children = [
+					place(photo('city'), [0, 0, 8, 5], [0, 0, 4, 4]),
+					place(video, [0, 5, 4, 3], [4, 0, 4, 2]),
+					place(track, [4, 5, 4, 3], [4, 2, 4, 2]),
+					place(photo('fuji'), [0, 8, 3, 5], [0, 4, 3, 3]),
+					place(album, [3, 8, 5, 5], [3, 4, 5, 3])
+				];
+			}
+		}
+		const kept = new Set(page.sections.flatMap((s) => (s.children ?? []).map((node) => node.id)));
+		doc.tasks = doc.tasks.filter((task) => kept.has(task.node));
+		return put.call(this, value, key);
+	};
+}
+
 // Sample the starter map away from labels and the pin. Its saturated orange
 // roads are absent from both the symbolic fallback and the page background.
 async function checkWatercolor(bytes, left, top) {
@@ -108,11 +210,25 @@ async function checkWatercolor(bytes, left, top) {
 	expect(roads).toBeGreaterThan(100);
 }
 
+// The cyan sky in the playlist sleeve is absent from the pending record and the disc placeholder.
+async function sleevePixels(bytes, left, top) {
+	const rgb = await sharp(bytes)
+		.extract({ left, top, width: 200, height: 160 })
+		.removeAlpha()
+		.raw()
+		.toBuffer();
+	let sky = 0;
+	for (let i = 0; i < rgb.length; i += 3)
+		if (rgb[i] < 60 && rgb[i + 1] > 80 && rgb[i + 2] > 180) sky++;
+	return sky;
+}
+
 // The public and editor addresses may differ. Compare the composition above the address.
 const composition = (png) =>
 	sharp(png).extract({ left: 0, top: 0, width: 1080, height: 1300 }).raw().toBuffer();
 try {
 	for (const [index, [choice, colorScheme, width, variant]] of examples.entries()) {
+		if (process.env.ONLY && !process.env.ONLY.split(',').includes(String(index))) continue;
 		const label = `${index}-${choice.split('&')[0]}-${colorScheme}-${width}`;
 		const context = await browser.newContext({
 			viewport: { width, height: 844 },
@@ -129,6 +245,17 @@ try {
 				problems.push(e.message);
 			});
 			p.on('console', (m) => {
+				// The live YouTube card's poster is denied by CSP before it reaches the network.
+				// Any actual external request still fails the route guard below.
+				if (
+					(variant === 'media-grid' || variant === 'players') &&
+					m
+						.text()
+						.startsWith(
+							"Loading the image 'https://i.ytimg.com/vi/WhWc3b3KhnY/hqdefault.jpg' violates the following Content Security Policy directive:"
+						)
+				)
+					return;
 				if (m.type() === 'error' && !m.text().includes('AJAXError: Offline publishing sandbox')) {
 					console.error(m.text());
 					problems.push(m.text());
@@ -178,8 +305,21 @@ try {
 			return bytes;
 		};
 		try {
-			const grid = choice.startsWith('grid');
-			if (variant === 'edited') await page.emulateMedia({ colorScheme: 'light' });
+			const mediaVariant = [
+				'rail',
+				'framed',
+				'masonry',
+				'sparse',
+				'media-grid',
+				'players',
+				'profile-gallery'
+			].includes(variant);
+			const grid = choice.startsWith('grid') && !mediaVariant;
+			const darkDesign =
+				variant === 'edited' ||
+				(colorScheme === 'dark' &&
+					(variant === 'framed' || variant === 'rail' || choice === 'music'));
+			if (darkDesign) await page.emulateMedia({ colorScheme: 'light' });
 			await page.goto(origin + '/?layout=' + choice);
 			const checkMap = async (p) => {
 				const map = p.locator('img[data-map-snapshot]');
@@ -188,20 +328,23 @@ try {
 			};
 			if (grid) await checkMap(page);
 			if (variant === 'edited' || variant === 'mixed') await page.evaluate(changeStarter, variant);
+			if (mediaVariant) await page.evaluate(mediaStarter, variant);
 			await page
 				.getByRole('button', { name: /Start editing:/ })
 				.first()
 				.click();
 			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
 			if (grid) await checkMap(page);
-			if (variant === 'edited') {
+			if (darkDesign) {
 				await button('Design').click();
 				const picker = page.getByRole('dialog', { name: 'Design' });
 				const dark = button('Use dark colors');
 				if (!(await dark.isVisible())) await button('Use light colors').click();
 				await dark.click();
-				await picker.getByRole('button', { name: /^Customize/ }).click();
-				await picker.getByRole('combobox', { name: 'Corners', exact: true }).selectOption('lg');
+				if (variant === 'edited') {
+					await picker.getByRole('button', { name: /^Customize/ }).click();
+					await picker.getByRole('combobox', { name: 'Corners', exact: true }).selectOption('lg');
+				}
 				await button('Done').click();
 				await page.emulateMedia({ colorScheme });
 				await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
@@ -229,6 +372,7 @@ try {
 			const og = Buffer.from(src.split(',')[1], 'base64');
 			await writeFile(join(out, label + '-og.jpg'), og);
 			if (grid && !variant) await checkWatercolor(og, 838, 116);
+			if (variant === 'players') expect(await sleevePixels(og, 850, 330)).toBe(0);
 			await shot('first');
 			if (width === 1280 && colorScheme === 'light' && !variant) {
 				await page.emulateMedia({ colorScheme: 'dark' });
@@ -282,13 +426,28 @@ try {
 				if (variant === 'edited')
 					await expect(live.getByText('Notes from the night train')).toBeVisible();
 			}
+			if (variant === 'rail') await expect(live.locator('[data-layout=carousel]')).toBeVisible();
+			if (variant === 'players' || variant === 'media-grid' || choice === 'music') {
+				await expect(live.locator('.grid-card')).toHaveCount(
+					variant === 'players' ? 4 : variant === 'media-grid' ? 5 : 3
+				);
+				await expect(live.locator('iframe')).toHaveCount(0);
+			}
+			await live.evaluate(async () => {
+				await Promise.allSettled([...document.images].map((img) => img.decode()));
+			});
 			await shot('page', live);
 			const sandbox = await live.locator('.sandbox').boundingBox();
 			const share = button('Share', live);
 			expect(sandbox.x + sandbox.width).toBeLessThan((await share.boundingBox()).x);
 			await share.click();
 			const published = await download('public', live);
-			if (grid) expect((await composition(published)).equals(await composition(first))).toBe(true);
+			if (variant === 'players') {
+				for (const png of [first, published])
+					expect(await sleevePixels(png, 95, 1440)).toBeGreaterThan(1000);
+			}
+			if (grid || mediaVariant || choice === 'music' || choice === 'gallery')
+				expect((await composition(published)).equals(await composition(first))).toBe(true);
 			await shot('public-share', live);
 			await live.close();
 			await page.bringToFront();

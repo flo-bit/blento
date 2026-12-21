@@ -15,11 +15,13 @@ type Palette = {
 	onAccent: string;
 	dark: boolean;
 	finish: MiniFinish;
+	scrapbook?: boolean;
+	secondary: string;
 };
 export type Part = Box &
 	(
 		| { kind: 'rect'; fill: string; radius: number; opacity: number }
-		| { kind: 'image'; cid: string; frame?: ImageFrame }
+		| { kind: 'image'; cid: string; frame?: ImageFrame; contain?: boolean }
 		| { kind: 'art'; art: Art; cid: string; light: boolean }
 		| { kind: 'icon'; platform: string; color: '#ffffff' | '#000000' }
 		| {
@@ -179,11 +181,176 @@ export function miniParts(
 			line(wrap(title, 23, 1)[0], size, caption, ink, true, 'center', 1, w * 0.04);
 			break;
 		}
-		case 'photo':
-			if (card.image) parts.push({ kind: 'image', ...all, cid: card.image.cid, frame: card.frame });
+		case 'photo': {
+			if (card.image)
+				parts.push({
+					kind: 'image',
+					...all,
+					cid: card.image.cid,
+					frame: card.frame,
+					contain: card.contain
+				});
 			else rect(theme.ink, all, 0, 0.1);
+			if (card.surface !== 'transparent' && theme.scrapbook) {
+				const mount = Math.min(w * 0.03, 7 * scale, h / 4);
+				rect(fill, { x: 0, y: 0, w, h: mount });
+				rect(fill, { x: 0, y: h - 2 * mount, w, h: mount * 2 });
+				rect(fill, { x: 0, y: 0, w: mount, h });
+				rect(fill, { x: w - mount, y: 0, w: mount, h });
+				const tape = Math.min(w * 0.34, 110 * scale);
+				rect(theme.secondary, { x: (w - tape) / 2, y: 0, w: tape, h: mount * 2 }, 0, 0.65);
+			}
 			label(card.label);
+			if (card.caption) {
+				const size = Math.min(32, edge * 0.105);
+				rect('#00000088', { x: 0, y: h - 2 * size, w, h: 2 * size });
+				line(
+					wrap(card.caption, Math.floor((w * 1.4) / size), 1)[0],
+					size,
+					h - size,
+					'#ffffff',
+					false,
+					'left',
+					1,
+					size * 0.6
+				);
+			}
 			break;
+		}
+		case 'player': {
+			const play = (cx: number, cy: number, r: number, youtube = false) => {
+				const wide = youtube ? r * 1.42 : r;
+				rect(
+					youtube ? '#ff0033' : '#ffffff',
+					{ x: cx - wide, y: cy - r, w: 2 * wide, h: 2 * r },
+					youtube ? r * 0.5 : r
+				);
+				parts.push({
+					kind: 'art',
+					art: 'play',
+					light: youtube,
+					cid: '',
+					x: cx - r * 0.57,
+					y: cy - r * 0.57,
+					w: r * 1.14,
+					h: r * 1.14
+				});
+			};
+			if (card.face === 'video' || (card.face === 'artwork' && card.image)) {
+				rect('#18181b');
+				if (card.image) parts.push({ kind: 'image', ...all, cid: card.image.cid });
+				play(
+					w / 2,
+					h * (card.title?.length ? 0.43 : 0.5),
+					edge * 0.16,
+					card.provider === 'YouTube'
+				);
+				if (card.title) {
+					const size = Math.min(35, edge * 0.14, w * 0.085);
+					if (card.image) rect('#00000099', { x: 0, y: h - 2 * size, w, h: 2 * size });
+					line(
+						wrap(card.title, Math.floor((w * 1.4) / size), 1)[0],
+						size,
+						h - size * 1.1,
+						'#ffffff',
+						true,
+						'center',
+						1,
+						w * 0.05
+					);
+				}
+				break;
+			}
+			const wide = w >= h * 1.42;
+			const pad = edge * 0.075;
+			const sleeve = wide ? Math.min(h - 2 * pad, w * 0.4) : Math.min(w - 2 * pad, h * 0.53);
+			const cover = {
+				x: wide ? pad : (w - sleeve) / 2,
+				y: wide ? (h - sleeve) / 2 : pad,
+				w: sleeve,
+				h: sleeve
+			};
+			if (card.image) parts.push({ kind: 'image', ...cover, cid: card.image.cid });
+			else {
+				rect(ink, cover, sleeve * 0.04, 0.09);
+				parts.push({ kind: 'art', art: 'disc', light: true, cid: '', ...cover });
+			}
+			const transport = card.face === 'album' && edge > 170 && (wide || h >= w * 1.35);
+			if (transport && !card.image) {
+				const r = sleeve * 0.16;
+				rect(
+					theme.accent,
+					{ x: cover.x + sleeve / 2 - r, y: cover.y + sleeve / 2 - r, w: 2 * r, h: 2 * r },
+					r
+				);
+			} else if (!transport) play(cover.x + sleeve * 0.5, cover.y + sleeve * 0.5, sleeve * 0.165);
+			const x = wide ? cover.x + sleeve + pad : pad;
+			const width = w - x - pad;
+			const controls = transport ? edge * 0.19 : 0;
+			const center = (h + (wide ? 0 : pad + sleeve) - controls) / 2;
+			const title = card.title || card.edition || card.provider;
+			const size = Math.min(
+				wide ? (h - controls) * 0.23 : (h - controls) * 0.105,
+				width * 0.19,
+				(width * 1.6) / Math.min(16, title.length),
+				wide ? 58 : 70
+			);
+			const align = wide ? 'left' : 'center';
+			const subtitle = card.artist || (title !== card.provider ? card.provider : '');
+			const info = card.artist && `${card.provider}   ${card.edition}`;
+			if (info)
+				line(
+					info,
+					Math.min(size * 0.48, width / 12),
+					center - size * 1.1,
+					ink,
+					false,
+					align,
+					0.84,
+					x,
+					width
+				);
+			line(
+				wrap(title, Math.max(3, Math.floor((width * 1.65) / size)), 1)[0],
+				size,
+				center - (info ? 0 : subtitle ? size * 0.36 : 0),
+				ink,
+				true,
+				align,
+				1,
+				x,
+				width
+			);
+			if (subtitle)
+				line(
+					subtitle,
+					size * 0.54,
+					center + size * (info ? 1 : 0.62),
+					ink,
+					false,
+					align,
+					0.84,
+					x,
+					width
+				);
+			if (transport) {
+				const r = controls * 0.36,
+					cy = h - pad - r;
+				rect(ink, { x, y: cy - r, w: r * 2, h: r * 2 }, r);
+				parts.push({
+					kind: 'art',
+					art: 'play',
+					light: !theme.dark,
+					cid: '',
+					x: x + r * 0.43,
+					y: cy - r * 0.57,
+					w: r * 1.14,
+					h: r * 1.14
+				});
+				rect(ink, { x: x + r * 3, y: cy - r * 0.1, w: width - r * 3, h: r * 0.2 }, r, 0.25);
+			}
+			break;
+		}
 		case 'map': {
 			if (card.image) {
 				parts.push({ kind: 'image', ...all, cid: card.image.cid });

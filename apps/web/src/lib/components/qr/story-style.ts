@@ -35,6 +35,10 @@ export function storyStyle(theme: ThemeView = siteTheme({})) {
 			avatarRound: px(get('theme-avatar-radius')) > 0,
 			rule,
 			ink,
+			scrapbook:
+				theme.attributes['data-card-theme'] === 'Scrapbook' &&
+				theme.attributes['data-surface'] === 'elevated' &&
+				shadow === 'lift',
 			accent: get('design-accent') || get('accent-500'),
 			secondary,
 			finish: miniFinish({

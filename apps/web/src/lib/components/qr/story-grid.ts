@@ -1,4 +1,5 @@
 import type { MiniGrid } from '#lib/page/miniature.ts';
+import { fitMedia, type MiniMedia } from '#lib/page/miniature-media.ts';
 import { miniParts, type Part } from '#lib/page/cards/miniature-parts.ts';
 import { iconArt, miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import type { StoryStyle } from './story-style.ts';
@@ -52,8 +53,9 @@ function paint(
 			const media = part.kind === 'image' ? images.get(part.cid) : art.get(part);
 			if (!media) return;
 			const contain =
+				(part.kind === 'image' && part.contain) ||
 				part.kind === 'icon' ||
-				(part.kind === 'art' && (part.art === 'drawing' || part.art === 'analog'));
+				(part.kind === 'art' && part.art !== 'map' && part.art !== 'wash');
 			const frame = part.kind === 'image' ? part.frame : undefined;
 			const fit = contain ? Math.min : Math.max;
 			const scale = fit(w / media.width, h / media.height);
@@ -65,12 +67,20 @@ function paint(
 			const ratio = scale / fit(w / media.width, phoneHeight / media.height);
 			const offset = (size: number, original: number, image: number, position = 500) => {
 				const center = (size - image) / 2;
-				if (!frame) return center;
+				if (!frame || contain) return center;
 				return Math.min(
 					0,
 					Math.max(size - image, center + (original * ratio - image) * (position / 1000 - 0.5))
 				);
 			};
+			// Album sleeves have a smaller crop than the outer card clip.
+			const inset = part.kind === 'image' && (x !== 0 || y !== 0);
+			if (inset) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.rect(x, y, w, h);
+				ctx.clip();
+			}
 			ctx.drawImage(
 				media,
 				x + offset(w, w, width, frame?.x),
@@ -78,6 +88,7 @@ function paint(
 				width,
 				height
 			);
+			if (inset) ctx.restore();
 			return;
 		}
 		case 'line': {
@@ -106,31 +117,55 @@ export const margin = (1080 - column) / 2;
 
 /** Keep the phone's tracks, varying row pitch instead of scaling down the whole
  * column. Photos still cover their individual frames and artwork stays square. */
-export function storyLayout(
+function phoneGrid(
 	grid: MiniGrid,
-	profile: number,
-	address: number,
+	available: number,
 	style: Pick<StoryStyle, 'gridMargin' | 'gridRadius'>
 ) {
 	const scale = column / 374;
 	const gap = Math.min(36, 2 * style.gridMargin * scale);
 	const pitch = (column + gap) / grid.columns;
-	const spacing = 48;
-	const available = 1920 - margin * 2 - profile - address - 2 * spacing;
 	const row = Math.min((available + gap) / grid.rows, pitch * 1.25);
-	const height = row * grid.rows - gap;
-	const top = margin + (available - height) / 2;
 	return {
-		top,
-		address: top + profile + height + 2 * spacing,
+		scale,
+		height: row * grid.rows - gap,
 		cells: grid.cells.map(({ x, y, w, h, card }) => ({
-			x: margin + x * pitch,
-			y: top + profile + spacing + y * row,
+			x: x * pitch,
+			y: y * row,
 			w: w * pitch - gap,
 			h: h * row - gap,
 			phoneHeight: h * pitch - gap,
 			radius: Math.min(style.gridRadius * scale, (Math.min(w * pitch, h * row) - gap) / 2),
 			card
+		}))
+	};
+}
+
+/** One column and one address baseline for both placed and flowing openings.
+ * Media already uses the available frame, so it needs no phone crop adjustment. */
+export function storyLayout(
+	opening: MiniGrid | MiniMedia,
+	profile: number,
+	address: number,
+	style: Pick<StoryStyle, 'gridMargin' | 'gridRadius'>,
+	natural: (cid: string) => number | undefined = () => undefined
+) {
+	const spacing = 48;
+	const available = 1920 - margin * 2 - profile - address - 2 * spacing;
+	const { scale, height, cells } =
+		'cards' in opening
+			? fitMedia(opening, column, available, style.gridRadius, natural)
+			: phoneGrid(opening, available, style);
+	const top = margin + (available - height) / 2;
+	return {
+		top,
+		scale,
+		address: top + profile + height + 2 * spacing,
+		cells: cells.map((cell) => ({
+			...cell,
+			x: margin + cell.x,
+			y: top + profile + spacing + cell.y,
+			phoneHeight: 'phoneHeight' in cell ? cell.phoneHeight : cell.h
 		}))
 	};
 }
@@ -152,7 +187,7 @@ export async function storyGrid(
 			w / print,
 			h / print,
 			style,
-			column / 374 / print,
+			layout.scale / print,
 			rest.radius / print,
 			style.border / print
 		);
