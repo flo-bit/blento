@@ -47,7 +47,7 @@ export type MiniRows = {
 export const isRows = (value: object | undefined): value is MiniRows =>
 	!!value && Array.isArray((value as MiniRows).rows);
 
-const words = (value: unknown, limit = 60) => printable(value, limit, 512);
+const words = (value: unknown, limit = 60) => printable(value, limit);
 const aligned = (value: unknown): Align =>
 	value === 'center' || value === 'right' ? value : 'left';
 
@@ -58,7 +58,7 @@ export function prose(raw: unknown, limit = 8): Block[] {
 	const blocks: Block[] = [];
 	let open: string[] = [];
 	const add = (lines: string[], extra: Partial<Block> = {}) => {
-		const text = printable(lines.join('\n'), extra.heading ? 90 : 320, 4096);
+		const text = printable(lines.join('\n'), extra.heading ? 90 : 320);
 		if (text && blocks.length < limit) blocks.push({ text, ...extra });
 	};
 	const close = () => {
