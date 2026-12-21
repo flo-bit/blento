@@ -347,7 +347,10 @@ const LATEST_CARDS: Record<string, (node: AnyNode) => Card> = {
 	'io.zzstoatzz.status.record': () => card('bufoStatus'),
 	'place.stream.livestream': (node) =>
 		card('latestLivestream', { href: str(obj(node.fallback).uri) }),
-	[FOR_MY_COLLECTION]: () => card('forMyActivity')
+	[FOR_MY_COLLECTION]: (node) => {
+		const repo = str(obj(obj(node.content).context).repo);
+		return card('forMyActivity', repo ? { repo } : {});
+	}
 };
 
 function recordRef(node: AnyNode, ctx: ItemContext): Mapped {

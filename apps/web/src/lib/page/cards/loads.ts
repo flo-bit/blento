@@ -332,16 +332,19 @@ export async function atmochiPet(node: PageNode, sources: SourceReader) {
 	return readPet(data.value, did, (record as { endpoint?: string }).endpoint) ?? undefined;
 }
 
-/** The owner's last 100 activities, as the week card reads them. */
-const lastActivities = (sources: SourceReader) =>
-	recordList(
+/** The last 100 activities of `repo` (absent: the owner), as the week card reads them. */
+function lastActivities(sources: SourceReader, repo?: string) {
+	const input = repoRecords(FOR_MY_COLLECTION, 100);
+	if (repo) Object.assign(input.source, { repo });
+	return recordList(
 		{
 			id: 'activities',
 			kind: 'container',
-			...listNode(repoRecords(FOR_MY_COLLECTION, 100), recordsBinding('compact'))
+			...listNode(input, recordsBinding('compact'))
 		} as PageNode,
 		sources
 	);
+}
 
 /**
  * The activity a for-my card shows: the one picked, or the latest. Null when there is none. Record
@@ -349,8 +352,10 @@ const lastActivities = (sources: SourceReader) =>
  * keys), so the latest is the newest start among the last activities written.
  */
 export async function forMyActivity(node: PageNode, sources: SourceReader) {
-	if (obj(node.content).context) {
-		const list = await lastActivities(sources);
+	const context = obj(node.content).context;
+	if (context) {
+		const repo = obj(context).repo;
+		const list = await lastActivities(sources, typeof repo === 'string' ? repo : undefined);
 		return list && (readActivities(list)[0] ?? null);
 	}
 	const { record } = await sources.resolveNode(node);

@@ -2,12 +2,13 @@ import { expect, it } from 'vitest';
 import { validateRecord } from '@atmo-dev/kit/page';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { toLeaf, type AnyNode } from '../page/bridge/item.ts';
-import { forMyActivity, forMyWeek } from './for-my.ts';
+import { forMyActivity, forMyWeek, parseActivityInput } from './for-my.ts';
 import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { elements, registry } from './registry.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const other = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
 const marathon = `at://${did}/space.for-my.activity/3mqypbn3hxcmj`;
 const latest = {
 	$type: 'page.atmo.content#recordRef',
@@ -83,6 +84,51 @@ it('adds the latest activity, pins one by its record key and publishes both', as
 	const again = find((await publish()).sections, id)!;
 	expect(again.content).toEqual(latest);
 	expect(leaf(again)).toMatchObject({ item: { cardType: 'forMyActivity' } });
+});
+
+it('pins and follows another account’s activities, and publishes both', async () => {
+	const { ed, publish } = await editor();
+	expect(ed.addElement(elements.find((entry) => entry.type === forMyActivity)!)).toHaveProperty(
+		'id'
+	);
+	const id = ed.selected!;
+	const node = () => ed.find(id)!.node;
+	const theirs = `at://${other}/space.for-my.activity/3n553towzrcit`;
+
+	expect(ed.editCard(node(), { uri: theirs })).toBeFalsy();
+	expect(forMyActivity.read(find((await publish()).sections, id) as never)).toEqual({
+		uri: theirs
+	});
+
+	expect(ed.editCard(node(), { repo: other })).toBeFalsy();
+	const saved = find((await publish()).sections, id)!;
+	expect(saved.content).toEqual({ ...latest, context: { ...latest.context, repo: other } });
+	expect(forMyActivity.match(saved as never)).toBe(true);
+	expect(forMyActivity.read(saved as never)).toEqual({ repo: other });
+	expect(leaf(saved)).toMatchObject({
+		item: { cardType: 'forMyActivity', cardData: { repo: other } }
+	});
+
+	// The owner's own account is the plain latest.
+	expect(ed.editCard(node(), { repo: did })).toBeFalsy();
+	expect(node().content).toEqual(latest);
+});
+
+it('reads an account and a record key from what is pasted', () => {
+	const rkey = '3n553towzrcit';
+	for (const [input, expected] of [
+		[rkey, { rkey }],
+		['@jyc.dev', { account: 'jyc.dev' }],
+		[other, { account: other }],
+		[`at://${other}`, { account: other, rkey: undefined }],
+		[`at://jyc.dev/space.for-my.activity/${rkey}`, { account: 'jyc.dev', rkey }],
+		[`at://${other}/app.bsky.feed.post/${rkey}`, { account: other, rkey: undefined }],
+		[`https://kimbia.app/${other}/activity/${rkey}?ref=x`, { account: other, rkey }],
+		[`https://treeline.world/activity/${other}/${rkey}/`, { account: other, rkey }],
+		['https://bsky.app/profile/jyc.dev', { account: 'jyc.dev', rkey: undefined }],
+		['  ', {}]
+	] as const)
+		expect(parseActivityInput(input)).toEqual(expected);
 });
 
 it('adds the week card as a list of the owner activities that reads back as itself', async () => {

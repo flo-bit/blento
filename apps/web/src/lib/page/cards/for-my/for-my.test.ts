@@ -10,6 +10,7 @@ import {
 	readActivity
 } from './activity.ts';
 import { checkRelayed, clientLink, readClient } from './client.ts';
+import { forMyActivity } from '../loads.ts';
 
 const DID = 'did:plc:gxtm42yvxkrx7bygfcxwttd2';
 const KIMBIA = 'https://kimbia.app/client-metadata.json';
@@ -166,5 +167,41 @@ describe('the app that wrote it', () => {
 		expect(clientLink(client, 'at://not a did/space.for-my.activity/x/y')).toBe(
 			'https://kimbia.app/'
 		);
+	});
+});
+
+describe('the latest activity', () => {
+	it('reads the last activities of the account the card follows', async () => {
+		const read: unknown[] = [];
+		const sources = {
+			resolveNode: async (node: { inputs?: { source: unknown }[] }) => {
+				read.push(node.inputs?.[0]?.source);
+				return {};
+			}
+		} as never;
+		const latest = (repo?: string) =>
+			({
+				id: 'n',
+				kind: 'leaf',
+				content: {
+					$type: 'page.atmo.content#recordRef',
+					context: {
+						$type: 'page.atmo.source#latestRecord',
+						collection: 'space.for-my.activity',
+						...(repo && { repo })
+					}
+				}
+			}) as never;
+		await forMyActivity(latest(), sources);
+		await forMyActivity(latest(DID), sources);
+		expect(read).toEqual([
+			{ $type: 'page.atmo.source#repoRecords', collection: 'space.for-my.activity', limit: 100 },
+			{
+				$type: 'page.atmo.source#repoRecords',
+				collection: 'space.for-my.activity',
+				limit: 100,
+				repo: DID
+			}
+		]);
 	});
 });

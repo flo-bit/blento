@@ -4,6 +4,40 @@ import { CARD_KINDS } from '../page/bridge/kinds.ts';
 import { FOR_MY_COLLECTION } from '../page/cards/for-my/activity.ts';
 
 const AT_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/;
+// for-my record keys are TIDs.
+const TID = /^[2-7a-j][2-7a-z]{12}$/;
+export const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]{1,2048}$/;
+const CLUTTER = /^@|[?#].*$|\/+$/g;
+const AT = /^at:\/\//;
+const WEB = /^https?:\/\/[^/]+/;
+
+/**
+ * What was pasted in an activity card's field: an account (handle or DID, alone, in an AT URI or a
+ * profile link) and an activity's record key, either of which may be missing. App links carry the
+ * DID (Kimbia: `/{did}/activity/{rkey}`, Treeline: `/activity/{did}/{rkey}`).
+ */
+export function parseActivityInput(value: string): { account?: string; rkey?: string } {
+	const text = value.trim().replace(CLUTTER, '');
+	if (!text) return {};
+	if (AT.test(text)) {
+		const [account, collection, rkey] = text.replace(AT, '').split('/');
+		return {
+			account,
+			rkey: collection === FOR_MY_COLLECTION && TID.test(rkey ?? '') ? rkey : undefined
+		};
+	}
+	if (WEB.test(text)) {
+		const path = text.replace(WEB, '').split('/').filter(Boolean);
+		const profile = path.indexOf('profile');
+		const last = path.at(-1);
+		return {
+			account:
+				path.find((part) => DID.test(part)) ?? (profile >= 0 ? path[profile + 1] : undefined),
+			rkey: last && TID.test(last) ? last : undefined
+		};
+	}
+	return TID.test(text) ? { rkey: text } : { account: text };
+}
 const obj = (value: unknown): Record<string, unknown> =>
 	value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 
@@ -24,8 +58,8 @@ function parts(
 }
 
 /**
- * One activity from the owner's `space.for-my.activity` records: the newest (`latestRecord`), or
- * the one picked (`uri`, a record reference), such as a race.
+ * One `space.for-my.activity` record: the newest of the owner or of `repo` (`latestRecord`), or
+ * the one picked (`uri`, a record reference, any account's), such as a race.
  */
 export const forMyActivity: CoreCardType = {
 	type: 'forMyActivity',
@@ -51,8 +85,10 @@ export const forMyActivity: CoreCardType = {
 		);
 	},
 	read(node) {
-		const uri = obj(node.content).uri;
-		return typeof uri === 'string' ? { uri } : {};
+		const content = obj(node.content);
+		const repo = obj(content.context).repo;
+		if (typeof content.uri === 'string') return { uri: content.uri };
+		return typeof repo === 'string' ? { repo } : {};
 	},
 	write: (settings, ctx) => parts('forMyActivity', settings, ctx),
 	create: { blank: () => ({}) }

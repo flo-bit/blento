@@ -635,7 +635,14 @@ const kinds: CardKind[] = [
 					fallback: fallback('Activity', FOR_MY)
 				};
 			}
-			return latestRecord(FOR_MY_COLLECTION, fallback('Latest activity', FOR_MY)) as Parts;
+			const parts = latestRecord(FOR_MY_COLLECTION, fallback('Latest activity', FOR_MY)) as Parts;
+			// Another account's latest: `repo` is that account's DID, absent for the owner.
+			const repo = str(data.repo);
+			if (repo && DID_ACTOR.test(repo) && repo !== ctx.did) {
+				const content = parts.content as Data;
+				parts.content = { ...content, context: { ...(content.context as Data), repo } };
+			}
+			return parts;
 		}
 	},
 	{

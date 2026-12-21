@@ -1,40 +1,63 @@
 <script module lang="ts">
-	// for-my record keys are TIDs.
-	const TID = /^[2-7a-j][2-7a-z]{12}$/;
-	const QUERY = /[?#].*$/;
-	const TRAILING_SLASHES = /\/+$/;
+	const HANDLE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/i;
 </script>
 
 <script lang="ts">
 	import { Input } from '@atmo-dev/kit';
 	import type { PageNode } from '@atmo-dev/kit/page';
+	import type { Handle } from '@atcute/lexicons';
+	import { resolveHandle } from '#lib/atproto/methods.ts';
 	import { SettingsField } from '#lib/cards/_settings/index.ts';
 	import { FOR_MY_COLLECTION } from '#lib/page/cards/for-my/activity.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import { DID, parseActivityInput } from '../for-my.ts';
 
 	let { ed, node }: { ed: EditorState; node: PageNode } = $props();
 
-	const uri = $derived(String(ed.settingsOf(node).uri ?? ''));
 	// svelte-ignore state_referenced_locally
-	let text = $state(uri.split('/').pop() ?? '');
+	const initial = ed.settingsOf(node);
+	// Your own activities show as their record key, anyone else's in full.
+	// svelte-ignore state_referenced_locally
+	let text = $state(
+		typeof initial.uri === 'string'
+			? initial.uri.replace(`at://${ed.did}/${FOR_MY_COLLECTION}/`, '')
+			: typeof initial.repo === 'string'
+				? initial.repo
+				: ''
+	);
 	let error = $state('');
 
-	/** A record key, alone or as the last part of an AT URI or the activity's link in its app. */
-	function rkeyOf(value: string) {
-		const last = value.trim().replace(QUERY, '').replace(TRAILING_SLASHES, '').split('/').pop();
-		return last && TID.test(last) ? last : undefined;
+	async function didOf(account: string) {
+		if (DID.test(account)) return account;
+		if (!HANDLE.test(account)) return undefined;
+		try {
+			return (await resolveHandle({ handle: account.toLowerCase() as Handle })) ?? undefined;
+		} catch {
+			return undefined;
+		}
 	}
 
-	function apply() {
-		const value = text.trim();
-		const rkey = value && rkeyOf(value);
-		if (value && !rkey) {
-			error = 'Paste the activity’s record key or its link.';
+	async function apply() {
+		if (!text.trim()) {
+			error = ed.editCard(node, {}) ?? '';
 			return;
 		}
-		text = rkey || '';
-		error =
-			ed.editCard(node, rkey ? { uri: `at://${ed.did}/${FOR_MY_COLLECTION}/${rkey}` } : {}) ?? '';
+		const { account, rkey } = parseActivityInput(text);
+		if (!account && !rkey) {
+			error = 'Paste an account, or an activity’s link or record key.';
+			return;
+		}
+		const did = account ? await didOf(account) : ed.did;
+		if (!did) {
+			error = `Couldn’t find ${account}.`;
+			return;
+		}
+		const settings = rkey
+			? { uri: `at://${did}/${FOR_MY_COLLECTION}/${rkey}` }
+			: did === ed.did
+				? {}
+				: { repo: did };
+		error = ed.editCard(node, settings) ?? '';
 	}
 </script>
 
@@ -47,7 +70,8 @@
 		onkeydown={(event) => event.key === 'Enter' && apply()}
 	/>
 	<p id="for-my-activity-help" class="text-xs opacity-70">
-		Leave empty for your latest. To pin one, paste its record key or its link.
+		Leave empty for your latest. Paste an account for its latest, or an activity’s link or record
+		key to pin it.
 	</p>
 	{#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}
 </SettingsField>
