@@ -47,7 +47,8 @@ export function playerProvider({ cardType, cardData: data }: Item) {
 export function playerTitle(value: unknown, limit = 52) {
 	if (typeof value !== 'string') return '';
 	const title = clean(plain(value.slice(0, 512)), 512);
-	return /:\/\/|\b(?:https?|blob|data|at):\S/i.test(title)
+	// Test the stored value too: stripping Markdown marks must not hide a target's scheme.
+	return /:\/\/|\b(?:https?|blob|data|at):\S/i.test(`${value.slice(0, 512)} ${title}`)
 		? ''
 		: Array.from(title).slice(0, limit).join('');
 }
