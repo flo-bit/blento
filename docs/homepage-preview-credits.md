@@ -15,6 +15,12 @@ The photos were resized proportionally and encoded as lossy WebP without croppin
 
 `covers/` holds the same six photos at 420 px as JPEG, cropped by the small Layout cards.
 
+## Bento map
+
+`osaka.webp` is a single MapLibre still of Shinsekai, Osaka. Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), © [OpenMapTiles](https://openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org/), with [Natural Earth](https://www.naturalearthdata.com/) relief. The app’s Watercolor style derives from [OSM Liberty](../apps/web/static/licenses/osm-liberty.md) and [Mapbox Open Styles](../apps/web/static/licenses/mapbox-open-styles.md). Keep the credits on the card and in exported images. This is a rendered image, not a tile archive. Respect the [service terms](https://openfreemap.org/tos/): do not crawl, build a batch process or download tiles for offline use.
+
+To refresh manually, use a WebGL browser on the local Vite app. Call `capture({ lat: '34.6525', lon: '135.5063', zoom: 12, watercolor: true }, AbortSignal.timeout(30000))` from `/src/lib/page-editor/map-capture.ts` once and save the returned Blob as `capture.webp`. This uses the editor’s 576 × 448 viewport at 2.5×, with pigment and no settlement labels, pin, caption or credits baked in. Run `magick capture.webp -resize 1152x896 -quality 84 osaka.webp`. Inspect before replacing the file. Update the exact `blobCid` in `og/starter-images.json` and `page/cards/atlas/snapshot.ts` and check its versioned camera key. Tiles and GPU rendering can change over time.
+
 ## Profile picture
 
 `mina.webp` (640 × 640) is a crop of bust 16 from Pablo Stanley’s [Open Peeps](https://www.openpeeps.com/) (CC0), on a yellow background. Mina Mori is a fictional cyclist in the Bento starter.

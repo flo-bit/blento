@@ -1,4 +1,5 @@
 import type { ThemeView } from '#lib/page/types.ts';
+import { miniFinish, pixels as px } from '#lib/page/cards/miniature-style.ts';
 import { siteTheme } from '#lib/atmo/theme.ts';
 
 // Resolve the published variables, including page overrides, on their own. Never
@@ -22,8 +23,9 @@ export function storyStyle(theme: ThemeView = siteTheme({})) {
 	try {
 		const style = getComputedStyle(page);
 		const get = (name: string) => style.getPropertyValue(`--${name}`).trim();
-		const px = (value: string) => (parseFloat(value) || 0) * (value.endsWith('rem') ? 16 : 1);
-		const { 'data-texture': texture, 'data-shadow': shadow } = theme.attributes;
+		const { 'data-texture': texture, 'data-shadow': shadow, 'data-rule': rule } = theme.attributes;
+		const ink = get('theme-text');
+		const secondary = get('design-secondary') || get('accent-500');
 		return {
 			dark: page.classList.contains('dark'),
 			paper: get('theme-page-bg'),
@@ -31,17 +33,34 @@ export function storyStyle(theme: ThemeView = siteTheme({})) {
 			gridMargin: px(get('theme-card-margin')),
 			gridRadius: px(get('theme-card-radius')),
 			avatarRound: px(get('theme-avatar-radius')) > 0,
-			rule: theme.attributes['data-rule'],
-			ink: get('theme-text'),
+			rule,
+			ink,
+			scrapbook:
+				theme.attributes['data-card-theme'] === 'Scrapbook' &&
+				theme.attributes['data-surface'] === 'elevated' &&
+				shadow === 'lift',
 			accent: get('design-accent') || get('accent-500'),
-			secondary: get('design-secondary') || get('accent-500'),
+			secondary,
+			finish: miniFinish({
+				ink,
+				secondary,
+				outline: theme.attributes['data-outline'],
+				rule,
+				texture,
+				buttonRadius: get('theme-button-radius'),
+				labelRadius: get('theme-label-radius'),
+				labelBg: get('theme-label-bg'),
+				labelText: get('theme-label-text'),
+				padding: get('theme-card-padding')
+			}),
 			panel: get('design-panel') || get('theme-card-bg'),
 			heading: `${get('design-slant') || 'normal'} ${get('theme-heading-weight') || 700}`,
 			titleFont: get('theme-font-heading'),
 			bodyFont: get('theme-font-body'),
 			casing: get('design-case'),
 			radius: Math.min(60, 2 * px(get('theme-card-radius'))),
-			border: 2 * px(get('theme-card-border-width')),
+			border:
+				theme.attributes['data-surface'] === 'flat' ? 0 : 2 * px(get('theme-card-border-width')),
 			texture,
 			shadow
 		};

@@ -9,8 +9,16 @@ import { isSticker } from '#lib/page/stickers.ts';
 import { isSectionPhoto, photoLook } from '#lib/page/section-photo.ts';
 import { sectionLook } from '#lib/page/section-look.ts';
 import type { ImageRef, ShareContent, Tile } from './card.ts';
-import { blobRef, clean, plain } from '#lib/page/share-content.ts';
-import { showsIdentity, storedGrid } from '#lib/page/miniature.ts';
+import { blobRef, clean, label as literal, markdownBlocks } from '#lib/page/share-content.ts';
+import { printedIdentity } from '#lib/page/miniature-rows.ts';
+import {
+	openingDetails,
+	showsIdentity,
+	storedMiniature,
+	storedSplitLeaves
+} from '#lib/page/miniature.ts';
+import { shownSplitLeaves } from '#lib/page/miniature-split.ts';
+import { miniCard } from '#lib/page/cards/miniature.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 export { blobRef } from '#lib/page/share-content.ts';
@@ -74,8 +82,15 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	const tiles: Tile[] = [];
 	const links: ShareContent['links'] = [];
 	let hero: ImageRef | undefined;
-	let profileShown = sections.length === 0;
-	let profilePicture = true;
+	// Identity is decided from the page's own visible top-level profile and header, before
+	// and apart from the capped walk below: the content budget is never an identity decision.
+	const profileNode = visible.find((node) => typeOf(node.content) === `${C}profile`);
+	const identityShown = showsIdentity(readHeader(page.theme), !!profileNode);
+	// The actor banner decorates a profile the page shows. An empty page keeps its default.
+	// Show picture is about the avatar alone.
+	const profileShown = sections.length === 0 || (!!profileNode && identityShown);
+	// Never with Profile Off, a hidden header, no visible profile at all, or Show picture off.
+	const profilePicture = identityShown && obj(profileNode?.style).hidePicture !== true;
 	const seen = new Set<string>();
 	const photo = (ref: ImageRef | undefined) => {
 		if (!ref || seen.has(ref.cid)) return;
@@ -96,9 +111,12 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			case `${C}text`: {
 				const raw = str(content.text) ?? '';
 				// Markdown that opens with a heading: the heading is the tile's title.
-				const lead = /^\s*#{1,6}\s+(.+)\n+([\s\S]*)$/.exec(raw);
-				const title = lead ? clean(plain(lead[1]), 80) : undefined;
-				const text = clean(plain(lead ? lead[2] : raw), 200);
+				// Read whole, then split: printed words only, never a target, address or markup.
+				const blocks = markdownBlocks(raw);
+				const lead = !!blocks[0]?.heading && /^\s*#{1,6}\s+.+\n/.test(raw);
+				const rest = (lead ? blocks.slice(1) : blocks).map((block) => block.text).join(' ');
+				const title = lead ? clean(blocks[0].text, 80) : undefined;
+				const text = clean(rest, 200);
 				if (!title && text.length < 2) return;
 				const heading = presentation === `${P}heading` || (!!title && !text);
 				if (presentation === `${P}button`) tiles.push({ kind: 'accent', text: title ?? text });
@@ -109,7 +127,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			case `${C}link`: {
 				const uri = str(content.uri) ?? '';
 				if (uri.startsWith('data:')) return;
-				const title = clean(str(content.title), 80);
+				const title = literal(str(content.title), 80);
 				const platform = detectPlatform(uri) ?? undefined;
 				const known =
 					platform && platform !== 'mail' && platformsData[platform] ? platform : undefined;
@@ -143,18 +161,41 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 				return;
 			}
 			case `${C}profile`:
-				profileShown = true;
-				profilePicture = obj(node.style).hidePicture !== true;
 				return;
 			default: {
 				// A node this renderer does not know: its stored fallback, as the page shows it.
 				const fallback = obj(node.fallback);
-				const title = clean(str(fallback.title), 80);
+				const title = literal(str(fallback.title), 80);
 				const uri = str(fallback.uri) ?? '';
 				if (title && /^https?:/.test(uri)) {
 					links.push({ title, host: host(uri) });
 					tiles.push({ kind: 'link', title, host: host(uri) });
 				}
+			}
+		}
+	}
+
+	const lookThemes = { site: site.theme, page: page.theme };
+	// A Split only renders its selected slots. Explicit layouts must not collect
+	// displaced words, unrendered links, or a button's destination as a label.
+	function split(children: Node[]) {
+		for (const leaf of shownSplitLeaves(storedSplitLeaves(children as AnyNode[], lookThemes))) {
+			const { cardType, cardData } = leaf.item;
+			if (cardType === 'image') {
+				const ref = photo(blobRef(cardData?.image));
+				if (ref) tiles.push({ kind: 'photo', image: ref });
+			} else if (cardType === 'button') {
+				const title = clean(str(cardData?.text), 80);
+				if (!title) continue;
+				links.push({ title, host: '' });
+				tiles.push({ kind: 'accent', text: title });
+			} else if (leaf.splitSide) {
+				const card = miniCard(leaf);
+				if (card.kind === 'text' && card.text)
+					tiles.push({ kind: 'text', text: card.text, heading: card.heading });
+			} else {
+				const text = clean(str(cardData?.text), 200);
+				if (text) tiles.push({ kind: 'text', text, heading: cardType === 'section' });
 			}
 		}
 	}
@@ -170,6 +211,10 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 				continue;
 			}
 			const children = Array.isArray(node.children) ? node.children : undefined;
+			if (node.preset === 'split' && children) {
+				if (!node.generatedChildren) split(children);
+				continue;
+			}
 			if (node.preset === 'hero' && children) {
 				const first = children.find(
 					(c) => !sectionLook(c).hidden && typeOf(obj(c).content) === `${C}image`
@@ -189,23 +234,28 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	walk(visible);
 
 	const doc = source.document;
-	const grid =
-		!doc &&
-		storedGrid(visible as AnyNode[], { site: site.theme, page: page.theme }, phone, source.repair);
-	if (
-		grid &&
-		!showsIdentity(
-			readHeader(page.theme),
-			visible.some((node) => typeOf(node.content) === `${C}profile`)
-		)
-	)
-		profilePicture = false;
-	const name = identity || (grid ? clean(source.domain, 128) : 'atmo.page');
+	const found = !doc && storedMiniature(visible as AnyNode[], lookThemes, phone, source.repair);
+	const title = clean(doc?.title ?? str(page.title), 160) || undefined;
+	const pageDescription = str(page.description);
+	// A Text masthead that only repeats the identity is no opening of its own.
+	const details =
+		found &&
+		openingDetails(
+			found,
+			title ?? (identity || clean(source.domain, 128)),
+			pageDescription ?? description,
+			// The same forms the published view's "Page · Site" title and description have.
+			printedIdentity(
+				// The published view's own title: “Page · Site”, or the site alone.
+				[title, identity || clean(source.domain, 128)].filter(Boolean).join(' · '),
+				pageDescription ?? description
+			)
+		);
+	const opening = !!details && Object.keys(details).length > 0;
+	const name = identity || (opening ? clean(source.domain, 128) : 'atmo.page');
 	const picture = defImage(site.icon) ?? profile.avatar;
 	const avatar = picture && profilePicture ? { ...picture, avatar: true } : undefined;
 	const banner = profile.banner;
-	const title = clean(doc?.title ?? str(page.title), 160) || undefined;
-	const pageDescription = str(page.description);
 	return {
 		name,
 		...(title && title !== name && { title }),
@@ -221,7 +271,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 		tiles: tiles.slice(0, MAX_TILES),
 		links: links.slice(0, MAX_LINKS),
 		...(hero && { hero }),
-		...(grid && { grid }),
+		...(opening && details),
 		...(gridTiles && { gridTiles: Math.min(gridTiles, MAX_TILES) }),
 		...(doc && {
 			article: {

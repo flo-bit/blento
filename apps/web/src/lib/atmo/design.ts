@@ -48,6 +48,35 @@ function pick(value: unknown, options: string[]) {
 	return options.find((v) => v === value);
 }
 
+/** Resolve the same paired palette for the page and its static share card. */
+export function designColors(
+	palette: Record<string, unknown>,
+	theme: ResolvedTheme,
+	mode: 'light' | 'dark'
+) {
+	const original = object(palette.source === 'dark' ? palette.dark : palette.light);
+	// The ordinary Kit fields remain authoritative when an advanced control or a page
+	// replaces a seed. Only paired defaults follow the scheme automatically.
+	const baseOverride = palette.customBase === true || !sameColor(color(original.paper), theme.base);
+	const accentOverride =
+		palette.customAccent === true || !sameColor(color(original.accent), theme.accent);
+	const roles = object(palette[mode]);
+	let paper = color(roles.paper),
+		card = color(roles.card),
+		ink = color(roles.ink);
+	const accent = accentOverride ? theme.accent : color(roles.accent);
+	const secondary = color(palette.secondary) ?? color(roles.secondary) ?? accent;
+	if (!paper || !card || !ink || !accent || !secondary) return;
+	if (baseOverride || contrast(ink, paper) < 4.5 || contrast(ink, card) < 4.5) {
+		const ramp = theme.base.ramp;
+		const dark = mode === 'dark';
+		paper = oklchTo8bit(ramp[dark ? 900 : 100]);
+		card = oklchTo8bit(ramp[dark ? 950 : 50]);
+		ink = oklchTo8bit(ramp[dark ? 50 : 950]);
+	}
+	return { paper, card, ink, accent, secondary };
+}
+
 export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, selector: string) {
 	const merged = mergeTheme(site as ThemeInput, page as ThemeInput) as Record<string, unknown>;
 	const finish = object(merged.designFinish),
@@ -75,28 +104,12 @@ export function designStyle(site: unknown, page: unknown, theme: ResolvedTheme, 
 			[1, 2, 3].find((n) => n === finish.border) ?? (name && theme.surface === 'bordered' ? 1 : 0);
 		css += `${selector} { --theme-heading-weight: ${weight}; --theme-title-weight: ${weight}; --design-case: ${pick(finish.casing, ['lowercase', 'uppercase']) ?? 'none'}; --design-slant: ${finish.italic === true ? 'italic' : 'normal'}; --theme-card-border-width: ${border}px; }\n`;
 	}
-	const original = object(palette.source === 'dark' ? palette.dark : palette.light);
-	// The ordinary Kit fields remain authoritative when an advanced control or a page
-	// replaces a seed. Only paired defaults follow the scheme automatically.
-	const baseOverride = palette.customBase === true || !sameColor(color(original.paper), theme.base);
-	const accentOverride =
-		palette.customAccent === true || !sameColor(color(original.accent), theme.accent);
 	for (const mode of ['light', 'dark'] as const) {
 		if (theme.scheme !== 'auto' && theme.scheme !== mode) continue;
-		const roles = object(palette[mode]);
-		let paper = color(roles.paper),
-			card = color(roles.card),
-			ink = color(roles.ink);
-		const accent = accentOverride ? theme.accent : color(roles.accent);
-		const secondary = color(palette.secondary) ?? color(roles.secondary) ?? accent;
-		if (!paper || !card || !ink || !accent || !secondary) break;
+		const colors = designColors(palette, theme, mode);
+		if (!colors) break;
+		const { paper, card, ink, accent, secondary } = colors;
 		const dark = mode === 'dark';
-		if (baseOverride || contrast(ink, paper) < 4.5 || contrast(ink, card) < 4.5) {
-			const ramp = theme.base.ramp;
-			paper = oklchTo8bit(ramp[dark ? 900 : 100]);
-			card = oklchTo8bit(ramp[dark ? 950 : 50]);
-			ink = oklchTo8bit(ramp[dark ? 50 : 950]);
-		}
 		const on = contrast(black, accent) > contrast(white, accent) ? 'black' : 'white';
 		const target =
 			theme.scheme !== 'auto' || !dark

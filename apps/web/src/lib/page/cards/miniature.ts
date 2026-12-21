@@ -1,6 +1,13 @@
 import { contrast, namedRamp, oklchTo8bit } from '@atmo-dev/kit/page-theme';
 import type { Leaf } from '../types.ts';
-import { blobRef, clean, plain, rasterCid } from '../share-content.ts';
+import {
+	blobRef,
+	label as literal,
+	playerProvider,
+	playerTitle,
+	printable,
+	rasterCid
+} from '../share-content.ts';
 import { readFrame, type ImageFrame } from '../image-frame.ts';
 import { cameraKey, cameraOf } from './atlas/snapshot.ts';
 import { brand, markColor } from './bigsocial/marks.ts';
@@ -10,13 +17,29 @@ export type MiniCard = {
 	surface: 'base' | 'accent' | 'transparent';
 	tint?: { fill: string; ink: string };
 } & (
-	| { kind: 'photo'; image?: Picture; frame: ImageFrame; label: string }
+	| {
+			kind: 'photo';
+			image?: Picture;
+			frame: ImageFrame;
+			label: string;
+			caption?: string;
+			contain?: boolean;
+	  }
+	| {
+			kind: 'player';
+			provider: string;
+			title: string;
+			image?: Picture;
+			face: 'video' | 'album' | 'vinyl' | 'artwork' | 'compact';
+			artist?: string;
+			edition?: string;
+	  }
 	| { kind: 'social'; platform: string; hex: string }
 	| { kind: 'link'; image?: Picture; frame: ImageFrame; title: string; host: string }
 	| { kind: 'map'; image?: Picture; label: string; watercolor: boolean }
 	| { kind: 'clock'; face: 'stacked' | 'analog' | 'digital'; zone: string }
 	| { kind: 'drawing'; cid?: string }
-	| { kind: 'button'; text: string; filled: boolean }
+	| { kind: 'button'; text: string; filled: boolean; external: boolean }
 	| {
 			kind: 'text';
 			text: string;
@@ -27,8 +50,8 @@ export type MiniCard = {
 	| { kind: 'fallback'; text: string }
 );
 
-const words = (value: unknown, limit = 60) =>
-	typeof value === 'string' ? clean(plain(value.slice(0, 512)), limit) : '';
+// Titles, labels and names are literal text. Only a Text card's body is Markdown.
+const words = (value: unknown, limit = 60) => literal(value, limit);
 
 // A drawing is an SVG, not an image CDN blob. Retain only its ID to match
 // bundled artwork. Never use a PDS address or accept SVG from the page.
@@ -50,6 +73,10 @@ function tint(leaf: Leaf) {
 	return { fill, ink: contrast(rgb, { r: 0, g: 0, b: 0 }) > 4.58 ? '#000000' : '#ffffff' };
 }
 
+// The already credited release from MusicExample and homepage-music-credits.md.
+// Match the exact canonical player, never the page, its title or the node id.
+const demos = 'https://plyr.fm/embed/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
+
 /** A small static alternative to the view. No href, coordinates, live data or raw settings. */
 export function miniCard(leaf: Leaf): MiniCard {
 	const { item, body } = leaf;
@@ -62,6 +89,35 @@ export function miniCard(leaf: Leaf): MiniCard {
 		surface: surface === 'base' || surface === 'transparent' ? surface : 'accent',
 		tint: tint(leaf)
 	};
+	const provider = playerProvider(item);
+	if (provider) {
+		const video = provider === 'YouTube' || provider === 'Video';
+		const face = video
+			? 'video'
+			: data.look === 'album' || data.look === 'vinyl' || data.look === 'artwork'
+				? data.look
+				: 'compact';
+		const title =
+			playerTitle(data.label, 32) || playerTitle(data.title) || playerTitle(leaf.media?.title);
+		const image = leaf.media?.image;
+		const known = !title && !image && provider === 'plyr.fm' && data.href === demos;
+		const edition =
+			item.cardType === 'plyr-fm-collection'
+				? data.href.includes('/playlist/')
+					? 'Playlist'
+					: 'Album'
+				: undefined;
+		return {
+			...base,
+			kind: 'player',
+			provider,
+			face,
+			title: title || (known ? 'demos' : ''),
+			image: image && rasterCid.test(image.cid) ? image : undefined,
+			edition: known ? '3 tracks · 12:39' : edition,
+			...(known && { artist: 'David Hawk' })
+		};
+	}
 	switch (item.cardType) {
 		case 'bigsocial':
 			if (typeof data.platform === 'string' && brand(data.platform)?.svg)
@@ -73,7 +129,9 @@ export function miniCard(leaf: Leaf): MiniCard {
 				};
 			break;
 		case 'link': {
-			const host = words(data.domain, 36).replace(/^www\./i, '');
+			// The bridge derives a host from any address. Only a web address has one to print.
+			const web = typeof data.href !== 'string' || /^https?:\/\//i.test(data.href);
+			const host = web ? words(data.domain, 36).replace(/^www\./i, '') : '';
 			const title = words(data.title, 64);
 			const image = blobRef(data.image);
 			if (!title && !host && !image) break;
@@ -118,7 +176,8 @@ export function miniCard(leaf: Leaf): MiniCard {
 				...base,
 				kind: 'button',
 				text: words(data.text, 48),
-				filled: data.look === 'filled'
+				filled: data.look === 'filled',
+				external: typeof data.href === 'string' && /^https?:/.test(data.href)
 			};
 		case 'section':
 		case 'text': {
@@ -128,7 +187,10 @@ export function miniCard(leaf: Leaf): MiniCard {
 				...base,
 				kind: 'text',
 				heading,
-				text: words(data.text, heading ? 65 : 120),
+				text:
+					item.cardType === 'text'
+						? printable(data.text, heading ? 65 : 120)
+						: words(data.text, heading ? 65 : 120),
 				align:
 					data.textAlign === 'right'
 						? 'right'

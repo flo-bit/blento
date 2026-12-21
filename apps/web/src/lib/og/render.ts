@@ -7,6 +7,9 @@ import type { FontId } from '@atmo-dev/kit/page-theme';
 import { fits, pickLayout, type ImageRef, type ShareCard, type ShareContent } from './card.ts';
 import { cardGraphics, cardImages, HEIGHT, imageKey, layoutNode, WIDTH } from './layouts.ts';
 import { iconArt, miniatureArt, type Art } from '#lib/page/cards/miniature-art.ts';
+import { availableMedia } from '#lib/page/miniature-media.ts';
+import { availableRows, rowCards } from '#lib/page/miniature-rows.ts';
+import { availableSplit, splitImages } from '#lib/page/miniature-split.ts';
 
 export interface RenderAssets {
 	wasm: WebAssembly.Module | BufferSource;
@@ -23,6 +26,32 @@ function init(wasm: RenderAssets['wasm']) {
 	if (initialized === wasm) return;
 	initSync({ module: wasm });
 	initialized = wasm;
+}
+
+/** Just the aspect, from already supplied bytes. The CDN serves baseline or
+ * progressive JPEG, first review can also supply the bundled WebP originals. */
+export function aspect(bytes: Uint8Array) {
+	const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	if (bytes[0] === 255 && bytes[1] === 216) {
+		for (let i = 2; i + 9 < bytes.length && bytes[i] === 255;) {
+			const marker = bytes[i + 1];
+			if (marker === 0xc0 || marker === 0xc2) return data.getUint16(i + 7) / data.getUint16(i + 5);
+			if (marker === 0xda) break;
+			i += 2 + data.getUint16(i + 2);
+		}
+	} else if (bytes.length >= 30 && data.getUint32(8) === 0x57454250) {
+		switch (bytes[15]) {
+			case 32:
+				return (data.getUint16(26, true) & 16383) / (data.getUint16(28, true) & 16383);
+			case 76:
+				return (
+					((data.getUint16(21, true) & 16383) + 1) /
+					(((data.getUint32(21, true) >>> 14) & 16383) + 1)
+				);
+			case 88:
+				return (data.getUint16(24, true) + 1) / (data.getUint16(27, true) + 1);
+		}
+	}
 }
 
 const VARIABLE: FontId[] = ['geist', 'geist-mono', 'nunito', 'source-serif-4'];
@@ -73,7 +102,10 @@ export async function drawShareCard(
 				data: await assets.font('noto-sans', weight)
 			});
 		const draw = (drawn: ShareCard, images: typeof usable) => {
-			const root = layoutNode(drawn);
+			const root = layoutNode(drawn, (cid) => {
+				const file = images.find((image) => image.src === imageKey({ cid }));
+				return file && aspect(file.data);
+			});
 			const icons = cardGraphics(root).flatMap((src) => {
 				const [kind, name, value, light] = src.split(':');
 				const svg =
@@ -112,6 +144,9 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 	const content: ShareContent = {
 		...c,
 		avatar: ok(c.avatar),
+		media: c.media && availableMedia(c.media, (cid) => !!ok({ cid })),
+		rows: c.rows && availableRows(c.rows, (cid) => !!ok({ cid })),
+		split: c.split && availableSplit(c.split, (cid) => !!ok({ cid })),
 		grid: c.grid && {
 			...c.grid,
 			cells: c.grid.cells.map((cell) => {
@@ -131,6 +166,15 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 		),
 		...(c.article && { article: { ...c.article, cover: ok(c.article.cover) } })
 	};
+	// Never fill a failed opening window with a second batch from deeper
+	// sections, a hidden profile banner, or an unrelated hero.
+	if (
+		(card.layout === 'gallery' && c.media && !content.media) ||
+		(card.layout === 'links' && c.rows && !content.rows) ||
+		(card.layout === 'split' && !content.split)
+	) {
+		return { ...card, layout: 'profile', content: { ...content, banner: undefined, photos: [] } };
+	}
 	const layout = fits(card.layout, content) ? card.layout : pickLayout('auto', content);
 	return { ...card, layout, content };
 }
@@ -143,6 +187,9 @@ function contentImages(c: ShareContent): string[] {
 		c.hero,
 		c.article?.cover,
 		...(c.grid?.cells.map(({ card }) => ('image' in card ? card.image : undefined)) ?? []),
+		...(c.media?.cards.map((card) => ('image' in card ? card.image : undefined)) ?? []),
+		...(c.rows ? rowCards(c.rows).map((card) => ('image' in card ? card.image : undefined)) : []),
+		...(c.split ? splitImages(c.split).map((cid) => ({ cid })) : []),
 		...c.photos,
 		...c.tiles.map((t) => (t.kind === 'photo' || t.kind === 'link' ? t.image : undefined))
 	].flatMap((ref) => (ref ? [imageKey(ref)] : []));

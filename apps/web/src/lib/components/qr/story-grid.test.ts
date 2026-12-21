@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
 import { storyLayout } from './story-grid.ts';
+import type { MiniMedia } from '#lib/page/miniature-media.ts';
+import { shareTheme } from '#lib/og/theme.ts';
+
+const palette = shareTheme({});
 
 it.each([
 	{ rows: 7, profile: 600, address: 64 },
@@ -22,7 +26,7 @@ it.each([
 			},
 			profile,
 			address,
-			{ gridMargin: 6, gridRadius: 14 }
+			{ ...palette, gridMargin: 6, gridRadius: 14 }
 		);
 		const [top, left, right] = layout.cells;
 		expect(top.w).toBe(936);
@@ -35,5 +39,68 @@ it.each([
 		expect(left.y + left.h).toBeLessThan(layout.address);
 		expect(layout.address + address).toBeGreaterThan(1740);
 		expect(1920 - layout.address - address).toBeCloseTo(layout.top);
+		expect(top.phoneHeight).toBeGreaterThan(0);
+		if (rows === 20) expect(top.phoneHeight).toBeGreaterThan(top.h);
 	}
 );
+
+it.each(['Grid', 'carousel'] as const)(
+	'frames %s in the same column without a second crop',
+	(layout) => {
+		const opening: MiniMedia = {
+			kind: layout === 'Grid' ? 'gallery' : 'carousel',
+			layout,
+			columns: 2,
+			gap: 8,
+			size: 282,
+			ratio: 0.8,
+			phone: true,
+			cards: ['a', 'b', 'c', 'd', 'e'].map((cid) => ({
+				kind: 'photo',
+				surface: 'transparent',
+				image: { cid },
+				label: '',
+				frame: { x: 700, y: 380, zoom: 135, ratio: 'original' }
+			}))
+		};
+		const { top, address, cells } = storyLayout(opening, 296, 128, {
+			...palette,
+			gridMargin: 8,
+			gridRadius: 16
+		});
+		expect(cells[0].x).toBe(72);
+		expect(cells[0].y).toBeCloseTo(top + 296 + 48);
+		expect(Math.max(...cells.map((c) => c.x + c.w))).toBeCloseTo(1008);
+		expect(Math.max(...cells.map((c) => c.y + c.h))).toBeCloseTo(address - 48);
+		expect(top).toBeCloseTo(1920 - address - 128);
+		for (const cell of cells) expect(cell.phoneHeight).toBe(cell.h);
+	}
+);
+
+it('fits full-size row marks between the profile and a wrapped address', () => {
+	const { top, address, cells } = storyLayout(
+		{
+			kind: 'links',
+			phone: true,
+			rows: Array.from({ length: 7 }, () => ({
+				kind: 'link' as const,
+				surface: 'base' as const,
+				title: 'Notebook',
+				detail: 'Weekly notes'
+			}))
+		},
+		296,
+		128,
+		{ ...palette, gridMargin: 8, gridRadius: 16 }
+	);
+	expect(cells[0].y).toBeCloseTo(top + 296 + 48);
+	expect(cells.length).toBeGreaterThanOrEqual(5);
+	for (const cell of cells) {
+		expect(cell).toMatchObject({ x: 72, w: 936, phoneHeight: cell.h });
+		expect(cell.parts?.[0]).toMatchObject({ kind: 'rect', w: 936, h: cell.h });
+		expect(cell.parts?.[2]).toMatchObject({ kind: 'line', body: true });
+	}
+	const last = cells.at(-1)!;
+	expect(last.y + last.h).toBeCloseTo(address - 48);
+	expect(top).toBeCloseTo(1920 - address - 128);
+});

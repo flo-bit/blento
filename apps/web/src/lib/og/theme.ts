@@ -14,7 +14,8 @@ import {
 	type Rgb,
 	type ThemeInput
 } from '@atmo-dev/kit/page-theme';
-import { color } from '#lib/atmo/design.ts';
+import { designColors } from '#lib/atmo/design.ts';
+import { miniFinish, pixels, type MiniFinish } from '#lib/page/cards/miniature-style.ts';
 
 export type Texture = 'grid' | 'dots' | 'lines' | 'grain' | 'glow';
 export interface ShareTheme {
@@ -36,9 +37,11 @@ export interface ShareTheme {
 	/** Picture corner: 0 for square avatars, else round. */
 	avatarRound: boolean;
 	grid: { margin: number; wide: number; radius: number; rule?: string };
+	finish: MiniFinish;
 	border: number;
 	shadow?: 'block' | 'lift';
 	texture?: Texture;
+	scrapbook?: boolean;
 	casing?: 'uppercase' | 'lowercase';
 	italic?: boolean;
 }
@@ -74,16 +77,10 @@ export function shareTheme(siteTheme: unknown, pageTheme?: unknown): ShareTheme 
 	let secondary: Rgb = accent;
 
 	// Advanced designs store their own paired role colours (`designPalette`, see design.ts).
-	const palette = obj(merged.designPalette);
-	const roles = obj(palette[mode]);
-	const [p, c, i, a] = [roles.paper, roles.card, roles.ink, roles.accent].map(color);
-	if (p && c && i && a && contrast(i, p) >= 4.5) {
-		paper = p;
-		panel = c;
-		ink = i;
-		muted = composite(i, 0.68, p);
-		accent = palette.customAccent === true ? theme.accent : a;
-		secondary = color(palette.secondary) ?? color(roles.secondary) ?? accent;
+	const colors = designColors(obj(merged.designPalette), theme, mode);
+	if (colors) {
+		({ paper, card: panel, ink, accent, secondary } = colors);
+		muted = composite(ink, 0.68, paper);
 	}
 	const onAccent = contrast(black, accent) > contrast(white, accent) ? black : white;
 
@@ -92,7 +89,11 @@ export function shareTheme(siteTheme: unknown, pageTheme?: unknown): ShareTheme 
 	const shared = theme.tokens.shared;
 	const texture = TEXTURES.find((t) => t === finish.texture);
 	const shadow =
-		finish.shadow === 'block' ? 'block' : finish.shadow === 'lift' ? 'lift' : undefined;
+		(!merged.designName || theme.surface === 'elevated') &&
+		(finish.shadow === 'block' || finish.shadow === 'lift')
+			? finish.shadow
+			: undefined;
+	const label = tokenColor(theme, mode, 'labelBg');
 	return {
 		dark,
 		paper: css(paper),
@@ -111,15 +112,31 @@ export function shareTheme(siteTheme: unknown, pageTheme?: unknown): ShareTheme 
 				: Number(shared.titleWeight) || 700,
 		radius: RADIUS[theme.cardRadius],
 		avatarRound: shared.avatarRadius !== '0px',
+		finish: miniFinish({
+			ink: css(ink),
+			secondary: css(secondary),
+			outline: finish.outline,
+			rule: finish.rule,
+			texture,
+			buttonRadius: shared.buttonRadius,
+			labelRadius: shared.labelRadius,
+			labelBg: `rgba(${label.r},${label.g},${label.b},${label.a})`,
+			labelText: css(tokenColor(theme, mode, 'labelText')),
+			padding: shared.cardPadding
+		}),
 		grid: {
-			margin: parseFloat(shared.cardMargin),
-			wide: parseFloat(shared.cardMarginWide),
-			radius: parseFloat(shared.cardRadius) * (shared.cardRadius.endsWith('rem') ? 16 : 1),
+			margin: pixels(shared.cardMargin),
+			wide: pixels(shared.cardMarginWide),
+			radius: pixels(shared.cardRadius),
 			rule: ['solid', 'double', 'dashed'].find((value) => finish.rule === value)
 		},
-		border: [1, 2, 3].find((n) => n === finish.border) ?? (theme.surface === 'bordered' ? 1 : 0),
+		border:
+			theme.surface === 'flat' && merged.designName
+				? 0
+				: ([1, 2, 3].find((n) => n === finish.border) ?? (theme.surface === 'bordered' ? 1 : 0)),
 		...(shadow && { shadow }),
 		...(texture && { texture }),
+		...(merged.designName === 'Scrapbook' && shadow === 'lift' && { scrapbook: true }),
 		...(finish.casing === 'uppercase' || finish.casing === 'lowercase'
 			? { casing: finish.casing }
 			: {}),

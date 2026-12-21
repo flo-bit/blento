@@ -1,12 +1,21 @@
 import { isDid } from '@atcute/lexicons/syntax';
 import { CDN_URL } from '#lib/atproto/settings.ts';
 import { safePath } from '#lib/atmo/store/links.ts';
-import { blobRef, rasterCid } from '#lib/page/share-content.ts';
+import { blobRef, label, rasterCid } from '#lib/page/share-content.ts';
 import { isPhotoSlot } from '#lib/og/preview-photo.ts';
-import { showsIdentity, viewGrid } from '#lib/page/miniature.ts';
+import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
+import { availableMedia } from '#lib/page/miniature-media.ts';
 import { column, margin, storyGrid, storyLayout } from './story-grid.ts';
-import { leaves } from '#lib/page/layout.ts';
-import type { AtmoView } from '#lib/page/types.ts';
+import { storySplit, storySplitLayout } from './story-split.ts';
+import {
+	availableSplit,
+	isMasthead,
+	shownSplitLeaves,
+	splitImages,
+	viewSplitLeaves
+} from '#lib/page/miniature-split.ts';
+import { availableRows, LIVE, printedIdentity, rowCards } from '#lib/page/miniature-rows.ts';
+import type { AtmoView, Leaf, ViewNode } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
 import { paper, storyStyle, type StoryStyle } from './story-style.ts';
 
@@ -39,19 +48,45 @@ export function publishedImage({ did, image }: PublishedWebsite, origin: string)
 		return url.href;
 }
 
+// Every leaf a share may read. Unlike the page, never one under a hidden nested section.
+function shown(nodes: ViewNode[], out: Leaf[] = []) {
+	for (const node of nodes) {
+		if (node.type === 'profile' || node.hidden) continue;
+		if (node.type === 'leaf') out.push(node);
+		else if (node.type === 'flow' && node.sectionKind === 'split')
+			out.push(...shownSplitLeaves(viewSplitLeaves(node)));
+		else shown(node.children, out);
+	}
+	return out;
+}
+
 // Only run for the owner when Share opens. The published renderer already did
 // the routing and removed hidden sections. Don't read the DOM or external URLs.
 export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 	const photos: string[] = [],
 		links: string[] = [];
-	for (const { item } of leaves(view.sections)) {
+	for (const { item } of shown(view.sections)) {
 		const { cardType, cardData } = item;
 		const ref = cardType === 'image' && blobRef(cardData?.image);
 		if (ref && !photos.includes(ref.cid) && photos.length < 4) photos.push(ref.cid);
-		if (cardType === 'link' && typeof cardData?.title === 'string' && links.length < 3)
-			links.push(cardData.title);
+		// The title as the stored card reads it. A feed card's name was read live, so it is left out.
+		const title =
+			cardType === 'link' && !LIVE.test(String(cardData?.href ?? ''))
+				? label(cardData?.title, 80)
+				: '';
+		if (title && links.length < 3) links.push(title);
 	}
-	const grid = viewGrid(view.sections);
+	const found = viewMiniature(view.sections);
+	const details =
+		found &&
+		openingDetails(
+			found,
+			view.title,
+			view.description,
+			printedIdentity(view.title, view.description)
+		);
+	// A Text masthead that only repeats the identity is no opening of its own.
+	const opening = !!details && Object.keys(details).length > 0;
 	const profile = view.sections.find((section) => section.type === 'profile');
 	const prefix = `${CDN_URL}/img/avatar/plain/${view.did}/`;
 	const avatar =
@@ -63,9 +98,10 @@ export function viewStory(view: AtmoView, picture?: unknown): StoryDetails {
 		description: view.description,
 		photos,
 		links,
-		grid,
-		...(grid &&
-			showsIdentity(view.header, !!profile) &&
+		...(opening && details),
+		// Only a picture the page itself shows, with or without an opening: never with Profile
+		// Off, a hidden header, no profile at all, or Show picture off. Same rule as the stored card.
+		...(showsIdentity(view.header, !!profile) &&
 			!profile?.hidePicture &&
 			avatar &&
 			rasterCid.test(avatar) && { avatar })
@@ -109,6 +145,13 @@ export async function pictures(
 			.map((cid) => load(`${CDN_URL}/img/feed_thumbnail/plain/${did}/${cid}@jpeg`))
 	);
 	const usable = photos.filter((image): image is ImageBitmap => !!image);
+	// This page does not show its profile or its picture. A generated card, also the versioned
+	// one the page links, may be older and still carry them, so it never fills the frame.
+	// Only an uploaded image (above) and the page's own photos may.
+	if (site.view) {
+		const profile = site.view.sections.find((section) => section.type === 'profile');
+		if (!showsIdentity(site.view.header, !!profile) || profile?.hidePicture) return usable;
+	}
 	if (!src || usable.length || site.story || story?.links.length || site.view?.openGraphImage)
 		return usable;
 	// A partial save has no trustworthy local snapshot. The public route can
@@ -117,13 +160,18 @@ export async function pictures(
 	return card ? [card] : [];
 }
 
-/** Unlike the gallery, missing media must not move any other cell. */
+/** Load only the bounded opening window, keyed by owner raster CID. */
 export async function gridPictures(did: string, story: StoryDetails, signal: AbortSignal) {
 	const result = new Map<string, ImageBitmap>();
-	if (!validOwner(did) || !story.grid) return result;
+	const cards =
+		story.media?.cards ??
+		story.grid?.cells.map((cell) => cell.card) ??
+		(story.rows && rowCards(story.rows));
+	if (!validOwner(did) || (!cards && !story.split)) return result;
 	const ids = new Set([
 		story.avatar,
-		...story.grid.cells.map(({ card }) => ('image' in card ? card.image?.cid : undefined))
+		...(cards ?? []).map((card) => ('image' in card ? card.image?.cid : undefined)),
+		...(story.split ? splitImages(story.split) : [])
 	]);
 	await Promise.all(
 		[...ids]
@@ -226,8 +274,8 @@ function gallery(ctx: Context, images: ImageBitmap[], style: StoryStyle) {
 		const [image] = images;
 		const scale = Math.min(940 / image.width, 720 / image.height);
 		photo(image, 540, 887, image.width * scale, image.height * scale);
-	} else if (style.texture === 'grain' && style.shadow === 'lift') {
-		// Layered prints on textured, raised paper, in page order.
+	} else if (style.scrapbook) {
+		// Layered Scrapbook prints, in page order.
 		photo(images[0], 350, 832, 510, 566, -0.085);
 		photo(images[1], 756, images[2] ? 730 : 946, 408, 424, 0.095);
 		if (images[2]) photo(images[2], 635, 1080, 424, 354, 0.055);
@@ -267,10 +315,19 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const timeout = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
-	const media = grid
+	const flow = !custom && story?.media;
+	const listed = !custom && story?.rows;
+	const panels = !custom && story?.split;
+	const miniature = grid || flow || listed || panels;
+	const media = miniature
 		? await gridPictures(website.did, story!, timeout)
 		: new Map<string, ImageBitmap>();
-	const images = grid ? [] : await pictures(website, story, timeout);
+	const images = miniature ? [] : await pictures(website, story, timeout);
+	const opening =
+		grid ||
+		(flow && availableMedia(flow, (cid) => media.has(cid))) ||
+		(listed && availableRows(listed, (cid) => media.has(cid))) ||
+		(panels && availableSplit(panels, (cid) => media.has(cid)));
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -291,14 +348,18 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		const links = !grid && !images.length && story?.links.length ? story.links : [];
-		const visual = grid || images.length || links.length;
-		const avatar = grid && story?.avatar && media.get(story.avatar);
+		// A failed row or Split opening never promotes links from elsewhere.
+		const links =
+			!opening && !listed && !panels && !images.length && story?.links.length ? story.links : [];
+		const visual = opening || images.length || links.length;
+		const avatar = opening && story?.avatar && media.get(story.avatar);
+		const masthead =
+			opening && 'panels' in opening && isMasthead(opening, name, story?.description, !!avatar);
 		// Short grids leave room for the original stacked phone profile.
 		const stacked = grid && grid.rows <= grid.columns * 1.25;
 		const portrait = avatar ? (stacked ? 312 : 216) : 0;
 		const side = avatar && !stacked;
-		const width = grid ? column - (side ? portrait + 36 : 0) : 920;
+		const width = opening ? column - (side ? portrait + 36 : 0) : 920;
 		const title = lines(
 			ctx,
 			text,
@@ -306,7 +367,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			grid && !stacked ? 96 : visual ? 116 : 166,
 			visual ? 2 : 3,
 			width,
-			grid ? 'profile' : undefined
+			opening ? 'profile' : undefined
 		);
 		const description =
 			story?.description &&
@@ -323,13 +384,22 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			title.size = Math.min(title.size, 76);
 		const line = title.size * 1.08;
 		const intro = description ? description.size * 1.3 * description.rows.length + 20 : 0;
-		const address = grid
+		const address = opening
 			? lines(ctx, label, body, 54, 2, column, 'address')
 			: lines(ctx, label, body, 50, 2);
 		const copy = title.rows.length * line + intro;
 		const above = stacked && avatar ? portrait + 32 : 0;
-		const profile = above ? above + copy : Math.max(portrait, copy);
-		const layout = grid && storyLayout(grid, profile, address.rows.length * 64, style);
+		const profile = masthead ? 0 : above ? above + copy : Math.max(portrait, copy);
+		const natural = (cid: string) => {
+			const image = media.get(cid);
+			return image && image.width / image.height;
+		};
+		const addressHeight = address.rows.length * 64;
+		const layout =
+			opening &&
+			('panels' in opening
+				? storySplitLayout(ctx, opening, profile, addressHeight, style, natural)
+				: storyLayout(opening, profile, addressHeight, style, natural));
 		const center = layout
 			? layout.top + (profile + above) / 2
 			: images.length
@@ -358,12 +428,22 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			);
 			ctx.restore();
 		}
-		if (grid) ctx.textAlign = 'left';
-		const x = grid ? margin + column - width : 540;
+		if (opening) ctx.textAlign = 'left';
+		const x = opening ? margin + column - width : 540;
 		ctx.font = heading(title.size);
-		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if (grid && style.rule) ctx.fillRect(x, top + title.rows.length * line + 3, width, 5);
-		if (description) {
+		if (!masthead) title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
+		if (opening && !masthead && style.rule) {
+			const y = top + title.rows.length * line + 3;
+			if (style.rule === 'double') {
+				ctx.fillRect(x, y, width, 2);
+				ctx.fillRect(x, y + 6, width, 2);
+			} else if (style.rule === 'dashed') {
+				ctx.fillStyle = style.secondary;
+				for (let i = 0; i < width; i += 22) ctx.fillRect(x + i, y, Math.min(13, width - i), 4);
+				ctx.fillStyle = style.ink;
+			} else ctx.fillRect(x, y, width, 7);
+		}
+		if (description && !masthead) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>
 				ctx.fillText(
@@ -374,7 +454,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			);
 		}
 		ctx.textAlign = 'center';
-		if (layout) await storyGrid(ctx, layout, style, media, signal);
+		if (layout && 'boxes' in layout) await storySplit(ctx, layout, style, media, signal);
+		else if (layout) await storyGrid(ctx, layout, style, media, signal);
 		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {

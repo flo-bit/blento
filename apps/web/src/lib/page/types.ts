@@ -78,6 +78,9 @@ export interface DocumentData {
  * components render it; `body` says which component draws the inside.
  */
 export interface Leaf {
+	/** Optional on older stored views. Never resolve an embed to fill these. */
+	media?: { title?: string; image?: { cid: string } };
+	hidden?: true;
 	splitSide?: import('./split.ts').SplitSide;
 	frame?: SectionLook;
 	type: 'leaf';
@@ -114,6 +117,8 @@ export interface Profile {
 }
 
 export interface Grid {
+	/** A nested section's stored visibility hint. Only share images read it. */
+	hidden?: true;
 	frame?: SectionLook;
 	type: 'grid';
 	sectionKind?: SectionKind;
@@ -132,6 +137,8 @@ export interface Grid {
 }
 
 export interface Flow {
+	/** A nested section's stored visibility hint. Only share images read it. */
+	hidden?: true;
 	frame?: SectionLook;
 	type: 'flow';
 	options?: Record<string, unknown>;
