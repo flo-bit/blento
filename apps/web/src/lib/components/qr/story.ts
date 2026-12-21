@@ -220,8 +220,8 @@ function gallery(ctx: Context, images: ImageBitmap[], style: StoryStyle) {
 		const [image] = images;
 		const scale = Math.min(940 / image.width, 720 / image.height);
 		photo(image, 540, 887, image.width * scale, image.height * scale);
-	} else if (style.texture === 'grain' && style.shadow === 'lift') {
-		// Layered prints on textured, raised paper, in page order.
+	} else if (style.scrapbook) {
+		// Layered Scrapbook prints, in page order.
 		photo(images[0], 350, 832, 510, 566, -0.085);
 		photo(images[1], 756, images[2] ? 730 : 946, 408, 424, 0.095);
 		if (images[2]) photo(images[2], 635, 1080, 424, 354, 0.055);

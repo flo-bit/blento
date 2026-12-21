@@ -39,6 +39,7 @@ export interface ShareTheme {
 	border: number;
 	shadow?: 'block' | 'lift';
 	texture?: Texture;
+	scrapbook?: boolean;
 	casing?: 'uppercase' | 'lowercase';
 	italic?: boolean;
 }
@@ -120,6 +121,7 @@ export function shareTheme(siteTheme: unknown, pageTheme?: unknown): ShareTheme 
 		border: [1, 2, 3].find((n) => n === finish.border) ?? (theme.surface === 'bordered' ? 1 : 0),
 		...(shadow && { shadow }),
 		...(texture && { texture }),
+		...(merged.designName === 'Scrapbook' && { scrapbook: true }),
 		...(finish.casing === 'uppercase' || finish.casing === 'lowercase'
 			? { casing: finish.casing }
 			: {}),

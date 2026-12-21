@@ -999,8 +999,16 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 		: await shareImageUrl(
 				shareCard({
 					site,
-					// Use the very placements pageSections repaired for this view.
-					page: migrated ? page : { ...page, sections: nodes },
+					// Use the repaired placements and omit the same legacy section labels
+					// as pageSections and the image route. A card's own label stays visible.
+					page: migrated
+						? page
+						: {
+								...page,
+								sections: nodes.map((node) =>
+									node.kind === 'container' && node.label ? { ...node, label: undefined } : node
+								)
+							},
 					profile: shareProfile(identity.records, did, profile),
 					handle: handle === did ? undefined : handle,
 					domain: siteCanonical ? new URL(siteCanonical).host : undefined,

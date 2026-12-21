@@ -12,8 +12,7 @@ type Palette = {
 	accent: string;
 	onAccent: string;
 	dark: boolean;
-	texture?: string;
-	shadow?: string;
+	scrapbook?: boolean;
 	secondary: string;
 };
 export type Part = Box &
@@ -144,12 +143,7 @@ export function miniParts(card: MiniCard, w: number, h: number, theme: Palette, 
 					contain: card.contain
 				});
 			else rect(theme.ink, all, 0, 0.1);
-			if (
-				rail &&
-				card.surface !== 'transparent' &&
-				theme.shadow === 'lift' &&
-				theme.texture === 'grain'
-			) {
+			if (rail && card.surface !== 'transparent' && theme.scrapbook) {
 				const mount = edge * 0.023;
 				rect(fill, { x: 0, y: 0, w, h: mount });
 				rect(fill, { x: 0, y: h - 2 * mount, w, h: mount * 2 });
