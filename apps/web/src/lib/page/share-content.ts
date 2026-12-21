@@ -1,3 +1,4 @@
+import { marked, type Token, type Tokens } from 'marked';
 import type { Item } from './types.ts';
 
 /** The only media reference in a static preview is an owner blob, never a URL. */
@@ -74,19 +75,6 @@ export function plain(value: string | undefined): string {
 		.replace(/(\*\*|__|\*|_|`|~~)(.+?)\1/g, '$2');
 }
 
-/** The end of a balanced `(…)` or `[…]` on one line, or -1. Bounded, never backtracks. */
-function closing(source: string, start: number, open: string, close: string) {
-	let depth = 0;
-	for (let i = start; i < source.length && i < start + 2048; i++) {
-		const char = source[i];
-		if (char === '\n') return -1;
-		if (char === '\\') i++;
-		else if (char === open) depth++;
-		else if (char === close && --depth === 0) return i;
-	}
-	return -1;
-}
-
 /** An address as the page would name it: an http(s) host, or nothing at all. */
 function hostOnly(value: string) {
 	if (!URL.canParse(value)) return '';
@@ -96,92 +84,147 @@ function hostOnly(value: string) {
 		: '';
 }
 
-const SCHEME = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s<>]*/gi;
-// A scheme needs a payload: “Data: remix” is ordinary punctuation.
-const OPAQUE = /\b(?:mailto|tel|sms|javascript|data|blob|file|vbscript|about):[^\s<>]+/gi;
+/** Markdown longer than this is not read at all: a cut could end inside a construct. */
+const MAX_MARKDOWN = 16_384;
+const ENTITIES: Record<string, string> = {
+	'&amp;': '&',
+	'&lt;': '<',
+	'&gt;': '>',
+	'&quot;': '"',
+	'&#39;': "'",
+	'&nbsp;': ' '
+};
+const decode = (text: string) =>
+	text.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity]);
 
-/** Markdown and HTML reduced to the words a reader sees. A link keeps its label, an image and
- * a reference definition leave nothing, and no target, query, token or tag is ever copied.
- * An unterminated construct drops the rest of its line instead of printing a half address. */
-function visibleWords(source: string, depth = 0): string {
+/** The visible words of inline tokens. A link is its label, an autolinked address its host.
+ * Images, tags, comments and anything this does not know leave nothing. */
+function inlineWords(tokens: Token[] | undefined, state: { raw: boolean }, depth: number): string {
+	if (!tokens || depth > 12) return '';
 	let out = '';
-	const line = (from: number) => {
-		const end = source.indexOf('\n', from);
-		return end < 0 ? source.length : end;
-	};
-	for (let i = 0; i < source.length; i++) {
-		const char = source[i];
-		if (char === '\\' && i + 1 < source.length) {
-			out += source[++i];
+	for (const token of tokens) {
+		if (token.type === 'html') {
+			// `<script>`, `<style>` and the like: the page drops their content with them.
+			state.raw = (token as Tokens.Tag).inRawBlock === true;
+			if (/^<br\b/i.test(token.raw)) out += ' ';
 			continue;
 		}
-		const image = char === '!' && source[i + 1] === '[';
-		if (image || char === '[') {
-			const open = image ? i + 1 : i;
-			const end = closing(source, open, '[', ']');
-			if (end < 0) {
-				if (image) i = line(i) - 1;
-				else out += ' ';
-				continue;
-			}
-			const next = source[end + 1];
-			// A definition: `[id]: target "title"`. Nothing of it is content.
-			if (
-				!image &&
-				next === ':' &&
-				/^[ \t]{0,3}$/.test(source.slice(source.lastIndexOf('\n', i) + 1, i))
-			) {
-				i = line(i) - 1;
-				continue;
-			}
-			let after = end;
-			if (next === '(' || next === '[') {
-				after = closing(source, end + 1, next, next === '(' ? ')' : ']');
-				// Never guess where a broken target ends.
-				if (after < 0) after = line(end) - 1;
-			}
-			if (!image && depth < 4) {
-				const label = visibleWords(source.slice(open + 1, end), depth + 1);
-				// Brackets with no target are ordinary punctuation.
-				out += after === end ? `[${label}]` : label;
-			}
-			i = after;
-			continue;
-		}
-		if (char === '<') {
-			const tag =
-				/^<([a-z][a-z0-9+.-]*:[^\s<>]{1,2000})>|^<\/?([a-z][a-z0-9-]*)\b[^>\n]{0,2000}>|^<!--[\s\S]{0,2000}?-->/i.exec(
-					source.slice(i, i + 2100)
-				);
-			if (tag) {
-				const name = tag[2]?.toLowerCase();
-				let end = i + tag[0].length;
-				// The page's sanitizer removes these with their content.
-				if (name === 'script' || name === 'style' || name === 'template') {
-					const close = source.toLowerCase().indexOf(`</${name}`, end);
-					end = close < 0 ? source.length : line(close);
-				}
-				if (tag[1]) out += hostOnly(tag[1]);
-				else out += ' ';
-				i = end - 1;
-				continue;
-			}
-			// An opened tag that never closes: its attributes may hold an address.
-			if (/^<[a-z/!]/i.test(source.slice(i, i + 2))) {
-				i = line(i) - 1;
-				continue;
+		if (state.raw) continue;
+		switch (token.type) {
+			case 'text':
+				out += (token as Tokens.Text).tokens
+					? inlineWords((token as Tokens.Text).tokens, state, depth + 1)
+					: decode((token as Tokens.Text).text);
+				break;
+			case 'escape':
+			case 'codespan':
+				out += (token as Tokens.Escape).text;
+				break;
+			case 'strong':
+			case 'em':
+			case 'del':
+				out += inlineWords((token as Tokens.Strong).tokens, state, depth + 1);
+				break;
+			case 'br':
+				out += ' ';
+				break;
+			case 'link': {
+				const link = token as Tokens.Link & { autolink?: boolean };
+				const label = inlineWords(link.tokens, state, depth + 1);
+				// A typed web address is named by its host. A typed mail address is its own text.
+				if (!link.autolink)
+					out += /^[a-z][a-z0-9+.-]*:\/\/\S*$/i.test(label.trim()) ? hostOnly(label.trim()) : label;
+				else
+					out += /^https?:/i.test(link.href)
+						? hostOnly(link.href)
+						: /:\/\//.test(label)
+							? ''
+							: label;
+				break;
 			}
 		}
-		out += char;
 	}
 	return out;
 }
 
-/** Printable text for a share image from a stored title, label or Markdown body. */
-export function printable(value: unknown, limit = 300, input = 4096): string {
+export type TextBlock = { text: string; heading?: number; bullet?: true };
+
+function blockWords(tokens: Token[] | undefined, out: TextBlock[], depth: number) {
+	if (!tokens || depth > 12) return;
+	const state = { raw: false };
+	const add = (text: string, extra: Partial<TextBlock> = {}) => {
+		const words = clean(text, 2000);
+		if (words) out.push({ text: words, ...extra });
+	};
+	for (const token of tokens) {
+		switch (token.type) {
+			case 'heading':
+				add(inlineWords((token as Tokens.Heading).tokens, state, depth + 1), {
+					heading: (token as Tokens.Heading).depth
+				});
+				break;
+			case 'paragraph':
+				add(inlineWords((token as Tokens.Paragraph).tokens, state, depth + 1));
+				break;
+			case 'text': {
+				const text = token as Tokens.Text;
+				add(text.tokens ? inlineWords(text.tokens, state, depth + 1) : decode(text.text));
+				break;
+			}
+			case 'code':
+				add((token as Tokens.Code).text);
+				break;
+			case 'blockquote':
+				blockWords((token as Tokens.Blockquote).tokens, out, depth + 1);
+				break;
+			case 'list':
+				for (const item of (token as Tokens.List).items) {
+					const start = out.length;
+					blockWords(item.tokens, out, depth + 1);
+					if (out[start] && !out[start].heading) out[start].bullet = true;
+				}
+				break;
+			case 'table': {
+				const table = token as Tokens.Table;
+				for (const row of [table.header, ...table.rows])
+					add(row.map((cell) => inlineWords(cell.tokens, state, depth + 1)).join(' '));
+				break;
+			}
+			// A definition, an HTML block or comment, a rule, and anything unknown: nothing.
+		}
+	}
+}
+
+/** Markdown as the blocks of words a reader sees, read with the page's own parser over the
+ * whole source before anything is split or shortened. A link keeps its label. No target,
+ * title, definition, image, comment or markup is ever copied. Oversized or unreadable input
+ * yields nothing rather than a guess. */
+export function markdownBlocks(value: unknown): TextBlock[] {
+	if (typeof value !== 'string' || value.length > MAX_MARKDOWN) return [];
+	const out: TextBlock[] = [];
+	try {
+		blockWords(marked.lexer(value), out, 0);
+	} catch {
+		return [];
+	}
+	return out;
+}
+
+/** Printable words for a share image from a stored Markdown body. */
+export function printable(value: unknown, limit = 300): string {
+	return clean(
+		markdownBlocks(value)
+			.map((block) => block.text)
+			.join(' '),
+		limit
+	);
+}
+
+/** A stored title, label or name: literal text, exactly as the page shows it. Only a value
+ * that is nothing but an address is named by its web host, or not at all. */
+export function label(value: unknown, limit = 300): string {
 	if (typeof value !== 'string') return '';
-	const words = visibleWords(value.slice(0, input))
-		.replace(SCHEME, (address) => hostOnly(address))
-		.replace(OPAQUE, '');
-	return clean(plain(words), limit);
+	const text = clean(value.slice(0, 2048), 2048);
+	if (/^[a-z][a-z0-9+.-]*:\/\/\S*$/i.test(text)) return clean(hostOnly(text), limit);
+	return /^(?:javascript|data|vbscript|blob):\S/i.test(text) ? '' : clean(text, limit);
 }

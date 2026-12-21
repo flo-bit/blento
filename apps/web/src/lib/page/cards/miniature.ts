@@ -1,6 +1,13 @@
 import { contrast, namedRamp, oklchTo8bit } from '@atmo-dev/kit/page-theme';
 import type { Leaf } from '../types.ts';
-import { blobRef, playerProvider, playerTitle, printable, rasterCid } from '../share-content.ts';
+import {
+	blobRef,
+	label as literal,
+	playerProvider,
+	playerTitle,
+	printable,
+	rasterCid
+} from '../share-content.ts';
 import { readFrame, type ImageFrame } from '../image-frame.ts';
 import { cameraKey, cameraOf } from './atlas/snapshot.ts';
 import { brand, markColor } from './bigsocial/marks.ts';
@@ -43,8 +50,8 @@ export type MiniCard = {
 	| { kind: 'fallback'; text: string }
 );
 
-// Printed words only: never a link target, an image address or markup.
-const words = (value: unknown, limit = 60) => printable(value, limit, 512);
+// Titles, labels and names are literal text. Only a Text card's body is Markdown.
+const words = (value: unknown, limit = 60) => literal(value, limit);
 
 // A drawing is an SVG, not an image CDN blob. Retain only its ID to match
 // bundled artwork. Never use a PDS address or accept SVG from the page.
@@ -179,7 +186,10 @@ export function miniCard(leaf: Leaf): MiniCard {
 				...base,
 				kind: 'text',
 				heading,
-				text: words(data.text, heading ? 65 : 120),
+				text:
+					item.cardType === 'text'
+						? printable(data.text, heading ? 65 : 120)
+						: words(data.text, heading ? 65 : 120),
 				align:
 					data.textAlign === 'right'
 						? 'right'
