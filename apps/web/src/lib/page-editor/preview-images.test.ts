@@ -6,6 +6,7 @@ import { openEditor } from './document.ts';
 import { renderPreviews } from '../og/preview.ts';
 import { localAssets } from '../og/local-assets.ts';
 import { isPhotoSlot } from '../og/preview-photo.ts';
+import { osaka, snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { layoutDocument } from '../home/iterations/edit-draft.ts';
 import { layoutDefault } from '../home/iterations/preview-choice.ts';
 import { media } from '../home/iterations/preview-media.ts';
@@ -19,8 +20,45 @@ const file = (src: string) => readFileSync(`static${src}`);
 afterEach(() => vi.unstubAllGlobals());
 
 it('pins only the bundled starter assets by their real CIDs', () => {
-	const files = [...Object.values(media).map(({ src }) => src), avatar];
+	const files = [...Object.values(media).map(({ src }) => src), avatar, osaka.src];
+	expect(blobCid(file(osaka.src))).toBe(osaka.cid);
+	expect(file(osaka.src).length).toBeLessThan(400_000);
 	expect(starters).toEqual(Object.fromEntries(files.map((src) => [blobCid(file(src)), src])));
+});
+
+it('reviews only the exact pending starter map on its page and field, never an edited capture', async () => {
+	vi.stubGlobal('location', { origin });
+	const doc = layoutDocument('grid', layoutDefault('grid'), origin);
+	const task = doc.tasks.find((t) => t.kind === 'uploadImage' && t.field === snapshotField)!;
+	if (task.kind !== 'uploadImage') throw Error('Missing map upload');
+	expect(task.url).toBe(origin + osaka.src);
+	task.url = `blob:${origin}/pending-map`;
+	const read = vi.fn(
+		async () => new Response(file(osaka.src), { headers: { 'Content-Type': 'image/webp' } })
+	);
+	vi.stubGlobal('fetch', read);
+	const review = async (single = true) =>
+		JSON.stringify(await reviewPage(doc, doc.pages[0], single));
+	const before = structuredClone(doc);
+	expect(await review()).toContain(osaka.cid);
+	expect(doc).toEqual(before);
+	expect(await review(false)).not.toContain(osaka.cid);
+	const page = task.page;
+	task.page = 'different-page';
+	expect(await review()).not.toContain(osaka.cid);
+	task.page = page;
+	task.field = 'content.image';
+	expect(await review()).not.toContain(osaka.cid);
+	expect(read).toHaveBeenCalledOnce();
+	task.field = snapshotField;
+	const privateBytes = new Uint8Array([5, 6, 9]);
+	for (const bytes of [privateBytes, file('/home/preview/city.webp')]) {
+		read.mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'image/webp' } }));
+		const payload = await review();
+		expect(payload).not.toContain(blobCid(bytes));
+		expect(payload).not.toContain(osaka.cid);
+		expect(payload).not.toContain(task.url);
+	}
 });
 
 it('previews the actual gallery before upload without sending any private replacement or changing the draft', async () => {

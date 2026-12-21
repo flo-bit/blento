@@ -82,9 +82,9 @@ function paint(
 		}
 		case 'line': {
 			const font = (size: number) =>
-				part.bold
-					? `${style.heading} ${size}px ${style.titleFont}`
-					: `500 ${size}px ${style.bodyFont}`;
+				part.body
+					? `${part.bold ? 700 : 500} ${size}px ${style.bodyFont}`
+					: `${style.heading} ${size}px ${style.titleFont}`;
 			ctx.font = font(part.size);
 			const measured = ctx.measureText(part.text).width;
 			if (measured > w) ctx.font = font((part.size * w) / measured);
@@ -129,7 +129,7 @@ export function storyLayout(
 			w: w * pitch - gap,
 			h: h * row - gap,
 			phoneHeight: h * pitch - gap,
-			radius: style.gridRadius * scale,
+			radius: Math.min(style.gridRadius * scale, (Math.min(w * pitch, h * row) - gap) / 2),
 			card
 		}))
 	};
@@ -147,7 +147,16 @@ export async function storyGrid(
 	const cells = layout.cells.map(({ card, w, h, ...rest }) => {
 		if ('image' in card && card.image && !images.has(card.image.cid))
 			card = { ...card, image: undefined };
-		return { ...rest, w, h, card, parts: miniParts(card, w / print, h / print, style) };
+		const parts = miniParts(
+			card,
+			w / print,
+			h / print,
+			style,
+			column / 374 / print,
+			rest.radius / print,
+			style.border / print
+		);
+		return { ...rest, w, h, card, parts };
 	});
 	await Promise.allSettled(
 		cells.flatMap(({ parts }) =>
@@ -163,10 +172,10 @@ export async function storyGrid(
 		ctx.beginPath();
 		ctx.roundRect(0, 0, w, h, radius);
 		if (style.shadow && card.surface !== 'transparent') {
-			ctx.shadowColor = style.shadow === 'block' ? style.ink : '#0003';
+			ctx.shadowColor = style.shadow === 'block' ? style.finish.stroke : '#0003';
 			ctx.shadowBlur = style.shadow === 'block' ? 0 : 16;
 			ctx.shadowOffsetY = 6;
-			ctx.shadowOffsetX = style.shadow === 'block' ? 5 : 0;
+			ctx.shadowOffsetX = style.shadow === 'block' ? style.finish.shadowX * 1.25 : 0;
 			ctx.fillStyle = style.panel;
 			ctx.fill();
 			ctx.shadowColor = 'transparent';
@@ -181,7 +190,8 @@ export async function storyGrid(
 			ctx.beginPath();
 			ctx.roundRect(0, 0, w, h, radius);
 			ctx.lineWidth = style.border * 2;
-			ctx.strokeStyle = style.ink;
+			ctx.globalAlpha = style.finish.opacity;
+			ctx.strokeStyle = style.finish.stroke;
 			ctx.stroke();
 		}
 		ctx.restore();

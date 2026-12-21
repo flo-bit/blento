@@ -26,9 +26,11 @@ function streets(wash: boolean) {
 	</g>`;
 }
 
-export type Art = 'map' | 'wash' | 'analog' | 'drawing';
+export type Art = 'map' | 'wash' | 'analog' | 'drawing' | 'arrow';
 export function miniatureArt(art: Art, cid: string, light: boolean) {
 	const color = light ? '#ffffff' : '#121212';
+	if (art === 'arrow')
+		return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6H18V18" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 	if (art === 'drawing') {
 		const original = bundledDrawing(cid);
 		if (original)

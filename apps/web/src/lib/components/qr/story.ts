@@ -362,7 +362,17 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		const x = grid ? margin + column - width : 540;
 		ctx.font = heading(title.size);
 		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if (grid && style.rule) ctx.fillRect(x, top + title.rows.length * line + 3, width, 5);
+		if (grid && style.rule) {
+			const y = top + title.rows.length * line + 3;
+			if (style.rule === 'double') {
+				ctx.fillRect(x, y, width, 2);
+				ctx.fillRect(x, y + 6, width, 2);
+			} else if (style.rule === 'dashed') {
+				ctx.fillStyle = style.secondary;
+				for (let i = 0; i < width; i += 22) ctx.fillRect(x + i, y, Math.min(13, width - i), 4);
+				ctx.fillStyle = style.ink;
+			} else ctx.fillRect(x, y, width, 7);
+		}
 		if (description) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>

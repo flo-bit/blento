@@ -4,6 +4,8 @@ import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { openEditor } from '#lib/page-editor/document.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { layoutDocument } from '#lib/home/iterations/edit-draft.ts';
+import { designs, suggested } from '#lib/page-editor/design/catalog.ts';
+import { storedTheme } from '#lib/home/iterations/preview-theme.ts';
 import { layoutDefault } from '#lib/home/iterations/preview-choice.ts';
 import { grid, place, words } from '#lib/home/iterations/preview-content.ts';
 import { repairGrid } from '#lib/atmo/repair.ts';
@@ -11,6 +13,7 @@ import { starterView } from '#lib/home/iterations/starter.ts';
 import { gridPictures, viewStory } from '#lib/components/qr/story.ts';
 import { reviewPage } from '#lib/page-editor/preview-images.ts';
 import { fitGrid } from '#lib/page/miniature.ts';
+import { osaka, snapshotField } from '#lib/page/cards/atlas/snapshot.ts';
 import { miniParts } from '#lib/page/cards/miniature-parts.ts';
 import { miniatureArt } from '#lib/page/cards/miniature-art.ts';
 import { cardImages, layoutNode } from './layouts.ts';
@@ -19,6 +22,7 @@ import { readShare } from './read.ts';
 import { renderPreviews } from './preview.ts';
 import { drawShareCard, withoutImages } from './render.ts';
 import { shareCard, shareVersion } from './share.ts';
+import { shareTheme } from './theme.ts';
 import { cardKey, serveShareCard } from './serve.server.ts';
 import starters from './starter-images.json';
 
@@ -51,11 +55,12 @@ function starter() {
 	const nodes = section.children!;
 	for (const node of nodes) {
 		const task = doc.tasks.find((t) => t.kind === 'uploadImage' && t.node === node.id);
-		if (task?.kind === 'uploadImage')
-			node.content = {
-				$type: 'page.atmo.content#image',
-				image: blob(cid(new URL(task.url).pathname))
-			};
+		if (task?.kind !== 'uploadImage') continue;
+		const image = blob(cid(new URL(task.url).pathname));
+		if (task.field === snapshotField) {
+			const { mapSnapshot } = node.style as { mapSnapshot: object };
+			Object.assign(mapSnapshot, { media: { image } });
+		} else node.content = { $type: 'page.atmo.content#image', image };
 	}
 	doc.tasks = [];
 	return { doc, site, page, section, nodes };
@@ -113,12 +118,53 @@ it('takes the two actual Osaka arrangements from a single section, before and af
 	expect(miniParts(button, 360, 80, card.theme)).toContainEqual(
 		expect.objectContaining({ text: 'Ride to Osaka Castle' })
 	);
-	expect(cardImages(card)).toHaveLength(3);
+	expect(wide.cells[1].card).toMatchObject({ image: { cid: osaka.cid } });
+	expect(phone.cells[2].card).toMatchObject({ image: { cid: osaka.cid } });
+	expect(cardImages(card)).toHaveLength(4);
 	expect(shareCard({ site, page }, 'gallery').layout).toBe('gallery');
 	expect(shareCard({ site, page, document: { title: 'Post' } }).layout).toBe('editorial');
 	expect(shareCard({ site: { ...site, theme: { shareCard: 'profile' } }, page }).layout).toBe(
 		'profile'
 	);
+});
+
+it('uses independent card, button and label shapes, panel colors, outline and paper marks', () => {
+	const { site, page } = starter();
+	const grid = readShare({ site, page }).grid!;
+	const button = grid.cells[2].card;
+	const design = (name: string) => storedTheme(suggested(designs.find((d) => d.name === name)!));
+	const blueprint = design('Blueprint');
+	const theme = shareTheme(blueprint);
+	expect(theme.grid).toMatchObject({ radius: 0, rule: 'double' });
+	expect(theme.finish).toMatchObject({
+		buttonRadius: 0,
+		labelRadius: 0,
+		stroke: theme.ink,
+		marks: 'ticks'
+	});
+	expect(theme.panel).not.toBe(theme.paper);
+	const parts = miniParts(button, 360, 80, theme);
+	expect(parts[0]).toMatchObject({ fill: theme.accent });
+	expect(parts.filter((p) => p.kind === 'rect' && p.w === 1).length).toBeGreaterThan(30);
+	expect(parts).toContainEqual(expect.objectContaining({ art: 'arrow' }));
+	expect(parts).toContainEqual(expect.objectContaining({ fill: theme.ink, radius: 0 }));
+	expect(parts.at(-1)).toMatchObject({ color: theme.paper, body: false });
+	const override = shareTheme(blueprint, { cardRadius: 'lg' });
+	expect(override.grid.radius).toBeGreaterThan(0);
+	expect(override.finish.buttonRadius).toBe(0);
+	expect(shareTheme(blueprint, { buttonRadius: 'full' }).finish.buttonRadius).toBeGreaterThan(0);
+	expect(shareTheme(blueprint, { surface: 'flat' }).border).toBe(0);
+	const soft = shareTheme(design('Candy'));
+	expect(soft.finish).toMatchObject({ stroke: soft.secondary, marks: undefined });
+	expect(soft.finish.labelRadius).toBeGreaterThan(0);
+	expect(miniParts(button, 360, 80, soft)[1]).toMatchObject({
+		fill: soft.ink,
+		radius: expect.any(Number)
+	});
+	const inner = miniParts(button, 360, 80, soft)[1];
+	expect(inner.kind === 'rect' && inner.radius).toBeGreaterThan(0);
+	expect(shareTheme(design('Candy'), { surface: 'bordered' }).shadow).toBeUndefined();
+	expect(shareTheme(site.theme).finish.marks).toBe('leader');
 });
 
 function mixed() {
@@ -319,7 +365,8 @@ it('never substitutes other sections, hidden records, or stale snapshots, and re
 	const card = shareCard({ site, page: opening });
 	expect(JSON.stringify(card)).not.toContain('PRIVATE');
 	expect(cardImages(card)).toContainEqual({ cid: cid('beetle.webp') });
-	expect(JSON.stringify(layoutNode(card))).toContain('© OpenStreetMap');
+	expect(JSON.stringify(layoutNode(card))).toContain('© OpenStreetMap (ODbL)');
+	expect(JSON.stringify(layoutNode(card))).toContain('© OpenMapTiles');
 	const failed = withoutImages(card, new Set(cardImages(card).map((ref) => `blob:${ref.cid}`)));
 	expect(failed.content.grid?.cells).toHaveLength(6);
 	expect(cardImages(failed)).toEqual([card.content.avatar]);
@@ -344,6 +391,39 @@ it('never substitutes other sections, hidden records, or stale snapshots, and re
 		shareCard({ site, page: { sections: [{ ...section, style: { width: 'narrow' } }] } }).content
 			.grid?.rows
 	).toBe(17);
+});
+
+it('reuses owner snapshots by exact camera, independent of caption, for OG and both Stories', () => {
+	const { doc, site, page, nodes } = starter();
+	const map = nodes.find((node) => node.id === 'preview-map')!;
+	const key = '1:48.86:2.35:11:standard';
+	const owner = cid('harbor.webp');
+	Object.assign(map.content!, { latitude: '48.86', longitude: '2.35', zoom: 11, name: 'Paris' });
+	const check = (expected?: string) => {
+		for (const grid of [
+			shareCard({ site, page }).content.grid,
+			readShare({ site, page }, true).grid,
+			viewStory(starterView(doc, { media: (url) => url }).view).grid
+		]) {
+			const card = grid!.cells.find(({ card }) => card.kind === 'map')!.card;
+			expect(card.kind === 'map' && card.image?.cid).toBe(expected);
+			const parts = miniParts(card, 350, 220, shareCard({ site, page }).theme);
+			expect(parts.some((part) => part.kind === 'art')).toBe(!expected);
+		}
+	};
+	check();
+	const hint = { key, media: { image: blob(owner) } };
+	Object.assign(map.style!, { mapSnapshot: hint });
+	check(); // Still Watercolor.
+	Object.assign(map.style!, { look: 'standard' });
+	check(owner);
+	map.label = 'My neighborhood';
+	check(owner);
+	Object.assign(map.content!, { zoom: 10 });
+	check();
+	Object.assign(map.content!, { zoom: 11 });
+	hint.media.image = blob(osaka.cid);
+	check(); // Even a relabeled hint cannot reuse the bundled pixels for Paris.
 });
 
 it('keys actual wide placements and crops, not the clock or mobile-only changes', async () => {
@@ -434,7 +514,7 @@ it('keeps private replacement photos anonymous and never reads a slot, link, or 
 	await gridPictures(`${did}/other`, story, signal);
 	expect(fetch).not.toHaveBeenCalled();
 	await gridPictures(did, story, signal);
-	expect(fetch).toHaveBeenCalledTimes(2);
+	expect(fetch).toHaveBeenCalledTimes(3);
 	expect(fetch).toHaveBeenCalledWith(
 		expect.stringContaining(`/img/feed_thumbnail/plain/${did}/${cid('city.webp')}@jpeg`),
 		{ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal }

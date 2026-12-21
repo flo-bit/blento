@@ -24,6 +24,40 @@ test('Blank opens the editor with just a profile and stays open on reload', asyn
 	await expect(page.locator('[data-atmo-first-page]')).toHaveCount(0);
 });
 
+test('Bento has its credited map before hydration, in the guest draft and in Preview without tiles', async ({
+	page
+}) => {
+	const tiles: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().includes('tiles.openfreemap.org')) tiles.push(request.url());
+	});
+	const response = await page.goto('/?layout=grid');
+	expect(await response!.text()).toContain('data-map-snapshot');
+	const image = page.locator('img[data-map-snapshot]');
+	const check = async () => {
+		await expect(image).toHaveJSProperty('naturalWidth', 1152);
+		await expect(page.locator('[data-map-credits]')).toBeVisible();
+		await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(0);
+		expect(tiles).toEqual([]);
+	};
+	await check();
+	await expect(image).toHaveAttribute('src', /\/home\/preview\/osaka\.webp$/);
+	await page
+		.getByRole('button', { name: /Start editing:/ })
+		.first()
+		.click();
+	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+	await check();
+	await expect(image).toHaveAttribute('src', /^blob:/);
+	const first = await image.getAttribute('src');
+	await page.reload();
+	await check();
+	await expect(image).not.toHaveAttribute('src', first!);
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Expand map' })).toBeVisible();
+	await check();
+});
+
 test('Gallery starter appends local photos in order and restores the whole album', async ({
 	page
 }) => {

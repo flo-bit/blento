@@ -5,6 +5,7 @@ import { patchBlock, type BlockKind, type BlockOptions } from '#lib/page/blocks.
 import { CARD_KINDS } from '#lib/page/bridge/kinds.ts';
 import type { ImageFrame } from '#lib/page/image-frame.ts';
 import { withSectionLook, type SectionLook } from '#lib/page/section-look.ts';
+import { cameraKey, osaka } from '#lib/page/cards/atlas/snapshot.ts';
 import { bicycle } from '#lib/page/cards/image/drawings.ts';
 import { media } from './preview-media.ts';
 import type { LayoutId } from './SwitcherLayouts.ts';
@@ -154,8 +155,11 @@ export const cards = {
 /** With a label the digital face: a label covers part of the others. */
 export const clock = (timezone: string, label?: string) =>
 	written('clock', 'clock', { timezone }, label ? { label, style: { look: 'auto' } } : {});
-export const map = (name: string, lat: string, lon: string, zoom: number) =>
-	written('map', 'mapLocation', { lat, lon, name, zoom }, { style: { look: 'watercolor' } });
+export const map = (name: string, lat: string, lon: string, zoom: number) => {
+	const key = cameraKey({ lat, lon, zoom, watercolor: true });
+	const style = { look: 'watercolor', ...(key === osaka.key && { mapSnapshot: { key } }) };
+	return written('map', 'mapLocation', { lat, lon, name, zoom }, { style });
+};
 
 type Cell = [x: number, y: number, width: number, height: number];
 const at = ([x, y, width, height]: Cell) => ({ x, y, width, height });

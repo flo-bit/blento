@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolveObjectURL } from 'node:buffer';
 import {
 	FakeRepo,
@@ -15,9 +16,11 @@ import { kindOf, openEditor } from '#lib/page-editor/document.ts';
 import { EditorState } from '#lib/page-editor/editor.svelte.ts';
 import { importTrial, newGuest } from '#lib/page-editor/guest.ts';
 import { copyLayout, editSections, issues } from './edit-draft.ts';
+import { SiteIcons } from '#lib/page-editor/site-icons.ts';
 import { projectTarget } from '#lib/page-editor/cover-links.ts';
 import { legacyProjects, projectPages } from './legacy-projects.fixture.ts';
-import { revive } from './revive.ts';
+import { osaka, snapshotField, snapshotOf } from '#lib/page/cards/atlas/snapshot.ts';
+import { release, revive } from './revive.ts';
 import { siteOf } from './preview-content.ts';
 import { media } from './preview-media.ts';
 import { layouts, type LayoutId } from './SwitcherLayouts.ts';
@@ -93,6 +96,51 @@ describe('editable copies of the homepage', () => {
 			expect(saved).not.toMatch(/flo-bit\.dev|app\.bsky\.feed\.post|authorDid|shipcember/);
 			expect(saved).not.toContain('itemPage');
 		}
+	});
+
+	it('uploads the actual Osaka still separately from the photos and preserves label and location', async () => {
+		const { doc, images, siteFiles } = await copyLayout(
+			'grid',
+			suggested(designs[0]),
+			origin,
+			async (url) =>
+				new Blob([readFileSync(`static${new URL(url).pathname}`)], { type: 'image/webp' })
+		);
+		const restored = revive(structuredClone(doc), images);
+		onTestFinished(() => release(restored));
+		const task = restored.tasks.find((t) => t.node === 'preview-map')!;
+		expect(task).toMatchObject({ kind: 'uploadImage', field: snapshotField });
+		const repo = new FakeRepo(doc.did);
+		const icons = new SiteIcons();
+		icons.restore(siteFiles);
+		const host = repo.host();
+		icons.attach(host.repo);
+		const ed = new EditorState(openEditor(host, restored), async () => restored);
+		const map = () => ed.find('preview-map')!.node;
+		const content = structuredClone(map().content);
+		expect(content).toMatchObject({
+			$type: 'page.atmo.content#location',
+			latitude: '34.6525',
+			longitude: '135.5063',
+			zoom: 12
+		});
+		ed.setLabel(map(), 'My ride');
+		expect(ed.doc.tasks).toContainEqual(task);
+		const local = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const file = resolveObjectURL(String(input));
+			if (!file) throw Error('Not a local image');
+			return new Response(await file.arrayBuffer(), { headers: { 'Content-Type': file.type } });
+		});
+		onTestFinished(() => local.mockRestore());
+		expect((await ed.core.save()).error).toBeFalsy();
+		expect(map().content).toEqual(content);
+		expect(map().label).toBe('My ride');
+		expect(snapshotOf(map().style)).toMatchObject({
+			key: osaka.key,
+			image: { ref: { $link: osaka.cid } }
+		});
+		expect(repo.blobs.has(osaka.cid)).toBe(true);
+		expect(ed.doc.tasks).toEqual([]);
 	});
 
 	it('Legacy Projects: navigation and each page’s own uploads survive a draft round trip', async () => {
