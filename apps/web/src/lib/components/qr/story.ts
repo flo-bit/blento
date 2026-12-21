@@ -6,6 +6,14 @@ import { isPhotoSlot } from '#lib/og/preview-photo.ts';
 import { openingDetails, showsIdentity, viewMiniature } from '#lib/page/miniature.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
 import { column, margin, storyGrid, storyLayout } from './story-grid.ts';
+import { storySplit, storySplitLayout } from './story-split.ts';
+import {
+	availableSplit,
+	isMasthead,
+	shownSplitLeaves,
+	splitImages,
+	viewSplitLeaves
+} from '#lib/page/miniature-split.ts';
 import { availableRows, LIVE, printedIdentity, rowCards } from '#lib/page/miniature-rows.ts';
 import type { AtmoView, Leaf, ViewNode } from '#lib/page/types.ts';
 import type { PublishedWebsite, StoryDetails } from './website.ts';
@@ -45,6 +53,8 @@ function shown(nodes: ViewNode[], out: Leaf[] = []) {
 	for (const node of nodes) {
 		if (node.type === 'profile' || node.hidden) continue;
 		if (node.type === 'leaf') out.push(node);
+		else if (node.type === 'flow' && node.sectionKind === 'split')
+			out.push(...shownSplitLeaves(viewSplitLeaves(node)));
 		else shown(node.children, out);
 	}
 	return out;
@@ -157,10 +167,11 @@ export async function gridPictures(did: string, story: StoryDetails, signal: Abo
 		story.media?.cards ??
 		story.grid?.cells.map((cell) => cell.card) ??
 		(story.rows && rowCards(story.rows));
-	if (!validOwner(did) || !cards) return result;
+	if (!validOwner(did) || (!cards && !story.split)) return result;
 	const ids = new Set([
 		story.avatar,
-		...cards.map((card) => ('image' in card ? card.image?.cid : undefined))
+		...(cards ?? []).map((card) => ('image' in card ? card.image?.cid : undefined)),
+		...(story.split ? splitImages(story.split) : [])
 	]);
 	await Promise.all(
 		[...ids]
@@ -305,16 +316,18 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 	const custom = website.image && publishedImage(website, location.origin)?.endsWith('@jpeg');
 	const grid = !custom && story?.grid;
 	const flow = !custom && story?.media;
-	const listed = !custom && !grid && !flow && story?.rows;
-	const media =
-		grid || flow || listed
-			? await gridPictures(website.did, story!, timeout)
-			: new Map<string, ImageBitmap>();
-	const images = grid || flow || listed ? [] : await pictures(website, story, timeout);
+	const listed = !custom && story?.rows;
+	const panels = !custom && story?.split;
+	const miniature = grid || flow || listed || panels;
+	const media = miniature
+		? await gridPictures(website.did, story!, timeout)
+		: new Map<string, ImageBitmap>();
+	const images = miniature ? [] : await pictures(website, story, timeout);
 	const opening =
 		grid ||
 		(flow && availableMedia(flow, (cid) => media.has(cid))) ||
-		(listed && availableRows(listed, (cid) => media.has(cid)));
+		(listed && availableRows(listed, (cid) => media.has(cid))) ||
+		(panels && availableSplit(panels, (cid) => media.has(cid)));
 	try {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([fonts, new Promise((resolve) => (timer = setTimeout(resolve, 1200)))]);
@@ -335,10 +348,13 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				: style.casing === 'lowercase'
 					? name.toLowerCase()
 					: name;
-		// When every row picture failed, print the identity alone, not links from elsewhere.
-		const links = !opening && !listed && !images.length && story?.links.length ? story.links : [];
+		// A failed row or Split opening never promotes links from elsewhere.
+		const links =
+			!opening && !listed && !panels && !images.length && story?.links.length ? story.links : [];
 		const visual = opening || images.length || links.length;
 		const avatar = opening && story?.avatar && media.get(story.avatar);
+		const masthead =
+			opening && 'panels' in opening && isMasthead(opening, name, story?.description, !!avatar);
 		// Short grids leave room for the original stacked phone profile.
 		const stacked = grid && grid.rows <= grid.columns * 1.25;
 		const portrait = avatar ? (stacked ? 312 : 216) : 0;
@@ -373,13 +389,17 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			: lines(ctx, label, body, 50, 2);
 		const copy = title.rows.length * line + intro;
 		const above = stacked && avatar ? portrait + 32 : 0;
-		const profile = above ? above + copy : Math.max(portrait, copy);
+		const profile = masthead ? 0 : above ? above + copy : Math.max(portrait, copy);
+		const natural = (cid: string) => {
+			const image = media.get(cid);
+			return image && image.width / image.height;
+		};
+		const addressHeight = address.rows.length * 64;
 		const layout =
 			opening &&
-			storyLayout(opening, profile, address.rows.length * 64, style, (cid) => {
-				const image = media.get(cid);
-				return image && image.width / image.height;
-			});
+			('panels' in opening
+				? storySplitLayout(ctx, opening, profile, addressHeight, style, natural)
+				: storyLayout(opening, profile, addressHeight, style, natural));
 		const center = layout
 			? layout.top + (profile + above) / 2
 			: images.length
@@ -411,8 +431,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 		if (opening) ctx.textAlign = 'left';
 		const x = opening ? margin + column - width : 540;
 		ctx.font = heading(title.size);
-		title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
-		if (opening && style.rule) {
+		if (!masthead) title.rows.forEach((row, i) => ctx.fillText(row, x, top + (i + 0.5) * line));
+		if (opening && !masthead && style.rule) {
 			const y = top + title.rows.length * line + 3;
 			if (style.rule === 'double') {
 				ctx.fillRect(x, y, width, 2);
@@ -423,7 +443,7 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 				ctx.fillStyle = style.ink;
 			} else ctx.fillRect(x, y, width, 7);
 		}
-		if (description) {
+		if (description && !masthead) {
 			ctx.font = description.font;
 			description.rows.forEach((row, i) =>
 				ctx.fillText(
@@ -434,7 +454,8 @@ export async function storyImage(href: string, website: PublishedWebsite, signal
 			);
 		}
 		ctx.textAlign = 'center';
-		if (layout) await storyGrid(ctx, layout, style, media, signal);
+		if (layout && 'boxes' in layout) await storySplit(ctx, layout, style, media, signal);
+		else if (layout) await storyGrid(ctx, layout, style, media, signal);
 		else if (images.length) gallery(ctx, images, style);
 		else if (links.length) {
 			links.forEach((link, i) => {

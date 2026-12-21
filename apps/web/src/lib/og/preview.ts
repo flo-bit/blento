@@ -1,4 +1,4 @@
-import { fits, LAYOUTS, type Layout } from './card.ts';
+import { fits, isLayout, LAYOUTS, type RenderLayout } from './card.ts';
 import type { ShareSource } from './read.ts';
 import { renderShareCard, type RenderAssets } from './render.ts';
 import { shareCard } from './share.ts';
@@ -19,8 +19,12 @@ function placeholder({ faint, muted }: ShareTheme) {
  * Only Settings needs to wait for the other layouts (for its picker). */
 export async function renderPreviews(source: ShareSource, assets: RenderAssets, single = false) {
 	const card = single ? shareCard(source) : shareCard(source, 'auto');
-	const layouts = single ? [card.layout] : LAYOUTS.filter((layout) => fits(layout, card.content));
-	const images: { layout: Layout; src: string; pendingPhotos?: boolean }[] = [];
+	const layouts: RenderLayout[] = single
+		? [card.layout]
+		: LAYOUTS.filter((layout) => fits(layout, card.content));
+	// Auto can have its own thumbnail without becoming a selectable layout.
+	if (!single && !isLayout(card.layout)) layouts.unshift(card.layout);
+	const images: { layout: RenderLayout; src: string; pendingPhotos?: boolean }[] = [];
 	for (const layout of layouts) {
 		let pendingPhotos = false;
 		const bytes = await renderShareCard(

@@ -18,6 +18,7 @@ import {
 	type FittedCell,
 	type MiniRows
 } from '#lib/page/miniature-rows.ts';
+import { splitNode } from './split.ts';
 export { clean, plain } from '#lib/page/share-content.ts';
 
 export const WIDTH = 1200;
@@ -890,6 +891,16 @@ export function layoutNode(card: ShareCard, natural?: (cid: string) => number | 
 				: gallery(content, theme);
 		case 'cover':
 			return cover(content, theme);
+		case 'split':
+			return splitNode(content, content.split!, theme, natural ?? (() => undefined), {
+				width: WIDTH,
+				height: HEIGHT,
+				box,
+				mark,
+				avatar,
+				surface,
+				family
+			});
 		case 'editorial':
 			return content.rows?.kind === 'text'
 				? miniature(content, content.rows, theme, natural)

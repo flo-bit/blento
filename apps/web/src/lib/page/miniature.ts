@@ -14,6 +14,7 @@ import {
 import { variantOf } from './sections.ts';
 import { isSocialGroup } from './social.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
+import { openingSplit, viewSplit, type MiniSplit } from './miniature-split.ts';
 import { detectPlatform, platformsData } from './platforms.ts';
 import { profileStyle, type HeaderLook } from './header.ts';
 import { readPlacement, isPlaced, toLeaf, type AnyNode, type ItemContext } from './bridge/item.ts';
@@ -109,7 +110,7 @@ function minimize<T>(
 /** A music grid can use its first row as the page masthead. The export
  * already prints that exact identity, so give the release the full space. */
 export function openingDetails(
-	opening: MiniGrid | MiniMedia | MiniRows,
+	opening: MiniGrid | MiniMedia | MiniRows | MiniSplit,
 	name: string,
 	description?: string,
 	/** Every form in which the export prints the identity. Only rows read it. */
@@ -119,6 +120,7 @@ export function openingDetails(
 		const rows = openingRows(opening, printed);
 		return rows ? { rows } : {};
 	}
+	if ('panels' in opening) return { split: opening };
 	if ('cards' in opening) return { media: opening };
 	const { cells, columns } = opening;
 	const last = cells.at(-1)!;
@@ -140,8 +142,10 @@ export function openingDetails(
 }
 
 /** The owner button gets only the existing published view. */
-export function viewMiniature(sections: ViewNode[]): MiniGrid | MiniMedia | MiniRows | undefined {
-	for (const section of sections) {
+export function viewMiniature(
+	sections: ViewNode[]
+): MiniGrid | MiniMedia | MiniRows | MiniSplit | undefined {
+	for (const [index, section] of sections.entries()) {
 		if (section.type === 'profile') continue;
 		if (section.type === 'leaf') {
 			if (section.hidden) continue;
@@ -150,6 +154,11 @@ export function viewMiniature(sections: ViewNode[]): MiniGrid | MiniMedia | Mini
 		}
 		if (section.type === 'flow') {
 			const kind = section.sectionKind;
+			if (kind === 'split') {
+				const split = viewSplit(sections, index);
+				if (split === null) continue;
+				return split;
+			}
 			// Nested sections keep their stored visibility hint, like leaves.
 			const children = section.children.filter(
 				(child) => child.type === 'profile' || !child.hidden
@@ -186,6 +195,27 @@ export function viewMiniature(sections: ViewNode[]): MiniGrid | MiniMedia | Mini
 	}
 }
 
+function context(lookThemes: ItemContext['lookThemes']): ItemContext {
+	return {
+		did: '',
+		todo: [],
+		lookThemes,
+		platformHex: (platform) => platformsData[platform]?.hex,
+		detectPlatform
+	};
+}
+
+/** A Split renders its direct leaves, not the contents of nested sections. */
+export function storedSplitLeaves(children: AnyNode[], lookThemes: ItemContext['lookThemes']) {
+	const ctx = context(lookThemes);
+	return children.flatMap((child) => {
+		// Like viewSplitLeaves, decline a list or social group occupying a slot.
+		if (child.generatedChildren || isSocialGroup(child as unknown as PageNode)) return [null];
+		if (child.children) return [];
+		return toLeaf(child, ctx) ?? [];
+	});
+}
+
 /** OG and confirmed editor snapshots have stored records, not rendered views.
  * Reuse the published leaf reader, without tasks, live data or a page load. */
 export function storedMiniature(
@@ -193,15 +223,9 @@ export function storedMiniature(
 	lookThemes: ItemContext['lookThemes'],
 	phone: boolean,
 	repair?: (children: AnyNode[]) => void
-): MiniGrid | MiniMedia | MiniRows | undefined {
-	const ctx: ItemContext = {
-		did: '',
-		todo: [],
-		lookThemes,
-		platformHex: (platform) => platformsData[platform]?.hex,
-		detectPlatform
-	};
-	for (const node of nodes) {
+): MiniGrid | MiniMedia | MiniRows | MiniSplit | undefined {
+	const ctx = context(lookThemes);
+	for (const [index, node] of nodes.entries()) {
 		const { style, preset } = node;
 		const look = sectionLook({ style });
 		if (
@@ -233,8 +257,38 @@ export function storedMiniature(
 			({ style, preset }) =>
 				!sectionLook({ style }).hidden && !isSticker({ preset }) && !isSectionPhoto({ preset })
 		);
+		if (!grid && preset === 'split') {
+			// The following Splits belong to the same opening, as on the page. Read each
+			// once and only as far as the panels that can show.
+			const run = function* () {
+				for (let i = index; i < nodes.length; i++) {
+					const next = nodes[i];
+					const style = sectionLook({ style: next.style });
+					if (
+						style.hidden ||
+						isSticker({ preset: next.preset }) ||
+						isSectionPhoto({ preset: next.preset })
+					)
+						continue;
+					if (next.preset !== 'split' || !Array.isArray(next.children) || next.generatedChildren)
+						return;
+					const legacy = (next.style as { width?: string } | undefined)?.width;
+					yield {
+						// A hidden child stays in: the page still gives it its slot.
+						leaves: storedSplitLeaves(next.children, lookThemes),
+						options: blockOptions({ style: next.style }),
+						look: {
+							...style,
+							...(legacy === 'narrow' && !style.width && { width: 'narrow' as const })
+						}
+					};
+				}
+			};
+			const split = openingSplit(run(), phone);
+			if (split === null) continue;
+			return split;
+		}
 		if (!children.length && !labeled) continue;
-		const narrow = phone || (look.width ?? (node.style as { width?: string })?.width) === 'narrow';
 		if (grid) {
 			if (!placed.every(isPlaced)) {
 				if (!labeled && !children.some((child) => toLeaf(child, ctx))) continue;
@@ -242,7 +296,7 @@ export function storedMiniature(
 			}
 			const result = minimize(
 				children,
-				narrow,
+				slim,
 				(child) => readPlacement(child).position,
 				(child) => toLeaf(child, ctx)
 			);
@@ -277,7 +331,7 @@ export function storedMiniature(
 					align: flow.align
 				},
 				look,
-				narrow
+				slim
 			);
 		}
 		// pageSections drops unknown leaves without a fallback before the
@@ -291,7 +345,7 @@ export function storedMiniature(
 		}
 		if (!items.length && !labeled) continue;
 		if (preset !== 'gallery' && preset !== 'carousel') return;
-		return mediaSection(preset, items, blockOptions({ style }), look, narrow);
+		return mediaSection(preset, items, blockOptions({ style }), look, slim);
 	}
 }
 

@@ -10,8 +10,15 @@ import { isSectionPhoto, photoLook } from '#lib/page/section-photo.ts';
 import { sectionLook } from '#lib/page/section-look.ts';
 import type { ImageRef, ShareContent, Tile } from './card.ts';
 import { blobRef, clean, label as literal, markdownBlocks } from '#lib/page/share-content.ts';
-import { openingDetails, showsIdentity, storedMiniature } from '#lib/page/miniature.ts';
 import { printedIdentity } from '#lib/page/miniature-rows.ts';
+import {
+	openingDetails,
+	showsIdentity,
+	storedMiniature,
+	storedSplitLeaves
+} from '#lib/page/miniature.ts';
+import { shownSplitLeaves } from '#lib/page/miniature-split.ts';
+import { miniCard } from '#lib/page/cards/miniature.ts';
 import { readHeader } from '#lib/page/header.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 export { blobRef } from '#lib/page/share-content.ts';
@@ -168,6 +175,31 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 		}
 	}
 
+	const lookThemes = { site: site.theme, page: page.theme };
+	// A Split only renders its selected slots. Explicit layouts must not collect
+	// displaced words, unrendered links, or a button's destination as a label.
+	function split(children: Node[]) {
+		for (const leaf of shownSplitLeaves(storedSplitLeaves(children as AnyNode[], lookThemes))) {
+			const { cardType, cardData } = leaf.item;
+			if (cardType === 'image') {
+				const ref = photo(blobRef(cardData?.image));
+				if (ref) tiles.push({ kind: 'photo', image: ref });
+			} else if (cardType === 'button') {
+				const title = clean(str(cardData?.text), 80);
+				if (!title) continue;
+				links.push({ title, host: '' });
+				tiles.push({ kind: 'accent', text: title });
+			} else if (leaf.splitSide) {
+				const card = miniCard(leaf);
+				if (card.kind === 'text' && card.text)
+					tiles.push({ kind: 'text', text: card.text, heading: card.heading });
+			} else {
+				const text = clean(str(cardData?.text), 200);
+				if (text) tiles.push({ kind: 'text', text, heading: cardType === 'section' });
+			}
+		}
+	}
+
 	let gridTiles = 0;
 	function walk(nodes: Node[], depth = 0, grid = false) {
 		for (const node of nodes) {
@@ -179,6 +211,10 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 				continue;
 			}
 			const children = Array.isArray(node.children) ? node.children : undefined;
+			if (node.preset === 'split' && children) {
+				if (!node.generatedChildren) split(children);
+				continue;
+			}
 			if (node.preset === 'hero' && children) {
 				const first = children.find(
 					(c) => !sectionLook(c).hidden && typeOf(obj(c).content) === `${C}image`
@@ -198,14 +234,7 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 	walk(visible);
 
 	const doc = source.document;
-	const found =
-		!doc &&
-		storedMiniature(
-			visible as AnyNode[],
-			{ site: site.theme, page: page.theme },
-			phone,
-			source.repair
-		);
+	const found = !doc && storedMiniature(visible as AnyNode[], lookThemes, phone, source.repair);
 	const title = clean(doc?.title ?? str(page.title), 160) || undefined;
 	const pageDescription = str(page.description);
 	// A Text masthead that only repeats the identity is no opening of its own.

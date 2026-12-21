@@ -9,6 +9,7 @@ import { cardGraphics, cardImages, HEIGHT, imageKey, layoutNode, WIDTH } from '.
 import { iconArt, miniatureArt, type Art } from '#lib/page/cards/miniature-art.ts';
 import { availableMedia } from '#lib/page/miniature-media.ts';
 import { availableRows, rowCards } from '#lib/page/miniature-rows.ts';
+import { availableSplit, splitImages } from '#lib/page/miniature-split.ts';
 
 export interface RenderAssets {
 	wasm: WebAssembly.Module | BufferSource;
@@ -145,6 +146,7 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 		avatar: ok(c.avatar),
 		media: c.media && availableMedia(c.media, (cid) => !!ok({ cid })),
 		rows: c.rows && availableRows(c.rows, (cid) => !!ok({ cid })),
+		split: c.split && availableSplit(c.split, (cid) => !!ok({ cid })),
 		grid: c.grid && {
 			...c.grid,
 			cells: c.grid.cells.map((cell) => {
@@ -168,7 +170,8 @@ export function withoutImages(card: ShareCard, failed: Set<string>): ShareCard {
 	// sections, a hidden profile banner, or an unrelated hero.
 	if (
 		(card.layout === 'gallery' && c.media && !content.media) ||
-		(card.layout === 'links' && c.rows && !content.rows)
+		(card.layout === 'links' && c.rows && !content.rows) ||
+		(card.layout === 'split' && !content.split)
 	) {
 		return { ...card, layout: 'profile', content: { ...content, banner: undefined, photos: [] } };
 	}
@@ -186,6 +189,7 @@ function contentImages(c: ShareContent): string[] {
 		...(c.grid?.cells.map(({ card }) => ('image' in card ? card.image : undefined)) ?? []),
 		...(c.media?.cards.map((card) => ('image' in card ? card.image : undefined)) ?? []),
 		...(c.rows ? rowCards(c.rows).map((card) => ('image' in card ? card.image : undefined)) : []),
+		...(c.split ? splitImages(c.split).map((cid) => ({ cid })) : []),
 		...c.photos,
 		...c.tiles.map((t) => (t.kind === 'photo' || t.kind === 'link' ? t.image : undefined))
 	].flatMap((ref) => (ref ? [imageKey(ref)] : []));

@@ -15,6 +15,7 @@ export type StoryDetails = {
 	grid?: import('#lib/page/miniature.ts').MiniGrid;
 	media?: import('#lib/page/miniature-media.ts').MiniMedia;
 	rows?: import('#lib/page/miniature-rows.ts').MiniRows;
+	split?: import('#lib/page/miniature-split.ts').MiniSplit;
 };
 export type PublishedWebsite = {
 	did: string;

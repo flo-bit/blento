@@ -8,6 +8,8 @@ import type { MiniGrid } from '#lib/page/miniature.ts';
 
 export const LAYOUTS = ['profile', 'bento', 'gallery', 'cover', 'editorial', 'links'] as const;
 export type Layout = (typeof LAYOUTS)[number];
+/** A Split is an Auto rendering, not another stored choice. */
+export type RenderLayout = Layout | 'split';
 /** What a site stores: a layout, or `auto` (absent) to follow the page's content. */
 export type Choice = Layout | 'auto';
 export const isLayout = (value: unknown): value is Layout => LAYOUTS.includes(value as Layout);
@@ -49,16 +51,18 @@ export interface ShareContent {
 	media?: import('#lib/page/miniature-media.ts').MiniMedia;
 	/** The opening Links or Text section, as its own rows. */
 	rows?: import('#lib/page/miniature-rows.ts').MiniRows;
+	/** The opening Split sections, side by side or stacked as the page draws them. */
+	split?: import('#lib/page/miniature-split.ts').MiniSplit;
 }
 
 export interface ShareCard {
-	layout: Layout;
+	layout: RenderLayout;
 	content: ShareContent;
 	theme: ShareTheme;
 }
 
 /** Whether a layout has enough to work with. */
-export function fits(layout: Layout, content: ShareContent): boolean {
+export function fits(layout: RenderLayout, content: ShareContent): boolean {
 	switch (layout) {
 		case 'profile':
 			return true;
@@ -72,15 +76,18 @@ export function fits(layout: Layout, content: ShareContent): boolean {
 			return true;
 		case 'links':
 			return (!!content.rows && content.rows.kind !== 'text') || content.links.length >= 2;
+		case 'split':
+			return !!content.split;
 	}
 }
 
 /** The automatic choice: what the page is mostly made of. */
-export function autoLayout(content: ShareContent): Layout {
+export function autoLayout(content: ShareContent): RenderLayout {
 	if (content.article) return content.article.cover ? 'cover' : 'editorial';
 	if (content.grid) return 'bento';
 	if (content.media) return 'gallery';
 	if (content.rows) return content.rows.kind === 'text' ? 'editorial' : 'links';
+	if (content.split) return 'split';
 	if (content.hero) return 'cover';
 	const photos = content.photos.length;
 	const tiles = content.tiles.length;
@@ -99,7 +106,7 @@ export function autoLayout(content: ShareContent): Layout {
 }
 
 /** The stored choice when the content allows it, else the automatic one. */
-export function pickLayout(choice: unknown, content: ShareContent): Layout {
+export function pickLayout(choice: unknown, content: ShareContent): RenderLayout {
 	if (isLayout(choice) && fits(choice, content)) return choice;
 	const auto = autoLayout(content);
 	return fits(auto, content) ? auto : 'profile';

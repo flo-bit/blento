@@ -45,8 +45,70 @@ const examples = [
 	['links&theme=Swiss&colors=Marble', 'light', 1280],
 	['feed', 'light', 1280, 'text'],
 	['feed', 'light', 390, 'text'],
-	['feed', 'light', 390, 'list']
+	['feed', 'light', 390, 'list'],
+	['carousel', 'light', 1280],
+	['carousel', 'light', 390],
+	['carousel', 'light', 1280, 'buttons'],
+	['carousel', 'light', 390, 'buttons'],
+	['carousel', 'light', 1280, 'contrast'],
+	['carousel', 'light', 390, 'contrast']
 ];
+
+// Keep the real Split records and upload tasks. Change only the first panel's fields and sides.
+function splitStarter(variant) {
+	const put = IDBObjectStore.prototype.put;
+	IDBObjectStore.prototype.put = function (value, key) {
+		if (this.name === 'local' && key === 'draft') {
+			const { doc } = value;
+			const [intro, , last] = doc.pages[0].value.sections;
+			if (intro.preset !== 'split' || last.preset !== 'split') throw Error('Expected Paper Zoo');
+			const [heading, text, photo] = intro.children;
+			if (variant === 'buttons') {
+				doc.site.value.name = 'Kiln & Co';
+				doc.site.value.description = 'Small-batch prints from a garage in Porto.';
+				heading.content.text = 'Open studio, every Saturday';
+				text.content.text = 'Come cut a stencil, or just watch the ink dry with a coffee.';
+				for (const [id, title] of [
+					['book', 'Book a table'],
+					['map', 'Find us']
+				])
+					intro.children.push({
+						id,
+						kind: 'leaf',
+						content: {
+							$type: 'page.atmo.content#link',
+							uri: `https://studio.example/${id}`,
+							title
+						},
+						presentation: { $type: 'page.atmo.presentation#button' }
+					});
+				photo.style = { imageFrame: { ratio: 'original', x: 820, y: 300, zoom: 170 } };
+				intro.style = {
+					block: {
+						side: 'right',
+						photoWidth: 38,
+						shape: 'portrait',
+						position: 4,
+						tone: 'accent',
+						order: 'text',
+						phoneFrame: { x: 100, y: 900, zoom: 120 }
+					},
+					section: { width: 'normal', corners: 'round' }
+				};
+				last.style.section = { hidden: true };
+				last.children[0].content.text = 'Hidden panel';
+			} else {
+				photo.style = { splitSide: 'media' };
+				text.style = { splitSide: 'copy', surface: 'base' };
+				text.content.text =
+					'Prints ship flat, signed and numbered. New editions every first Friday.';
+				heading.content.text = 'Displaced heading';
+				intro.style.block = { side: 'left', photoWidth: 62, tone: 'accent' };
+			}
+		}
+		return put.call(this, value, key);
+	};
+}
 
 // Give the Feed starter a longer opening Text, or start directly with its generated List.
 function feedStarter(variant) {
@@ -351,6 +413,8 @@ try {
 			if (variant === 'edited' || variant === 'mixed') await page.evaluate(changeStarter, variant);
 			if (mediaVariant) await page.evaluate(mediaStarter, variant);
 			if (choice === 'feed') await page.evaluate(feedStarter, variant);
+			if (variant === 'buttons' || variant === 'contrast')
+				await page.evaluate(splitStarter, variant);
 			await page
 				.getByRole('button', { name: /Start editing:/ })
 				.first()
@@ -450,6 +514,12 @@ try {
 			}
 			if (variant === 'rail') await expect(live.locator('[data-layout=carousel]')).toBeVisible();
 			if (variant === 'text') await expect(live.getByText('Field notes')).toBeVisible();
+			if (choice === 'carousel' && !mediaVariant) {
+				await expect(live.locator('[data-story=split]')).toHaveCount(variant === 'buttons' ? 2 : 3);
+				await expect(live.getByText(/Hidden panel|Displaced heading/)).toHaveCount(0);
+				if (variant === 'buttons') await expect(live.locator('.story-action')).toHaveCount(2);
+				if (variant === 'contrast') await expect(live.getByText(/Prints ship flat/)).toBeVisible();
+			}
 			if (variant === 'players' || variant === 'media-grid' || choice === 'music') {
 				await expect(live.locator('.grid-card')).toHaveCount(
 					variant === 'players' ? 4 : variant === 'media-grid' ? 5 : 3
@@ -474,6 +544,7 @@ try {
 				mediaVariant ||
 				choice === 'music' ||
 				choice === 'gallery' ||
+				choice === 'carousel' ||
 				choice.startsWith('links') ||
 				choice === 'feed'
 			) {
@@ -488,6 +559,29 @@ try {
 			await page.bringToFront();
 			await page.keyboard.press('Escape');
 			await button('Site settings').click();
+			if (variant === 'buttons') {
+				const options = page.getByRole('radiogroup', { name: 'Link preview layout' });
+				const auto = options.getByRole('radio', { name: 'Auto · Split' });
+				await expect(auto).toHaveAttribute('aria-checked', 'true', { timeout: 12000 });
+				await expect(options.getByRole('radio')).toHaveText([
+					'Auto · Split',
+					'Profile',
+					'Bento',
+					'Gallery',
+					'Cover',
+					'Editorial',
+					'Links'
+				]);
+				const preview = page.getByRole('dialog').getByAltText('Link preview');
+				const original = await preview.getAttribute('src');
+				await expect(auto.locator('img')).toHaveAttribute('src', original);
+				await options.scrollIntoViewIfNeeded();
+				await shot('settings');
+				await options.getByRole('radio', { name: 'Profile' }).click();
+				await expect(preview).not.toHaveAttribute('src', original);
+				await auto.click();
+				await expect(preview).toHaveAttribute('src', original);
+			}
 			await page
 				.getByRole('dialog')
 				.getByLabel('Site name', { exact: true })

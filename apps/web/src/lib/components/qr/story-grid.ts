@@ -148,8 +148,23 @@ function phoneGrid(
 	};
 }
 
-/** One column and one address baseline for both placed and flowing openings.
- * Media and rows already fit the frame and need no phone crop adjustment. */
+/** Center the opening between the measured profile and address. A Split that
+ * already contains the masthead needs neither a profile nor its extra gap. */
+export function storyFrame<T extends { height: number }>(
+	profile: number,
+	address: number,
+	fit: (available: number) => T
+) {
+	const spacing = 48;
+	const before = profile ? profile + spacing : 0;
+	const available = 1920 - margin * 2 - before - address - spacing;
+	const layout = fit(available);
+	const top = margin + (available - layout.height) / 2;
+	const y = top + before;
+	return { ...layout, top, y, address: y + layout.height + spacing };
+}
+
+/** Media and rows already fit the frame and need no phone crop adjustment. */
 export function storyLayout(
 	opening: MiniGrid | MiniMedia | MiniRows,
 	profile: number,
@@ -157,23 +172,27 @@ export function storyLayout(
 	style: Pick<StoryStyle, 'gridMargin' | 'gridRadius'> & RowTheme,
 	natural: (cid: string) => number | undefined = () => undefined
 ) {
-	const spacing = 48;
-	const available = 1920 - margin * 2 - profile - address - 2 * spacing;
-	const { scale, height, cells } =
+	const {
+		top,
+		address: baseline,
+		y,
+		scale,
+		cells
+	} = storyFrame(profile, address, (available) =>
 		'cards' in opening
 			? fitMedia(opening, column, available, style.gridRadius, natural)
 			: isRows(opening)
 				? fitRows(opening, column, available, style.gridRadius, style, natural, 440)
-				: phoneGrid(opening, available, style);
-	const top = margin + (available - height) / 2;
+				: phoneGrid(opening, available, style)
+	);
 	return {
 		top,
 		scale,
-		address: top + profile + height + 2 * spacing,
+		address: baseline,
 		cells: cells.map((cell: FittedCell & { phoneHeight?: number }) => ({
 			...cell,
 			x: margin + cell.x,
-			y: top + profile + spacing + cell.y,
+			y: y + cell.y,
 			phoneHeight: cell.phoneHeight ?? cell.h
 		}))
 	};
@@ -181,7 +200,7 @@ export function storyLayout(
 
 export async function storyGrid(
 	ctx: Context,
-	layout: ReturnType<typeof storyLayout>,
+	layout: Pick<ReturnType<typeof storyLayout>, 'scale' | 'cells'>,
 	style: StoryStyle,
 	images: Map<string, ImageBitmap>,
 	signal: AbortSignal
