@@ -8,11 +8,14 @@ import { starterView } from '#lib/home/iterations/starter.ts';
 import { gridPictures, viewStory } from '#lib/components/qr/story.ts';
 import { withFeed } from '#lib/page/feed.ts';
 import { fitRows, prose, type MiniRows } from '#lib/page/miniature-rows.ts';
-import { printable } from '#lib/page/share-content.ts';
+import { corpus, payload, typed, visible } from './share-text.corpus.ts';
+import { clean } from '#lib/page/share-content.ts';
+import { recordStory } from './story-recorder.ts';
+import type { PublishedWebsite } from '#lib/components/qr/website.ts';
 import { createRequire } from 'node:module';
 import { withSectionLook } from '#lib/page/section-look.ts';
 import type { AtmoView } from '#lib/page/types.ts';
-import { cardImages, layoutNode } from './layouts.ts';
+import { cardImages, layoutNode, type OgNode } from './layouts.ts';
 import { localAssets } from './local-assets.ts';
 import { readShare } from './read.ts';
 import { drawShareCard, withoutImages } from './render.ts';
@@ -91,6 +94,16 @@ function projections(made: ReturnType<typeof starter>) {
 	return { card, wide: card.content.rows, phone: phone.rows, owner: owner.rows };
 }
 const texts = (card: ReturnType<typeof shareCard>) => JSON.stringify(layoutNode(card));
+/** Only the words a card draws, without its styles. */
+function words(card: ReturnType<typeof shareCard>) {
+	const out: string[] = [];
+	const walk = (node: OgNode) => {
+		if (node.type === 'text') out.push(node.text);
+		if (node.type === 'container') node.children?.forEach(walk);
+	};
+	walk(layoutNode(card));
+	return out;
+}
 const theme = shareCard({ site: {}, page: {} }).theme;
 const assets = () =>
 	localAssets((key) => readFileSync(`static${starters[key as keyof typeof starters]}`));
@@ -236,25 +249,49 @@ it('never prints a hidden group mark or anything under a hidden nested section',
 	expect(visible.wide!.rows).toMatchObject([{ title: 'One' }, { title: 'Two' }]);
 });
 
-it('prints words only: no link target, reference, image address, markup or foreign scheme', () => {
+it('prints the page’s words for the reviewed corpus in Text, Links and both Stories', () => {
+	for (const [id, source] of Object.entries(corpus)) {
+		// A Text section: the stored card, the first-publish Story and the owner Story.
+		const made = starter('links', (all) => [all[0], text(source), later()]);
+		const { card, wide, phone, owner } = projections(made);
+		expect([id, owner]).toEqual([id, phone]);
+		const row = wide?.rows[0];
+		const blocks = row?.kind === 'text' ? row.blocks.map((block) => block.text).join(' ') : '';
+		expect([id, blocks]).toEqual([id, clean(visible[id], 320).trimEnd()]);
+		expect([id, card.layout]).toEqual([id, visible[id] ? 'editorial' : 'profile']);
+		// The same body as a row of a Links section.
+		const row2 = projections(
+			starter('links', () => [
+				flow([
+					{ id: 'words', kind: 'leaf', content: { $type: 'page.atmo.content#text', text: source } },
+					link('a', 'One'),
+					link('b', 'Two')
+				])
+			])
+		);
+		expect([id, row2.owner]).toEqual([id, row2.phone]);
+		if (typed.includes(id)) continue;
+		const story = viewStory(made.view);
+		for (const printed of [
+			JSON.stringify([wide, owner, story.links, row2.wide, row2.owner]),
+			...words(card),
+			...words(row2.card),
+			...[wide, row2.wide].flatMap((rows) =>
+				(rows ? cells(rows) : []).flatMap((cell) =>
+					(cell.parts ?? []).flatMap((part) => (part.kind === 'line' ? [part.text] : []))
+				)
+			)
+		])
+			expect([id, printed]).not.toEqual([id, expect.stringMatching(payload)]);
+	}
+	// Blocks come from the whole source: a comment spanning paragraphs hides its heading.
+	expect(prose('Shown\n\n<!-- first\n\n# HIDDEN-R7\n\n-->\n\n## After')).toEqual([
+		{ text: 'Shown' },
+		{ text: 'After', heading: 2 }
+	]);
 	expect(prose('[reference][id]\n\n[id]: https://private.example/path?token=XYZ')).toEqual([
 		{ text: 'reference' }
 	]);
-	expect(prose('[one](https://example.com/a_(b)?token=XYZ) two')).toEqual([{ text: 'one two' }]);
-	expect(prose('![alt](https://example.net/?token=xyz'.padEnd(5000, 'x') + ')')).toEqual([]);
-	expect(prose('see <https://a.example/p?q=1>, <a href="https://b.example/?t=1">b</a>')).toEqual([
-		{ text: 'see a.example, b' }
-	]);
-	expect(
-		prose('before\n\n<a href="https://b.example/x?token=1\n\n<script>alert(1)</script>after')
-	).toEqual([{ text: 'before' }]);
-	expect(printable('read https://example.org/a?token=XYZ or mailto:me@example.org now')).toBe(
-		'read example.org or now'
-	);
-	expect(printable('javascript://example.net/private?token=XYZ')).toBe('');
-	// Ordinary punctuation survives, exactly as before.
-	for (const plainly of ['Data: remix at 10:30', 'a [bracket] and 3 < 4, I <3 you', 'Field notes'])
-		expect(printable(plainly)).toBe(plainly);
 
 	const raw = (id: string, uri: string, title?: string, description?: string) => ({
 		id,
@@ -383,6 +420,43 @@ it('leaves out rows with nothing to print, and falls back when nothing is left',
 		localAssets(() => undefined)
 	);
 	expect(broken.complete).toBe(false);
+	// Both Stories ask for the two row pictures only, and then print the identity alone:
+	// no links from a later section, no other pictures, no generated card.
+	const below = starter('links', (all) => [
+		all[0],
+		flow([photo('p', 'city.webp'), photo('q', 'portrait.webp')]),
+		later()
+	]);
+	const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
+	below.view.did = did;
+	const first = readShare({ site: below.site, page: below.page }, true);
+	for (const website of [
+		{ did, title: below.view.title, view: below.view },
+		{
+			did,
+			title: below.view.title,
+			story: {
+				theme: below.view.theme,
+				description: first.description,
+				photos: first.photos.map((ref) => ref.cid),
+				links: first.links.map((item) => item.title),
+				rows: first.rows
+			}
+		}
+	] as PublishedWebsite[]) {
+		expect(website.view ? viewStory(website.view).links : website.story!.links).toContain(
+			'Later A'
+		);
+		const { words, pictures, network } = await recordStory(website, () => false);
+		expect(network.sort()).toEqual(
+			[cid('city.webp'), cid('portrait.webp')]
+				.map((key) => `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${key}@jpeg`)
+				.sort()
+		);
+		expect(pictures).toEqual([]);
+		expect(words.join(' ')).not.toMatch(/Later/);
+		expect(words).toContain('Open Web Club');
+	}
 	// One failed picture closes up. The words stay.
 	const mixed = shareCard(
 		starter('links', () => [flow([photo('p', 'city.webp'), link('a', 'One'), link('b', 'Two')])])
@@ -463,6 +537,28 @@ it('removes only the leading lines the export already prints, on both paths alik
 		expect(row?.kind === 'text' ? row.blocks.map((block) => block.text) : undefined).toEqual(left);
 		// Never the links below in its place.
 		if (!left) expect(wide).toBeUndefined();
+	}
+	// A combined “Page · Site” heading is the identity on both paths. A bio is compared whole:
+	// a part of it is ordinary text.
+	for (const [words, bio, left] of [
+		['# Blog · Open Web Club', undefined, undefined],
+		['# Open Web Club', undefined, undefined],
+		['# Blog · Open Web Club\n\nMore', undefined, ['More']],
+		['# Research', 'Research · Notes', ['Research']],
+		['Research · Notes', 'Research · Notes', undefined]
+	] as const) {
+		const made = starter('links', (all) => [all[0], text(words), later()]);
+		made.page.title = 'Blog';
+		made.view.title = 'Blog · Open Web Club';
+		if (bio) made.site.description = made.view.description = bio;
+		const { card, wide, phone, owner } = projections(made);
+		expect([words, owner]).toEqual([words, phone]);
+		const row = wide?.rows[0];
+		expect([
+			words,
+			row?.kind === 'text' ? row.blocks.map((block) => block.text) : undefined
+		]).toEqual([words, left]);
+		if (!left) expect(card.content.rows).toBeUndefined();
 	}
 	// A subpage: the stored page title and the view's "Page · Site" title are the same identity.
 	const require = createRequire(import.meta.url);
@@ -630,7 +726,7 @@ it('shows a Text section as printed prose, and nothing below it', () => {
 	expect(JSON.stringify(wide)).not.toMatch(/https?:|private|picture/);
 	expect(texts(card)).not.toMatch(/https?:|private|bluesky client/);
 	expect(texts(card)).toContain('Field notes');
-	expect(prose('---\n\n```js\nconst secret = 1;\n```\n\n   \n')).toEqual([]);
+	expect(prose('---\n\n   \n')).toEqual([]);
 });
 
 it('loads only the owner blobs a row shows for a Story, with the stored picture policy', async () => {

@@ -7,7 +7,7 @@ import { miniCard, type MiniCard } from './cards/miniature.ts';
 import { miniParts, type Part } from './cards/miniature-parts.ts';
 import { brand, foreground, markColor } from './cards/bigsocial/marks.ts';
 import { detectPlatform } from './platforms.ts';
-import { printable } from './share-content.ts';
+import { clean, label, markdownBlocks } from './share-content.ts';
 import type { Box } from './miniature.ts';
 import type { SectionLook } from './section-look.ts';
 import type { Leaf } from './types.ts';
@@ -47,44 +47,21 @@ export type MiniRows = {
 export const isRows = (value: object | undefined): value is MiniRows =>
 	!!value && Array.isArray((value as MiniRows).rows);
 
-const words = (value: unknown, limit = 60) => printable(value, limit);
+// Titles, labels and names are literal text. Only a Text body is Markdown.
+const words = (value: unknown, limit = 60) => label(value, limit);
 const aligned = (value: unknown): Align =>
 	value === 'center' || value === 'right' ? value : 'left';
 
-/** Markdown as short printed paragraphs: one block per heading line, list item
- * or paragraph. No markup, images, addresses or HTML (`printable`). */
+/** Markdown as short printed paragraphs: one block per heading, list item or paragraph, read
+ * whole by the page's parser before it is split (`markdownBlocks`). */
 export function prose(raw: unknown, limit = 8): Block[] {
-	if (typeof raw !== 'string') return [];
-	const blocks: Block[] = [];
-	let open: string[] = [];
-	const add = (lines: string[], extra: Partial<Block> = {}) => {
-		const text = printable(lines.join('\n'), extra.heading ? 90 : 320);
-		if (text && blocks.length < limit) blocks.push({ text, ...extra });
-	};
-	const close = () => {
-		if (open.length) add(open);
-		open = [];
-	};
-	let fence = false;
-	for (const line of raw.slice(0, 4096).split('\n').slice(0, 200)) {
-		if (/^\s{0,3}(```|~~~)/.test(line)) {
-			close();
-			fence = !fence;
-		} else if (fence) continue;
-		else if (/^[\s*_=-]*$/.test(line)) close();
-		else {
-			const head = /^\s{0,3}(#{1,6})\s/.exec(line);
-			const bullet = /^\s{0,3}(?:[-*+]|\d+\.)\s/.test(line);
-			if (head || bullet) close();
-			// A heading ends at its own line, with or without a blank line after it.
-			if (head) add([line], { heading: Math.min(3, head[1].length) as 1 | 2 | 3 });
-			else if (bullet) add([line], { bullet: true });
-			else open.push(line);
-		}
-		if (blocks.length >= limit) return blocks;
-	}
-	close();
-	return blocks;
+	return markdownBlocks(raw)
+		.slice(0, limit)
+		.map(({ text, heading, bullet }) => ({
+			text: clean(text, heading ? 90 : 320).trimEnd(),
+			...(heading && { heading: Math.min(3, heading) as 1 | 2 | 3 }),
+			...(bullet && { bullet })
+		}));
 }
 
 const TEXT_SIZES = [18, 20, 24, 30, 36, 48];
@@ -292,12 +269,11 @@ export function textRows(leaf: Leaf, look: SectionLook, phone: boolean): MiniRow
 	};
 }
 
-/** Every way the export may already print the page's identity: a title, each
- * part of a combined “Page · Site” title, and the description. */
-export function printedIdentity(...values: (string | undefined)[]) {
-	return values
-		.flatMap((value) => (value ? [value, ...value.split(' · ')] : []))
-		.map((value) => printable(value, 320).toLowerCase())
+/** Every way the export may already print the page's identity: the title, each part of a
+ * combined “Page · Site” title, and the description as a whole. */
+export function printedIdentity(title?: string, description?: string) {
+	return [...(title ? [title, ...title.split(' · ')] : []), description ?? '']
+		.map((value) => clean(value, 320).toLowerCase())
 		.filter(Boolean);
 }
 

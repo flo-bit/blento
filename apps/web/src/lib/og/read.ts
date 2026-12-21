@@ -211,7 +211,11 @@ export function readShare(source: ShareSource, phone = false): ShareContent {
 			title ?? (identity || clean(source.domain, 128)),
 			pageDescription ?? description,
 			// The same forms the published view's "Page · Site" title and description have.
-			printedIdentity(title, identity || clean(source.domain, 128), pageDescription ?? description)
+			printedIdentity(
+				// The published view's own title: “Page · Site”, or the site alone.
+				[title, identity || clean(source.domain, 128)].filter(Boolean).join(' · '),
+				pageDescription ?? description
+			)
 		);
 	const opening = !!details && Object.keys(details).length > 0;
 	// Only a picture the page itself shows, with or without an opening: never with Profile Off,
