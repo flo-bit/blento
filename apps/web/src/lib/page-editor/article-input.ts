@@ -42,6 +42,12 @@ export function documentUri(value: string): value is ResourceUri {
 
 /** Never submit or save private subscription, share or signed image addresses. */
 export function canDiscover(url: URL) {
+	let path: string;
+	try {
+		path = decodeURIComponent(url.pathname);
+	} catch {
+		return false;
+	}
 	const keys = [...url.searchParams.keys(), ...new URLSearchParams(url.hash.slice(1)).keys()];
 	return (
 		!keys.some((key) =>
@@ -49,7 +55,9 @@ export function canDiscover(url: URL) {
 				key
 			)
 		) &&
-		!/\/(?:feed\/private|private-feed|subscriber-only|action\/disable_email)\//i.test(url.pathname)
+		!/\/(?:feed\/private|private-feed|subscriber-only|action\/disable_email|private\/feed)(?:\/|$)/i.test(
+			path
+		)
 	);
 }
 
@@ -61,7 +69,11 @@ export function publicArticleUrl(value: string) {
 /** Never give the third-party feed reader arbitrary query strings (including private feed tokens). */
 export function publicFeedUrl(raw: string) {
 	const url = publicArticleUrl(raw);
-	if (!url || (url.search && !/^\?feed=(?:rss2?|atom|rdf)$/i.test(url.search))) return;
+	if (
+		!url ||
+		(url.search && !/^\?(?:feed=(?:rss2?|atom|rdf)|format=rss|alt=rss)$/i.test(url.search))
+	)
+		return;
 	url.hash = '';
 	return url.href;
 }
@@ -144,7 +156,7 @@ export function articlePaste() {
 }
 
 const blogHost =
-	/(?:^|\.)(?:leaflet\.pub|pckt\.blog|substack\.com|medium\.com|wordpress\.com|ghost\.io)$/;
+	/(?:^|\.)(?:leaflet\.pub|pckt\.blog|substack\.com|medium\.com|wordpress\.com|ghost\.io|blogspot\.com|tumblr\.com|beehiiv\.com|dev\.to|hashnode\.(?:dev|com))$/;
 
 /** Local hint only, for the main picker. Pass the original text to ArticleChoices.initialInput
  * on selection. A negative hint does not rule out discovery on a custom domain. */

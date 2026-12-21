@@ -404,6 +404,43 @@ test.describe('Music on touch screens', () => {
 for (const width of [1360, 390])
 	test.describe(`Article at ${width}`, () => {
 		test.use({ viewport: { width, height: 850 }, hasTouch: width === 390 });
+		test('guest pastes a blog and reloads recent articles without repeating discovery', async ({
+			page,
+			baseURL
+		}) => {
+			const calls = await open(page, baseURL);
+			const url = 'https://garden.example/blog';
+			const feed = `${url}/feed/`;
+			const items = [
+				{ title: 'The orchard', link: `${url}/spring`, publishedAt: '2026-03-01T00:00:00Z' }
+			];
+			await page.route('**/api/article-discovery?*', (route) => {
+				calls.discovery.push(new URL(route.request().url()).searchParams.get('url')!);
+				return route.fulfill({ json: { kind: 'site', url, feed, title: 'Garden' } });
+			});
+			await page.route('https://api.atmo.tools/xrpc/tools.atmo.api.getRssFeed?*', (route) => {
+				calls.reads.push(new URL(route.request().url()).searchParams.get('url')!);
+				return route.fulfill({ json: { feed: { url: feed }, items } });
+			});
+			await page.locator('[data-tile=app-articles]').click();
+			const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+			await paste(field, `${url}?token=private`);
+			await field.press('Enter');
+			await expect(page.getByText('Enter a public link or an Atmosphere handle.')).toBeVisible();
+			await paste(field, url);
+			await expect(button(page, items[0].title)).toBeVisible();
+			await expect(button(page, 'Add as article')).toBeVisible();
+			await button(page, 'Recent articles').click();
+			const card = page.locator('[data-section=grid] [data-node]').first();
+			await expect(card).toContainText(items[0].title);
+			await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+			calls.reads.length = 0;
+			await page.reload();
+			await expect(card).toContainText(items[0].title);
+			expect(calls.discovery).toEqual([url]);
+			expect(new Set(calls.reads)).toEqual(new Set([feed]));
+			expect(calls.external).toEqual([]);
+		});
 		test('guest adds, cancels and replaces a public article, then undoes and reloads', async ({
 			page,
 			baseURL
