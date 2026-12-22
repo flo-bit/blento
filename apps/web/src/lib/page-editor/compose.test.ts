@@ -72,6 +72,7 @@ it('round trips a mixed Grid through Tiles, Carousel and List without losing eit
 	const { ed, open } = fixture();
 	const section = () => ed.content[0];
 	ed.addFromUrl('https://example.org/studio');
+	ed.addFromUrl('https://youtu.be/abcd1234XYZ');
 	ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
 	const before = section();
 	const tasks = ed.doc.tasks;
@@ -101,6 +102,22 @@ it('round trips a mixed Grid through Tiles, Carousel and List without losing eit
 	await restored.restoreDrafts();
 	expect(restored.content[0]).toEqual(carousel);
 	expect(restored.doc.tasks.map((t) => t.node)).toEqual(tasks.map((t) => t.node));
+});
+
+it('moves a player into a List at the chosen index and restores its Grid placement on Undo', () => {
+	const { ed } = fixture();
+	ed.addFromUrl('https://open.spotify.com/track/abc');
+	const player = cardOf(ed)!;
+	const section = ed.addSection('links');
+	ed.addFromUrls(['https://example.org/one', 'https://example.org/two']);
+	const before = ed.page.value;
+	const current = cardOf(ed, player.node.id)!;
+	expect(destinations(ed, current).map((option) => option.section)).toContain(section);
+	expect(transfer(ed, current, { page: ed.open, section, index: 1 }, 'move')).toBe(player.node.id);
+	const row = ed.find(section)!.node.children![1];
+	expect(row).toEqual({ ...player.node, placement: undefined });
+	ed.undo();
+	expect(ed.page.value).toEqual(before);
 });
 
 it('pastes only complete lists of public addresses, not prose or credentials', () => {
@@ -292,7 +309,7 @@ it.each(['auto', 'album', 'vinyl'])(
 	}
 );
 
-it.each(['gallery', 'carousel'] as const)(
+it.each(['gallery', 'carousel', 'links'] as const)(
 	'keeps pasted players in %s through replacement, Undo and save',
 	async (preset) => {
 		const { ed, repo } = fixture();
@@ -341,7 +358,7 @@ it.each(['gallery', 'carousel'] as const)(
 			ed.setLayout(ed.find(target)!.node, 'gallery', mode);
 			expect(cards()).toEqual(saved);
 		}
-		ed.setLayout(ed.find(target)!.node, 'carousel');
+		ed.setLayout(ed.find(target)!.node, preset);
 		expect(cards()).toEqual(saved);
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();

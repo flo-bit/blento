@@ -68,24 +68,26 @@
 		<Leaf bind:this={view} {ed} {node} {leaf} section={{ kind: 'grid' }} />
 	</BaseCard>
 	{#if selected}
-		<button
-			type="button"
-			data-remove
-			aria-label="Delete {ed.nameOf(node)}"
-			class={[
-				handle,
-				'-top-3 -left-3 cursor-pointer hover:text-red-500',
-				reach && [reach, 'before:right-0 before:-left-2']
-			]}
-			onclick={(event) => {
-				event.stopPropagation();
-				ed.remove(node.id);
-			}}
-		>
-			<Icon img={X} size={16} />
-		</button>
-		{#if controls.text}
-			<TextScale {ed} {node} preview={(size) => view?.previewSize(size)} />
+		{#if !ed.contentOnly}
+			<button
+				type="button"
+				data-remove
+				aria-label="Delete {ed.nameOf(node)}"
+				class={[
+					handle,
+					'-top-3 -left-3 cursor-pointer hover:text-red-500',
+					reach && [reach, 'before:right-0 before:-left-2']
+				]}
+				onclick={(event) => {
+					event.stopPropagation();
+					ed.remove(node.id);
+				}}
+			>
+				<Icon img={X} size={16} />
+			</button>
+			{#if controls.text}
+				<TextScale {ed} {node} preview={(size) => view?.previewSize(size)} />
+			{/if}
 		{/if}
 		{#if ed.cardFeed(node) || (controls.settings && !controls.image)}
 			<button

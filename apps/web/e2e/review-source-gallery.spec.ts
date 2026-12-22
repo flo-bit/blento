@@ -124,9 +124,11 @@ for (const name of ['List', 'Carousel', 'Grid', 'Canvas'])
 		await add(true);
 		const check = async (root: typeof section) => {
 			await expect(root.locator('img[data-photo]')).toHaveCount(5);
-			if (name === 'Grid' || name === 'Canvas')
-				await expect(root.locator('[data-layout=Slideshow]')).toHaveCount(1);
-			if (name === 'List') await expect(root.locator('[data-feed-layout=list] li')).toHaveCount(3);
+			if (name !== 'Carousel') await expect(root.locator('[data-layout=Slideshow]')).toHaveCount(1);
+			if (name === 'List') {
+				await expect(root.locator('[data-feed-layout=list]')).toHaveCount(0);
+				await expect(root).toContainText('Sky 1');
+			}
 			if (name === 'Carousel') {
 				const slides = root.locator('[data-layout=carousel] [data-media-id]');
 				await expect(slides).toHaveCount(8);

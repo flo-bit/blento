@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { listBox } from '#lib/page-blocks/card/model.ts';
 	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
@@ -63,7 +64,10 @@
 	let grid = $derived(
 		solo ? solo.boxed : !!where?.parent && sections[kindOf(where.parent)].view === 'grid'
 	);
-	let controls = $derived(controlsFor(type, grid));
+	const boxedRow = $derived(
+		type && where?.parent && kindOf(where.parent) === 'links' && listBox(type.cardType)
+	);
+	let controls = $derived(controlsFor(type, grid || !!boxedRow));
 	let feed = $derived(isSection ? readFeed(node) : ed.cardFeed(node));
 	// Tile cards have a fixed frame like Grid cards, but no individually editable size.
 	const tileCard = $derived(
@@ -154,7 +158,7 @@
 				/>{/key}
 		{:else if controls.social}
 			{@const group = readSocial(node)}
-			{#if group.links.length === 1 && !ed.contentOnly && where?.parent && kindOf(where.parent) !== 'links'}<SocialShape
+			{#if group.links.length === 1 && !ed.contentOnly && where?.parent}<SocialShape
 					{ed}
 					{node}
 					row
@@ -286,7 +290,7 @@
 					: 'Made in another app. It stays as it is.'}
 			</p>{/if}
 		{#if type?.type === 'bigsocial' && !ed.contentOnly}<SocialShape {ed} {node} row={false} />{/if}
-		{#if type && (grid || solo || controls.kind === 'button' || type.cardType === 'bigsocial')}<CardLook
+		{#if type && (grid || solo || boxedRow || controls.kind === 'button' || type.cardType === 'bigsocial')}<CardLook
 				{ed}
 				{node}
 			/>{/if}

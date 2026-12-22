@@ -114,11 +114,9 @@ describe('Content picker tiles', () => {
 		const flat = tab.flatMap(([, names]) => names as string[]);
 		expect(flat).toEqual(expect.arrayContaining(['Link', 'Social icons', 'Clock', 'WebTile']));
 		expect(flat).not.toContain('plyr.fm');
-		expect(flat).not.toContain('GitHub');
-		// A family with one fitting variant is a plain tile for it, not a menu of one.
+		expect(flat).toContain('GitHub');
 		const social = families(ed.fitting).get('social');
-		expect(social?.map((e) => e.type.type)).toEqual(['social-icons']);
-		expect(tileName(social![0], true)).toBe('Social icons');
+		expect(social?.map((e) => e.type.type)).toEqual(['bigsocial', 'social-icons']);
 	});
 	it('uses brand marks for app tiles', () => {
 		for (const key of [
@@ -425,7 +423,7 @@ describe('Events and social presentation', () => {
 		const target = placement(ed, 'local', section);
 		const doc = structuredClone(ed.doc);
 		ed.insertion = target;
-		expect(ed.fitting.some((e) => e.family === 'plyr')).toBe(false);
+		expect(ed.fitting.some((e) => e.family === 'plyr')).toBe(true);
 		ed.endAdd();
 		expect(ed.doc).toEqual(doc);
 	});

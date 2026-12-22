@@ -1005,6 +1005,11 @@ export class EditorState {
 		if (
 			found &&
 			element &&
+			// Profiles pasted into a List stay links. The picker also offers an explicit icon.
+			!(
+				['bigsocial', 'githubProfile'].includes(element.type.type) &&
+				kindOf(this.#target().section) === 'links'
+			) &&
 			!musicCard(element.type.cardType) &&
 			!['grain-gallery', 'youtubeVideo'].includes(element.type.cardType)
 		)
@@ -1252,8 +1257,6 @@ export class EditorState {
 				children: [link]
 			};
 		} else if (shape === 'single' && isSocialGroup(node) && node.children!.length === 1) {
-			const parent = this.find(id)?.parent;
-			if (parent && kindOf(parent) === 'links') return 'Use an icon row in a List.';
 			const [link] = node.children!;
 			from = link.id;
 			const card = cardOf(node);
@@ -1717,8 +1720,7 @@ export class EditorState {
 		if (!where?.parent) return;
 		const kind = kindOf(where.parent);
 		const entry = elementFor(this.typeOf(node));
-		// Pre-existing large icons in Lists can still be reordered in place.
-		if (!fits(kind, entry) && !(kind === 'links' && entry?.type.type === 'bigsocial')) return;
+		if (!fits(kind, entry)) return;
 		const index = where.index + by;
 		if (index < 0 || index >= (where.parent.children?.length ?? 0)) return;
 		this.core.run('moveNode', { page: this.open, node: node.id, parent: where.parent.id, index });

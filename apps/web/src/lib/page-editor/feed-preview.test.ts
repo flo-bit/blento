@@ -79,6 +79,8 @@ it('only fits post-only carousels, even when other sources return no items', () 
 it.each([
 	['bento', false],
 	['links', false],
+	['links', 'writing'],
+	['links', true],
 	['split', false],
 	['section', false],
 	['bento', true],
@@ -116,6 +118,12 @@ it.each([
 							presentation: posts === 'gallery' ? 'gallery' : 'carousel'
 						}
 					: { ...feed, presentation: layout === 'section' ? 'grid' : 'carousel' };
+		const mixed = layout === 'links' && posts === 'writing';
+		if (mixed) {
+			expect(
+				ed.addFromUrls(['https://open.spotify.com/track/abc', 'https://youtu.be/abcd1234XYZ'])
+			).toHaveProperty('id');
+		}
 		if (layout === 'section') ed.setSeveral(true);
 		const result =
 			layout === 'section' && ed.addList(configured)
@@ -212,13 +220,28 @@ it.each([
 			props: {
 				section,
 				stored: layout === 'section' ? published : undefined,
-				leaves: new Map([[id, leafOf(node, ed.doc, published, undefined)]]),
+				leaves: new Map(
+					(mixed ? section.children! : [node]).map((child) => [
+						child.id,
+						leafOf(
+							child,
+							ed.doc,
+							leaves(view.sections).find((leaf) => leaf.id === child.id),
+							undefined
+						)
+					])
+				),
 				phone: layout === 'links'
 			},
 			context: new Map([[PAGE_HOST, { did }]])
 		}).body;
 		const html = render(Site, { props: { view, data } }).body;
 		for (const output of [preview, html]) {
+			if (mixed) {
+				expect(output.match(/data-solo/g)).toHaveLength(2);
+				expect(output).toMatch(/--card-phone-shape: 0\.9.*--card-shape: 1\.7778.*From the reader/s);
+				expect(output).not.toContain('<iframe');
+			}
 			if (layout === 'carousel' || posts === 'stack') {
 				expect(output).toContain(
 					layout === 'gallery' ? 'data-layout="Grid"' : 'data-layout="carousel"'

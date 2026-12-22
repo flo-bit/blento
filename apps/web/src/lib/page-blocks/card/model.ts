@@ -49,6 +49,12 @@ export function boxed(leaf: Leaf, sized: boolean): boolean {
 	return boxedType(leaf.item.cardType, !!leaf.item.cardData?.look, sized);
 }
 
+/** Lists keep their original content-sized rows (even with saved Looks),
+ * including Grain albums and the 4:3 WebTile. Other cards use the standalone frame. */
+export function listBox(type: string) {
+	return type !== 'grain-gallery' && type !== 'webtile' && boxedType(type, false, false);
+}
+
 // Width / height of a sized card without a chosen height: [wide, phone].
 const video = [1.7778, 1.7778];
 const player = [2.4, 0.9];

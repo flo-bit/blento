@@ -98,41 +98,32 @@ describe('section-aware insertion', () => {
 		expect(cellOf(ed.find('a')!.node, 'wide')).toEqual(original);
 	});
 
-	it('uses the picked section for both the chooser and insertion, falling back to plain links', () => {
+	it('offers the Grid catalog in Lists but keeps pasted profiles as links', () => {
 		const ed = editor();
 		const links = ed.addSection('links');
 		ed.currentId = 'grid';
 		const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 		expect(ed.detect(url)?.element.type.cardType).toBe('youtubeVideo');
+		const catalog = ed.fitting;
 		ed.slot = { section: links, x: 0, y: 0, width: 1, height: 1 };
-		expect(ed.fitting.map((entry) => entry.type.type)).toEqual([
-			'link',
-			'text',
-			'image',
-			'button',
-			'section',
-			'social-icons',
-			'grain-gallery',
-			'clock',
-			'countdown',
-			'vcard',
-			'webtile'
-		]);
+		expect(ed.fitting).toEqual(catalog);
+		expect(ed.detect('https://instagram.com/example')?.element.type.type).toBe('link');
 		expect(ed.addFromUrl(url)).toHaveProperty('id');
-		expect(ed.typeOf(ed.selectedNode!)?.cardType).toBe('link');
+		expect(ed.typeOf(ed.selectedNode!)?.cardType).toBe('youtubeVideo');
 		expect(ed.find(ed.selected!)?.parent?.id).toBe(links);
-		expect(ed.addElement(elementOf('youtubeVideo')!, { href: url })).toHaveProperty('error');
-		expect(ed.section?.children).toHaveLength(1);
 	});
 
-	it('refuses incompatible layout changes without dropping placements or children', () => {
+	it('changes widget layouts without dropping children and restores grid placements on Undo', () => {
 		const ed = editor();
 		expect(ed.addElement(elementOf('statusphere')!)).toHaveProperty('id');
 		const before = structuredClone(ed.page.value);
 		ed.setLayout(ed.section!, 'links');
+		expect(kindOf(ed.section!)).toBe('links');
+		expect(ed.section?.children).toHaveLength(2);
+		ed.undo();
 		expect(ed.page.value).toEqual(before);
 		expect(fits('grid')).toBe(true);
-		expect(fits('links')).toBe(false);
+		expect(fits('links')).toBe(true);
 		expect(fits('text', elementOf('text'))).toBe(false);
 	});
 });

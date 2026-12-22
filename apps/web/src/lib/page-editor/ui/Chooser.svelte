@@ -190,11 +190,7 @@
 		) {
 			if (!ed.addList(choice.feed)) ed.say(changed);
 		} else {
-			const result = ed.addFeedRow(
-				target?.collection && kindOf(target.collection) === 'links'
-					? { ...choice.feed, presentation: 'list' }
-					: choice.feed
-			);
+			const result = ed.addFeedRow(choice.feed);
 			if ('error' in result) ed.say(result.error);
 		}
 		ondone();

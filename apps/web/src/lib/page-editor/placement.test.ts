@@ -161,7 +161,7 @@ it('inserts a carousel batch between existing slides in order, as one undo step'
 	expect(order()).toEqual(urls);
 });
 
-it('Lists accept ordinary profile links and groups, not standalone large icons', () => {
+it('Lists keep pasted profiles as links and support explicit single icons and groups', () => {
 	const ed = blank();
 	const id = ed.addSection('links');
 	const section = () => ed.find(id)!.node;
@@ -169,24 +169,24 @@ it('Lists accept ordinary profile links and groups, not standalone large icons',
 	const group = elements.find((e) => e.type.type === 'social-icons')!;
 	const href = 'https://www.instagram.com/sol.example';
 	ed.beginAdd('local', section());
-	expect(ed.fitting).not.toContain(single);
-	expect(ed.addElement(single, { href, platform: 'instagram' })).toHaveProperty('error');
+	expect(ed.fitting).toContain(single);
+	expect(ed.addElement(single, { href, platform: 'instagram' })).toHaveProperty('id');
+	ed.beginAdd('local', section());
 	expect(ed.detect(href)?.element).toBe(elementOf('link'));
 	expect(ed.addFromUrl(href)).toHaveProperty('id');
 	ed.beginAdd('local', section());
 	expect(ed.addElement(group, { href })).toHaveProperty('id');
 	ed.endAdd();
 	const row = ed.selectedNode!;
-	expect(ed.setSocialShape(row, 'single')).toBeTruthy();
-	ed.moveChild(row, -1);
+	expect(ed.setSocialShape(row, 'single')).toBeUndefined();
+	ed.moveChild(ed.find(row.id)!.node, -2);
 	expect(section().children![0].id).toBe(row.id);
-	ed.setLayout(section(), 'grid');
-	expect(ed.canChangeLayout(section(), 'links')).toBe(true);
-	expect(ed.setSocialShape(section().children![0], 'single')).toBeUndefined();
-	expect(ed.canChangeLayout(section(), 'links')).toBe(false);
-	ed.setLayout(section(), 'carousel');
-	expect(kindOf(section())).toBe('carousel');
-	expect(ed.canChangeLayout(section(), 'links')).toBe(false);
+	const before = section().children;
+	for (const layout of ['grid', 'gallery', 'carousel', 'links'] as const) {
+		ed.setLayout(section(), layout);
+		expect(kindOf(section())).toBe(layout);
+	}
+	expect(section().children).toEqual(before);
 });
 
 it.each(['grid', 'links', 'carousel'] as const)(

@@ -577,13 +577,7 @@ describe('Getting started', () => {
 		expect(readSocial(ed.find(icons.id)!.node)).toEqual(changed);
 		const grid = ed.content[0];
 		ed.setLayout(grid, 'links');
-		expect(ed.content[0]).toBe(grid);
-		// Simulate a List created before large icons became grid-only in the picker.
-		ed.edit((draft) => {
-			const section = (draft.pages[0].value.sections as AnyNode[]).find((s) => s.id === grid.id)!;
-			Object.assign(section, { preset: 'links', layout: { $type: 'page.atmo.layout#flow' } });
-			for (const child of section.children ?? []) delete child.placement;
-		});
+		expect(ed.content[0].children?.map((node) => node.id)).toEqual([single.id, icons.id]);
 		expect(kindOf(ed.content[0])).toBe('links');
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();

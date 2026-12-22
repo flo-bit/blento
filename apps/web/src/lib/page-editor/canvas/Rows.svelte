@@ -8,6 +8,9 @@
 	import { sectionLook } from '#lib/page/section-look.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import RowCard from './RowCard.svelte';
+	import BoxCard from '#lib/page-blocks/card/BoxCard.svelte';
+	import ListBox from '#lib/page-blocks/card/ListBox.svelte';
+	import { listBox } from '#lib/page-blocks/card/model.ts';
 	import type { Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
 	import { trackTransfer } from '../compose-drag.ts';
@@ -39,7 +42,7 @@
 	);
 	let narrow = $derived((sectionLook(section).width ?? section.style?.width) === 'narrow');
 	let dragging = $state<string | null>(null);
-	let views = $state<Record<string, RowCard>>({});
+	let views = $state<Record<string, RowCard | BoxCard>>({});
 	export function isDragging() {
 		return !!dragging;
 	}
@@ -114,15 +117,23 @@
 			>
 				<Icon img={GripVertical} size={16} />
 			</button>
-			<RowCard
-				bind:this={views[node.id]}
-				{ed}
-				{node}
-				{leaf}
-				{touch}
-				dragging={dragging === node.id}
-				onkey={keys}
-			/>
+			{#if leaf?.body.kind === 'card' && listBox(leaf.item.cardType)}
+				<ListBox {leaf}>
+					{#snippet card(item)}
+						<BoxCard bind:this={views[node.id]} {ed} {node} leaf={item} {touch} onkey={keys} />
+					{/snippet}
+				</ListBox>
+			{:else}
+				<RowCard
+					bind:this={views[node.id]}
+					{ed}
+					{node}
+					{leaf}
+					{touch}
+					dragging={dragging === node.id}
+					onkey={keys}
+				/>
+			{/if}
 		</div>
 	{/each}
 	{#if actions.length}<div class={['grid gap-2', !ed.contentOnly && 'grid-cols-2']}>

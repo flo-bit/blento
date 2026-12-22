@@ -112,7 +112,8 @@ export interface Element {
 
 export function fits(kind: SectionKind, element?: Element): boolean {
 	// The arrangement changes, not which ordinary cards fit.
-	if (kind === 'canvas' || kind === 'gallery' || kind === 'carousel') kind = 'grid';
+	if (kind === 'links' || kind === 'canvas' || kind === 'gallery' || kind === 'carousel')
+		kind = 'grid';
 	if (isBlock(kind)) return !!element && blocks[kind].accept.includes(element.type.cardType);
 	const policy = sections[kind].cards;
 	return policy !== 'none' && (element?.sections?.includes(kind) ?? policy === 'all');
@@ -138,7 +139,6 @@ const SPECS: Spec[] = [
 	// Basics
 	{
 		cardType: 'link',
-		sections: ['grid', 'links'],
 		name: 'Link',
 		icon: Link,
 		group: 'Basics',
@@ -146,7 +146,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'text',
-		sections: ['grid', 'links'],
 		name: 'Text',
 		icon: StickyNote,
 		group: 'Basics',
@@ -154,7 +153,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'image',
-		sections: ['grid', 'links'],
 		name: 'Image',
 		icon: Image,
 		group: 'Basics',
@@ -162,7 +160,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'button',
-		sections: ['grid', 'links'],
 		name: 'Button',
 		icon: MousePointerClick,
 		group: 'Basics',
@@ -170,7 +167,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'section',
-		sections: ['grid', 'links'],
 		name: 'Heading',
 		icon: Heading,
 		group: 'Basics',
@@ -178,7 +174,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'bigsocial',
-		sections: ['grid'],
 		name: 'Big social icon',
 		icon: Share2,
 		group: 'Basics',
@@ -224,7 +219,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'grain-gallery',
-		sections: ['grid', 'links'],
 		name: 'Photo gallery',
 		icon: Images,
 		group: 'Photos & video',
@@ -481,7 +475,6 @@ const SPECS: Spec[] = [
 	// Widgets
 	{
 		cardType: 'clock',
-		sections: ['grid', 'links'],
 		name: 'Clock',
 		icon: Clock,
 		group: 'Widgets',
@@ -489,7 +482,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'countdown',
-		sections: ['grid', 'links'],
 		name: 'Countdown',
 		icon: Hourglass,
 		group: 'Widgets',
@@ -505,7 +497,6 @@ const SPECS: Spec[] = [
 	},
 	{
 		cardType: 'vcard',
-		sections: ['grid', 'links'],
 		name: 'Contact card',
 		icon: Contact,
 		group: 'Widgets',
@@ -516,7 +507,6 @@ const SPECS: Spec[] = [
 		name: 'WebTile',
 		icon: Blocks,
 		group: 'Widgets',
-		sections: ['grid', 'links'],
 		keywords: 'web tile interactive mini app games widgets atmo apps'
 	},
 	// Creative
@@ -580,7 +570,7 @@ const byType = new Map(
 		.map((type) => [type.cardType, type])
 );
 
-/** A separate editor kind sharing the single icon's renderer, not its insertion policy. */
+/** A separate editor kind sharing the single icon's renderer. */
 export const socialIcons: CoreCardType = {
 	type: SOCIAL_PRESET,
 	cardType: 'bigsocial',
@@ -601,7 +591,6 @@ export const elements: Element[] = SPECS.flatMap(({ cardType, ...rest }) => {
 		entries.push({
 			...rest,
 			type: socialIcons,
-			sections: ['grid', 'links'],
 			name: socialIcons.meta.name,
 			variant: 'Row of icons',
 			about: 'Several profiles together',
@@ -630,8 +619,7 @@ const liveElement: Element = {
 	name: 'Live feed',
 	icon: Rss,
 	group: 'Writing & reading',
-	keywords: '',
-	sections: ['grid', 'links']
+	keywords: ''
 };
 export const elementOf = (cardType: string | undefined) =>
 	cardType === liveFeed.cardType
