@@ -19,11 +19,14 @@ function media(url: string) {
 	if (url.startsWith(pds + '/xrpc/com.atproto.sync.getBlob?'))
 		return imageUrl(new URL(url).searchParams.get('cid') ?? '');
 }
-// Satisfy the normal @blento/sources readers in memory, including PLC discovery. No fallback.
+// Satisfy the normal @blento/sources readers in memory, including DID discovery. No fallback.
+const documentUrl = did.startsWith('did:web:')
+	? `https://${did.slice(8)}/.well-known/did.json`
+	: `https://plc.directory/${did}`;
 function respond(url: URL) {
 	const params = url.searchParams;
 	const method = url.pathname.slice('/xrpc/'.length);
-	if (url.href === `https://plc.directory/${did}`)
+	if (url.href === documentUrl)
 		return Response.json({
 			id: did,
 			service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }]
@@ -34,7 +37,7 @@ function respond(url: URL) {
 				did,
 				handle,
 				collections,
-				handleIsCorrect: true,
+				handleIsCorrect: handle !== 'handle.invalid',
 				didDoc: { id: did }
 			});
 		const collection = params.get('collection') ?? '';

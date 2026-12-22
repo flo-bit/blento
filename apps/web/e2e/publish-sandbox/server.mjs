@@ -53,7 +53,10 @@ export function serve(snapshot) {
 			return res.writeHead(403).end();
 		const path = req.url.split('?')[0];
 		const frame =
-			snapshot && /^\/frame\/did:plc:[a-z2-7]{24}\/[a-f0-9-]{36}\/(edit|view(\/.*)?)$/.test(path);
+			snapshot &&
+			/^\/frame\/did:(?:plc:[a-z2-7]{24}|web:[a-z0-9.-]{1,253})\/[a-f0-9-]{36}\/(edit|view(\/.*)?)$/.test(
+				path
+			);
 		const file = (snapshot ? path === '/' || frame : isPage(path)) ? 'index.html' : path.slice(1);
 		const policy = snapshot
 			? csp

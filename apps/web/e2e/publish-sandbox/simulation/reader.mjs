@@ -1,12 +1,20 @@
 // The only network-capable part of the simulator. No generic fetch, redirects, proxy,
-// ambient credentials or URLs from records. Even a PLC service must be a hosted Bluesky PDS.
+// ambient credentials or URLs from records. Only identity and AT Protocol APIs.
 import { get } from 'node:https';
 import { lookup } from 'node:dns';
 import { isHandle, isRecordKey } from '@atcute/lexicons/syntax';
+import {
+	CompositeHandleResolver,
+	DohJsonHandleResolver,
+	LocalActorResolver,
+	WellKnownHandleResolver
+} from '@atcute/identity-resolver';
 
 const app = 'public.api.bsky.app';
 const plc = /^did:plc:[a-z2-7]{24}$/;
-const hosted = /^https:\/\/([a-z0-9-]+\.[a-z0-9-]+\.host\.bsky\.network)\/?$/;
+const publicName = (name) => isHandle(name) && !/\.(invalid|local|localhost|internal)$/i.test(name);
+const supportedDid = (did) =>
+	plc.test(did) || (did.startsWith('did:web:') && publicName(did.slice(8)));
 const cid = /^b[a-z2-7]{20,100}$/;
 const MiB = 1024 ** 2;
 const groups = {
@@ -66,6 +74,7 @@ function request(hostname, path, signal, consume) {
 				path,
 				signal,
 				agent: false,
+				headers: path.startsWith('/dns-query?') ? { accept: 'application/dns-json' } : {},
 				family: 4,
 				lookup(name, _, done) {
 					lookup(name, 4, (error, ip) =>
@@ -94,50 +103,60 @@ function request(hostname, path, signal, consume) {
 }
 
 export function validActor(actor) {
-	return (
-		typeof actor === 'string' &&
-		(plc.test(actor) ||
-			(actor.length <= 253 &&
-				isHandle(actor) &&
-				!/\.(invalid|local|localhost|internal)$/i.test(actor)))
-	);
+	return typeof actor === 'string' && (publicName(actor) || supportedDid(actor));
 }
 
 export async function collect(actor, cancel, read = request) {
 	if (!validActor(actor)) throw Error('Invalid public handle');
 	const signal = AbortSignal.any([cancel, AbortSignal.timeout(25000)]);
 	let remaining = 16 * MiB;
-	const bytes = (host, path, cap = MiB) =>
-		read(host, path, AbortSignal.any([signal, AbortSignal.timeout(6000)]), (n) => {
+	const bytes = (host, path, cap = MiB, parent = signal) => {
+		// IP literals bypass https.request's DNS callback. Require a DNS name here,
+		// then check and pin its IPv4 address in the connection's own lookup.
+		if (!publicName(host)) throw Error('Expected a public hostname');
+		return read(host, path, AbortSignal.any([signal, parent, AbortSignal.timeout(6000)]), (n) => {
 			remaining -= n;
 			cap -= n;
 			return cap >= 0 && remaining >= 0;
 		});
+	};
 	const json = async (host, path, cap) => JSON.parse((await bytes(host, path, cap)).toString());
 	const rpc = (host, method, params, cap) =>
 		json(host, `/xrpc/${method}?${new URLSearchParams(params)}`, cap);
-	const source = await rpc(app, 'app.bsky.actor.getProfile', { actor }, 64000);
-	const { did, handle } = source;
-	if (
-		!plc.test(did) ||
-		typeof handle !== 'string' ||
-		!isHandle(handle) ||
-		handle === 'handle.invalid' ||
-		(actor !== handle && actor !== did)
-	)
-		throw Error('Identity mismatch');
-	const doc = await json('plc.directory', `/${did}`, 64000);
-	const host = hosted.exec(
-		doc.service?.find((s) => s.id === '#atproto_pds' || s.id === `${did}#atproto_pds`)
-			?.serviceEndpoint
-	)?.[1];
-	if (doc.id !== did || !host || !doc.alsoKnownAs?.includes(`at://${handle}`))
-		throw Error('Unsupported identity');
+	// Match the app's DNS TXT and HTTPS handle discovery without loading its auth or env.
+	const fetch = async (url, init) =>
+		new Response(await bytes(url.hostname, url.pathname + url.search, 16384, init.signal), {
+			headers: { 'content-type': 'application/json' }
+		});
+	const resolver = new LocalActorResolver({
+		handleResolver: new CompositeHandleResolver({
+			methods: {
+				dns: new DohJsonHandleResolver({
+					dohUrl: 'https://mozilla.cloudflare-dns.com/dns-query',
+					fetch
+				}),
+				http: new WellKnownHandleResolver({ fetch })
+			}
+		}),
+		didDocumentResolver: {
+			async resolve(did) {
+				if (!supportedDid(did)) throw Error('Unsupported DID');
+				const doc = plc.test(did)
+					? await json('plc.directory', `/${did}`, 64000)
+					: await json(did.slice(8), '/.well-known/did.json', 64000);
+				if (doc.id !== did) throw Error('Identity mismatch');
+				return doc;
+			}
+		}
+	});
+	const { did, handle, pds } = await resolver.resolve(actor, { signal });
+	if (!supportedDid(actor) && handle !== actor) throw Error('Identity mismatch');
+	const { hostname: host, protocol, port, username, password } = new URL(pds);
+	if (protocol !== 'https:' || port || username || password)
+		throw Error('Expected a public HTTPS PDS');
 	const repo = await rpc(host, 'com.atproto.repo.describeRepo', { repo: did }, 128000);
 	if (
 		repo.did !== did ||
-		repo.handle !== handle ||
-		repo.handleIsCorrect !== true ||
 		!Array.isArray(repo.collections) ||
 		repo.collections.length > 1000 ||
 		!repo.collections.every((c) => typeof c === 'string' && c.length <= 317)
@@ -208,8 +227,14 @@ export async function collect(actor, cancel, read = request) {
 			? 'present'
 			: 'missing';
 	const profile = { did, handle };
-	for (const field of ['displayName', 'description', 'website', 'avatar'])
-		if (typeof source[field] === 'string') profile[field] = source[field];
+	try {
+		const source = await rpc(app, 'app.bsky.actor.getProfile', { actor: did }, 64000);
+		if (source.did !== did) throw Error('Wrong profile');
+		for (const field of ['displayName', 'description', 'website', 'avatar'])
+			if (typeof source[field] === 'string') profile[field] = source[field];
+	} catch {
+		warnings.push('Bluesky profile unavailable');
+	}
 	let feed;
 	if (collections.includes('app.bsky.feed.post'))
 		try {

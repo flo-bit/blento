@@ -17,6 +17,8 @@
 	// Keep editor frames mounted across switches, including Undo stacks and pending media.
 	const key = 'atmo-simulation:last';
 	const current = $derived(accounts.find((a) => a.did === candidate?.did));
+	const label = ({ did, handle }: Pick<Identity, 'did' | 'handle'>) =>
+		handle === 'handle.invalid' ? did : `@${handle}`;
 	function cancel() {
 		controller?.abort();
 		controller = undefined;
@@ -76,7 +78,7 @@
 						? 'Another load is running. Try again.'
 						: res.status === 400
 							? 'Enter a valid public handle.'
-							: 'Could not verify this account or read its hosted Bluesky repository.'
+							: 'Could not resolve this account or read its public repository.'
 				);
 			const result = await res.json();
 			if (controller === request) candidate = result;
@@ -90,7 +92,7 @@
 		if (
 			previous &&
 			!confirm(
-				`${!mode ? 'Forget' : data ? 'Replace' : 'Reset'} @${previous.handle} (${previous.did})? Its local draft and simulated publication will be deleted.`
+				`${!mode ? 'Forget' : data ? 'Replace' : 'Reset'} ${label(previous)} (${previous.did})? Its local draft and simulated publication will be deleted.`
 			)
 		)
 			return;
@@ -145,7 +147,7 @@
 			}}
 		>
 			<strong>Simulation · Local only</strong>{#if active}<span title={active.did}>
-					@{active.handle} ▾
+					{label(active)} ▾
 				</span>{/if}
 		</button>
 		{#if active}<button
@@ -194,18 +196,18 @@
 					<Button type="submit" disabled={saving || pending || !actor.trim()}>Load</Button>
 				</form>
 				<p>
-					Reads a public Bluesky-hosted snapshot. Edits and publishing stay in this browser. No
-					sign-in, live embeds or external links. Some feeds and images may be unavailable.
+					Loads public Atmosphere data. Edits and publishing stay in this browser. No sign-in, live
+					embeds or external links. Some feeds and images may be unavailable.
 				</p>
 				{#if pending}<p role="status">Loading public data…</p>{/if}
 				{#if problem}<p role="alert">{problem}</p>{/if}
 				{#if candidate}
 					<article>
-						<strong>{candidate.profile.displayName ?? ''} @{candidate.handle}</strong><small>
+						<strong>{candidate.profile.displayName ?? ''} {label(candidate)}</strong><small>
 							{candidate.did}
 						</small>
 						{#if candidate.profile.website}<small>{candidate.profile.website}</small>{/if}
-						{#if accounts.some((a) => a.handle === candidate?.handle && a.did !== candidate?.did)}<p>
+						{#if candidate.handle !== 'handle.invalid' && accounts.some((a) => a.handle === candidate?.handle && a.did !== candidate?.did)}<p>
 								This handle now resolves to a different DID. The earlier account stays separate.
 							</p>{/if}
 						<p>
@@ -238,7 +240,7 @@
 				{#each accounts as entry (entry.generation)}
 					<article>
 						<button disabled={saving} onclick={() => select(entry)}>
-							<strong>@{entry.handle}</strong> · {entry.mode}
+							<strong>{label(entry)}</strong> · {entry.mode}
 						</button>
 						<small>{entry.did}</small>
 						<div class="actions">
