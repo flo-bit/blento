@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readCanvas } from '#lib/page/canvas.ts';
 import { justified, preferences, stops } from './media.ts';
 import { mediaRatio } from './items.ts';
 import type { Leaf } from '#lib/page/types.ts';
@@ -83,12 +84,65 @@ describe('Media layouts', () => {
 			});
 			expect(tasks).toHaveLength(2);
 			expect(section().children?.map((node) => node.id)).toEqual(tasks.map((task) => task.node));
+			if (kind === 'canvas') {
+				const [a, b] = readCanvas(section()).scene.objects;
+				expect(b.x).toBeGreaterThan(a.x + a.width);
+			}
 			ed.undo();
 			expect(ed.page.value).toEqual(before);
 			expect(ed.doc.tasks).toHaveLength(0);
 			ed.redo();
 			expect(ed.doc.tasks).toEqual(tasks);
 		});
+	it('inserts a List batch at its captured gap, retaining earlier uploads and rolling back failures', ({
+		onTestFinished
+	}) => {
+		const doc = newGuest();
+		const ed = new EditorState(openEditor(new FakeRepo(doc.did).host(), doc), async () => doc);
+		ed.start('bento');
+		const id = ed.addSection('links');
+		const list = () => ed.find(id)!.node;
+		const file = new File(['photo'], 'trip.png', { type: 'image/png' });
+		ed.addImageFile(file);
+		ed.addImageFile(file);
+		const [first, last] = list().children!;
+		const before = ed.page.value;
+		const tasks = ed.doc.tasks;
+		ed.beginAdd('local', list(), { section: id, index: 1 });
+		ed.currentId = ed.content[0].id;
+		const insert = ed.addNode.bind(ed);
+		const spy = vi
+			.spyOn(ed, 'addNode')
+			.mockImplementationOnce(insert)
+			.mockReturnValueOnce({ error: 'Could not add that image.' });
+		upload(ed, list(), [file, file]);
+		spy.mockRestore();
+		expect(ed.note?.text).toBe('Could not add that image.');
+		expect(ed.page.value).toEqual(before);
+		expect(ed.doc.tasks).toEqual(tasks);
+		ed.endAdd();
+		ed.beginAdd('local', list(), { section: id, index: 1 });
+		ed.currentId = ed.content[0].id;
+		upload(ed, list(), [file, file]);
+		ed.endAdd();
+		const pending = ed.doc.tasks;
+		onTestFinished(() => {
+			for (const task of pending) if (task.kind === 'uploadImage') URL.revokeObjectURL(task.url);
+		});
+		expect(pending).toHaveLength(4);
+		expect(list().children?.map((node) => node.id)).toEqual([
+			first.id,
+			pending[2].node,
+			pending[3].node,
+			last.id
+		]);
+		expect(ed.content[0].children).toHaveLength(0);
+		ed.undo();
+		expect(ed.page.value).toEqual(before);
+		expect(ed.doc.tasks).toEqual(tasks);
+		ed.redo();
+		expect(ed.doc.tasks).toEqual(pending);
+	});
 	it('keeps only reachable snap points', () => {
 		expect(stops([0, 202, 404, 606], 302)).toEqual([0, 202, 302]);
 		expect(stops([0, 202, 404], 0)).toEqual([0]);
