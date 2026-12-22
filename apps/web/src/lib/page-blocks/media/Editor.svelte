@@ -916,6 +916,19 @@
 		left: 50%;
 		transform: translateX(-50%);
 	}
+	/* Keep the move handle clear of the card's centered edit action in short frames. */
+	@container gallery-tile (height < 8rem) {
+		.gallery.carousel:has(:global(.center-action)) .grip {
+			left: 5px;
+			transform: none;
+		}
+		.gallery :global(.edit-pill.center-action) {
+			padding: 0.375rem;
+		}
+		.gallery :global(.center-action > span) {
+			display: none;
+		}
+	}
 	.lowerGrip .grip {
 		top: auto;
 		bottom: 5px;

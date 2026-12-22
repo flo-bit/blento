@@ -84,8 +84,9 @@ test('a stack of articles converted to Carousel keeps the published slide style'
 	const layout = page.getByRole('group', { name: 'Layout', exact: true });
 	await expect(layout.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
 	await layout.getByRole('radio', { name: 'Gallery', exact: true }).click();
-	await expect(presentation(page, 'Masonry')).toBeDisabled();
 	await expect(page.locator('[data-layout=Grid] [data-feed-layout=featured]')).toHaveCount(5);
+	await presentation(page, 'Masonry').click();
+	await expect(page.locator('[data-layout=Masonry] [data-feed-layout=featured]')).toHaveCount(5);
 	await presentation(page, 'Carousel').click();
 	await page.keyboard.press('Escape');
 	const slides = page.locator('[data-layout=carousel] [data-feed-layout=featured]');

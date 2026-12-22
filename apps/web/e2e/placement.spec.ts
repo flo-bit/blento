@@ -197,6 +197,11 @@ test('search and arrows follow the active picker panel and keep the destination 
 		await page.keyboard.press('ArrowRight');
 		await expect(tile(second)).toBeFocused();
 		await page.keyboard.press('ArrowUp');
+		if (tab === 'Layouts') {
+			// Header is on its own row above Grid.
+			await expect(tile(first)).toBeFocused();
+			await page.keyboard.press('ArrowUp');
+		}
 		await expect(search(page)).toBeFocused();
 	}
 	await button(page, 'Posts').click();
