@@ -20,6 +20,8 @@ export async function fixture(index, options = {}) {
 			value: { $type: name, ...value }
 		});
 	}
+	options.seed?.(add);
+	if (options.failedFeed) add('app.bsky.feed.post', 'unavailable', {});
 	if (index === 0) {
 		const doc = blankDocument(did, '3lcqwrgw7yy22');
 		add('page.atmo.site', 'self', {
@@ -34,11 +36,18 @@ export async function fixture(index, options = {}) {
 			path: '/about'
 		});
 		add('site.standard.publication', 'news', { name: 'River news', url: 'https://news.example' });
+		add('site.standard.document', 'essay', {
+			site: `at://${did}/site.standard.publication/news`,
+			path: '/essay',
+			title: 'First River Essay',
+			publishedAt: '2026-03-01T10:00:00Z'
+		});
 		add('community.lexicon.calendar.event', 'show', {
 			name: 'Gallery opening',
 			startsAt: '2035-09-10T12:00:00Z'
 		});
 		add('app.bsky.feed.post', 'studio', { text: 'Studio day', createdAt: '2026-04-01T10:00:00Z' });
+		add('app.bsky.feed.post', 'garden', { text: 'Garden day', createdAt: '2026-03-31T10:00:00Z' });
 	}
 	if (index === 1)
 		for (const [i, cardType] of ['link', 'dino-game'].entries())
@@ -73,26 +82,29 @@ export async function fixture(index, options = {}) {
 		else if (hostname === host && path.includes('listRecords')) {
 			const name = url.searchParams.get('collection');
 			value = { records: records[name], cursor: options.truncated === name ? 'next' : undefined };
-		} else if (hostname === host && path.includes('getBlob'))
+		} else if (hostname === host && path.includes('getBlob')) {
+			options.blobs?.push(url.searchParams.get('cid'));
 			return readFile(new URL('../../../static/home/preview/fruit.webp', import.meta.url));
-		else if (hostname === 'public.api.bsky.app' && path.includes('getAuthorFeed')) {
-			const post = records['app.bsky.feed.post'][0];
+		} else if (hostname === 'public.api.bsky.app' && path.includes('getAuthorFeed')) {
+			if (options.failedFeed) throw Error('Feed unavailable');
 			value = {
-				feed: [
-					{
-						post: {
-							uri: post.uri,
-							cid,
-							record: post.value,
-							author: profile,
-							indexedAt: post.value.createdAt,
-							embed: {
-								$type: 'app.bsky.embed.images#view',
-								images: [{ thumb: profile.avatar, fullsize: profile.avatar, alt: 'Fruit' }]
-							}
+				feed: records['app.bsky.feed.post'].map((post) => ({
+					post: {
+						uri: post.uri,
+						cid,
+						record: post.value,
+						author: profile,
+						indexedAt: post.value.createdAt,
+						embed: {
+							$type: 'app.bsky.embed.images#view',
+							images: Array.from({ length: 3 }, (_, i) => ({
+								thumb: `${profile.avatar}?i=${i}`,
+								fullsize: `${profile.avatar}?i=${i}`,
+								alt: `Fruit ${i}`
+							}))
 						}
 					}
-				]
+				}))
 			};
 		} else throw Error('Unexpected public read');
 		const bytes = Buffer.from(JSON.stringify(value));

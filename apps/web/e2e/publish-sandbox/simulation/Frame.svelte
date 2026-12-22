@@ -3,7 +3,15 @@
 	import Site from '#lib/atmo/view/Site.svelte';
 	import { guestData } from '#lib/page-editor/guest.ts';
 	import { loadStored } from '#lib/page-editor/reload.ts';
-	import { readFeed } from '#lib/page/feed.ts';
+	import {
+		bindingView,
+		feedTitle,
+		feedView,
+		photoLimit,
+		postCarousel,
+		readFeed,
+		writingLayout
+	} from '#lib/page/feed.ts';
 	import { leaves } from '#lib/page/layout.ts';
 	import { previewSession } from '#lib/page-editor/live.ts';
 	import { repo } from '../repo.ts';
@@ -36,10 +44,20 @@
 			for (const leaf of leaves(shown.view.sections)) {
 				const node = nodes.get(leaf.id);
 				const feed = node && readFeed(node);
-				if (feed) {
-					const result = await load(feed);
-					leaf.body = { kind: 'list', entries: result.entries };
-				}
+				if (!node || !feed) continue;
+				const binding = bindingView(node);
+				const result = await load(feed, binding === 'compact');
+				leaf.body =
+					result.state === 'failed' && !result.entries.length
+						? { kind: 'fallback', title: feedTitle(feed), description: 'Preview unavailable.' }
+						: {
+								kind: 'list',
+								entries: result.entries,
+								view: feedView(feed.presentation, binding),
+								writing: writingLayout(feed),
+								photoLimit: photoLimit(feed),
+								postCarousel: postCarousel(feed, did)
+							};
 			}
 		}
 		return { shown };

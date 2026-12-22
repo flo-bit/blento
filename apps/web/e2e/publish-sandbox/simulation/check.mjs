@@ -25,7 +25,7 @@ try {
 			errors.push(error.message);
 		});
 		context.on('page', () => errors.push('Unexpected popup'));
-		const snapshots = await Promise.all(ids.map((_, i) => fixture(i)));
+		const snapshots = await Promise.all(ids.map((_, i) => fixture(i, { failedFeed: i === 2 })));
 		let loads = 0;
 		let changed = false;
 		await context.routeWebSocket(/.*/, (socket) => {
@@ -55,7 +55,10 @@ try {
 			if (
 				url.origin !== origin ||
 				request.method() !== 'GET' ||
-				!/^\/(?:$|assets\/|atmo\/favicon|frame\/)/.test(url.pathname)
+				// FeedRow briefly mounts local placeholder artwork before the snapshot resolves.
+				!/^\/(?:$|assets\/|atmo\/favicon|frame\/|home\/(?:lisbon|leo|corgi)\.webp$)/.test(
+					url.pathname
+				)
 			) {
 				errors.push(request.url());
 				return route.abort();
@@ -119,16 +122,31 @@ try {
 			await shot('posts');
 			await frame.getByText('Photos', { exact: true }).click();
 			await expect(frame.locator('img[src^="blob:"]').last()).toBeVisible();
-			await page.keyboard.press('Escape');
-			for (const [tile, title] of [
-				['Articles', 'River news'],
-				['Events', 'Gallery opening']
-			]) {
+			await frame.getByText('Recent photos', { exact: true }).click();
+			const insert = async (tile, label, ownerItem) => {
 				await action('Add').click();
-				await frame.getByText(tile, { exact: true }).first().click();
-				await frame.getByText(title, { exact: true }).first().waitFor();
-				await page.keyboard.press('Escape');
-			}
+				await frame.locator('[data-tile]').filter({ hasText: tile }).first().click();
+				if (ownerItem) await frame.getByText(ownerItem, { exact: true }).first().waitFor();
+				await frame.getByText(label, { exact: true }).first().click();
+			};
+			await insert('Posts', 'Recent posts');
+			await insert('Articles', 'Recent articles', 'River news');
+			await insert('Events', 'Upcoming events', 'Gallery opening');
+			// Check real sections after PageEditor’s 900 ms preview refresh, not picker rows.
+			const feeds = async (target) => {
+				await expect(target.getByText('Studio day', { exact: true })).toHaveCount(1);
+				await expect(target.getByText('Gallery opening', { exact: true }).first()).toBeVisible();
+				await expect(target.locator('.writing[data-feed-layout="featured"]')).toContainText(
+					'First River Essay'
+				);
+				// Six images across two posts; Recent photos requests only five.
+				await expect(target.locator('[data-media-id] img[data-photo][src^="blob:"]')).toHaveCount(
+					5
+				);
+			};
+			await page.waitForTimeout(1500);
+			await feeds(frame);
+			await shot('feeds');
 			const siteName = frame.getByRole('dialog').getByLabel('Site name', { exact: true });
 			const rename = async (value) => {
 				await action('Site settings').click();
@@ -141,6 +159,7 @@ try {
 			await action('Redo').click();
 			await action('Preview').click();
 			await action('Edit').waitFor();
+			await feeds(frame);
 			await shot('preview');
 			await action('Edit').click();
 			await action('Publish changes').click();
@@ -148,6 +167,7 @@ try {
 			await button('View site').click();
 			const view = page.frameLocator('iframe[title="Local publication"]');
 			await view.getByText('Local River', { exact: true }).first().waitFor();
+			await feeds(view);
 			await shot('published');
 			await view.getByText('About', { exact: true }).first().click();
 			await expect
@@ -171,11 +191,19 @@ try {
 			await expect(switcher).toContainText('new.example');
 			await action('Site settings').waitFor();
 			await shot('blank');
+			await insert('Posts', 'Recent posts');
+			await page.waitForTimeout(1500);
+			await frame.getByText('Preview unavailable.', { exact: true }).first().waitFor();
+			await action('Preview').click();
+			await frame.getByText('Preview unavailable.', { exact: true }).first().waitFor();
+			await shot('unavailable');
+			await action('Edit').click();
 			await rename('New page');
 			await action('Publish').click();
 			await frame.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
 			await action('View website').click();
 			await view.getByText('New page', { exact: true }).first().waitFor();
+			await view.getByText('Preview unavailable.', { exact: true }).first().waitFor();
 			await button('Edit').click();
 			await switcher.click();
 			await lookup('missing.example');
@@ -212,6 +240,7 @@ try {
 			await page.keyboard.press('Escape');
 			await button('View site').click();
 			await view.getByText('Local River', { exact: true }).first().waitFor();
+			await feeds(view);
 			expect(errors).toEqual([]);
 			console.log(
 				`${width}px: editing, publishing, offline content, switching and reset passed without unexpected requests.`

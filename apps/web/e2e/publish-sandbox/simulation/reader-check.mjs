@@ -3,6 +3,55 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collect, publicAddress, validActor } from './reader.mjs';
 import { fixture } from './fixtures.mjs';
+import { migrateForDraft } from '@blento/legacy-migrate';
+
+for (const name of ['app.blento.card', 'app.blento.node']) {
+	test(`${name}: omit private images before requesting blobs or saving the snapshot`, async () => {
+		const node = name === 'app.blento.node';
+		const blobs = [];
+		const blob = (key) => ({
+			$type: 'blob',
+			mimeType: 'image/png',
+			ref: { $link: 'b' + key.repeat(55) }
+		});
+		const secrets = { preview: blob('p'), image: blob('i'), caption: 'private sentinel' };
+		const snapshot = await fixture(2, {
+			blobs,
+			seed(add) {
+				function card(key, cardType, data) {
+					add(name, key, {
+						page: 'blento.self',
+						...(node
+							? { kind: 'leaf', content: { cardType, ...data } }
+							: { cardType, cardData: data })
+					});
+				}
+				card('public', 'link', { href: 'https://public.example', title: 'Keep this' });
+				card('secret', 'secretImage', secrets);
+				card('private', 'privateImage', secrets);
+				card('encrypted', 'image', { ...secrets, encryptedImage: blob('e') });
+			}
+		});
+		const serialized = JSON.stringify(snapshot);
+		assert.doesNotMatch(serialized, /private sentinel|encryptedImage|"preview"/);
+		for (const key of ['p', 'i', 'e']) {
+			const cid = blob(key).ref.$link;
+			assert.ok(!blobs.includes(cid));
+			assert.ok(!serialized.includes(cid));
+		}
+		assert.equal(blobs.length, 1, 'only the public profile picture');
+		const rows = snapshot.records[name];
+		const result = migrateForDraft({
+			did: snapshot.did,
+			cards: node ? [] : rows,
+			nodes: node ? rows : [],
+			sections: [],
+			pages: []
+		});
+		assert.equal(result.omitted, 3);
+		assert.match(JSON.stringify(result.pages), /Keep this/);
+	});
+}
 
 test('only handles and PLC DIDs, never URLs, paths or private targets', async () => {
 	for (const actor of [

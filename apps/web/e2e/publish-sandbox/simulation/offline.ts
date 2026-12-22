@@ -1,6 +1,12 @@
 import { data, identity, did, handle, local } from './session.ts';
 import { repo, imageUrl, snapshot } from '../repo.ts';
 
+// There is no server-rendered replacement for liveCanvas here. A fulfilled
+// refresh (even undefined) tells the editor to retire its snapshot feed results.
+export async function previewPage(): Promise<never> {
+	throw Error('Server preview unavailable in Simulation');
+}
+
 export const pds = 'https://snapshot.example';
 const bsky = 'https://public.api.bsky.app';
 const records = data!.records;

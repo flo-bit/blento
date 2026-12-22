@@ -24,6 +24,26 @@ const groups = {
 	'social.grain.gallery': 12
 };
 
+// Keep only the page association and an omission marker for migrateForDraft. Node
+// content carries media inline; deleting individual image fields misses previews.
+function redactLegacy(record) {
+	const { value } = record;
+	const privateCard = (card) =>
+		card &&
+		(['privateImage', 'secretImage'].includes(card.cardType) ||
+			card.encryptedImage !== undefined ||
+			card.cardData?.encryptedImage !== undefined);
+	if (!privateCard(value) && !privateCard(value.content)) return;
+	const marker = { cardType: 'privateImage' };
+	record.value = {
+		$type: value.$type,
+		...(typeof value.page === 'string' && { page: value.page }),
+		...(value.$type === 'app.blento.node'
+			? { kind: 'leaf', content: marker }
+			: { ...marker, cardData: {} })
+	};
+}
+
 export function publicAddress(ip) {
 	const [a, b] = ip.split('.').map(Number);
 	return (
@@ -165,22 +185,8 @@ export async function collect(actor, cancel, read = request) {
 						throw Error('Incomplete collection');
 					warnings.push(`${collection} limited to ${limit}`);
 				}
-				// Preserve an omission for the converter, never the private/encrypted payload.
-				if (collection.startsWith('app.blento.'))
-					for (const { value } of response.records) {
-						for (const card of [value, value.content]) {
-							if (
-								card &&
-								(['privateImage', 'secretImage'].includes(card.cardType) ||
-									card.cardData?.encryptedImage !== undefined)
-							) {
-								card.cardType = 'privateImage';
-								card.cardData = {};
-								delete card.image;
-								delete card.encryptedImage;
-							}
-						}
-					}
+				if (collection === 'app.blento.card' || collection === 'app.blento.node')
+					response.records.forEach(redactLegacy);
 				records[collection] = response.records;
 			} catch {
 				warnings.push(`${collection} unavailable`);

@@ -52,6 +52,12 @@ await build({
 				if (source === '$app/state' || source === '$app/navigation')
 					return resolve(here, 'navigation.svelte.ts');
 				if (source.startsWith('$app/')) return resolve(here, 'kit.ts');
+				if (
+					simulation &&
+					importer?.endsWith('/page-editor/PageEditor.svelte') &&
+					source === './preview.remote.ts'
+				)
+					return resolve(here, 'simulation/offline.ts');
 				if (/\.remote(\.ts)?$/.test(source)) return resolve(here, 'offline.ts');
 				if (!importer) return;
 				const file = resolve(dirname(importer), source.replace(/^#lib\//, `${lib}/`)).replace(
