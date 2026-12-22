@@ -1,7 +1,7 @@
 // Standalone browser fixture. Neither SvelteKit's router nor its server/remote plugins are used.
 import { dirname, resolve } from 'node:path';
 import { build } from 'vite';
-import { origin, root } from './options.mjs';
+import { origin, root, simulation } from './options.mjs';
 import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -31,6 +31,22 @@ await build({
 		{
 			name: 'local-publish-fixture',
 			enforce: 'pre',
+			transformIndexHtml: {
+				order: 'pre',
+				handler(html) {
+					return simulation
+						? html
+								.replace('./main.ts', './simulation/main.ts')
+								.replace('Local publishing sandbox', 'Simulation · Local only')
+						: html;
+				}
+			},
+			transform(code, id) {
+				if (simulation && id === resolve(here, 'kit.ts'))
+					return code
+						.replace("PUBLIC_SUBDOMAINS = 'true'", "PUBLIC_SUBDOMAINS = 'false'")
+						.replace('mina.example', 'offline.invalid');
+			},
 			/** @param {string} source @param {string | undefined} importer */
 			resolveId(source, importer) {
 				if (source === '$app/state' || source === '$app/navigation')
@@ -42,6 +58,20 @@ await build({
 					/\.ts$/,
 					''
 				);
+				if (simulation) {
+					const sim = (name) => resolve(here, 'simulation', name);
+					if (file === resolve(here, 'session') || file === resolve(here, 'paths.mjs'))
+						return sim('session.ts');
+					if (file === `${lib}/page-editor/ui/Account.svelte`) return sim('Account.svelte');
+					if (file === `${lib}/components/qr/ShareLink.svelte`) return sim('View.svelte');
+					if (
+						importer.endsWith('/page-editor/load.server.ts') &&
+						/\/(read\.server|view\.server|methods)$/.test(file)
+					)
+						return sim('legacy.ts');
+					if (importer.endsWith('/iterations/starter.ts') && /\/preview-(feed|blog)$/.test(file))
+						return sim('legacy.ts');
+				}
 				if (file === `${lib}/page-editor/host`) return resolve(here, 'host.ts');
 				if (source === './Body.svelte' && file === `${lib}/atmo/view/Body.svelte`)
 					return resolve(here, 'LocalBody.svelte');

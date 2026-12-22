@@ -10,6 +10,7 @@
 	"scripts": {
 		"dev": "turbo run dev",
 		"dev:playground": "node apps/web/e2e/publish-sandbox/serve.mjs",
+		"dev:simulate": "node apps/web/e2e/publish-sandbox/simulation/serve.mjs",
 		"web": "pnpm --filter @blento/web dev",
 		"build": "turbo run build",
 		"check": "turbo run check",
