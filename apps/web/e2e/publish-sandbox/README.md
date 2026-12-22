@@ -21,6 +21,18 @@ This builds a standalone fixture and serves it on IPv4 loopback only. Stop with 
 
 This command is separate from the app and its routes. It builds with `PUBLIC_ATMO_WRITE=0`, rejects conflicting write settings and does not load app env files or OAuth. The server serves static GETs only, with no API, proxy or service worker. The browser blocks external links and requests. The real editor uses Kit’s save pipeline with `FakeRepo` and namespaced browser storage. The published view uses the homepage’s offline renderer. Only the dedicated, network-disabled link preview worker can compile the bundled Takumi WASM. Custom domains, deletion, analytics, account imports, live feeds, maps and other network-backed features are unavailable or use sample content.
 
+## Public account simulator (separate, opt-in)
+
+`pnpm dev:simulate` serves [Simulation](http://127.0.0.1:5676/) in a separate build. Use a fresh browser profile and an unused, dedicated port (`--port 5796` to override). This is not a login. Only use public test data. Do not put credentials in the simulator.
+
+1. Enter a handle or PLC DID and press **Load**. Only this action and **Reload public data** request a public snapshot. Choose **Open website** (including its pages), **Import Blento** (with the editor’s omission review) or **Start blank** with the public profile.
+2. Edit, undo, preview and publish as usual. **View site** shows the local publication, not unpublished edits. The normal editor’s publishing wording and automatic feed settings describe simulated behavior here. No public page changes.
+3. Click **Simulation · Local only** to switch accounts. Open editors stay mounted in this tab, including unsaved edits. Reopen a recent account to restore its browser draft. **Reload public data** looks up the DID, not a possibly reassigned handle. Choosing a replacement requires confirmation. **Reset local changes** returns to the saved snapshot. **Forget** removes that DID’s snapshot, drafts and local publication. Use one tab per simulator; reset and forget invalidate that account across tabs. Close the tab to release in-memory editors.
+
+The IPv4 loopback server accepts an explicit same-origin snapshot request, not arbitrary URLs. The reader uses anonymous HTTPS GETs to the public Bluesky AppView, PLC directory and verified Bluesky-hosted PDS only. No redirects, custom PDSes, did:web, external link images, live embeds, analytics, account actions or real writes. Per snapshot: 25 seconds, 16 MiB, up to 50 website pages, 100 records per legacy collection, 20 posts and 24 raster images. Incomplete site/import collections are unavailable rather than treated as empty. Missing blobs can prevent a local save. Collection hints indicate public records, not that every integration works offline. Posts, photos, articles and events are samples from the snapshot, not continuously updated. The published view uses the playground renderer, not server-side enrichment.
+
+Offline verification: `node --test apps/web/e2e/publish-sandbox/simulation/reader-check.mjs`, then with the simulator running `node apps/web/e2e/publish-sandbox/simulation/check.mjs` (same optional `--port`). These use synthetic responders and fresh Chromium contexts, not public accounts.
+
 ## Browser checks
 
 With the server running and Playwright Chromium installed, run from the repository root. Append the same `--port` to each command if you overrode it.
