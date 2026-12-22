@@ -286,6 +286,7 @@
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 	}
 	[data-layout='Grid'] .tile {
+		container: card / size;
 		aspect-ratio: var(--frame);
 	}
 	.singleRow {

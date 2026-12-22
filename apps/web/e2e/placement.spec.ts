@@ -287,6 +287,19 @@ test('drag from Add to grid, cancel setup and Escape, then place a layout at a s
 	const bounds = (await grid.boundingBox())!;
 	expect((await cards.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width * 0.45);
 	await lift(page, 'Gallery', true);
+	const ghost = page.locator('[data-picker-drag] [data-picker-art]');
+	await expect(ghost.locator('clipPath[id]')).toHaveCount(5);
+	expect(
+		await ghost.evaluate((svg) =>
+			Array.from(svg.querySelectorAll('[clip-path]')).every((group) => {
+				const id = group.getAttribute('clip-path')!.slice(5, -1);
+				return (
+					svg.contains(document.getElementById(id)) &&
+					document.querySelectorAll(`#${CSS.escape(id)}`).length === 1
+				);
+			})
+		)
+	).toBe(true);
 	const r = (await sections(page).first().boundingBox())!;
 	await page.mouse.move(r.x + r.width * 0.35, r.y + 50, { steps: 9 });
 	await expect(page.locator('[data-drop-side=before]')).toHaveCount(1);

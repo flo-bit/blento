@@ -19,10 +19,21 @@ export function dragGhost(source: HTMLElement, event: { clientX: number; clientY
 	// Nor the editor's own controls on a card.
 	for (const node of copy.querySelectorAll('iframe, video, audio, object, embed, button'))
 		node.remove();
+	// The picker unmounts on lift. Keep only the static illustrations' local clip
+	// references, with new ids so the ghost can coexist with the original tile.
+	const clips = new Map<string, Element>();
+	for (const clip of copy.querySelectorAll('svg[data-picker-art] clipPath[id]'))
+		clips.set(`url(#${clip.id})`, clip);
 	for (const node of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
 		node.removeAttribute('id');
 		for (const name of ['node', 'section', 'tile', 'choice', 'stickerCard', 'free'])
 			delete node.dataset[name];
+	}
+	for (const group of copy.querySelectorAll('svg[data-picker-art] [clip-path]')) {
+		const clip = clips.get(group.getAttribute('clip-path')!);
+		if (!clip) continue;
+		clip.id ||= `ghost-${crypto.randomUUID()}`;
+		group.setAttribute('clip-path', `url(#${clip.id})`);
 	}
 	copy.style.cssText = `position:absolute;inset:0 auto auto 0;width:${from.width}px;height:${from.height}px;margin:0;transform:scale(${scale});transform-origin:0 0`;
 	el.appendChild(copy);

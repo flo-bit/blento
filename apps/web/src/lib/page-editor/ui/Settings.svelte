@@ -64,6 +64,15 @@
 		solo ? solo.boxed : !!where?.parent && sections[kindOf(where.parent)].view === 'grid'
 	);
 	let controls = $derived(controlsFor(type, grid));
+	let feed = $derived(isSection ? readFeed(node) : ed.cardFeed(node));
+	// Tile cards have a fixed frame like Grid cards, but no individually editable size.
+	const tileCard = $derived(
+		where?.parent?.preset === 'gallery' &&
+			!!type &&
+			!controls.image &&
+			!feed &&
+			type.cardType !== 'grain-gallery'
+	);
 	const canChangeRatio = $derived.by(() => {
 		const parent = where?.parent;
 		if (!parent) return false;
@@ -83,7 +92,6 @@
 		node.style?.surface ??
 			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
 	);
-	let feed = $derived(isSection ? readFeed(node) : ed.cardFeed(node));
 </script>
 
 <div class="grid gap-4">
@@ -231,7 +239,7 @@
 					oninput={(event) => format({ fontSize: event.currentTarget.value })}
 				/>
 			</label>
-		{:else if type?.type === 'link' && grid}
+		{:else if type?.type === 'link' && (grid || tileCard)}
 			{@const data = ed.settingsOf(node)}
 			{#if data.favicon}<Button
 					variant="secondary"
@@ -287,5 +295,12 @@
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
 	{/if}
-	{#if !isSection && !ed.contentOnly}<CardTransfer {ed} id={node.id} />{/if}
+	{#if !isSection && !ed.contentOnly}
+		<CardTransfer {ed} id={node.id} />
+		{#if tileCard}
+			<Button size="sm" variant="ghost" class="red gap-1.5" onclick={() => ed.remove(node.id)}>
+				<Icon img={Trash2} size={15} />Delete {ed.nameOf(node)}
+			</Button>
+		{/if}
+	{/if}
 </div>
