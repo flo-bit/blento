@@ -119,6 +119,7 @@
 	<EventForm
 		initial={item.cardData.event}
 		hasCover={!!(item.cardData.cover || item.cardData.pendingCover)}
+		existingPreview={item.cardData.pendingCover}
 		cancel={onclose}
 		save={(settings) => {
 			error = ed.editCard(original, settings) ?? '';

@@ -3,13 +3,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { PAGE_HOST } from '../page/context.ts';
 import { VIEWS } from '../page/cards/views.ts';
-import { validateRecord } from '@atmo-dev/kit/page';
+import { validateRecord, type PageNode } from '@atmo-dev/kit/page';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { toLeaf, type AnyNode } from '../page/bridge/item.ts';
 import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { elementOf, registry } from './registry.ts';
 import { importEvent } from './event-import.server.ts';
+import { eventFields, eventInstant } from './event-draft.ts';
+import { writePageEvent } from './page-event.ts';
 import { pageEvent, publicLink } from '../page/cards/event/snapshot.ts';
 
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -92,6 +94,19 @@ it.each([undefined, 'https://lu.ma/quartet'])(
 			cardType: 'event',
 			cardData: { event: updated, cover: { $type: 'blob', mimeType: 'image/png' } }
 		});
+		const savedNode = saved as PageNode;
+		const preserved = writePageEvent(
+			savedNode,
+			[],
+			ed.open,
+			{ event: data, coverChange: undefined },
+			[]
+		);
+		expect(preserved.node?.style).toMatchObject({
+			pageEvent: { cover: { image: { mimeType: 'image/png' } } }
+		});
+		const removed = writePageEvent(savedNode, [], ed.open, { event: data, coverChange: null }, []);
+		expect(removed.node?.style).not.toHaveProperty('pageEvent.cover');
 		const settings = toLeaf(saved, {
 			did,
 			todo: [],
@@ -115,6 +130,23 @@ it.each([undefined, 'https://lu.ma/quartet'])(
 		for (const url of ed.eventCovers) URL.revokeObjectURL(url);
 	}
 );
+
+it('keeps imported precision through a DST fold and rejects local times in the spring gap', () => {
+	const accepted = {
+		...event,
+		startsAt: '2028-10-29T00:30:12.123Z',
+		endsAt: '2028-10-29T01:30:45.567Z'
+	};
+	const draft = eventFields(accepted);
+	expect(draft.startsAt).toBe('2028-10-29T02:30');
+	expect(draft.endsAt).toBe(draft.startsAt);
+	for (const key of ['startsAt', 'endsAt'] as const) {
+		expect(eventInstant(draft[key], draft.timezone, accepted[key])).toBe(accepted[key]);
+	}
+	expect(eventInstant(draft.startsAt, 'UTC', accepted.startsAt)).toBe('2028-10-29T02:30:00.000Z');
+	expect(() => eventInstant('2028-03-26T02:30', draft.timezone)).toThrow();
+	expect(eventFields({ ...event, endsAt: undefined }).endsAt).toBe('');
+});
 
 it('rejects unsafe and secret links before reading, and invalid event ranges', async () => {
 	const mock = vi.fn();
