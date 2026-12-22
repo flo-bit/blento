@@ -751,18 +751,7 @@
 </script>
 
 {#snippet tiles(entries: Result[], wide = false)}
-	<div
-		class={[
-			'grid gap-1',
-			wide
-				? 'grid-cols-2 md:grid-cols-3'
-				: entries.length === 2
-					? 'grid-cols-2'
-					: entries.length === 4
-						? 'grid-cols-2 md:grid-cols-4'
-						: 'grid-cols-3'
-		]}
-	>
+	<div class={['grid gap-1', wide ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-3 md:grid-cols-4']}>
 		{#each entries as entry (entry.key)}
 			<button
 				data-tile={entry.key}

@@ -21,7 +21,7 @@
 		backId: string;
 		onback: () => void;
 		onclose: () => void;
-		/** Where it is added, under the title. */
+		/** Destination beside the title, wrapping when space is tight. */
 		children?: Snippet;
 	} = $props();
 </script>
@@ -37,11 +37,11 @@
 	>
 		<Icon img={ChevronLeft} size={18} />
 	</Button>
-	<span class="grid size-7 shrink-0 place-items-center" aria-hidden="true">
+	<span class="grid size-6 shrink-0 place-items-center" aria-hidden="true">
 		<TileMark {icon} {logo} size={20} />
 	</span>
-	<div class="grid min-w-0 flex-1">
-		<h3 class="truncate leading-tight font-medium">{title}</h3>
+	<div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
+		<h3 class="truncate leading-tight font-medium" {title}>{title}</h3>
 		{@render children?.()}
 	</div>
 	<Button
