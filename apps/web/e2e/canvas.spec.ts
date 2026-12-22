@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { savedSection } from './fixtures/saved-section.ts';
+
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 const shot = async (page: Page, name: string) => {
 	if (process.env.CANVAS_SHOTS)
@@ -25,7 +27,7 @@ test.beforeEach(async ({ context, baseURL, page }) => {
 	await page.goto('/?layout=blank');
 	await button(page, 'Start editing: Blank').click({ timeout: 60000 });
 	await page.waitForURL('**/edit/try');
-	await add(page, 'Canvas');
+	await savedSection(page, 'canvas');
 	await expect(editor(page).getByRole('toolbar', { name: 'Canvas tools' })).toBeVisible();
 });
 

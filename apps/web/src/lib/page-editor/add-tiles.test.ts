@@ -4,16 +4,8 @@ import { validateRecord } from '@atmo-dev/kit/page';
 import { EditorState } from './editor.svelte.ts';
 import { openEditor } from './document.ts';
 import { newGuest } from './guest.ts';
-import {
-	elements,
-	FAMILIES,
-	familyMembers,
-	GROUPS,
-	matches,
-	tileName,
-	type Element
-} from './registry.ts';
-import { alsoReads, contentNames, families, groupTiles, pickerTiles } from './add-tiles.ts';
+import { elements, FAMILIES, familyMembers, matches, tileName, type Element } from './registry.ts';
+import { alsoReads, contentNames, families, groupTiles } from './add-tiles.ts';
 import { albumChoice, linkChoices } from './add-search.ts';
 import { integrationEntries, isSourceElement, appOf, eventFeed } from './integrations.ts';
 import { placement, integrationTarget } from './placement.ts';
@@ -35,7 +27,7 @@ function guest() {
 	return ed;
 }
 
-/** Card tiles and integrations before arranging them into shortcuts and More apps. */
+/** Destination-eligible card families and integrations. */
 function contentTiles(fitting: Element[], apps: { id: string; name: string; group: string }[]) {
 	const cards = [...families(fitting.filter((e) => !isSourceElement(e)))].map(([key, members]) => ({
 		key,
@@ -54,63 +46,13 @@ function contentTab(fitting: Element[], apps: { id: string; name: string; group:
 }
 
 describe('Content picker tiles', () => {
-	it('keeps content types up front and all services available without guessing what an owner uses', () => {
-		const ed = guest();
-		ed.beginAdd('global');
-		const tiles = contentTiles(
-			ed.fitting,
-			integrationEntries(integrationTarget(ed, ed.insertion)).filter((app) => app.id !== 'rss')
-		);
-		const menu = (ids: string[]) =>
-			pickerTiles(
-				tiles,
-				ids,
-				{ key: 'music', name: 'Music', group: 'Music' },
-				{ key: 'more', name: 'More apps', group: 'Basics' }
-			);
-		const { basic, personal, songs, tools, other } = menu([]);
-		expect(basic.map((tile) => contentNames[tile.key] ?? tile.name)).toEqual([
-			'Link',
-			'Text',
-			'Image',
-			'Button',
-			'Heading',
-			'Social icons',
-			'Video',
-			'Music',
-			'Posts',
-			'Articles',
-			'Events',
-			'Photo gallery'
+	it('omits empty groups and keeps the split reset before fitting basics', () => {
+		const tiles = ['image', 'split-default', 'clock'].map((key) => ({ key }));
+		expect(groupTiles(tiles)).toEqual([
+			{ name: 'Basics', entries: [tiles[1], tiles[0]] },
+			{ name: 'Widgets', entries: [tiles[2]] }
 		]);
-		expect(tools.map((tile) => tile.name)).toEqual([
-			'More apps',
-			'Map',
-			'Drawing',
-			'Clock',
-			'Countdown',
-			'Contact card',
-			'Guestbook',
-			'GIF',
-			'Fluid text'
-		]);
-		expect(personal).toEqual([]);
-		expect(songs.map((t) => t.name)).toContain('Spotify');
-		const accessible = [...basic, ...tools, ...other.flatMap((g) => g.entries)];
-		for (const tile of tiles) expect(accessible).toContain(tile);
-		const confirmed = menu(['app-grain', 'recentTealFMPlays', 'not-an-app', 'app-grain']);
-		expect(confirmed.personal.map((t) => t.key)).toEqual(['app-grain', 'recentTealFMPlays']);
-		expect(confirmed.basic.some((t) => t.key === 'app-grain')).toBe(false);
-		expect(menu(['not-an-app']).personal).toEqual([]);
-		const only = pickerTiles(
-			tiles.filter((t) => t.key === 'image'),
-			['app-grain'],
-			tiles[0],
-			tiles[1]
-		);
-		expect(only.basic.map((t) => t.name)).toEqual(['Image']);
-		expect(only.personal).toEqual([]);
-		expect(only.other).toEqual([]);
+		expect(groupTiles([])).toEqual([]);
 	});
 	it('orders the full registry by service and category', () => {
 		const target = {
@@ -119,30 +61,28 @@ describe('Content picker tiles', () => {
 			hasOwner: true,
 			accepts: () => true
 		};
-		const all = elements;
-		expect(contentTab(all, integrationEntries(target))).toEqual([
-			['Basics', ['Link', 'Text', 'Image', 'Button', 'Heading', 'Social icons']],
-			['Photos & video', ['Video', 'YouTube', 'GIF', 'Grain', 'Livestream']],
-			[
-				'Music',
-				[
-					'Spotify',
-					'Apple Music',
-					'SoundCloud',
-					'Bandcamp',
-					'plyr.fm',
-					'ListenBrainz',
-					'teal.fm',
-					'Rocksky'
-				]
-			],
-			['Social', ['Bluesky', 'Friends', 'Guestbook', 'Events']],
-			['Writing & reading', ['Articles', 'RSS', 'Semble', 'Margin', 'Popfeed']],
-			['Developer', ['GitHub', 'npmx', 'My Atmosphere']],
-			['Widgets', ['Clock', 'Countdown', 'Map', 'Contact card', 'WebTile']],
-			['Creative', ['Drawing', 'Fluid text', 'Status', 'Atmochi', 'RPG character']]
+		const tiles = contentTiles(elements, integrationEntries(target));
+		const groups = groupTiles([
+			...tiles,
+			{ key: 'gallery', name: 'Gallery' },
+			{ key: 'music', name: 'Music' },
+			{ key: 'sticker', name: 'Sticker' }
 		]);
-		expect(GROUPS[0]).toBe('Basics');
+		expect(
+			groups.map(({ name, entries }) => [name, entries.map((t) => contentNames[t.key] ?? t.name)])
+		).toEqual([
+			['Basics', ['Link', 'Text', 'Image', 'Button', 'Heading', 'Social icons']],
+			['Media', ['Gallery', 'Video', 'Music', 'Posts', 'Articles', 'Events']],
+			['Social', ['Friends', 'Guestbook', 'Status', 'Contact card']],
+			['Widgets', ['Map', 'Clock', 'Countdown', 'WebTile']],
+			['Creative', ['Drawing', 'Sticker', 'GIF', 'Fluid text', 'Atmochi', 'RPG character']],
+			['Reading', ['Collections', 'Highlights', 'Reviews']],
+			['Developer', ['GitHub', 'Package likes', 'My Atmosphere']]
+		]);
+		const visible = groups.flatMap((group) => group.entries.map((t) => t.key));
+		expect(
+			tiles.filter((t) => t.group !== 'Music' && !visible.includes(t.key)).map((t) => t.key)
+		).toEqual(['latestLivestream', 'app-grain', 'app-rss']);
 	});
 	it('keeps every former entry reachable as a tile, a variant or inside an app', () => {
 		const target = {
@@ -312,8 +252,19 @@ describe('Link-first choices', () => {
 			'https://example.org/feed.xml'
 		])
 			expect(music(href), href).toMatchObject({ element: { name: 'Link' }, settings: { href } });
+		const youtube = 'https://music.youtube.com/watch?list=abc&v=abcd1234XYZ&si=secret';
+		expect(music(youtube)?.settings).toEqual(ed.detect(youtube)?.settings);
+		expect(music(youtube)?.settings.href).toBe('https://www.youtube.com/watch?v=abcd1234XYZ');
+		for (const href of [
+			'https://vimeo.com/123/hash',
+			'https://player.vimeo.com/video/123?h=secret'
+		]) {
+			expect(music(href)).toBeUndefined();
+			expect(ed.detect(href)).toBeNull();
+		}
 		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
 		ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Masonry' });
 		ed.beginAdd('local', ed.section!);
 		expect(music('https://example.org/cover.jpg')).toBeUndefined();
 	});
@@ -366,6 +317,7 @@ describe('Link-first choices', () => {
 			articles: true
 		});
 		ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Filmstrip' });
 		ed.beginAdd('local', ed.section!);
 		expect(linkChoices(ed, 'https://open.spotify.com/album/abc').direct).toBeUndefined();
 		expect(linkChoices(ed, 'https://bsky.app/profile/a.example/post/abc')).toMatchObject({

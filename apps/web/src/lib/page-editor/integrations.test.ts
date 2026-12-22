@@ -4,12 +4,11 @@ import { validateRecord } from '@atmo-dev/kit/page';
 import { openEditor, kindOf } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { newGuest } from './guest.ts';
-import { newFeed, readFeed, type Feed } from '../page/feed.ts';
+import { newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { elementOf } from './registry.ts';
 import { grainAddress } from '../page/cards/grain/grain.ts';
 import {
 	integrationEntries,
-	connectGallery,
 	isConnected,
 	sourceForUrl,
 	type IntegrationTarget
@@ -59,7 +58,6 @@ describe('app choices', () => {
 				accepts: (entry) => types.includes(entry.type.cardType)
 			}).map((a) => a.id);
 		expect(entries('gallery', false, 'image')).toEqual(['bluesky', 'grain']);
-		expect(entries('images', false, 'image')).toEqual(['bluesky']);
 		expect(entries('tile', false, 'blueskyPost')).toEqual(['bluesky']);
 		expect(entries('tile', false)).toEqual([]);
 		expect(entries('tile', false, 'latestPost')).toEqual(['bluesky']);
@@ -81,12 +79,12 @@ describe('app choices', () => {
 		expect(sourceForUrl('https://atmo.rsvp/p/' + actor + '/e/event')).toBe('events');
 		expect(sourceForUrl('https://example.com/feed.xml')).toBe('rss');
 	});
-	it('turns an empty gallery into the same native media source as standalone, in one undo step', () => {
+	it('keeps previously connected gallery sections editable as saved, without migration', () => {
 		const ed = gallery();
 		const original = ed.section!;
-		expect(
-			connectGallery(ed, original, { kind: 'feed', feed: { ...media, presentation: 'carousel' } })
-		).toBe(true);
+		const legacy = withFeed({ ...original, preset: 'list' }, media);
+		delete legacy.children;
+		ed.core.run('replaceNode', { page: ed.open, node: legacy });
 		expect(kindOf(ed.section!)).toBe('list');
 		expect(isConnected(ed.section!)).toBe(true);
 		expect(readFeed(ed.section!)).toEqual(media);
@@ -102,6 +100,7 @@ describe('app choices', () => {
 	});
 	it('never replaces manual content, a changed target or an existing Grain gallery', () => {
 		const ed = gallery();
+		ed.setBlock(ed.section!, { layout: 'Slideshow' });
 		const original = ed.section!;
 		const galleryUri = `at://${actor}/social.grain.gallery/album`;
 		const grain = {
@@ -109,10 +108,15 @@ describe('app choices', () => {
 			element: elementOf('grain-gallery')!,
 			settings: grainAddress(galleryUri)!
 		};
-		expect(connectGallery(ed, original, { kind: 'feed', feed: newFeed('posts') })).toBe(false);
-		expect(connectGallery(ed, original, grain)).toBe(true);
-		expect(isConnected(ed.section!)).toBe(true);
-		expect(connectGallery(ed, ed.section!, { kind: 'feed', feed: media })).toBe(false);
+		ed.beginAdd('local', original);
+		expect(ed.addFeedRow(newFeed('posts'))).toHaveProperty('error');
+		ed.beginAdd('local', original);
+		expect(ed.addElement(grain.element, grain.settings)).toHaveProperty('id');
+		expect(isConnected(ed.section!)).toBe(false);
+		ed.beginAdd('local', ed.section!);
+		expect(ed.addFeedRow(media)).toHaveProperty('id');
+		expect(ed.section!.children).toHaveLength(2);
+		ed.undo();
 		expect(validateRecord(ed.page.value)).toEqual([]);
 		ed.undo();
 		const made = newCardNode(
@@ -123,10 +127,14 @@ describe('app choices', () => {
 		if ('error' in made) throw Error(made.error);
 		ed.replaceBlock({ ...ed.section!, children: [made.node] }, made.tasks);
 		const before = ed.doc;
-		expect(connectGallery(ed, original, grain)).toBe(false);
-		expect(connectGallery(ed, ed.section!, grain)).toBe(false);
-		expect(connectGallery(ed, ed.section!, { kind: 'feed', feed: media })).toBe(false);
+		ed.beginAdd('local', original);
+		expect(ed.addFeedRow(media)).toHaveProperty('error');
 		expect(ed.doc).toBe(before);
+		ed.beginAdd('local', ed.section!);
+		expect(ed.addFeedRow(media)).toHaveProperty('id');
+		expect(ed.section!.children?.[0]).toEqual(made.node);
+		expect(readFeed(ed.section!.children![1])).toEqual(media);
+		expect(validateRecord(ed.page.value)).toEqual([]);
 		expect(ed.doc.tasks).toHaveLength(1);
 	});
 });

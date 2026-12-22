@@ -43,8 +43,10 @@ export const blocks = {
 	split: block('story', 'Split', Columns2),
 	// One ordinary card as the whole section. Its picker and editor own the single child.
 	card: block('card', 'Card', RectangleHorizontal),
-	gallery: block('media', 'Gallery', Images, ['image', 'grain-gallery']),
+	gallery: block('media', 'Gallery', Images, ['image', 'grain-gallery', 'liveFeed']),
 	carousel: block('media', 'Carousel', GalleryHorizontal, [
+		'liveFeed',
+		'grain-gallery',
 		'link',
 		'button',
 		'image',

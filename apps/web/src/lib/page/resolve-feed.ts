@@ -5,7 +5,9 @@ import {
 	type ResolveContext
 } from '@blento/sources';
 import type { PostView } from '@atcute/bluesky/types/app/feed/defs';
-import { feedList, type Feed } from './feed.ts';
+import { channelEntry, isChannelFeed } from './youtube-channel.ts';
+import { toFitPost } from './cards/fit/adapt.ts';
+import { feedList, photoLimit, type Feed } from './feed.ts';
 import type { FeedEvents, ListEntry } from './types.ts';
 
 type Data = Record<string, unknown>;
@@ -16,7 +18,7 @@ const web = (value: unknown) => {
 	return href && href.length <= 2048 && /^https:\/\/[^\s"'<>]+$/i.test(href) ? href : undefined;
 };
 /** A document's cover, through the public image CDN (only for a blob of the repo itself). */
-function cover(repo: string, value: unknown) {
+export function cover(repo: string, value: unknown) {
 	const link = obj(obj(value).ref).$link;
 	if (obj(value).$type !== 'blob' || typeof link !== 'string' || !/^b[a-z2-7]{20,100}$/.test(link))
 		return;
@@ -128,13 +130,15 @@ export async function resolveFeed(
 			}
 		})
 	);
+	const photos = photoLimit(feed);
 	const batches = await Promise.all(
 		feed.sources.map(async (source, i) => {
 			if (guest && !source.authorDid && !source.publication && !source.url) return [];
 			try {
 				// 'upcoming' cuts soonest first and an RSS feed need not be chronological.
 				// Read their bounded windows, then apply the requested counts after sorting.
-				const limit = source.kind === 'events' ? 100 : source.kind === 'rss' ? 50 : source.count;
+				const limit =
+					source.kind === 'events' ? 100 : source.kind === 'rss' ? 50 : photos ? 20 : source.count;
 				const primary =
 					i === 0 &&
 					source.kind === 'blog' &&
@@ -148,8 +152,20 @@ export async function resolveFeed(
 				if (status === 'unavailable') unavailable?.();
 				const rows = await Promise.all(
 					items.map(async (item) => {
-						const entry = await render(item);
+						const rendered = await render(item);
+						const entry =
+							rendered && source.kind === 'rss' && isChannelFeed(source.url)
+								? channelEntry(rendered)
+								: rendered;
 						if (!entry) return;
+						if (
+							photos &&
+							(entry.kind !== 'post' ||
+								!toFitPost(entry.post)?.embeds?.some(
+									(embed) => embed.type === 'images' && embed.images.length
+								))
+						)
+							return;
 						const end =
 							item.kind === 'record' && source.kind === 'events'
 								? (item.record.value as { endsAt?: unknown }).endsAt

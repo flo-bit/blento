@@ -176,3 +176,40 @@ export function nudged(
 		y: Math.max(0, from.y + dy * (phone ? 2 : 1))
 	};
 }
+
+/**
+ * After a card is deleted: the cards under it rise into the room it left, and the cards under
+ * those follow by as much. Straight up only, never further than the room that opened and never
+ * through another card, so gaps that were already there stay. Returns only the cards that moved.
+ */
+export function risen(cards: readonly Placed[], gone: Cell): Placed[] {
+	const cells = new Map(cards.map((card) => [card.id, card.cell]));
+	const opened = [{ cell: gone, rise: gone.height }];
+	const moved: Placed[] = [];
+	const columns = (a: Cell, b: Cell) => a.x < b.x + b.width && b.x < a.x + a.width;
+	for (const card of [...cards].sort((a, b) => a.cell.y - b.cell.y || a.cell.x - b.cell.x)) {
+		const from = card.cell;
+		const room = Math.max(
+			0,
+			...opened
+				.filter((above) => columns(from, above.cell) && from.y >= above.cell.y + above.cell.height)
+				.map((above) => above.rise)
+		);
+		let rise = 0;
+		for (let next = 1; next <= room && next <= from.y; next++) {
+			const y = from.y - next;
+			const blocked = [...cells].some(
+				([id, other]) =>
+					id !== card.id && columns(from, other) && y < other.y + other.height && other.y < from.y
+			);
+			if (blocked) break;
+			rise = next;
+		}
+		if (!rise) continue;
+		const cell = { ...from, y: from.y - rise };
+		cells.set(card.id, cell);
+		opened.push({ cell: from, rise });
+		moved.push({ id: card.id, cell });
+	}
+	return moved;
+}

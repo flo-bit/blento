@@ -189,7 +189,7 @@ test("another account's pin is labelled as theirs and follows a repin", async ({
 	await expect(grid).not.toContainText('Pinned thoughts from River Lane');
 	pins[actor.did] = undefined;
 	await page.reload();
-	await expect(grid).toContainText('Pin a post on Bluesky on this account');
+	await expect(grid).toContainText('No pinned post on this account');
 	await expect(grid).not.toContainText('Latest from River Lane');
 	await button(page, 'Preview').click();
 	await expect(page.locator('[data-preview]')).toContainText('No pinned post');
@@ -200,6 +200,10 @@ test('a guest gets My pinned post with a sign-in note', async ({ page }) => {
 	await openBluesky(page);
 	await button(page, 'My pinned post').click();
 	await expect(page.locator('[data-section=grid]')).toContainText(
+		'Sign in to show your pinned post'
+	);
+	await button(page, 'Preview').click();
+	await expect(page.locator('[data-preview]')).toContainText(
 		'Shows your pinned post after sign-in'
 	);
 });
@@ -224,14 +228,13 @@ test(
 		await expect(grid).toContainText('Pinned post unavailable');
 		pins[owner.did] = undefined;
 		await page.reload();
-		await expect(grid).toContainText('No pinned post');
-		await expect(grid).toContainText('Pin a post on Bluesky to show it here.');
+		await expect(grid).toContainText('Pin a post on Bluesky');
 		await expect(grid).not.toContainText('Latest from Owner');
 		await shot(page, 'owner-no-pin');
 	}
 );
 
-test('Add another source still lists Bluesky accounts as a feed', async ({ page }) => {
+test('Add another account accepts only Bluesky accounts', async ({ page }) => {
 	await openBluesky(page);
 	const input = page.getByPlaceholder('Handle, profile or post link');
 	await input.fill(actor.handle);
@@ -239,11 +242,10 @@ test('Add another source still lists Bluesky accounts as a feed', async ({ page 
 	await button(page, 'Recent posts').click();
 	const card = page.locator('[data-node]').filter({ hasText: 'Latest from River Lane' });
 	await card.first().hover();
-	await button(page, 'Edit live content').click();
+	await button(page, 'Edit Posts').click();
 	const editor = page.locator('[data-source-editor]');
-	await editor.getByRole('button', { name: 'Add another source' }).click();
-	await editor.getByRole('button', { name: 'Bluesky', exact: true }).click();
-	await expect(editor.locator('[data-integration=bluesky]')).toBeVisible();
+	await editor.getByRole('button', { name: 'Add another account' }).click();
+	await expect(editor.getByPlaceholder(/Handle/)).toBeVisible();
 	// A source list takes feeds only: no pin, single posts or photos to copy.
 	await expect(editor.getByRole('button', { name: /Pinned post/ })).toHaveCount(0);
 	await expect(editor.locator('[data-post]')).toHaveCount(0);

@@ -7,6 +7,7 @@
  * gets a `body` of its own instead.
  */
 import { TILES, type Todo } from '@blento/legacy-migrate';
+import { articleStyle } from '../article.ts';
 import { tilePointer } from '../webtile.ts';
 import { nodeColor } from '../theme.ts';
 import { configuredFeed } from '../feed.ts';
@@ -14,7 +15,9 @@ import { splitSide } from '../split.ts';
 import type { Item, Leaf } from '../types.ts';
 import { readFrame } from '../image-frame.ts';
 import { blobRef, playerProvider, playerTitle } from '../share-content.ts';
+import { coverField, snapshotOf as eventSnapshot } from '../cards/event/snapshot.ts';
 import { snapshotField, snapshotOf } from '../cards/atlas/snapshot.ts';
+import { storedSong } from '../cards/music/address.ts';
 import { canonicalPlyr } from '../cards/plyr/canonical.ts';
 import { AUTO, explicitLook, inheritedLook, readLook, type LookThemes } from '../look.ts';
 import { iconHex, isSocialGroup, readSocial, SOCIAL_PRESET } from '../social.ts';
@@ -135,6 +138,8 @@ function embed(content: Data): Mapped {
 	} catch {
 		return null;
 	}
+	const song = storedSong(content);
+	if (song) return card(song.cardType, song.settings);
 	switch (content.provider) {
 		case 'youtube': {
 			const id =
@@ -357,6 +362,20 @@ function recordRef(node: AnyNode, ctx: ItemContext): Mapped {
 		typeOf(context) === 'page.atmo.source#routeRecord'
 			? str(context.collection)
 			: atParts(content.uri)?.collection;
+	if (collection === 'site.standard.document' && articleStyle(node as unknown as PageNode)) {
+		const preview = obj(node.fallback);
+		const href = str(preview.uri) ?? '';
+		const task = ctx.todo.find(
+			(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === 'fallback.image'
+		);
+		return card('link', {
+			href,
+			domain: hostname(href),
+			title: str(preview.title),
+			description: str(preview.description),
+			image: blobOf(preview.image) ?? (task?.kind === 'uploadImage' ? task.url : undefined)
+		});
+	}
 	// Filled in by the view builder, which reads the record.
 	if (collection === 'site.standard.document')
 		return { body: { kind: 'document', document: null }, kind: 'document' };
@@ -481,6 +500,16 @@ function content(node: AnyNode, ctx: ItemContext): Mapped {
 	const value = obj(node.content);
 	const presentation = typeOf(node.presentation);
 	if (node.generatedChildren) return list(node);
+	const snapshot = eventSnapshot(node as unknown as PageNode);
+	if (snapshot) {
+		const task = ctx.todo.find(
+			(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === coverField
+		);
+		return card('event', {
+			...snapshot,
+			pendingCover: task?.kind === 'uploadImage' ? task.url : undefined
+		});
+	}
 	// An image whose blob is still to be uploaded again: the node holds a placeholder until then.
 	const whole = pendingBlob(ctx, node.id, 'content');
 	if (whole) return card('image', { image: whole.blob, alt: whole.task.alt ?? '', href: '' });
@@ -696,6 +725,12 @@ export function readNode(node: AnyNode, ctx: ItemContext): { leaf: Leaf; kind: s
 		explicitLook(style) === undefined
 			? inheritedLook(key, ctx.lookThemes ?? {}, data.href, style)
 			: readLook(key, style);
+	if (
+		look === 'editorial' &&
+		mapped.cardType === 'link' &&
+		articleStyle(node as unknown as PageNode)
+	)
+		data.article = true;
 	if (look !== AUTO) {
 		data.look = look;
 		if (social) social.look = look;

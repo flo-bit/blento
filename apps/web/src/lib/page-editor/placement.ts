@@ -1,7 +1,7 @@
 import type { PageNode } from '@atmo-dev/kit/page';
 import type { EditorState } from './editor.svelte.ts';
-import { isConnected, type IntegrationTarget } from './integrations.ts';
-import { cardSection, fitsSection, type Destination } from './compose.ts';
+import type { IntegrationTarget } from './integrations.ts';
+import { cardKind, cardSection, fitsSection, type Destination } from './compose.ts';
 import { kindOf } from './document.ts';
 import { fits, type Element } from './registry.ts';
 
@@ -10,7 +10,6 @@ import { fits, type Element } from './registry.ts';
 export function manual(section: PageNode) {
 	return (
 		!section.generatedChildren &&
-		!isConnected(section) &&
 		(cardSection(section) || ['canvas', 'marquee', 'now'].includes(kindOf(section)))
 	);
 }
@@ -54,20 +53,14 @@ export function integrationTarget(
 	target?: Placement
 ): IntegrationTarget & { hasOwner: boolean } {
 	const section = target?.collection;
-	const kind = section && kindOf(section);
+	const kind = section && cardKind(section);
 	const gallery = kind === 'gallery' && !target?.implicit;
 	return {
 		hasOwner: !!ed.publications,
-		kind: gallery
-			? section?.children?.length
-				? 'images'
-				: 'gallery'
-			: section || target?.entry === 'local'
-				? 'tile'
-				: 'standalone',
+		kind: gallery ? 'gallery' : section || target?.entry === 'local' ? 'tile' : 'standalone',
 		accepts: (entry) =>
 			section && !target?.implicit ? fitsSection(section, entry) : fits('grid', entry),
-		feeds: !kind || !!target?.implicit || ['grid', 'links', 'canvas'].includes(kind)
+		feeds: !kind || !!target?.implicit || ['grid', 'links', 'canvas', 'carousel'].includes(kind)
 	};
 }
 export const changed = 'This destination changed. Choose where to add again.';

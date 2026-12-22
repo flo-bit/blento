@@ -98,6 +98,31 @@
 			rx="2"
 			opacity=".65"
 		/><rect x="22" y="51" width="31" height="11" fill="white" rx="5" />
+	{:else if kind === 'Grid'}
+		{#each [0, 1, 2, 3, 4, 5] as i (i)}{@render tile(
+				13 + (i % 3) * 41,
+				6 + Math.floor(i / 3) * 36,
+				36,
+				32,
+				i === 0 || i === 4
+			)}{/each}
+	{:else if kind === 'Justified'}
+		{@render tile(10, 8, 36, 30, true)}{@render tile(50, 8, 84, 30)}{@render tile(
+			10,
+			42,
+			74,
+			30
+		)}{@render tile(88, 42, 46, 30, true)}
+	{:else if kind === 'Filmstrip'}
+		{@render tile(-8, 14, 28, 52)}{@render tile(25, 14, 66, 52, true)}{@render tile(
+			96,
+			14,
+			33,
+			52
+		)}{@render tile(134, 14, 28, 52)}
+	{:else if kind === 'Slideshow'}
+		{@render tile(15, 6, 114, 56, true)}
+		{#each [0, 1, 2] as i (i)}{@render tile(58 + i * 11, 68, 6, 6, i === 0)}{/each}
 	{:else if kind === 'gallery'}
 		{@render photo(10, 9, 38, 38)}{@render photo(10, 51, 38, 20)}{@render photo(
 			52,

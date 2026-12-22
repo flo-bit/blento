@@ -58,7 +58,8 @@ const themeColors: Record<string, Palette[]> = {
 	Brutalist: ['Acid', 'Voltage', 'Rainbow'],
 	Museum: ['Marble', 'Ochre', 'Diazo'],
 	Midnight: ['Dusk', 'Cobalt', 'Apricot'],
-	Postcard: ['Riviera', 'Apricot', 'Cobalt']
+	Postcard: ['Riviera', 'Apricot', 'Cobalt'],
+	Minimal: ['Zinc', 'Marble', 'Cobalt']
 };
 export const colorsOf = (design: Design): Palette[] => themeColors[design.name] ?? [design.palette];
 export const pickPalette = (choice: Choice, palette: Palette): Choice => ({

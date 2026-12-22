@@ -1024,7 +1024,7 @@ test.describe('small screen', () => {
 	test('all card categories and samples fit on a small phone', async ({ page }) => {
 		await page.setViewportSize({ width: 320, height: 640 });
 		await start(page, 'Grid');
-		await page.getByRole('button', { name: 'Add a card', exact: true }).tap();
+		await page.locator('[data-plus]').tap();
 		const picker = page.getByRole('dialog');
 		await expect(picker.getByRole('button', { name: 'Countdown', exact: true })).toBeVisible();
 		const sample = picker
@@ -1038,13 +1038,12 @@ test.describe('small screen', () => {
 			.evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.group));
 		expect(groups).toEqual([
 			'Basics',
-			'Photos & video',
-			'Music',
+			'Media',
 			'Social',
-			'Writing & reading',
-			'Developer',
 			'Widgets',
-			'Creative'
+			'Creative',
+			'Reading',
+			'Developer'
 		]);
 		for (const tile of await picker.locator('[data-tile]').all())
 			expect(await tile.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);

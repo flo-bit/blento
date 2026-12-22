@@ -10,6 +10,7 @@ import {
 	TOOLS_ATMO,
 	type PageNode
 } from '@atmo-dev/kit/page';
+import { isVideoFeed } from './youtube-channel.ts';
 import { normalizeFeedUrl } from './cards/rss/util.ts';
 
 export type FeedSource = {
@@ -18,6 +19,8 @@ export type FeedSource = {
 	publication?: string;
 	authorDid?: string;
 	mediaOnly?: boolean;
+	/** New photo choices count individual images. Older media lists count posts. */
+	photosOnly?: boolean;
 	url?: string;
 	pins?: string[];
 	soonest?: boolean;
@@ -61,8 +64,29 @@ export const feedNames = {
 	events: 'Upcoming events',
 	rss: 'RSS feed'
 };
+export function familyOfSource(source: FeedSource) {
+	switch (source.kind) {
+		case 'blog':
+			return 'Articles';
+		case 'rss':
+			return isVideoFeed(source.url) ? 'Videos' : 'Articles';
+		case 'events':
+			return 'Events';
+		case 'posts':
+			return source.mediaOnly === true ? 'Photos' : 'Posts';
+	}
+}
+export function feedFamily(feed: Feed) {
+	const names = new Set(feed.sources.map(familyOfSource));
+	return names.size === 1 ? familyOfSource(feed.sources[0]) : undefined;
+}
 export const feedTitle = (feed: Feed) =>
-	[...new Set(feed.sources.map((s) => feedNames[s.kind]))].join(' · ');
+	feedFamily(feed) ?? [...new Set(feed.sources.map(familyOfSource))].join(' · ');
+export function photoLimit(feed?: Feed) {
+	return feed && gallerySources(feed.sources) && feed.sources.every((s) => s.photosOnly === true)
+		? feed.count
+		: undefined;
+}
 export function bindingView(node?: PageNode) {
 	const view = obj(node?.generatedChildren?.binding).view;
 	return view === 'compact' || view === 'card' ? view : undefined;
@@ -75,9 +99,20 @@ export function feedView(presentation?: Presentation, binding?: 'compact' | 'car
 
 /** Decide from the configured sources, not today's entries. A mixed feed can temporarily
  * contain only posts while its other sources are empty or unavailable. */
+export function writingFeed(feed?: Feed) {
+	return !!feed && feedFamily(feed) === 'Articles';
+}
+
+/** A Carousel projects each entry as Featured, but a default or stack feed
+ * keeps the original non-editorial rendering even inside that section. */
+export function writingLayout(feed?: Feed) {
+	return !!feed?.presentation && feed.presentation !== 'stack' && writingFeed(feed);
+}
+
 export function postCarousel(feed?: Feed, owner?: string) {
 	if (
 		feed?.presentation !== 'carousel' ||
+		photoLimit(feed) ||
 		!feed.sources.length ||
 		!feed.sources.every((s) => s.kind === 'posts')
 	)

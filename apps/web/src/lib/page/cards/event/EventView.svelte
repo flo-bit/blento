@@ -8,7 +8,9 @@
 	import FeedExample from '../articles/FeedExample.svelte';
 	import EventClassic from './EventClassic.svelte';
 	import Invite from './Invite.svelte';
-	import { parseEventUri, toInvite } from './invite.ts';
+	import { safeSrc } from '../../safe.ts';
+	import { pageEvent } from './snapshot.ts';
+	import { parseEventUri, toInvite, type Invite as Invitation } from './invite.ts';
 
 	// `data.loaded`: the event record `load` read; in the browser only when the render had none.
 	// Classic is the card as it was; the other looks are invitations.
@@ -23,20 +25,37 @@
 		() => !!data?.loaded || !settings.uri || settings.look === 'classic'
 	);
 	const where = $derived(parseEventUri(settings.uri));
+	const snapshot = $derived.by((): Invitation | undefined => {
+		const event = pageEvent(settings.event);
+		if (!event) return;
+		const art = settings.cover
+			? host.blobUrl(host.did, settings.cover, { format: 'jpeg' })
+			: settings.pendingCover;
+		return {
+			...event,
+			key: 'page',
+			venue: event.location,
+			href: event.tickets || event.source || '',
+			art: safeSrc(art),
+			cancelled: false,
+			online: false
+		};
+	});
 	const invite = $derived(
-		where
-			? toInvite(data?.loaded ?? live.value, where.repo, where.rkey, (did, blob) =>
-					host.blobUrl(did, blob, { format: 'jpeg' })
-				)
-			: undefined
+		snapshot ??
+			(where
+				? toInvite(data?.loaded ?? live.value, where.repo, where.rkey, (did, blob) =>
+						host.blobUrl(did, blob, { format: 'jpeg' })
+					)
+				: undefined)
 	);
-	const now = useNow(() => !props.editing && !!settings.uri && !classic);
+	const now = useNow(() => !props.editing && !!(settings.uri || snapshot) && !classic);
 </script>
 
-{#if props.editing && !settings.uri}
+{#if props.editing && !settings.uri && !snapshot}
 	<FeedExample kind="events" look={settings.look} hint="Add an event URL" />
 {:else if classic}
-	<EventClassic {...props} />
+	<EventClassic {...props} {snapshot} />
 {:else if invite}
 	<div class={['h-full', settings.label && 'pt-8']}>
 		<Invite {invite} look={settings.look} now={now.value} />

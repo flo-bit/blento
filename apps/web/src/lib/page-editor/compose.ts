@@ -9,6 +9,9 @@ import {
 import { tick } from 'svelte';
 import { cellOf, contentOf, kindOf, newGrid, type Cell } from './document.ts';
 import type { EditorState } from './editor.svelte.ts';
+import { blockOptions } from '../page/blocks.ts';
+import { preferences } from '../page/media-layout.ts';
+import { gallerySources, configuredFeed } from '../page/feed.ts';
 import { isConnected } from './integrations.ts';
 import { dropCard, isCanvas, placeCard } from '../page/canvas.ts';
 import { elementOf, fits, type Element } from './registry.ts';
@@ -18,7 +21,6 @@ export function cardSection(section: PageNode) {
 	const kind = kindOf(section);
 	return (
 		!section.generatedChildren &&
-		!isConnected(section) &&
 		(kind === 'grid' ? isEditableGrid(section) : ['links', 'gallery', 'carousel'].includes(kind))
 	);
 }
@@ -47,15 +49,15 @@ export type Destination = {
 	index?: number;
 	point?: { x: number; y: number };
 };
+/** Tiles and Carousel share the same card and grouped-source capabilities. */
+export function cardKind(section: PageNode) {
+	const kind = kindOf(section);
+	return kind === 'gallery' && preferences(blockOptions(section)).layout === 'Grid'
+		? 'carousel'
+		: kind;
+}
 export function fitsSection(section: PageNode, element: Element) {
-	return (
-		fits(kindOf(section), element) &&
-		!(
-			kindOf(section) === 'gallery' &&
-			section.children?.length &&
-			element.type.cardType === 'grain-gallery'
-		)
-	);
+	return fits(cardKind(section), element);
 }
 function transferable(section: PageNode) {
 	return (
@@ -63,8 +65,17 @@ function transferable(section: PageNode) {
 		(isCanvas(section) && !section.generatedChildren && !isConnected(section))
 	);
 }
+/** Unlike the picker, a move or a layout change has the actual sources to check. */
+export function fitsCard(kind: ReturnType<typeof kindOf>, element: Element, node: PageNode) {
+	return (
+		fits(kind, element) &&
+		(kind !== 'gallery' ||
+			element.type.cardType !== 'liveFeed' ||
+			gallerySources(configuredFeed(node)?.sources ?? []))
+	);
+}
 export function accepts(section: PageNode, card: Card) {
-	return transferable(section) && fitsSection(section, card.element);
+	return transferable(section) && fitsCard(cardKind(section), card.element, card.node);
 }
 
 // A Canvas host and its child leave together. Keep the rest of the board's pending uploads.
@@ -97,8 +108,8 @@ export function destinations(ed: EditorState, card: Card) {
 	});
 }
 
-// Never compact or push existing cards. Prefer the actual drop cell or the old placement,
-// then try just the possible collision boundaries (including below the last occupied row).
+// Never compact or push existing cards. Prefer the free place nearest the drop or the old
+// placement, then try just the possible collision boundaries (including below the last row).
 export function freeCell(
 	card: { type: Card['type']; node?: PageNode },
 	section: PageNode,
@@ -123,9 +134,19 @@ export function freeCell(
 			(b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height
 		);
 	if (point) {
-		const x = Math.max(0, Math.min(8 - width, Math.round(point.x - width / 2)));
-		const y = Math.max(0, Math.round(point.y - height / 2));
-		if (free(x, y)) return { x, y, width, height };
+		// The free place nearest the pointer, on the grid's own steps (`dropOf`): column pairs,
+		// and row pairs on a phone. The row below the last card is always free.
+		const rows = arrangement === 'wide' ? 1 : 2;
+		const at = { x: point.x - width / 2, y: point.y - height / 2 };
+		const last = Math.max(0, Math.ceil(at.y), ...occupied.map((c) => c.y + c.height)) + rows;
+		let best: { x: number; y: number; far: number } | undefined;
+		for (let y = 0; y <= last; y += rows) {
+			for (let x = 0; x <= 8 - width; x += 2) {
+				const far = (x - at.x) ** 2 + (y - at.y) ** 2;
+				if ((!best || far < best.far) && free(x, y)) best = { x, y, far };
+			}
+		}
+		if (best) return { x: best.x, y: best.y, width, height };
 	}
 	if (old && free(old.x, old.y)) return { ...old, width, height };
 	for (const y of [0, ...occupied.map((c) => c.y + c.height).sort((a, b) => a - b)]) {

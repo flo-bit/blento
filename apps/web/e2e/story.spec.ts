@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { savedSection } from './fixtures/saved-section.ts';
+
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
@@ -358,7 +360,7 @@ test('accordion and timeline keep editable groups together through reorder, undo
 	await button(page, 'Remove question').last().click();
 	await button(page, 'Undo').click();
 	await expect(field(page, 'Question')).toHaveCount(2);
-	await add(page, 'Timeline');
+	await savedSection(page, 'timeline');
 	await field(page, 'Date').fill('2019');
 	await field(page, 'Milestone').fill('Opened');
 	await field(page, 'Details').fill('At the library');

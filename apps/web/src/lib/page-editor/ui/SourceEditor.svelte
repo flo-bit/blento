@@ -2,18 +2,28 @@
 	import { Button, Icon, IconButton, Input, Select } from '@atmo-dev/kit';
 	import { ChevronLeft, Minus, Plus, Trash2, X } from '@sketchyicons/svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { layoutsFor, readFeed, type Feed, type FeedSource } from '../../page/feed.ts';
-	import type { EditorState } from '../editor.svelte.ts';
 	import {
-		integrationEntries,
-		type IntegrationChoice,
-		type IntegrationTarget
-	} from '../integrations.ts';
+		feedFamily,
+		familyOfSource,
+		photoLimit,
+		layoutsFor,
+		readFeed,
+		type Feed,
+		type FeedSource
+	} from '../../page/feed.ts';
+	import type { EditorState } from '../editor.svelte.ts';
+	import { youtubeChannel, isChannelFeed } from '../../page/youtube-channel.ts';
+	import { publicFeedUrl } from '../article-input.ts';
+	import ArticleChoices from './ArticleChoices.svelte';
+	import ChannelChoices from './ChannelChoices.svelte';
 	import {
 		sameSource,
 		shownCount,
 		sourceLimit,
-		withAdded,
+		addCompatible,
+		sharedLimit,
+		withSharedLimit,
+		withMedia,
 		withCount,
 		withoutSource,
 		withSource,
@@ -22,7 +32,6 @@
 	import { appNames, sourceLabel } from '../source-labels.ts';
 	import { rememberPublications, sourceNames } from '../source-names.svelte.ts';
 	import type { Publication } from '../publication-labels.ts';
-	import Integration from './Integration.svelte';
 	import LayoutPicker from './LayoutPicker.svelte';
 	import LiveAccount from './LiveAccount.svelte';
 	import LiveEvents from './LiveEvents.svelte';
@@ -58,7 +67,20 @@
 		void focusControl(`[data-change="${index}"]`);
 	}
 	let changing = $state.raw<{ index: number; source: FeedSource }>();
-	let adding = $state<string>();
+	let adding = $state(false);
+	const family = $derived(feed && feedFamily(feed));
+	const noun = $derived(
+		family === 'Articles'
+			? 'blog'
+			: family === 'Videos'
+				? 'channel'
+				: family === 'Photos' || family === 'Posts'
+					? 'account'
+					: undefined
+	);
+	const shared = $derived(feed && sharedLimit(feed) && feed.sources.length > 1);
+	const grouped = $derived(['gallery', 'carousel'].includes(ed.find(id)?.parent?.preset ?? ''));
+	let channel = $state('');
 	let rss = $state('');
 	let pins = $state.raw<string[]>();
 	let available = $state.raw<Publication[]>();
@@ -90,7 +112,12 @@
 		}
 		const message = ed.editFeed(target, next, key);
 		error = message ?? '';
-		if (!message && current.presentation === 'gallery' && next.presentation !== 'gallery')
+		if (
+			!message &&
+			current.presentation === 'gallery' &&
+			next.presentation === 'grid' &&
+			!layoutsFor(next.sources).includes('gallery')
+		)
 			ed.say('Gallery only shows photos, so this now uses Grid.');
 		return !message;
 	}
@@ -107,19 +134,19 @@
 		});
 		if (ok) finishChange(started.index);
 	}
-	const target = $derived<IntegrationTarget>({
-		kind: 'standalone',
-		accepts: () => false,
-		feeds: true,
-		hasOwner: !!ownerDid && !feed?.sources.some((s) => s.kind === 'events')
-	});
-	const apps = $derived(integrationEntries(target));
-	const kindOf = { bluesky: 'posts', articles: 'blog', events: 'events', rss: 'rss' } as const;
-	function added(choice: IntegrationChoice) {
-		if (choice.kind !== 'feed') return;
-		const source = choice.feed.sources[0];
-		if (apply((current) => withAdded(current, source))) {
-			adding = undefined;
+	function added(source: FeedSource) {
+		if (closed || !adding) return;
+		if (
+			apply((current) =>
+				addCompatible(
+					current,
+					source.kind === 'posts' && source.authorDid === ownerDid
+						? { ...source, authorDid: undefined }
+						: source
+				)
+			)
+		) {
+			adding = false;
 			void focusControl('li:last-child [data-change]');
 		}
 	}
@@ -151,6 +178,13 @@
 	</div>
 {/snippet}
 
+{#snippet video(action: string, onfeed: (value: Feed) => void)}
+	{@const parsed = youtubeChannel(channel)}
+	<Input aria-label="Channel URL" placeholder="YouTube channel URL" bind:value={channel} />
+	{#if parsed}{#key channel}<ChannelChoices channel={parsed} {action} {onfeed} />{/key}
+	{:else if channel.trim()}<p role="status">Enter a YouTube channel link.</p>{/if}
+{/snippet}
+
 {#snippet back(label: string, close: () => void)}
 	<div data-picker-header class="-mx-2 flex items-center gap-1">
 		<IconButton
@@ -176,47 +210,48 @@
 >
 	{#if !feed}
 		<p role="status">This content changed.</p>
-	{:else if adding && adding !== 'apps'}
-		{@render back(apps.find((app) => app.id === adding)?.name ?? 'Add another source', () => {
-			void focusControl(`[data-app="${adding}"]`);
-			adding = 'apps';
+	{:else if adding}
+		{@render back(`Add another ${noun}`, () => {
+			adding = false;
 			error = '';
-		})}
-		<Integration {ed} app={adding} {target} onchoose={added} />
-	{:else if adding === 'apps'}
-		{@render back('Add another source', () => {
-			adding = undefined;
 			void focusControl('[data-add-source]');
 		})}
-		<div class="grid gap-1">
-			{#each apps as app (app.id)}
-				<button
-					type="button"
-					class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 text-left font-medium hover:bg-current/5"
-					data-app={app.id}
-					onclick={() => {
-						adding = app.id;
-						void focusControl('[data-source-back]');
-					}}
-				>
-					<span class="grid size-8 place-items-center rounded-lg bg-current/5">
-						<SourceLogo kinds={[kindOf[app.id as keyof typeof kindOf]]} size={16} />
-					</span>
-					{app.name}
-				</button>
-			{/each}
-		</div>
+		{#if family === 'Articles'}
+			<ArticleChoices
+				{ed}
+				owner={ownerDid}
+				combine
+				target={{ kind: 'tile', accepts: () => false, feeds: true }}
+				onchoose={(choice) => choice.kind === 'feed' && added(choice.feed.sources[0])}
+			/>
+		{:else if family === 'Videos'}
+			{@render video('Add channel', (value) => added(value.sources[0]))}
+		{:else}
+			<LiveAccount
+				did=""
+				owner={ownerDid ? 'My account' : undefined}
+				onchoose={(authorDid) =>
+					added({
+						kind: 'posts',
+						count: 5,
+						...(family === 'Photos' && { mediaOnly: true, photosOnly: !!photoLimit(feed) }),
+						authorDid
+					})}
+			/>
+		{/if}
 	{:else if changing}
 		<!-- One block per edit session: a new session remounts its lookups, and a callback from an
 		     earlier one keeps its own session, which no longer matches. -->
 		{#each [changing] as session (session)}
 			{@const { index, source } = session}
-			{@render back(appNames[source.kind], () => finishChange(index))}
+			{@render back(isChannelFeed(source.url) ? 'YouTube' : appNames[source.kind], () =>
+				finishChange(index)
+			)}
 			{#if source.kind === 'posts'}
 				<LiveAccount
 					did=""
 					owner={ownerDid ? 'My account' : undefined}
-					onchoose={(did) => replace(session, { authorDid: did })}
+					onchoose={(did) => replace(session, { authorDid: did === ownerDid ? undefined : did })}
 				/>
 			{:else if source.kind === 'blog'}
 				<LivePublication
@@ -232,12 +267,22 @@
 						if (uri !== '') replace(session, { publication: uri });
 					}}
 				/>
+			{:else if source.kind === 'rss' && isChannelFeed(source.url)}
+				{@render video('Change channel', (value) =>
+					replace(session, { url: value.sources[0].url })
+				)}
 			{:else if source.kind === 'rss'}
 				<form
 					class="flex min-w-0 gap-2"
 					onsubmit={(event) => {
 						event.preventDefault();
-						if (rss.trim()) replace(session, { url: rss.trim() });
+						const url = rss.trim();
+						if (
+							(!isChannelFeed(url) && !publicFeedUrl(url)) ||
+							familyOfSource({ ...source, url }) !== familyOfSource(source)
+						)
+							error = 'Choose a public feed of the same kind.';
+						else replace(session, { url });
 					}}
 				>
 					<Input
@@ -298,6 +343,7 @@
 							onclick={() => {
 								error = '';
 								rss = source.url ?? '';
+								channel = '';
 								pins = undefined;
 								changing = { index: i, source };
 								void focusControl('[data-source-back]');
@@ -320,47 +366,58 @@
 							</IconButton>
 						{/if}
 					</div>
-					<div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-						{#if source.kind === 'posts'}
-							<div role="group" aria-label="What to show" class="flex gap-0.5">
-								{#each [false, true] as media (media)}
-									<button
-										type="button"
-										aria-pressed={!!source.mediaOnly === media}
-										class="aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 min-h-10 cursor-pointer rounded-full px-2.5 text-xs font-medium hover:bg-current/5"
-										onclick={() =>
-											!!source.mediaOnly !== media &&
-											apply((current) => withSource(current, i, { mediaOnly: media || undefined }))}
-									>
-										{media ? 'Photos' : 'Posts'}
-									</button>
-								{/each}
-							</div>
-						{:else if source.kind === 'events' && feed.sources.length === 1}
-							<Select
-								aria-label="Event order"
-								class="min-h-8 py-1 pr-8 pl-2 text-xs"
-								value={source.soonest ? 'soonest' : 'newest'}
-								onchange={(e) =>
-									apply((current) =>
-										withSource(current, i, { soonest: e.currentTarget.value === 'soonest' })
-									)}
-							>
-								<option value="soonest">Soonest first</option>
-								<option value="newest">Latest first</option>
-							</Select>
-						{:else}<span>Items</span>{/if}
-						{@render count(
-							`Items from ${sourceLabel(source, known)}`,
-							shownCount(feed, i),
-							20,
-							(n) => apply((current) => withCount(current, i, n), `count:${i}`)
-						)}
-					</div>
+					{#if !shared}
+						<div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+							{#if source.kind === 'posts' && !grouped && (!family || feed.sources.length === 1)}
+								<div role="group" aria-label="What to show" class="flex gap-0.5">
+									{#each [false, true] as media (media)}
+										<button
+											type="button"
+											aria-pressed={!!source.mediaOnly === media}
+											class="aria-pressed:bg-base-200 dark:aria-pressed:bg-base-700 min-h-10 cursor-pointer rounded-full px-2.5 text-xs font-medium hover:bg-current/5"
+											onclick={() =>
+												!!source.mediaOnly !== media &&
+												apply((current) => withMedia(current, i, media))}
+										>
+											{media ? 'Photos' : 'Posts'}
+										</button>
+									{/each}
+								</div>
+							{:else if source.kind === 'events' && feed.sources.length === 1}
+								<Select
+									aria-label="Event order"
+									class="min-h-8 py-1 pr-8 pl-2 text-xs"
+									value={source.soonest ? 'soonest' : 'newest'}
+									onchange={(e) =>
+										apply((current) =>
+											withSource(current, i, { soonest: e.currentTarget.value === 'soonest' })
+										)}
+								>
+									<option value="soonest">Soonest first</option>
+									<option value="newest">Latest first</option>
+								</Select>
+							{:else}<span>{family ?? 'Items'}</span>{/if}
+							{@render count(
+								`Items from ${sourceLabel(source, known)}`,
+								shownCount(feed, i),
+								20,
+								(n) => apply((current) => withCount(current, i, n), `count:${i}`)
+							)}
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
-		{#if feed.sources.length > 1}
+		{#if shared}
+			<div class="flex items-center justify-between">
+				<span>{family}</span>{@render count(
+					'Total items',
+					feed.count,
+					Math.min(50, feed.sources.length * 20),
+					(n) => apply((current) => withSharedLimit(current, n), 'total')
+				)}
+			</div>
+		{:else if feed.sources.length > 1}
 			<div
 				class="border-base-200 dark:border-base-700 flex items-center justify-between gap-2 border-t pt-2"
 			>
@@ -375,9 +432,12 @@
 					(n) => apply((current) => withTotal(current, n), 'total')
 				)}
 			</div>
-			<p class="text-base-500 dark:text-base-400 text-xs">Newest first, without duplicates.</p>
 		{/if}
-		{#if sourceLimit(feed)}
+		{#if feed.sources.length > 1}<p class="text-base-500 dark:text-base-400 text-xs">
+				Newest first, without duplicates.
+			</p>
+		{/if}
+		{#if noun && sourceLimit(feed)}
 			<Button
 				type="button"
 				size="sm"
@@ -386,18 +446,19 @@
 				data-add-source
 				onclick={() => {
 					error = '';
-					adding = 'apps';
+					channel = '';
+					adding = true;
 					void focusControl('[data-source-back]');
 				}}
 			>
-				<Icon img={Plus} size={14} />Add another source
+				<Icon img={Plus} size={14} />Add another {noun}
 			</Button>
 		{/if}
-		{#if layout}
+		{#if layout && !grouped}
 			<div class="border-base-200 dark:border-base-700 grid gap-2 border-t pt-3">
 				<LayoutPicker
 					entries={ed.listEntries?.(id)}
-					options={layoutsFor(feed.sources)}
+					options={photoLimit(feed) ? ['gallery', 'carousel', 'list'] : layoutsFor(feed.sources)}
 					current={feed.presentation ?? 'stack'}
 					onselect={(presentation) => apply((current) => ({ ...current, presentation }))}
 				/>

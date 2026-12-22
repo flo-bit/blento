@@ -55,6 +55,48 @@ it('expands only the chosen album in native Gallery, never a previous source wit
 	expect(other).toContain('Gallery unavailable');
 });
 
+it('projects photos in card order with distinct identities and a local image limit, without changing the saved list', async () => {
+	const { mediaItems } = await import('./items.ts');
+	const list = {
+		...linked(uri),
+		id: 'photos',
+		item: { ...linked(uri).item, cardType: 'list' },
+		body: {
+			kind: 'list',
+			photoLimit: 2,
+			entries: [
+				{
+					kind: 'post',
+					post: {
+						uri: `at://${did}/app.bsky.feed.post/one`,
+						author: { did, handle: 'studio.example' },
+						record: { text: 'Album' },
+						embed: {
+							$type: 'app.bsky.embed.images#view',
+							images: ['Red', 'Blue', 'Gold'].map((alt) => ({
+								alt,
+								thumb: `https://cdn.bsky.app/${alt}.jpg`
+							}))
+						}
+					}
+				}
+			]
+		}
+	} as unknown as import('#lib/page/types.ts').Leaf;
+	const before = structuredClone(list);
+	const leaves = [list, linked(uri), { ...list, id: 'again' }];
+	const items = leaves.flatMap((leaf) => mediaItems(leaf, host, 'gallery'));
+	expect(items.map((s) => s.picture?.alt)).toEqual(['Red', 'Blue', 'First', 'Next', 'Red', 'Blue']);
+	expect(new Set(items.map((s) => s.id)).size).toBe(6);
+	expect(list).toEqual(before);
+	const html = render(View, {
+		props: { id: 'section', kind: 'gallery', items: leaves, options: {}, isMobile: false },
+		context
+	}).body;
+	expect(html.match(/data-photo/g)).toHaveLength(6);
+	expect(html).not.toContain('Gold');
+});
+
 it('renders a staged gallery card with server data and no browser loader', () => {
 	const html = render(VIEWS['grain-gallery'], {
 		props: {

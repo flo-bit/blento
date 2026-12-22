@@ -62,6 +62,41 @@ it('moves a link from Grid to Canvas and back without orphaning hosts or changin
 	await restored.restoreDrafts();
 	expect(restored.page.value).toEqual(ed.page.value);
 });
+it('round trips a mixed Grid through Tiles, Carousel and List without losing either placement or pending media', async () => {
+	const { ed, open } = fixture();
+	const section = () => ed.content[0];
+	ed.addFromUrl('https://example.org/studio');
+	ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
+	const before = section();
+	const tasks = ed.doc.tasks;
+	expect(tasks).toHaveLength(1);
+	const ids = before.children!.map((n) => n.id);
+	for (const mode of ['gallery', 'carousel', 'links', 'grid'] as const) {
+		ed.setLayout(section(), mode);
+		expect(section().preset).toBe(mode);
+		expect(section().children!.map((n) => n.id)).toEqual(ids);
+		expect(ed.doc.tasks).toEqual(tasks);
+	}
+	expect(section().children).toEqual(before.children);
+	ed.setLayout(section(), 'gallery');
+	const tiles = section();
+	ed.beginAdd('local', tiles);
+	ed.setLayout(tiles, 'carousel');
+	const carousel = section();
+	expect(ed.addFromUrl('https://example.org/stale')).toHaveProperty('error');
+	ed.endAdd();
+	ed.setLayout(tiles, 'gallery', 'Masonry');
+	expect(section()).toBe(carousel);
+	ed.undo();
+	expect(section()).toEqual(tiles);
+	ed.redo();
+	await ed.core.drafts.flush();
+	const restored = open();
+	await restored.restoreDrafts();
+	expect(restored.content[0]).toEqual(carousel);
+	expect(restored.doc.tasks.map((t) => t.node)).toEqual(tasks.map((t) => t.node));
+});
+
 it('pastes only complete lists of public addresses, not prose or credentials', () => {
 	const url = 'https://example.org/studio';
 	const record = `at://${owner}/example.test.record/123`;
@@ -139,6 +174,118 @@ it('adds a Music batch in order without image tasks or nested embeds, even after
 	);
 });
 
+it.each([
+	[
+		'https://open.spotify.com/intl-de/track/abc?si=123',
+		'spotify-list-embed',
+		'https://open.spotify.com/track/abc'
+	],
+	[
+		'https://open.spotify.com/embed/playlist/abc/',
+		'spotify-list-embed',
+		'https://open.spotify.com/playlist/abc'
+	],
+	[
+		'https://music.apple.com/gb/album/title/123?i=456',
+		'apple-music-embed',
+		'https://music.apple.com/gb/song/456'
+	],
+	[
+		'https://embed.music.apple.com/us/song/song-name/123',
+		'apple-music-embed',
+		'https://music.apple.com/us/song/123'
+	],
+	[
+		'https://music.apple.com/de/playlist/pl.ab-c',
+		'apple-music-embed',
+		'https://music.apple.com/de/playlist/pl.ab-c'
+	],
+	['https://m.soundcloud.com/a/sets/b#t=23', 'soundcloud-embed', 'https://soundcloud.com/a/sets/b'],
+	[
+		'https://artist.bandcamp.com/track/a-b',
+		'bandcamp-embed',
+		'https://artist.bandcamp.com/track/a-b'
+	],
+	['http://www.plyr.fm/track/123/', 'plyr-fm', 'https://plyr.fm/track/123']
+])('recognizes %s in paste and Music and keeps its player through save', async (url, kind, uri) => {
+	const { ed, repo } = fixture();
+	expect(ed.detect(url, true)).toEqual(ed.detect(url));
+	expect(ed.addFromUrl(url)).toHaveProperty('id');
+	const node = ed.find(ed.selected!)!.node;
+	expect(ed.typeOf(node)?.cardType).toBe(kind);
+	expect(node.content).toMatchObject({ uri });
+	expect(leafOf(node, ed.doc, undefined, undefined)?.item.cardType).toBe(kind);
+	await ed.core.refreshWritable();
+	expect((await ed.core.save()).error).toBeFalsy();
+	const record = repo.records.get(`page.atmo.page/${ed.open}`)!.value;
+	expect(validateRecord(record)).toEqual([]);
+	expect(JSON.stringify(record)).toContain(uri);
+});
+
+it('drops an old embed title on music replacement but keeps the authored caption', () => {
+	const { ed } = fixture();
+	ed.addFromUrl('https://open.spotify.com/track/xyz');
+	const id = ed.selected!;
+	const node = () => ed.find(id)!.node;
+	const content = node().content;
+	if (content?.$type !== 'page.atmo.content#embed') throw Error('Expected player');
+	ed.core.run('replaceNode', {
+		page: ed.open,
+		node: { ...node(), label: 'On repeat', content: { ...content, title: 'Old song' } }
+	});
+	expect(
+		ed.changeMusic(node(), 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example')
+	).toBeUndefined();
+	expect(node().content).not.toHaveProperty('title');
+	expect(node().label).toBe('On repeat');
+	ed.undo();
+	expect(node().content).toMatchObject({ title: 'Old song' });
+});
+
+it.each(['auto', 'album', 'vinyl'])(
+	'replaces only the music source and retains compatible %s, placement and Undo',
+	async (look) => {
+		const { ed, open } = fixture();
+		const album = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
+		ed.addFromUrl(album);
+		const id = ed.selected!;
+		const current = () => ed.find(id)!.node;
+		ed.setLook(current(), look);
+		const original = current();
+		for (const bad of [
+			'',
+			'not a link',
+			'https://open.spotify.com/track/',
+			'https://example.org/open.spotify.com/album/abc',
+			'https://user@open.spotify.com/track/abc',
+			'https://music.apple.com/us/album/demo/123?i=bad',
+			'https://music.apple.com/us/album/demo/123?i=',
+			'https://music.apple.com/us/playlist/demo'
+		]) {
+			expect(ed.changeMusic(original, bad)).toBeTruthy();
+			expect(current()).toBe(original);
+		}
+		expect(ed.changeMusic(original, album + '2')).toBeUndefined();
+		expect(explicitLook(current().style)).toBe(look);
+		expect(ed.changeMusic(original, album)).toBeTruthy();
+		expect(ed.changeMusic(current(), 'plyr.fm/track/1')).toBeUndefined();
+		expect(explicitLook(current().style)).toBe(look === 'album' ? undefined : look);
+		const track = current();
+		expect(ed.changeMusic(track, 'open.spotify.com/track/xyz')).toBeUndefined();
+		const spotify = current();
+		expect(spotify.placement).toEqual(original.placement);
+		expect(explicitLook(spotify.style)).toBeUndefined();
+		expect(ed.settingsOf(spotify)).toMatchObject({ spotifyType: 'track', spotifyId: 'xyz' });
+		ed.undo();
+		expect(current()).toEqual(track);
+		ed.redo();
+		await ed.core.drafts.flush();
+		const next = open();
+		await next.restoreDrafts();
+		expect(next.find(id)!.node).toEqual(spotify);
+	}
+);
+
 it('uses only fitting Music cards and never falls back to images in a restricted destination', () => {
 	const { ed } = fixture();
 	const album = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
@@ -151,6 +298,7 @@ it('uses only fitting Music cards and never falls back to images in a restricted
 		'spotify-list-embed'
 	]);
 	ed.addSection('links', 'gallery');
+	ed.setBlock(ed.section!, { layout: 'Justified' });
 	ed.beginAdd('local', ed.section);
 	const before = ed.page.value;
 	expect(
@@ -337,6 +485,8 @@ it('keeps grid neighbors and both arrangements intact and rejects incompatible t
 	ed.setSeveral(true);
 	const section = ed.addSection('links', 'gallery');
 	const current = cardOf(ed, id)!;
+	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
+	ed.setBlock(ed.section!, { layout: 'Masonry' });
 	expect(destinations(ed, current).some((o) => o.section === section)).toBe(false);
 	const before = ed.doc;
 	transfer(ed, current, { page: ed.open, section }, 'move');

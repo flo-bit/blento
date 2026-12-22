@@ -3,6 +3,8 @@
 	import { Link, Image } from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import LinkImage from '../ui/LinkImage.svelte';
+	import { articleStyle } from '#lib/page/article.ts';
+	import ArticleChoices from '../ui/ArticleChoices.svelte';
 	import Destination from '../ui/Destination.svelte';
 	import { destinationLabel, isPageLink, readDestination } from '../destination.ts';
 	import { getPageHost } from '#lib/page/context.ts';
@@ -12,6 +14,8 @@
 	import SiteButton from '#lib/page/cards/button/SiteButton.svelte';
 	import { buttonLook } from '#lib/page/cards/button/looks.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import { videoSource } from '#lib/page/video-link.ts';
+	import VideoPicker from '../ui/VideoPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import EditLine from './EditLine.svelte';
 	import InlineCrop from './InlineCrop.svelte';
@@ -33,6 +37,8 @@
 	} = $props();
 	const action = $derived(button ? buttonLook(look) : undefined);
 	const host = getPageHost();
+	const article = $derived(articleStyle(node));
+	let original = $state.raw<PageNode>();
 	let data = $derived(ed.settingsOf(node));
 	let title = $derived(String(data[button ? 'text' : 'title'] ?? ''));
 	let href = $derived(String(data.href ?? ''));
@@ -49,9 +55,12 @@
 	let background = $derived(!row && !!data.showBackgroundImage && !!data.image);
 	let icon = $derived(imageSrc(data.favicon, host));
 	let file = $state<LinkImage>();
-	let canUpload = $derived(ed.typeOf(node)?.type === 'link' && !data.showBackgroundImage);
+	let canUpload = $derived(
+		!article && ed.typeOf(node)?.type === 'link' && !data.showBackgroundImage
+	);
 	let anchor = $state<HTMLButtonElement>();
 	let editing = $state(false);
+	let changeVideo = $state(false);
 	let address = $state('');
 	let error = $state('');
 	let selected = $derived(ed.selected === node.id);
@@ -59,7 +68,9 @@
 		ed.select(node.id);
 	}
 	export function editAddress() {
+		original = node;
 		address = href;
+		changeVideo = false;
 		error = '';
 		editing = true;
 	}
@@ -85,7 +96,7 @@
 	<button
 		type="button"
 		bind:this={anchor}
-		aria-label={track ? 'Change music' : 'Change URL'}
+		aria-label={article ? 'Change article' : track ? 'Change music' : 'Change URL'}
 		title={domain}
 		class={compact
 			? [
@@ -106,12 +117,16 @@
 	>
 		{#if compact}
 			<Icon img={Link} size={16} />
-			{#if contextual}<span class="action-label">{track ? 'Change music' : 'Edit link'}</span>{/if}
+			{#if contextual}<span class="action-label">
+					{article ? 'Change article' : track ? 'Change music' : 'Edit link'}
+				</span>{/if}
 		{:else}
 			{domain}
 			{#if contextual}
 				<span class="card-action context-action compact address-hint">
-					<Icon img={Link} size={14} /><span class="action-label">Edit link</span>
+					<Icon img={Link} size={14} /><span class="action-label">
+						{article ? 'Change article' : 'Edit link'}
+					</span>
 				</span>
 			{/if}
 		{/if}
@@ -243,42 +258,75 @@
 {/if}
 {#if selected && !ed.settingsOpen}
 	<Sheet
-		title={track ? 'Change music' : button ? 'Edit link' : 'Change URL'}
+		title={article
+			? 'Change article'
+			: track
+				? 'Change music'
+				: button
+					? 'Edit link'
+					: 'Change URL'}
 		{anchor}
 		toggleAnchor
 		bind:open={editing}
 	>
-		<form
-			onsubmit={(event) => {
-				event.preventDefault();
-				if (apply()) editing = false;
-			}}
-		>
-			<Destination {ed} {button} bind:address invalid={!!error} onchange={apply} />
-			{#if button}
-				<label class="mt-3 grid gap-1 text-sm font-medium">
-					Button text
-					<Input
-						maxlength={300}
-						value={title}
-						oninput={(event) => {
-							// Don't insert Kit's fallback "Link" mid-keystroke when replacing the label.
-							const text = event.currentTarget.value;
-							if (text.trim()) change({ text });
-						}}
-						onblur={(event) => {
-							const text = event.currentTarget.value.trim();
-							if (text !== title) change({ text });
-						}}
-					/>
-				</label>
-				<!-- Keep Enter submitting the URL now that the form has two fields. -->
-				<button type="submit" hidden>Done</button>
-			{/if}
-			{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
-					{error}
-				</p>{/if}
-		</form>
+		{#if article}
+			<ArticleChoices
+				{ed}
+				replacing
+				target={{
+					kind: 'tile',
+					feeds: false,
+					accepts: (element) => element.type.cardType === 'link'
+				}}
+				onchoose={(choice) => {
+					if (choice.kind !== 'card' || !original) return;
+					const message = ed.editCard(original, choice.settings);
+					if (message) ed.say(message);
+					else editing = false;
+				}}
+			/>
+		{:else if changeVideo}
+			<VideoPicker {ed} {node} onclose={() => (editing = false)} />
+		{:else}
+			<form
+				onsubmit={(event) => {
+					event.preventDefault();
+					if (apply()) editing = false;
+				}}
+			>
+				<Destination {ed} {button} bind:address invalid={!!error} onchange={apply} />
+				{#if button}
+					<label class="mt-3 grid gap-1 text-sm font-medium">
+						Button text
+						<Input
+							maxlength={300}
+							value={title}
+							oninput={(event) => {
+								// Don't insert Kit's fallback "Link" mid-keystroke when replacing the label.
+								const text = event.currentTarget.value;
+								if (text.trim()) change({ text });
+							}}
+							onblur={(event) => {
+								const text = event.currentTarget.value.trim();
+								if (text !== title) change({ text });
+							}}
+						/>
+					</label>
+					<!-- Keep Enter submitting the URL now that the form has two fields. -->
+					<button type="submit" hidden>Done</button>
+				{/if}
+				{#if error}<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
+						{error}
+					</p>{/if}
+			</form>
+			{#if !button && videoSource(href)?.cardType === 'link'}<Button
+					class="mt-2"
+					variant="secondary"
+					onclick={() => (changeVideo = true)}
+				>
+					Change video
+				</Button>{/if}
+		{/if}
 		{#if row && icon}<Button
 				class="mt-2"
 				size="sm"

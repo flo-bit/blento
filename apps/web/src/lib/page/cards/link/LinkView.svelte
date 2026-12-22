@@ -20,6 +20,37 @@
 	{:then module}
 		<module.default url={settings.href} look={settings.look} editing={isEditing} />
 	{/await}
+{:else if settings.article && settings.look === 'editorial'}
+	<div class="article-preview">
+		<div class="article-inner">
+			{#if settings.image}
+				{#key settings.image}<img
+						src={imageSrc(settings.image, host)}
+						style={cellStyle(frameStyle(settings.imageFrame) ?? {})}
+						alt=""
+						onerror={(e) => e.currentTarget.setAttribute('hidden', '')}
+					/>{/key}
+			{/if}
+			<div class="article-copy">
+				{#if settings.domain}<span class="truncate text-xs opacity-75">{settings.domain}</span>{/if}
+				<strong class="line-clamp-3 wrap-anywhere">
+					{settings.title || settings.domain || settings.href}
+				</strong>
+				{#if settings.description}<p class="line-clamp-2 text-sm wrap-anywhere opacity-80">
+						{settings.description}
+					</p>{/if}
+			</div>
+		</div>
+		{#if !isEditing && settings.href}<a
+				class="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-4"
+				href={safeHref(settings.href)}
+				target="_blank"
+				rel="noopener noreferrer"
+				use:qrOverlay={{ context: { title: settings.title } }}
+			>
+				<span class="sr-only">{settings.title || settings.href}</span>
+			</a>{/if}
+	</div>
 {:else if ['editorial', 'minimal', 'icon'].includes(settings.look)}
 	<div
 		class="flex h-full flex-col items-center justify-center gap-2 overflow-hidden p-3 text-center"
@@ -202,6 +233,68 @@
 {/if}
 
 <style>
+	.article-preview {
+		container: article / size;
+		height: 100%;
+		position: relative;
+	}
+	.article-inner {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+	.article-inner img {
+		flex: 1;
+		min-height: 0;
+		width: 100%;
+		object-fit: cover;
+	}
+	.article-copy {
+		display: grid;
+		align-content: center;
+		min-width: 0;
+		gap: 0.45rem;
+		padding: clamp(0.65rem, 6cqmin, 1.75rem);
+		margin-block: auto;
+	}
+	.article-copy strong {
+		font-family: var(--theme-font-heading);
+		font-size: clamp(1rem, min(6cqw, 12cqh), 2.65rem);
+		line-height: 1.12;
+		text-wrap: balance;
+		letter-spacing: -0.02em;
+	}
+	.article-preview:has(a:hover) strong {
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.12em;
+	}
+	@container article (aspect-ratio >= 1.25) and (width >= 16rem) {
+		.article-inner {
+			flex-direction: row;
+		}
+		.article-inner img {
+			width: 44%;
+			height: 100%;
+			flex: none;
+		}
+	}
+	@container article (height < 16rem) or (width < 15rem) {
+		.article-copy p {
+			display: none;
+		}
+	}
+	@container article (height < 11rem) {
+		.article-copy strong {
+			line-clamp: 2;
+			-webkit-line-clamp: 2;
+		}
+	}
+	@container article (height < 9rem) {
+		.article-copy span {
+			display: none;
+		}
+	}
 	.link-title {
 		display: -webkit-box;
 		line-clamp: 2;

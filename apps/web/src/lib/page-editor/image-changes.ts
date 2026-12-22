@@ -1,5 +1,6 @@
 import { isImageBlob, type PageNode } from '@atmo-dev/kit/page';
 import { everyId, tasksOf } from '@atmo-dev/kit/page-editor/core';
+import { articleStyle } from '../page/article.ts';
 import { centered, withFrame } from '../page/image-frame.ts';
 import type { EditorState } from './editor.svelte.ts';
 import { isPageLink } from './destination.ts';
@@ -46,6 +47,11 @@ export function imageChanges(ed: EditorState) {
 			commitLink(url) {
 				const link = live();
 				cancel();
+				if (link && articleStyle(link) && field === 'image') {
+					const error = ed.editCard(link, { ...ed.settingsOf(link), image: url });
+					if (error) ed.say(error);
+					return;
+				}
 				if (
 					!link ||
 					type !== 'link' ||

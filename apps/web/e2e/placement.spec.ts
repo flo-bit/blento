@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { savedSection } from './fixtures/saved-section.ts';
+
 const plus = (page: Page) => page.locator('[data-plus]');
 const search = (page: Page) => page.getByLabel('Search, or paste a link');
 const sections = (page: Page) => page.locator('[data-section]');
@@ -9,6 +11,7 @@ async function shot(page: Page, name: string) {
 		await page.screenshot({ path: `${process.env.PLACEMENT_SHOTS}/${name}.png` });
 }
 async function add(page: Page, query: string) {
+	if (query === 'Canvas') return savedSection(page, 'canvas');
 	await plus(page).click();
 	await search(page).fill(query);
 	await search(page).press('Enter');
@@ -23,11 +26,64 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 			? r.continue()
 			: r.abort()
 	);
-	await page.goto('/?layout=blank');
+	await page.goto('/edit/try');
 	await button(page, 'Start editing: Blank').click({ timeout: 90000 });
-	await page.waitForURL('**/edit/try');
 	await expect(plus(page)).toBeVisible({ timeout: 60000 });
 });
+for (const phone of [false, true]) {
+	const device = phone ? 'phone' : 'desktop';
+	test.describe(`Content groups on ${device}`, () => {
+		test.use({
+			hasTouch: phone,
+			isMobile: phone,
+			viewport: phone ? { width: 390, height: 844 } : { width: 1360, height: 900 }
+		});
+		test('browse, return to a lower tile, search and choose media', async ({ page }) => {
+			await plus(page).click();
+			const choices = page.locator('[data-choices]');
+			await expect(choices.getByRole('heading')).toHaveText([
+				'Basics',
+				'Media',
+				'Social',
+				'Widgets',
+				'Creative',
+				'Reading',
+				'Developer'
+			]);
+			for (const group of ['Basics', 'Media']) {
+				const rows = await choices
+					.locator(`[data-group=${group}] [data-tile]`)
+					.evaluateAll((tiles) => tiles.map((t) => (t as HTMLElement).offsetTop));
+				expect(rows).toEqual([rows[0], rows[0], rows[0], rows[3], rows[3], rows[3]]);
+				expect(rows[3]).toBeGreaterThan(rows[0]);
+			}
+			await shot(page, `${device}-top`);
+			await choices.evaluate((el) => (el.scrollTop = el.scrollHeight));
+			await expect(button(page, 'My Atmosphere')).toBeInViewport();
+			await expect(search(page)).toBeInViewport();
+			await shot(page, `${device}-lower`);
+			await button(page, 'GitHub').click();
+			await button(page, 'Back').click();
+			await expect(button(page, 'GitHub')).toBeFocused();
+			await expect(button(page, 'My Atmosphere')).toBeInViewport();
+			await search(page).fill('Semble');
+			await expect(page.getByRole('option')).toContainText('Semble collection');
+			await shot(page, `${device}-search`);
+			await search(page).clear();
+			await button(page, 'Video').click();
+			await expect(button(page, 'Latest livestream')).toBeVisible();
+			await shot(page, `${device}-video`);
+			await button(page, 'Back').click();
+			await button(page, 'Gallery').click();
+			await shot(page, `${device}-gallery`);
+			await button(page, 'Grain gallery').click();
+			await expect(page.getByLabel('Grain gallery link')).toBeVisible();
+			await button(page, 'Back').click();
+			await button(page, 'Gallery layout').click();
+			await expect.poll(() => order(page)).toEqual(['gallery']);
+		});
+	});
+}
 test('first links, selected collection, clear selection, seam and local picker', async ({
 	page
 }) => {
@@ -52,7 +108,10 @@ test('first links, selected collection, clear selection, seam and local picker',
 	await button(page, 'Gallery').click();
 	await expect.poll(() => order(page)).toEqual(['links', 'gallery', 'grid', 'card']);
 	const gallery = page.locator('[data-section=gallery]');
-	await gallery.getByRole('button', { name: 'Connect a source' }).click();
+	await button(page, 'Edit gallery').click();
+	await page.getByRole('radio', { name: 'Masonry' }).click();
+	await page.keyboard.press('Escape');
+	await gallery.getByRole('button', { name: 'Add content' }).click();
 	await expect(page.getByRole('tab', { name: 'Layouts' })).toHaveCount(0);
 	await expect(button(page, 'Bluesky')).toBeVisible();
 	await expect(button(page, 'Grain')).toBeVisible();
@@ -61,6 +120,8 @@ test('first links, selected collection, clear selection, seam and local picker',
 	await expect(page.getByRole('option')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(search(page)).toHaveCount(0);
+	await button(page, 'Undo').click();
+	await expect(gallery).toBeVisible();
 	await button(page, 'Undo').click();
 	await expect.poll(() => order(page)).toEqual(['links', 'grid', 'card']);
 });
@@ -172,7 +233,7 @@ test('RSS is a native updating section and a tile in a grid', async ({ page }) =
 async function lift(page: Page, name: string, layout = false) {
 	await plus(page).click();
 	if (layout) await page.getByRole('tab', { name: 'Layouts' }).click();
-	const tile = button(page, name);
+	const tile = page.getByRole('dialog', { name: 'Add' }).getByRole('button', { name, exact: true });
 	await tile.scrollIntoViewIfNeeded();
 	const r = (await tile.boundingBox())!;
 	await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
@@ -192,6 +253,18 @@ test('drag from Add to grid, cancel setup and Escape, then place a layout at a s
 		const r = (await grid.boundingBox())!;
 		await page.mouse.move(r.x + r.width * 0.76, r.y + r.width * 0.18, { steps: 8 });
 	};
+	await lift(page, 'Gallery');
+	await move();
+	await page.mouse.up();
+	await expect(page.getByLabel('Grain gallery link')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(cards).toHaveCount(0);
+	await lift(page, 'Music');
+	await move();
+	await page.mouse.up();
+	await expect(page.getByLabel('Song, album or playlist link')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(cards).toHaveCount(0);
 	await lift(page, 'Link');
 	await move();
 	await expect(page.locator('[data-transfer]')).toHaveCount(1);
@@ -214,6 +287,19 @@ test('drag from Add to grid, cancel setup and Escape, then place a layout at a s
 	const bounds = (await grid.boundingBox())!;
 	expect((await cards.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width * 0.45);
 	await lift(page, 'Gallery', true);
+	const ghost = page.locator('[data-picker-drag] [data-picker-art]');
+	await expect(ghost.locator('clipPath[id]')).toHaveCount(5);
+	expect(
+		await ghost.evaluate((svg) =>
+			Array.from(svg.querySelectorAll('[clip-path]')).every((group) => {
+				const id = group.getAttribute('clip-path')!.slice(5, -1);
+				return (
+					svg.contains(document.getElementById(id)) &&
+					document.querySelectorAll(`#${CSS.escape(id)}`).length === 1
+				);
+			})
+		)
+	).toBe(true);
 	const r = (await sections(page).first().boundingBox())!;
 	await page.mouse.move(r.x + r.width * 0.35, r.y + 50, { steps: 9 });
 	await expect(page.locator('[data-drop-side=before]')).toHaveCount(1);
@@ -334,4 +420,237 @@ test('a platform found by name starts its address when clicked or dragged', asyn
 		await button(page, 'Cancel').click();
 		await expect(grid.locator('[data-node]')).toHaveCount(0);
 	}
+});
+
+// The dashed footprint drawn in a Grid while something is held over it, in page pixels.
+const footprint = (page: Page) =>
+	page.locator('section[data-transfer] [data-transfer-grid]').evaluate((grid) => {
+		const box = grid.getBoundingClientRect();
+		const mark = getComputedStyle(grid, '::after');
+		const scale = box.width / (grid as HTMLElement).offsetWidth;
+		return [
+			box.x + parseFloat(mark.left) * scale,
+			// Capture scroll in the same frame as the footprint, even during edge autoscroll.
+			box.y + scrollY + parseFloat(mark.top) * scale,
+			parseFloat(mark.width) * scale,
+			parseFloat(mark.height) * scale
+		].map(Math.round);
+	});
+const boxes = (page: Page) =>
+	page.locator('[data-transfer-grid] > [data-node]').evaluateAll((els) =>
+		Object.fromEntries(
+			els.map((el) => {
+				const r = el.getBoundingClientRect();
+				return [
+					el.getAttribute('data-node')!,
+					[r.x, r.y + scrollY, r.width, r.height].map(Math.round)
+				];
+			})
+		)
+	);
+const settled = async (page: Page) => {
+	let last = '';
+	await expect
+		.poll(async () => {
+			const now = JSON.stringify(await boxes(page));
+			const same = now === last;
+			last = now;
+			return same;
+		})
+		.toBe(true);
+	return boxes(page);
+};
+/** Holds a tile from Add over the Grid, at fractions of the grid's width from its corner. */
+async function hold(page: Page, name: string, fx: number, fy: number) {
+	await lift(page, name);
+	const r = (await page.locator('[data-transfer-grid]').boundingBox())!;
+	await page.mouse.move(r.x + r.width * fx, r.y + r.width * fy, { steps: 8 });
+	await expect(page.locator('section[data-transfer]')).toHaveCount(1);
+	const ghost = (await page.locator('[data-picker-drag]').boundingBox())!;
+	// The copy of the tile is held under the pointer, large enough to see.
+	expect(ghost.width).toBeGreaterThan(60);
+	expect(ghost.height).toBeGreaterThan(40);
+	return footprint(page);
+}
+for (const device of ['Desktop', 'Phone']) {
+	test(`a card from Add lands on the footprint shown, in the ${device} layout`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1320, height: 950 });
+		await add(page, 'Grid');
+		if (device === 'Phone') await page.getByRole('radio', { name: 'Phone' }).click();
+		const cards = page.locator('[data-transfer-grid] > [data-node]');
+		const drop = async (fx: number, fy: number, count: number, name = 'Clock') => {
+			const before = await settled(page);
+			const shown = await hold(page, name, fx, fy);
+			await shot(page, `footprint-${device}-${count}`);
+			await page.mouse.up();
+			await expect(cards).toHaveCount(count);
+			const after = await settled(page);
+			const id = Object.keys(after).find((key) => !(key in before))!;
+			// Released where it was shown, and nothing else moved.
+			expect(after[id]).toEqual(shown);
+			for (const key of Object.keys(before)) expect(after[key]).toEqual(before[key]);
+			return shown;
+		};
+		// Free space: the place under the pointer, not the first free one.
+		const first = await drop(0.75, 0.12, 1);
+		const grid = (await page.locator('[data-transfer-grid]').boundingBox())!;
+		if (device === 'Desktop') expect(first[0]).toBeGreaterThan(grid.x + grid.width * 0.45);
+		// Released over that card: the nearest free place, straight below it.
+		const second = await drop(0.75, 0.16, 2);
+		expect(second[0]).toBe(first[0]);
+		expect(second[1]).toBeGreaterThan(first[1]);
+		// One undo step each, and the same place again on redo.
+		const placed = await settled(page);
+		await button(page, 'Undo').click();
+		await expect(cards).toHaveCount(1);
+		await button(page, 'Redo').click();
+		await expect(cards).toHaveCount(2);
+		expect(await settled(page)).toEqual(placed);
+		// Scrolled, with a setup dialog between the release and the card.
+		await drop(0.25, 0.9, 3);
+		await page.evaluate(() => window.scrollTo(0, 260));
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+		const before = await settled(page);
+		const shown = await hold(page, 'Link', 0.8, device === 'Desktop' ? 0.85 : 1.6);
+		await page.mouse.up();
+		const url = page.getByRole('dialog').getByLabel('URL');
+		await url.fill('https://example.org/studio');
+		await url.press('Enter');
+		await expect(cards).toHaveCount(4);
+		const after = await settled(page);
+		const id = Object.keys(after).find((key) => !(key in before))!;
+		expect(after[id]).toEqual(shown);
+		for (const key of Object.keys(before)) expect(after[key]).toEqual(before[key]);
+		// Escape while holding adds nothing; a plain click still adds to the first free place.
+		await hold(page, 'Clock', 0.5, 0.3);
+		await page.keyboard.press('Escape');
+		await page.mouse.up();
+		await expect(page.locator('[data-picker-drag]')).toHaveCount(0);
+		await expect(cards).toHaveCount(4);
+		await plus(page).click();
+		await page.getByRole('dialog', { name: 'Add' }).getByRole('button', { name: 'Clock' }).click();
+		await expect(cards).toHaveCount(5);
+	});
+}
+test('a drop beside a List row or below the last section lands at the nearest place', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 950 });
+	await add(page, 'https://example.org/one');
+	await add(page, 'https://example.org/two');
+	await add(page, 'Grid');
+	const rows = page.locator('[data-row] [data-node]');
+	const ids = () => rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-node')));
+	const [one, two] = await ids();
+	await plus(page).click();
+	await search(page).fill('https://example.org/three');
+	const option = (await page.getByRole('option').first().boundingBox())!;
+	await page.mouse.move(option.x + option.width / 2, option.y + option.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(option.x + option.width / 2 - 20, option.y + option.height / 2);
+	// In the gap just above the second row, not on a row.
+	const second = (await rows.nth(1).boundingBox())!;
+	await page.mouse.move(second.x + second.width / 2, second.y - 4, { steps: 8 });
+	await expect(page.locator('[data-insert]')).toHaveCount(1);
+	await shot(page, 'list-between');
+	await page.mouse.up();
+	await expect(rows).toHaveCount(3);
+	const now = await ids();
+	expect([now[0], now[2]]).toEqual([one, two]);
+	await button(page, 'Undo').click();
+	await expect(rows).toHaveCount(2);
+	// Below the last section: still into the Grid, under the pointer's columns.
+	const cards = page.locator('[data-transfer-grid] > [data-node]');
+	await lift(page, 'Clock');
+	const grid = (await page.locator('[data-transfer-grid]').boundingBox())!;
+	await page.mouse.move(grid.x + grid.width * 0.8, grid.y + grid.height + 140, { steps: 8 });
+	await expect(page.locator('section[data-transfer]')).toHaveCount(1);
+	const shown = await footprint(page);
+	await page.mouse.up();
+	await expect(cards).toHaveCount(1);
+	const placed = Object.values(await settled(page))[0];
+	expect(placed).toEqual(shown);
+	expect(placed[0]).toBeGreaterThan(grid.x + grid.width * 0.45);
+});
+test('a card dragged out of its Grid is followed by a copy and returns on Escape', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 950 });
+	await add(page, 'https://example.org/one');
+	await add(page, 'Grid');
+	await add(page, 'Clock');
+	const card = page.locator('[data-transfer-grid] > [data-node]');
+	const before = await settled(page);
+	const from = (await card.boundingBox())!;
+	const row = (await page.locator('[data-row]').boundingBox())!;
+	await page.mouse.move(from.x + 40, from.y + 40);
+	await page.mouse.down();
+	await page.mouse.move(from.x + 70, from.y + 70, { steps: 4 });
+	await expect(page.locator('[data-picker-drag]')).toHaveCount(0);
+	await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2, { steps: 10 });
+	const ghost = page.locator('[data-picker-drag]');
+	await expect(ghost).toBeVisible();
+	const held = (await ghost.boundingBox())!;
+	expect(held.y).toBeLessThan(row.y + row.height);
+	await expect(page.locator('[data-section=links]')).toHaveAttribute(
+		'data-transfer',
+		'Move to List'
+	);
+	await shot(page, 'move-ghost');
+	await page.keyboard.press('Escape');
+	await page.mouse.up();
+	await expect(ghost).toHaveCount(0);
+	expect(await settled(page)).toEqual(before);
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+});
+test('deleting a Grid card raises the cards under it in one undo step that survives a reload', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1320, height: 950 });
+	await add(page, 'Grid');
+	const cards = page.locator('[data-transfer-grid] > [data-node]');
+	// Two columns: three cards on the left, and on the right two with an empty row between.
+	for (const [i, [fx, fy]] of [
+		[0.25, 0.1],
+		[0.25, 0.37],
+		[0.25, 0.62],
+		[0.75, 0.1],
+		[0.75, 0.62]
+	].entries()) {
+		await hold(page, 'Clock', fx, fy);
+		await page.mouse.up();
+		await expect(cards).toHaveCount(i + 1);
+	}
+	const before = await settled(page);
+	const [a, b, c, d, e] = Object.keys(before);
+	expect(before[e][1]).toBe(before[c][1]);
+	await shot(page, 'delete-before');
+	await cards.first().click({ position: { x: 12, y: 100 } });
+	await cards.first().locator('[data-remove]').click();
+	await expect(cards).toHaveCount(4);
+	const after = await settled(page);
+	await shot(page, 'delete-after');
+	// The cards under it take its place and the one after. The other column keeps its gap.
+	expect(after).toEqual({ [b]: before[a], [c]: before[b], [d]: before[d], [e]: before[e] });
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(cards).toHaveCount(5);
+	expect(await settled(page)).toEqual(before);
+	await button(page, 'Redo').click();
+	await expect(cards).toHaveCount(4);
+	expect(await settled(page)).toEqual(after);
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+	await page.reload();
+	await expect(cards).toHaveCount(4);
+	expect(await settled(page)).toEqual(after);
+	// The phone arrangement is closed too: no gap at the top and no overlaps.
+	await page.getByRole('radio', { name: 'Phone' }).click();
+	await expect.poll(async () => Object.values(await boxes(page))[0][2]).toBeLessThan(400);
+	const phone = Object.values(await settled(page)).sort((x, y) => x[1] - y[1]);
+	const grid = (await page.locator('[data-transfer-grid]').boundingBox())!;
+	expect(phone[0][1] - grid.y).toBeLessThan(20);
+	for (const [i, card] of phone.slice(1).entries())
+		expect(card[1]).toBeGreaterThanOrEqual(phone[i][1] + phone[i][3]);
+	expect(phone[3][1] - phone[0][1]).toBeLessThan(phone[0][3] * 3 + 80);
 });

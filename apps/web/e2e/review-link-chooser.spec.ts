@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { addCarousel } from './fixtures/gallery.ts';
 import { start } from './fixtures/start.ts';
 
 test.skip(!!process.env.E2E_PDS, 'Local writes-off picker tests only.');
@@ -164,7 +165,7 @@ test('Carousel picker inserts links before, between and after slides in paste or
 	await start(page);
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
-	await button(page, 'Carousel').click();
+	await addCarousel(page);
 	const rail = page.locator('[data-layout=carousel]');
 	const cards = rail.locator('[data-node]');
 	const urls = ['one', 'two', 'three', 'four', 'five'].map((id) => `https://example.org/${id}`);
@@ -193,6 +194,52 @@ test('Carousel picker inserts links before, between and after slides in paste or
 		)
 		.toEqual(urls);
 	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+});
+
+test('mixed sources in Add keep single-link choices out of a batch', async ({ page, baseURL }) => {
+	const calls = await open(page, baseURL);
+	const field = page.getByLabel('Search, or paste a link');
+	const channel = 'https://www.youtube.com/@example';
+	const article = 'https://example.org/blog/story';
+	await paste(field, channel);
+	await expect(page.locator('[data-choice=channel]')).toBeVisible();
+	await paste(field, article);
+	await expect(page.locator('[data-choice=channel]')).toHaveCount(0);
+	await expect(page.locator('[data-choice=lookup-articles]')).toBeVisible();
+	await paste(
+		field,
+		[
+			'https://open.spotify.com/track/abc',
+			'https://youtu.be/abcd1234XYZ?si=secret',
+			article,
+			channel
+		].join('\n')
+	);
+	await expect(page.locator('[data-choice=lookup-articles]')).toHaveCount(0);
+	await expect(page.locator('[data-choice=batch]')).toContainText('Add 4 items');
+	expect(calls.discovery).toEqual([]);
+	await field.press('Enter');
+	const cards = page.locator('[data-section=grid] [data-node]');
+	await expect(cards).toHaveCount(4);
+	await page.getByTitle('Undo', { exact: true }).click();
+	await expect(cards).toHaveCount(0);
+	await page.getByTitle('Redo', { exact: true }).click();
+	await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+	await page.reload();
+	await expect(cards).toHaveCount(4);
+	const saved = await page.evaluate(async () => {
+		const guest = '/src/lib/page-editor/guest.ts';
+		const { readTrial } = await import(guest);
+		return (await readTrial()).doc;
+	});
+	const grid = saved.pages[0].value.sections.find((s: { preset?: string }) => s.preset === 'grid');
+	expect(grid.children).toMatchObject([
+		{ content: { provider: 'spotify' } },
+		{ content: { provider: 'youtube' } },
+		{ content: { $type: 'page.atmo.content#link', uri: article } },
+		{ content: { $type: 'page.atmo.content#link', uri: channel } }
+	]);
+	expect(JSON.stringify(grid)).not.toContain('secret');
 });
 
 const album = 'https://plyr.fm/album/alb_tebyc5u5qafmrqdmdmdgbb6c.3mkzcirc5wr2s';
@@ -308,10 +355,14 @@ test('Music keeps owner listening shortcuts and limits Carousel to fitting provi
 	baseURL
 }) => {
 	const calls = await open(page, baseURL, ['fm.teal.alpha.feed.play', 'app.rocksky.scrobble']);
-	const personal = page.locator('[data-group="Your content"]');
-	await expect(personal.locator('[data-tile=recentTealFMPlays]')).toBeVisible();
-	await expect(personal.locator('[data-tile=recentRockskyPlays]')).toBeVisible();
 	await page.locator('[data-tile=music]').click();
+	const listening = page.locator('[data-group="Listening history"]');
+	await expect(
+		listening.locator('[data-tile=recentTealFMPlays][title="On your account"]')
+	).toBeVisible();
+	await expect(
+		listening.locator('[data-tile=recentRockskyPlays][title="On your account"]')
+	).toBeVisible();
 	await musicField(page).fill('https://soundcloud.com/artist/track');
 	await expect(page.getByRole('option')).toHaveText(['Add as SoundCloud', 'Add as Link']);
 	await musicField(page).clear();
@@ -321,7 +372,7 @@ test('Music keeps owner listening shortcuts and limits Carousel to fitting provi
 	await page.keyboard.press('Escape');
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
-	await button(page, 'Carousel').click();
+	await addCarousel(page);
 	await page.locator('[data-layout=carousel]').getByRole('button', { name: 'Add content' }).click();
 	await page.locator('[data-tile=music]').click();
 	await expect(button(page, 'Try album')).toHaveCount(0);
@@ -353,6 +404,199 @@ test.describe('Music on touch screens', () => {
 		await button(page, 'Preview').tap();
 		await expect(page.locator(`[data-preview] a[href="${album}"]`)).toBeVisible();
 	});
+});
+
+for (const width of [1360, 390])
+	test.describe(`Article at ${width}`, () => {
+		test.use({ viewport: { width, height: 850 }, hasTouch: width === 390 });
+		test('guest pastes a blog and reloads recent articles without repeating discovery', async ({
+			page,
+			baseURL
+		}) => {
+			const calls = await open(page, baseURL);
+			const url = 'https://garden.example/blog';
+			const feed = `${url}/feed/`;
+			const items = [
+				{ title: 'The orchard', link: `${url}/spring`, publishedAt: '2026-03-01T00:00:00Z' }
+			];
+			await page.route('**/api/article-discovery?*', (route) => {
+				calls.discovery.push(new URL(route.request().url()).searchParams.get('url')!);
+				return route.fulfill({ json: { kind: 'site', url, feed, title: 'Garden' } });
+			});
+			await page.route('https://api.atmo.tools/xrpc/tools.atmo.api.getRssFeed?*', (route) => {
+				calls.reads.push(new URL(route.request().url()).searchParams.get('url')!);
+				return route.fulfill({ json: { feed: { url: feed }, items } });
+			});
+			await page.locator('[data-tile=app-articles]').click();
+			const field = page.getByLabel('Article, blog, feed or Atmosphere handle');
+			await paste(field, `${url}?token=private`);
+			await field.press('Enter');
+			await expect(page.getByText('Enter a public link or an Atmosphere handle.')).toBeVisible();
+			await paste(field, url);
+			await expect(button(page, items[0].title)).toBeVisible();
+			await expect(button(page, 'Add as article')).toBeVisible();
+			await button(page, 'Recent articles').click();
+			const card = page.locator('[data-section=grid] [data-node]').first();
+			await expect(card).toContainText(items[0].title);
+			await expect(page.locator('[data-guest-draft=saved]')).toBeAttached();
+			calls.reads.length = 0;
+			await page.reload();
+			await expect(card).toContainText(items[0].title);
+			expect(calls.discovery).toEqual([url]);
+			expect(new Set(calls.reads)).toEqual(new Set([feed]));
+			expect(calls.external).toEqual([]);
+		});
+		test('guest adds, cancels and replaces a public article, then undoes and reloads', async ({
+			page,
+			baseURL
+		}) => {
+			const calls = await open(page, baseURL);
+			const first = 'https://notes.substack.com/p/spring';
+			const second = 'https://medium.com/@notes/autumn';
+			await paste(page.getByLabel('Search, or paste a link'), first);
+			await page.locator('[data-choice=lookup-articles]').click();
+			await button(page, 'Mock article').click();
+			const card = page.locator('[data-section=grid] [data-node]').first();
+			await expect(card).toContainText('Mock article');
+			const change = async () => {
+				if (!(await button(page, 'Change article').isVisible())) await card.click();
+				await button(page, 'Change article').click();
+				await paste(page.getByLabel('Article, blog, feed or Atmosphere handle'), second);
+				await expect(button(page, 'Mock article')).toBeVisible();
+			};
+			await change();
+			await page.keyboard.press('Escape');
+			await expect(card).toContainText('notes.substack.com');
+			await change();
+			await button(page, 'Mock article').click();
+			await expect(card).toContainText('medium.com');
+			await button(page, 'Undo').click();
+			await expect(card).toContainText('notes.substack.com');
+			await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
+			await page.reload();
+			await expect(card).toContainText('notes.substack.com', { timeout: 30000 });
+			await button(page, 'Preview').click();
+			await expect(page.locator(`a[href="${first}"]`)).toBeVisible();
+			expect(calls.discovery).toEqual([first, second, second]);
+			expect(calls.external).toEqual([]);
+		});
+	});
+
+async function canvasPaste(page: Page, href: string) {
+	await page.evaluate((href) => {
+		const data = new DataTransfer();
+		data.setData('text/plain', href);
+		document.body.dispatchEvent(
+			new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+		);
+	}, href);
+}
+
+test('canvas paste distinguishes Substack and Medium articles from profiles', async ({
+	page,
+	baseURL
+}) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page, 'Grid');
+	const lookup = page.locator('[data-choice=lookup-articles]');
+	for (const [article, profile] of [
+		['https://notes.substack.com/p/my-article', 'https://notes.substack.com/'],
+		['https://medium.com/@author/my-article-123', 'https://medium.com/@author']
+	]) {
+		await canvasPaste(page, article);
+		await expect(lookup).toBeVisible();
+		await expect(page.locator('[data-node]')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(lookup).toHaveCount(0);
+		await canvasPaste(page, profile);
+		await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Big social icon');
+		await button(page, 'Undo').click();
+	}
+	expect(calls.discovery).toEqual([]);
+});
+
+test('private addresses require a deliberate public link choice', async ({ page, baseURL }) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page, 'Grid');
+	const field = page.getByLabel('Search, or paste a link');
+	const secret = 'https://example.org/blog/post?token=secret';
+	await canvasPaste(page, `https://example.org/\n${secret}`);
+	await expect(page.locator('[data-node]')).toHaveCount(0);
+	await canvasPaste(page, secret);
+	await expect(field).toHaveValue(secret);
+	for (const href of [
+		'https://vimeo.com/123/hash',
+		'https://player.vimeo.com/video/123?h=secret',
+		'https://youtube.com/@Example#access_token=secret',
+		`https://example.org/\n${secret}`,
+		secret
+	]) {
+		await paste(field, href);
+		await field.press('Enter');
+		await expect(page.getByText(/Anyone can see the full address/)).toBeVisible();
+		await expect(page.locator('[data-node], [data-choice]')).toHaveCount(0);
+	}
+	await button(page, 'Add as public link').click();
+	await expect(page.locator('[data-node]')).toHaveAttribute('aria-label', 'Link');
+	await button(page, 'Preview').click();
+	await expect(page.locator(`[data-preview] a[href="${secret}"]`)).toBeVisible();
+	expect(calls).toEqual({ discovery: [], reads: [], external: [] });
+});
+
+test('channel paste respects implicit and selected Lists and a selected Carousel', async ({
+	page,
+	baseURL
+}) => {
+	await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page, 'List');
+	const href = 'https://youtube.com/channel/UCabcdefghijklmnopqrstuv';
+	await page.route('**/tools.atmo.api.getRssFeed*', (route) =>
+		route.fulfill({ json: { items: [] } })
+	);
+	const latest = button(page, 'Latest video');
+	await page.reload();
+	await expect(page.locator('[data-plus]')).toBeVisible();
+	await canvasPaste(page, href);
+	await latest.click();
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	await button(page, 'Undo').click();
+	await canvasPaste(page, 'https://example.org/');
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	await canvasPaste(page, href);
+	await expect(latest).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(latest).toHaveCount(0);
+	await button(page, 'Add content').click();
+	await paste(page.getByLabel('Search, or paste a link'), href);
+	await page.locator('[data-choice=channel]').click();
+	await latest.click();
+	await expect(page.locator('[data-row]')).toHaveCount(2);
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	await addCarousel(page);
+	const rail = page.locator('[data-layout=carousel]');
+	await expect(rail).toBeVisible();
+	await canvasPaste(page, href);
+	await expect(button(page, 'Recent videos')).toBeVisible();
+	await expect(button(page, 'Carousel')).toHaveCount(0);
+	await latest.click();
+	await expect(rail.locator('[data-node]')).toHaveCount(1);
+	await expect(page.getByLabel('Public video link')).toHaveCount(0);
+});
+
+test('canvas paste offers article or plain link before any lookup', async ({ page, baseURL }) => {
+	const calls = await intercept(page, baseURL);
+	await page.goto('/edit/try');
+	await start(page);
+	await canvasPaste(page, 'https://garden.example/posts/one');
+	await expect(page.locator('[data-choice=lookup-articles]')).toBeVisible();
+	expect(calls.discovery).toEqual([]);
+	await page.locator('[data-choice=link]').click();
+	await expect(page.locator('[data-row]')).toHaveCount(1);
+	expect(calls.discovery).toEqual([]);
 });
 
 test('guest article lookup requires one verified replacement or explicit Find', async ({
@@ -444,8 +688,9 @@ for (const failed of [false, true]) {
 		baseURL
 	}) => {
 		const calls = await open(page, baseURL, [documents], failed);
-		const personal = page.locator('[data-group="Your content"]');
-		const articles = personal.locator('[data-tile=app-articles]');
+		const articles = page.locator(
+			'[data-group=Media] [data-tile=app-articles][title="On your account"]'
+		);
 		await expect(articles).toBeVisible();
 		expect(calls).toEqual({ discovery: [], reads: [], external: [] });
 		await articles.click();
@@ -474,21 +719,31 @@ for (const status of [bufo, statusphere]) {
 		baseURL
 	}) => {
 		await open(page, baseURL, [status, 'app.bsky.feed.post']);
-		const personal = page.locator('[data-group="Your content"]');
+		await page.locator('[data-group=Social] [data-tile=status]').click();
 		await expect(
-			personal.locator(status === bufo ? '[data-tile=bufoStatus]' : '[data-tile=status]')
-		).toBeVisible();
+			page
+				.locator('[data-action-row]')
+				.filter({ hasText: status === bufo ? 'Bufo' : 'Statusphere' })
+		).toContainText('On your account');
 		await page.keyboard.press('Escape');
 		await page.locator('[data-plus]').click();
 		const search = page.getByLabel('Search, or paste a link');
 		await search.fill('Now');
+		// Inserting the layout schedules the owner's local preview refresh after 900ms.
+		// Block it even on slower runs, without permitting any other picker request.
+		await page.route(`${baseURL}/_app/remote/*/previewPage`, (route) => route.abort());
 		await page.getByRole('button', { name: /^Now Layout/ }).click();
 		const now = page.locator('[data-section=now]');
 		await now.hover();
 		await now.getByRole('button', { name: '+ Card', exact: true }).click();
-		await expect(personal.locator('[data-tile=app-bluesky]')).toBeVisible();
-		await expect(personal.locator('[data-tile=status]')).toHaveCount(status === bufo ? 0 : 1);
-		await expect(personal.locator('[data-tile=bufoStatus]')).toHaveCount(0);
+		const posts = page.locator(
+			'[data-group=Media] [data-tile=app-bluesky][title="On your account"]'
+		);
+		await expect(posts).toBeVisible();
+		await expect(page.locator('[data-tile=status][title="On your account"]')).toHaveCount(
+			status === bufo ? 0 : 1
+		);
+		await expect(page.locator('[data-tile=bufoStatus]')).toHaveCount(0);
 		for (const value of [
 			'@other.example',
 			'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb',
@@ -499,7 +754,7 @@ for (const status of [bufo, statusphere]) {
 			await expect(page.getByRole('button', { name: /^Add from Bluesky/ })).toHaveCount(0);
 		}
 		await search.clear();
-		await personal.locator('[data-tile=app-bluesky]').click();
+		await posts.click();
 		await expect(button(page, 'Latest post')).toBeVisible();
 		await expect(now.locator('[data-node]')).toHaveCount(0);
 	});

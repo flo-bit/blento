@@ -5,6 +5,9 @@ import { openEditor } from './document.ts';
 import { EditorState } from './editor.svelte.ts';
 import { layoutsFor, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import {
+	addCompatible,
+	sharedLimit,
+	withSharedLimit,
 	shownCount,
 	withAdded,
 	withCount,
@@ -21,6 +24,33 @@ const pub = `at://${other}/site.standard.publication/press`;
 const posts: Feed = { sources: [{ kind: 'posts', count: 5 }], count: 5 };
 
 describe('inline feed edits', () => {
+	it('combines only like content, preserving the shared limit, source extensions and chosen appearance', () => {
+		const blog = { kind: 'blog', publication: pub, count: 3, custom: 'keep' } as const;
+		const rss = { kind: 'rss', url: 'https://example.org/rss', count: 5 } as const;
+		const video = {
+			...rss,
+			url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv'
+		};
+		const articles = addCompatible({ sources: [blog], presentation: 'headlines', count: 3 }, rss);
+		expect(sharedLimit(articles)).toBe(true);
+		expect(sharedLimit(withSharedLimit(articles, 30))).toBe(true);
+		expect(withSharedLimit(articles, 30).sources.map((s) => s.count)).toEqual([20, 20]);
+		expect(articles.sources[1].count).toBe(3);
+		expect(withSharedLimit(articles, 9)).toEqual({
+			sources: [
+				{ ...blog, count: 9 },
+				{ ...rss, count: 9 }
+			],
+			presentation: 'headlines',
+			count: 9
+		});
+		expect(() => addCompatible(articles, video)).toThrow(/same kind/);
+		expect(() => addCompatible(articles, rss)).toThrow(/once/);
+		expect(() =>
+			addCompatible(posts, { kind: 'posts', authorDid: other, count: 5, mediaOnly: true })
+		).toThrow(/same kind/);
+		expect(sharedLimit({ ...articles, count: 2 })).toBe(false);
+	});
 	it('keeps a single total in step with its source', () => {
 		expect(withCount(posts, 0, 7)).toEqual({
 			...posts,

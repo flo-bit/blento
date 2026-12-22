@@ -72,7 +72,14 @@ import {
 } from '@atmo-dev/kit/page';
 import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
-import { configuredFeed, feedView, postCarousel } from '#lib/page/feed.ts';
+import {
+	configuredFeed,
+	gallerySources,
+	photoLimit,
+	feedView,
+	postCarousel,
+	writingLayout
+} from '#lib/page/feed.ts';
 import { listEntry as renderEntry, resolveFeed } from '#lib/page/resolve-feed.ts';
 import {
 	depRecorder,
@@ -864,8 +871,12 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 				}).catch(() => []);
 				const feed = configuredFeed(node as unknown as PageNode);
 				const view = feedView(feed?.presentation, listView(node));
+				const limit = photoLimit(feed);
+				if (limit) body.photoLimit = limit;
+				if (feed && gallerySources(feed.sources)) body.galleryPhotos = true;
 				const carousel = postCarousel(feed, did);
 				if (carousel) body.postCarousel = carousel;
+				if (writingLayout(feed)) body.writing = true;
 				if (view) leaf.body.view = view;
 			} else if (leaf.body.kind === 'document') {
 				const result = await loadDocument(node, dataContext, str(site.publication));

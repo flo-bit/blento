@@ -332,6 +332,7 @@ export async function atmochiPet(node: PageNode, sources: SourceReader) {
 
 /** The record an event card names (its value), or undefined. */
 export async function event(node: PageNode, sources: SourceReader) {
+	if (node.content?.$type !== 'page.atmo.content#recordRef') return;
 	const { record } = await sources.resolveNode(node);
 	if (!record || record.status === 'unavailable') return undefined;
 	return (record.data as RecordEntry).value;

@@ -107,6 +107,9 @@ it.each([
 	expect(await response.json()).toEqual({
 		kind: 'article',
 		url: origin + path,
+		...(head.includes('site.standard.document') && {
+			document: 'at://did:plc:someone/site.standard.document/key'
+		}),
 		title: 'Notes & flowers'
 	});
 	expect(upstream).toHaveBeenCalledTimes(1);
@@ -202,12 +205,75 @@ it('never starts a publication lookup from a cancelled discovery response', asyn
 
 it('keeps signed URLs local and ignores cancelled handoffs', async () => {
 	const href = `${origin}/feed?token=private`;
-	expect(await lookupArticles(href, signal)).toEqual({ link: { href } });
+	expect(await lookupArticles(href, signal)).not.toHaveProperty('link');
 	await expect(lookupArticles(origin, AbortSignal.abort())).rejects.toMatchObject({
 		name: 'AbortError'
 	});
 	expect(upstream).not.toHaveBeenCalled();
 });
+
+it.each(['https://notes.substack.com/p/one', 'https://medium.com/@notes/one', origin + '/one'])(
+	'extracts only preview data for %s',
+	async (url) => {
+		upstream.mockResolvedValueOnce(
+			html(
+				'<title>One</title><meta name="description" content="A summary"><meta property="og:image" content="/cover.jpg">'
+			)
+		);
+		expect(await (await request(url)).json()).toEqual({
+			kind: 'article',
+			url,
+			title: 'One',
+			description: 'A summary',
+			image: new URL('/cover.jpg', url).href
+		});
+	}
+);
+
+it('drops private images, signed destination URLs and unverifiable native references', async () => {
+	upstream.mockResolvedValueOnce(
+		html(
+			'<title>One</title><meta property="og:image" content="https://garden.example/image?token=private">'
+		)
+	);
+	expect(await (await request(origin + '/article')).json()).not.toHaveProperty('image');
+	for (const suffix of ['?sk=secret', '#access_token=secret', '?signature=x'])
+		expect(await lookupArticles(origin + '/article' + suffix, signal)).not.toHaveProperty('link');
+	expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it.each(['/note', '/someone-else'])(
+	'checks the document points back to the public page: %s',
+	async (path) => {
+		const document = `at://${did}/site.standard.document/note`;
+		const url = origin + '/note';
+		upstream
+			.mockResolvedValueOnce(Response.json({ kind: 'article', url, title: 'Web', document }))
+			.mockResolvedValueOnce(
+				Response.json({
+					id: did,
+					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }]
+				})
+			)
+			.mockResolvedValueOnce(
+				Response.json({
+					uri: document,
+					cid: 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy',
+					value: {
+						$type: 'site.standard.document',
+						site: origin,
+						path,
+						title: 'Native',
+						textContent: 'Never copy this'
+					}
+				})
+			);
+		const result = await lookupArticles(url, signal);
+		expect(result.link).toEqual(
+			path === '/note' ? { href: url, title: 'Native', document } : { href: url, title: 'Web' }
+		);
+	}
+);
 
 it('looks up an exact handle without needing a social profile', async () => {
 	upstream

@@ -3,19 +3,79 @@ import type { EditorState } from './editor.svelte.ts';
 import { kindOf } from './document.ts';
 import { accepts, cardOf, freeCell, transfer, type Card, type Destination } from './compose.ts';
 
+/** What follows the pointer: a copy of the lifted tile or card, never the live one. */
+export function dragGhost(source: HTMLElement, event: { clientX: number; clientY: number }) {
+	const from = source.getBoundingClientRect();
+	// A large card shrinks to a tile, so the page under it stays readable. A long row keeps
+	// its text size and is cut off instead.
+	const fit = Math.min(1, 140 / from.height);
+	const scale = Math.max(Math.min(fit, 240 / from.width), Math.min(fit, 40 / from.height));
+	const el = document.createElement('div');
+	el.dataset.pickerDrag = '';
+	el.setAttribute('aria-hidden', 'true');
+	el.inert = true;
+	const copy = source.cloneNode(true) as HTMLElement;
+	// Never start a second player or frame, and keep ids and editor hooks unique.
+	// Nor the editor's own controls on a card.
+	for (const node of copy.querySelectorAll('iframe, video, audio, object, embed, button'))
+		node.remove();
+	// The picker unmounts on lift. Keep only the static illustrations' local clip
+	// references, with new ids so the ghost can coexist with the original tile.
+	const clips = new Map<string, Element>();
+	for (const clip of copy.querySelectorAll('svg[data-picker-art] clipPath[id]'))
+		clips.set(`url(#${clip.id})`, clip);
+	for (const node of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
+		node.removeAttribute('id');
+		for (const name of ['node', 'section', 'tile', 'choice', 'stickerCard', 'free'])
+			delete node.dataset[name];
+	}
+	for (const group of copy.querySelectorAll('svg[data-picker-art] [clip-path]')) {
+		const clip = clips.get(group.getAttribute('clip-path')!);
+		if (!clip) continue;
+		clip.id ||= `ghost-${crypto.randomUUID()}`;
+		group.setAttribute('clip-path', `url(#${clip.id})`);
+	}
+	copy.style.cssText = `position:absolute;inset:0 auto auto 0;width:${from.width}px;height:${from.height}px;margin:0;transform:scale(${scale});transform-origin:0 0`;
+	el.appendChild(copy);
+	el.className =
+		'pointer-events-none fixed top-0 left-0 z-[100] overflow-hidden rounded-xl bg-base-50 text-base-950 shadow-xl ring-2 ring-accent-600 transition-opacity duration-150 motion-reduce:transition-none dark:bg-base-900 dark:text-base-100 dark:ring-accent-400';
+	const width = Math.min(240, from.width * scale);
+	const height = from.height * scale;
+	el.style.width = `${width}px`;
+	el.style.height = `${height}px`;
+	// Held where it was grabbed, like a card moved inside its grid.
+	const grab = {
+		x: Math.max(0, Math.min(width, (event.clientX - from.left) * scale)),
+		y: Math.max(0, Math.min(height, (event.clientY - from.top) * scale))
+	};
+	document.body.appendChild(el);
+	return {
+		el,
+		move(x: number, y: number, valid: boolean) {
+			const left = Math.max(4, Math.min(innerWidth - width - 4, x - grab.x));
+			const top = Math.max(4, Math.min(innerHeight - height - 4, y - grab.y));
+			el.style.translate = `${left}px ${top}px`;
+			el.style.opacity = valid ? '0.92' : '0.5';
+		},
+		remove: () => el.remove()
+	};
+}
+
 // The picker and existing content share the same hit boxes and insertion markers.
 export function dropMarker(ed: EditorState) {
 	let marked: HTMLElement | undefined;
 	let insertion: HTMLElement | undefined;
+	let grown: HTMLElement | undefined;
 
 	function clear() {
 		if (marked) {
 			delete marked.dataset.transfer;
-			for (const name of ['label', 'x', 'y', 'w', 'h'])
+			for (const name of ['label', 'x', 'y', 'w', 'h', 'm'])
 				marked.style.removeProperty(`--drop-${name}`);
 		}
 		if (insertion) delete insertion.dataset.insert;
-		marked = insertion = undefined;
+		grown?.style.removeProperty('min-height');
+		marked = insertion = grown = undefined;
 	}
 	function mark(
 		section: HTMLElement,
@@ -55,22 +115,49 @@ export function dropMarker(ed: EditorState) {
 			if (unit > 0) {
 				destination.point = { x: (x - box.left) / unit, y: (y - box.top) / unit };
 				try {
-					const cell = freeCell(card, target, ed.gridArrangement(target), destination.point);
+					const arrangement = ed.gridArrangement(target);
+					const cell = freeCell(card, target, arrangement, destination.point);
+					const row = grid.clientWidth / 8;
+					// The card's own box: its cell less the theme's gutter, as Grid draws it.
+					section.style.setProperty(
+						'--drop-m',
+						arrangement === 'wide'
+							? 'var(--theme-card-margin-wide, 16px)'
+							: 'var(--theme-card-margin, 12px)'
+					);
 					section.style.setProperty('--drop-x', `${cell.x * 12.5}%`);
-					section.style.setProperty('--drop-y', `${(cell.y * grid.clientWidth) / 8}px`);
+					section.style.setProperty('--drop-y', `${cell.y * row}px`);
 					section.style.setProperty('--drop-w', `${cell.width * 12.5}%`);
-					section.style.setProperty('--drop-h', `${(cell.height * grid.clientWidth) / 8}px`);
+					section.style.setProperty('--drop-h', `${cell.height * row}px`);
+					// Room for a place below the last row, as the grid will have after the drop.
+					if ((cell.y + cell.height) * row > grid.clientHeight + 1) {
+						grown = grid;
+						grid.style.minHeight = `${(cell.y + cell.height) * row}px`;
+					}
 				} catch {
 					clear();
 					return;
 				}
 			}
 		} else {
-			const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-node]');
-			const i = target.children?.findIndex((n) => n.id === hit?.dataset.node) ?? -1;
-			if (hit && i >= 0) {
+			// The nearest item: a release in a gap or under the last one still lands beside it.
+			const row = kindOf(target) === 'links';
+			let hit: HTMLElement | undefined;
+			let i = -1;
+			let near = Infinity;
+			for (const el of section.querySelectorAll<HTMLElement>('[data-node]')) {
+				const at = target.children?.findIndex((n) => n.id === el.dataset.node) ?? -1;
+				if (at < 0) continue;
+				const r = el.getBoundingClientRect();
+				if (!r.width || !r.height) continue;
+				const far = Math.hypot(
+					Math.max(r.left - x, 0, x - r.right),
+					Math.max(r.top - y, 0, y - r.bottom)
+				);
+				if (far < near) [hit, i, near] = [el, at, far];
+			}
+			if (hit) {
 				const box = hit.getBoundingClientRect();
-				const row = kindOf(target) === 'links';
 				const after = row ? y > box.top + box.height / 2 : x > box.left + box.width / 2;
 				destination.index = i + Number(after);
 				insertion = hit;
@@ -92,6 +179,18 @@ export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) 
 	const marker = dropMarker(ed);
 	let destination: Destination | undefined;
 	let outside = false;
+	let ghost: ReturnType<typeof dragGhost> | undefined;
+	// The card snaps back into its own section while it is away: a copy follows the pointer.
+	const follow = (x: number, y: number) => {
+		if (!outside) {
+			ghost?.remove();
+			ghost = undefined;
+			return;
+		}
+		const el = source.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`);
+		if (!ghost && el) ghost = dragGhost(el, { clientX: x, clientY: y });
+		ghost?.move(x, y, !!destination);
+	};
 	const update = (x: number, y: number) => {
 		marker.clear();
 		destination = undefined;
@@ -100,14 +199,18 @@ export function trackTransfer(ed: EditorState, id: string, handle: HTMLElement) 
 		outside = section
 			? section !== source
 			: y < rect.top || y > rect.bottom || x < rect.left || x > rect.right;
-		if (!outside || !section || !root?.contains(section) || ed.open !== page) return outside;
-		const target = ed.content.find((s) => s.id === section.dataset.section);
-		if (target && accepts(target, card)) destination = marker.mark(section, target, x, y, card);
-		return true;
+		if (outside && section && root?.contains(section) && ed.open === page) {
+			const target = ed.content.find((s) => s.id === section.dataset.section);
+			if (target && accepts(target, card)) destination = marker.mark(section, target, x, y, card);
+		}
+		follow(x, y);
+		return outside;
 	};
 	const end = (cancel: boolean) => {
 		const to = destination;
 		marker.clear();
+		ghost?.remove();
+		ghost = undefined;
 		if (!cancel && outside && ed.open === page) {
 			const current = cardOf(ed, id);
 			// Canceling a Grid preview can restore a fresh copy of the same serialized node.
@@ -143,7 +246,7 @@ export function mediaTransfer(event: PointerEvent, ed: EditorState, section: Pag
 	const el = event.target;
 	if (!(el instanceof Element)) return;
 	const tile = el.closest<HTMLElement>('[data-media-id]');
-	const id = tile?.dataset.mediaId;
+	const id = tile?.querySelector<HTMLElement>('[data-node]')?.dataset.node ?? tile?.dataset.mediaId;
 	if (!tile || !id) return;
 	const grip = el.closest('.grip');
 	if (
@@ -151,7 +254,7 @@ export function mediaTransfer(event: PointerEvent, ed: EditorState, section: Pag
 		(event.pointerType !== 'mouse' ||
 			section.children?.length !== 1 ||
 			el.closest(
-				'input,textarea,button,a,[contenteditable=true],.caption,.reposition,[role=slider]'
+				'input,textarea,button:not([data-draggable]),a,[contenteditable=true],.caption,.reposition,[role=slider]'
 			))
 	)
 		return;

@@ -53,7 +53,13 @@
 		{#if leaf.body.events}
 			<FeedEvents entries={leaf.body.entries} events={leaf.body.events} view={leaf.body.view} />
 		{:else}
-			<List entries={leaf.body.entries} view={leaf.body.view} carousel={leaf.body.postCarousel} />
+			<List
+				entries={leaf.body.entries}
+				view={leaf.body.view}
+				writing={leaf.body.writing}
+				photoLimit={leaf.body.photoLimit}
+				carousel={leaf.body.postCarousel}
+			/>
 		{/if}
 	</div>
 {:else if leaf.body.kind === 'document'}
@@ -85,6 +91,22 @@
 	<ButtonView rowId={leaf.id} data={{ settings: data, color: leaf.item.color }} />
 {:else if type === 'bigsocial'}
 	<BigSocialRow item={leaf.item} {section} {editing} />
+{:else if type === 'link' && data.article && data.look === 'editorial'}
+	<div id={leaf.id} inert={editing}>
+		<List
+			writing
+			view="featured"
+			entries={[
+				{
+					kind: 'link',
+					href: data.href,
+					title: data.title || data.domain || data.href,
+					description: data.description,
+					image: imageSrc(data.image, host)
+				}
+			]}
+		/>
+	</div>
 {:else if type === 'link' || type === 'vcard'}
 	<a
 		id={leaf.id}

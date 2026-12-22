@@ -3,7 +3,39 @@ import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { EditorState } from './editor.svelte.ts';
 import { kindOf, openEditor } from './document.ts';
 import { elementOf, elements } from './registry.ts';
+import { grainAddress } from '../page/cards/grain/grain.ts';
+import type { Feed } from '../page/feed.ts';
 import { integrationTarget, placement } from './placement.ts';
+import { layouts } from './add-layouts.ts';
+
+it('keeps retired layouts editable and duplicable but out of creation and conversions', () => {
+	const ed = blank();
+	for (const kind of [
+		'canvas',
+		'collage',
+		'zine',
+		'neighbors',
+		'buttons',
+		'guestbook',
+		'webring',
+		'now',
+		'timeline'
+	] as const) {
+		expect(layouts.map((entry) => entry.id)).not.toContain(kind);
+		const id = ed.addSection(kind === 'canvas' ? 'grid' : 'links', kind);
+		const current = () => ed.find(id)!.node;
+		ed.setSectionLook(current(), { name: 'Saved' });
+		const copy = ed.transferSection(current())!;
+		expect(kindOf(ed.find(copy)!.node)).toBe(kind);
+		expect(ed.sectionName(ed.find(copy)!.node)).toBe('Saved');
+		ed.undo();
+		expect(ed.find(copy)).toBeFalsy();
+		ed.redo();
+		expect(kindOf(ed.find(copy)!.node)).toBe(kind);
+	}
+	const grid = ed.find(ed.addSection('grid'))!.node;
+	expect(ed.canChangeLayout(grid, 'collage')).toBe(false);
+});
 
 const href = 'https://example.org/one';
 function blank() {
@@ -50,6 +82,7 @@ it.each(['global', 'local', 'seam'] as const)(
 		const cover = ed.addSection('links', 'hero');
 		ed.addSection('grid');
 		const gallery = ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Masonry' });
 		ed.currentId = entry === 'local' ? gallery : null;
 		ed.beginAdd(entry, entry === 'seam' ? ed.find(cover)!.node : undefined);
 		if (entry === 'local') {
@@ -67,6 +100,7 @@ it.each(['global', 'local', 'seam'] as const)(
 it('only an implicit collection allows incompatible content to fall back', () => {
 	const ed = blank();
 	ed.addSection('links', 'gallery');
+	ed.setBlock(ed.section!, { layout: 'Filmstrip' });
 	ed.beginAdd();
 	expect(link(ed)).toHaveProperty('error');
 	ed.currentId = null;
@@ -77,6 +111,7 @@ it('only an implicit collection allows incompatible content to fall back', () =>
 it('shares app eligibility between browsing and explicit drops without losing slot or implicit rules', () => {
 	const ed = blank();
 	ed.addSection('links', 'gallery');
+	ed.setBlock(ed.section!, { layout: 'Justified' });
 	const gallery = ed.content[0];
 	const explicit = integrationTarget(ed, placement(ed, 'local', gallery));
 	ed.beginAdd();
@@ -150,6 +185,84 @@ it('Lists accept ordinary profile links and groups, not standalone large icons',
 	ed.setLayout(section(), 'carousel');
 	expect(kindOf(section())).toBe('carousel');
 	expect(ed.canChangeLayout(section(), 'links')).toBe(false);
+});
+
+it.each(['grid', 'links', 'carousel'] as const)(
+	'only Tiles can show non-photo feeds on converting %s to Gallery',
+	(layout) => {
+		const ed = blank();
+		const id = layout === 'grid' ? ed.addSection('grid') : ed.addSection('links', layout);
+		const section = () => ed.find(id)!.node;
+		const empty = section();
+		const sources: Feed['sources'] = [
+			{ kind: 'rss', url: href, count: 2 },
+			{ kind: 'posts', count: 2 },
+			{ kind: 'events', count: 2 },
+			{ kind: 'blog', count: 2 }
+		];
+		for (const batch of [
+			...sources.map((source) => [source]),
+			[{ kind: 'posts' as const, mediaOnly: true, count: 2 }, sources[0]]
+		]) {
+			ed.beginAdd('local', section());
+			expect(ed.addFeedRow({ sources: batch, count: 2 })).toHaveProperty('id');
+			ed.endAdd();
+			const before = ed.doc;
+			for (const mode of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow'] as const) {
+				expect(ed.canChangeLayout(section(), 'gallery', mode)).toBe(false);
+				ed.setLayout(section(), 'gallery', mode);
+				expect(ed.doc).toBe(before);
+			}
+			ed.setLayout(empty, 'gallery');
+			expect(ed.doc).toBe(before);
+			const saved = section();
+			ed.setLayout(saved, 'gallery');
+			expect(kindOf(section())).toBe('gallery');
+			expect(ed.cardFeed(section().children![0])?.sources).toEqual(
+				ed.cardFeed(saved.children![0])?.sources
+			);
+			expect(ed.setBlock(section(), { layout: 'Masonry' })).toBe(false);
+			ed.undo();
+			expect(section()).toEqual(saved);
+			ed.undo();
+			expect(section()).toEqual(empty);
+		}
+	}
+);
+
+it('converts manual images, photo feeds and Grain together without losing their order or upload tasks', () => {
+	const ed = blank();
+	const id = ed.addSection('grid');
+	const section = () => ed.find(id)!.node;
+	ed.beginAdd('local', section());
+	expect(ed.addElement(elementOf('image')!, { image: href, alt: 'Manual' })).toHaveProperty('id');
+	ed.beginAdd('local', section());
+	expect(
+		ed.addFeedRow({
+			sources: [{ kind: 'posts', count: 5, mediaOnly: true, photosOnly: true }],
+			count: 5
+		})
+	).toHaveProperty('id');
+	ed.beginAdd('local', section());
+	expect(
+		ed.addElement(
+			elementOf('grain-gallery')!,
+			grainAddress(`at://${ed.did}/social.grain.gallery/album`)!
+		)
+	).toHaveProperty('id');
+	ed.endAdd();
+	const before = section();
+	const tasks = ed.doc.tasks;
+	expect(tasks).toHaveLength(1);
+	expect(ed.canChangeLayout(before, 'gallery')).toBe(true);
+	ed.setLayout(before, 'gallery');
+	expect(kindOf(section())).toBe('gallery');
+	expect(section().children).toEqual(
+		before.children!.map((child) => ({ ...child, placement: undefined }))
+	);
+	expect(ed.doc.tasks).toEqual(tasks);
+	ed.undo();
+	expect(section()).toEqual(before);
 });
 
 it('refuses changed targets without a fallback or extra history entry', () => {

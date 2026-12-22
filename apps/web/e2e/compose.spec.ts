@@ -1,16 +1,14 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
+import { start } from './fixtures/start.ts';
+import { addCarousel } from './fixtures/gallery.ts';
+
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function add(page: Page, name: string) {
-	await button(page, 'Add').click();
-	await button(page, 'Sections').click();
-	await page.getByRole('searchbox', { name: 'Search sections' }).fill(name);
-	await page
-		.getByRole('dialog')
-		.locator('[data-tile]')
-		.getByText(name, { exact: true })
-		.first()
-		.click();
+	await page.locator('[data-plus]').click();
+	await page.getByRole('tab', { name: 'Layouts' }).click();
+	if (name === 'Carousel') return addCarousel(page);
+	await button(page, name).and(page.locator('[data-tile]')).click();
 }
 async function paste(page: Page, text?: string) {
 	return page.evaluate((value) => {
@@ -52,7 +50,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 	);
 	await page.setViewportSize({ width: 1280, height: 1350 });
 	await page.goto('/edit/try');
-	await button(page, 'Start editing').click({ timeout: 60000 });
+	await start(page, 'Grid');
 });
 test('canvas paste, duplicate and private copy across pages with pending uploads', async ({
 	page
@@ -156,10 +154,8 @@ test('a card Look follows history, the phone layout, draft and preview', async (
 });
 
 test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 2100 });
 	await paste(page);
-	await button(page, 'Structure').click();
-	await page.getByRole('radio', { name: 'Advanced' }).click();
-	await button(page, 'Structure').click();
 	await add(page, 'Gallery');
 	const grid = page.locator('[data-section]').filter({ has: page.locator('[data-transfer-grid]') });
 	const gallery = page.locator('[data-section=gallery]');
@@ -181,7 +177,9 @@ test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', a
 	await page.mouse.up();
 	await expect(list.locator('[data-node] img')).toHaveCount(1);
 	await add(page, 'Carousel');
-	const carousel = page.locator('[data-section=carousel]');
+	const carousel = page
+		.locator('[data-section]')
+		.filter({ has: page.locator('[data-layout=carousel]') });
 	await drag(page, list.locator('[data-row] > button[aria-hidden=true]'), carousel);
 	await page.mouse.up();
 	await expect(carousel.locator('[data-media-id]')).toHaveCount(1);
@@ -193,7 +191,6 @@ test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', a
 	await expect(carousel.locator('[data-media-id]')).toHaveCount(1);
 	await page.setViewportSize({ width: 320, height: 780 });
 	await photo.click();
-	await photo.locator('[data-settings-button]').click({ button: 'right' });
 	const select = page.getByLabel('Destination section');
 	await expect(select).toBeVisible();
 	await button(page, 'Copy').scrollIntoViewIfNeeded();

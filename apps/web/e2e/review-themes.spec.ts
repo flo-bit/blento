@@ -49,6 +49,32 @@ test('Start editing opens exactly the selected template, theme and colors', asyn
 	expect(await stored(page)).toEqual({ design: 'Paperback', palette: 'Riviera' });
 });
 
+test('Minimal carries through the shared address, draft and Preview without changing Bento', async ({
+	page
+}) => {
+	await page.goto('/?layout=grid', { waitUntil: 'networkidle' });
+	await dock(page, /^Themes/);
+	const themes = page.locator('#switcher-theme');
+	await expect(themes).toHaveAttribute('data-ready', '');
+	await themes.getByRole('button', { name: 'Minimal', exact: true }).click();
+	await expect(page).toHaveURL(/layout=grid&theme=Minimal&colors=Zinc/);
+	await page.reload({ waitUntil: 'networkidle' });
+	await dock(page, /^Start editing: Bento/);
+	const saved = page.locator('[data-guest-draft=saved]');
+	await expect(saved).toBeAttached({ timeout: 60_000 });
+	expect(await stored(page)).toEqual({ design: 'Minimal', palette: 'Zinc' });
+	await dock(page, /^Design$/);
+	await themes.getByRole('button', { name: 'Swiss', exact: true }).click();
+	await dock(page, /^Done$/);
+	await expect.poll(() => stored(page)).toEqual({ design: 'Swiss', palette: 'Signal' });
+	await dock(page, /^Undo$/);
+	await expect.poll(() => stored(page)).toEqual({ design: 'Minimal', palette: 'Zinc' });
+	await page.reload({ waitUntil: 'networkidle' });
+	await dock(page, /^Preview$/);
+	const preview = page.locator('[data-card-theme=Minimal] [data-preview]');
+	await expect(preview.getByRole('link', { name: 'Ride to Osaka Castle' })).toBeVisible();
+});
+
 test('old links open as they did', async ({ page }) => {
 	// Colors alone keep the template's own theme.
 	await page.goto('/?layout=links&colors=Ochre', { waitUntil: 'networkidle' });

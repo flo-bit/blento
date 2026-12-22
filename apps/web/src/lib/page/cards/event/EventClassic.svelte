@@ -10,7 +10,8 @@
 	import type { EventData } from './types.ts';
 
 	// `data.loaded`: the event record `load` read; in the browser only when the render had none.
-	let { data }: CardViewProps<CardData> = $props();
+	let { data, snapshot }: CardViewProps<CardData> & { snapshot?: import('./invite.ts').Invite } =
+		$props();
 	const host = getPageHost();
 	const qrOverlay = host.qr ?? noAction;
 	const settings = $derived(data?.settings ?? {});
@@ -21,7 +22,10 @@
 		(sources) => loads.event(nodeFor('event', settings, host.did), sources),
 		() => !!data?.loaded || !settings.uri
 	);
-	let eventData = $derived((data?.loaded ?? live.value) as EventData | undefined);
+	let eventData = $derived(
+		(snapshot ? { ...snapshot, mode: '', status: '' } : (data?.loaded ?? live.value)) as
+			EventData | undefined
+	);
 	let parsedUri = $derived(parseUri(settings?.uri));
 
 	/** The repository and record key of an event's AT URI. */
@@ -33,6 +37,7 @@
 	function formatDate(dateStr: string): string {
 		const date = new Date(dateStr);
 		return date.toLocaleDateString('en-US', {
+			timeZone: snapshot?.timezone,
 			weekday: 'short',
 			month: 'short',
 			day: 'numeric',
@@ -43,6 +48,8 @@
 	function formatTime(dateStr: string): string {
 		const date = new Date(dateStr);
 		return date.toLocaleTimeString('en-US', {
+			timeZone: snapshot?.timezone,
+			timeZoneName: snapshot ? 'short' : undefined,
 			hour: 'numeric',
 			minute: '2-digit'
 		});
@@ -78,15 +85,17 @@
 	}
 
 	let eventUrl = $derived(() => {
+		if (snapshot) return snapshot.href;
 		if (parsedUri) {
 			return `https://atmo.rsvp/p/${parsedUri.repo}/e/${parsedUri.rkey}`;
 		}
 		return '#';
 	});
 
-	let location = $derived(getLocationString(eventData?.locations));
+	let location = $derived(snapshot?.venue ?? getLocationString(eventData?.locations));
 
 	let headerImage = $derived(() => {
+		if (snapshot?.art) return { url: snapshot.art, alt: snapshot.name };
 		if (!eventData?.media || !parsedUri) return null;
 		const header = eventData.media.find((m) => m.role === 'header');
 		if (!header?.content?.ref?.$link) return null;
@@ -127,9 +136,9 @@
 					</Badge>
 				</div>
 
-				<div class="event-action z-50">
-					<Button href={safeHref(eventUrl())} target="_blank">View event</Button>
-				</div>
+				{#if eventUrl()}<div class="event-action z-50">
+						<Button href={safeHref(eventUrl())} target="_blank">View event</Button>
+					</div>{/if}
 			</div>
 
 			<h3 class="text-base-900 dark:text-base-50 mb-2 line-clamp-2 text-lg leading-tight font-bold">
@@ -208,18 +217,18 @@
 			{/if}
 		{/if}
 
-		<a
-			href={safeHref(eventUrl())}
-			target="_blank"
-			class="absolute inset-0 h-full w-full"
-			use:qrOverlay={{
-				context: {
-					title: eventData?.name ?? ''
-				}
-			}}
-		>
-			<span class="sr-only">View event</span>
-		</a>
+		{#if eventUrl()}<a
+				href={safeHref(eventUrl())}
+				target="_blank"
+				class="absolute inset-0 h-full w-full"
+				use:qrOverlay={{
+					context: {
+						title: eventData?.name ?? ''
+					}
+				}}
+			>
+				<span class="sr-only">View event</span>
+			</a>{/if}
 	{:else}
 		<LiveStatus pending={live.pending} loading="Loading event…" unavailable="Event unavailable" />
 	{/if}

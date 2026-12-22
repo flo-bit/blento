@@ -14,11 +14,32 @@ import { siteTheme } from '../atmo/theme.ts';
 import type { StoryDetails } from '../components/qr/website.ts';
 import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
-import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
+import {
+	configuredFeed,
+	gallerySources,
+	feedTitle,
+	newFeed,
+	readFeed,
+	withFeed,
+	type Feed
+} from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
-import { AUTO, cardLooks, looksOf, newMapStyle, supportsAlbum, withLook } from '../page/look.ts';
-import { musicLink } from './music-link.ts';
+import {
+	AUTO,
+	cardLooks,
+	eligibleLooks,
+	explicitLook,
+	looksOf,
+	newMapStyle,
+	supportsAlbum,
+	withLook
+} from '../page/look.ts';
+import { storedSong } from '../page/cards/music/address.ts';
+import { musicCard, musicLink, musicSource } from './music-link.ts';
+import { articleStyle } from '../page/article.ts';
+import { articleCard, readArticle, editArticle } from './article-card.ts';
+import { unlistedVimeo, videoSource } from '../page/video-link.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	applyDrafts,
@@ -27,6 +48,12 @@ import {
 	blankDocument,
 	blankSection,
 	cellsOf,
+	cellOf as gridCellOf,
+	editedOnOf,
+	isEditableGrid,
+	itemOf,
+	mirrorLayout,
+	setItemCell,
 	coreCardForNew,
 	coreCardType,
 	editCalls,
@@ -80,10 +107,12 @@ import {
 	type Cell,
 	type ProfilePosition
 } from './document.ts';
+import { risen } from './canvas/rules.ts';
 import {
 	isRecipe,
 	recipeSections,
 	recipes,
+	isRetired,
 	isSimpleLayout,
 	type Starter,
 	type SimpleLayout
@@ -97,8 +126,9 @@ import { grainAddress, type GrainAddress } from '../page/cards/grain/grain.ts';
 import { isSectionPhoto } from '../page/section-photo.ts';
 import { photoFor, stylePhoto } from './section-photo.ts';
 import { imageChanges } from './image-changes.ts';
+import { snapshotOf as eventSnapshot, coverField } from '../page/cards/event/snapshot.ts';
+import { writePageEvent } from './page-event.ts';
 import { MapSnapshots, type MapCapture } from './map-snapshot.svelte.ts';
-import { snapshotField } from '../page/cards/atlas/snapshot.ts';
 import { drawingReplay } from './drawing-recovery.ts';
 import { blockOptions, isBlock, patchBlock, type BlockOptions } from '../page/blocks.ts';
 import { withBoard } from '../page/board.ts';
@@ -125,7 +155,8 @@ import {
 	type Entry,
 	type Placement
 } from './placement.ts';
-import { freeCell, withoutCanvasCard } from './compose.ts';
+import { layouts as photoLayouts, preferences } from '../page/media-layout.ts';
+import { cardKind, fitsCard, freeCell, withoutCanvasCard } from './compose.ts';
 import { cardSlot, replaceCard, type CardSlot } from '../page/card.ts';
 import {
 	elementFor,
@@ -187,11 +218,48 @@ function shareDetails(doc: PageDocument) {
 	};
 }
 
+/** Where the rest of a Grid goes once `at.node` is deleted from it (`risen`), per arrangement. */
+function closeGap(at: { node: PageNode; parent?: PageNode }) {
+	const grid = at.parent;
+	if (!grid || kindOf(grid) !== 'grid' || !isEditableGrid(grid) || isCanvas(grid)) return [];
+	const rest = (grid.children ?? []).filter((node) => node.id !== at.node.id);
+	const lead = editedOnOf(cellsOf(grid));
+	const next = new Map(rest.map((node) => [node.id, itemOf(node)]));
+	// While one arrangement follows the other, only the leading one is edited and then mirrored.
+	const arrangements: Arrangement[] =
+		lead === 1 ? ['wide'] : lead === 2 ? ['default'] : ['wide', 'default'];
+	for (const arrangement of arrangements) {
+		const cards = rest.map((node) => ({ id: node.id, cell: cellOf(node, arrangement) }));
+		for (const { id, cell } of risen(cards, cellOf(at.node, arrangement)))
+			setItemCell(next.get(id)!, arrangement, cell);
+	}
+	if (lead === 1 || lead === 2) mirrorLayout([...next.values()], lead === 2);
+	return (['wide', 'default'] as const).flatMap((arrangement) => {
+		const cells = rest.flatMap((node) => {
+			const cell = gridCellOf(next.get(node.id)!, arrangement);
+			const old = cellOf(node, arrangement);
+			return old.x === cell.x &&
+				old.y === cell.y &&
+				old.width === cell.width &&
+				old.height === cell.height
+				? []
+				: [
+						{
+							node: node.id,
+							cell: { x: cell.x, y: cell.y, width: cell.width, height: cell.height }
+						}
+					];
+		});
+		return cells.length ? [{ arrangement, cells }] : [];
+	});
+}
+
 export class EditorState {
 	projects?: ReturnType<typeof import('./projects.ts').guestProjects>;
 	core: CorePageEditor;
 	readonly imageChanges = imageChanges(this);
 	readonly mapSnapshots = new MapSnapshots();
+	readonly eventCovers: string[] = [];
 	#withSnapshot(node: PageNode, tasks: PageTask[], settings: CardSettings) {
 		return this.mapSnapshots.apply(
 			node,
@@ -291,6 +359,7 @@ export class EditorState {
 	#load: () => Promise<PageDocument>;
 	/** The already resolved repository endpoint, only while this editor belongs to the viewer. */
 	ownerPds?: () => string | undefined;
+	canUploadVideo?: () => boolean;
 	grainGalleries?: () => Promise<(GrainAddress & { name: string })[]>;
 	publications?: () => Promise<{ uri: string; name: string; url?: string }[]>;
 	/** The signed-in owner's handle, for naming their own sources. */
@@ -430,11 +499,15 @@ export class EditorState {
 	typeOf(node: PageNode): CoreCardType | undefined {
 		// A composed row may have the same native fallback as a single-source
 		// card. Never offer its card-specific controls.
+		if (articleStyle(node)) return elementOf('link')?.type;
 		if (configuredFeed(node)) return liveFeed;
 		if (isSocialGroup(node)) return socialIcons;
 		if (webTile.match(node)) return webTile;
+		if (eventSnapshot(node)) return elementOf('event')?.type;
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return elementOf(plyr.cardType)?.type;
+		const song = storedSong(obj(node.content));
+		if (song) return elementOf(song.cardType)?.type;
 		if (atmochiPet.match(node)) return atmochiPet;
 		if (pinnedPost.match(node)) return pinnedPost;
 		return matchCoreCard(node, { did: this.did, tasks: this.pageTasks } as never);
@@ -477,7 +550,7 @@ export class EditorState {
 		const kind =
 			this.splitSlot || this.cardSlot || this.insertion?.implicit
 				? 'grid'
-				: kindOf(this.#target().section);
+				: cardKind(this.#target().section);
 		const target = this.insertion;
 		return elements.filter((entry) =>
 			target?.collection && !target.implicit ? acceptsContent(target, entry) : fits(kind, entry)
@@ -652,6 +725,7 @@ export class EditorState {
 		// replacements and Add below an existing section keep their chosen placement.
 		const firstLink =
 			type.cardType === 'link' &&
+			settings.article !== true &&
 			this.cardSlot?.card === 'new' &&
 			this.cardSlot.page === this.open &&
 			!this.content.length;
@@ -665,7 +739,9 @@ export class EditorState {
 		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
 			return { error: 'This section changed. Choose a card again.' };
 		if (!split && !solo) this.slot = null;
-		if (!fits(split || solo ? 'grid' : kindOf(section), entry))
+		if (feed && !split && !solo && cardKind(section) === 'gallery' && !gallerySources(feed.sources))
+			return { error: 'Choose photos for a gallery.' };
+		if (!fits(split || solo ? 'grid' : cardKind(section), entry))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
 		const grid = sections[kindOf(section)].view === 'grid';
@@ -682,16 +758,21 @@ export class EditorState {
 			mobileH: size?.default?.height ?? 4
 		};
 		const drop = this.insertion?.drop;
-		if (grid) setPositionOfNewItem(item, cellsOf(section));
-		if (grid && !isCanvas(section) && drop?.point) {
+		const siblings = grid && cellsOf(section);
+		if (siblings) setPositionOfNewItem(item, siblings);
+		if (siblings && !isCanvas(section) && drop?.point) {
 			const arrangement = this.gridArrangement(section);
-			const cell = freeCell({ type }, section, arrangement, drop.point);
-			if (arrangement === 'wide') {
-				item.x = cell.x;
-				item.y = cell.y;
-			} else {
-				item.mobileX = cell.x;
-				item.mobileY = cell.y;
+			setItemCell(item, arrangement, freeCell({ type }, section, arrangement, drop.point));
+			// Match Kit's move rule, using the lead before insertion. Only reflow the
+			// following arrangement: the active drop may deliberately leave a gap.
+			const mobile = arrangement === 'default';
+			const lead = editedOnOf(siblings);
+			if (!lead || lead === (mobile ? 2 : 1)) {
+				mirrorLayout([...siblings, item], mobile);
+				const other = mobile ? 'wide' : 'default';
+				const cells = siblings.map((s) => ({ node: s.id, cell: gridCellOf(s, other) }));
+				if (cells.length)
+					calls.push({ name: 'setCells', args: { page: this.open, arrangement: other, cells } });
 			}
 		}
 		const placement = grid
@@ -737,14 +818,24 @@ export class EditorState {
 							? newPet(this.did, this.page.key ?? this.open, id, placement)
 							: type === pinnedPost
 								? newPinned(settings, this.did, this.page.key ?? this.open, id, placement)
-								: newCardNode(type, settings, {
-										id,
-										page: this.page.key ?? this.open,
-										did: this.did,
-										...(type.defaultColor ? { color: type.defaultColor } : {}),
-										...(placement ? { placement } : {})
-									});
+								: type.cardType === 'event' && settings.event
+									? writePageEvent(
+											{ id, kind: 'leaf', ...(placement && { placement }) },
+											[],
+											this.page.key ?? this.open,
+											settings,
+											this.eventCovers
+										)
+									: newCardNode(type, settings, {
+											id,
+											page: this.page.key ?? this.open,
+											did: this.did,
+											...(type.defaultColor ? { color: type.defaultColor } : {}),
+											...(placement ? { placement } : {})
+										});
 		if ('error' in made) return made;
+		if (type.cardType === 'link' && settings.article === true)
+			Object.assign(made, articleCard(made.node, made.tasks, settings.document));
 		if (target) {
 			if (made.node.content?.$type !== 'page.atmo.content#link')
 				return { error: 'Could not link to that page.' };
@@ -868,6 +959,31 @@ export class EditorState {
 		return { id };
 	}
 
+	/** Change the source atomically, retaining both grid arrangements and the section's styling. */
+	replaceVideo(original: PageNode, element: Element, settings: CardSettings) {
+		const at = this.find(original.id);
+		if (this.preview || at?.node !== original || !at.parent)
+			return 'This card changed. Choose it again.';
+		const section = cardKind(at.parent);
+		if (!fits(section === 'card' || section === 'split' ? 'grid' : section, element))
+			return 'That video does not fit here.';
+		const type = coreCardForNew(element.type.cardType, settings) ?? element.type;
+		const made = newCardNode(type, settings, {
+			id: original.id,
+			page: this.page.key ?? this.open,
+			did: this.did
+		});
+		if ('error' in made) return made.error;
+		const node = {
+			...original,
+			content: made.node.content,
+			presentation: made.node.presentation,
+			fallback: made.node.fallback
+		};
+		const result = this.core.run('replaceNode', { page: this.open, node, tasks: made.tasks });
+		if ('error' in result) return 'Could not change the video.';
+	}
+
 	/** A pasted address: the element it is (a YouTube link is a video), else a link. */
 	detect(text: string, musicOnly = false): { element: Element; settings: CardSettings } | null {
 		const fitting = this.fitting;
@@ -887,15 +1003,21 @@ export class EditorState {
 		} catch {
 			return null;
 		}
-		if (!/^https?:$/.test(url.protocol)) return null;
-		const plyr = canonicalPlyr(url.href);
-		if (plyr) {
-			const element = fitting.find((entry) => entry.type.cardType === plyr.cardType);
-			if (element) return { element, settings: { href: plyr.href } };
-		}
+		if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+		const music = musicSource(text.trim(), fitting);
+		if (music) return music;
+		const video = videoSource(text);
+		const source = video && fitting.find((entry) => entry.type.cardType === video.cardType);
+		if (source && video) return { element: source, settings: video.settings };
+		if (unlistedVimeo(url)) return null;
 		const found = registry.fromUrl(url);
 		const element = found && fitting.find((entry) => entry.type.type === found.type.type);
-		if (found && element && element.type.cardType !== 'grain-gallery')
+		if (
+			found &&
+			element &&
+			!musicCard(element.type.cardType) &&
+			!['grain-gallery', 'youtubeVideo'].includes(element.type.cardType)
+		)
 			return { element, settings: found.settings as CardSettings };
 		const link = fitting.find((entry) => entry.type.cardType === 'link');
 		return link ? { element: link, settings: { href: url.href } } : null;
@@ -1208,8 +1330,70 @@ export class EditorState {
 		}
 	}
 
+	/** Commit a music source only after the user confirms it, in one undo step. */
+	changeMusic(node: PageNode, input: string) {
+		const at = this.find(node.id);
+		const previous = this.typeOf(node)?.cardType;
+		if (
+			this.preview ||
+			at?.node !== node ||
+			!at.parent ||
+			!previous ||
+			!musicCard(previous) ||
+			node.content?.$type !== 'page.atmo.content#embed'
+		)
+			return 'This card changed. Choose it again.';
+		const text = input.trim();
+		const source = musicSource(text.includes('://') ? text : `https://${text}`, elements);
+		if (!source) return 'Enter a song, album or playlist link.';
+		const { element, settings } = source;
+		const kind = cardKind(at.parent);
+		if (!fits(kind === 'card' || kind === 'split' ? 'grid' : kind, element))
+			return 'This player does not fit here.';
+		const patch = element.type.write(settings, {
+			did: this.did,
+			page: this.page.key ?? this.open,
+			node: node.id
+		});
+		if ('error' in patch) return patch.error;
+		if (patch.content?.$type !== 'page.atmo.content#embed') return 'Could not change music.';
+		if (patch.content.uri === node.content.uri && patch.content.provider === node.content.provider)
+			return;
+		// The embed title describes the old source. The authored caption lives on the node.
+		const content = { ...node.content };
+		delete content.title;
+		let next: PageNode = { ...node, content: { ...content, ...patch.content } };
+		const look = explicitLook(node.style);
+		if (
+			look !== undefined &&
+			!eligibleLooks(element.type.cardType, settings.href).some((choice) => choice.id === look)
+		)
+			next = withLook(next, element.type.cardType);
+		const result = this.core.run('replaceNode', {
+			page: this.open,
+			node: next,
+			tasks: tasksOf(this.doc, this.page, everyId([node]))
+		});
+		return 'error' in result ? result.error.message : undefined;
+	}
+
 	/** New settings for an element; typing joins one undo step per element. */
 	editCard(node: PageNode, settings: CardSettings) {
+		if (articleStyle(node)) return editArticle(this, node, settings);
+		if (eventSnapshot(node)) {
+			if (this.find(node.id)?.node !== node || this.preview)
+				return 'This event changed. Choose it again.';
+			const patch = writePageEvent(
+				node,
+				tasksOf(this.doc, this.page, everyId([node])),
+				this.page.key ?? this.open,
+				settings,
+				this.eventCovers
+			);
+			if ('error' in patch) return patch.error;
+			const result = this.core.run('replaceNode', { page: this.open, ...patch });
+			return 'error' in result ? result.error.message : undefined;
+		}
 		// Reading a drawing yields an image, not its strokes. A settings diff can't
 		// recreate the old upload to remove it. Swap the blob and its task together.
 		const drawing = typeof settings.strokesJson === 'string' ? this.typeOf(node) : undefined;
@@ -1406,12 +1590,22 @@ export class EditorState {
 		return 'error' in outcome ? outcome.error.message : undefined;
 	}
 	settingsOf(node: PageNode): CardSettings {
+		if (articleStyle(node)) return readArticle(node, this.pageTasks);
 		if (isSocialGroup(node)) return {};
 		const type = this.typeOf(node);
 		if (!type) return {};
 		const context = { did: this.did, tasks: this.pageTasks };
+		const snapshot = eventSnapshot(node);
+		if (snapshot) {
+			const task = context.tasks.find(
+				(t) => t.kind === 'uploadImage' && t.node === node.id && t.field === coverField
+			);
+			return { ...snapshot, pendingCover: task?.kind === 'uploadImage' ? task.url : undefined };
+		}
 		const plyr = obj(node.content).provider === 'plyrfm' && canonicalPlyr(obj(node.content).uri);
 		if (plyr) return { href: plyr.href };
+		const song = storedSong(obj(node.content));
+		if (song) return song.settings;
 		const data = type.read(node, context as never);
 		if (type.type === 'button' && node.content?.$type === 'page.atmo.content#link')
 			return { ...data, description: node.content.description };
@@ -1442,11 +1636,13 @@ export class EditorState {
 		const next = { ...node, style: { ...obj(node.style) } } as Data;
 		writeColor(next, color);
 		const style = obj(next.style);
-		if (this.#pendingSnapshot(node)) {
+		// Kit's setStyle inverse replaces a node without its pending uploads.
+		const tasks = tasksOf(this.doc, this.page, everyId([node]));
+		if (tasks.length) {
 			this.core.run('replaceNode', {
 				page: this.open,
 				node: next as PageNode,
-				tasks: tasksOf(this.doc, this.page, everyId([node]))
+				tasks
 			});
 			return;
 		}
@@ -1459,27 +1655,15 @@ export class EditorState {
 			}
 		});
 	}
-	// Kit's setStyle inverse replaces a node without its pending uploads.
-	#pendingSnapshot(node: PageNode) {
-		return (
-			node.content?.$type === 'page.atmo.content#location' &&
-			this.pageTasks.some(
-				(task) => task.node === node.id && 'field' in task && task.field === snapshotField
-			)
-		);
-	}
 	/** A card's caption (`label`); typing joins one undo step. */
 	setLabel(node: PageNode, label: string) {
 		const tx = this.core.transaction({ key: `label:${node.id}` });
-		if (this.#pendingSnapshot(node)) {
+		const tasks = tasksOf(this.doc, this.page, everyId([node]));
+		if (tasks.length) {
 			const next = { ...node };
 			if (label.trim()) next.label = Array.from(label).slice(0, 300).join('');
 			else delete next.label;
-			tx.run('replaceNode', {
-				page: this.open,
-				node: next,
-				tasks: tasksOf(this.doc, this.page, everyId([node]))
-			});
+			tx.run('replaceNode', { page: this.open, node: next, tasks });
 			tx.commit();
 			return;
 		}
@@ -1508,9 +1692,12 @@ export class EditorState {
 		}
 		const photo = photoFor(this, id);
 		const tx = this.core.transaction();
+		// The cards under a deleted Grid card rise into its place, in the same undo step.
+		const rise = at?.parent && at.path.length === 2 && at.node.id === id ? closeGap(at) : [];
 		if (
 			'error' in tx.run('removeNode', { page: this.open, node: id }) ||
-			(photo && 'error' in tx.run('removeNode', { page: this.open, node: photo.id }))
+			(photo && 'error' in tx.run('removeNode', { page: this.open, node: photo.id })) ||
+			rise.some((cells) => 'error' in tx.run('setCells', { page: this.open, ...cells }))
 		) {
 			tx.cancel();
 			return;
@@ -1538,7 +1725,7 @@ export class EditorState {
 	moveChild(node: PageNode, by: number) {
 		const where = this.find(node.id);
 		if (!where?.parent) return;
-		const kind = kindOf(where.parent);
+		const kind = cardKind(where.parent);
 		const entry = elementFor(this.typeOf(node));
 		// Pre-existing large icons in Lists can still be reordered in place.
 		if (!fits(kind, entry) && !(kind === 'links' && entry?.type.type === 'bigsocial')) return;
@@ -1681,6 +1868,12 @@ export class EditorState {
 	setBlock(section: PageNode, patch: BlockOptions, key?: string) {
 		const current = this.find(section.id)?.node;
 		if (!current || current.preset !== section.preset) return false;
+		if (
+			kindOf(current) === 'gallery' &&
+			'layout' in patch &&
+			(current !== section || !this.canChangeLayout(current, 'gallery', preferences(patch).layout))
+		)
+			return false;
 		return this.replaceBlock(patchBlock(current, patch), undefined, key);
 	}
 	/** A compound content edit is one command, including all pending uploads in this subtree. */
@@ -1753,14 +1946,12 @@ export class EditorState {
 		}
 	}
 	feedDraft = $state.raw<{ feed: Feed; node?: PageNode; section: boolean; profile?: string }>();
-	/** An existing list being edited in place: its id. */
-	sourceEditing = $state<string>();
 	openFeed(feed: Feed, node?: PageNode, section = false, profile?: string) {
 		this.settingsOpen = false;
 		// An existing list is edited where it is; only a new one goes through the form.
 		if (node && this.find(node.id)) {
 			this.feedDraft = undefined;
-			this.sourceEditing = node.id;
+			this.select(node.id, true);
 			return;
 		}
 		this.feedDraft = { feed, node, section, profile };
@@ -1771,7 +1962,10 @@ export class EditorState {
 	/** One history step per edit. Edits with the same `key` in quick succession (a stepper
 	 * pressed several times) join one step. */
 	editFeed(node: PageNode, feed: Feed, key?: string) {
-		const current = this.find(node.id)?.node;
+		const at = this.find(node.id);
+		const current = at?.node;
+		if (at?.parent && cardKind(at.parent) === 'gallery' && !gallerySources(feed.sources))
+			return 'Choose Tiles or Carousel to show other sources.';
 		if (!current || !(readFeed(current) || this.cardFeed(current)))
 			return 'This feed is no longer available.';
 		try {
@@ -1850,10 +2044,15 @@ export class EditorState {
 	}
 	// Trying another layout and switching back should not rearrange a custom grid.
 	#previousGrid?: { page: string; section: string; children: PageNode[] };
-	canChangeLayout(section: PageNode, layout: SimpleLayout) {
+	canChangeLayout(
+		section: PageNode,
+		layout: SimpleLayout,
+		presentation?: (typeof photoLayouts)[number]
+	) {
 		const current = kindOf(section);
-		if (current === layout) return true;
-		if (!isSimpleLayout(current)) return false;
+		if (current === layout && !presentation) return true;
+		if (section.generatedChildren || (current === 'grid' && !isEditableGrid(section))) return false;
+		if (!isSimpleLayout(current) || isRetired(layout)) return false;
 		// These layouts have roles (title, buttons, canvas slots) rather than interchangeable cards.
 		if (current === 'collage' || current === 'hero') {
 			const { pieces, sheets } = blockOptions(section);
@@ -1864,16 +2063,31 @@ export class EditorState {
 			)
 				return false;
 		}
+		const destination =
+			layout === 'gallery' && (presentation ?? preferences(blockOptions(section)).layout) === 'Grid'
+				? 'carousel'
+				: layout;
 		return !section.children?.some((child) => {
 			const element = elementFor(this.typeOf(child));
-			return !element || !fits(layout, element);
+			return !element || !fitsCard(destination, element, child);
 		});
 	}
 	/** Conversions preserve every child, including pending media. Never flatten a designed section. */
-	setLayout(section: PageNode, layout: SimpleLayout) {
-		if (kindOf(section) === layout) return;
-		if (!this.canChangeLayout(section, layout)) {
+	setLayout(section: PageNode, layout: SimpleLayout, presentation?: (typeof photoLayouts)[number]) {
+		if (
+			this.find(section.id)?.node !== section ||
+			!this.canChangeLayout(section, layout, presentation)
+		) {
 			this.say('This layout can’t show all your content. Add another layout instead.');
+			return;
+		}
+		if (kindOf(section) === layout) {
+			if (
+				layout === 'gallery' &&
+				presentation &&
+				preferences(blockOptions(section)).layout !== presentation
+			)
+				this.setBlock(section, { layout: presentation });
 			return;
 		}
 		const tasks = tasksOf(this.doc, this.page, everyId([section]));
@@ -1890,8 +2104,10 @@ export class EditorState {
 				return copy;
 			});
 			const style = { ...obj(section.style) };
+			if (layout === 'gallery' && presentation)
+				style.block = { ...blockOptions(section), layout: presentation };
 			if (layout === 'links') style.width = 'narrow';
-			else delete style.width;
+			else if (kindOf(section) === 'links' && style.width === 'narrow') delete style.width;
 			this.#runLayout(layout, {
 				name: 'replaceNode',
 				args: {

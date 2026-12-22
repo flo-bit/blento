@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { inheritedLook, explicitLook } from '#lib/page/look.ts';
-	import { Input } from '@atmo-dev/kit';
+	import { Button, Input } from '@atmo-dev/kit';
+	import { musicCard } from '../music-link.ts';
+	import VideoPicker from './VideoPicker.svelte';
 	import GrainSource from './GrainSource.svelte';
 	import MapPicker from './MapPicker.svelte';
+	import EventForm from './EventForm.svelte';
 	import { storedSnapshot } from '../map-snapshot.svelte.ts';
 	import LiveAccount from './LiveAccount.svelte';
 	import SourceSettings from '#lib/cards/_settings/SourceSettings.svelte';
@@ -62,6 +65,7 @@
 		}))
 	);
 	let error = $state('');
+	let changeVideo = $state(false);
 	let written = untrack(() => JSON.stringify(item.cardData));
 	$effect(() => {
 		const next = JSON.stringify(item.cardData);
@@ -83,7 +87,46 @@
 	});
 </script>
 
-{#if type?.cardType === 'mapLocation'}
+{#if type && musicCard(type.cardType)}
+	<form
+		class="grid gap-3"
+		novalidate
+		onsubmit={(event) => {
+			event.preventDefault();
+			error =
+				ed.changeMusic(original, String(new FormData(event.currentTarget).get('music') ?? '')) ??
+				'';
+			if (!error) onclose();
+		}}
+	>
+		<SettingsField label="Song, album or playlist link">
+			<Input
+				type="url"
+				name="music"
+				aria-label="Song, album or playlist link"
+				value={String(item.cardData.href ?? '')}
+				spellcheck={false}
+				autocomplete="off"
+				oninput={() => (error = '')}
+			/>
+		</SettingsField>
+		<div class="flex justify-end gap-2">
+			<Button type="button" variant="ghost" onclick={onclose}>Cancel</Button>
+			<Button type="submit">Save</Button>
+		</div>
+	</form>
+{:else if type?.cardType === 'event' && item.cardData.event}
+	<EventForm
+		initial={item.cardData.event}
+		hasCover={!!(item.cardData.cover || item.cardData.pendingCover)}
+		existingPreview={item.cardData.pendingCover}
+		cancel={onclose}
+		save={(settings) => {
+			error = ed.editCard(original, settings) ?? '';
+			if (!error) onclose();
+		}}
+	/>
+{:else if type?.cardType === 'mapLocation'}
 	<MapPicker
 		initial={item.cardData}
 		{onpreview}
@@ -114,7 +157,9 @@
 	/>
 {:else if type?.cardType === 'grain-gallery'}
 	<GrainSource {ed} {node} {onclose} />
-{:else if primary && (type?.cardType === 'youtubeVideo' || type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
+{:else if primary && (changeVideo || type?.cardType === 'youtubeVideo' || type?.cardType === 'video')}
+	<VideoPicker {ed} {node} {onclose} />
+{:else if primary && (type?.cardType === 'rssFeed' || (!definition?.settingsComponent && definition?.onUrlHandler))}
 	<SourceSettings bind:item {onclose} />
 {:else if type?.cardType === 'rssFeed'}
 	<SettingsField label="Title">
@@ -147,4 +192,10 @@
 {:else if definition?.settingsComponent}
 	<definition.settingsComponent bind:item {onclose} />
 {/if}
+{#if primary && !changeVideo && type?.cardType === 'blueskyPost'}<Button
+		variant="secondary"
+		onclick={() => (changeVideo = true)}
+	>
+		Change video
+	</Button>{/if}
 {#if error}<p role="alert" class="text-sm text-red-600 dark:text-red-400">{error}</p>{/if}

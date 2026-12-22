@@ -1,5 +1,8 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
+import { savedSection } from './fixtures/saved-section.ts';
+import { start } from './fixtures/start.ts';
+
 async function center(locator: Locator) {
 	const { x, y, width, height } = (await locator.boundingBox())!;
 	return { x: x + width / 2, y: y + height / 2 };
@@ -15,16 +18,8 @@ async function drag(page: Page, locator: Locator, end: { x: number; y: number })
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function open(page: Page, name: string) {
-	await button(page, 'Start editing').click();
-	await button(page, 'Structure').click();
-	await page.getByRole('radio', { name: 'Advanced' }).click();
-	if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape');
-	else await button(page, 'Structure').click();
-	await button(page, 'Add').click();
-	await button(page, 'Sections').click();
-	const search = page.getByRole('searchbox', { name: 'Search sections' });
-	await search.fill(name);
-	await search.press('Enter');
+	await start(page);
+	await savedSection(page, name === 'Collage' ? 'collage' : 'zine');
 	await expect(button(page, 'Photo')).toBeVisible();
 }
 
@@ -44,7 +39,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 			throw new Error(`Unexpected request: ${req.url()}`);
 	});
 	await page.goto('/edit/try');
-	await expect(page.getByRole('heading', { name: 'Let’s make your page.' })).toBeVisible({
+	await expect(button(page, 'Start editing: Blank')).toBeVisible({
 		timeout: 60000
 	});
 });

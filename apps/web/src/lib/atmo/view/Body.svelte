@@ -67,7 +67,14 @@
 		{#if body.events}
 			<FeedEvents entries={body.entries} events={body.events} view={body.view} />
 		{:else}
-			<List entries={body.entries} view={body.view} carousel={body.postCarousel} fill />
+			<List
+				entries={body.entries}
+				view={body.view}
+				writing={body.writing}
+				photoLimit={body.photoLimit}
+				carousel={body.postCarousel}
+				fill
+			/>
 		{/if}
 	</div>
 {:else if body.kind === 'document'}

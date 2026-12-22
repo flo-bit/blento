@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Button, Icon } from '@atmo-dev/kit';
-	import { isConnected } from '#lib/page-editor/integrations.ts';
+	import { mediaClock } from './clock.svelte.ts';
 	import {
 		Images,
 		Plus,
@@ -24,8 +24,8 @@
 	import { controlsFor } from '#lib/page-editor/canvas/controls.ts';
 	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import { getPageHost } from '#lib/page/context.ts';
-	import { photo, preferences } from './media.ts';
-	import { album } from './grain.ts';
+	import { preferences } from './media.ts';
+	import { mediaItems, type MediaItem } from './items.ts';
 	import { accepts, upload, validImage } from './upload.ts';
 	import Layout from './Layout.svelte';
 	import Adjust from '../adjust.svelte';
@@ -53,7 +53,7 @@
 		const cell = tile.getBoundingClientRect().width;
 		return (dx: number) => (width + gap) / Math.max(1, cell + gap + dx);
 	}
-	const manualGallery = $derived(kind === 'gallery' && !isConnected(section));
+	const manualGallery = $derived(kind === 'gallery');
 	let nodes = $derived(section.children ?? []);
 	let selected = $derived(nodes.findIndex((node) => node.id === ed.selected));
 	let active = $derived(nodes[selected]);
@@ -66,16 +66,27 @@
 		!node.generatedChildren &&
 		!ed.cardFeed(node);
 	const needsTools = $derived(kind !== 'carousel' || nodes.some((node) => !imageSlide(node)));
-	const albums = $derived(
-		nodes.map((node) => {
-			const leaf = leaves.get(node.id);
-			return leaf && kind === 'gallery' ? album(leaf, host) : undefined;
-		})
+	const clock = mediaClock(
+		() =>
+			(kind === 'carousel' || manualGallery) &&
+			nodes.some((node) => {
+				const body = leaves.get(node.id)?.body;
+				return body?.kind === 'list' && !!body.events;
+			})
 	);
-	let photos = $derived(
-		nodes.map((node, i) => {
+	const slides = $derived(
+		nodes.flatMap((node, index) => {
 			const leaf = leaves.get(node.id);
-			return leaf && kind === 'gallery' ? (albums[i]?.cover ?? photo(leaf, host)) : null;
+			const items: MediaItem[] = leaf
+				? mediaItems(leaf, host, kind, clock())
+				: [{ id: node.id, parent: node.id }];
+			return items.map((item, offset) => ({
+				...item,
+				node,
+				index,
+				offset,
+				group: item.group || (node.generatedChildren ? ed.nameOf(node) : undefined)
+			}));
 		})
 	);
 	let views = $state<Record<string, Leaf>>({});
@@ -86,18 +97,21 @@
 	let over = $state(false);
 	let dragging = $state<string | null>(null);
 	let target = $state<string | null>(null);
-	let origin: { page: string; id: string; replace?: string } | undefined;
+	let origin: { page: string; section: PageNode; replace?: string } | undefined;
 	const cell = { x: 0, y: 0, width: 1, height: 1 };
 	function choose(replace?: string) {
-		origin = { page: ed.open, id: section.id, replace };
+		origin = { page: ed.open, section, replace };
 		const picker = replace ? replacement : input;
 		picker.value = '';
 		picker.click();
 	}
 	function receive(files: FileList | null, replace = false) {
-		if (!files?.length || (origin && (origin.page !== ed.open || origin.id !== section.id))) return;
+		const started = origin;
+		origin = undefined;
+		if (!files?.length || (started && (started.page !== ed.open || started.section !== section)))
+			return;
 		if (replace) {
-			const old = nodes.find((node) => node.id === origin?.replace);
+			const old = nodes.find((node) => node.id === started?.replace);
 			if (old && validImage(files[0])) ed.addImageFile(files[0], old);
 			else ed.say('Choose an image up to 10 MB.');
 		} else upload(ed, section, Array.from(files));
@@ -190,7 +204,10 @@
 		const hover = document
 			.elementFromPoint(e.clientX, e.clientY)
 			?.closest<HTMLElement>('[data-media-id]');
-		target = hover && wrapper.contains(hover) ? (hover.dataset.mediaId ?? null) : null;
+		target =
+			hover && wrapper.contains(hover)
+				? (slides.find((s) => s.id === hover.dataset.mediaId)?.parent ?? null)
+				: null;
 	}
 	function finish(cancel = false) {
 		cancelAnimationFrame(scroller);
@@ -277,7 +294,7 @@
 			>
 				<Icon img={Plus} size={17} />Add photos
 			</Button>
-			{#if !nodes.length && !ed.contentOnly}
+			{#if !ed.contentOnly}
 				<Button
 					data-free
 					variant="ghost"
@@ -286,7 +303,7 @@
 						onslot(section, cell);
 					}}
 				>
-					Connect a source
+					Add content
 				</Button>
 			{/if}
 		</div>
@@ -296,8 +313,8 @@
 			trailing={kind === 'carousel' ? addSlide : undefined}
 			{kind}
 			{prefs}
-			ids={nodes.map((node) => node.id)}
-			ratios={photos.map((p) => p?.ratio ?? 0)}
+			ids={slides.map((s) => s.id)}
+			ratios={slides.map((s) => s.picture?.ratio ?? 0)}
 			editing
 		>
 			{#snippet boundaries(columns, limit, gap, width)}
@@ -359,7 +376,7 @@
 								/>
 							</div>
 						{/if}
-						{#if nodes.length > 1}<div
+						{#if slides.length > 1}<div
 								class="gap-boundary"
 								class:corner={prefs.layout === 'Grid'}
 								class:edge={columns === 1}
@@ -385,19 +402,18 @@
 				{/if}
 			{/snippet}
 			{#snippet children(i)}
-				{@const node = nodes[i]}
-				{@const leaf = leaves.get(node.id) ?? null}
-				{@const item = photos[i]}
-				{@const selectedHere = selected === i}
+				{@const { node, leaf, picture: item, index, group, offset, message } = slides[i]}
+				{@const selectedHere = selected === index}
 				{@const controls = controlsFor(ed.typeOf(node), false, touch)}
 				{@const galleryPhoto =
 					manualGallery &&
-					!albums[i] &&
+					!group &&
 					!node.generatedChildren &&
 					!ed.cardFeed(node) &&
 					(controls.image ||
 						!!item?.src ||
-						node.presentation?.$type === 'page.atmo.presentation#image')}
+						(!controls.link && node.presentation?.$type === 'page.atmo.presentation#image'))}
+				{@const tileCard = manualGallery && !galleryPhoto && !group}
 				{@const selectedPhoto = selectedHere && imageSlide(node)}
 				{@const removable = selectedPhoto && !ed.contentOnly}
 				{#snippet caption()}
@@ -410,7 +426,7 @@
 						onchange={(label) => ed.setLabel(node, label)}
 					/>
 				{/snippet}
-				{#if kind === 'carousel' && !ed.contentOnly}
+				{#if kind === 'carousel' && !ed.contentOnly && !offset}
 					<button
 						type="button"
 						data-free
@@ -419,7 +435,7 @@
 						style:left="calc(var(--gap) / -2)"
 						onclick={(event) => {
 							event.stopPropagation();
-							onslot(section, { index: i });
+							onslot(section, { index });
 						}}
 					>
 						<Icon img={Plus} size={16} />
@@ -432,11 +448,14 @@
 					class:marked={target === node.id && dragging !== node.id}
 					class:gallery={kind === 'gallery'}
 					class:ticker={kind === 'marquee'}
-					class:carousel={kind === 'carousel'}
-					class:lowerGrip={kind === 'carousel' && (controls.text || node.label || controls.image)}
+					class:carousel={kind === 'carousel' || (manualGallery && !item && !message)}
+					class:lowerGrip={(kind === 'carousel' || tileCard) &&
+						(controls.text || node.label || controls.image)}
 					role="button"
 					tabindex="0"
-					aria-label={`${ed.nameOf(node)} ${i + 1}`}
+					aria-label={group
+						? `${ed.nameOf(node)} group, item ${offset + 1}`
+						: `${ed.nameOf(node)} ${i + 1}`}
 					aria-pressed={selectedHere}
 					onclickcapture={(event) => {
 						if (event.target instanceof Element && event.target.closest('a'))
@@ -445,34 +464,34 @@
 					onclick={(event) => {
 						event.stopPropagation();
 						// With no image to anchor InlineCrop, open settings on the tile itself.
-						ed.select(node.id, galleryPhoto && !item?.src);
+						ed.select(node.id, !!group || (galleryPhoto && !item?.src));
 					}}
 					onkeydown={(e) => keys(e, node)}
 					use:photoDrop={{
 						disabled: kind !== 'gallery',
-						replace: albums[i] ? undefined : (file) => swap(node, file),
+						replace: galleryPhoto ? (file) => swap(node, file) : undefined,
 						add: (files) => upload(ed, section, files)
 					}}
 				>
-					{#if kind === 'gallery' && item}
+					{#if group && selectedHere}<span
+							class="pointer-events-none absolute inset-x-1 bottom-2 z-10 mx-auto w-fit max-w-full truncate rounded-full bg-black/70 px-2 py-1 text-xs text-white"
+						>
+							{ed.nameOf(node)} group
+						</span>{/if}
+					{#if item}
 						<Picture
 							{item}
 							{prefs}
 							editing
-							caption={selectedHere || (prefs.captions && item.caption) ? caption : undefined}
+							caption={!group && (selectedHere || (prefs.captions && item.caption))
+								? caption
+								: undefined}
 						/>
-						{@const source = albums[i]}
-						{#if source}
-							<span
-								class="absolute inset-x-2 top-2 truncate rounded-lg bg-black/70 px-2 py-1 text-center text-xs text-white"
-							>
-								{source.title} · {source.photos.length
-									? `${source.photos.length} photos`
-									: source.message}
-							</span>
-						{:else if item.src}
+						{#if !group && item.src}
 							<InlineCrop {ed} {node} placement="tile" />
 						{/if}
+					{:else if group && message}
+						<span class="missing p-2 text-center text-sm">{message}</span>
 					{:else if kind === 'marquee' && leaf}
 						<div
 							class:line={controls.text || controls.link}
@@ -523,7 +542,7 @@
 								<div inert class="pointer-events-none contents">
 									<Body {leaf} section={{ kind: 'grid' }} />
 								</div>
-								{#if controls.image}<InlineCrop {ed} {node} />{:else}<CardActions
+								{#if controls.image}<InlineCrop {ed} {node} />{:else if !group}<CardActions
 										{ed}
 										{node}
 										row={false}
@@ -544,7 +563,21 @@
 					{:else}<span class="text-sm opacity-60" class:missing={galleryPhoto}>
 							{ed.nameOf(node)}
 						</span>{/if}
-					{#if selectedHere && galleryPhoto}
+					{#if selectedHere && group}
+						{#if !ed.contentOnly}<button
+								class="tool settings"
+								type="button"
+								data-remove
+								aria-label="Remove {ed.nameOf(node)} group"
+								title="Remove group"
+								onclick={(event) => {
+									event.stopPropagation();
+									ed.remove(node.id);
+								}}
+							>
+								<Icon img={Trash2} size={16} />
+							</button>{/if}
+					{:else if selectedHere && galleryPhoto}
 						{#if !ed.contentOnly && !ed.settingsOpen}
 							<button
 								type="button"
@@ -573,7 +606,7 @@
 						>
 							<Icon img={X} size={16} />
 						</button>
-					{:else if selectedHere && !selectedPhoto && !(kind === 'gallery' && item?.src && !albums[i])}
+					{:else if selectedHere && !selectedPhoto && !(kind === 'gallery' && item?.src && !group)}
 						{#if controls.settings}
 							<button
 								class="tool settings"
@@ -615,7 +648,7 @@
 	{/if}
 	{#if needsTools && kind !== 'gallery'}
 		<div class="media-tools" class:chosen={!!active}>
-			{#if active && !imageSlide(active)}
+			{#if active && !imageSlide(active) && !slides.some((s) => s.parent === active.id && s.group)}
 				{@const image = ed.typeOf(active)?.cardType === 'image'}
 				<!-- Only the buttons act; don't let a click in this group deselect their target. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -763,6 +796,27 @@
 	}
 	.editor :global(.tile):has(> .gallery) {
 		container: gallery-tile / size;
+	}
+	.editor :global([data-layout='Grid'] .tile):has(> .gallery) {
+		container-name: card gallery-tile;
+	}
+	/* The URL itself stays editable. Its extra hover hint must not intercept
+	   Settings or Crop when focus returns to a selected tile. */
+	.gallery[aria-pressed='true'] :global(.link-card .address-hint) {
+		display: none;
+	}
+	/* A background Link owns the top-right crop toggle. Leave it beside Settings. */
+	.gallery[aria-pressed='true'] :global(.with-background .crop-toggle) {
+		right: 44px;
+		top: 5px;
+	}
+	.gallery:has(:global(.with-background)):not(.lowerGrip) .grip {
+		left: 5px;
+		transform: none;
+	}
+	.gallery:has(:global(.link-card:not(.with-background) .link-icon)) .card-label {
+		left: 52px;
+		max-width: calc(100% - 94px);
 	}
 	.missing {
 		display: grid;

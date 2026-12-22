@@ -1,4 +1,11 @@
-import { fitPresentation, validateFeed, type Feed, type FeedSource } from '../page/feed.ts';
+import {
+	familyOfSource,
+	feedFamily,
+	fitPresentation,
+	validateFeed,
+	type Feed,
+	type FeedSource
+} from '../page/feed.ts';
 
 // Each inline edit is a whole, valid feed or an error. Nothing partial reaches the page.
 
@@ -61,6 +68,39 @@ export function withoutSource(feed: Feed, index: number): Feed {
 	return finish(
 		feed,
 		feed.sources.filter((_, i) => i !== index)
+	);
+}
+
+/** Existing per-source caps remain independently editable. New combinations share a limit. */
+export function sharedLimit(feed: Feed) {
+	return !!feedFamily(feed) && feed.sources.every((s) => s.count === Math.min(20, feed.count));
+}
+export function withSharedLimit(feed: Feed, count: number) {
+	return finish(
+		feed,
+		feed.sources.map((source) => ({ ...source, count: Math.min(count, 20) })),
+		count
+	);
+}
+export function withMedia(feed: Feed, index: number, media: boolean) {
+	// Mixed legacy feeds filter media posts. A deliberate single-account switch
+	// to Photos instead uses the same image count as a new Photos choice.
+	const photos = media && feed.sources.length === 1;
+	const changed = withSource(feed, index, {
+		mediaOnly: media || undefined,
+		photosOnly: photos || undefined
+	});
+	if (photos && changed.presentation !== 'carousel' && changed.presentation !== 'list')
+		changed.presentation = 'gallery';
+	return changed;
+}
+export function addCompatible(feed: Feed, source: FeedSource) {
+	if (!feedFamily(feed) || feedFamily(feed) !== familyOfSource(source))
+		throw new Error('Choose the same kind of content.');
+	return finish(
+		feed,
+		[...feed.sources, { ...source, count: Math.min(20, feed.count) }],
+		feed.count
 	);
 }
 

@@ -49,11 +49,18 @@
 		Undo2
 	} from '@sketchyicons/svelte';
 	import type { PageNode } from '@atmo-dev/kit/page';
-	import { bindingView, feedView, postCarousel, readFeed } from '../page/feed.ts';
+	import {
+		bindingView,
+		gallerySources,
+		photoLimit,
+		feedView,
+		postCarousel,
+		readFeed,
+		writingLayout
+	} from '../page/feed.ts';
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
-	import SourceEditor from './ui/SourceEditor.svelte';
 	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
@@ -96,7 +103,7 @@
 	import GuestTemplates from './ui/GuestTemplates.svelte';
 	import Chooser from './ui/Chooser.svelte';
 	import { pickerDrag, type PickerItem } from './picker-drag.ts';
-	import { acceptsContent, type Placement } from './placement.ts';
+	import { acceptsContent, integrationTarget, placement, type Placement } from './placement.ts';
 	import { isConnected } from './integrations.ts';
 	import FirstPage from './ui/FirstPage.svelte';
 	import LayoutGift from './ui/LayoutGift.svelte';
@@ -132,7 +139,6 @@
 	import { headerSlots, readHeader } from '#lib/page/header.ts';
 	import Preview from './canvas/Preview.svelte';
 	import SectionHandle from './canvas/SectionHandle.svelte';
-	import SourceControls from './ui/SourceControls.svelte';
 	import { layoutMotion } from './canvas/layout-motion.ts';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
@@ -265,7 +271,11 @@
 		untrack(() => contentFirst)
 	);
 	setContext(MapSnapshots, ed.mapSnapshots);
-	onMount(() => () => ed.mapSnapshots.dispose());
+	onMount(() => () => {
+		ed.mapSnapshots.dispose();
+		for (const url of ed.eventCovers) URL.revokeObjectURL(url);
+		ed.eventCovers.length = 0;
+	});
 	ed.checkDraftGeneration = host.drafts?.currentGeneration;
 	const draftConflict = $derived(storageConflict || ed.draftDiscarded);
 	editorCoverLinks(ed);
@@ -279,6 +289,8 @@
 		setProjects({ projects: () => ed.projects?.views });
 	}
 	guest?.setupNavigation?.(ed);
+	ed.canUploadVideo = () =>
+		!!(owner && v3.write && ed.did === initial.did && v3.doc.did === initial.did);
 	ed.ownerPds = () =>
 		owner && ed.did === initial.did && v3.doc.did === initial.did ? v3.pds : undefined;
 	if (!guest && host.viewer?.did === initial.did)
@@ -408,6 +420,9 @@
 							? {
 									...body,
 									view: feedView(feed.presentation, bindingView(node)),
+									writing: writingLayout(feed),
+									photoLimit: photoLimit(feed),
+									galleryPhotos: gallerySources(feed.sources) || undefined,
 									postCarousel: postCarousel(feed, guest ? undefined : ed.did)
 								}
 							: body;
@@ -1059,6 +1074,7 @@
 			root?.querySelector<HTMLElement>('[contenteditable=true], textarea')?.focus();
 	}
 	let appDrop = $state.raw<{
+		category?: 'music' | 'gallery';
 		id?: string;
 		family?: string;
 		initial?: string;
@@ -1066,12 +1082,11 @@
 	}>();
 	let stopDrag: (() => void) | undefined;
 	onDestroy(() => stopDrag?.());
-	function lift(event: PointerEvent, name: string, item: PickerItem) {
+	function lift(event: PointerEvent, _name: string, item: PickerItem) {
 		stopDrag?.();
 		stopDrag = pickerDrag(
 			ed,
 			event,
-			name,
 			item,
 			() => {
 				adding = null;
@@ -1095,7 +1110,10 @@
 						adding = 'elements';
 					}
 				} else {
-					appDrop = { id: item.app, initial: item.initial, target };
+					if ('app' in item) appDrop = { id: item.app, initial: item.initial, target };
+					else if (item.category === 'gallery' && target.collection)
+						appDrop = { id: 'grain', target };
+					else appDrop = { category: item.category, target };
 					adding = 'elements';
 				}
 			}
@@ -1413,7 +1431,17 @@
 			firstPublish ||
 			accountOpen ||
 			helpOpen ||
-			addressOpen
+			addressOpen,
+		(href) => {
+			add('elements');
+			if (ed.insertion) appDrop = { initial: href, target: ed.insertion };
+		},
+		(initial) => {
+			if (!integrationTarget(ed, placement(ed, 'global')).feeds) return false;
+			add('elements');
+			appDrop = { family: 'video', initial, target: ed.insertion! };
+			return true;
+		}
 	);
 	const titles: Record<AddKind, string> = {
 		elements: 'Add',
@@ -2113,6 +2141,7 @@
 														!(kind === 'card' && blockOptions(section).frame === 'bleed') &&
 														'px-4 pt-6 pb-8 lg:px-10',
 												kind === 'text' && 'text-section pt-6 pb-8',
+												kind === 'list' && !ed.contentOnly && 'pt-6 pb-4',
 												look.hidden && 'outline-base-400 outline-1 outline-dashed',
 												(look.width ?? section.style?.width) === 'narrow' &&
 													'mx-auto w-full max-w-xl',
@@ -2142,14 +2171,6 @@
 													hidden={!!look.hidden}
 													insert={(before) => add('sections', section, before)}
 												/>
-											{/if}
-											{#if !ed.contentOnly && isConnected(section)}
-												<div
-													class="bg-base-50 text-base-700 dark:bg-base-900 dark:text-base-200 relative mx-auto mb-2 flex h-8 w-fit max-w-full items-center rounded-full"
-													class:mt-6={kind === 'list'}
-												>
-													<SourceControls {ed} {section} />
-												</div>
 											{/if}
 											{#if isBlock(kind) && Block}
 												<Block
@@ -2277,40 +2298,6 @@
 				/>
 			{/if}
 		</ContextProvider>
-
-		{#if ed.sourceEditing}
-			{@const id = ed.sourceEditing}
-			{@const key = CSS.escape(id)}
-			{@const anchor = [
-				`[data-node="${key}"] [data-settings-button]`,
-				`[data-node="${key}"]`,
-				`[data-section="${key}"] [data-source-button]`,
-				`[data-section="${key}"]`
-			]
-				.map((selector) => document.querySelector<HTMLElement>(selector))
-				.find(Boolean)}
-			{#if anchor}
-				<Sheet
-					title="Sources"
-					{anchor}
-					align="start"
-					side={ed.find(id)?.parent ? cardSide(anchor) : 'bottom'}
-					bind:open={
-						() => true,
-						(value) => {
-							if (!value) ed.sourceEditing = undefined;
-						}
-					}
-				>
-					<SourceEditor
-						{ed}
-						{id}
-						layout={!!ed.find(id)?.parent}
-						onclose={() => (ed.sourceEditing = undefined)}
-					/>
-				</Sheet>
-			{/if}
-		{/if}
 
 		{#if ed.feedDraft}
 			{@const draft = ed.feedDraft}
@@ -2671,17 +2658,18 @@
 		background: var(--accent-700);
 		font: 500 0.8125rem/1.5 system-ui;
 	}
+	/* The footprint the card will take: its cell less the gutter, as the grid draws cards. */
 	main :global(section[data-transfer] [data-transfer-grid])::after {
 		content: '';
 		position: absolute;
 		pointer-events: none;
 		z-index: 20;
-		left: var(--drop-x);
-		top: var(--drop-y);
-		width: var(--drop-w);
-		height: var(--drop-h);
+		left: calc(var(--drop-x) + var(--drop-m, 0px));
+		top: calc(var(--drop-y) + var(--drop-m, 0px));
+		width: calc(var(--drop-w) - 2 * var(--drop-m, 0px));
+		height: calc(var(--drop-h) - 2 * var(--drop-m, 0px));
 		border: 2px dashed var(--accent-600);
-		border-radius: 1rem;
+		border-radius: var(--radius-card, 1rem);
 		background: color-mix(in srgb, var(--accent-500) 12%, transparent);
 	}
 	main :global([data-transfer] .canvas-frame)::after {

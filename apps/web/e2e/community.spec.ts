@@ -2,13 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-async function section(page: Page, name: string) {
-	await button(page, 'Add').click();
-	await button(page, 'Sections').click();
-	const panel = page.getByRole('dialog');
-	await panel.getByRole('searchbox', { name: 'Search sections' }).fill(name);
-	await panel.getByRole('button', { name, exact: true }).click();
-}
+import { savedSection } from './fixtures/saved-section.ts';
+import { start } from './fixtures/start.ts';
 
 test.beforeEach(async ({ page, baseURL }) => {
 	test.setTimeout(120000);
@@ -22,16 +17,13 @@ test.beforeEach(async ({ page, baseURL }) => {
 		return route.continue();
 	});
 	await page.goto(`${origin}/edit/try`);
-	await button(page, 'Start editing').click({ timeout: 60000 });
-	await button(page, 'Structure').click();
-	await page.getByRole('radio', { name: 'Advanced' }).click();
-	await button(page, 'Structure').click();
+	await start(page);
 });
 
 test('neighbors and ring use portable links and keep their order after reload', async ({
 	page
 }) => {
-	await section(page, 'Neighbors');
+	await savedSection(page, 'neighbors');
 	for (const [name, url] of [
 		['Rowan', 'rowan.example'],
 		['Ash', '@ash.example']
@@ -76,7 +68,7 @@ test('neighbors and ring use portable links and keep their order after reload', 
 	await button(page, 'Edit neighbors').click();
 	await page.getByRole('combobox', { name: 'Layout', exact: true }).selectOption('scraps');
 	await page.keyboard.press('Escape');
-	await section(page, 'Webring');
+	await savedSection(page, 'webring');
 	await page.getByLabel('Ring name').fill('Studio circle');
 	for (const url of ['next.example', 'previous.example']) {
 		await button(page, 'Add a site').click();
@@ -145,7 +137,7 @@ test('a hand-painted website button exports at native resolution and persists', 
 			}
 		});
 	});
-	await section(page, 'Website buttons');
+	await savedSection(page, 'buttons');
 	await button(page, 'Make an 88 × 31 button').click();
 	await page.getByLabel('Button label').fill('Me & You');
 	await page.getByLabel('Website or @handle').fill('studio.example');
@@ -196,7 +188,7 @@ test('a hand-painted website button exports at native resolution and persists', 
 test('Now and guestbook store a personal update and an existing post without writing', async ({
 	page
 }) => {
-	await section(page, 'Now');
+	await savedSection(page, 'now');
 	await button(page, '+ Reading').click();
 	await page.setViewportSize({ width: 320, height: 850 });
 	await page.getByLabel('Topic', { exact: true }).fill('Currently reading');
@@ -205,7 +197,7 @@ test('Now and guestbook store a personal update and an existing post without wri
 		.locator('[data-community=now]')
 		.screenshot({ path: test.info().outputPath('now-narrow.png') });
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await section(page, 'Guestbook');
+	await savedSection(page, 'guestbook');
 	await page
 		.getByLabel('Bluesky post URL')
 		.fill('https://bsky.app/profile/reader.example/post/3kabc');

@@ -10,7 +10,11 @@ import type { BlobRef, SourceReader } from '@atmo-dev/kit/page';
 /** A Svelte action on a link: long-press shows its QR code (Blento's `qrOverlay`). */
 export type QrAction = (
 	node: HTMLElement,
-	params?: { href?: string; context?: { title?: string; icon?: string; iconColor?: string } }
+	params?: {
+		href?: string;
+		disabled?: boolean;
+		context?: { title?: string; icon?: string; iconColor?: string };
+	}
 ) => { update?(params: unknown): void; destroy?(): void } | void;
 
 export interface PageViewHost {

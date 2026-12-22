@@ -33,7 +33,7 @@ const items = [
 	summary: 'A pocket sketchbook and a camera, just before sunset.',
 	...(i < 3 && { image: photo })
 }));
-const shots = '/tmp/atmo-connected-layouts';
+const shots = process.env.UPDATING_SHOTS ?? '/tmp/atmo-connected-layouts';
 const shot = (page: Page, name: string) =>
 	page.screenshot({ path: `${shots}/${name}.png` }).catch(() => {});
 
@@ -114,7 +114,7 @@ async function blueskySection(page: Page) {
 
 async function openSources(page: Page, section: ReturnType<Page['locator']>) {
 	await section.hover().catch(() => {});
-	await section.locator('[data-source-button]').click();
+	await section.locator('[data-settings]').click();
 	return page.locator('[data-source-editor]');
 }
 
@@ -133,38 +133,39 @@ for (const size of [
 		test('source and layout change the page at once, with Undo', async ({ page }) => {
 			const section = await blueskySection(page);
 			await section.click({ position: { x: 20, y: 40 } });
-			const trigger = section.locator('[data-source-button]');
-			await expect(trigger).toContainText('@river.example');
-			await expect(trigger).toHaveAccessibleName('Source: Bluesky @river.example');
+			const trigger = section.locator('[data-settings]');
+			await expect(trigger).toHaveAccessibleName('Edit Posts');
+			const activate = (item: typeof trigger) => (size.touch ? item.tap() : item.click());
 			const handle = section.locator('[data-section-handle]');
 			expect((await handle.boundingBox())!.width).toBeLessThanOrEqual(size.viewport.width);
 			await shot(page, `${size.name}-handle`);
 
 			// Layout: visual choices drawn from the current posts.
-			await section.locator('[data-layout-button]').click();
+			await activate(trigger);
 			const layouts = page.locator('[data-layout-choice]');
 			await expect(layouts).toHaveCount(5);
 			await expect(page.locator('[data-layout-choice=gallery]')).toHaveCount(0);
 			await shot(page, `${size.name}-layouts`);
-			await page.locator('[data-layout-choice=list]').click();
+			await activate(page.locator('[data-layout-choice=list]'));
 			await expect(section.locator('[data-feed-layout=list]')).toBeVisible();
-			await page.locator('[data-layout-choice=featured]').click();
+			await activate(page.locator('[data-layout-choice=featured]'));
 			await expect(section.locator('[data-feed-layout=featured]')).toBeVisible();
 			await page.keyboard.press('Escape');
-			await expect(section.locator('[data-layout-button]')).toHaveAccessibleName(
-				'Layout: Featured'
-			);
+			await expect(trigger).toHaveAccessibleName('Edit Posts');
 			await shot(page, `${size.name}-featured`);
 
 			// Source: count and kind apply at once; Undo restores each step.
-			const editor = await openSources(page, section);
+			await activate(trigger);
+			const editor = page.locator('[data-source-editor]');
 			await expect(editor).toContainText('@river.example');
+			await activate(editor.locator('[data-change]'));
+			await activate(editor.locator('[data-source-back]'));
 			await editor.getByRole('button', { name: 'Show fewer' }).first().click();
 			await editor.getByRole('button', { name: 'Show fewer' }).first().click();
 			await expect(editor.locator('output').first()).toHaveText('3');
 			await expect(section.locator('[data-feed-layout=featured] article')).toHaveCount(3);
 			await editor.getByRole('button', { name: 'Photos', exact: true }).click();
-			await expect(section).toContainText('Photo 0 from River');
+			await expect(section.locator('img[data-photo]')).toHaveCount(3);
 			await shot(page, `${size.name}-sources`);
 			await page.keyboard.press('Escape');
 			await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
@@ -203,12 +204,9 @@ test('Back keeps the selected tile, search and nested source controls in reach',
 	await button(page, 'Recent articles').click();
 	const section = page.locator('[data-section]').first();
 	const editor = await openSources(page, section);
-	await button(page, 'Add another source').click();
-	await button(page, 'RSS').click();
+	await button(page, 'Add another blog').click();
 	await button(page, 'Back').click();
-	await expect(button(page, 'RSS')).toBeFocused();
-	await button(page, 'Back').click();
-	await expect(button(page, 'Add another source')).toBeFocused();
+	await expect(button(page, 'Add another blog')).toBeFocused();
 	await editor.getByRole('button', { name: 'Show fewer' }).click();
 	await page.keyboard.press('Escape');
 	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
@@ -256,10 +254,10 @@ test('main search suggests cards without a lookup and hands the chosen address t
 	await page.locator('[data-plus]').click();
 	await expect(page.getByRole('heading', { name: 'Your content' })).toHaveCount(0);
 	await expect(button(page, 'teal.fm')).toHaveCount(0);
-	await button(page, 'More apps').click();
+	await button(page, 'Music').click();
 	await expect(button(page, 'teal.fm')).toBeVisible();
 	await button(page, 'Back').click();
-	await expect(button(page, 'More apps')).toBeFocused();
+	await expect(button(page, 'Music')).toBeFocused();
 	const search = page.getByPlaceholder('Search or paste a link');
 	for (const [url, type] of [
 		['https://open.spotify.com/album/abc', 'Spotify'],
@@ -413,21 +411,24 @@ test('change account: cancelling keeps the original, choosing replaces it', asyn
 	await page.keyboard.press('Escape');
 	await page.locator('[data-guest-draft=saved]').waitFor({ state: 'attached' });
 	await page.reload();
-	await expect(section.locator('[data-source-button]')).toContainText('@harbor.example');
+	await expect(await openSources(page, section)).toContainText('@harbor.example');
 });
 
-test('add another source, remove it, and keep Gallery protected', async ({ page }) => {
-	const section = await blueskySection(page);
+test('saved mixed sources remain editable without allowing new incompatible combinations', async ({
+	page
+}) => {
+	await page.route('**/src/routes/edit/try/+page.svelte*', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `export {default} from '/e2e/fixtures/OwnerEditor.svelte'`
+		})
+	);
+	await page.goto('/edit/try?picker&mixed');
+	const section = page.locator('[data-section=list]');
 	let editor = await openSources(page, section);
-	await editor.getByRole('button', { name: 'Add another source' }).click();
-	await editor.getByRole('button', { name: 'RSS', exact: true }).click();
-	await editor.getByLabel('RSS feed URL').fill(`${origin}/rss`);
-	await editor.getByRole('button', { name: 'Back', exact: true }).click();
-	await expect(section.locator('[data-source-button]')).toContainText('@river');
-	await editor.getByRole('button', { name: 'RSS', exact: true }).click();
-	await editor.getByLabel('RSS feed URL').fill(`${origin}/rss`);
-	await editor.getByRole('button', { name: /Recent items/ }).click();
-	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
+	await expect(editor.locator('[data-change]')).toHaveCount(2);
+	await expect(editor.locator('[data-add-source]')).toHaveCount(0);
+	await expect(editor.locator('output')).toHaveText(['3', '2', '4']);
 	await expect(section).toContainText(items[0].title);
 	await expect(editor).toContainText('Total');
 	await shot(page, 'desktop-mixed');
@@ -438,7 +439,7 @@ test('add another source, remove it, and keep Gallery protected', async ({ page 
 	await page.keyboard.press('Escape');
 	editor = await openSources(page, section);
 	await editor.getByRole('button', { name: /^Remove @river/ }).click();
-	await expect(section.locator('[data-source-button]')).toContainText('journal.example');
+	await expect(editor).toContainText('journal.example');
 	await expect(section).not.toContainText('Post 0 from River');
 	await page.keyboard.press('Escape');
 	await section.locator('[data-layout-button]').click();
@@ -451,7 +452,7 @@ test('add another source, remove it, and keep Gallery protected', async ({ page 
 	// Undo brings River back with the mixed list.
 	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
 	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
-	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
+	await expect((await openSources(page, section)).locator('output')).toHaveText(['3', '2', '4']);
 });
 
 test('a photo gallery switches to Grid only when photos are turned off', async ({ page }) => {
@@ -465,7 +466,7 @@ test('a photo gallery switches to Grid only when photos are turned off', async (
 	await expect(section.locator('img[alt="Photo 0"]')).toBeVisible();
 	editor = await openSources(page, section);
 	await editor.getByRole('button', { name: 'Posts', exact: true }).click();
-	await expect(section.locator('[data-layout-button]')).toHaveAccessibleName('Layout: Grid');
+	await expect(editor.locator('[data-layout-choice=grid]')).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByText('Gallery only shows photos')).toBeVisible();
 });
 
@@ -482,7 +483,7 @@ test('a connected tile edits its source and layout in place', async ({ page }) =
 	const card = page.locator('[data-node]').filter({ hasText: 'Post 0 from River' });
 	await expect(card).toBeVisible();
 	await card.hover();
-	await button(page, 'Edit live content').click();
+	await button(page, 'Edit Posts').click();
 	const editor = page.locator('[data-source-editor]');
 	await expect(editor).toContainText('@river.example');
 	await editor.locator('[data-layout-choice=list]').click();
@@ -501,19 +502,14 @@ test('a connected tile edits its source and layout in place', async ({ page }) =
 test('a slow account lookup never writes after Back or to another source', async ({ page }) => {
 	const section = await blueskySection(page);
 	const editor = await openSources(page, section);
-	await editor.getByRole('button', { name: 'Add another source' }).click();
-	await editor.getByRole('button', { name: 'Bluesky', exact: true }).click();
-	await editor.getByRole('button', { name: 'Change', exact: true }).click();
+	await editor.getByRole('button', { name: 'Add another account' }).click();
 	const field = editor.getByPlaceholder(/Handle/);
 	await field.fill(second.handle);
 	await field.press('Enter');
-	await editor.locator('[data-action-row]').filter({ hasText: 'Recent posts' }).click();
-	await expect(section.locator('[data-source-button]')).toContainText('2 sources');
-	const sources = () => section.locator('[data-source-button]').getAttribute('aria-label');
-	await expect(section.locator('[data-source-button]')).toHaveAttribute(
-		'aria-label',
-		'Sources: Bluesky @river.example, Bluesky @harbor.example'
-	);
+	await expect(editor.locator('[data-change]')).toHaveCount(2);
+	await expect(editor).toContainText('@harbor.example');
+	const sources = () => section.innerText();
+	await expect(section).toContainText('from Harbor');
 	const before = await sources();
 
 	// Back while the lookup is pending: nothing changes when it answers.
@@ -537,8 +533,6 @@ test('a slow account lookup never writes after Back or to another source', async
 	await again.getByRole('button', { name: 'Change @harbor.example' }).click();
 	await again.getByPlaceholder(/Handle/).fill(late.handle);
 	await again.getByRole('button', { name: 'Use' }).click();
-	await expect(section.locator('[data-source-button]')).toHaveAttribute(
-		'aria-label',
-		/@river\.example.*@late\.example/
-	);
+	await expect(again).toContainText('@late.example');
+	await expect(again).toContainText('@river.example');
 });

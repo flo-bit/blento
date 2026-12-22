@@ -17,11 +17,13 @@
 	import { SettingsTextSize, SettingsToggle } from '#lib/cards/_settings/index.ts';
 	import { textSizeClasses } from '../../page/cards/text/styles.ts';
 	import { textSizeClasses as headingSizes } from '../../page/cards/section/styles.ts';
+	import { articleStyle } from '#lib/page/article.ts';
 	import CardFields from './CardFields.svelte';
 	import Destination from './Destination.svelte';
 	import { readDestination } from '../destination.ts';
 	import { controlsFor } from '../canvas/controls.ts';
 	import { toUri, type PageNode } from '@atmo-dev/kit/page';
+	import SourceEditor from './SourceEditor.svelte';
 	import { readFeed } from '../../page/feed.ts';
 	import CardColor from './CardColor.svelte';
 	import CardLook from './CardLook.svelte';
@@ -62,6 +64,15 @@
 		solo ? solo.boxed : !!where?.parent && sections[kindOf(where.parent)].view === 'grid'
 	);
 	let controls = $derived(controlsFor(type, grid));
+	let feed = $derived(isSection ? readFeed(node) : ed.cardFeed(node));
+	// Tile cards have a fixed frame like Grid cards, but no individually editable size.
+	const tileCard = $derived(
+		where?.parent?.preset === 'gallery' &&
+			!!type &&
+			!controls.image &&
+			!feed &&
+			type.cardType !== 'grain-gallery'
+	);
 	const canChangeRatio = $derived.by(() => {
 		const parent = where?.parent;
 		if (!parent) return false;
@@ -81,7 +92,6 @@
 		node.style?.surface ??
 			(!grid && (controls.text || controls.social) ? 'transparent' : (type?.defaultColor ?? 'base'))
 	);
-	let feed = $derived(isSection ? readFeed(node) : ed.cardFeed(node));
 </script>
 
 <div class="grid gap-4">
@@ -99,9 +109,7 @@
 				/>{/if}
 		{:else if kind === 'grid' || kind === 'links' || kind === 'canvas'}<!-- Tools on the canvas. -->
 		{:else if feed}
-			<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>
-				Edit source
-			</Button>
+			<SourceEditor {ed} id={node.id} layout onclose={() => (ed.settingsOpen = false)} />
 		{:else if kind !== 'profile' && kind !== 'text'}<p
 				class="text-base-600 dark:text-base-400 text-[.8125rem]"
 			>
@@ -129,7 +137,7 @@
 			</div>
 		{/if}
 	{:else if feed}
-		<Button variant="secondary" onclick={() => feed && ed.openFeed(feed, node)}>Edit source</Button>
+		<SourceEditor {ed} id={node.id} layout onclose={() => (ed.settingsOpen = false)} />
 		{#if grid && touch && !solo && !ed.contentOnly}<CardSize {ed} {node} />{/if}
 		{#if grid}<CardColor {ed} {node} {surface} button={false} />{/if}
 	{:else}
@@ -231,7 +239,7 @@
 					oninput={(event) => format({ fontSize: event.currentTarget.value })}
 				/>
 			</label>
-		{:else if type?.type === 'link' && grid}
+		{:else if type?.type === 'link' && (grid || tileCard)}
 			{@const data = ed.settingsOf(node)}
 			{#if data.favicon}<Button
 					variant="secondary"
@@ -253,7 +261,7 @@
 						Remove
 					</Button>{/if}
 			</div>
-			{#if data.image}
+			{#if data.image && !articleStyle(node)}
 				<SettingsToggle
 					label="Fill the card with the preview image"
 					checked={!!data.showBackgroundImage}
@@ -287,5 +295,12 @@
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
 	{/if}
-	{#if !isSection && !ed.contentOnly}<CardTransfer {ed} id={node.id} />{/if}
+	{#if !isSection && !ed.contentOnly}
+		<CardTransfer {ed} id={node.id} />
+		{#if tileCard}
+			<Button size="sm" variant="ghost" class="red gap-1.5" onclick={() => ed.remove(node.id)}>
+				<Icon img={Trash2} size={15} />Delete {ed.nameOf(node)}
+			</Button>
+		{/if}
+	{/if}
 </div>

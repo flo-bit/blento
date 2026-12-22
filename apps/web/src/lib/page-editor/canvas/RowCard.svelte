@@ -66,7 +66,7 @@
 	]}
 	onclick={(event) => {
 		event.stopPropagation();
-		ed.select(node.id);
+		ed.select(node.id, !!feed);
 	}}
 	onkeydown={keys}
 >
@@ -86,10 +86,16 @@
 		</ListSurface>
 	{/if}
 	{#if selected && !ed.contentOnly}
+		{#if feed}<span
+				class="bg-base-50 dark:bg-base-900 pointer-events-none absolute -top-3 left-7 rounded-full px-2 py-1 text-xs"
+			>
+				{ed.nameOf(node)} group
+			</span>{/if}
 		<button
 			type="button"
 			data-remove
-			aria-label="Delete {ed.nameOf(node)}"
+			aria-label={feed ? `Remove ${ed.nameOf(node)} group` : `Delete ${ed.nameOf(node)}`}
+			title={feed ? 'Remove group' : undefined}
 			class={[
 				handle,
 				'-top-3 -left-3 cursor-pointer hover:text-red-500',

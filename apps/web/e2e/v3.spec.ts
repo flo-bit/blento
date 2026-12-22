@@ -155,7 +155,7 @@ test('adds an element of each group, edits text inline, undoes', async ({ page }
 	await page.getByRole('button', { name: 'Card', exact: true }).click();
 	await shot(page, '62-elements');
 	await page.getByLabel('Search, or paste a link').fill('music');
-	await expect(page.getByRole('option').filter({ hasText: 'Spotify' })).toBeVisible();
+	await expect(page.getByRole('option', { name: 'Music', exact: true })).toBeVisible();
 	await shot(page, '63-elements-search');
 	await page
 		.getByLabel('Search, or paste a link')
