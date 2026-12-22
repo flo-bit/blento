@@ -9,6 +9,8 @@ import {
 import { tick } from 'svelte';
 import { cellOf, contentOf, kindOf, newGrid, type Cell } from './document.ts';
 import type { EditorState } from './editor.svelte.ts';
+import { blockOptions } from '../page/blocks.ts';
+import { preferences } from '../page/media-layout.ts';
 import { gallerySources, configuredFeed } from '../page/feed.ts';
 import { isConnected } from './integrations.ts';
 import { dropCard, isCanvas, placeCard } from '../page/canvas.ts';
@@ -47,8 +49,15 @@ export type Destination = {
 	index?: number;
 	point?: { x: number; y: number };
 };
+/** Tiles and Carousel share the same card and grouped-source capabilities. */
+export function cardKind(section: PageNode) {
+	const kind = kindOf(section);
+	return kind === 'gallery' && preferences(blockOptions(section)).layout === 'Grid'
+		? 'carousel'
+		: kind;
+}
 export function fitsSection(section: PageNode, element: Element) {
-	return fits(kindOf(section), element);
+	return fits(cardKind(section), element);
 }
 function transferable(section: PageNode) {
 	return (
@@ -66,7 +75,7 @@ export function fitsCard(kind: ReturnType<typeof kindOf>, element: Element, node
 	);
 }
 export function accepts(section: PageNode, card: Card) {
-	return transferable(section) && fitsCard(kindOf(section), card.element, card.node);
+	return transferable(section) && fitsCard(cardKind(section), card.element, card.node);
 }
 
 // A Canvas host and its child leave together. Keep the rest of the board's pending uploads.

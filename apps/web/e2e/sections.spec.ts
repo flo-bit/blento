@@ -568,7 +568,10 @@ test('Gallery and Carousel share a single scrolling layout row in Structure at 3
 		.getByRole('radio')
 		.evaluateAll((buttons) => buttons.map((el) => el.offsetTop));
 	expect(new Set(tops).size).toBe(1);
-	const carousel = change.getByRole('radio', { name: 'Carousel' });
+	await expect(change.getByRole('radio', { name: 'Carousel' })).toHaveCount(0);
+	const carousel = page
+		.getByRole('group', { name: 'Gallery presentation' })
+		.getByRole('radio', { name: 'Carousel' });
 	await carousel.click();
 	await expect(carousel).toBeChecked();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

@@ -74,6 +74,7 @@ import { hasAdapter, loadCardData, publicationUrl } from './cards.server.ts';
 import { sourceContext } from './sources.server.ts';
 import {
 	configuredFeed,
+	gallerySources,
 	photoLimit,
 	feedView,
 	postCarousel,
@@ -872,6 +873,7 @@ export async function loadView(options: ViewOptions): Promise<RenderedView> {
 				const view = feedView(feed?.presentation, listView(node));
 				const limit = photoLimit(feed);
 				if (limit) body.photoLimit = limit;
+				if (feed && gallerySources(feed.sources)) body.galleryPhotos = true;
 				const carousel = postCarousel(feed, did);
 				if (carousel) body.postCarousel = carousel;
 				if (writingLayout(feed)) body.writing = true;

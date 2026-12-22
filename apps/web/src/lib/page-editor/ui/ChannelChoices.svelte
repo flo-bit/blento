@@ -7,9 +7,11 @@
 	let {
 		channel,
 		action,
+		grouped = false,
 		onfeed
 	}: {
 		action?: string;
+		grouped?: boolean;
 		channel: { handle: string } | { id: string };
 		onfeed: (feed: Feed) => void;
 	} = $props();
@@ -52,8 +54,12 @@
 </p>
 <div class="grid gap-1" aria-busy={busy}>
 	{#if action}<ActionRow label={action} onclick={() => choose('grid')} />{:else}
-		<ActionRow label="Grid" hint="6 videos" onclick={() => choose('grid')} />
-		<ActionRow label="Carousel" hint="6 videos" onclick={() => choose('carousel')} />
+		{#if grouped}
+			<ActionRow label="Recent videos" hint="6 videos" onclick={() => choose('grid')} />
+		{:else}
+			<ActionRow label="Grid" hint="6 videos" onclick={() => choose('grid')} />
+			<ActionRow label="Carousel" hint="6 videos" onclick={() => choose('carousel')} />
+		{/if}
 		<ActionRow label="Latest video" hint="1 video" onclick={() => choose('latest')} />
 	{/if}
 </div>

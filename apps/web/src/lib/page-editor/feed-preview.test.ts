@@ -85,6 +85,8 @@ it.each([
 	['section', true],
 	['section', 'gallery'],
 	['section', 'writing'],
+	['gallery', 'stack'],
+	['gallery', 'gallery'],
 	['carousel', 'stack'],
 	['carousel', 'unset']
 ] as const)(
@@ -93,17 +95,15 @@ it.each([
 		const repo = new FakeRepo(did);
 		const doc = blankDocument(did, '3lcqwrgw7yy22');
 		const ed = new EditorState(openEditor(repo.host(), doc), async () => doc);
-		ed.start(
-			layout === 'split' || layout === 'section' || layout === 'carousel' ? 'links' : layout
-		);
-		if (layout === 'carousel') ed.addSection('links', 'carousel');
+		ed.start(layout === 'bento' ? layout : 'links');
+		if (layout === 'carousel' || layout === 'gallery') ed.addSection('links', layout);
 		if (layout === 'split') {
 			ed.setSeveral(true);
 			const section = ed.addSection('links', 'split');
 			ed.slot = { section, page: ed.open, split: 'media', original: ed.find(section)!.node };
 		}
 		const configured: Feed =
-			posts === 'writing' || layout === 'carousel'
+			posts === 'writing' || layout === 'carousel' || posts === 'stack'
 				? {
 						sources: [feed.sources[1]],
 						count: 2,
@@ -219,8 +219,10 @@ it.each([
 		}).body;
 		const html = render(Site, { props: { view, data } }).body;
 		for (const output of [preview, html]) {
-			if (layout === 'carousel') {
-				expect(output).toContain('data-layout="carousel"');
+			if (layout === 'carousel' || posts === 'stack') {
+				expect(output).toContain(
+					layout === 'gallery' ? 'data-layout="Grid"' : 'data-layout="carousel"'
+				);
 				expect(output).toContain('data-feed-layout="featured"');
 				expect(output).toContain('From the reader');
 				expect(output).not.toContain('class="writing ');

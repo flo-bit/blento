@@ -155,7 +155,8 @@ import {
 	type Entry,
 	type Placement
 } from './placement.ts';
-import { fitsCard, freeCell, withoutCanvasCard } from './compose.ts';
+import { layouts as photoLayouts, preferences } from '../page/media-layout.ts';
+import { cardKind, fitsCard, freeCell, withoutCanvasCard } from './compose.ts';
 import { cardSlot, replaceCard, type CardSlot } from '../page/card.ts';
 import {
 	elementFor,
@@ -549,7 +550,7 @@ export class EditorState {
 		const kind =
 			this.splitSlot || this.cardSlot || this.insertion?.implicit
 				? 'grid'
-				: kindOf(this.#target().section);
+				: cardKind(this.#target().section);
 		const target = this.insertion;
 		return elements.filter((entry) =>
 			target?.collection && !target.implicit ? acceptsContent(target, entry) : fits(kind, entry)
@@ -738,9 +739,9 @@ export class EditorState {
 		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
 			return { error: 'This section changed. Choose a card again.' };
 		if (!split && !solo) this.slot = null;
-		if (feed && !split && !solo && kindOf(section) === 'gallery' && !gallerySources(feed.sources))
+		if (feed && !split && !solo && cardKind(section) === 'gallery' && !gallerySources(feed.sources))
 			return { error: 'Choose photos for a gallery.' };
-		if (!fits(split || solo ? 'grid' : kindOf(section), entry))
+		if (!fits(split || solo ? 'grid' : cardKind(section), entry))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
 		const grid = sections[kindOf(section)].view === 'grid';
@@ -963,7 +964,7 @@ export class EditorState {
 		const at = this.find(original.id);
 		if (this.preview || at?.node !== original || !at.parent)
 			return 'This card changed. Choose it again.';
-		const section = kindOf(at.parent);
+		const section = cardKind(at.parent);
 		if (!fits(section === 'card' || section === 'split' ? 'grid' : section, element))
 			return 'That video does not fit here.';
 		const type = coreCardForNew(element.type.cardType, settings) ?? element.type;
@@ -1346,7 +1347,7 @@ export class EditorState {
 		const source = musicSource(text.includes('://') ? text : `https://${text}`, elements);
 		if (!source) return 'Enter a song, album or playlist link.';
 		const { element, settings } = source;
-		const kind = kindOf(at.parent);
+		const kind = cardKind(at.parent);
 		if (!fits(kind === 'card' || kind === 'split' ? 'grid' : kind, element))
 			return 'This player does not fit here.';
 		const patch = element.type.write(settings, {
@@ -1724,7 +1725,7 @@ export class EditorState {
 	moveChild(node: PageNode, by: number) {
 		const where = this.find(node.id);
 		if (!where?.parent) return;
-		const kind = kindOf(where.parent);
+		const kind = cardKind(where.parent);
 		const entry = elementFor(this.typeOf(node));
 		// Pre-existing large icons in Lists can still be reordered in place.
 		if (!fits(kind, entry) && !(kind === 'links' && entry?.type.type === 'bigsocial')) return;
@@ -1867,6 +1868,12 @@ export class EditorState {
 	setBlock(section: PageNode, patch: BlockOptions, key?: string) {
 		const current = this.find(section.id)?.node;
 		if (!current || current.preset !== section.preset) return false;
+		if (
+			kindOf(current) === 'gallery' &&
+			'layout' in patch &&
+			(current !== section || !this.canChangeLayout(current, 'gallery', preferences(patch).layout))
+		)
+			return false;
 		return this.replaceBlock(patchBlock(current, patch), undefined, key);
 	}
 	/** A compound content edit is one command, including all pending uploads in this subtree. */
@@ -1955,7 +1962,10 @@ export class EditorState {
 	/** One history step per edit. Edits with the same `key` in quick succession (a stepper
 	 * pressed several times) join one step. */
 	editFeed(node: PageNode, feed: Feed, key?: string) {
-		const current = this.find(node.id)?.node;
+		const at = this.find(node.id);
+		const current = at?.node;
+		if (at?.parent && cardKind(at.parent) === 'gallery' && !gallerySources(feed.sources))
+			return 'Choose Tiles or Carousel to show other sources.';
 		if (!current || !(readFeed(current) || this.cardFeed(current)))
 			return 'This feed is no longer available.';
 		try {
@@ -2034,9 +2044,14 @@ export class EditorState {
 	}
 	// Trying another layout and switching back should not rearrange a custom grid.
 	#previousGrid?: { page: string; section: string; children: PageNode[] };
-	canChangeLayout(section: PageNode, layout: SimpleLayout) {
+	canChangeLayout(
+		section: PageNode,
+		layout: SimpleLayout,
+		presentation?: (typeof photoLayouts)[number]
+	) {
 		const current = kindOf(section);
-		if (current === layout) return true;
+		if (current === layout && !presentation) return true;
+		if (section.generatedChildren || (current === 'grid' && !isEditableGrid(section))) return false;
 		if (!isSimpleLayout(current) || isRetired(layout)) return false;
 		// These layouts have roles (title, buttons, canvas slots) rather than interchangeable cards.
 		if (current === 'collage' || current === 'hero') {
@@ -2048,16 +2063,31 @@ export class EditorState {
 			)
 				return false;
 		}
+		const destination =
+			layout === 'gallery' && (presentation ?? preferences(blockOptions(section)).layout) === 'Grid'
+				? 'carousel'
+				: layout;
 		return !section.children?.some((child) => {
 			const element = elementFor(this.typeOf(child));
-			return !element || !fitsCard(layout, element, child);
+			return !element || !fitsCard(destination, element, child);
 		});
 	}
 	/** Conversions preserve every child, including pending media. Never flatten a designed section. */
-	setLayout(section: PageNode, layout: SimpleLayout) {
-		if (kindOf(section) === layout) return;
-		if (this.find(section.id)?.node !== section || !this.canChangeLayout(section, layout)) {
+	setLayout(section: PageNode, layout: SimpleLayout, presentation?: (typeof photoLayouts)[number]) {
+		if (
+			this.find(section.id)?.node !== section ||
+			!this.canChangeLayout(section, layout, presentation)
+		) {
 			this.say('This layout can’t show all your content. Add another layout instead.');
+			return;
+		}
+		if (kindOf(section) === layout) {
+			if (
+				layout === 'gallery' &&
+				presentation &&
+				preferences(blockOptions(section)).layout !== presentation
+			)
+				this.setBlock(section, { layout: presentation });
 			return;
 		}
 		const tasks = tasksOf(this.doc, this.page, everyId([section]));
@@ -2074,8 +2104,10 @@ export class EditorState {
 				return copy;
 			});
 			const style = { ...obj(section.style) };
+			if (layout === 'gallery' && presentation)
+				style.block = { ...blockOptions(section), layout: presentation };
 			if (layout === 'links') style.width = 'narrow';
-			else delete style.width;
+			else if (kindOf(section) === 'links' && style.width === 'narrow') delete style.width;
 			this.#runLayout(layout, {
 				name: 'replaceNode',
 				args: {

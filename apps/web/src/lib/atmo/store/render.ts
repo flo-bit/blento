@@ -77,7 +77,8 @@ import { safePath } from './links.ts';
  * 44: Render editorial articles and writing layouts for blog and RSS lists.
  */
 // 45: combined writing layouts and generated entries in media sections.
-export const RENDER_VERSION = 45;
+// 46: Gallery tiles can include cards and grouped non-photo sources.
+export const RENDER_VERSION = 46;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

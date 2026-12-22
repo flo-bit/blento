@@ -16,6 +16,7 @@
 		X,
 		type IconNode
 	} from '@sketchyicons/svelte';
+	import { cardKind } from '../compose.ts';
 	import { layoutGroups, layouts } from '../add-layouts.ts';
 	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks, needsDisclosure } from '../paste-links.ts';
@@ -172,6 +173,7 @@
 		target?.collection && kindOf(target.collection) === 'gallery' ? target.collection : undefined
 	);
 	const destination = $derived(integrationTarget(ed, target));
+	const grouped = $derived(!!target?.collection && cardKind(target.collection) === 'carousel');
 	const channels = $derived(
 		!!target && destination.feeds && !ed.splitSlot && ed.cardSlot?.card !== 'replace'
 	);
@@ -184,7 +186,7 @@
 		else if (
 			standalone ||
 			(target?.implicit &&
-				!['grid', 'links', 'canvas', 'carousel'].includes(kindOf(target.collection!)) &&
+				!['grid', 'links', 'canvas', 'carousel'].includes(cardKind(target.collection!)) &&
 				!(gallery && choice.feed.sources[0].mediaOnly))
 		) {
 			if (!ed.addList(choice.feed)) ed.say(changed);
@@ -883,7 +885,11 @@
 {:else if channelOnly}
 	{@render header('YouTube channel', elementOf('youtubeVideo')!.icon, undefined)}
 	<div bind:this={appPanel} class="grid min-h-0 gap-3 overflow-y-auto p-3">
-		<ChannelChoices channel={channelOnly} onfeed={(feed) => integrate({ kind: 'feed', feed })} />
+		<ChannelChoices
+			{grouped}
+			channel={channelOnly}
+			onfeed={(feed) => integrate({ kind: 'feed', feed })}
+		/>
 	</div>
 {:else if family?.key === 'video' && members.length}
 	{@render header('Video', members[0].icon, undefined)}
@@ -893,6 +899,7 @@
 			{onpick}
 			{onclose}
 			initial={family.prefill}
+			{grouped}
 			{livestream}
 			onfeed={channels ? (feed) => integrate({ kind: 'feed', feed }) : undefined}
 		/>

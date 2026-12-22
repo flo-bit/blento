@@ -17,12 +17,14 @@
 		onpick,
 		livestream,
 		initial,
+		grouped,
 		onfeed,
 		onclose
 	}: {
 		ed: EditorState;
 		node?: PageNode;
 		initial?: string;
+		grouped?: boolean;
 		onfeed?: (feed: Feed) => void;
 		livestream?: Element;
 		onpick?: (element: Element, settings?: Record<string, unknown>) => void;
@@ -73,7 +75,7 @@
 			oninput={() => (error = '')}
 		/>
 		{#if channel}
-			{#if onfeed}{#key address}<ChannelChoices {channel} {onfeed} />{/key}
+			{#if onfeed}{#key address}<ChannelChoices {channel} {grouped} {onfeed} />{/key}
 			{:else}<p class="text-sm">Use Add to show a channel. Choose a single video here.</p>{/if}
 		{:else}
 			<p class="text-base-500 text-sm">

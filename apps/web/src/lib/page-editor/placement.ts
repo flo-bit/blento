@@ -1,7 +1,7 @@
 import type { PageNode } from '@atmo-dev/kit/page';
 import type { EditorState } from './editor.svelte.ts';
 import type { IntegrationTarget } from './integrations.ts';
-import { cardSection, fitsSection, type Destination } from './compose.ts';
+import { cardKind, cardSection, fitsSection, type Destination } from './compose.ts';
 import { kindOf } from './document.ts';
 import { fits, type Element } from './registry.ts';
 
@@ -53,7 +53,7 @@ export function integrationTarget(
 	target?: Placement
 ): IntegrationTarget & { hasOwner: boolean } {
 	const section = target?.collection;
-	const kind = section && kindOf(section);
+	const kind = section && cardKind(section);
 	const gallery = kind === 'gallery' && !target?.implicit;
 	return {
 		hasOwner: !!ed.publications,

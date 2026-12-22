@@ -243,7 +243,7 @@ export function mediaTransfer(event: PointerEvent, ed: EditorState, section: Pag
 		(event.pointerType !== 'mouse' ||
 			section.children?.length !== 1 ||
 			el.closest(
-				'input,textarea,button,a,[contenteditable=true],.caption,.reposition,[role=slider]'
+				'input,textarea,button:not([data-draggable]),a,[contenteditable=true],.caption,.reposition,[role=slider]'
 			))
 	)
 		return;

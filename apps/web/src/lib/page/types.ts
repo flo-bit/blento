@@ -99,6 +99,7 @@ export interface Leaf {
 				view?: 'card' | 'compact' | import('./feed.ts').Presentation;
 				postCarousel?: { more?: string };
 				photoLimit?: number;
+				galleryPhotos?: true;
 				writing?: boolean;
 		  }
 		| { kind: 'document'; document: DocumentData | null }

@@ -100,6 +100,7 @@ describe('app choices', () => {
 	});
 	it('never replaces manual content, a changed target or an existing Grain gallery', () => {
 		const ed = gallery();
+		ed.setBlock(ed.section!, { layout: 'Slideshow' });
 		const original = ed.section!;
 		const galleryUri = `at://${actor}/social.grain.gallery/album`;
 		const grain = {

@@ -62,6 +62,41 @@ it('moves a link from Grid to Canvas and back without orphaning hosts or changin
 	await restored.restoreDrafts();
 	expect(restored.page.value).toEqual(ed.page.value);
 });
+it('round trips a mixed Grid through Tiles, Carousel and List without losing either placement or pending media', async () => {
+	const { ed, open } = fixture();
+	const section = () => ed.content[0];
+	ed.addFromUrl('https://example.org/studio');
+	ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
+	const before = section();
+	const tasks = ed.doc.tasks;
+	expect(tasks).toHaveLength(1);
+	const ids = before.children!.map((n) => n.id);
+	for (const mode of ['gallery', 'carousel', 'links', 'grid'] as const) {
+		ed.setLayout(section(), mode);
+		expect(section().preset).toBe(mode);
+		expect(section().children!.map((n) => n.id)).toEqual(ids);
+		expect(ed.doc.tasks).toEqual(tasks);
+	}
+	expect(section().children).toEqual(before.children);
+	ed.setLayout(section(), 'gallery');
+	const tiles = section();
+	ed.beginAdd('local', tiles);
+	ed.setLayout(tiles, 'carousel');
+	const carousel = section();
+	expect(ed.addFromUrl('https://example.org/stale')).toHaveProperty('error');
+	ed.endAdd();
+	ed.setLayout(tiles, 'gallery', 'Masonry');
+	expect(section()).toBe(carousel);
+	ed.undo();
+	expect(section()).toEqual(tiles);
+	ed.redo();
+	await ed.core.drafts.flush();
+	const restored = open();
+	await restored.restoreDrafts();
+	expect(restored.content[0]).toEqual(carousel);
+	expect(restored.doc.tasks.map((t) => t.node)).toEqual(tasks.map((t) => t.node));
+});
+
 it('pastes only complete lists of public addresses, not prose or credentials', () => {
 	const url = 'https://example.org/studio';
 	const record = `at://${owner}/example.test.record/123`;
@@ -263,6 +298,7 @@ it('uses only fitting Music cards and never falls back to images in a restricted
 		'spotify-list-embed'
 	]);
 	ed.addSection('links', 'gallery');
+	ed.setBlock(ed.section!, { layout: 'Justified' });
 	ed.beginAdd('local', ed.section);
 	const before = ed.page.value;
 	expect(
@@ -449,6 +485,8 @@ it('keeps grid neighbors and both arrangements intact and rejects incompatible t
 	ed.setSeveral(true);
 	const section = ed.addSection('links', 'gallery');
 	const current = cardOf(ed, id)!;
+	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
+	ed.setBlock(ed.section!, { layout: 'Masonry' });
 	expect(destinations(ed, current).some((o) => o.section === section)).toBe(false);
 	const before = ed.doc;
 	transfer(ed, current, { page: ed.open, section }, 'move');

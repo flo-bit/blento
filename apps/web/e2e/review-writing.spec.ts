@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { stories, origin } from './fixtures/writing.ts';
+import { presentation } from './fixtures/gallery.ts';
 import { start } from './fixtures/start.ts';
 const shots = process.env.WRITING_SHOTS;
 test.skip(!!process.env.E2E_PDS, 'Guest only');
@@ -82,8 +83,10 @@ test('a stack of articles converted to Carousel keeps the published slide style'
 	await button('Edit grid').press('Enter');
 	const layout = page.getByRole('group', { name: 'Layout', exact: true });
 	await expect(layout.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
-	await expect(layout.getByRole('radio', { name: 'Gallery', exact: true })).toHaveCount(0);
-	await layout.getByRole('radio', { name: 'Carousel', exact: true }).click();
+	await layout.getByRole('radio', { name: 'Gallery', exact: true }).click();
+	await expect(presentation(page, 'Masonry')).toBeDisabled();
+	await expect(page.locator('[data-layout=Grid] [data-feed-layout=featured]')).toHaveCount(5);
+	await presentation(page, 'Carousel').click();
 	await page.keyboard.press('Escape');
 	const slides = page.locator('[data-layout=carousel] [data-feed-layout=featured]');
 	for (const mode of ['Editor', 'Preview']) {

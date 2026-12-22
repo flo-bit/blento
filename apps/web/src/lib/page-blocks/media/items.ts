@@ -29,7 +29,7 @@ export function mediaItems(
 	if (kind !== 'gallery' && kind !== 'carousel') return [original];
 	const grain = album(leaf, host);
 	const gallery = kind === 'gallery';
-	if (grain || (body.kind === 'list' && (gallery || body.photoLimit))) {
+	if (grain || (body.kind === 'list' && ((gallery && body.galleryPhotos) || body.photoLimit))) {
 		const pictures = grain
 			? grain.photos
 			: body.kind === 'list'
@@ -75,5 +75,13 @@ export function mediaItems(
 	}
 	if (gallery && body.kind === 'fallback')
 		return [{ ...original, group: body.title, message: body.description || body.title }];
-	return [{ ...original, picture: gallery ? photo(leaf, host) : undefined }];
+	return [
+		{
+			...original,
+			picture:
+				gallery && (body.kind === 'image' || leaf.item.cardType === 'image')
+					? photo(leaf, host)
+					: undefined
+		}
+	];
 }

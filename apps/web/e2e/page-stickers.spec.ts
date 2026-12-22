@@ -90,7 +90,7 @@ test('a Filmstrip pin uses the visible rail instead of the editing controls at 3
 	);
 	await b(page, 'Structure').click();
 	await page.getByRole('tab', { name: 'Sections' }).click();
-	await page.getByRole('combobox', { name: 'Gallery layout' }).selectOption('Filmstrip');
+	await page.getByRole('radio', { name: 'Filmstrip' }).click();
 	await page.keyboard.press('Escape');
 	const rail = page.locator('[data-layout=Filmstrip]');
 	await expect(rail).toBeVisible();

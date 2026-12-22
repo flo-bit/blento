@@ -7,8 +7,12 @@ import { sections, type SectionKind } from '../page/sections.ts';
 const choices: [SectionKind, string, string, 'Arrangements' | 'Sections'][] = [
 	['grid', 'Grid', 'cards bento tiles mosaic', 'Arrangements'],
 	['links', 'List', 'links cards column stack rows', 'Arrangements'],
-	['gallery', 'Gallery', 'images photos portfolio slideshow masonry', 'Arrangements'],
-	['carousel', 'Carousel', 'slider horizontal scroll cards', 'Arrangements'],
+	[
+		'gallery',
+		'Gallery',
+		'images photos portfolio tiles masonry justified carousel slider horizontal scroll cards filmstrip slideshow',
+		'Arrangements'
+	],
 	['split', 'Split', 'columns two side by side feature about photo', 'Arrangements'],
 	['hero', 'Hero', 'banner headline introduction cover landing call to action', 'Sections'],
 	['quote', 'Quote', 'testimonial pull writing', 'Sections'],

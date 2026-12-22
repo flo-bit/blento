@@ -82,6 +82,7 @@ it.each(['global', 'local', 'seam'] as const)(
 		const cover = ed.addSection('links', 'hero');
 		ed.addSection('grid');
 		const gallery = ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Masonry' });
 		ed.currentId = entry === 'local' ? gallery : null;
 		ed.beginAdd(entry, entry === 'seam' ? ed.find(cover)!.node : undefined);
 		if (entry === 'local') {
@@ -99,6 +100,7 @@ it.each(['global', 'local', 'seam'] as const)(
 it('only an implicit collection allows incompatible content to fall back', () => {
 	const ed = blank();
 	ed.addSection('links', 'gallery');
+	ed.setBlock(ed.section!, { layout: 'Filmstrip' });
 	ed.beginAdd();
 	expect(link(ed)).toHaveProperty('error');
 	ed.currentId = null;
@@ -109,6 +111,7 @@ it('only an implicit collection allows incompatible content to fall back', () =>
 it('shares app eligibility between browsing and explicit drops without losing slot or implicit rules', () => {
 	const ed = blank();
 	ed.addSection('links', 'gallery');
+	ed.setBlock(ed.section!, { layout: 'Justified' });
 	const gallery = ed.content[0];
 	const explicit = integrationTarget(ed, placement(ed, 'local', gallery));
 	ed.beginAdd();
@@ -185,7 +188,7 @@ it('Lists accept ordinary profile links and groups, not standalone large icons',
 });
 
 it.each(['grid', 'links', 'carousel'] as const)(
-	'rejects Gallery without changing %s when a feed cannot supply photos',
+	'only Tiles can show non-photo feeds on converting %s to Gallery',
 	(layout) => {
 		const ed = blank();
 		const id = layout === 'grid' ? ed.addSection('grid') : ed.addSection('links', layout);
@@ -205,11 +208,22 @@ it.each(['grid', 'links', 'carousel'] as const)(
 			expect(ed.addFeedRow({ sources: batch, count: 2 })).toHaveProperty('id');
 			ed.endAdd();
 			const before = ed.doc;
-			expect.soft(ed.canChangeLayout(section(), 'gallery')).toBe(false);
-			ed.setLayout(section(), 'gallery');
-			expect(ed.doc).toBe(before);
+			for (const mode of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow'] as const) {
+				expect(ed.canChangeLayout(section(), 'gallery', mode)).toBe(false);
+				ed.setLayout(section(), 'gallery', mode);
+				expect(ed.doc).toBe(before);
+			}
 			ed.setLayout(empty, 'gallery');
 			expect(ed.doc).toBe(before);
+			const saved = section();
+			ed.setLayout(saved, 'gallery');
+			expect(kindOf(section())).toBe('gallery');
+			expect(ed.cardFeed(section().children![0])?.sources).toEqual(
+				ed.cardFeed(saved.children![0])?.sources
+			);
+			expect(ed.setBlock(section(), { layout: 'Masonry' })).toBe(false);
+			ed.undo();
+			expect(section()).toEqual(saved);
 			ed.undo();
 			expect(section()).toEqual(empty);
 		}

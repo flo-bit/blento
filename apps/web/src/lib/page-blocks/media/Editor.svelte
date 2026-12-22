@@ -68,7 +68,7 @@
 	const needsTools = $derived(kind !== 'carousel' || nodes.some((node) => !imageSlide(node)));
 	const clock = mediaClock(
 		() =>
-			kind === 'carousel' &&
+			(kind === 'carousel' || manualGallery) &&
 			nodes.some((node) => {
 				const body = leaves.get(node.id)?.body;
 				return body?.kind === 'list' && !!body.events;
@@ -97,18 +97,21 @@
 	let over = $state(false);
 	let dragging = $state<string | null>(null);
 	let target = $state<string | null>(null);
-	let origin: { page: string; id: string; replace?: string } | undefined;
+	let origin: { page: string; section: PageNode; replace?: string } | undefined;
 	const cell = { x: 0, y: 0, width: 1, height: 1 };
 	function choose(replace?: string) {
-		origin = { page: ed.open, id: section.id, replace };
+		origin = { page: ed.open, section, replace };
 		const picker = replace ? replacement : input;
 		picker.value = '';
 		picker.click();
 	}
 	function receive(files: FileList | null, replace = false) {
-		if (!files?.length || (origin && (origin.page !== ed.open || origin.id !== section.id))) return;
+		const started = origin;
+		origin = undefined;
+		if (!files?.length || (started && (started.page !== ed.open || started.section !== section)))
+			return;
 		if (replace) {
-			const old = nodes.find((node) => node.id === origin?.replace);
+			const old = nodes.find((node) => node.id === started?.replace);
 			if (old && validImage(files[0])) ed.addImageFile(files[0], old);
 			else ed.say('Choose an image up to 10 MB.');
 		} else upload(ed, section, Array.from(files));
@@ -444,7 +447,7 @@
 					class:marked={target === node.id && dragging !== node.id}
 					class:gallery={kind === 'gallery'}
 					class:ticker={kind === 'marquee'}
-					class:carousel={kind === 'carousel'}
+					class:carousel={kind === 'carousel' || (manualGallery && !item && !message)}
 					class:lowerGrip={kind === 'carousel' && (controls.text || node.label || controls.image)}
 					role="button"
 					tabindex="0"
@@ -464,7 +467,7 @@
 					onkeydown={(e) => keys(e, node)}
 					use:photoDrop={{
 						disabled: kind !== 'gallery',
-						replace: group ? undefined : (file) => swap(node, file),
+						replace: galleryPhoto ? (file) => swap(node, file) : undefined,
 						add: (files) => upload(ed, section, files)
 					}}
 				>
@@ -617,6 +620,20 @@
 								<Icon img={Ellipsis} size={19} />
 							</button>
 						{/if}
+					{/if}
+					{#if manualGallery && selectedHere && !galleryPhoto && !group && !ed.contentOnly}
+						<button
+							type="button"
+							class="tool left-[5px] cursor-pointer"
+							data-remove
+							aria-label={`Delete ${ed.nameOf(node)}`}
+							onclick={(event) => {
+								event.stopPropagation();
+								ed.remove(node.id);
+							}}
+						>
+							<Icon img={Trash2} size={16} />
+						</button>
 					{/if}
 					{#if nodes.length > 1}
 						<span

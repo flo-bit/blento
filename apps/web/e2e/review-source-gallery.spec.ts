@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { savedSection } from './fixtures/saved-section.ts';
+import { addCarousel } from './fixtures/gallery.ts';
 import { start } from './fixtures/start.ts';
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const actor = { did, handle: 'studio.example', displayName: 'Studio' };
@@ -70,20 +72,22 @@ test.beforeEach(async ({ page, baseURL }, info) => {
 	await start(page, 'Blank');
 });
 async function addLayout(page: Page, name: string) {
+	if (name === 'Canvas') return savedSection(page, 'canvas');
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
+	if (name === 'Carousel') return addCarousel(page);
 	await button(page, name).click();
 }
 async function addPhotos(page: Page, owner = false) {
 	const section = page.locator('[data-section=gallery]');
 	await section.getByRole('button', { name: 'Add content' }).click();
-	await button(page, 'Bluesky').click();
+	await page.locator('[data-tile=app-bluesky]').click();
 	if (!owner) {
 		const input = page.getByPlaceholder(/Handle/);
 		await input.fill(actor.handle);
 		await input.press('Enter');
 	}
-	await expect(page.getByRole('group', { name: 'Show' })).toHaveCount(0);
+	await button(page, 'Photos').click();
 	await button(page, 'Recent photos').click();
 }
 test('video-only responses keep a group editable without a nested video player', async ({

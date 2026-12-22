@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
+import { addCarousel, presentation } from './fixtures/gallery.ts';
+
 const photos = ['static/home/corgi.webp', 'static/home/up.webp', 'static/home/abbey-road.webp'];
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -20,6 +22,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 async function add(page: Page, name: string) {
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
+	if (name === 'Carousel') return addCarousel(page);
 	await button(page, name).and(page.locator('[data-tile]')).click();
 }
 
@@ -73,7 +76,7 @@ test('Gallery crop works on natural, scrolling and slideshow frames', async ({ p
 	await group.getByLabel('Upload images').setInputFiles(photos);
 	for (const layout of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
 		await button(page, 'Edit gallery').click();
-		await page.getByRole('combobox', { name: 'Gallery layout', exact: true }).selectOption(layout);
+		await presentation(page, layout).click();
 		await page.keyboard.press('Escape');
 		const tile = group.locator(`[data-layout=${layout}] [data-node]`).first();
 		const image = tile.locator('img');
@@ -168,7 +171,7 @@ test('Short masonry galleries fill the available columns at the original aspect 
 		.setInputFiles(['static/og-default.png', 'static/atmo/og-home.png', 'static/home/up.webp']);
 	await expect(group.locator('img[data-photo]')).toHaveCount(3);
 	await button(page, 'Edit gallery').click();
-	await page.getByRole('combobox', { name: 'Gallery layout', exact: true }).selectOption('Masonry');
+	await presentation(page, 'Masonry').click();
 	await page.keyboard.press('Escape');
 	const tiles = page.locator('[data-layout=Masonry] [data-media-id]');
 	const columns = () =>
@@ -207,9 +210,9 @@ test('Gallery accepts drops and adapts every layout without changing the album',
 	});
 	await expect(group.locator('img[data-photo]')).toHaveCount(6);
 	await button(page, 'Edit gallery').click();
-	const layout = page.getByRole('combobox', { name: 'Gallery layout', exact: true });
+	const layout = page.getByRole('group', { name: 'Gallery presentation' });
 	for (const value of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
-		await layout.selectOption(value);
+		await presentation(page, value).click();
 		const track = group.locator(`[data-layout=${value}]`);
 		await expect(track).toBeVisible();
 		await expect(track.locator('img[data-photo]')).toHaveCount(6);
@@ -249,17 +252,19 @@ test('Grid and Carousel share a keyboard layout row; insertion uses the chosen g
 	const layout = page.getByRole('group', { name: 'Layout', exact: true });
 	const choice = (name: string) => layout.getByRole('radio', { name, exact: true });
 	await expect(choice('Grid')).toBeChecked();
-	await choice('Gallery').press('ArrowRight');
-	await expect(choice('Carousel')).toBeFocused();
+	await choice('Gallery').press('Enter');
+	await expect(choice('Gallery')).toBeChecked();
+	await presentation(page, 'Justified').press('ArrowRight');
+	await expect(presentation(page, 'Carousel')).toBeFocused();
 	await page.keyboard.press('Enter');
-	await expect(choice('Carousel')).toBeChecked();
-	await expect(choice('Carousel')).toBeFocused();
+	await expect(presentation(page, 'Carousel')).toBeChecked();
+	await expect(presentation(page, 'Carousel')).toBeFocused();
 	await expect(page.getByRole('combobox', { name: 'Card size' })).toBeVisible();
 	await expect(page.getByRole('combobox', { name: 'Section type' })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await button(page, 'Edit carousel').press('Enter');
-	await expect(choice('Carousel')).toBeFocused();
-	await expect(choice('Carousel')).toBeInViewport({ ratio: 1 });
+	await expect(choice('Gallery')).toBeFocused();
+	await expect(choice('Gallery')).toBeInViewport({ ratio: 1 });
 	await page.keyboard.press('Escape');
 	const rail = page.locator('[data-layout=carousel]');
 	const append = rail.getByRole('button', { name: 'Add content' });
@@ -507,9 +512,7 @@ test.describe('Narrow media editor', () => {
 			};
 			await group.getByLabel('Upload images').setInputFiles([banner, banner, banner, banner]);
 			await button(page, 'Edit gallery').click();
-			await page
-				.getByRole('combobox', { name: 'Gallery layout', exact: true })
-				.selectOption('Masonry');
+			await presentation(page, 'Masonry').click();
 			await page.keyboard.press('Escape');
 			await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
 			const tile = group.locator('[data-node]').first();

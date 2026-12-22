@@ -264,6 +264,7 @@ describe('Link-first choices', () => {
 		}
 		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
 		ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Masonry' });
 		ed.beginAdd('local', ed.section!);
 		expect(music('https://example.org/cover.jpg')).toBeUndefined();
 	});
@@ -316,6 +317,7 @@ describe('Link-first choices', () => {
 			articles: true
 		});
 		ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Filmstrip' });
 		ed.beginAdd('local', ed.section!);
 		expect(linkChoices(ed, 'https://open.spotify.com/album/abc').direct).toBeUndefined();
 		expect(linkChoices(ed, 'https://bsky.app/profile/a.example/post/abc')).toMatchObject({

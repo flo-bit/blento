@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { addCarousel } from './fixtures/gallery.ts';
 import { start } from './fixtures/start.ts';
 
 test.skip(!!process.env.E2E_PDS, 'Local writes-off picker tests only.');
@@ -164,7 +165,7 @@ test('Carousel picker inserts links before, between and after slides in paste or
 	await start(page);
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
-	await button(page, 'Carousel').click();
+	await addCarousel(page);
 	const rail = page.locator('[data-layout=carousel]');
 	const cards = rail.locator('[data-node]');
 	const urls = ['one', 'two', 'three', 'four', 'five'].map((id) => `https://example.org/${id}`);
@@ -371,7 +372,7 @@ test('Music keeps owner listening shortcuts and limits Carousel to fitting provi
 	await page.keyboard.press('Escape');
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
-	await button(page, 'Carousel').click();
+	await addCarousel(page);
 	await page.locator('[data-layout=carousel]').getByRole('button', { name: 'Add content' }).click();
 	await page.locator('[data-tile=music]').click();
 	await expect(button(page, 'Try album')).toHaveCount(0);
@@ -575,10 +576,13 @@ test('channel paste respects implicit and selected Lists and a selected Carousel
 	await expect(page.locator('[data-row]')).toHaveCount(2);
 	await page.locator('[data-plus]').click();
 	await page.getByRole('tab', { name: 'Layouts' }).click();
-	await button(page, 'Carousel').click();
+	await addCarousel(page);
 	const rail = page.locator('[data-layout=carousel]');
 	await expect(rail).toBeVisible();
 	await canvasPaste(page, href);
+	await expect(button(page, 'Recent videos')).toBeVisible();
+	await expect(button(page, 'Carousel')).toHaveCount(0);
+	await latest.click();
 	await expect(rail.locator('[data-node]')).toHaveCount(1);
 	await expect(page.getByLabel('Public video link')).toHaveCount(0);
 });

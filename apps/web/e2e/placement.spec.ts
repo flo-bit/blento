@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { savedSection } from './fixtures/saved-section.ts';
+
 const plus = (page: Page) => page.locator('[data-plus]');
 const search = (page: Page) => page.getByLabel('Search, or paste a link');
 const sections = (page: Page) => page.locator('[data-section]');
@@ -9,6 +11,7 @@ async function shot(page: Page, name: string) {
 		await page.screenshot({ path: `${process.env.PLACEMENT_SHOTS}/${name}.png` });
 }
 async function add(page: Page, query: string) {
+	if (query === 'Canvas') return savedSection(page, 'canvas');
 	await plus(page).click();
 	await search(page).fill(query);
 	await search(page).press('Enter');
@@ -105,6 +108,9 @@ test('first links, selected collection, clear selection, seam and local picker',
 	await button(page, 'Gallery').click();
 	await expect.poll(() => order(page)).toEqual(['links', 'gallery', 'grid', 'card']);
 	const gallery = page.locator('[data-section=gallery]');
+	await button(page, 'Edit gallery').click();
+	await page.getByRole('radio', { name: 'Masonry' }).click();
+	await page.keyboard.press('Escape');
 	await gallery.getByRole('button', { name: 'Add content' }).click();
 	await expect(page.getByRole('tab', { name: 'Layouts' })).toHaveCount(0);
 	await expect(button(page, 'Bluesky')).toBeVisible();
@@ -114,6 +120,8 @@ test('first links, selected collection, clear selection, seam and local picker',
 	await expect(page.getByRole('option')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(search(page)).toHaveCount(0);
+	await button(page, 'Undo').click();
+	await expect(gallery).toBeVisible();
 	await button(page, 'Undo').click();
 	await expect.poll(() => order(page)).toEqual(['links', 'grid', 'card']);
 });
@@ -409,7 +417,8 @@ const footprint = (page: Page) =>
 		const scale = box.width / (grid as HTMLElement).offsetWidth;
 		return [
 			box.x + parseFloat(mark.left) * scale,
-			box.y + parseFloat(mark.top) * scale,
+			// Capture scroll in the same frame as the footprint, even during edge autoscroll.
+			box.y + scrollY + parseFloat(mark.top) * scale,
 			parseFloat(mark.width) * scale,
 			parseFloat(mark.height) * scale
 		].map(Math.round);
@@ -448,8 +457,7 @@ async function hold(page: Page, name: string, fx: number, fy: number) {
 	// The copy of the tile is held under the pointer, large enough to see.
 	expect(ghost.width).toBeGreaterThan(60);
 	expect(ghost.height).toBeGreaterThan(40);
-	const shown = await footprint(page);
-	return [shown[0], shown[1] + (await page.evaluate(() => scrollY)), shown[2], shown[3]];
+	return footprint(page);
 }
 for (const device of ['Desktop', 'Phone']) {
 	test(`a card from Add lands on the footprint shown, in the ${device} layout`, async ({
@@ -550,8 +558,7 @@ test('a drop beside a List row or below the last section lands at the nearest pl
 	await page.mouse.up();
 	await expect(cards).toHaveCount(1);
 	const placed = Object.values(await settled(page))[0];
-	const top = await page.evaluate(() => scrollY);
-	expect(placed).toEqual([shown[0], shown[1] + top, shown[2], shown[3]]);
+	expect(placed).toEqual(shown);
 	expect(placed[0]).toBeGreaterThan(grid.x + grid.width * 0.45);
 });
 test('a card dragged out of its Grid is followed by a copy and returns on Escape', async ({

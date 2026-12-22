@@ -15,14 +15,21 @@
 	let prefs = $derived(preferences(options));
 	const clock = mediaClock(
 		() =>
-			kind === 'carousel' && items.some((item) => item.body.kind === 'list' && !!item.body.events)
+			(kind === 'carousel' || kind === 'gallery') &&
+			items.some((item) => item.body.kind === 'list' && !!item.body.events)
 	);
 	const slides = $derived(items.flatMap((leaf) => mediaItems(leaf, host, kind, clock())));
+	// Keep empty sources in the message list, not in the tile or lightbox indexes.
+	const visible = $derived(
+		kind === 'gallery'
+			? slides.filter((s) => (s.picture ? s.picture.src : s.leaf && !s.message))
+			: slides
+	);
 	const photos = $derived(slides.flatMap((s) => (s.picture?.src ? [s.picture] : [])));
 	let shown = $state<number | null>(null);
 </script>
 
-{#if kind === 'gallery' && photos.length}
+{#if kind === 'gallery' && photos.length && visible.length === photos.length}
 	<Layout
 		{kind}
 		{prefs}
@@ -31,10 +38,15 @@
 	>
 		{#snippet children(i)}<Picture item={photos[i]} {prefs} open={() => (shown = i)} />{/snippet}
 	</Layout>
-{:else if kind === 'carousel' && slides.length}
-	<Layout {kind} {prefs} ids={slides.map((s) => s.id)} ratios={[]}>
+{:else if (kind === 'carousel' || kind === 'gallery') && visible.length}
+	<Layout
+		{kind}
+		{prefs}
+		ids={visible.map((s) => s.id)}
+		ratios={visible.map((s) => s.picture?.ratio ?? 0)}
+	>
 		{#snippet children(i)}
-			{@const { leaf, picture } = slides[i]}
+			{@const { leaf, picture } = visible[i]}
 			{#if picture}
 				<Picture item={picture} {prefs} open={() => (shown = photos.indexOf(picture))} />
 			{:else if leaf}

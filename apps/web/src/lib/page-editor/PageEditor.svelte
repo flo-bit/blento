@@ -51,6 +51,7 @@
 	import type { PageNode } from '@atmo-dev/kit/page';
 	import {
 		bindingView,
+		gallerySources,
 		photoLimit,
 		feedView,
 		postCarousel,
@@ -421,6 +422,7 @@
 									view: feedView(feed.presentation, bindingView(node)),
 									writing: writingLayout(feed),
 									photoLimit: photoLimit(feed),
+									galleryPhotos: gallerySources(feed.sources) || undefined,
 									postCarousel: postCarousel(feed, guest ? undefined : ed.did)
 								}
 							: body;
