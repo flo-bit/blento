@@ -412,7 +412,8 @@
 					!ed.cardFeed(node) &&
 					(controls.image ||
 						!!item?.src ||
-						node.presentation?.$type === 'page.atmo.presentation#image')}
+						(!controls.link && node.presentation?.$type === 'page.atmo.presentation#image'))}
+				{@const tileCard = manualGallery && !galleryPhoto && !group}
 				{@const selectedPhoto = selectedHere && imageSlide(node)}
 				{@const removable = selectedPhoto && !ed.contentOnly}
 				{#snippet caption()}
@@ -448,7 +449,8 @@
 					class:gallery={kind === 'gallery'}
 					class:ticker={kind === 'marquee'}
 					class:carousel={kind === 'carousel' || (manualGallery && !item && !message)}
-					class:lowerGrip={kind === 'carousel' && (controls.text || node.label || controls.image)}
+					class:lowerGrip={(kind === 'carousel' || tileCard) &&
+						(controls.text || node.label || controls.image)}
 					role="button"
 					tabindex="0"
 					aria-label={group
@@ -620,20 +622,6 @@
 								<Icon img={Ellipsis} size={19} />
 							</button>
 						{/if}
-					{/if}
-					{#if manualGallery && selectedHere && !galleryPhoto && !group && !ed.contentOnly}
-						<button
-							type="button"
-							class="tool left-[5px] cursor-pointer"
-							data-remove
-							aria-label={`Delete ${ed.nameOf(node)}`}
-							onclick={(event) => {
-								event.stopPropagation();
-								ed.remove(node.id);
-							}}
-						>
-							<Icon img={Trash2} size={16} />
-						</button>
 					{/if}
 					{#if nodes.length > 1}
 						<span
@@ -808,6 +796,27 @@
 	}
 	.editor :global(.tile):has(> .gallery) {
 		container: gallery-tile / size;
+	}
+	.editor :global([data-layout='Grid'] .tile):has(> .gallery) {
+		container-name: card gallery-tile;
+	}
+	/* The URL itself stays editable. Its extra hover hint must not intercept
+	   Settings or Crop when focus returns to a selected tile. */
+	.gallery[aria-pressed='true'] :global(.link-card .address-hint) {
+		display: none;
+	}
+	/* A background Link owns the top-right crop toggle. Leave it beside Settings. */
+	.gallery[aria-pressed='true'] :global(.with-background .crop-toggle) {
+		right: 44px;
+		top: 5px;
+	}
+	.gallery:has(:global(.with-background)):not(.lowerGrip) .grip {
+		left: 5px;
+		transform: none;
+	}
+	.gallery:has(:global(.link-card:not(.with-background) .link-icon)) .card-label {
+		left: 52px;
+		max-width: calc(100% - 94px);
 	}
 	.missing {
 		display: grid;

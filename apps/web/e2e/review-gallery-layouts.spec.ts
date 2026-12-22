@@ -69,6 +69,11 @@ for (const width of [1360, 390])
 			await expect(section.locator('[data-node]')).toHaveCount(3);
 			await shot('mixed');
 			await expect(section.locator('[data-node]').last()).toHaveAttribute('aria-pressed', 'true');
+			await section
+				.locator('[data-node]')
+				.last()
+				.getByRole('button', { name: 'Settings', exact: true })
+				.click();
 			await button('Delete Clock').click();
 			await expect(section.locator('[data-node]')).toHaveCount(2);
 			await page.getByTitle('Undo', { exact: true }).click();
