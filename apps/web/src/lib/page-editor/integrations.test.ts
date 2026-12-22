@@ -109,8 +109,9 @@ describe('app choices', () => {
 			settings: grainAddress(galleryUri)!
 		};
 		ed.beginAdd('local', original);
-		expect(ed.addFeedRow(newFeed('posts'))).toHaveProperty('error');
-		ed.beginAdd('local', original);
+		expect(ed.addFeedRow(newFeed('posts'))).toHaveProperty('id');
+		ed.undo();
+		ed.beginAdd('local', ed.section!);
 		expect(ed.addElement(grain.element, grain.settings)).toHaveProperty('id');
 		expect(isConnected(ed.section!)).toBe(false);
 		ed.beginAdd('local', ed.section!);

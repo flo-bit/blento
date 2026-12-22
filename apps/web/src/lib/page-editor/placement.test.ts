@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { blankDocument, FakeRepo } from '@atmo-dev/kit/page-editor/core';
 import { EditorState } from './editor.svelte.ts';
 import { kindOf, openEditor } from './document.ts';
-import { elementOf, elements } from './registry.ts';
+import { elementOf, elements, fits } from './registry.ts';
 import { grainAddress } from '../page/cards/grain/grain.ts';
 import type { Feed } from '../page/feed.ts';
 import { integrationTarget, placement } from './placement.ts';
@@ -86,8 +86,9 @@ it.each(['global', 'local', 'seam'] as const)(
 		ed.currentId = entry === 'local' ? gallery : null;
 		ed.beginAdd(entry, entry === 'seam' ? ed.find(cover)!.node : undefined);
 		if (entry === 'local') {
-			expect(ed.fitting).not.toContain(elementOf('link'));
-			expect(link(ed)).toHaveProperty('error');
+			expect(ed.fitting).toContain(elementOf('link'));
+			expect(link(ed)).toHaveProperty('id');
+			expect(ed.find(ed.selected!)?.parent?.id).toBe(gallery);
 			expect(ed.content.map(kindOf)).toEqual(['hero', 'grid', 'gallery']);
 		} else {
 			expect(link(ed)).toHaveProperty('id');
@@ -99,14 +100,14 @@ it.each(['global', 'local', 'seam'] as const)(
 );
 it('only an implicit collection allows incompatible content to fall back', () => {
 	const ed = blank();
-	ed.addSection('links', 'gallery');
-	ed.setBlock(ed.section!, { layout: 'Filmstrip' });
+	ed.addSection('links', 'now');
 	ed.beginAdd();
-	expect(link(ed)).toHaveProperty('error');
+	expect(ed.addElement(elementOf('clock')!)).toHaveProperty('error');
+	ed.endAdd();
 	ed.currentId = null;
 	ed.beginAdd();
-	expect(link(ed)).toHaveProperty('id');
-	expect(ed.content.map(kindOf)).toEqual(['gallery', 'card']);
+	expect(ed.addElement(elementOf('clock')!)).toHaveProperty('id');
+	expect(ed.content.map(kindOf)).toEqual(['now', 'card']);
 });
 it('shares app eligibility between browsing and explicit drops without losing slot or implicit rules', () => {
 	const ed = blank();
@@ -117,8 +118,9 @@ it('shares app eligibility between browsing and explicit drops without losing sl
 	ed.beginAdd();
 	const clicked = integrationTarget(ed, ed.insertion);
 	for (const target of [explicit, clicked]) {
-		expect(target.kind).toBe('gallery');
-		expect(target.feeds).toBe(false);
+		expect(target.kind).toBe('tile');
+		expect(target.feeds).toBe(true);
+		expect(ed.fitting).toEqual(elements.filter((entry) => fits('grid', entry)));
 		expect(target.hasOwner).toBe(false);
 		expect(elements.filter(target.accepts)).toEqual(ed.fitting);
 	}
@@ -188,7 +190,7 @@ it('Lists accept ordinary profile links and groups, not standalone large icons',
 });
 
 it.each(['grid', 'links', 'carousel'] as const)(
-	'only Tiles can show non-photo feeds on converting %s to Gallery',
+	'all Gallery presentations preserve non-photo feeds on converting %s',
 	(layout) => {
 		const ed = blank();
 		const id = layout === 'grid' ? ed.addSection('grid') : ed.addSection('links', layout);
@@ -209,19 +211,23 @@ it.each(['grid', 'links', 'carousel'] as const)(
 			ed.endAdd();
 			const before = ed.doc;
 			for (const mode of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow'] as const) {
-				expect(ed.canChangeLayout(section(), 'gallery', mode)).toBe(false);
+				expect(ed.canChangeLayout(section(), 'gallery', mode)).toBe(true);
 				ed.setLayout(section(), 'gallery', mode);
-				expect(ed.doc).toBe(before);
+				expect(kindOf(section())).toBe('gallery');
+				expect(ed.cardFeed(section().children![0])?.sources).toEqual(batch);
+				ed.undo();
+				expect(ed.doc).toEqual(before);
 			}
 			ed.setLayout(empty, 'gallery');
-			expect(ed.doc).toBe(before);
+			expect(ed.doc).toEqual(before);
 			const saved = section();
 			ed.setLayout(saved, 'gallery');
 			expect(kindOf(section())).toBe('gallery');
 			expect(ed.cardFeed(section().children![0])?.sources).toEqual(
 				ed.cardFeed(saved.children![0])?.sources
 			);
-			expect(ed.setBlock(section(), { layout: 'Masonry' })).toBe(false);
+			expect(ed.setBlock(section(), { layout: 'Masonry' })).toBe(true);
+			ed.undo();
 			ed.undo();
 			expect(section()).toEqual(saved);
 			ed.undo();

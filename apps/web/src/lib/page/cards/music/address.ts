@@ -1,12 +1,3 @@
-export const musicPlayers: readonly string[] = [
-	'spotify-list-embed',
-	'apple-music-embed',
-	'soundcloud-embed',
-	'bandcamp-embed',
-	'plyr-fm',
-	'plyr-fm-collection'
-];
-
 // The Kit writers and our gated players take a resource type and ID, but the
 // pinned Kit URL readers only understand playlists and albums.
 export function musicResource(url: URL) {

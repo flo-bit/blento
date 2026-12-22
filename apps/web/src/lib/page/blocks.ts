@@ -1,4 +1,3 @@
-import { musicPlayers } from './cards/music/address.ts';
 import { localProjects } from './projects.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 import {
@@ -44,24 +43,8 @@ export const blocks = {
 	split: block('story', 'Split', Columns2),
 	// One ordinary card as the whole section. Its picker and editor own the single child.
 	card: block('card', 'Card', RectangleHorizontal),
-	gallery: block('media', 'Gallery', Images, ['image', 'grain-gallery', 'liveFeed']),
-	carousel: block('media', 'Carousel', GalleryHorizontal, [
-		'liveFeed',
-		'grain-gallery',
-		'link',
-		'button',
-		'image',
-		'text',
-		'section',
-		'bigsocial',
-		'clock',
-		'countdown',
-		'youtubeVideo',
-		...musicPlayers,
-		'blueskyPost',
-		'video',
-		'gif'
-	]),
+	gallery: { ...block('media', 'Gallery', Images), cards: 'all' },
+	carousel: { ...block('media', 'Carousel', GalleryHorizontal), cards: 'all' },
 	collage: block('studio', 'Collage', Layers),
 	zine: block('studio', 'Zine', BookOpen),
 	stickers: block('stickers', 'Stickers', Sticker),

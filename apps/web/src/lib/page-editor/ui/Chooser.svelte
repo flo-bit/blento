@@ -16,7 +16,6 @@
 		X,
 		type IconNode
 	} from '@sketchyicons/svelte';
-	import { cardKind } from '../compose.ts';
 	import { layoutGroups, layouts } from '../add-layouts.ts';
 	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks, needsDisclosure } from '../paste-links.ts';
@@ -173,7 +172,7 @@
 		target?.collection && kindOf(target.collection) === 'gallery' ? target.collection : undefined
 	);
 	const destination = $derived(integrationTarget(ed, target));
-	const grouped = $derived(!!target?.collection && cardKind(target.collection) === 'carousel');
+	const grouped = $derived(!!gallery || target?.collection?.preset === 'carousel');
 	const channels = $derived(
 		!!target && destination.feeds && !ed.splitSlot && ed.cardSlot?.card !== 'replace'
 	);
@@ -186,8 +185,7 @@
 		else if (
 			standalone ||
 			(target?.implicit &&
-				!['grid', 'links', 'canvas', 'carousel'].includes(cardKind(target.collection!)) &&
-				!(gallery && choice.feed.sources[0].mediaOnly))
+				!['grid', 'links', 'canvas', 'gallery', 'carousel'].includes(kindOf(target.collection!)))
 		) {
 			if (!ed.addList(choice.feed)) ed.say(changed);
 		} else {

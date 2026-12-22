@@ -79,7 +79,7 @@ for (const width of [1360, 390])
 			await page.getByTitle('Undo', { exact: true }).click();
 			await expect(section.locator('[data-node]')).toHaveCount(3);
 			await button('Edit gallery').click();
-			await expect(presentation(page, 'Masonry')).toBeDisabled();
+			await expect(presentation(page, 'Masonry')).toBeEnabled();
 			await expect(presentation(page, 'Tiles')).toBeChecked();
 			await presentation(page, 'Carousel').click();
 			await expect(presentation(page, 'Carousel')).toBeChecked();

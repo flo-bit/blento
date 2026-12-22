@@ -806,7 +806,7 @@ describe('Getting started', () => {
 		const ed = editor();
 		ed.start('photographer');
 		expect(ed.several).toBe(false);
-		expect(ed.fitting.map((e) => e.type.cardType)).toEqual(['image', 'grain-gallery']);
+		expect(ed.fitting.map((e) => e.type.cardType)).toContain('image');
 		ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
 		const [task] = ed.pageTasks;
 		for (const kind of ['grid', 'links', 'carousel', 'gallery'] as const) {

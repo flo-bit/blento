@@ -263,10 +263,9 @@ describe('Link-first choices', () => {
 			expect(ed.detect(href)).toBeNull();
 		}
 		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
-		ed.addSection('links', 'gallery');
-		ed.setBlock(ed.section!, { layout: 'Masonry' });
+		ed.addSection('links', 'now');
 		ed.beginAdd('local', ed.section!);
-		expect(music('https://example.org/cover.jpg')).toBeUndefined();
+		expect(music('https://example.org/cover.jpg')?.element.type.cardType).toBe('link');
 	});
 	it('offers Album alongside Auto only for supported plyr.fm collections that fit', () => {
 		const ed = guest();
@@ -293,7 +292,7 @@ describe('Link-first choices', () => {
 		ed.addSection('links', 'gallery');
 		ed.setBlock(ed.section!, { layout: 'Masonry' });
 		ed.beginAdd('local', ed.section!);
-		expect(choice(`https://plyr.fm/${album}`)).toBeUndefined();
+		expect(choice(`https://plyr.fm/${album}`)?.settings.look).toBe('album');
 	});
 	it('keeps plain sites first, suggests Articles for feeds and respects restricted destinations', () => {
 		const ed = guest();
@@ -323,10 +322,12 @@ describe('Link-first choices', () => {
 		ed.addSection('links', 'gallery');
 		ed.setBlock(ed.section!, { layout: 'Filmstrip' });
 		ed.beginAdd('local', ed.section!);
-		expect(linkChoices(ed, 'https://open.spotify.com/album/abc').direct).toBeUndefined();
+		expect(
+			linkChoices(ed, 'https://open.spotify.com/album/abc').direct?.element.type.cardType
+		).toBe('spotify-list-embed');
 		expect(linkChoices(ed, 'https://bsky.app/profile/a.example/post/abc')).toMatchObject({
-			direct: undefined,
-			bluesky: true
+			direct: { element: { type: { cardType: 'blueskyPost' } } },
+			bluesky: false
 		});
 	});
 });

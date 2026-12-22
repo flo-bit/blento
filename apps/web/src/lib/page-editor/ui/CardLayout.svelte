@@ -10,14 +10,12 @@
 	import SectionSample from './SectionSample.svelte';
 	let { ed, node }: { ed: EditorState; node: PageNode } = $props();
 	const current = $derived(kindOf(node) === 'carousel' ? 'gallery' : kindOf(node));
-	// Returning to a photo presentation is safe only while every child still fits.
-	const tiles = $derived(!ed.canChangeLayout(node, 'gallery') ? 'Grid' : undefined);
 	const layouts = $derived(
 		simpleLayouts.filter(
 			(kind) =>
 				kind !== 'carousel' &&
 				(!isBlock(kind) || blockEditor(kind)) &&
-				(current === kind || ed.canChangeLayout(node, kind, kind === 'gallery' ? tiles : undefined))
+				(current === kind || ed.canChangeLayout(node, kind))
 		)
 	);
 	// Scroll just this row, not the canvas behind a newly opened sheet.
@@ -44,8 +42,7 @@
 				() => current,
 				(value) => {
 					const kind = layouts.find((entry) => entry === value);
-					if (kind && kind !== current)
-						ed.setLayout(node, kind, kind === 'gallery' ? tiles : undefined);
+					if (kind && kind !== current) ed.setLayout(node, kind);
 				}
 			}
 		>

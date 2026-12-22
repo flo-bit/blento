@@ -2,6 +2,12 @@ import { resolveObjectURL } from 'node:buffer';
 import { it, expect, vi } from 'vitest';
 import { validateRecord } from '@atmo-dev/kit/page';
 import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-editor/core';
+import { render } from 'svelte/server';
+import { bridgeCards } from '../page/bridge/cards.ts';
+import { createCardRegistry } from '../page/registry.ts';
+import { leaves, pageSections } from '../page/layout.ts';
+import { PAGE_HOST } from '../page/context.ts';
+import MediaView from '../page-blocks/media/View.svelte';
 import { EditorState } from './editor.svelte.ts';
 import { cellOf, contentOf, openEditor } from './document.ts';
 import { cardOf, duplicateCard, transfer, destinations } from './compose.ts';
@@ -330,25 +336,62 @@ it.each(['gallery', 'carousel'] as const)(
 			expect(cards()[0]).toEqual(original);
 		}
 		expect(ed.content).toHaveLength(2);
-		expect(ed.canChangeLayout(ed.find(target)!.node, 'gallery', 'Masonry')).toBe(false);
+		const saved = cards();
+		for (const mode of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow', 'Grid'] as const) {
+			ed.setLayout(ed.find(target)!.node, 'gallery', mode);
+			expect(cards()).toEqual(saved);
+		}
+		ed.setLayout(ed.find(target)!.node, 'carousel');
+		expect(cards()).toEqual(saved);
 		await ed.core.refreshWritable();
 		expect((await ed.core.save()).error).toBeFalsy();
 		const record = repo.records.get(`page.atmo.page/${ed.open}`)!.value;
 		expect(validateRecord(record)).toEqual([]);
-		for (const card of cards()) expect(JSON.stringify(record)).toContain(card.id);
+		const bridge = bridgeCards({
+			did: owner,
+			todo: [],
+			platformHex: () => undefined,
+			detectPlatform: () => null,
+			view: () => import('#lib/atmo/view/Bridged.svelte')
+		});
+		const items = leaves(
+			pageSections((record.sections as never[]).slice(-1), {
+				cards: createCardRegistry(bridge.types),
+				leaf: bridge.leaf,
+				fallback: bridge.leaf
+			})
+		);
+		expect(items.map((item) => item.item.cardType)).toEqual(kinds);
+		expect(items.map((item) => item.id)).toEqual(saved.map((card) => card.id));
+		const context = new Map([
+			[PAGE_HOST, { did: owner, blobUrl: () => undefined, loaded: () => undefined }]
+		]);
+		for (const layout of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow', 'Grid', 'Carousel']) {
+			const html = render(MediaView, {
+				props: {
+					id: target,
+					kind: layout === 'Carousel' ? 'carousel' : 'gallery',
+					options: { layout },
+					items,
+					isMobile: false
+				},
+				context
+			}).body;
+			expect(html.match(/data-media-id=/g)).toHaveLength(kinds.length);
+			expect(html).not.toContain('<iframe');
+			expect(html).toContain('Apple Music');
+		}
 	}
 );
 
-it('never falls back to images in a photo-only destination', () => {
+it('keeps pasted artwork as plain links in a restricted Music destination', () => {
 	const { ed } = fixture();
-	ed.addSection('links', 'gallery');
-	ed.setBlock(ed.section!, { layout: 'Justified' });
+	ed.addSection('links', 'now');
 	ed.beginAdd('local', ed.section);
-	const before = ed.page.value;
 	expect(
 		ed.addFromUrls(['https://example.org/a.jpg', 'https://example.org/b.jpg'], true)
-	).toBeNull();
-	expect(ed.page.value).toEqual(before);
+	).toHaveProperty('id');
+	expect(ed.section?.children?.map((node) => ed.typeOf(node)?.cardType)).toEqual(['link', 'link']);
 	expect(ed.doc.tasks).toEqual([]);
 });
 
@@ -531,10 +574,9 @@ it('keeps grid neighbors and both arrangements intact and rejects incompatible t
 	const current = cardOf(ed, id)!;
 	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
 	ed.setBlock(ed.section!, { layout: 'Masonry' });
-	expect(destinations(ed, current).some((o) => o.section === section)).toBe(false);
-	const before = ed.doc;
-	transfer(ed, current, { page: ed.open, section }, 'move');
-	expect(ed.doc).toBe(before);
+	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
+	expect(transfer(ed, current, { page: ed.open, section }, 'move')).toBe(id);
+	expect(ed.find(id)!.parent!.id).toBe(section);
 });
 
 it('moves a pending gallery photo across layouts and pages with colliding IDs, draft restore and real Kit save', async ({

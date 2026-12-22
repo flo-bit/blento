@@ -111,8 +111,8 @@ export interface Element {
 }
 
 export function fits(kind: SectionKind, element?: Element): boolean {
-	// A Canvas takes every card a Cards grid takes.
-	if (kind === 'canvas') kind = 'grid';
+	// The arrangement changes, not which ordinary cards fit.
+	if (kind === 'canvas' || kind === 'gallery' || kind === 'carousel') kind = 'grid';
 	if (isBlock(kind)) return !!element && blocks[kind].accept.includes(element.type.cardType);
 	const policy = sections[kind].cards;
 	return policy !== 'none' && (element?.sections?.includes(kind) ?? policy === 'all');

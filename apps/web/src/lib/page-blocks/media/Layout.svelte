@@ -285,8 +285,10 @@
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 	}
-	[data-layout='Grid'] .tile {
+	:where(.track:not([data-layout='marquee'])) .tile {
 		container: card / size;
+	}
+	[data-layout='Grid'] .tile {
 		aspect-ratio: var(--frame);
 	}
 	.singleRow {
@@ -349,7 +351,6 @@
 	[data-layout='carousel'] .tile {
 		width: min(86cqw, var(--tile));
 		aspect-ratio: 1;
-		container: card / size;
 	}
 	[data-layout='carousel'].editing .tile {
 		width: min(86cqw, var(--tile), calc(100cqw - var(--gap) - 36px));

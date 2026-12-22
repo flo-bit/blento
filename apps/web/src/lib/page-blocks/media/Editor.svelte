@@ -25,7 +25,7 @@
 	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { preferences } from './media.ts';
-	import { mediaItems, type MediaItem } from './items.ts';
+	import { mediaItems, mediaRatio, type MediaItem } from './items.ts';
 	import { accepts, upload, validImage } from './upload.ts';
 	import Layout from './Layout.svelte';
 	import Adjust from '../adjust.svelte';
@@ -314,7 +314,7 @@
 			{kind}
 			{prefs}
 			ids={slides.map((s) => s.id)}
-			ratios={slides.map((s) => s.picture?.ratio ?? 0)}
+			ratios={slides.map(mediaRatio)}
 			editing
 		>
 			{#snippet boundaries(columns, limit, gap, width)}
@@ -795,10 +795,7 @@
 		outline-offset: 1px;
 	}
 	.editor :global(.tile):has(> .gallery) {
-		container: gallery-tile / size;
-	}
-	.editor :global([data-layout='Grid'] .tile):has(> .gallery) {
-		container-name: card gallery-tile;
+		container: card gallery-tile / size;
 	}
 	/* The URL itself stays editable. Its extra hover hint must not intercept
 	   Settings or Crop when focus returns to a selected tile. */
