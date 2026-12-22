@@ -286,17 +286,61 @@ it.each(['auto', 'album', 'vinyl'])(
 	}
 );
 
-it('uses only fitting Music cards and never falls back to images in a restricted destination', () => {
+it.each(['gallery', 'carousel'] as const)(
+	'keeps pasted players in %s through replacement, Undo and save',
+	async (preset) => {
+		const { ed, repo } = fixture();
+		const target = ed.addSection('links', preset);
+		ed.beginAdd('local', ed.section);
+		const urls = [
+			'https://open.spotify.com/playlist/abc',
+			'https://music.apple.com/us/song/123',
+			'https://soundcloud.com/a/b',
+			'https://artist.bandcamp.com/track/a-b',
+			'https://plyr.fm/track/123',
+			'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example',
+			'https://youtu.be/abcd1234XYZ'
+		];
+		for (const url of urls) expect(ed.detect(url, true)).toEqual(ed.detect(url));
+		const before = ed.page.value;
+		expect(ed.addFromUrls(urls, true)).toHaveProperty('id');
+		ed.undo();
+		expect(ed.page.value).toEqual(before);
+		ed.redo();
+		const cards = () => ed.find(target)!.node.children!;
+		const kinds = [
+			'spotify-list-embed',
+			'apple-music-embed',
+			'soundcloud-embed',
+			'bandcamp-embed',
+			'plyr-fm',
+			'plyr-fm-collection',
+			'youtubeVideo'
+		];
+		expect(
+			cards().map((card) => leafOf(card, ed.doc, undefined, undefined)?.item.cardType)
+		).toEqual(kinds);
+		const original = cards()[0];
+		for (const [i, url] of urls.entries()) {
+			if (i === 0 || i === urls.length - 1) continue;
+			expect(ed.changeMusic(cards()[0], url)).toBeUndefined();
+			expect(ed.typeOf(cards()[0])?.cardType).toBe(kinds[i]);
+			expect(cards()[0].id).toBe(original.id);
+			ed.undo();
+			expect(cards()[0]).toEqual(original);
+		}
+		expect(ed.content).toHaveLength(2);
+		expect(ed.canChangeLayout(ed.find(target)!.node, 'gallery', 'Masonry')).toBe(false);
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		const record = repo.records.get(`page.atmo.page/${ed.open}`)!.value;
+		expect(validateRecord(record)).toEqual([]);
+		for (const card of cards()) expect(JSON.stringify(record)).toContain(card.id);
+	}
+);
+
+it('never falls back to images in a photo-only destination', () => {
 	const { ed } = fixture();
-	const album = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
-	const spotify = 'https://open.spotify.com/playlist/abc';
-	ed.addSection('links', 'carousel');
-	ed.beginAdd('local', ed.section);
-	expect(ed.addFromUrls([album, spotify], true)).toHaveProperty('id');
-	expect(ed.section!.children!.map((card) => ed.typeOf(card)?.cardType)).toEqual([
-		'link',
-		'spotify-list-embed'
-	]);
 	ed.addSection('links', 'gallery');
 	ed.setBlock(ed.section!, { layout: 'Justified' });
 	ed.beginAdd('local', ed.section);

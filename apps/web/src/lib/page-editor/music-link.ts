@@ -1,18 +1,10 @@
 import type { CardSettings } from '@atmo-dev/kit/page-editor/core';
 import { parsePlyrLink } from '@atmo-dev/kit/plyr-data';
 import { videoSource, unlistedVimeo } from '../page/video-link.ts';
-import { musicResource } from '../page/cards/music/address.ts';
+import { musicPlayers, musicResource } from '../page/cards/music/address.ts';
 import type { Element } from './registry.ts';
 
-export const musicCard = (kind: string) =>
-	[
-		'spotify-list-embed',
-		'apple-music-embed',
-		'soundcloud-embed',
-		'bandcamp-embed',
-		'plyr-fm',
-		'plyr-fm-collection'
-	].includes(kind);
+export const musicCard = (kind: string) => musicPlayers.includes(kind);
 
 // Kit's general paste handlers can match an address embedded in a query or path.
 // Only consult the handler for the provider and resource the link actually points at.

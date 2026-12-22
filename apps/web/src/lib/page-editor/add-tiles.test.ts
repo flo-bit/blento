@@ -289,6 +289,10 @@ describe('Link-first choices', () => {
 			expect(choice(url)).toBeUndefined();
 		ed.addSection('links', 'carousel');
 		ed.beginAdd('local', ed.section!);
+		expect(choice(`https://plyr.fm/${album}`)?.settings.look).toBe('album');
+		ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Masonry' });
+		ed.beginAdd('local', ed.section!);
 		expect(choice(`https://plyr.fm/${album}`)).toBeUndefined();
 	});
 	it('keeps plain sites first, suggests Articles for feeds and respects restricted destinations', () => {

@@ -1,3 +1,4 @@
+import { musicPlayers } from './cards/music/address.ts';
 import { localProjects } from './projects.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 import {
@@ -56,7 +57,7 @@ export const blocks = {
 		'clock',
 		'countdown',
 		'youtubeVideo',
-		'spotify-list-embed',
+		...musicPlayers,
 		'blueskyPost',
 		'video',
 		'gif'
