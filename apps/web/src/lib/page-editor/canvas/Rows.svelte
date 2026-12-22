@@ -10,7 +10,7 @@
 	import RowCard from './RowCard.svelte';
 	import BoxCard from '#lib/page-blocks/card/BoxCard.svelte';
 	import ListBox from '#lib/page-blocks/card/ListBox.svelte';
-	import { listBox } from '#lib/page-blocks/card/model.ts';
+	import { framedRow } from '#lib/page-blocks/card/model.ts';
 	import type { Cell } from '../document.ts';
 	import { dragReorder } from './reorder.ts';
 	import { trackTransfer } from '../compose-drag.ts';
@@ -117,7 +117,7 @@
 			>
 				<Icon img={GripVertical} size={16} />
 			</button>
-			{#if leaf?.body.kind === 'card' && listBox(leaf.item.cardType)}
+			{#if leaf && framedRow(leaf)}
 				<ListBox {leaf}>
 					{#snippet card(item)}
 						<BoxCard bind:this={views[node.id]} {ed} {node} leaf={item} {touch} onkey={keys} />

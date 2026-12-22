@@ -82,6 +82,41 @@ for (const width of [1360, 390])
 			expect(ratios[1]).toBeCloseTo(16 / 9, 1);
 			expect(requests).toEqual([]);
 		});
+		test('Drawing stays contained, with cancel and Undo for replacement', async ({
+			page,
+			baseURL
+		}) => {
+			await page.route('**/*', (route) =>
+				new URL(route.request().url()).origin === baseURL && route.request().method() === 'GET'
+					? route.continue()
+					: route.abort()
+			);
+			await page.goto('/edit/try');
+			await start(page, 'List');
+			const button = (name: string) => page.getByRole('button', { name, exact: true });
+			await button('Add content').click();
+			await button('Drawing').click();
+			const canvas = page.getByRole('img', { name: 'Drawing canvas' });
+			await canvas.click({ position: { x: 24, y: 30 } });
+			await button('Add drawing').click();
+			const image = page.locator('[data-row] [data-solo] img');
+			await expect(image).toHaveCSS('object-fit', 'contain');
+			const before = await image.getAttribute('src');
+			await button('Edit drawing').click();
+			await expect(button('Done')).toBeDisabled();
+			await button('Cancel').click();
+			await expect(image).toHaveAttribute('src', before!);
+			await button('Edit drawing').click();
+			await canvas.click({ position: { x: 100, y: 105 } });
+			await button('Done').click();
+			await expect(image).not.toHaveAttribute('src', before!);
+			await page.getByTitle('Undo', { exact: true }).click();
+			await expect(image).toHaveAttribute('src', before!);
+			await button('Preview').click();
+			const preview = page.locator('[data-preview] [data-solo] img');
+			await expect(preview).toHaveAttribute('src', before!);
+			await expect(preview).toHaveCSS('object-fit', 'contain');
+		});
 		test('explicit social icon, map setup and editable label', async ({ page, baseURL }) => {
 			await page.route('**/*', (route) => {
 				const url = new URL(route.request().url());

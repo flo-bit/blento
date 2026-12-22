@@ -55,6 +55,11 @@ export function listBox(type: string) {
 	return type !== 'grain-gallery' && type !== 'webtile' && boxedType(type, false, false);
 }
 
+export function framedRow(leaf: Leaf) {
+	// Drawings have an image body too, but do not use the natural photo row.
+	return (leaf.body.kind === 'card' || leaf.body.kind === 'image') && listBox(leaf.item.cardType);
+}
+
 // Width / height of a sized card without a chosen height: [wide, phone].
 const video = [1.7778, 1.7778];
 const player = [2.4, 0.9];

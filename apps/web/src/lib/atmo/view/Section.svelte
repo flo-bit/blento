@@ -13,7 +13,7 @@
 	import Row from './Row.svelte';
 	import ListSurface from './ListSurface.svelte';
 	import ListBox from '#lib/page-blocks/card/ListBox.svelte';
-	import { listBox } from '#lib/page-blocks/card/model.ts';
+	import { framedRow } from '#lib/page-blocks/card/model.ts';
 	import Self from './Section.svelte';
 
 	let {
@@ -133,8 +133,7 @@
 					!node.horizontal &&
 					section.kind === 'links' &&
 					child.type === 'leaf' &&
-					child.body.kind === 'card' &&
-					listBox(child.item.cardType)}
+					framedRow(child)}
 				{#if child.type === 'leaf' && !framed}
 					<ListSurface leaf={child}>
 						<Row leaf={child} {section} />
