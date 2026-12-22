@@ -43,6 +43,8 @@ async function openEvents(page: Page) {
 		.getByRole('option', { name: /Events/ })
 		.first()
 		.click();
+	await expect(page.getByLabel('Event link', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: /Create event/ })).toHaveCount(0);
 }
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -92,22 +94,23 @@ for (const width of [390, 1360]) {
 			await link.fill('https://lu.ma/sample');
 			expect(imports).toBe(0);
 			await button(page, 'Review').click();
-			await expect(title(page)).toHaveText('Friday music');
+			await expect(title(page)).toHaveValue('Friday music');
 			await title(page).fill('Quartet');
-			await expect(button(page, 'Timezone: Europe/Berlin')).toBeVisible();
-			await expect(page.getByRole('button', { name: /^Start date: .*Apr 4/ })).toBeVisible();
+			await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Berlin');
+			await expect(page.getByLabel('Starts', { exact: true })).toHaveValue('2028-04-04T20:00');
+			await expect(page.getByLabel('Public event link')).not.toBeEditable();
 			await button(page, 'Add event').click();
 			await expect(card(page)).toContainText('Quartet');
 			await button(page, 'Edit event').click();
 			await button(page, 'Refresh from link').click();
 			await button(page, 'Use Studio').click();
-			await expect(button(page, 'Timezone: Europe/Berlin')).toBeVisible();
+			await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Berlin');
 			await shot(page, 'refresh');
 			await page.getByRole('button', { name: /^Use 2028-05-05 03:00/ }).click();
 			await button(page, 'Done reviewing').click();
-			await expect(button(page, 'Timezone: Asia/Tokyo')).toBeVisible();
-			await expect(button(page, 'Remove end')).toBeVisible();
-			await expect(title(page)).toHaveText('Quartet');
+			await expect(page.getByLabel('Time zone')).toHaveValue('Asia/Tokyo');
+			await expect(page.getByLabel('Ends', { exact: true })).toHaveValue('2028-05-05T05:00');
+			await expect(title(page)).toHaveValue('Quartet');
 			await expect(page.getByLabel('Ticket link')).toHaveValue('');
 			await button(page, 'Save changes').click();
 			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
@@ -121,36 +124,20 @@ for (const width of [390, 1360]) {
 			expect(imports).toBe(2);
 		});
 
-		test('edits during a slow initial import make suggestions opt-in', async ({ page }) => {
-			const gate = Promise.withResolvers<void>();
-			await page.route('**/api/event-import?*', async (route) => {
-				await gate.promise;
-				await route.fulfill({
-					json: {
-						name: 'Old name',
-						startsAt: '2028-04-04T18:00:00.000Z',
-						timezone: 'Europe/Berlin',
-						location: 'Hall'
-					}
-				});
-			});
+		test('failed imports cannot create a blank event', async ({ page }) => {
+			await page.route('**/api/event-import?*', (route) => route.fulfill({ status: 404 }));
 			await openEvents(page);
 			await page.getByLabel('Event link', { exact: true }).fill('https://lu.ma/sample');
 			await button(page, 'Review').click();
+			await expect(page.getByRole('alert')).toContainText('Couldn’t read');
 			await expect(button(page, 'Add event')).toBeDisabled();
-			await title(page).fill('My event');
-			await page.getByLabel('Location', { exact: true }).fill('Library');
-			gate.resolve();
-			await button(page, 'Use Hall').click();
-			await expect(title(page)).toHaveText('My event');
-			await expect(button(page, 'Timezone: UTC')).toBeVisible();
-			await expect(button(page, 'Start date: Select date')).toBeVisible();
+			await expect(title(page)).toHaveCount(0);
 			await button(page, 'Cancel').click();
 			await expect(page.getByLabel('Event link', { exact: true })).toBeVisible();
 			await expect(page.locator('[data-node]')).toHaveCount(0);
 		});
 
-		test('create locally, choose artwork and replace it with a file', async ({ page }) => {
+		test('edit a saved page-only event without losing its pending artwork', async ({ page }) => {
 			// Also exercise WebKit's UTC-inclusive list in Chromium.
 			await page.addInitScript(() => {
 				const supported = Intl.supportedValuesOf;
@@ -159,68 +146,45 @@ for (const width of [390, 1360]) {
 					return key === 'timeZone' && !values.includes('UTC') ? [...values, 'UTC'] : values;
 				};
 			});
+			await page.route('**/api/event-import?*', (route) =>
+				route.fulfill({
+					json: {
+						name: 'Workshop',
+						startsAt: '2028-04-04T18:00:42.000Z',
+						timezone: 'UTC'
+					}
+				})
+			);
 			await openEvents(page);
-			await page.getByRole('button', { name: /Create event/ }).click();
-			await title(page).fill('Workshop');
-			await button(page, 'Timezone: UTC').click();
-			const utc = page.getByRole('button', { name: /^UTC/ });
-			await expect(utc).toHaveCount(1);
-			await utc.click();
-			await button(page, 'Start date: Select date').click();
-			await page.locator('[data-today]').first().click();
-			await button(page, 'Choose start time').click();
-			await button(page, '7:30 PM').click();
-			await button(page, 'Add end').click();
-			await button(page, 'Remove end').click();
-			await page.getByLabel('Location', { exact: true }).fill('Community garden');
-			const tickets = page.getByLabel('Ticket link');
-			await tickets.fill('https://example.org/show?token=secret');
-			await button(page, 'Add event').click();
-			await expect(page.getByRole('alert')).toContainText('public HTTPS');
-			await tickets.fill('');
-			await title(page).fill('X'.repeat(251));
-			await button(page, 'Add event').click();
-			await expect(page.getByRole('alert')).toContainText('250 characters');
-			await title(page).fill('Workshop');
-			await button(page, 'Change thumbnail').click();
-			await expect(button(page, 'Use modular preset thumbnail')).toBeVisible();
-			await shot(page, 'designs');
-			await button(page, 'Use modular preset thumbnail').click();
-			await button(page, 'Accent color violet').click();
-			await expect(button(page, 'Accent color violet')).toHaveAttribute('aria-pressed', 'true');
-			await shot(page, 'art');
+			await page.getByLabel('Event link', { exact: true }).fill('https://lu.ma/sample');
+			await button(page, 'Review').click();
+			await expect(title(page)).toHaveValue('Workshop');
+			await expect(page.locator('datalist option[value="UTC"]')).toHaveCount(1);
+			const file = page.getByLabel('Cover', { exact: true });
+			await file.setInputFiles('static/og-default.svg');
+			await expect(page.getByRole('alert')).toContainText('raster image');
+			await file.setInputFiles('static/home/corgi.webp');
+			const cover = page.getByAltText('Event cover');
+			await expect(cover).toBeVisible();
 			await button(page, 'Add event').click();
 			await expect(card(page)).toContainText('Workshop');
-			await expect(page.locator('[data-node] a[href]')).toHaveCount(0);
-			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
-			await shot(page, 'card');
+			// Detach the source on an existing card to exercise a saved manual snapshot.
 			await button(page, 'Edit event').click();
-			const cover = page.getByAltText('Thumbnail preview');
+			await page.getByLabel('Public event link').clear();
+			await button(page, 'Save changes').click();
+			await expect(page.locator('[data-guest-draft=saved]')).toBeVisible();
+			await page.reload();
+			await expect(card(page)).toContainText('Workshop');
+			await card(page).click({ position: { x: 45, y: 45 } });
+			await button(page, 'Edit event').click();
+			await expect(page.getByLabel('Public event link')).toHaveValue('');
+			await expect(button(page, 'Refresh from link')).toHaveCount(0);
 			await expect(cover).toBeVisible();
-			await expect
-				.poll(() =>
-					cover.evaluate(async (img: HTMLImageElement) =>
-						(await fetch(img.src)).headers.get('content-type')
-					)
-				)
-				.toBe('image/png');
-			await shot(page, 'edit');
-			await button(page, 'Remove thumbnail').click();
+			await button(page, 'Remove cover').click();
 			await title(page).fill('Discard me');
 			await button(page, 'Cancel').click();
 			await button(page, 'Edit event').click();
-			await expect(title(page)).toHaveText('Workshop');
-			await expect(cover).toBeVisible();
-			await button(page, 'Change thumbnail').click();
-			const chooser = page.waitForEvent('filechooser');
-			await button(page, 'Upload own thumbnail').click();
-			await (await chooser).setFiles('static/og-default.svg');
-			await expect(page.getByRole('alert')).toContainText('raster image');
-			await expect(cover).toBeVisible();
-			await button(page, 'Change thumbnail').click();
-			const replacement = page.waitForEvent('filechooser');
-			await button(page, 'Upload own thumbnail').click();
-			await (await replacement).setFiles('static/home/corgi.webp');
+			await expect(title(page)).toHaveValue('Workshop');
 			await expect(cover).toBeVisible();
 			await title(page).fill('Garden workshop');
 			await button(page, 'Save changes').click();
@@ -243,8 +207,9 @@ for (const width of [390, 1360]) {
 					)
 				)
 				.toBe('image/webp');
-			await expect(button(page, 'Add end')).toBeVisible();
-			await shot(page, 'replaced');
+			await expect(page.getByLabel('Ends', { exact: true })).toHaveValue('');
+			await expect(page.getByLabel('Public event link')).toHaveValue('');
+			await shot(page, 'manual');
 		});
 	});
 }

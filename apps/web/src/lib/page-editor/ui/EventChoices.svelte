@@ -88,7 +88,7 @@
 	const date = (value: string) => new Date(value);
 </script>
 
-{#if draft !== undefined && entry}
+{#if draft && entry}
 	<EventForm
 		source={draft}
 		cancel={() => (draft = undefined)}
@@ -121,7 +121,6 @@
 				</Button>{/if}
 		</form>
 		{#if error}<p role="alert" class="text-sm">{error}</p>{/if}
-		<ActionRow label="Create event" hint="Only on this page" onclick={() => (draft = '')} />
 	{/if}
 	{#if (feeds || rsvps) && own}
 		<div class="grid gap-0.5">
