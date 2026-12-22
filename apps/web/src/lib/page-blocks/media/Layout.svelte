@@ -285,7 +285,10 @@
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 	}
-	:where(.track:not([data-layout='marquee'])) .tile {
+	/* Keep Tiles and Carousel sizing. Other photo captions measure the gallery. */
+	[data-layout='Grid'] .tile,
+	[data-layout='carousel'] .tile,
+	:where(.track:not([data-layout='marquee'])) .tile:not(:has(> :global(.picture))) {
 		container: card / size;
 	}
 	/* A justified row can give a player less than its normal three lines. */

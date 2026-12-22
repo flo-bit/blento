@@ -95,10 +95,8 @@ export function mediaItems(
 	return [
 		{
 			...original,
-			picture:
-				gallery && (body.kind === 'image' || leaf.item.cardType === 'image')
-					? photo(leaf, host)
-					: undefined
+			// Drawings also render an image body, but keep their editable, uncropped card.
+			picture: gallery && leaf.item.cardType === 'image' ? photo(leaf, host) : undefined
 		}
 	];
 }

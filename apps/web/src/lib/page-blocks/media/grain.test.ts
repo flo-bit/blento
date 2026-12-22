@@ -32,6 +32,37 @@ const host: PageViewHost = {
 };
 const context = new Map([[PAGE_HOST, host]]);
 
+it('keeps saved drawings out of the photo crop and lightbox alongside album photos', () => {
+	const drawing = readNode(
+		{
+			id: 'sketch',
+			kind: 'leaf',
+			content: {
+				$type: 'page.atmo.content#image',
+				image: { $type: 'blob', mimeType: 'image/svg+xml', ref: { $link: 'sketch' }, size: 100 }
+			},
+			presentation: { $type: 'page.atmo.presentation#image', invertInDark: true }
+		},
+		{ did, todo: [], detectPlatform: () => null, platformHex: () => undefined }
+	)!.leaf;
+	expect(drawing.item.cardType).toBe('draw');
+	for (const layout of ['Grid', 'Masonry', 'Justified', 'Filmstrip', 'Slideshow']) {
+		const html = render(View, {
+			props: {
+				id: 'section',
+				kind: 'gallery',
+				items: [linked(uri), drawing],
+				options: { layout, shape: 'Landscape' },
+				isMobile: false
+			},
+			context
+		}).body;
+		expect(html.match(/data-photo/g)).toHaveLength(2);
+		expect(html).toContain('object-contain');
+		expect(html).toContain('data-media-id="sketch"');
+	}
+});
+
 it('expands only the chosen album in native Gallery, never a previous source with the same node ID', () => {
 	const draw = (value: string) =>
 		render(View, {

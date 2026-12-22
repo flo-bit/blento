@@ -412,7 +412,9 @@
 					!ed.cardFeed(node) &&
 					(controls.image ||
 						!!item?.src ||
-						(!controls.link && node.presentation?.$type === 'page.atmo.presentation#image'))}
+						(!leaf &&
+							!controls.link &&
+							node.presentation?.$type === 'page.atmo.presentation#image'))}
 				{@const tileCard = manualGallery && !galleryPhoto && !group}
 				{@const selectedPhoto = selectedHere && imageSlide(node)}
 				{@const removable = selectedPhoto && !ed.contentOnly}
