@@ -16,7 +16,6 @@
 		X,
 		type IconNode
 	} from '@sketchyicons/svelte';
-	import { cardKind } from '../compose.ts';
 	import { layoutGroups, layouts } from '../add-layouts.ts';
 	import { masthead, showHeader, showProfile } from '../header.ts';
 	import { maxPastedLinks, needsDisclosure } from '../paste-links.ts';
@@ -73,6 +72,7 @@
 		kind,
 		onchoose,
 		onpick,
+		onphotos,
 		onlayout,
 		onlift,
 		initialApp,
@@ -84,10 +84,11 @@
 		onchoose: (kind: AddKind) => void;
 		/** `prefill` starts a link dialog with this address (instagram.com/). */
 		onpick: (element: Element, settings?: Record<string, unknown>, prefill?: string) => void;
+		onphotos: () => void;
 		onlayout: (layout: (typeof layouts)[number]) => void;
 		onlift: (event: PointerEvent, name: string, item: PickerItem) => void;
 		/** Reopened after a drop: the app or the tile's variants, for the captured destination. */
-		initialApp?: { id?: string; family?: string; initial?: string; category?: 'music' | 'gallery' };
+		initialApp?: { id?: string; family?: string; initial?: string; category?: 'music' | 'photos' };
 		ondone: () => void;
 		onclose: () => void;
 	} = $props();
@@ -103,7 +104,7 @@
 	let field = $state<HTMLElement>();
 	let resultsList = $state<HTMLElement>();
 	let appPanel = $state<HTMLElement>();
-	let category = $state<'music' | 'gallery' | undefined>(untrack(() => initialApp?.category));
+	let category = $state<'music' | 'photos' | undefined>(untrack(() => initialApp?.category));
 	const inMusic = $derived(category === 'music');
 	const trail: { key: string; top: number }[] = [];
 	async function choose(entry: Result, index?: number) {
@@ -169,11 +170,10 @@
 		ed.beginAdd();
 		active = 0;
 	}
-	const gallery = $derived(
-		target?.collection && kindOf(target.collection) === 'gallery' ? target.collection : undefined
-	);
 	const destination = $derived(integrationTarget(ed, target));
-	const grouped = $derived(!!target?.collection && cardKind(target.collection) === 'carousel');
+	const grouped = $derived(
+		!!target?.collection && ['gallery', 'carousel'].includes(kindOf(target.collection))
+	);
 	const channels = $derived(
 		!!target && destination.feeds && !ed.splitSlot && ed.cardSlot?.card !== 'replace'
 	);
@@ -186,16 +186,11 @@
 		else if (
 			standalone ||
 			(target?.implicit &&
-				!['grid', 'links', 'canvas', 'carousel'].includes(cardKind(target.collection!)) &&
-				!(gallery && choice.feed.sources[0].mediaOnly))
+				!['grid', 'links', 'canvas', 'gallery', 'carousel'].includes(kindOf(target.collection!)))
 		) {
 			if (!ed.addList(choice.feed)) ed.say(changed);
 		} else {
-			const result = ed.addFeedRow(
-				target?.collection && kindOf(target.collection) === 'links'
-					? { ...choice.feed, presentation: 'list' }
-					: choice.feed
-			);
+			const result = ed.addFeedRow(choice.feed);
 			if ('error' in result) ed.say(result.error);
 		}
 		ondone();
@@ -409,28 +404,35 @@
 			active = 0;
 		}
 	};
-	const galleryChoices = $derived.by((): Result[] => {
-		const layout = layoutEntries.find((entry) => entry.key === 'layout-gallery');
+	const photoChoices = $derived.by((): Result[] => {
+		const image = fitting.find((entry) => entry.type.cardType === 'image');
+		const bluesky = apps.find((entry) => entry.key === 'app-bluesky');
 		const grain = apps.find((entry) => entry.key === 'app-grain');
-		return [
-			...(layout ? [{ ...layout, name: 'Gallery layout', icon: Images }] : []),
-			...(grain ? [{ ...grain, name: 'Grain gallery' }] : [])
-		];
+		const choices: Result[] = [];
+		if (image && !ed.splitSlot && ed.cardSlot?.card !== 'replace')
+			choices.push({
+				...item(image),
+				name: 'Upload photos',
+				run: onphotos,
+				drag: { element: image, photos: true }
+			});
+		if (image && bluesky)
+			choices.push({ ...bluesky, name: 'Bluesky photos', drag: { app: 'bluesky', photos: true } });
+		if (grain) choices.push({ ...grain, name: 'Grain gallery' });
+		return choices;
 	});
-	const galleryTile = $derived.by((): Result[] => {
-		if (!galleryChoices.length) return [];
-		const only = galleryChoices.length === 1 ? galleryChoices[0] : undefined;
-		return [
-			{
-				key: 'gallery',
-				name: gallery && only?.key === 'app-grain' ? 'Grain' : 'Gallery',
-				icon: Images,
-				hint: '',
-				drag: only?.drag ?? { category: 'gallery' },
-				run: only?.run ?? (() => (category = 'gallery'))
-			}
-		];
-	});
+	const photos: Result = {
+		key: 'photos',
+		name: 'Photos',
+		icon: Images,
+		hint: '',
+		drag: { category: 'photos' },
+		run: () => {
+			category = 'photos';
+			query = '';
+			active = 0;
+		}
+	};
 	const songs = $derived(tilesByFamily.filter((tile) => tile.group === 'Music'));
 	const livestream = $derived(fitting.find((e) => e.type.type === 'latestLivestream'));
 	// Listening history still needs its own setup, not a song link. Now accepts only these tiles.
@@ -448,23 +450,20 @@
 		resultsList?.querySelector('button')?.focus();
 	}
 	const groups = $derived.by(() => {
-		if (category === 'gallery') return [{ name: 'Gallery', entries: galleryChoices }];
+		if (category === 'photos') return [{ name: 'Photos', entries: photoChoices }];
 		if (inMusic) return listening.length ? [{ name: 'Listening history', entries: listening }] : [];
 		return groupTiles<Result>([
 			...originalSide,
 			...tilesByFamily,
 			...apps,
-			...galleryTile,
+			...(photoChoices.length ? [photos] : []),
 			...(songs.length ? [music] : []),
 			...extras.filter((e) => e.key === 'sticker')
 		]).map(({ name, entries }) => ({
 			name,
 			entries: entries.map((entry) => ({
 				...entry,
-				name:
-					destination.kind === 'gallery' && entry.key === 'app-bluesky'
-						? entry.name
-						: (contentNames[entry.key] ?? entry.name),
+				name: contentNames[entry.key] ?? entry.name,
 				logo: entry.key === 'github' ? entry.logo : undefined
 			}))
 		}));
@@ -537,9 +536,13 @@
 					run: () => onpick(e, undefined, platform.address)
 				}))
 			: [];
-		const rest = [...originalSide, ...appsFound, ...layoutEntries, ...extras].filter(
-			(e: Result) => !appsFound.includes(e) && words.every((w) => has(w, e))
-		);
+		const rest = [
+			...originalSide,
+			...(photoChoices.length ? [photos] : []),
+			...appsFound,
+			...layoutEntries,
+			...extras
+		].filter((e: Result) => !appsFound.includes(e) && words.every((w) => has(w, e)));
 		const all = [...icons, ...found, ...appsFound, ...former, ...rest].filter(
 			(e, i, list) => list.findIndex((other) => other.key === e.key) === i
 		);
@@ -751,18 +754,7 @@
 </script>
 
 {#snippet tiles(entries: Result[], wide = false)}
-	<div
-		class={[
-			'grid gap-1',
-			wide
-				? 'grid-cols-2 md:grid-cols-3'
-				: entries.length === 2
-					? 'grid-cols-2'
-					: entries.length === 4
-						? 'grid-cols-2 md:grid-cols-4'
-						: 'grid-cols-3'
-		]}
-	>
+	<div class={['grid gap-1', wide ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-3 md:grid-cols-4']}>
 		{#each entries as entry (entry.key)}
 			<button
 				data-tile={entry.key}
@@ -823,7 +815,7 @@
 			{/if}
 			{#each groups as group (group.name)}
 				<section data-group={group.name} aria-label={group.name}>
-					{#if category !== 'gallery'}<h3
+					{#if category !== 'photos'}<h3
 							class="text-base-600 dark:text-base-400 px-1 pt-3 pb-0.5 text-xs font-medium"
 						>
 							{group.name}
@@ -872,12 +864,17 @@
 {#if kind === 'page'}<NewPage {ed} {ondone} />
 {:else if app}
 	{@const entry = apps.find((e) => e.key === `app-${app!.id}`)}
-	{@render header(entry?.name ?? 'Add', entry?.icon ?? FilePlus, entry?.logo)}
+	{@render header(
+		category === 'photos' && app.id === 'bluesky' ? 'Bluesky photos' : (entry?.name ?? 'Add'),
+		entry?.icon ?? FilePlus,
+		entry?.logo
+	)}
 	<div bind:this={appPanel} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 		{#key owner}{#key app}<Integration
 					{ed}
 					app={app.id}
-					target={destination}
+					target={category === 'photos' ? { ...destination, feeds: channels } : destination}
+					photosOnly={category === 'photos'}
 					initial={app.initial}
 					onchoose={integrate}
 				/>{/key}{/key}
@@ -922,8 +919,8 @@
 			/>
 		{/each}
 	</div>
-{:else if category === 'gallery' || (inMusic && !services.length)}
-	{@const menu = inMusic ? music : { name: 'Gallery', icon: Images }}
+{:else if category === 'photos' || (inMusic && !services.length)}
+	{@const menu = inMusic ? music : photos}
 	{@render header(menu.name, menu.icon, undefined)}
 	<div bind:this={field} class="flex min-h-0 flex-1 flex-col">
 		{@render browse('content')}

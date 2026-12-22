@@ -2,6 +2,12 @@ import { resolveObjectURL } from 'node:buffer';
 import { it, expect, vi } from 'vitest';
 import { validateRecord } from '@atmo-dev/kit/page';
 import { blankDocument, FakeRepo, memoryDraftStore } from '@atmo-dev/kit/page-editor/core';
+import { render } from 'svelte/server';
+import { bridgeCards } from '../page/bridge/cards.ts';
+import { createCardRegistry } from '../page/registry.ts';
+import { leaves, pageSections } from '../page/layout.ts';
+import { PAGE_HOST } from '../page/context.ts';
+import MediaView from '../page-blocks/media/View.svelte';
 import { EditorState } from './editor.svelte.ts';
 import { cellOf, contentOf, openEditor } from './document.ts';
 import { cardOf, duplicateCard, transfer, destinations } from './compose.ts';
@@ -66,6 +72,7 @@ it('round trips a mixed Grid through Tiles, Carousel and List without losing eit
 	const { ed, open } = fixture();
 	const section = () => ed.content[0];
 	ed.addFromUrl('https://example.org/studio');
+	ed.addFromUrl('https://youtu.be/abcd1234XYZ');
 	ed.addImageFile(new File(['image'], 'photo.png', { type: 'image/png' }));
 	const before = section();
 	const tasks = ed.doc.tasks;
@@ -95,6 +102,22 @@ it('round trips a mixed Grid through Tiles, Carousel and List without losing eit
 	await restored.restoreDrafts();
 	expect(restored.content[0]).toEqual(carousel);
 	expect(restored.doc.tasks.map((t) => t.node)).toEqual(tasks.map((t) => t.node));
+});
+
+it('moves a player into a List at the chosen index and restores its Grid placement on Undo', () => {
+	const { ed } = fixture();
+	ed.addFromUrl('https://open.spotify.com/track/abc');
+	const player = cardOf(ed)!;
+	const section = ed.addSection('links');
+	ed.addFromUrls(['https://example.org/one', 'https://example.org/two']);
+	const before = ed.page.value;
+	const current = cardOf(ed, player.node.id)!;
+	expect(destinations(ed, current).map((option) => option.section)).toContain(section);
+	expect(transfer(ed, current, { page: ed.open, section, index: 1 }, 'move')).toBe(player.node.id);
+	const row = ed.find(section)!.node.children![1];
+	expect(row).toEqual({ ...player.node, placement: undefined });
+	ed.undo();
+	expect(ed.page.value).toEqual(before);
 });
 
 it('pastes only complete lists of public addresses, not prose or credentials', () => {
@@ -286,25 +309,106 @@ it.each(['auto', 'album', 'vinyl'])(
 	}
 );
 
-it('uses only fitting Music cards and never falls back to images in a restricted destination', () => {
+it.each(['gallery', 'carousel', 'links'] as const)(
+	'keeps pasted players in %s through replacement, Undo and save',
+	async (preset) => {
+		const { ed, repo } = fixture();
+		const target = ed.addSection('links', preset);
+		ed.beginAdd('local', ed.section);
+		const urls = [
+			'https://open.spotify.com/playlist/abc',
+			'https://music.apple.com/us/song/123',
+			'https://soundcloud.com/a/b',
+			'https://artist.bandcamp.com/track/a-b',
+			'https://plyr.fm/track/123',
+			'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example',
+			'https://youtu.be/abcd1234XYZ'
+		];
+		for (const url of urls) expect(ed.detect(url, true)).toEqual(ed.detect(url));
+		const before = ed.page.value;
+		expect(ed.addFromUrls(urls, true)).toHaveProperty('id');
+		ed.undo();
+		expect(ed.page.value).toEqual(before);
+		ed.redo();
+		const cards = () => ed.find(target)!.node.children!;
+		const kinds = [
+			'spotify-list-embed',
+			'apple-music-embed',
+			'soundcloud-embed',
+			'bandcamp-embed',
+			'plyr-fm',
+			'plyr-fm-collection',
+			'youtubeVideo'
+		];
+		expect(
+			cards().map((card) => leafOf(card, ed.doc, undefined, undefined)?.item.cardType)
+		).toEqual(kinds);
+		const original = cards()[0];
+		for (const [i, url] of urls.entries()) {
+			if (i === 0 || i === urls.length - 1) continue;
+			expect(ed.changeMusic(cards()[0], url)).toBeUndefined();
+			expect(ed.typeOf(cards()[0])?.cardType).toBe(kinds[i]);
+			expect(cards()[0].id).toBe(original.id);
+			ed.undo();
+			expect(cards()[0]).toEqual(original);
+		}
+		expect(ed.content).toHaveLength(2);
+		const saved = cards();
+		for (const mode of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow', 'Grid'] as const) {
+			ed.setLayout(ed.find(target)!.node, 'gallery', mode);
+			expect(cards()).toEqual(saved);
+		}
+		ed.setLayout(ed.find(target)!.node, preset);
+		expect(cards()).toEqual(saved);
+		await ed.core.refreshWritable();
+		expect((await ed.core.save()).error).toBeFalsy();
+		const record = repo.records.get(`page.atmo.page/${ed.open}`)!.value;
+		expect(validateRecord(record)).toEqual([]);
+		const bridge = bridgeCards({
+			did: owner,
+			todo: [],
+			platformHex: () => undefined,
+			detectPlatform: () => null,
+			view: () => import('#lib/atmo/view/Bridged.svelte')
+		});
+		const items = leaves(
+			pageSections((record.sections as never[]).slice(-1), {
+				cards: createCardRegistry(bridge.types),
+				leaf: bridge.leaf,
+				fallback: bridge.leaf
+			})
+		);
+		expect(items.map((item) => item.item.cardType)).toEqual(kinds);
+		expect(items.map((item) => item.id)).toEqual(saved.map((card) => card.id));
+		const context = new Map([
+			[PAGE_HOST, { did: owner, blobUrl: () => undefined, loaded: () => undefined }]
+		]);
+		for (const layout of ['Masonry', 'Justified', 'Filmstrip', 'Slideshow', 'Grid', 'Carousel']) {
+			const html = render(MediaView, {
+				props: {
+					id: target,
+					kind: layout === 'Carousel' ? 'carousel' : 'gallery',
+					options: { layout },
+					items,
+					isMobile: false
+				},
+				context
+			}).body;
+			expect(html.match(/data-media-id=/g)).toHaveLength(kinds.length);
+			expect(html).not.toContain('<iframe');
+			expect(html).toContain('Apple Music');
+		}
+	}
+);
+
+it('keeps pasted artwork as plain links in a restricted Music destination', () => {
 	const { ed } = fixture();
-	const album = 'https://plyr.fm/album/alb_aaaaaaaaaaaaaaaaaaaaaaaa.3example';
-	const spotify = 'https://open.spotify.com/playlist/abc';
-	ed.addSection('links', 'carousel');
+	ed.addSection('links', 'now');
 	ed.beginAdd('local', ed.section);
-	expect(ed.addFromUrls([album, spotify], true)).toHaveProperty('id');
-	expect(ed.section!.children!.map((card) => ed.typeOf(card)?.cardType)).toEqual([
-		'link',
-		'spotify-list-embed'
-	]);
-	ed.addSection('links', 'gallery');
-	ed.setBlock(ed.section!, { layout: 'Justified' });
-	ed.beginAdd('local', ed.section);
-	const before = ed.page.value;
 	expect(
 		ed.addFromUrls(['https://example.org/a.jpg', 'https://example.org/b.jpg'], true)
-	).toBeNull();
-	expect(ed.page.value).toEqual(before);
+	).toHaveProperty('id');
+	expect(ed.section?.children?.map((node) => ed.typeOf(node)?.cardType)).toEqual(['link', 'link']);
 	expect(ed.doc.tasks).toEqual([]);
 });
 
@@ -487,10 +591,9 @@ it('keeps grid neighbors and both arrangements intact and rejects incompatible t
 	const current = cardOf(ed, id)!;
 	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
 	ed.setBlock(ed.section!, { layout: 'Masonry' });
-	expect(destinations(ed, current).some((o) => o.section === section)).toBe(false);
-	const before = ed.doc;
-	transfer(ed, current, { page: ed.open, section }, 'move');
-	expect(ed.doc).toBe(before);
+	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
+	expect(transfer(ed, current, { page: ed.open, section }, 'move')).toBe(id);
+	expect(ed.find(id)!.parent!.id).toBe(section);
 });
 
 it('moves a pending gallery photo across layouts and pages with colliding IDs, draft restore and real Kit save', async ({

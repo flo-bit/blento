@@ -64,7 +64,7 @@ describe('Content picker tiles', () => {
 		const tiles = contentTiles(elements, integrationEntries(target));
 		const groups = groupTiles([
 			...tiles,
-			{ key: 'gallery', name: 'Gallery' },
+			{ key: 'photos', name: 'Photos' },
 			{ key: 'music', name: 'Music' },
 			{ key: 'sticker', name: 'Sticker' }
 		]);
@@ -72,7 +72,7 @@ describe('Content picker tiles', () => {
 			groups.map(({ name, entries }) => [name, entries.map((t) => contentNames[t.key] ?? t.name)])
 		).toEqual([
 			['Basics', ['Link', 'Text', 'Image', 'Button', 'Heading', 'Social icons']],
-			['Media', ['Gallery', 'Video', 'Music', 'Posts', 'Articles', 'Events']],
+			['Media', ['Photos', 'Video', 'Music', 'Posts', 'Articles', 'Events']],
 			['Social', ['Friends', 'Guestbook', 'Status', 'Contact card']],
 			['Widgets', ['Map', 'Clock', 'Countdown', 'WebTile']],
 			['Creative', ['Drawing', 'Sticker', 'GIF', 'Fluid text', 'Atmochi', 'RPG character']],
@@ -114,11 +114,9 @@ describe('Content picker tiles', () => {
 		const flat = tab.flatMap(([, names]) => names as string[]);
 		expect(flat).toEqual(expect.arrayContaining(['Link', 'Social icons', 'Clock', 'WebTile']));
 		expect(flat).not.toContain('plyr.fm');
-		expect(flat).not.toContain('GitHub');
-		// A family with one fitting variant is a plain tile for it, not a menu of one.
+		expect(flat).toContain('GitHub');
 		const social = families(ed.fitting).get('social');
-		expect(social?.map((e) => e.type.type)).toEqual(['social-icons']);
-		expect(tileName(social![0], true)).toBe('Social icons');
+		expect(social?.map((e) => e.type.type)).toEqual(['bigsocial', 'social-icons']);
 	});
 	it('uses brand marks for app tiles', () => {
 		for (const key of [
@@ -263,10 +261,9 @@ describe('Link-first choices', () => {
 			expect(ed.detect(href)).toBeNull();
 		}
 		expect(music(`at://${did}/site.standard.publication/notes`)).toBeUndefined();
-		ed.addSection('links', 'gallery');
-		ed.setBlock(ed.section!, { layout: 'Masonry' });
+		ed.addSection('links', 'now');
 		ed.beginAdd('local', ed.section!);
-		expect(music('https://example.org/cover.jpg')).toBeUndefined();
+		expect(music('https://example.org/cover.jpg')?.element.type.cardType).toBe('link');
 	});
 	it('offers Album alongside Auto only for supported plyr.fm collections that fit', () => {
 		const ed = guest();
@@ -289,7 +286,11 @@ describe('Link-first choices', () => {
 			expect(choice(url)).toBeUndefined();
 		ed.addSection('links', 'carousel');
 		ed.beginAdd('local', ed.section!);
-		expect(choice(`https://plyr.fm/${album}`)).toBeUndefined();
+		expect(choice(`https://plyr.fm/${album}`)?.settings.look).toBe('album');
+		ed.addSection('links', 'gallery');
+		ed.setBlock(ed.section!, { layout: 'Masonry' });
+		ed.beginAdd('local', ed.section!);
+		expect(choice(`https://plyr.fm/${album}`)?.settings.look).toBe('album');
 	});
 	it('keeps plain sites first, suggests Articles for feeds and respects restricted destinations', () => {
 		const ed = guest();
@@ -319,10 +320,12 @@ describe('Link-first choices', () => {
 		ed.addSection('links', 'gallery');
 		ed.setBlock(ed.section!, { layout: 'Filmstrip' });
 		ed.beginAdd('local', ed.section!);
-		expect(linkChoices(ed, 'https://open.spotify.com/album/abc').direct).toBeUndefined();
+		expect(
+			linkChoices(ed, 'https://open.spotify.com/album/abc').direct?.element.type.cardType
+		).toBe('spotify-list-embed');
 		expect(linkChoices(ed, 'https://bsky.app/profile/a.example/post/abc')).toMatchObject({
-			direct: undefined,
-			bluesky: true
+			direct: { element: { type: { cardType: 'blueskyPost' } } },
+			bluesky: false
 		});
 	});
 });
@@ -420,7 +423,7 @@ describe('Events and social presentation', () => {
 		const target = placement(ed, 'local', section);
 		const doc = structuredClone(ed.doc);
 		ed.insertion = target;
-		expect(ed.fitting.some((e) => e.family === 'plyr')).toBe(false);
+		expect(ed.fitting.some((e) => e.family === 'plyr')).toBe(true);
 		ed.endAdd();
 		expect(ed.doc).toEqual(doc);
 	});

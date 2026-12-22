@@ -81,13 +81,13 @@ async function addLayout(page: Page, name: string) {
 async function addPhotos(page: Page, owner = false) {
 	const section = page.locator('[data-section=gallery]');
 	await section.getByRole('button', { name: 'Add content' }).click();
-	await page.locator('[data-tile=app-bluesky]').click();
+	await button(page, 'Photos').click();
+	await button(page, 'Bluesky photos').click();
 	if (!owner) {
 		const input = page.getByPlaceholder(/Handle/);
 		await input.fill(actor.handle);
 		await input.press('Enter');
 	}
-	await button(page, 'Photos').click();
 	await button(page, 'Recent photos').click();
 }
 test('video-only responses keep a group editable without a nested video player', async ({
@@ -124,9 +124,11 @@ for (const name of ['List', 'Carousel', 'Grid', 'Canvas'])
 		await add(true);
 		const check = async (root: typeof section) => {
 			await expect(root.locator('img[data-photo]')).toHaveCount(5);
-			if (name === 'Grid' || name === 'Canvas')
-				await expect(root.locator('[data-layout=Slideshow]')).toHaveCount(1);
-			if (name === 'List') await expect(root.locator('[data-feed-layout=list] li')).toHaveCount(3);
+			if (name !== 'Carousel') await expect(root.locator('[data-layout=Slideshow]')).toHaveCount(1);
+			if (name === 'List') {
+				await expect(root.locator('[data-feed-layout=list]')).toHaveCount(0);
+				await expect(root).toContainText('Sky 1');
+			}
 			if (name === 'Carousel') {
 				const slides = root.locator('[data-layout=carousel] [data-media-id]');
 				await expect(slides).toHaveCount(8);
@@ -206,7 +208,8 @@ test(
 		await addPhotos(page, true);
 		await expect(section.locator('img[data-photo]')).toHaveCount(6);
 		await section.getByRole('button', { name: 'Add content' }).click();
-		await button(page, 'Grain').click();
+		await button(page, 'Photos').click();
+		await button(page, 'Grain gallery').click();
 		await page.getByLabel('Grain gallery link').fill(`at://${did}/social.grain.gallery/album`);
 		await button(page, 'Link gallery').click();
 		await expect(section.locator('img[data-photo]')).toHaveCount(8);

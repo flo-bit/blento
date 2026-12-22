@@ -14,15 +14,7 @@ import { siteTheme } from '../atmo/theme.ts';
 import type { StoryDetails } from '../components/qr/website.ts';
 import { profileStyle, readHeader, type ProfileStyle } from '../page/header.ts';
 import { addMenuPage, setProfileStyle, startMenu } from './header.ts';
-import {
-	configuredFeed,
-	gallerySources,
-	feedTitle,
-	newFeed,
-	readFeed,
-	withFeed,
-	type Feed
-} from '../page/feed.ts';
+import { configuredFeed, feedTitle, newFeed, readFeed, withFeed, type Feed } from '../page/feed.ts';
 import { centered, readFrame, withFrame, type ImageFrame } from '../page/image-frame.ts';
 import { canonicalPlyr } from '../page/cards/plyr/canonical.ts';
 import {
@@ -156,7 +148,7 @@ import {
 	type Placement
 } from './placement.ts';
 import { layouts as photoLayouts, preferences } from '../page/media-layout.ts';
-import { cardKind, fitsCard, freeCell, withoutCanvasCard } from './compose.ts';
+import { freeCell, withoutCanvasCard } from './compose.ts';
 import { cardSlot, replaceCard, type CardSlot } from '../page/card.ts';
 import {
 	elementFor,
@@ -550,7 +542,7 @@ export class EditorState {
 		const kind =
 			this.splitSlot || this.cardSlot || this.insertion?.implicit
 				? 'grid'
-				: cardKind(this.#target().section);
+				: kindOf(this.#target().section);
 		const target = this.insertion;
 		return elements.filter((entry) =>
 			target?.collection && !target.implicit ? acceptsContent(target, entry) : fits(kind, entry)
@@ -739,9 +731,7 @@ export class EditorState {
 		if (solo && (solo.page !== this.open || (solo.card === 'replace' && section !== solo.original)))
 			return { error: 'This section changed. Choose a card again.' };
 		if (!split && !solo) this.slot = null;
-		if (feed && !split && !solo && cardKind(section) === 'gallery' && !gallerySources(feed.sources))
-			return { error: 'Choose photos for a gallery.' };
-		if (!fits(split || solo ? 'grid' : cardKind(section), entry))
+		if (!fits(split || solo ? 'grid' : kindOf(section), entry))
 			return { error: 'Could not add it here.' };
 		const id = this.core.freeId(this.open);
 		const grid = sections[kindOf(section)].view === 'grid';
@@ -964,7 +954,7 @@ export class EditorState {
 		const at = this.find(original.id);
 		if (this.preview || at?.node !== original || !at.parent)
 			return 'This card changed. Choose it again.';
-		const section = cardKind(at.parent);
+		const section = kindOf(at.parent);
 		if (!fits(section === 'card' || section === 'split' ? 'grid' : section, element))
 			return 'That video does not fit here.';
 		const type = coreCardForNew(element.type.cardType, settings) ?? element.type;
@@ -1015,6 +1005,11 @@ export class EditorState {
 		if (
 			found &&
 			element &&
+			// Profiles pasted into a List stay links. The picker also offers an explicit icon.
+			!(
+				['bigsocial', 'githubProfile'].includes(element.type.type) &&
+				kindOf(this.#target().section) === 'links'
+			) &&
 			!musicCard(element.type.cardType) &&
 			!['grain-gallery', 'youtubeVideo'].includes(element.type.cardType)
 		)
@@ -1262,8 +1257,6 @@ export class EditorState {
 				children: [link]
 			};
 		} else if (shape === 'single' && isSocialGroup(node) && node.children!.length === 1) {
-			const parent = this.find(id)?.parent;
-			if (parent && kindOf(parent) === 'links') return 'Use an icon row in a List.';
 			const [link] = node.children!;
 			from = link.id;
 			const card = cardOf(node);
@@ -1347,7 +1340,7 @@ export class EditorState {
 		const source = musicSource(text.includes('://') ? text : `https://${text}`, elements);
 		if (!source) return 'Enter a song, album or playlist link.';
 		const { element, settings } = source;
-		const kind = cardKind(at.parent);
+		const kind = kindOf(at.parent);
 		if (!fits(kind === 'card' || kind === 'split' ? 'grid' : kind, element))
 			return 'This player does not fit here.';
 		const patch = element.type.write(settings, {
@@ -1725,10 +1718,9 @@ export class EditorState {
 	moveChild(node: PageNode, by: number) {
 		const where = this.find(node.id);
 		if (!where?.parent) return;
-		const kind = cardKind(where.parent);
+		const kind = kindOf(where.parent);
 		const entry = elementFor(this.typeOf(node));
-		// Pre-existing large icons in Lists can still be reordered in place.
-		if (!fits(kind, entry) && !(kind === 'links' && entry?.type.type === 'bigsocial')) return;
+		if (!fits(kind, entry)) return;
 		const index = where.index + by;
 		if (index < 0 || index >= (where.parent.children?.length ?? 0)) return;
 		this.core.run('moveNode', { page: this.open, node: node.id, parent: where.parent.id, index });
@@ -1964,8 +1956,6 @@ export class EditorState {
 	editFeed(node: PageNode, feed: Feed, key?: string) {
 		const at = this.find(node.id);
 		const current = at?.node;
-		if (at?.parent && cardKind(at.parent) === 'gallery' && !gallerySources(feed.sources))
-			return 'Choose Tiles or Carousel to show other sources.';
 		if (!current || !(readFeed(current) || this.cardFeed(current)))
 			return 'This feed is no longer available.';
 		try {
@@ -2063,13 +2053,9 @@ export class EditorState {
 			)
 				return false;
 		}
-		const destination =
-			layout === 'gallery' && (presentation ?? preferences(blockOptions(section)).layout) === 'Grid'
-				? 'carousel'
-				: layout;
 		return !section.children?.some((child) => {
 			const element = elementFor(this.typeOf(child));
-			return !element || !fitsCard(destination, element, child);
+			return !element || !fits(layout, element);
 		});
 	}
 	/** Conversions preserve every child, including pending media. Never flatten a designed section. */

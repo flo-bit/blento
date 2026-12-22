@@ -4,7 +4,7 @@
 	import { getPageHost } from '#lib/page/context.ts';
 	import type { ViewProps } from '../types.ts';
 	import { preferences } from './media.ts';
-	import { mediaItems } from './items.ts';
+	import { mediaItems, mediaRatio } from './items.ts';
 	import { mediaClock } from './clock.svelte.ts';
 	import Layout from './Layout.svelte';
 	import Lightbox from './Lightbox.svelte';
@@ -39,12 +39,7 @@
 		{#snippet children(i)}<Picture item={photos[i]} {prefs} open={() => (shown = i)} />{/snippet}
 	</Layout>
 {:else if (kind === 'carousel' || kind === 'gallery') && visible.length}
-	<Layout
-		{kind}
-		{prefs}
-		ids={visible.map((s) => s.id)}
-		ratios={visible.map((s) => s.picture?.ratio ?? 0)}
-	>
+	<Layout {kind} {prefs} ids={visible.map((s) => s.id)} ratios={visible.map(mediaRatio)}>
 		{#snippet children(i)}
 			{@const { leaf, picture } = visible[i]}
 			{#if picture}

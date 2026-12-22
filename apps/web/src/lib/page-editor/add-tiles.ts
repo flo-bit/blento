@@ -14,7 +14,7 @@ export function families(fitting: readonly Element[]) {
 // Content is organized by what gets added. Keep service names in search and inside each picker.
 const content = {
 	Basics: ['split-default', 'link', 'text', 'image', 'button', 'section', 'social'],
-	Media: ['gallery', 'video', 'music', 'app-bluesky', 'app-articles', 'app-events'],
+	Media: ['photos', 'video', 'music', 'app-bluesky', 'app-articles', 'app-events'],
 	Social: ['friends', 'guestbook', 'status', 'vcard'],
 	Widgets: ['mapLocation', 'clock', 'countdown', 'webtile'],
 	Creative: ['draw', 'sticker', 'gif', 'fluid-text', 'atmochiPet', 'rpgActor'],

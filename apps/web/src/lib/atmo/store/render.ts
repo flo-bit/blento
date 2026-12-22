@@ -78,7 +78,9 @@ import { safePath } from './links.ts';
  */
 // 45: combined writing layouts and generated entries in media sections.
 // 46: Gallery tiles can include cards and grouped non-photo sources.
-export const RENDER_VERSION = 46;
+// 47: Natural Gallery frames use card-specific aspect ratios.
+// 48: Full-width List cards use standalone responsive frames.
+export const RENDER_VERSION = 48;
 /** Item pages prerendered per site, from the site's own lists (§1). */
 export const MAX_ITEM_PAGES = 100;
 /** After this long failing, a new render is taken even with a dependency down (§9). */

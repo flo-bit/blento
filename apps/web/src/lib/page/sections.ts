@@ -27,7 +27,7 @@ export const sections = {
 		icon: List,
 		canvas: 'Rows',
 		view: 'flow',
-		cards: 'opt-in',
+		cards: 'all',
 		create: [{ preset: 'links' }]
 	},
 	// A Cards grid whose cards lie freely, with drawings, text and shapes (`canvas.ts`).

@@ -285,8 +285,34 @@
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 	}
-	[data-layout='Grid'] .tile {
+	/* Keep Tiles and Carousel sizing. Other photo captions measure the gallery. */
+	[data-layout='Grid'] .tile,
+	[data-layout='carousel'] .tile,
+	:where(.track:not([data-layout='marquee'])) .tile:not(:has(> :global(.picture))) {
 		container: card / size;
+	}
+	/* A justified row can give a player less than its normal three lines. */
+	@container card (width < 9rem) or (height < 9rem) {
+		.tile :global(.group\/player) {
+			gap: 0.25rem;
+			padding: 0.25rem;
+		}
+		.tile :global(.group\/player strong) {
+			font-size: 0.875rem;
+			line-height: 1.15;
+		}
+		.tile :global(.group\/player span) {
+			margin: 0;
+			padding: 0.375rem;
+			font-size: 0.75rem;
+		}
+	}
+	@container card (height < 7rem) {
+		.tile :global(.group\/player svg) {
+			display: none;
+		}
+	}
+	[data-layout='Grid'] .tile {
 		aspect-ratio: var(--frame);
 	}
 	.singleRow {
@@ -349,7 +375,6 @@
 	[data-layout='carousel'] .tile {
 		width: min(86cqw, var(--tile));
 		aspect-ratio: 1;
-		container: card / size;
 	}
 	[data-layout='carousel'].editing .tile {
 		width: min(86cqw, var(--tile), calc(100cqw - var(--gap) - 36px));

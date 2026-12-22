@@ -25,7 +25,7 @@
 	import { photoDrop } from '#lib/page-editor/canvas/photo-drop.ts';
 	import { getPageHost } from '#lib/page/context.ts';
 	import { preferences } from './media.ts';
-	import { mediaItems, type MediaItem } from './items.ts';
+	import { mediaItems, mediaRatio, type MediaItem } from './items.ts';
 	import { accepts, upload, validImage } from './upload.ts';
 	import Layout from './Layout.svelte';
 	import Adjust from '../adjust.svelte';
@@ -314,7 +314,7 @@
 			{kind}
 			{prefs}
 			ids={slides.map((s) => s.id)}
-			ratios={slides.map((s) => s.picture?.ratio ?? 0)}
+			ratios={slides.map(mediaRatio)}
 			editing
 		>
 			{#snippet boundaries(columns, limit, gap, width)}
@@ -412,7 +412,9 @@
 					!ed.cardFeed(node) &&
 					(controls.image ||
 						!!item?.src ||
-						(!controls.link && node.presentation?.$type === 'page.atmo.presentation#image'))}
+						(!leaf &&
+							!controls.link &&
+							node.presentation?.$type === 'page.atmo.presentation#image'))}
 				{@const tileCard = manualGallery && !galleryPhoto && !group}
 				{@const selectedPhoto = selectedHere && imageSlide(node)}
 				{@const removable = selectedPhoto && !ed.contentOnly}
@@ -795,10 +797,7 @@
 		outline-offset: 1px;
 	}
 	.editor :global(.tile):has(> .gallery) {
-		container: gallery-tile / size;
-	}
-	.editor :global([data-layout='Grid'] .tile):has(> .gallery) {
-		container-name: card gallery-tile;
+		container: card gallery-tile / size;
 	}
 	/* The URL itself stays editable. Its extra hover hint must not intercept
 	   Settings or Crop when focus returns to a selected tile. */
@@ -918,6 +917,19 @@
 	.carousel .grip {
 		left: 50%;
 		transform: translateX(-50%);
+	}
+	/* Keep the move handle clear of the card's centered edit action in short frames. */
+	@container gallery-tile (height < 8rem) {
+		.gallery.carousel:has(:global(.center-action)) .grip {
+			left: 5px;
+			transform: none;
+		}
+		.gallery :global(.edit-pill.center-action) {
+			padding: 0.375rem;
+		}
+		.gallery :global(.center-action > span) {
+			display: none;
+		}
 	}
 	.lowerGrip .grip {
 		top: auto;

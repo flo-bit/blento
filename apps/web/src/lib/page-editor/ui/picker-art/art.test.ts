@@ -6,7 +6,7 @@ import { HUES, pickerArt, pickerArtKeys } from './art.ts';
 // The fixed Content menu, minus tiles that keep a mark: a split's own side and GitHub's logo.
 const content = [
 	...['link', 'text', 'image', 'button', 'section', 'social'],
-	...['gallery', 'video', 'music', 'app-bluesky', 'app-articles', 'app-events'],
+	...['photos', 'video', 'music', 'app-bluesky', 'app-articles', 'app-events'],
 	...['friends', 'guestbook', 'status', 'vcard', 'mapLocation', 'clock', 'countdown', 'webtile'],
 	...['draw', 'sticker', 'gif', 'fluid-text', 'atmochiPet', 'rpgActor'],
 	...['sembleCollection', 'margin', 'recentPopfeedReviews', 'npmxLikes', 'atprotocollections']

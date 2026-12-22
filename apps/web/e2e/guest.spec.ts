@@ -687,19 +687,15 @@ for (const layout of ['List', 'Grid'] as const) {
 		const button = (name: string) => page.getByRole('button', { name, exact: true });
 		await button('Add content').click();
 		await button('Social icons').click();
-		if (layout === 'Grid') await button('Row of icons').click();
+		await button('Row of icons').click();
 		const dialog = page.getByRole('dialog');
 		const url = dialog.getByLabel('URL');
 		await url.fill('instagram.com/example');
 		await expect(dialog.getByText('Instagram', { exact: true })).toBeVisible();
-		if (layout === 'List') {
-			await expect(button('Use big icon')).toHaveCount(0);
-		} else {
-			await button('Use big icon').click();
-			await expect(dialog).toHaveAccessibleName('Add a big social icon');
-			await button('Use Social icons').click();
-			await expect(url).toHaveValue('instagram.com/example');
-		}
+		await button('Use big icon').click();
+		await expect(dialog).toHaveAccessibleName('Add a big social icon');
+		await button('Use Social icons').click();
+		await expect(url).toHaveValue('instagram.com/example');
 		await dialog.getByRole('button', { name: 'Add link', exact: true }).click();
 		await expect(page.locator('[data-social-icons] [data-icon-index]')).toHaveCount(1);
 	});
@@ -888,7 +884,8 @@ test('List keeps headings, buttons, social links and contact downloads in previe
 	await url.fill('example.org/write');
 	await url.press('Enter');
 	await add('Social icons');
-	await expect(dialog.getByRole('button', { name: 'One large icon' })).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'One large icon' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Row of icons' }).click();
 	await dialog.getByLabel('URL').fill('https://github.com/example');
 	await dialog.getByRole('button', { name: 'Add link' }).click();
 	const icons = page.locator('[data-social-icons]');
@@ -931,7 +928,7 @@ test('List moves cards by handle and keyboard, and clock labels stay editable', 
 }) => {
 	await start(page, 'List');
 	for (const name of ['Clock', 'Countdown', 'Heading']) {
-		await page.getByRole('button', { name: 'Add a card' }).click();
+		await page.getByRole('button', { name: 'Add content', exact: true }).click();
 		await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
 	}
 	await page.getByRole('textbox', { name: 'Heading' }).press('Enter');

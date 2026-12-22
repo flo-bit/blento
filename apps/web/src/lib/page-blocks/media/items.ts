@@ -1,5 +1,6 @@
 import type { Leaf } from '#lib/page/types.ts';
 import type { PageViewHost } from '#lib/page/context.ts';
+import { hasChannelPoster } from '#lib/page/youtube-channel.ts';
 import { upcomingFeed } from '#lib/page/feed-events.ts';
 import { toFitPosts } from '#lib/page/cards/fit/adapt.ts';
 import { album } from './grain.ts';
@@ -15,7 +16,22 @@ export type MediaItem = {
 	href?: string;
 	label?: string;
 	group?: string;
+	event?: boolean;
 };
+
+/** Zero lets Layout measure an uncropped photo. Fixed frames override these proportions. */
+export function mediaRatio({ picture, leaf, event }: MediaItem) {
+	if (picture) return picture.ratio;
+	const kind = leaf?.item.cardType;
+	if (kind === 'video' || kind === 'youtubeVideo' || kind === 'latestLivestream') return 16 / 9;
+	if (event || kind === 'event') return 3 / 4;
+	if (kind === 'link' && leaf?.item.cardData?.image) return 4 / 3;
+	if (leaf?.body.kind === 'list') {
+		const entry = leaf.body.entries[0];
+		if (entry?.kind === 'link' && entry.image) return hasChannelPoster(entry) ? 16 / 9 : 4 / 3;
+	}
+	return 1;
+}
 
 /** A view projection only. Never put a projected entry in the document or address it as a node. */
 export function mediaItems(
@@ -65,6 +81,7 @@ export function mediaItems(
 			id: JSON.stringify([parent, i]),
 			parent,
 			group: 'Items',
+			event: !!body.events,
 			leaf: {
 				...leaf,
 				// BaseCard uses the item id as a DOM anchor. Keep the parent anchor only once.
@@ -78,10 +95,8 @@ export function mediaItems(
 	return [
 		{
 			...original,
-			picture:
-				gallery && (body.kind === 'image' || leaf.item.cardType === 'image')
-					? photo(leaf, host)
-					: undefined
+			// Drawings also render an image body, but keep their editable, uncropped card.
+			picture: gallery && leaf.item.cardType === 'image' ? photo(leaf, host) : undefined
 		}
 	];
 }

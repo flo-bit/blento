@@ -12,6 +12,8 @@
 	import Body from './Body.svelte';
 	import Row from './Row.svelte';
 	import ListSurface from './ListSurface.svelte';
+	import ListBox from '#lib/page-blocks/card/ListBox.svelte';
+	import { framedRow } from '#lib/page-blocks/card/model.ts';
 	import Self from './Section.svelte';
 
 	let {
@@ -126,12 +128,20 @@
 			]}
 		>
 			{#each node.children as child (child.id)}
-				{#if child.type === 'leaf'}
+				{@const framed =
+					!nested &&
+					!node.horizontal &&
+					section.kind === 'links' &&
+					child.type === 'leaf' &&
+					framedRow(child)}
+				{#if child.type === 'leaf' && !framed}
 					<ListSurface leaf={child}>
 						<Row leaf={child} {section} />
 					</ListSurface>
-				{:else if child.type !== 'profile'}
+				{:else if child.type !== 'leaf' && child.type !== 'profile'}
 					<Self node={child} {isMobile} nested />
+				{:else if child.type === 'leaf'}
+					<ListBox leaf={child} />
 				{/if}
 			{/each}
 		</div>
