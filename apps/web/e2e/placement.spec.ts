@@ -38,6 +38,46 @@ for (const phone of [false, true]) {
 			isMobile: phone,
 			viewport: phone ? { width: 390, height: 844 } : { width: 1360, height: 900 }
 		});
+		test('Photos waits for files and keeps batches and Grain in their destination', async ({
+			page
+		}) => {
+			const open = async () => {
+				await plus(page).click();
+				await button(page, 'Photos').click();
+			};
+			const choose = async () => {
+				await open();
+				const picker = page.waitForEvent('filechooser');
+				await button(page, 'Upload photos').click();
+				return await picker;
+			};
+			const files = ['static/home/corgi.webp', 'static/home/lisbon.webp'];
+			const cancel = await choose();
+			expect(cancel.isMultiple()).toBe(true);
+			await cancel.element().dispatchEvent('cancel');
+			await expect(sections(page)).toHaveCount(0);
+			await (await choose()).setFiles(files);
+			const gallery = page.locator('[data-section] [data-layout=Grid]');
+			await expect(gallery.locator('img[data-photo]')).toHaveCount(2);
+			await open();
+			await button(page, 'Grain gallery').click();
+			await page
+				.getByLabel('Grain gallery link')
+				.fill('https://grain.social/profile/river.example/gallery/album');
+			await shot(page, `${device}-grain`);
+			await button(page, 'Link gallery').click();
+			await expect(gallery.locator('[data-node]')).toHaveCount(3);
+			await expect(sections(page)).toHaveCount(1);
+			await page.getByTitle('Undo', { exact: true }).click();
+			await expect(gallery.locator('[data-node]')).toHaveCount(2);
+			await page.getByTitle('Undo', { exact: true }).click();
+			await expect(sections(page)).toHaveCount(0);
+			await add(page, 'Grid');
+			await (await choose()).setFiles(files);
+			await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(2);
+			await page.getByTitle('Undo', { exact: true }).click();
+			await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(0);
+		});
 		test('browse, return to a lower tile, search and choose media', async ({ page }) => {
 			await plus(page).click();
 			const choices = page.locator('[data-choices]');
@@ -54,8 +94,9 @@ for (const phone of [false, true]) {
 				const rows = await choices
 					.locator(`[data-group=${group}] [data-tile]`)
 					.evaluateAll((tiles) => tiles.map((t) => (t as HTMLElement).offsetTop));
-				expect(rows).toEqual([rows[0], rows[0], rows[0], rows[3], rows[3], rows[3]]);
-				expect(rows[3]).toBeGreaterThan(rows[0]);
+				const columns = phone ? 3 : 4;
+				expect(rows).toEqual(rows.map((_, i) => rows[i < columns ? 0 : columns]));
+				expect(rows[columns]).toBeGreaterThan(rows[0]);
 			}
 			await shot(page, `${device}-top`);
 			await choices.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -74,12 +115,19 @@ for (const phone of [false, true]) {
 			await expect(button(page, 'Latest livestream')).toBeVisible();
 			await shot(page, `${device}-video`);
 			await button(page, 'Back').click();
-			await button(page, 'Gallery').click();
-			await shot(page, `${device}-gallery`);
+			await button(page, 'Photos').click();
+			await expect(choices.locator('[data-tile]')).toHaveText([
+				'Upload photos',
+				'Bluesky photos',
+				'Grain gallery'
+			]);
+			await shot(page, `${device}-photos`);
 			await button(page, 'Grain gallery').click();
 			await expect(page.getByLabel('Grain gallery link')).toBeVisible();
 			await button(page, 'Back').click();
-			await button(page, 'Gallery layout').click();
+			await button(page, 'Back').click();
+			await page.getByRole('tab', { name: 'Layouts' }).click();
+			await button(page, 'Gallery').click();
 			await expect.poll(() => order(page)).toEqual(['gallery']);
 		});
 	});
@@ -113,11 +161,11 @@ test('first links, selected collection, clear selection, seam and local picker',
 	await page.keyboard.press('Escape');
 	await gallery.getByRole('button', { name: 'Add content' }).click();
 	await expect(page.getByRole('tab', { name: 'Layouts' })).toHaveCount(0);
-	await expect(button(page, 'Bluesky')).toBeVisible();
-	await expect(button(page, 'Grain')).toBeVisible();
+	await expect(button(page, 'Posts')).toBeVisible();
+	await expect(button(page, 'Photos')).toBeVisible();
 	await shot(page, 'gallery-picker');
-	await search(page).fill('https://example.org/rejected');
-	await expect(page.getByRole('option')).toHaveCount(0);
+	await search(page).fill('https://example.org/accepted');
+	await expect(page.locator('[data-choice=link]')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(search(page)).toHaveCount(0);
 	await button(page, 'Undo').click();
@@ -253,9 +301,10 @@ test('drag from Add to grid, cancel setup and Escape, then place a layout at a s
 		const r = (await grid.boundingBox())!;
 		await page.mouse.move(r.x + r.width * 0.76, r.y + r.width * 0.18, { steps: 8 });
 	};
-	await lift(page, 'Gallery');
+	await lift(page, 'Photos');
 	await move();
 	await page.mouse.up();
+	await button(page, 'Grain gallery').click();
 	await expect(page.getByLabel('Grain gallery link')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(cards).toHaveCount(0);

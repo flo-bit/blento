@@ -64,7 +64,7 @@ describe('Content picker tiles', () => {
 		const tiles = contentTiles(elements, integrationEntries(target));
 		const groups = groupTiles([
 			...tiles,
-			{ key: 'gallery', name: 'Gallery' },
+			{ key: 'photos', name: 'Photos' },
 			{ key: 'music', name: 'Music' },
 			{ key: 'sticker', name: 'Sticker' }
 		]);
@@ -72,7 +72,7 @@ describe('Content picker tiles', () => {
 			groups.map(({ name, entries }) => [name, entries.map((t) => contentNames[t.key] ?? t.name)])
 		).toEqual([
 			['Basics', ['Link', 'Text', 'Image', 'Button', 'Heading', 'Social icons']],
-			['Media', ['Gallery', 'Video', 'Music', 'Posts', 'Articles', 'Events']],
+			['Media', ['Photos', 'Video', 'Music', 'Posts', 'Articles', 'Events']],
 			['Social', ['Friends', 'Guestbook', 'Status', 'Contact card']],
 			['Widgets', ['Map', 'Clock', 'Countdown', 'WebTile']],
 			['Creative', ['Drawing', 'Sticker', 'GIF', 'Fluid text', 'Atmochi', 'RPG character']],

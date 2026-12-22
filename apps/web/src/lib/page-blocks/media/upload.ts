@@ -1,5 +1,7 @@
 import { isConnected } from '#lib/page-editor/integrations.ts';
 import { changed } from '#lib/page-editor/placement.ts';
+import { kindOf } from '#lib/page-editor/document.ts';
+import { elementOf, fits } from '#lib/page-editor/registry.ts';
 import { blankSection, pasteFile, tasksOf, everyId } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
 import type { EditorState } from '#lib/page-editor/editor.svelte.ts';
@@ -14,6 +16,41 @@ export function validImage(file: File) {
 export function upload(ed: EditorState, section: PageNode | undefined, files: File[]) {
 	if (!ed.validAdd || (section && (ed.find(section.id)?.node !== section || isConnected(section))))
 		return ed.say(changed);
+	if (section && !fits(kindOf(section), elementOf('image'))) {
+		if (!ed.insertion?.implicit) return ed.say(changed);
+		section = undefined;
+	}
+	if (section && ['grid', 'canvas'].includes(kindOf(section))) {
+		// Use ordinary card placement for grids and Canvas hosts. Each photo sees
+		// the previous placement, but a failed batch or Undo leaves no cards behind.
+		if (!files.length || !files.every(validImage))
+			return ed.say('Choose PNG, JPEG, GIF, WebP or SVG images up to 10 MB each.');
+		const tx = ed.core.transaction();
+		const urls: string[] = [];
+		const { currentId, selected, insertion, slot } = ed;
+		let committed = false;
+		try {
+			for (const file of files) {
+				const url = URL.createObjectURL(file);
+				urls.push(url);
+				const result = ed.addNode(elementOf('image')!.type, {}, { file, url }, tx);
+				if ('error' in result) return ed.say(result.error);
+				ed.beginAdd('local', ed.find(section.id)!.node);
+			}
+			tx.commit();
+			committed = true;
+		} finally {
+			if (!committed) {
+				tx.cancel();
+				for (const url of urls) URL.revokeObjectURL(url);
+				ed.select(selected);
+				ed.currentId = currentId;
+				ed.insertion = insertion;
+				ed.slot = slot;
+			}
+		}
+		return;
+	}
 	const current = section ?? {
 		...blankSection('links', ed.core.freeId(ed.open)),
 		preset: 'gallery'

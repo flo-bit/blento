@@ -20,11 +20,13 @@
 	import Skeleton from './Skeleton.svelte';
 	let {
 		owner,
+		photosOnly = false,
 		target,
 		initial,
 		onchoose
 	}: {
 		owner?: string;
+		photosOnly?: boolean;
 		target: IntegrationTarget;
 		initial: string;
 		onchoose: (choice: IntegrationChoice) => void;
@@ -35,7 +37,7 @@
 	let searching = $state(false);
 	const actor = $derived(searching ? undefined : (did ?? owner));
 	const own = $derived(!did || did === owner);
-	const gallery = $derived(target.kind === 'gallery');
+	const gallery = $derived(photosOnly || target.kind === 'gallery');
 	const photo = $derived(allowedCard(target, 'image'));
 	// The native Now item follows the page owner, never a searched account.
 	const latest = $derived(
@@ -44,7 +46,7 @@
 	const pinned = $derived(!gallery ? allowedCard(target, 'pinnedPost') : undefined);
 	const specific = $derived(!gallery ? allowedCard(target, 'blueskyPost') : undefined);
 	const profile = $derived(!gallery ? allowedCard(target, 'bigsocial') : undefined);
-	const automatic = $derived(gallery || target.feeds);
+	const automatic = $derived(target.kind === 'gallery' || target.feeds);
 	// Posts and Photos filter what is listed; nothing is added until a row is chosen.
 	const filters = $derived(!gallery && (!!photo || target.feeds) && (!!specific || target.feeds));
 	let tab = $state<'posts' | 'photos'>('posts');

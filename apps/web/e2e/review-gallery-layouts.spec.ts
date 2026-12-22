@@ -31,7 +31,7 @@ for (const width of [1360, 390])
 			await page.goto('/edit/try');
 			await start(page);
 			await page.locator('[data-plus]').click();
-			await expect(page.locator('[data-tile=gallery]')).toBeVisible();
+			await expect(page.locator('[data-tile=photos]')).toBeVisible();
 			await shot('content');
 			await page.getByRole('tab', { name: 'Layouts' }).click();
 			await expect(page.locator('[data-group=Arrangements] [data-tile]')).toHaveText([

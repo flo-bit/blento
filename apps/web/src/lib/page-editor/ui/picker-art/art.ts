@@ -394,7 +394,7 @@ const tiles: Record<string, Drawing> = {
 			burst(40, 7, 'var(--pa-yellow)', 0.85)
 	)
 };
-tiles['layout-gallery'] = tiles.gallery;
+tiles.photos = tiles.gallery;
 
 /** Layout tiles, by section kind. 114 by 62. */
 const layouts: Record<string, Drawing> = {

@@ -21,12 +21,12 @@ import {
 import { integrationEntries } from './integrations.ts';
 
 export type PickerItem =
-	| { element: Element; settings?: Record<string, unknown>; prefill?: string }
+	| { element: Element; settings?: Record<string, unknown>; prefill?: string; photos?: boolean }
 	| { layout: (typeof layouts)[number] }
-	| { app: string; initial?: string }
+	| { app: string; initial?: string; photos?: boolean }
 	/** A tile with several variants: the variant is chosen after the drop. */
 	| { family: string }
-	| { category: 'music' | 'gallery' };
+	| { category: 'music' | 'photos' };
 
 /** No Kit transaction until release and, for configurable content, confirmation. */
 export function pickerDrag(
@@ -104,11 +104,9 @@ export function pickerDrag(
 		if (beyond) y = before ? box.top + edge + 1 : box.bottom - edge - 1;
 		const target = placement(ed, 'local', section);
 		if (!target.collection) return beyond ? boundaryDrop() : undefined;
-		// Inside a collection Gallery can only mean Grain. At a boundary it can also
-		// create a layout, so leave the choice to the reopened picker.
 		let member: Element | undefined;
-		if ('app' in item || ('category' in item && item.category === 'gallery')) {
-			const { app, initial } = 'app' in item ? item : { app: 'grain', initial: undefined };
+		if ('app' in item && !item.photos) {
+			const { app, initial } = item;
 			if (
 				!integrationEntries(integrationTarget(ed, target), initial).some(
 					(entry) => entry.id === app
@@ -121,7 +119,9 @@ export function pickerDrag(
 					? [item.element]
 					: 'family' in item
 						? familyMembers(item.family)
-						: elements.filter((entry) => entry.group === 'Music');
+						: 'category' in item && item.category === 'music'
+							? elements.filter((entry) => entry.group === 'Music')
+							: elements.filter((entry) => entry.type.cardType === 'image');
 			member = candidates.find((entry) => acceptsContent(target, entry));
 			if (!member) return beyond ? boundaryDrop() : undefined;
 		}

@@ -755,6 +755,13 @@
 		newLink = undefined;
 		ed.endAdd();
 	}
+	function chooseImages(multiple: boolean) {
+		if (!filePicker) return;
+		adding = null;
+		filePicker.multiple = multiple;
+		filePicker.value = '';
+		filePicker.click();
+	}
 	function upload(files: FileList | null) {
 		if (files && files.length > 1 && filePicker?.multiple) {
 			uploadPhotos(ed, ed.insertion?.collection, Array.from(files));
@@ -1074,7 +1081,7 @@
 			root?.querySelector<HTMLElement>('[contenteditable=true], textarea')?.focus();
 	}
 	let appDrop = $state.raw<{
-		category?: 'music' | 'gallery';
+		category?: 'music' | 'photos';
 		id?: string;
 		family?: string;
 		initial?: string;
@@ -1100,8 +1107,10 @@
 				ed.insertion = target;
 				ed.slot = target.collection ? null : cardSlot(ed.open);
 				if ('layout' in item) void insertLayout(item.layout);
-				else if ('element' in item) pick(item.element, item.settings, item.prefill);
-				else if ('family' in item) {
+				else if ('element' in item) {
+					if (item.photos) chooseImages(true);
+					else pick(item.element, item.settings, item.prefill);
+				} else if ('family' in item) {
 					// Choose the variant for the destination it was dropped on, if there is a choice.
 					const fit = ed.fitting.filter((entry) => familyOf(entry) === item.family);
 					if (fit.length === 1) pick(fit[0]);
@@ -1110,9 +1119,13 @@
 						adding = 'elements';
 					}
 				} else {
-					if ('app' in item) appDrop = { id: item.app, initial: item.initial, target };
-					else if (item.category === 'gallery' && target.collection)
-						appDrop = { id: 'grain', target };
+					if ('app' in item)
+						appDrop = {
+							id: item.app,
+							initial: item.initial,
+							category: item.photos ? 'photos' : undefined,
+							target
+						};
 					else appDrop = { category: item.category, target };
 					adding = 'elements';
 				}
@@ -1132,16 +1145,7 @@
 			void insertLayout({ id: 'text', preset: 'text' });
 			return;
 		}
-		if (!settings && kind === 'image' && filePicker) {
-			adding = null;
-			filePicker.multiple =
-				ed.cardSlot?.card === 'new' ||
-				ed.insertion?.collection?.preset === 'gallery' ||
-				ed.insertion?.collection?.preset === 'carousel';
-			filePicker.value = '';
-			filePicker.click();
-			return;
-		}
+		if (!settings && kind === 'image') return chooseImages(false);
 		if (
 			!settings &&
 			['link', 'button', 'bigsocial', 'rssFeed', 'webtile', 'grain-gallery'].includes(kind)
@@ -2448,6 +2452,7 @@
 					kind={adding}
 					onchoose={add}
 					onpick={pick}
+					onphotos={() => chooseImages(true)}
 					onlayout={insertLayout}
 					onlift={lift}
 					initialApp={appDrop?.target === ed.insertion ? appDrop : undefined}

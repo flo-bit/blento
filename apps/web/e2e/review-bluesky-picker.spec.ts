@@ -95,6 +95,29 @@ test.beforeEach(async ({ page, baseURL }, info) => {
 	if (!asOwner) await start(page, 'Grid');
 });
 
+for (const width of [1360, 390]) {
+	test(`Photos opens Bluesky directly into photos at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 844 });
+		await page.locator('[data-section=grid] [data-free]').first().click();
+		await button(page, 'Photos').click();
+		await button(page, 'Bluesky photos').click();
+		const input = page.getByPlaceholder('Handle, profile or post link');
+		await input.fill(actor.handle);
+		await input.press('Enter');
+		await expect(button(page, 'Recent photos')).toBeVisible();
+		await expect(button(page, 'Recent posts')).toHaveCount(0);
+		const photo = page.locator('[data-photos] button');
+		await expect(photo).toHaveCount(1);
+		await shot(page, `bluesky-photos-${width}`);
+		await photo.click();
+		await expect(
+			page.locator('[data-section=grid] img[alt="Latest from River Lane photo"]')
+		).toBeVisible();
+		await page.getByTitle('Undo', { exact: true }).click();
+		await expect(page.locator('[data-section=grid] [data-node]')).toHaveCount(0);
+	});
+}
+
 async function openBluesky(page: Page) {
 	await page.locator('[data-section=grid] [data-free]').first().click();
 	await button(page, 'Posts').click();

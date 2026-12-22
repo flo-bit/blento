@@ -20,12 +20,14 @@
 		ed,
 		app,
 		target,
+		photosOnly = false,
 		initial = '',
 		onchoose
 	}: {
 		ed: EditorState;
 		app: string;
 		target: IntegrationTarget;
+		photosOnly?: boolean;
 		initial?: string;
 		onchoose: (choice: IntegrationChoice) => void;
 	} = $props();
@@ -65,7 +67,7 @@
 			choose={(settings) =>
 				onchoose({ kind: 'card', element: elementOf('grain-gallery')!, settings })}
 		/>
-	{:else if app === 'bluesky'}<BlueskyChoices {owner} {target} {initial} {onchoose} />
+	{:else if app === 'bluesky'}<BlueskyChoices {owner} {target} {initial} {photosOnly} {onchoose} />
 	{:else if app === 'events'}<EventChoices {owner} {target} {initial} {onchoose} />
 	{:else if app === 'articles'}<ArticleChoices
 			{ed}
