@@ -31,7 +31,8 @@ export async function prepare(data: Snapshot, mode: Identity['mode']) {
 	}
 	const doc = blankDocument(did, '3lcqwrgw7yy22');
 	doc.pages[0].value.preset = 'bento';
-	doc.site.value.name = data.profile.displayName || data.handle;
+	doc.site.value.name =
+		data.profile.displayName || (data.handle === 'handle.invalid' ? did : data.handle);
 	if (data.profile.description) doc.site.value.description = data.profile.description;
 	return { doc };
 }

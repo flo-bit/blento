@@ -25,7 +25,9 @@ try {
 			errors.push(error.message);
 		});
 		context.on('page', () => errors.push('Unexpected popup'));
-		const snapshots = await Promise.all(ids.map((_, i) => fixture(i, { failedFeed: i === 2 })));
+		const snapshots = await Promise.all(
+			ids.map((_, i) => fixture(i, { failedFeed: i === 2, noProfile: i === 2 }))
+		);
 		let loads = 0;
 		let changed = false;
 		await context.routeWebSocket(/.*/, (socket) => {
@@ -176,7 +178,7 @@ try {
 			await button('Edit').click();
 			await rename('Unpublished River');
 			await switcher.click();
-			await lookup('sky.example');
+			await lookup(ids[1]);
 			await button('Import Blento').click();
 			await expect(switcher).toContainText('sky.example');
 			await action('Site settings').waitFor();
@@ -187,6 +189,7 @@ try {
 			await expect(action('Publish')).toBeEnabled();
 			await switcher.click();
 			await lookup('new.example');
+			await page.getByText('Bluesky profile unavailable').waitFor();
 			await button('Start blank').click();
 			await expect(switcher).toContainText('new.example');
 			await action('Site settings').waitFor();
@@ -222,6 +225,10 @@ try {
 			await page.getByText(/now resolves to a different DID/).waitFor();
 			await shot('accounts');
 			const row = (handle) => page.locator('article').filter({ hasText: handle });
+			// Reload the original independent did:web repository, not the reassigned handle.
+			await row(ids[0]).getByText('Reload public data').click();
+			await button('Resume local').waitFor();
+			await expect(input).toHaveValue(ids[0]);
 			page.once('dialog', (dialog) => dialog.accept());
 			await row('new.example').getByText('Reset local changes').click();
 			await expect(switcher).toContainText('new.example');

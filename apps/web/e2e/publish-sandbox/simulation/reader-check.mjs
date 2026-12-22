@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collect, publicAddress, validActor } from './reader.mjs';
-import { fixture } from './fixtures.mjs';
+import { fixture, ids } from './fixtures.mjs';
 import { migrateForDraft } from '@blento/legacy-migrate';
 
 for (const name of ['app.blento.card', 'app.blento.node']) {
@@ -53,7 +53,41 @@ for (const name of ['app.blento.card', 'app.blento.node']) {
 	});
 }
 
-test('only handles and PLC DIDs, never URLs, paths or private targets', async () => {
+test('custom handles and direct DIDs use the public PDS, even without Bluesky', async () => {
+	for (const [index, actor, dns] of [
+		[0, 'river.example', true],
+		[0, ids[0], false],
+		[1, 'sky.example', false],
+		[1, ids[1], true],
+		[2, 'new.example', false]
+	]) {
+		const reads = [];
+		const result = await fixture(index, {
+			actor,
+			dns,
+			reads,
+			noProfile: true,
+			failedFeed: index === 0
+		});
+		assert.equal(result.did, ids[index]);
+		assert.equal(result.profile.displayName, undefined);
+		assert.equal(result.handle, ['river.example', 'sky.example', 'new.example'][index]);
+		assert.equal(result.website, index === 0 ? 'present' : 'missing');
+		assert.equal(result.legacy, index === 1 ? 'present' : 'missing');
+		assert.ok(
+			reads.some(
+				([host, path]) =>
+					host === (index === 1 ? 'test.us-east.host.bsky.network' : 'independent.pds.example') &&
+					path.includes('describeRepo')
+			)
+		);
+	}
+	const direct = await fixture(0, { actor: ids[0], noHandle: true, noProfile: true });
+	assert.equal(direct.handle, 'handle.invalid');
+	assert.equal(direct.website, 'present');
+});
+
+test('only handles and Atmosphere DIDs, never URLs, paths or private targets', async () => {
 	for (const actor of [
 		'localhost',
 		'127.0.0.1',
@@ -61,7 +95,10 @@ test('only handles and PLC DIDs, never URLs, paths or private targets', async ()
 		'foo.example/other',
 		'user:pass@pds.example',
 		'https://pds.example',
-		'did:web:example.com',
+		'did:web:example.com:path',
+		'did:web:localhost',
+		'did:web:127.0.0.1',
+		'did:web:example.com%3A443',
 		'did:plc:a',
 		'x'.repeat(300)
 	])
@@ -82,24 +119,32 @@ test('only handles and PLC DIDs, never URLs, paths or private targets', async ()
 	for (const endpoint of [
 		'http://test.us-east.host.bsky.network',
 		'https://localhost',
-		'https://evil.host.bsky.network.example',
+		'https://127.0.0.1',
+		'https://[::1]',
+		'https://0x7f000001',
+		'https://machine.local',
 		'https://test.us-east.host.bsky.network@private.example',
-		'https://test.us-east.host.bsky.network:443',
+		'https://test.us-east.host.bsky.network:444',
 		'https://test.us-east.host.bsky.network/path'
-	])
-		await assert.rejects(fixture(0, { endpoint }), /Unsupported identity/);
+	]) {
+		const reads = [];
+		await assert.rejects(fixture(0, { endpoint, reads }));
+		assert.ok(!reads.some(([, path]) => path.startsWith('/xrpc/')));
+	}
 });
 test('identity mismatch and response byte limits fail closed', async () => {
+	await assert.rejects(fixture(0, { noHandle: true }), /Identity mismatch/);
+	await assert.rejects(fixture(0, { documentDid: ids[1] }));
+	await assert.rejects(fixture(0, { repoDid: ids[1] }), /Unverified repository/);
+	let withinLimit;
 	await assert.rejects(
-		collect('other.example', new AbortController().signal, async (_, __, signal, consume) => {
-			assert.equal(signal.aborted, false);
-			assert.equal(consume(64001), false);
-			return Buffer.from(
-				JSON.stringify({ did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', handle: 'river.example' })
-			);
-		}),
-		/Identity mismatch/
+		collect(ids[0], new AbortController().signal, async (_, __, signal, consume) => {
+			withinLimit = consume(64001);
+			signal.throwIfAborted();
+			throw Error('over budget');
+		})
 	);
+	assert.equal(withinLimit, false);
 });
 test('distinguish absent and incomplete sites and legacy data', async () => {
 	assert.equal((await fixture(2)).website, 'missing');
