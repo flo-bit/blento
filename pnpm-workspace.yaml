@@ -15,3 +15,9 @@ minimumReleaseAgeExclude:
   - '@atmo-dev/*'
   - '@svelte-atproto/*'
   - hls.js@1.7.5
+# miniflare and @cloudflare/vite-plugin pin ws exactly, at 8.23.1 or older. The ws
+# advisories of December 2026 need 8.23.4. Keep both lines until the lock resolves
+# ws 8.23.4 or newer for those parents without them; a wrangler bump alone does not.
+overrides:
+  'miniflare>ws': 8.23.4
+  '@cloudflare/vite-plugin>ws': 8.23.4
