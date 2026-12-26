@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { PUBLIC_DOMAIN } from '$app/env/public';
-	import { replaceState } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
+	import { templateAccount, useTemplates } from './iterations/personal.svelte.ts';
+	import { requestStarter } from './iterations/intent.ts';
 	import { page } from '$app/state';
 	import { Button } from '@atmo-dev/kit';
 	import { onMount, untrack, type Snippet } from 'svelte';
@@ -18,11 +20,9 @@
 
 	let {
 		onpick,
-		profile,
 		actions
 	}: {
 		onpick?: (layout: LayoutId, choice: Choice) => Promise<void>;
-		profile?: { name: string; description?: string; avatar?: string };
 		actions?: Snippet<[LayoutId]>;
 	} = $props();
 	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
@@ -66,7 +66,35 @@
 	// Colors looked at in the wheel, before they are picked.
 	let tried = $state.raw<Choice>();
 	const shown = $derived(tried ?? choice);
-	const actor = $derived(user.profile?.handle ?? user.did);
+	const account =
+		useTemplates() ??
+		templateAccount(() => {
+			if (onpick || !user.did) return;
+			const p = user.profile?.did === user.did ? user.profile : undefined;
+			return {
+				did: user.did,
+				handle: p?.handle,
+				name: p?.displayName,
+				description: p?.description,
+				avatar: p?.avatar,
+				website: p?.website
+			};
+		});
+	const actor = $derived(account.current?.handle ?? user.did);
+	$effect(() => {
+		void account.prepare(home.layout).catch(() => {});
+	});
+	async function start(layout: LayoutId, next: Choice) {
+		if (!user.did || !actor) return;
+		const clear = requestStarter(user.did, layout, next);
+		try {
+			await goto(
+				homeHref({ pathname: `/${actor}/edit`, search: '' }, { layout, picked: home.picked })
+			);
+		} finally {
+			clear();
+		}
+	}
 
 	let dock: Switcher;
 	function arrange(layout: LayoutId) {
@@ -117,7 +145,7 @@
 		<Preview
 			layout={home.layout}
 			choice={shown}
-			{profile}
+			profile={account.current}
 			meta={{
 				title: 'atmo.page · Make a website that feels like you',
 				description:
@@ -156,7 +184,7 @@
 <Switcher
 	bind:this={dock}
 	visible={browsing}
-	{onpick}
+	onpick={onpick ?? (user.did ? start : undefined)}
 	layout={home.layout}
 	choice={shown}
 	initial={first ? 'layout' : undefined}

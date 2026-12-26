@@ -61,7 +61,12 @@
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
-	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { blankDocument, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { templateAccount } from '#lib/home/iterations/personal.svelte.ts';
+	import type { takeStarter } from '#lib/home/iterations/intent.ts';
+	import { examples } from '#lib/home/iterations/examples.ts';
+	import { release, revive } from '#lib/home/iterations/revive.ts';
+	import type { Copy } from '#lib/home/iterations/edit-draft.ts';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
 	import { editorCoverLinks } from './cover-links.ts';
@@ -200,6 +205,7 @@
 			review?: BlentoReview;
 			transfer?: 'ask' | 'skip' | { revision?: string };
 			choseBlank?: boolean;
+			starterIntent?: ReturnType<typeof takeStarter>;
 			offerBlento?: boolean;
 			base: string;
 		};
@@ -247,6 +253,19 @@
 	const owner = $derived(
 		!guest && data.authDid === initial.did && host.viewer?.did === initial.did
 	);
+	let intent = $state.raw(untrack(() => v3.starterIntent));
+	const accountTemplates = templateAccount(() => {
+		if (!owner || initial.did !== v3.doc.did || user.did !== initial.did) return;
+		const p = data.profile?.did === initial.did ? data.profile : undefined;
+		return {
+			did: initial.did,
+			handle: data.handle,
+			name: p?.displayName,
+			description: p?.description,
+			avatar: p?.avatar,
+			website: p?.website
+		};
+	});
 	let acknowledged = $state(false);
 	const loss = $derived(
 		owner && !acknowledged && initial.origin === 'legacy' && typeof v3.review === 'object'
@@ -584,12 +603,27 @@
 	});
 	const closeSheets = editorSheets();
 	let templatesButton = $state<HTMLButtonElement | null>(null);
+	const ownerBrowse = $derived(
+		!!accountTemplates.current &&
+			ed.doc.origin === 'blank' &&
+			ed.unpublished &&
+			ed.doc.pages.length === 1 &&
+			!ed.partialPublish &&
+			!ed.pages[0].cid &&
+			!ed.doc.deleted.length &&
+			!ed.stale.length &&
+			!draftConflict &&
+			!ed.discarding &&
+			!ed.snap.saving &&
+			ed.publish !== 'saving'
+	);
 	const canBrowse = $derived(
-		guest && !ed.projects && !guest.setupNavigation && !user.pending && !user.isLoggedIn
+		ownerBrowse ||
+			(guest && !ed.projects && !guest.setupNavigation && !user.pending && !user.isLoggedIn)
 	);
 	// A reload can leave an earlier picker's history entry underneath this one.
 	// Never reopen one belonging to a previous editor.
-	const pickerKey = guest && crypto.randomUUID();
+	const pickerKey = crypto.randomUUID();
 	const browsing = $derived(
 		canBrowse && !ed.blank && !ed.preview && route.state.guestTemplates === pickerKey
 	);
@@ -974,17 +1008,55 @@
 	$effect(() => {
 		if (restored && !ed.projects) return untrack(() => watchFirstEdit(ed, () => importing));
 	});
-	function startCopy(copy: Trial, links: string[] = []) {
+	const ownerDraft = {
+		switchProblem: () => (!ownerBrowse ? 'Your draft changed. Go back to your draft.' : undefined),
+		async replace(copy: Copy, current: () => boolean) {
+			const allowed = () => ownerBrowse && current();
+			if (
+				!allowed() ||
+				(ed.checkDraftGeneration && !(await ed.checkDraftGeneration())) ||
+				!allowed()
+			)
+				throw Error('Draft changed');
+			const doc = revive(copy.doc, copy.images);
+			let adopted = false;
+			try {
+				adopted = startCopy({ doc }, true);
+				if (!adopted) throw Error('Draft changed');
+				history.back();
+			} finally {
+				if (!adopted) release(doc);
+			}
+		}
+	};
+	async function startTemplate(copy: Trial) {
+		if (guest) return startCopy(copy);
+		if (!accountTemplates.current || !pristine(false)) return false;
+		const before = ed.doc;
+		const { base, existing } = await startingPoint(initial.did);
+		if (
+			existing ||
+			!!base !== !!v3.choseBlank ||
+			(base &&
+				(base.doc.origin !== 'blank' || base.doc.site.value.home !== initial.site.value.home))
+		) {
+			storageConflict = true;
+			return false;
+		}
+		return !!accountTemplates.current && pristine(false) && ed.doc === before && startCopy(copy);
+	}
+	function startCopy(copy: Trial, confirmedReplacement = false) {
 		importing = true;
 		try {
-			return applyCopy(copy, links);
+			return applyCopy(copy, confirmedReplacement);
 		} finally {
 			importing = false;
 		}
 	}
-	function applyCopy({ doc, siteFiles }: Trial, links: string[]) {
-		if (!ed.blank) return false;
-		const draft = importTrial(doc, ed.doc);
+	function applyCopy({ doc, siteFiles }: Trial, confirmedReplacement: boolean) {
+		if (confirmedReplacement ? !ownerBrowse : !ed.blank) return false;
+		const target = confirmedReplacement ? blankDocument(initial.did, ed.pages[0].rkey) : ed.doc;
+		const draft = importTrial(doc, target);
 		icons.restore(siteFiles);
 		if (
 			!ed.edit((current) => {
@@ -996,16 +1068,15 @@
 			return false;
 		ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
 		trial = false;
-		if (links.length) ed.addFromUrls(links);
 		return true;
 	}
 	let active = true;
 	onDestroy(() => (active = false));
-	function pristine() {
+	function pristine(requireWrite = true) {
 		return (
 			active &&
 			owner &&
-			v3.write &&
+			(!requireWrite || v3.write) &&
 			v3.doc.did === initial.did &&
 			ed.doc.origin === 'blank' &&
 			ed.unpublished &&
@@ -2122,6 +2193,7 @@
 										</SectionFrame>
 									{/if}
 								{:else}
+									{@const remaining = owner && examples(section, ed.doc)}
 									<SectionFrame {look} {photo} editing side={!!side}>
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<section
@@ -2159,6 +2231,12 @@
 												ed.currentId = section.id;
 											}}
 										>
+											{#if remaining}<p
+													data-template-examples
+													class="bg-base-100 text-base-700 dark:bg-base-800 dark:text-base-200 relative mx-auto my-2 w-fit max-w-[90%] rounded-lg px-2 py-1 text-center text-xs wrap-anywhere"
+												>
+													Review examples: {remaining}
+												</p>{/if}
 											{#if photo}
 												{@const image = ed.find(photo.leaf.id)?.node}
 												<PhotoPaper {photo}>
@@ -2528,17 +2606,19 @@
 			onimport={() => useTrial()}
 			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}
 			gift={!!guest && !guest.failed && !ed.projects}
-			name={site.profile?.displayName}
+			takeIntent={() => {
+				const pending = intent;
+				intent = undefined;
+				return pristine() ? pending : undefined;
+			}}
 			handle={guest ? undefined : site.handle}
-			{avatar}
-			description={site.profile?.description}
-			onpick={startCopy}
+			onpick={startTemplate}
 		/>
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 	{#if guest && restored && !guest.failed && !ed.projects}<LayoutGift {ed} />{/if}
 </div>
-{#if browsing && guestDraft}
-	<GuestTemplates {ed} draft={guestDraft} />
+{#if browsing && (guestDraft || ownerBrowse)}
+	<GuestTemplates {ed} draft={guestDraft ?? ownerDraft} />
 {:else if original && audition}
 	<DesignPicker
 		current={original}

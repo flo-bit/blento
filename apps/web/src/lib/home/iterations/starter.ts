@@ -9,7 +9,7 @@ import { siteTheme } from '#lib/atmo/theme.ts';
 import { bridgeCards } from '#lib/page/bridge/cards.ts';
 import type { AnyNode } from '#lib/page/bridge/item.ts';
 import { readHeader } from '#lib/page/header.ts';
-import { pageSections } from '#lib/page/layout.ts';
+import { leaves, pageSections } from '#lib/page/layout.ts';
 import { detectPlatform, platformsData } from '#lib/page/platforms.ts';
 import { createCardRegistry } from '#lib/page/registry.ts';
 import type { Choice } from '#lib/page-editor/design/catalog.ts';
@@ -20,6 +20,7 @@ import { copyLayout, type Copy } from './edit-draft.ts';
 import { withUpdates } from './preview-feed.ts';
 import { withPosts } from './preview-blog.ts';
 import type { LayoutId } from './SwitcherLayouts.ts';
+import type { Examples, Personal } from './personal.ts';
 
 const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
@@ -28,9 +29,10 @@ export async function starter(
 	layout: LayoutId,
 	choice: Choice,
 	origin: string,
-	load?: (url: string) => Promise<Blob>
+	load?: (url: string) => Promise<Blob>,
+	personal?: Personal
 ): Promise<Copy> {
-	const copy = await copyLayout(layout, choice, origin, load);
+	const copy = await copyLayout(layout, choice, origin, load, personal);
 	applyLayout(copy.doc, layout);
 	return copy;
 }
@@ -38,7 +40,7 @@ export async function starter(
 /** The starter's single page with local media and sample feed entries. */
 export function starterView(
 	doc: PageDocument,
-	{ media, icon }: { media: (url: string) => string; icon?: string }
+	{ media, icon, entries }: { media: (url: string) => string; icon?: string; entries?: Examples }
 ): { view: AtmoView; data: WebsiteData } {
 	const page = doc.pages[0].value;
 	const site = doc.site.value as unknown as Record<string, unknown>;
@@ -72,6 +74,11 @@ export function starterView(
 	// Lists the server fills from an account: the sample entries the homepage stands in with.
 	sections = withUpdates(sections, stored as PageNode[]);
 	sections = withPosts(sections, stored as PageNode[]);
+	if (entries)
+		for (const leaf of leaves(sections)) {
+			if (entries[leaf.id] && leaf.body.kind === 'list')
+				leaf.body = { ...leaf.body, entries: entries[leaf.id] };
+		}
 
 	const name = str(site.name) ?? '';
 	const title = str(page.title);

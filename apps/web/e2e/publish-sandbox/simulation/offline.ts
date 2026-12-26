@@ -9,11 +9,20 @@ export async function previewPage(): Promise<never> {
 
 export const pds = 'https://snapshot.example';
 const bsky = 'https://public.api.bsky.app';
+declare const __TEMPLATE_PHOTOS__: Record<string, string>;
+const photos: Record<string, string> = __TEMPLATE_PHOTOS__;
+function fallback(url: URL) {
+	return url.origin === location.origin && Object.hasOwn(photos, url.pathname)
+		? photos[url.pathname]
+		: undefined;
+}
 const records = data!.records;
 const feed = data!.feed;
 const collections = data!.collections;
 export const profile = { ...data!.profile };
 function media(url: string) {
+	const local = URL.canParse(url, location.href) && fallback(new URL(url, location.href));
+	if (local) return local;
 	const marker = `/plain/${did}/`;
 	if (url.includes(marker)) return imageUrl(url.split(marker)[1].split('@')[0]);
 	if (url.startsWith(pds + '/xrpc/com.atproto.sync.getBlob?'))
@@ -74,6 +83,8 @@ export async function setup() {
 		if ((init?.method ?? (input instanceof Request ? input.method : 'GET')) !== 'GET')
 			throw Error('Local only');
 		if (url.protocol === 'blob:' || url.protocol === 'data:') return read(input, init);
+		const asset = fallback(url);
+		if (asset) return read(asset);
 		return respond(url);
 	};
 	window.open = () => null;

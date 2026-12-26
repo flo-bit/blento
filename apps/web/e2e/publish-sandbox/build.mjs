@@ -1,5 +1,6 @@
 // Standalone browser fixture. Neither SvelteKit's router nor its server/remote plugins are used.
 import { dirname, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
 import { build } from 'vite';
 import { origin, root, simulation } from './options.mjs';
 import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
@@ -42,6 +43,21 @@ await build({
 				}
 			},
 			transform(code, id) {
+				if (simulation && id === resolve(here, 'simulation/offline.ts')) {
+					// Package the same curated fallback photos as the picker. Never allow the
+					// frame to request even a relative URL supplied by an account record.
+					const dir = resolve(here, '../../static/home/preview');
+					const files = readdirSync(dir)
+						.filter((name) => name.endsWith('.webp'))
+						.map((name) => [
+							`/home/preview/${name}`,
+							`data:image/webp;base64,${readFileSync(resolve(dir, name)).toString('base64')}`
+						]);
+					return code.replace(
+						/=\s*__TEMPLATE_PHOTOS__/,
+						() => `=${JSON.stringify(Object.fromEntries(files))}`
+					);
+				}
 				if (simulation && id === resolve(here, 'kit.ts'))
 					return code
 						.replace("PUBLIC_SUBDOMAINS = 'true'", "PUBLIC_SUBDOMAINS = 'false'")

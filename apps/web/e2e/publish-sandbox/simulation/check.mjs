@@ -28,6 +28,17 @@ try {
 		const snapshots = await Promise.all(
 			ids.map((_, i) => fixture(i, { failedFeed: i === 2, noProfile: i === 2 }))
 		);
+		const rich = snapshots[0];
+		const cid = Object.keys(rich.images)[0];
+		rich.feed[0].post.record.embed = {
+			$type: 'app.bsky.embed.images',
+			images: [
+				{
+					image: { $type: 'blob', ref: { $link: cid }, mimeType: 'image/webp', size: 1024 },
+					alt: 'Snapshot fruit'
+				}
+			]
+		};
 		let loads = 0;
 		let changed = false;
 		await context.routeWebSocket(/.*/, (socket) => {
@@ -58,7 +69,7 @@ try {
 				url.origin !== origin ||
 				request.method() !== 'GET' ||
 				// FeedRow briefly mounts local placeholder artwork before the snapshot resolves.
-				!/^\/(?:$|assets\/|atmo\/favicon|frame\/|home\/(?:lisbon|leo|corgi)\.webp$)/.test(
+				!/^\/(?:$|assets\/|atmo\/favicon|frame\/|home\/(?:preview\/[a-z0-9-]+|lisbon|leo|corgi)\.webp$)/.test(
 					url.pathname
 				)
 			) {
@@ -101,6 +112,7 @@ try {
 			await button('Load').click();
 			await button('Open website').click();
 			await action('Site settings').waitFor();
+			await expect(action('Templates')).toHaveCount(0);
 			await shot('editor');
 			expect(
 				await frame.locator('body').evaluate(async () => {
@@ -194,6 +206,14 @@ try {
 			await expect(switcher).toContainText('new.example');
 			await action('Site settings').waitFor();
 			await shot('blank');
+			await action('Templates').click();
+			await action('Links').press('Enter');
+			await expect(frame.locator('[data-layout="links"]')).toContainText('new.example');
+			await expect(frame.locator('[data-layout="links"]')).not.toContainText('River Lane');
+			await action('Start editing: Links').click();
+			await action('Cancel').click();
+			await action('Back to draft').click();
+			await action('Site settings').waitFor();
 			await insert('Posts', 'Recent posts');
 			await page.waitForTimeout(1500);
 			await frame.getByText('Preview unavailable.', { exact: true }).first().waitFor();
@@ -248,6 +268,50 @@ try {
 			await button('View site').click();
 			await view.getByText('Local River', { exact: true }).first().waitFor();
 			await feeds(view);
+			await switcher.click();
+			await lookup(ids[0]);
+			await button('Resume local').waitFor();
+			page.once('dialog', (dialog) => dialog.accept());
+			await button('Start blank').click();
+			await action('Templates').click();
+			await action('Links').press('Enter');
+			const links = frame.locator('[data-layout="links"]');
+			await expect(links).toContainText('First River Essay');
+			await expect(links).toContainText('Gallery opening');
+			await action('Start editing: Links').click();
+			await action('Switch template').click();
+			await expect(frame.locator('[data-template-examples]').first()).toContainText('Page source');
+			await frame.getByText('First River Essay', { exact: true }).first().waitFor();
+			await rename('Manual edit');
+			await action('Templates').click();
+			await action('Bento').press('Enter');
+			await expect(frame.locator('[data-layout="grid"]')).toContainText('River Lane');
+			await action('Start editing: Bento').click();
+			await action('Cancel').click();
+			await action('Back to draft').click();
+			await action('Site settings').click();
+			await expect(siteName).toHaveValue('Manual edit');
+			await siteName.press('Escape');
+			await action('Templates').click();
+			await action('Links').press('Enter');
+			await action('Gallery').press('Enter');
+			await expect(
+				frame.locator('[data-layout="gallery"] img[alt="Snapshot fruit"]').first()
+			).toBeVisible();
+			await action('Start editing: Gallery').click();
+			await action('Switch template').click();
+			await expect(frame.locator('[data-template-examples]').first()).toBeVisible();
+			await expect(frame.locator('[data-template-examples]').first()).toContainText('Photos 2–6');
+			await shot('personal');
+			await action('Preview').click();
+			await expect(frame.locator('[data-template-examples]')).toHaveCount(0);
+			await expect(frame.locator('img[alt="Snapshot fruit"]').first()).toBeVisible();
+			await action('Edit').click();
+			await action('Publish').click();
+			await frame.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+			await action('View website').click();
+			await expect(view.locator('img[alt="Snapshot fruit"]').first()).toBeVisible();
+			await expect(view.locator('[data-template-examples]')).toHaveCount(0);
 			expect(errors).toEqual([]);
 			console.log(
 				`${width}px: editing, publishing, offline content, switching and reset passed without unexpected requests.`

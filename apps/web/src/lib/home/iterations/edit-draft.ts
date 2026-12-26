@@ -22,6 +22,7 @@ import { media } from './preview-media.ts';
 import { simpleSections } from './preview-simple.ts';
 import { storedTheme } from './preview-theme.ts';
 import type { LayoutId } from './SwitcherLayouts.ts';
+import { personalize, type Personal } from './personal.ts';
 
 /** The layout's stored sections. None yet for one that only draws itself: it cannot be edited. */
 export function editSections(layout: LayoutId, origin: string): PageNode[] | undefined {
@@ -120,9 +121,11 @@ export async function copyLayout(
 	layout: LayoutId,
 	choice: Choice,
 	origin: string,
-	load = loadPhoto
+	load = loadPhoto,
+	personal?: Personal
 ): Promise<Copy> {
 	const doc = layoutDocument(layout, choice, origin);
+	if (personal) personalize(doc, layout, personal);
 	const photos = new Map<string, { url: string; blob: Blob }>();
 	try {
 		for (const task of doc.tasks) {
@@ -138,7 +141,7 @@ export async function copyLayout(
 			task.url = photo.url;
 		}
 		const icons = new SiteIcons();
-		const picture = layoutAvatar(layout);
+		const picture = personal ? undefined : layoutAvatar(layout);
 		if (picture) doc.site.value.icon = { image: await icons.add(await load(origin + picture)) };
 		const problems = issues(doc);
 		if (problems.length) throw new Error(problems.join('\n'));

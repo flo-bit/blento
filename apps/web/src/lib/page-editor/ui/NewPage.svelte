@@ -12,6 +12,9 @@
 	import { starter, starterView } from '#lib/home/iterations/starter.ts';
 	import { release, revive } from '#lib/home/iterations/revive.ts';
 	import { SITE } from '#lib/home/iterations/preview-content.ts';
+	import { useTemplates } from '#lib/home/iterations/personal.svelte.ts';
+	import { personalize } from '#lib/home/iterations/personal.ts';
+	const account = useTemplates();
 	import Section from '#lib/atmo/view/Section.svelte';
 	import SectionFrame from '#lib/atmo/view/SectionFrame.svelte';
 	import { editorTheme } from '#lib/atmo/theme.ts';
@@ -27,14 +30,21 @@
 	const theme = $derived(ed.doc.site.value.theme);
 	const choice = $derived(readChoice(theme, document.documentElement.classList.contains('dark')));
 	const look = $derived(editorTheme(theme, undefined, theme));
+	$effect(() => {
+		if (!oncancel) void account?.prepare(selected).catch(() => {});
+	});
 	const preview = $derived.by(() => {
 		if (oncancel || selected === 'blank') return;
 		const doc = layoutDocument(selected, choice, SITE);
 		applyLayout(doc, selected);
 		doc.site.value.theme = theme;
+		const personal = account?.current;
+		const entries = personal && personalize(doc, selected, personal);
+		if (personal) doc.did = ed.did;
 		// Its data too: card views read their page host from context, as on a published page.
 		return starterView(doc, {
-			media: (url) => url.replace(SITE, page.url.origin)
+			media: (url) => url.replace(SITE, page.url.origin),
+			entries
 		});
 	});
 	async function create() {
@@ -42,11 +52,16 @@
 		busy = true;
 		failed = false;
 		const current = ed.open;
+		const pageDoc = ed.doc;
 		try {
+			const personal = await account?.prepare(selected);
 			const copy =
-				selected === 'blank' ? undefined : await starter(selected, choice, location.origin);
+				selected === 'blank'
+					? undefined
+					: await starter(selected, choice, location.origin, undefined, personal);
 			if (!active) return;
-			if (current !== ed.open) throw Error('Page changed');
+			if (current !== ed.open || pageDoc !== ed.doc || personal?.did !== account?.current?.did)
+				throw Error('Page changed');
 			const doc = copy && revive(copy.doc, copy.images);
 			let added;
 			try {

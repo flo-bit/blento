@@ -22,7 +22,9 @@ export function goto(
 	url: string,
 	options?: { shallow?: boolean; state?: unknown; replace?: boolean }
 ) {
-	if (!local(url)) return;
+	// The simulation editor may push its own template picker state, but it
+	// cannot navigate to an editor URL supplied by a snapshot.
+	if (!(options?.shallow && url === '') && !local(url)) return;
 	if (!options?.shallow) return location.assign(url);
 	if (options.replace) return replaceState(url, options.state);
 	history.pushState(options.state, '', url);

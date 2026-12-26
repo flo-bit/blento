@@ -29,7 +29,9 @@ const groups = {
 	'community.lexicon.calendar.event': 20,
 	'xyz.statusphere.status': 3,
 	'io.zzstoatzz.status.record': 10,
-	'social.grain.gallery': 12
+	'social.grain.gallery': 12,
+	'fm.teal.alpha.feed.play': 10,
+	'app.rocksky.scrobble': 10
 };
 
 // Keep only the page association and an omission marker for migrateForDraft. Node
@@ -303,5 +305,11 @@ export async function collect(actor, cancel, read = request) {
 	});
 	if (Object.keys(images).length < media.size)
 		warnings.push('Some images unavailable. Publishing may need replacements.');
+	// A starter can reuse an owner's image blob only when this snapshot includes it.
+	for (const { post } of feed ?? []) {
+		const media = post.record?.embed;
+		if (media?.$type === 'app.bsky.embed.images' && Array.isArray(media.images))
+			media.images = media.images.filter((row) => Object.hasOwn(images, row?.image?.ref?.$link));
+	}
 	return { did, handle, profile, collections, records, website, legacy, feed, images, warnings };
 }

@@ -31,6 +31,8 @@ This command is separate from the app and its routes. It builds with `PUBLIC_ATM
 
 The IPv4 loopback server accepts an explicit same-origin snapshot request, not arbitrary URLs. The reader resolves handles by DNS TXT and HTTPS, reads the PLC or web DID document and queries the account’s public PDS, including independent hosts. A Bluesky profile and posts are optional. Reads use anonymous HTTPS GETs on port 443 with public IPv4 DNS names only. No redirects, private addresses, external link images, live embeds, analytics, account actions or real writes. Per snapshot: 25 seconds, 16 MiB, up to 50 website pages, 100 records per legacy collection, 20 posts and 24 raster images. Incomplete site/import collections are unavailable rather than treated as empty. Missing blobs can prevent a local save. Collection hints indicate public records, not that every integration works offline. Posts, photos, articles and events are samples from the snapshot, not continuously updated. The published view uses the playground renderer, not server-side enrichment.
 
+To try personalized templates, choose **Start blank**, then **Templates**. The picker uses that account’s snapshot, including up to ten plays each from teal.fm and Rocksky. Missing cards keep their local examples. The editor flags example content for review. Switching requires confirmation and is only available on a single unpublished page, not an opened website or imported Blento.
+
 Offline verification: `node --test apps/web/e2e/publish-sandbox/simulation/reader-check.mjs`, then with the simulator running `node apps/web/e2e/publish-sandbox/simulation/check.mjs` (same optional `--port`). These use synthetic responders and fresh Chromium contexts, not public accounts.
 
 ## Browser checks
