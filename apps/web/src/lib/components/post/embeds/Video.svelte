@@ -1,24 +1,35 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Hls from 'hls.js';
+	import { playHls } from '#lib/page/hls.ts';
 	import type { PostEmbedVideo } from '..';
 
 	const { data }: { data: PostEmbedVideo } = $props();
 
-	onMount(async () => {
-		const Plyr = (await import('plyr')).default;
-		if (Hls.isSupported()) {
-			var hls = new Hls();
-			hls.loadSource(data.video.playlist);
-			hls.attachMedia(element);
-		}
-
-		new Plyr(element, {
-			controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'fullscreen'],
-			ratio: data.video.aspectRatio
-				? `${data.video.aspectRatio.width}:${data.video.aspectRatio.height}`
-				: '16:9'
+	onMount(() => {
+		const video = element;
+		const stop = playHls(video, data.video.playlist);
+		let gone = false;
+		import('plyr').then(({ default: Plyr }) => {
+			if (gone) return;
+			new Plyr(video, {
+				controls: [
+					'play-large',
+					'play',
+					'progress',
+					'current-time',
+					'mute',
+					'volume',
+					'fullscreen'
+				],
+				ratio: data.video.aspectRatio
+					? `${data.video.aspectRatio.width}:${data.video.aspectRatio.height}`
+					: '16:9'
+			});
 		});
+		return () => {
+			gone = true;
+			stop();
+		};
 	});
 
 	let element: HTMLMediaElement;
