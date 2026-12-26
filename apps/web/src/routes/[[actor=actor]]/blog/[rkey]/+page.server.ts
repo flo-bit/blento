@@ -4,6 +4,7 @@ import { getBlentoOrBskyProfile, getRecord, parseUri } from '#lib/atproto/method
 import { createCache, type CachedProfile } from '#lib/helpers/cache.ts';
 import type { Did } from '@atcute/lexicons';
 import { getActor } from '#lib/helpers/actor.ts';
+import { renderPost } from './markdown.server';
 
 export async function load({ params, request }) {
 	const platform = getPlatform();
@@ -72,8 +73,11 @@ export async function load({ params, request }) {
 			}
 		}
 
+		const content = post.content as { $type?: string; value: string } | undefined;
+
 		return {
 			post,
+			html: content?.$type === 'app.blento.markdown' ? renderPost(content.value) : undefined,
 			did,
 			rkey,
 			hostProfile: hostProfile ?? null,

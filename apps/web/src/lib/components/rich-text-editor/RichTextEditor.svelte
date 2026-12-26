@@ -4,8 +4,7 @@
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import Image from '@tiptap/extension-image';
-	import { all, createLowlight } from 'lowlight';
-	import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+	import { highlightedCodeBlock } from './code-block';
 	import BubbleMenu from '@tiptap/extension-bubble-menu';
 	import Underline from '@tiptap/extension-underline';
 	import RichTextEditorMenu from './RichTextEditorMenu.svelte';
@@ -38,8 +37,6 @@
 		onupdate?: (content: Content, context: { editor: Editor; transaction: Transaction }) => void;
 		ontransaction?: () => void;
 	} = $props();
-
-	const lowlight = createLowlight(all);
 
 	let hasFocus = true;
 
@@ -116,10 +113,7 @@
 				},
 				allowBase64: true
 			}),
-			CodeBlockLowlight.configure({
-				lowlight,
-				defaultLanguage: 'js'
-			}),
+			highlightedCodeBlock(),
 			BubbleMenu.configure({
 				element: menu,
 				shouldShow: ({ editor }) => {

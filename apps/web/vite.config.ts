@@ -17,6 +17,7 @@ import {
 	reportOnlyDirectives
 } from './src/lib/helpers/csp';
 import { KIT_PATHS } from './src/lib/atmo/store/asset-archive';
+import { languagesChunk } from './src/lib/components/rich-text-editor/languages-chunk';
 
 // `pnpm kit:local` links a kit checkout that may live outside this workspace.
 const kitRoot = dirname(dirname(createRequire(import.meta.url).resolve('@atmo-dev/kit/theme.css')));
@@ -105,7 +106,8 @@ export default defineConfig({
 				)
 			}
 		}),
-		tailwindcss()
+		tailwindcss(),
+		languagesChunk()
 	],
 	// Keep a single copy of these shared deps. @atmo-dev/kit and blento both
 	// pull in bits-ui / @internationalized/date / svelte; without deduping, bits-ui's
