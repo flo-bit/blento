@@ -41,7 +41,7 @@ export async function starter(
 export function starterView(
 	doc: PageDocument,
 	{ media, icon, entries }: { media: (url: string) => string; icon?: string; entries?: Examples }
-): { view: AtmoView; data: WebsiteData } {
+): { view: AtmoView; data: WebsiteData; sample?: string } {
 	const page = doc.pages[0].value;
 	const site = doc.site.value as unknown as Record<string, unknown>;
 	// What the draft still uploads, at the address the page can load it from.
@@ -74,8 +74,13 @@ export function starterView(
 	// Lists the server fills from an account: the sample entries the homepage stands in with.
 	sections = withUpdates(sections, stored as PageNode[]);
 	sections = withPosts(sections, stored as PageNode[]);
+	let sample: string | undefined;
 	if (entries)
 		for (const leaf of leaves(sections)) {
+			if (!entries[leaf.id] && leaf.body.kind === 'list' && leaf.body.entries?.length) {
+				if (leaf.id === 'preview-stream') sample = 'Example posts';
+				if (leaf.id === 'preview-posts') sample = 'Example articles';
+			}
 			if (entries[leaf.id] && leaf.body.kind === 'list')
 				leaf.body = { ...leaf.body, entries: entries[leaf.id] };
 		}
@@ -102,6 +107,7 @@ export function starterView(
 	const header = readHeader(page.theme);
 	return {
 		data,
+		...(sample && { sample }),
 		view: {
 			did: doc.did,
 			handle: doc.did,

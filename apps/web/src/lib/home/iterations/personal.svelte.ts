@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import type { LayoutId } from './SwitcherLayouts.ts';
-import { ownPosts, templateLinks, type Identity, type Personal } from './personal.ts';
+import { templateLinks, type Identity, type Personal } from './personal.ts';
 import type { ListEntry } from '#lib/page/types.ts';
 
 type Source = 'posts' | 'media' | 'blog' | 'events' | 'music';
@@ -10,8 +10,10 @@ function sources(layout: LayoutId, profile?: Identity): Source[] {
 			return [];
 		case 'music':
 			return ['music'];
-		case 'links':
-			return (['blog', 'events'] as const).slice(profile ? templateLinks(profile).links.length : 0);
+		case 'links': {
+			const targets = profile && templateLinks(profile);
+			return targets && targets.links.length >= targets.slots.length ? [] : ['blog', 'events'];
+		}
 		case 'blog':
 			return ['blog'];
 		case 'magazine':
@@ -52,14 +54,18 @@ async function read(did: string, kind: Source, signal: AbortSignal): Promise<Par
 	const count = kind === 'posts' || kind === 'media' ? 20 : 5;
 	const { entries } = await preview(
 		{
-			sources: [kind === 'media' ? { kind: 'posts', mediaOnly: true, count } : { kind, count }],
+			sources: [
+				kind === 'media' || kind === 'posts'
+					? { kind: 'posts', mediaOnly: kind === 'media', originalsOnly: true, count }
+					: { kind, count }
+			],
 			count
 		},
 		did,
 		signal
 	);
 	return kind === 'posts' || kind === 'media'
-		? { [kind]: ownPosts(did, entries) }
+		? { [kind]: entries.filter((e) => e.kind === 'post') }
 		: {
 				[kind]: entries.filter((e): e is Extract<ListEntry, { kind: 'link' }> => e.kind === 'link')
 			};

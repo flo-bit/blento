@@ -1,7 +1,6 @@
 import { isCid } from '@atcute/lexicons/syntax';
 import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import type { PageNode } from '@atmo-dev/kit/page';
-import { toFitPost } from '#lib/page/cards/fit/adapt.ts';
 import { withFeed } from '#lib/page/feed.ts';
 import type { ListEntry } from '#lib/page/types.ts';
 import { profileLinks } from '#lib/page-editor/starter.ts';
@@ -33,27 +32,12 @@ export function templateLinks(data: Identity) {
 	const first = links[0];
 	const index = links.findIndex((url) => new URL(url).hostname === 'github.com');
 	const github = index < 0 ? undefined : links.splice(index, 1)[0];
-	return { social, first, github, links };
+	const slots = github ? ['apps', 'protocol'] : ['apps', 'protocol', 'github'];
+	return { social, first, github, links, slots };
 }
 const plain = (value: unknown, limit = 300) =>
 	typeof value === 'string' ? Array.from(value.trim()).slice(0, limit).join('') : '';
 const escape = (text: string) => text.replace(/([\\`*_{}[\]()<>#+!|~])/g, '\\$1');
-
-export function ownPosts(did: string, entries: ListEntry[]) {
-	return entries.filter((entry): entry is Extract<ListEntry, { kind: 'post' }> => {
-		if (entry.kind !== 'post') return false;
-		const { post } = entry;
-		const record = post.record as { reply?: unknown };
-		const fit = toFitPost(post);
-		return (
-			!!fit &&
-			!fit.sensitive &&
-			post.author?.did === did &&
-			post.uri.startsWith(`at://${did}/app.bsky.feed.post/`) &&
-			!record?.reply
-		);
-	});
-}
 
 // A real image record, not a hotlink or an upload of a third party's bytes. Only use
 // the author's own blobs from the original record, never quoted or reposted media.
@@ -133,9 +117,16 @@ export function personalize(doc: PageDocument, layout: LayoutId, data: Personal)
 	])
 		text(id, bio);
 	if (name) text('byline', `# ${escape(name)}${bio ? `\n\n${escape(bio)}` : ''}`, true);
-	if (data.posts?.length) entries['preview-stream'] = data.posts.slice(0, 3);
+	const stream = nodes.get('stream');
+	if (stream) {
+		Object.assign(
+			stream,
+			withFeed(stream, { sources: [{ kind: 'posts', count: 3, originalsOnly: true }], count: 3 })
+		);
+		if (data.posts?.length) entries[stream.id] = data.posts.slice(0, 3);
+	}
 	if (data.blog?.length) entries['preview-posts'] = data.blog.slice(0, 5);
-	const { links, social, first, github } = templateLinks(data);
+	const { links, social, first, github, slots } = templateLinks(data);
 	function link(id: string, href?: string, title?: string) {
 		const n = nodes.get(id);
 		if (!n || !href || href.length > 1000) return;
@@ -147,13 +138,12 @@ export function personalize(doc: PageDocument, layout: LayoutId, data: Personal)
 	if (layout === 'links') {
 		link('bluesky', social, 'Bluesky');
 		if (github) link('github', github, 'GitHub');
-		for (const [id, kind] of [
-			['apps', 'blog'],
-			['protocol', 'events']
-		] as const) {
+		const feeds = (['blog', 'events'] as const).filter((kind) => data[kind]?.length);
+		for (const id of slots) {
 			const n = nodes.get(id);
 			if (links.length) link(id, links.shift());
-			else if (n && data[kind]?.length) {
+			else if (n && feeds.length) {
+				const kind = feeds.shift()!;
 				const feed = withFeed(
 					{
 						id: n.id,
@@ -168,10 +158,9 @@ export function personalize(doc: PageDocument, layout: LayoutId, data: Personal)
 				);
 				delete n.content;
 				Object.assign(n, feed);
-				entries[n.id] = data[kind].slice(0, 1);
+				entries[n.id] = data[kind]!.slice(0, 1);
 			}
 		}
-		if (!github) link('github', links.shift());
 	}
 	if (layout === 'music' && data.music) {
 		const album = nodes.get('album')!;

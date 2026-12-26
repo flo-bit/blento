@@ -1,6 +1,6 @@
 import { chromium, expect } from '@playwright/test';
 import { mkdtemp } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { origin } from '../options.mjs';
 import { fixture, ids } from './fixtures.mjs';
@@ -206,6 +206,32 @@ try {
 			await expect(switcher).toContainText('new.example');
 			await action('Site settings').waitFor();
 			await shot('blank');
+			// Simulate a slow picture compression after closing the settings sheet.
+			const picture = frame.getByLabel('Choose site picture', { exact: true });
+			await picture.evaluate(() => {
+				const original = HTMLCanvasElement.prototype.toBlob;
+				HTMLCanvasElement.prototype.toBlob = function (...args) {
+					HTMLCanvasElement.prototype.toBlob = original;
+					window.finishPicture = () => original.apply(this, args);
+				};
+			});
+			await picture.setInputFiles(
+				resolve(import.meta.dirname, '../../../static/home/preview/fruit.webp')
+			);
+			await expect.poll(() => picture.evaluate(() => !!window.finishPicture)).toBe(true);
+			await expect(action('Templates')).toHaveCount(0);
+			await picture.evaluate(() => window.finishPicture());
+			await action('Templates').click();
+			await action('Feed').press('Enter');
+			await expect(frame.locator('[data-template-sample]')).toContainText('Example posts');
+			await action('Start editing: Feed').click();
+			await action('Switch template').click();
+			await expect(action('Edit feed')).toBeVisible();
+			await expect(frame.locator('[data-template-sample]')).toContainText('Not published');
+			await action('Preview').click();
+			await expect(frame.locator('[data-template-sample]')).toHaveCount(0);
+			await action('Edit').click();
+			await action('Undo').click();
 			await action('Templates').click();
 			await action('Links').press('Enter');
 			await expect(frame.locator('[data-layout="links"]')).toContainText('new.example');
@@ -312,6 +338,8 @@ try {
 			await action('View website').click();
 			await expect(view.locator('img[alt="Snapshot fruit"]').first()).toBeVisible();
 			await expect(view.locator('[data-template-examples]')).toHaveCount(0);
+			await button('Edit').click();
+			await expect(frame.locator('[data-template-examples]').first()).toContainText('Photos 2–6');
 			expect(errors).toEqual([]);
 			console.log(
 				`${width}px: editing, publishing, offline content, switching and reset passed without unexpected requests.`

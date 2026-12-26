@@ -91,8 +91,6 @@ await build({
 						/\/(read\.server|view\.server|methods)$/.test(file)
 					)
 						return sim('legacy.ts');
-					if (importer.endsWith('/iterations/starter.ts') && /\/preview-(feed|blog)$/.test(file))
-						return sim('legacy.ts');
 				}
 				if (file === `${lib}/page-editor/host`) return resolve(here, 'host.ts');
 				if (source === './Body.svelte' && file === `${lib}/atmo/view/Body.svelte`)

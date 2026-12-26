@@ -5,10 +5,10 @@ import { layouts } from './SwitcherLayouts.ts';
 import { layoutDefault } from './preview-choice.ts';
 import { issues, layoutDocument } from './edit-draft.ts';
 import { starter, starterView } from './starter.ts';
-import { ownPosts, personalize, type Personal } from './personal.ts';
+import { personalize, type Personal } from './personal.ts';
 import { TemplateSession } from './personal.svelte.ts';
 import { requestStarter, takeStarter } from './intent.ts';
-import { examples } from './examples.ts';
+import { examples, sampleRows } from './examples.ts';
 import type { PageNode } from '@atmo-dev/kit/page';
 const origin = 'https://atmo.page';
 const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -71,13 +71,11 @@ describe('personalized templates', () => {
 			);
 		}
 	);
-	it('only replaces available photos and never imports reposted media', () => {
+	it('only replaces available photos', () => {
 		const doc = layoutDocument('gallery', layoutDefault('gallery'), origin);
 		personalize(doc, 'gallery', rich);
 		expect(doc.tasks).toHaveLength(5);
 		expect(JSON.stringify(doc)).toContain(cid);
-		expect(ownPosts('did:web:elsewhere.example', rich.posts!)).toEqual([]);
-		expect(ownPosts(did, rich.posts!)).toHaveLength(1);
 	});
 	it('does not fetch for blank, isolates failures, deduplicates reads and ignores retired responses', async () => {
 		let resolve!: (data: Personal) => void;
@@ -121,6 +119,36 @@ describe('personalized templates', () => {
 			'https://github.com/river'
 		])
 			expect(stored).toContain(url);
+	});
+	it.each(['feed', 'blog'] as const)(
+		'labels and preserves missing %s samples in the editor without saving them',
+		async (layout) => {
+			const choice = layoutDefault(layout);
+			const doc = layoutDocument(layout, choice, origin);
+			const entries = personalize(doc, layout, { did });
+			const picker = starterView(doc, { media: (s) => s, entries });
+			expect(picker.sample).toBe(layout === 'feed' ? 'Example posts' : 'Example articles');
+			const copy = await starter(layout, choice, origin, load, { did });
+			const node = copy.doc.pages[0].value.sections!.at(-1) as PageNode;
+			const rows = sampleRows(node)!;
+			expect(rows.length).toBeGreaterThan(0);
+			for (const row of rows) {
+				const url = row.kind === 'post' ? row.post.uri : row.href;
+				expect(JSON.stringify(picker.view.sections)).toContain(url);
+				expect(JSON.stringify(copy.doc)).not.toContain(url);
+			}
+		}
+	);
+	it('fills a remaining slot with the available blog when a profile already has a website', async () => {
+		const profile = { did, website: 'https://studio.example', handle: rich.handle };
+		const session = new TemplateSession(did, async (_, kind) =>
+			kind === 'blog' ? { blog: rich.blog } : {}
+		);
+		await session.prepare('links', profile);
+		const doc = layoutDocument('links', layoutDefault('links'), origin);
+		const entries = personalize(doc, 'links', { ...session.data, ...profile });
+		expect(entries['preview-protocol']).toEqual(rich.blog);
+		expect(JSON.stringify(doc)).toContain(profile.website);
 	});
 	it('identifies only remaining examples and drops the warning after a manual edit', () => {
 		const doc = layoutDocument('links', layoutDefault('links'), origin);

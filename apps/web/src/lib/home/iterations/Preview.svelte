@@ -43,6 +43,12 @@
 
 {#if shown}
 	<div class="starter" data-layout={layout}>
+		{#if shown.sample}<p
+				data-template-sample
+				class="atmo-theme zinc light bg-base-100 text-base-700 mx-auto my-2 w-fit rounded-lg px-2 py-1 text-xs"
+			>
+				{shown.sample} · Not published
+			</p>{/if}
 		<Site view={{ ...shown.view, ...meta, icon: undefined }} data={shown.data} />
 	</div>
 {/if}

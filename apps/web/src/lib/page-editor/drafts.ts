@@ -13,13 +13,15 @@ const STORE = 'drafts';
 let opened: Promise<IDBDatabase | null> | undefined;
 
 function db(): Promise<IDBDatabase | null> {
-	if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-	return (opened ??= new Promise((resolve) => {
+	return (opened ??= new Promise<IDBDatabase | null>((resolve) => {
+		// A denied IDB getter or synchronous open failure is the same memory-only
+		// session as an asynchronous open error. Never retry mid-session.
+		if (typeof indexedDB === 'undefined') return resolve(null);
 		const request = indexedDB.open(DB, 1);
 		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => resolve(null);
-	}));
+	}).catch(() => null));
 }
 
 // Boolean reviews (including older drafts) are advisory. Actual loss requires
@@ -31,6 +33,19 @@ export type StartingPoint = { doc: PageDocument; review?: BlentoReview };
 // before the first edit. Race two choices against each other AND the Kit draft index.
 export async function startingPoint(did: string, choice?: StartingPoint, resumeKey?: string) {
 	return readStartingPoint(did, { choice, resumeKey });
+}
+
+/** Only a fresh template can start in memory. Imports and existing stores still
+ * require a successful check of the exact base and draft index. */
+export async function templateStartAllowed(initial: PageDocument, choseBlank: boolean) {
+	if (initial.origin !== 'blank' || initial.site.cid !== null) return false;
+	if (!(await db())) return !choseBlank;
+	const { base, existing } = await startingPoint(initial.did);
+	return (
+		!existing &&
+		!!base === choseBlank &&
+		(!base || (base.doc.origin === 'blank' && base.doc.site.value.home === initial.site.value.home))
+	);
 }
 
 async function readStartingPoint(

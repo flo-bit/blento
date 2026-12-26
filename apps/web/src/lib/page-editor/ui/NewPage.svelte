@@ -112,6 +112,9 @@
 						style:zoom={0.55}
 						{...look.attributes}
 					>
+						{#if preview.sample}<p class="py-2 text-center">
+								{preview.sample} · Not published
+							</p>{/if}
 						<ContextProvider data={preview.data}>
 							{#each preview.view.sections as node (node.id)}
 								{#if node.type !== 'profile'}<SectionFrame look={node.frame} side={false}>

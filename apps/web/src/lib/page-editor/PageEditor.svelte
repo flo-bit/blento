@@ -64,7 +64,7 @@
 	import { blankDocument, type PageDocument } from '@atmo-dev/kit/page-editor/core';
 	import { templateAccount } from '#lib/home/iterations/personal.svelte.ts';
 	import type { takeStarter } from '#lib/home/iterations/intent.ts';
-	import { examples } from '#lib/home/iterations/examples.ts';
+	import { examples, sampleRows } from '#lib/home/iterations/examples.ts';
 	import { release, revive } from '#lib/home/iterations/revive.ts';
 	import type { Copy } from '#lib/home/iterations/edit-draft.ts';
 	import type { WebsiteData } from '#lib/types.ts';
@@ -116,7 +116,12 @@
 	import NewDrawing from './ui/NewDrawing.svelte';
 	import NewFriends from './ui/NewFriends.svelte';
 	import Guide from './ui/Guide.svelte';
-	import { clearStartingPoint, startingPoint, type BlentoReview } from './drafts.ts';
+	import {
+		clearStartingPoint,
+		startingPoint,
+		templateStartAllowed,
+		type BlentoReview
+	} from './drafts.ts';
 	import { guestProjects } from './projects.ts';
 	import { count } from '#lib/product.ts';
 	import { watchFirstEdit } from './first-edit.ts';
@@ -603,8 +608,10 @@
 	});
 	const closeSheets = editorSheets();
 	let templatesButton = $state<HTMLButtonElement | null>(null);
+	let preparing = $state(false);
 	const ownerBrowse = $derived(
 		!!accountTemplates.current &&
+			!preparing &&
 			ed.doc.origin === 'blank' &&
 			ed.unpublished &&
 			ed.doc.pages.length === 1 &&
@@ -1005,6 +1012,7 @@
 		}, 100);
 	}
 	let importing = false;
+	let templateGeneration = 0;
 	$effect(() => {
 		if (restored && !ed.projects) return untrack(() => watchFirstEdit(ed, () => importing));
 	});
@@ -1033,13 +1041,7 @@
 		if (guest) return startCopy(copy);
 		if (!accountTemplates.current || !pristine(false)) return false;
 		const before = ed.doc;
-		const { base, existing } = await startingPoint(initial.did);
-		if (
-			existing ||
-			!!base !== !!v3.choseBlank ||
-			(base &&
-				(base.doc.origin !== 'blank' || base.doc.site.value.home !== initial.site.value.home))
-		) {
+		if (!(await templateStartAllowed(initial, !!v3.choseBlank))) {
 			storageConflict = true;
 			return false;
 		}
@@ -1066,6 +1068,7 @@
 			})
 		)
 			return false;
+		templateGeneration++;
 		ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
 		trial = false;
 		return true;
@@ -1549,7 +1552,6 @@
 		if (owner && ed.doc.site.cid) void clearStartingPoint(initial.did, initial).catch(() => {});
 	});
 	let pictureInput = $state<HTMLInputElement>();
-	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
 	let buffered = $state(false);
 	async function discard(reviewed: PageDocument) {
@@ -1587,6 +1589,7 @@
 	async function changePhoto(file?: File) {
 		if (!file || preparing) return;
 		const target = pictureTarget;
+		const generation = templateGeneration;
 		function error(message: string) {
 			if (siteOpen || firstPublish) pictureError = message;
 			else ed.say(message);
@@ -1606,6 +1609,8 @@
 				target === 'favicon' ? 'image/png' : undefined
 			);
 			const image = await icons.add(blob);
+			if (!active || generation !== templateGeneration || (!guest && !accountTemplates.current))
+				return;
 			if (target === 'icon') ed.setSitePicture(image);
 			else ed.setSharingImage(target, image);
 		} catch {
@@ -2307,7 +2312,28 @@
 													: views[ed.open]?.atmo.sections.find((node) => node.id === section.id)}
 												{@const message =
 													feed && shown?.type === 'leaf' ? feedMessage(shown) : undefined}
-												{#if shown && shown.type !== 'profile' && !message}
+												{@const sample = owner && !ed.page.cid && message && sampleRows(section)}
+												{#if sample && shown?.type === 'leaf' && feed}
+													<div class="mb-2 flex items-center justify-center gap-2 text-xs">
+														<span data-template-sample>
+															{sample[0]?.kind === 'post' ? 'Example posts' : 'Example articles'} · Not
+															published
+														</span>
+														<Button
+															size="sm"
+															variant="secondary"
+															onclick={() => ed.openFeed(feed, section)}
+														>
+															Edit feed
+														</Button>
+													</div>
+													<div inert>
+														<Section
+															node={{ ...shown, body: { kind: 'list', entries: sample } }}
+															isMobile={device === 'phone'}
+														/>
+													</div>
+												{:else if shown && shown.type !== 'profile' && !message}
 													<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
 												{:else if feed}
 													<FeedRow

@@ -3,6 +3,12 @@ import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
 import { editSections } from './edit-draft.ts';
 import { layouts } from './SwitcherLayouts.ts';
 import { SITE, siteOf } from './preview-content.ts';
+import starterImages from '#lib/og/starter-images.json';
+import { samplePosts } from './preview-feed.ts';
+import { entriesOf } from './preview-blog.ts';
+
+// Only for the editor canvas, never for Preview, saves or the published renderer.
+export const sampleRows = (node: PageNode) => samplePosts(node) ?? entriesOf(node);
 
 // Compare authored content rather than marking records. This survives draft replay,
 // disappears on replacement, and never puts an editor annotation into a publication.
@@ -37,7 +43,14 @@ export function examples(section: PageNode, doc: PageDocument) {
 			if (!content) continue;
 			if (content.$type === 'page.atmo.content#image') {
 				const task = doc.tasks.find((task) => task.node === node.id && task.page === page?.rkey);
-				if (task?.kind === 'uploadImage' && task.alt === content.alt) {
+				// Browser compression can change the CID. Kit keeps the template ID and
+				// supplied alt when it promotes a pending upload to a real image.
+				const stored =
+					node.content?.$type === 'page.atmo.content#image' &&
+					((!!content.alt && node.content.alt === content.alt) ||
+						('ref' in node.content.image &&
+							Object.hasOwn(starterImages, node.content.image.ref.$link)));
+				if (stored || (task?.kind === 'uploadImage' && task.alt === content.alt)) {
 					photos.push(photo);
 					break;
 				}

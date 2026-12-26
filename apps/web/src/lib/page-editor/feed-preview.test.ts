@@ -20,6 +20,12 @@ import { PAGE_HOST } from '../page/context.ts';
 import { upcomingFeed } from '../page/feed-events.ts';
 import { leaves } from '../page/layout.ts';
 import { openEditor } from './document.ts';
+import { importTrial } from './guest.ts';
+import { layoutDefault } from '../home/iterations/preview-choice.ts';
+import { TemplateSession } from '../home/iterations/personal.svelte.ts';
+import { layoutDocument } from '../home/iterations/edit-draft.ts';
+import { personalize } from '../home/iterations/personal.ts';
+import { starter, starterView } from '../home/iterations/starter.ts';
 import { EditorState } from './editor.svelte.ts';
 const { listEntries, loadView } = await import('../atmo/view.server.ts');
 const { default: Site } = await import('../atmo/view/Site.svelte');
@@ -44,6 +50,106 @@ const feed: Feed = {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+});
+
+it('keeps only safe originals across personalized Feed preview, adoption and publication without changing existing feeds', async () => {
+	const owner = 'did:plc:cccccccccccccccccccccccc';
+	const rows = [
+		'repost1',
+		'repost2',
+		'repost3',
+		'selfRepost',
+		'reply',
+		'sensitive',
+		'first',
+		'second',
+		'third',
+		'fourth'
+	].map((key) => {
+		const did = key.startsWith('repost') ? other : owner;
+		const uri = `at://${did}/app.bsky.feed.post/${key}`;
+		const date = '2026-03-01T10:00:00Z';
+		return {
+			post: {
+				uri,
+				cid: 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy',
+				indexedAt: date,
+				author: { did, handle: 'artist.example' },
+				record: {
+					$type: 'app.bsky.feed.post',
+					text: key,
+					createdAt: date,
+					...(key === 'reply' && { reply: {} })
+				},
+				labels: key === 'sensitive' ? [{ src: owner, uri, val: 'porn', cts: date }] : []
+			},
+			...((key === 'selfRepost' || did !== owner) && {
+				reason: {
+					$type: 'app.bsky.feed.defs#reasonRepost',
+					by: { did: owner, handle: 'artist.example' },
+					indexedAt: date
+				}
+			})
+		};
+	});
+	vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+		const url = new URL(input instanceof Request ? input.url : String(input));
+		if (url.pathname.endsWith('getAuthorFeed'))
+			return Response.json({ feed: rows.slice(0, Number(url.searchParams.get('limit'))) });
+		if (url.pathname.endsWith('getProfile'))
+			return Response.json({ did: owner, handle: 'artist.example' });
+		return Response.json({}, { status: 404 });
+	});
+	const account = new TemplateSession(owner);
+	await account.prepare('feed');
+	const data = { ...account.data, did: owner };
+	const choice = layoutDefault('feed');
+	const doc = layoutDocument('feed', choice, 'https://atmo.page');
+	const existing = readFeed(doc.pages[0].value.sections!.at(-1)!)!;
+	const entries = personalize(doc, 'feed', data);
+	const picker = starterView(doc, { media: (s) => s, entries });
+	expect(data.posts?.length).toBe(4);
+	const repo = new FakeRepo(owner);
+	const base = blankDocument(owner, '3lcqwrgw7yy22');
+	const ed = new EditorState(openEditor(repo.host(), base), async () => base);
+	const copy = await starter('feed', choice, 'https://atmo.page', undefined, data);
+	const draft = importTrial(copy.doc, base);
+	ed.edit((current) => {
+		current.site = draft.site;
+		current.pages = draft.pages;
+		current.tasks = draft.tasks;
+	});
+	const feed = readFeed(ed.find('preview-stream')!.node)!;
+	const adopted = await previewFeed(feed, owner);
+	await ed.core.refreshWritable();
+	expect((await ed.core.save()).error).toBeFalsy();
+	const page = repo.records.get(`page.atmo.page/${ed.open}`)!.value;
+	const site = repo.records.get('page.atmo.site/self')!.value;
+	const published = await loadView({
+		did: owner,
+		path: '/',
+		base: '',
+		loaded: {
+			site: site as never,
+			pages: [{ uri: `at://${owner}/page.atmo.page/${ed.open}`, value: page as never }],
+			migrated: false,
+			todo: [],
+			known: []
+		}
+	});
+	const expected = ['first', 'second', 'third'].map((text) => ({
+		kind: 'post',
+		post: { record: { text } }
+	}));
+	for (const view of [picker.view, published.view])
+		expect(leaves(view.sections).find((n) => n.id === 'preview-stream')?.body).toMatchObject({
+			kind: 'list',
+			entries: expected
+		});
+	expect(adopted.entries).toMatchObject(expected);
+	expect((await previewFeed(existing, owner)).entries).toMatchObject(
+		['repost1', 'repost2', 'repost3'].map((text) => ({ post: { record: { text } } }))
+	);
 });
 
 it('uses writing layouts for blogs and non-channel feeds together, never for mixed content', () => {
