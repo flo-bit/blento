@@ -330,7 +330,12 @@ describe('card types off Item', () => {
 
 	it('every view is registered for the lazy registry too', async () => {
 		const { LAZY_VIEWS } = await import('./views.ts');
-		expect(Object.keys(LAZY_VIEWS).sort()).toEqual(Object.keys(VIEWS).sort());
+		expect(Object.keys(LAZY_VIEWS)).toEqual(Object.keys(VIEWS));
+		for (const [type, load] of Object.entries(LAZY_VIEWS)) {
+			const loading = load();
+			expect(loading, type).toBeInstanceOf(Promise);
+			expect((await loading).default, type).toBe(VIEWS[type]);
+		}
 	});
 
 	it('blobs of the site go through the host; unsafe image URLs are dropped', async () => {

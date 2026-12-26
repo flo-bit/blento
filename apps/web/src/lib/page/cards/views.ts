@@ -3,7 +3,7 @@
  * (`readCard(...).cardType`): every kind of that card type draws with it, as before.
  *
  * Imported eagerly here for server rendering (the page is rendered whole); the `CardType.view` of
- * each type loads the same component lazily.
+ * each type resolves to the same component.
  */
 import type { Component } from 'svelte';
 import type { CardViewProps } from '@atmo-dev/kit/page';
@@ -138,51 +138,12 @@ export const LOADED_KEYS: Readonly<
 	rssFeed: (settings) => normalizeFeedUrl(String(settings.href ?? ''))
 };
 
-/** Lazy views for the registry's `CardType.view`, by legacy card type. */
-export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: StagedView }>>> = {
-	'grain-gallery': () => import('./grain/GrainView.svelte'),
-	link: () => import('./link/LinkView.svelte'),
-	image: () => import('./image/ImageView.svelte'),
-	mapLocation: () => import('./atlas/MapView.svelte'),
-	text: () => import('./text/TextView.svelte'),
-	section: () => import('./section/SectionView.svelte'),
-	bigsocial: () => import('./bigsocial/BigSocialView.svelte'),
-	button: () => import('./button/ButtonView.svelte'),
-	youtubeVideo: () => import('./youtube/YoutubeView.svelte'),
-	gif: () => import('./gif/GifView.svelte'),
-	'fluid-text': () => import('./fluid-text/FluidTextView.svelte'),
-	latestPost: () => import('./latest-post/LatestPostView.svelte'),
-	blueskyFeed: () => import('./bluesky-feed/BlueskyFeedView.svelte'),
-	githubProfile: () => import('./github-profile/GitHubProfileView.svelte'),
-	publicationList: () => import('./publication-list/PublicationListView.svelte'),
-	'spotify-list-embed': () => import('./spotify/SpotifyView.svelte'),
-	'apple-music-embed': () => import('./apple-music/AppleMusicView.svelte'),
-	'bandcamp-embed': () => import('./bandcamp/BandcampView.svelte'),
-	'soundcloud-embed': () => import('./soundcloud/SoundCloudView.svelte'),
-	'plyr-fm': () => import('./plyr/PlyrView.svelte'),
-	livestreamEmbed: () => import('./livestream/LivestreamView.svelte'),
-	'plyr-fm-collection': () => import('./plyr/PlyrView.svelte'),
-	clock: () => import('./clock/ClockView.svelte'),
-	countdown: () => import('./countdown/CountdownView.svelte'),
-	blueskyMedia: () => import('./bluesky-media/BlueskyMediaView.svelte'),
-	video: () => import('./video/VideoView.svelte'),
-	atprotocollections: () => import('./collections/CollectionsView.svelte'),
-	blueskyPost: () => import('./bluesky-post/BlueskyPostView.svelte'),
-	pinnedPost: () => import('./pinned-post/PinnedPostView.svelte'),
-	recentTealFMPlays: () => import('./teal/TealView.svelte'),
-	recentRockskyPlays: () => import('./rocksky/RockskyView.svelte'),
-	npmxLikes: () => import('./npmx/NpmxView.svelte'),
-	recentPopfeedReviews: () => import('./popfeed/PopfeedView.svelte'),
-	bufoStatus: () => import('./bufo/BufoView.svelte'),
-	rpgActor: () => import('./rpg/RpgView.svelte'),
-	atmochiPet: () => import('./atmochi/AtmochiView.svelte'),
-	event: () => import('./event/EventView.svelte'),
-	upcomingEvents: () => import('./upcoming-events/UpcomingEventsView.svelte'),
-	guestbook: () => import('./guestbook/GuestbookView.svelte'),
-	latestLivestream: () => import('./livestream/LatestLivestreamView.svelte'),
-	githubContributors: () => import('./github-contributors/GitHubContributorsView.svelte'),
-	listenbrainzRecentListens: () => import('./listenbrainz/RecentListensView.svelte'),
-	rssFeed: () => import('./rss/RssFeedView.svelte'),
-	listenbrainzNowPlaying: () => import('./listenbrainz/NowPlayingView.svelte'),
-	vcard: () => import('./vcard/VCardView.svelte')
-};
+/**
+ * Views for the registry's `CardType.view`, by legacy card type. From `VIEWS`, not `import()`: every
+ * page has those components already, and a second import makes each one a script and stylesheet
+ * of its own that the page then loads one by one.
+ */
+export const LAZY_VIEWS: Readonly<Record<string, () => Promise<{ default: StagedView }>>> =
+	Object.fromEntries(
+		Object.entries(VIEWS).map(([type, view]) => [type, async () => ({ default: view })])
+	);

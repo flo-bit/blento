@@ -1,7 +1,6 @@
 import type { CardDefinition } from '../../types';
 import UpdatedBlentosCard from './UpdatedBlentosCard.svelte';
 import { getCDNImageBlobUrl } from '#lib/atproto/methods.ts';
-import { getServerClient } from '#lib/contrail/index.ts';
 import type { Did } from '@atcute/lexicons';
 
 type ProfileWithBlentoFlag = {
@@ -76,10 +75,13 @@ export const UpdatedBlentosCardDefitition = {
 	contentComponent: UpdatedBlentosCard,
 	keywords: ['feed', 'updates', 'recent', 'activity'],
 	loadDataServer: async (items, { platform }) => {
+		// Published pages load this file too. Without this line the whole index ships to browsers.
+		if (!import.meta.env.SSR) return [];
 		try {
 			const db = platform?.env?.DB;
 			if (!db) return [];
 
+			const { getServerClient } = await import('#lib/contrail/index.ts');
 			const client = getServerClient(db);
 			const res = await client.get('app.blento.card.listRecords', {
 				params: { limit: 200, profiles: true, sort: 'time_us', order: 'desc' }
