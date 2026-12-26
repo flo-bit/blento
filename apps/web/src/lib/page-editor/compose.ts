@@ -69,26 +69,6 @@ export function withoutCanvasCard(ed: EditorState, parent: PageNode, node: PageN
 	};
 }
 
-export function destinations(ed: EditorState, card: Card) {
-	return ed.pages.flatMap<Destination & { label: string }>((page) => {
-		const content = contentOf(page);
-		const prefix = page.rkey === ed.open ? '' : `${ed.pageTitle(page)} · `;
-		if (!content.length)
-			return [{ page: page.rkey, section: undefined, label: prefix + 'New grid' }];
-		return content.flatMap((section, i) => {
-			if ((card.page === page.rkey && card.source === section.id) || !accepts(section, card))
-				return [];
-			return [
-				{
-					page: page.rkey,
-					section: section.id,
-					label: `${prefix}${i + 1}. ${ed.sectionName(section)}`
-				}
-			];
-		});
-	});
-}
-
 // Never compact or push existing cards. Prefer the free place nearest the drop or the old
 // placement, then try just the possible collision boundaries (including below the last row).
 export function freeCell(

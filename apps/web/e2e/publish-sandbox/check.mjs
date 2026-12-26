@@ -405,7 +405,7 @@ try {
 				await shot('choice');
 				await button('Continue my draft').click();
 				await expect(page.locator('html')).toHaveAttribute('data-preview-site', 'This exact draft');
-				await expect(ready).toContainText('atmo.page will show this site instead of your Blento');
+				await expect(ready).toBeVisible();
 				await shot('blento-ready');
 				await expect(button('Use this draft')).toHaveCount(0);
 				await button('Back to editing').click();
@@ -448,7 +448,7 @@ try {
 			await button('Publish').click();
 			await expect(page.locator('html')).toHaveAttribute('data-preview-site', 'Owner edits');
 			if (!phone) {
-				await expect(ready).toContainText('Your original Blento won’t change.');
+				await expect(ready).toBeVisible();
 				await confirm.click();
 				await expect(success).toBeVisible();
 				await page.keyboard.press('Escape');

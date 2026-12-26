@@ -15,7 +15,6 @@
 		website,
 		href,
 		defaultHref,
-		replacesBlento,
 		handle,
 		name,
 		bio,
@@ -35,7 +34,6 @@
 		website: PublishedWebsite;
 		href: string;
 		defaultHref: string;
-		replacesBlento: boolean;
 		handle: string;
 		name: string;
 		bio: string;
@@ -218,12 +216,6 @@
 				{#if preparing}<p role="status">Preparing image…</p>{/if}
 				{#if pictureError}<p role="alert">{pictureError}</p>{/if}
 			</div>
-			{#if replacesBlento}
-				<p class="text-sm">
-					After you publish, atmo.page will show this site instead of your Blento. Your original
-					Blento won’t change.
-				</p>
-			{/if}
 			{#if ed.partialPublish}<p role="alert">{ed.partialMessage}</p>{/if}
 			{#if blocked}<p role="alert">Review your draft before publishing.</p>{:else if error}<p
 					role="alert"

@@ -52,7 +52,7 @@ test('dragging the photo pans in Crop and moves the card again after Done', asyn
 	await expect(page.getByRole('dialog')).toHaveCount(1);
 	await expect(tools.getByLabel('Alt text')).toHaveCount(1);
 	await expect(tools.getByLabel('URL')).toBeVisible();
-	await expect(tools.getByRole('button', { name: 'Duplicate' })).toBeVisible();
+	await expect(tools.getByRole('button', { name: /^(Move|Copy|Duplicate)/ })).toHaveCount(0);
 	await expect(tools.getByRole('button', { name: 'Replace' })).toBeVisible();
 	await tools.getByRole('button', { name: 'Crop' }).click();
 	await expect(

@@ -193,10 +193,8 @@ try {
 			await lookup(ids[1]);
 			await button('Import Blento').click();
 			await expect(switcher).toContainText('sky.example');
-			await action('Site settings').waitFor();
+			await frame.getByRole('dialog', { name: '1 card couldn’t be copied' }).waitFor();
 			await shot('legacy');
-			await frame.getByText(/1 card couldn’t be copied/).waitFor();
-			await expect(action('Publish')).toBeDisabled();
 			await action('Got it').click();
 			await expect(action('Publish')).toBeEnabled();
 			await switcher.click();

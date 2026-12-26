@@ -94,8 +94,6 @@
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { canvasClipboard } from './compose-clipboard.ts';
-	import { cardOf } from './compose.ts';
-	import CardTransfer from './ui/CardTransfer.svelte';
 	import { mediaTransfer } from './compose-drag.ts';
 	import { blentoHost, resolveHandleTask } from './host.ts';
 	import type { PageView } from './load.server.ts';
@@ -1369,7 +1367,10 @@
 		if (event.key === 'Enter' || event.key === ' ') {
 			const grid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid';
 			const feed = ed.cardFeed(node);
-			ed.select(node.id, !feed && controlsFor(ed.typeOf(node), grid, touch).settings);
+			ed.select(
+				node.id,
+				!feed && controlsFor(ed.typeOf(node), grid, touch && !ed.contentOnly).settings
+			);
 			if (feed) ed.openFeed(feed, node);
 		} else if (ed.contentOnly) return true;
 		else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
@@ -1379,31 +1380,6 @@
 	}
 	const typing = (target: EventTarget | null) =>
 		!!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
-	let contextCard = $state<string>();
-	$effect(() => {
-		if (!ed.settingsOpen || ed.selected !== contextCard) contextCard = undefined;
-	});
-	function cardMenu(event: MouseEvent | KeyboardEvent) {
-		if (
-			ed.preview ||
-			ed.contentOnly ||
-			event.defaultPrevented ||
-			typing(event.target) ||
-			!(event.target instanceof Element)
-		)
-			return;
-		const id = event.target.closest<HTMLElement>('main [data-node]')?.dataset.node;
-		if (
-			!id ||
-			!cardOf(ed, id) ||
-			event.target.closest('a, [role=slider]') ||
-			window.getSelection()?.toString()
-		)
-			return;
-		event.preventDefault();
-		ed.select(id, true);
-		contextCard = id;
-	}
 	function keydown(event: KeyboardEvent) {
 		if (
 			browsing ||
@@ -1448,7 +1424,6 @@
 				togglePreview();
 			return;
 		}
-		if ((key === 'f10' && event.shiftKey) || key === 'contextmenu') return cardMenu(event);
 		if (mod && key === 'd') clipboard.duplicate(event);
 		else if (mod && key === 's') {
 			// Saving a draft and making a site public are different actions.
@@ -1649,7 +1624,6 @@
 
 <svelte:window
 	onkeydown={keydown}
-	oncontextmenu={cardMenu}
 	oncopy={clipboard.copy}
 	onscroll={clearOffscreen}
 	onpaste={clipboard.paste}
@@ -1794,7 +1768,6 @@
 				{website}
 				href={publicAddress}
 				defaultHref={fallbackAddress}
-				replacesBlento={!!v3.offerBlento}
 				handle={data.handle}
 				name={String(ed.doc.site.value.name || profile.fallbackName)}
 				bio={String(ed.doc.site.value.description ?? profile.fallbackDescription)}
@@ -1919,7 +1892,6 @@
 					size="sm"
 					class="max-sm:px-2 max-sm:text-[.6875rem] sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
-					aria-describedby={loss ? 'blento-review' : undefined}
 					disabled={ed.draftDiscarded ||
 						!!loss ||
 						preparing ||
@@ -1971,24 +1943,16 @@
 		</Modal>
 
 		{#if loss}
-			<div
-				class="border-base-300 dark:border-base-800 dark:bg-base-900 sticky top-(--atmo-nav-top) z-40 flex items-center justify-center gap-3 border-b bg-white px-4 py-2 text-sm"
+			{@const partial = 'Some cards could only be copied in part.'}
+			<Modal
+				bind:open={() => true, (open) => (acknowledged = !open)}
+				title={loss.omitted
+					? `${loss.omitted === 1 ? '1 card' : `${loss.omitted} cards`} couldn’t be copied`
+					: partial}
+				description={loss.omitted && loss.partial ? partial : undefined}
 			>
-				<p id="blento-review" role="status">
-					{#if loss.omitted}{loss.omitted === 1 ? '1 card' : `${loss.omitted} cards`} couldn’t be copied.{/if}
-					{#if loss.partial}Some cards could only be copied in part.{/if}
-					Your original Blento is unchanged.
-				</p>
-				<Button
-					size="sm"
-					variant="secondary"
-					class="shrink-0"
-					aria-describedby="blento-review"
-					onclick={() => (acknowledged = true)}
-				>
-					Got it
-				</Button>
-			</div>
+				<Button data-autofocus class="w-full" onclick={() => (acknowledged = true)}>Got it</Button>
+			</Modal>
 		{/if}
 		{#if draftConflict}
 			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
@@ -2443,24 +2407,22 @@
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
 				onCloseAutoFocus={closeFocus}
-				title={imageTools && !contextCard ? 'Edit image' : ed.nameOf(selected)}
+				title={imageTools ? 'Edit image' : ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
 				side={selectedCard ? cardSide(anchor) : 'bottom'}
 				align="start"
 			>
 				{#key selected.id}
-					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
-					{:else}
-						{#if imageTools}<div class="mb-4">{@render imageTools()}</div>{/if}
-						<Settings
-							{ed}
-							node={selected}
-							{touch}
-							{split}
-							onCanvas
-							structure={!selectedCard && !ed.contentOnly}
-						/>{/if}
+					{#if imageTools}<div class="mb-4">{@render imageTools()}</div>{/if}
+					<Settings
+						{ed}
+						node={selected}
+						{touch}
+						{split}
+						onCanvas
+						structure={!selectedCard && !ed.contentOnly}
+					/>
 				{/key}
 			</Sheet>
 		{/if}

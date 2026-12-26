@@ -210,27 +210,16 @@ test('search and arrows follow the active picker panel and keep the destination 
 });
 test.describe('touch settings', () => {
 	test.use({ hasTouch: true, viewport: { width: 320, height: 844 } });
-	test('move or copy a List link without dragging and undo', async ({ page }) => {
+	test('List link settings have no transfer controls', async ({ page }) => {
 		await add(page, 'https://example.org/studio');
 		await add(page, 'Grid');
 		const row = page.locator('[data-row] [data-node]');
-		const cells = page.locator('[data-transfer-grid] [data-node]');
-		const settings = async () => {
-			await row.tap();
-			await row.locator('[data-settings-button]').tap();
-		};
-		await settings();
-		await page.keyboard.press('Escape');
-		await expect(cells).toHaveCount(0);
-		for (const action of ['Move', 'Copy']) {
-			await settings();
-			await button(page, action).tap();
-			await expect(cells).toHaveCount(1);
-			await expect(row).toHaveCount(action === 'Move' ? 0 : 1);
-			await page.getByTitle('Undo', { exact: true }).tap();
-			await expect(cells).toHaveCount(0);
-			await expect(row).toHaveCount(1);
-		}
+		await row.tap();
+		await row.locator('[data-settings-button]').tap();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('radio').first()).toBeAttached();
+		await expect(dialog.getByRole('combobox')).toHaveCount(0);
+		await expect(dialog.getByRole('button', { name: /^(Move|Copy|Duplicate)/ })).toHaveCount(0);
 	});
 	test('Canvas drawing, section settings and delete remain independently reachable', async ({
 		page
@@ -384,28 +373,6 @@ test('drop onto the freeform Canvas and undo the card and host together', async 
 	await button(page, 'Undo').click();
 	await expect(card).toHaveCount(0);
 	await expect(frame).toBeVisible();
-});
-test('a Grid item can move back through Canvas selection settings', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 950 });
-	await add(page, 'Canvas');
-	await add(page, 'Grid');
-	await add(page, 'https://example.org/studio');
-	const cell = page.locator('[data-transfer-grid] [data-node]');
-	const id = await cell.getAttribute('data-node');
-	const host = page.locator(`[data-canvas-editor] [data-node="${id}"]`);
-	await cell.press('Shift+F10');
-	await button(page, 'Move').press('Enter');
-	await expect(host).toHaveCount(1);
-	await expect(cell).toHaveCount(0);
-	await host.scrollIntoViewIfNeeded();
-	await host.click();
-	await button(page, 'More').click();
-	await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-	await button(page, 'Move').click();
-	await expect(cell).toHaveAttribute('data-node', id!);
-	await expect(host).toHaveCount(0);
-	await page.getByTitle('Undo', { exact: true }).click();
-	await expect(host).toHaveCount(1);
 });
 test('drag an existing link List to Grid and back with identity, undo, redo and reload', async ({
 	page

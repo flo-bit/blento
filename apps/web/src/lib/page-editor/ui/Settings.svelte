@@ -3,7 +3,6 @@
 	import { Button, Icon, Input } from '@atmo-dev/kit';
 	import { Trash2 } from '@sketchyicons/svelte';
 	import CardLayout from './CardLayout.svelte';
-	import CardTransfer from './CardTransfer.svelte';
 	import WebTilePicker from './WebTilePicker.svelte';
 	import GrainSource from './GrainSource.svelte';
 	import { isSimpleLayout } from '../recipes.ts';
@@ -299,12 +298,9 @@
 			<CardColor {ed} {node} {surface} button={!grid && controls.kind === 'button'} />
 		{/if}
 	{/if}
-	{#if !isSection && !ed.contentOnly}
-		<CardTransfer {ed} id={node.id} />
-		{#if tileCard}
-			<Button size="sm" variant="ghost" class="red gap-1.5" onclick={() => ed.remove(node.id)}>
-				<Icon img={Trash2} size={15} />Delete {ed.nameOf(node)}
-			</Button>
-		{/if}
+	{#if tileCard && !ed.contentOnly}
+		<Button size="sm" variant="ghost" class="red gap-1.5" onclick={() => ed.remove(node.id)}>
+			<Icon img={Trash2} size={15} />Delete {ed.nameOf(node)}
+		</Button>
 	{/if}
 </div>
