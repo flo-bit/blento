@@ -3,7 +3,7 @@
 	import { getPageHost, noAction, type CardData } from '../../context.ts';
 	import { safeHref, safeSrc } from '../../safe.ts';
 	import MediaExample from '../music/MediaExample.svelte';
-	import Hls from 'hls.js';
+	import { playHls } from '../../hls.ts';
 	let { data, editing: isEditing }: CardViewProps<CardData> = $props();
 	const host = getPageHost();
 	const qrOverlay = host.qr ?? noAction;
@@ -24,31 +24,15 @@
 	const thumbnail = $derived(cid ? videoThumbnailUrl(did, cid) : undefined);
 
 	// Attach the HLS stream once the <video> element and playlist are available.
-	// hls.js handles browsers without native HLS; Safari plays the playlist directly.
 	$effect(() => {
 		const el = element;
 		if (!el || !playlist || isEditing) return;
 
 		el.muted = true;
-
-		if (Hls.isSupported()) {
-			const hls = new Hls();
-			hls.loadSource(playlist);
-			hls.attachMedia(el);
-			hls.on(Hls.Events.MANIFEST_PARSED, () => {
-				el.muted = true;
-				el.play().catch(() => {});
-			});
-			return () => hls.destroy();
-		} else if (el.canPlayType('application/vnd.apple.mpegurl')) {
-			el.src = playlist;
-			const onCanPlay = () => {
-				el.muted = true;
-				el.play().catch(() => {});
-			};
-			el.addEventListener('canplay', onCanPlay);
-			return () => el.removeEventListener('canplay', onCanPlay);
-		}
+		return playHls(el, playlist, () => {
+			el.muted = true;
+			el.play().catch(() => {});
+		});
 	});
 </script>
 
