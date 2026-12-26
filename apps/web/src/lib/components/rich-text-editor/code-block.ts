@@ -1,6 +1,6 @@
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import type { Editor } from '@tiptap/core';
-import type { lowlight as Lowlight } from './languages';
+import { createLowlight } from 'lowlight';
 
 const REFRESH = 'code-highlight-refresh';
 const RETRY_MS = 30_000;
@@ -12,7 +12,7 @@ const plain = { type: 'root', children: [] };
  * load is tried again when the connection returns, or by a later edit.
  */
 export function highlightedCodeBlock() {
-	let lowlight: typeof Lowlight | undefined;
+	let lowlight: ReturnType<typeof createLowlight> | undefined;
 	let editor: Editor | undefined;
 	let loading = false;
 	let retryAt = 0;
@@ -42,7 +42,7 @@ export function highlightedCodeBlock() {
 		if (!editor) return;
 		if (loaded) {
 			window.removeEventListener('online', retry);
-			lowlight = loaded.lowlight;
+			lowlight = createLowlight(loaded.all);
 			refresh();
 		} else {
 			retryAt = Date.now() + RETRY_MS;
