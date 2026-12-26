@@ -2,32 +2,6 @@
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { getCDNImageBlobUrl } from '#lib/atproto/index.ts';
 	import FoxAvatar from '#lib/components/site/Avatar.svelte';
-	import { marked } from 'marked';
-	import { sanitize } from '#lib/page/sanitize.ts';
-	import { all, createLowlight } from 'lowlight';
-
-	const lowlight = createLowlight(all);
-
-	function hastToHtml(node: any): string {
-		if (node.type === 'text') return escapeHtml(node.value);
-		if (node.type === 'element') {
-			const cls = node.properties?.className?.join(' ');
-			const children = (node.children || []).map(hastToHtml).join('');
-			return cls ? `<span class="${cls}">${children}</span>` : `<span>${children}</span>`;
-		}
-		if (node.type === 'root' || node.children) {
-			return (node.children || []).map(hastToHtml).join('');
-		}
-		return '';
-	}
-
-	function escapeHtml(str: string): string {
-		return str
-			.replace(/&/g, '&amp;')
-			.replace(/</g, '&lt;')
-			.replace(/>/g, '&gt;')
-			.replace(/"/g, '&quot;');
-	}
 
 	let { data } = $props();
 
@@ -53,8 +27,7 @@
 		return getCDNImageBlobUrl({ did, blob: coverImage, type: 'jpeg' });
 	});
 
-	let content = $derived(post.content as { $type: string; value: string } | undefined);
-	let isMarkdown = $derived(content?.$type === 'app.blento.markdown');
+	let isMarkdown = $derived(data.html !== undefined);
 
 	let tags = $derived((post.tags as string[]) || []);
 	let bskyPostRef = $derived(post.bskyPostRef as { uri: string; cid: string } | undefined);
@@ -75,23 +48,6 @@
 			day: 'numeric'
 		});
 	}
-
-	const renderer = new marked.Renderer();
-	renderer.link = ({ href, title, text }) =>
-		`<a target="_blank" rel="noopener noreferrer" href="${href}" title="${title ?? ''}">${text}</a>`;
-	renderer.code = ({ text, lang }) => {
-		let highlighted: string;
-		try {
-			const tree =
-				lang && lowlight.registered(lang)
-					? lowlight.highlight(lang, text)
-					: lowlight.highlightAuto(text);
-			highlighted = hastToHtml(tree);
-		} catch {
-			highlighted = escapeHtml(text);
-		}
-		return `<pre><code class="hljs${lang ? ` language-${lang}` : ''}">${highlighted}</code></pre>`;
-	};
 </script>
 
 <svelte:head>
@@ -154,11 +110,11 @@
 		</header>
 
 		<!-- Content -->
-		{#if isMarkdown && content}
+		{#if isMarkdown}
 			<article
 				class="prose dark:prose-invert prose-base prose-neutral prose-a:text-accent-600 dark:prose-a:text-accent-400 prose-img:rounded-xl max-w-none"
 			>
-				{@html sanitize(marked.parse(content.value, { renderer }) as string)}
+				{@html data.html}
 			</article>
 		{:else}
 			<div class="py-4">
