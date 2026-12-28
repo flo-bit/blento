@@ -91,7 +91,10 @@
 	let raised = $state(
 		untrack(() =>
 			fan === 'layout'
-				? Math.max(0, layouts.findIndex(({ id }) => id === layout))
+				? Math.max(
+						0,
+						layouts.findIndex(({ id }) => id === layout)
+					)
 				: styles.indexOf(choice.design)
 		)
 	);
