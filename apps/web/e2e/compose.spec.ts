@@ -191,29 +191,28 @@ test('drag between Grid, Gallery, List and Carousel with cancel and one Undo', a
 	await expect(carousel.locator('[data-media-id]')).toHaveCount(1);
 	await page.setViewportSize({ width: 320, height: 780 });
 	await photo.click();
-	const select = page.getByLabel('Destination section');
-	await expect(select).toBeVisible();
-	await button(page, 'Copy').scrollIntoViewIfNeeded();
-	await page.screenshot({ path: test.info().outputPath('phone.png') });
-	await button(page, 'Copy').click();
-	await expect(gallery.locator('[data-media-id]')).toHaveCount(1);
-	await expect(photo).toHaveCount(1);
+	await expect(page.getByRole('dialog', { name: 'Edit image' })).toBeVisible();
+	await expect(page.getByLabel('Destination section')).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await gallery.locator('[data-node]').press('Shift+F10');
-	await select.selectOption({ label: '3. List' });
-	await button(page, 'Move').click();
-	await expect(list.locator('[data-node] img')).toHaveCount(1);
-	await expect(gallery.locator('[data-media-id]')).toHaveCount(0);
+	await photo.press('Shift+F10');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test.describe('touch', () => {
 	test.use({ hasTouch: true, isMobile: true });
-	test('Simple mode duplicates in place without adding another section', async ({ page }) => {
+	test('Image settings have no transfer controls and the shortcut still duplicates in place', async ({
+		page
+	}) => {
 		await page.setViewportSize({ width: 320, height: 720 });
 		expect(await paste(page)).toBe(true);
 		const cards = page.locator('[data-node][aria-label=Image]');
 		await cards.first().locator('[data-settings-button]').tap();
-		await button(page, 'Duplicate card').tap();
+		await expect(page.getByRole('dialog').getByLabel('Alt text')).toBeVisible();
+		await expect(page.getByRole('button', { name: /^(Move|Copy|Duplicate)/ })).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await cards.first().focus();
+		await page.keyboard.press('ControlOrMeta+d');
 		await expect(cards).toHaveCount(2);
 		await expect(page.locator('[data-section]')).toHaveCount(1);
 		await expect(page.getByRole('dialog')).toHaveCount(0);

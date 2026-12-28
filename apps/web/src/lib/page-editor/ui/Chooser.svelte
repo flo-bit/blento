@@ -3,6 +3,7 @@
 	import { tick, untrack } from 'svelte';
 	import { Button, Icon, Input, Tabs } from '@atmo-dev/kit';
 	import {
+		ArrowUpRight,
 		CircleUser,
 		PanelTop,
 		FilePlus,
@@ -54,7 +55,6 @@
 	import { youtubeChannel } from '#lib/page/youtube-channel.ts';
 	import VideoPicker from './VideoPicker.svelte';
 	import ChannelChoices from './ChannelChoices.svelte';
-	import MusicExample from './MusicExample.svelte';
 	import { musicCard } from '../music-link.ts';
 	import ActionRow from './ActionRow.svelte';
 	import { integrationTarget, changed } from '../placement.ts';
@@ -443,12 +443,6 @@
 	);
 	const services = $derived(songs.filter((entry) => !listening.includes(entry)));
 	const collection = $derived(fitting.some((e) => e.type.cardType === 'plyr-fm-collection'));
-	async function tryAlbum(href: string) {
-		query = href;
-		active = 0;
-		await tick();
-		resultsList?.querySelector('button')?.focus();
-	}
 	const groups = $derived.by(() => {
 		if (category === 'photos') return [{ name: 'Photos', entries: photoChoices }];
 		if (inMusic) return listening.length ? [{ name: 'Listening history', entries: listening }] : [];
@@ -823,7 +817,16 @@
 					{@render tiles(group.entries)}
 				</section>
 			{/each}
-			{#if inMusic && collection}<MusicExample ontry={tryAlbum} />{/if}
+			{#if inMusic && collection}
+				<a
+					class="text-base-600 dark:text-base-400 mt-1 inline-flex min-h-9 items-center gap-1 px-1 text-xs hover:underline"
+					href="https://plyr.fm/"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Share your music on plyr.fm<Icon img={ArrowUpRight} size={14} />
+				</a>
+			{/if}
 		{/if}
 	</div>
 {/snippet}

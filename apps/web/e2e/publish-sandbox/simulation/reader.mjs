@@ -1,6 +1,7 @@
 // The only network-capable part of the simulator. No generic fetch, redirects, proxy,
 // ambient credentials or URLs from records. Only identity and AT Protocol APIs.
 import { get } from 'node:https';
+import { reading } from './reading.mjs';
 import { lookup } from 'node:dns';
 import { isHandle, isRecordKey } from '@atcute/lexicons/syntax';
 import {
@@ -24,12 +25,13 @@ const groups = {
 	'app.blento.node': 100,
 	'app.blento.section': 100,
 	'app.blento.page': 50,
-	'site.standard.publication': 100,
-	'site.standard.document': 20,
 	'community.lexicon.calendar.event': 20,
 	'xyz.statusphere.status': 3,
 	'io.zzstoatzz.status.record': 10,
-	'social.grain.gallery': 12
+	'social.grain.gallery': 12,
+	'fm.teal.alpha.feed.play': 10,
+	'app.rocksky.scrobble': 10,
+	...reading
 };
 
 // Keep only the page association and an omission marker for migrateForDraft. Node
@@ -303,5 +305,11 @@ export async function collect(actor, cancel, read = request) {
 	});
 	if (Object.keys(images).length < media.size)
 		warnings.push('Some images unavailable. Publishing may need replacements.');
+	// A starter can reuse an owner's image blob only when this snapshot includes it.
+	for (const { post } of feed ?? []) {
+		const media = post.record?.embed;
+		if (media?.$type === 'app.bsky.embed.images' && Array.isArray(media.images))
+			media.images = media.images.filter((row) => Object.hasOwn(images, row?.image?.ref?.$link));
+	}
 	return { did, handle, profile, collections, records, website, legacy, feed, images, warnings };
 }

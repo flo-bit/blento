@@ -10,7 +10,7 @@ import { PAGE_HOST } from '../page/context.ts';
 import MediaView from '../page-blocks/media/View.svelte';
 import { EditorState } from './editor.svelte.ts';
 import { cellOf, contentOf, openEditor } from './document.ts';
-import { cardOf, duplicateCard, transfer, destinations } from './compose.ts';
+import { accepts, cardOf, duplicateCard, transfer } from './compose.ts';
 import { leafOf } from './bridge.ts';
 import { readCanvas, refOf } from '../page/canvas.ts';
 import { cardSlot } from '../page/card.ts';
@@ -55,7 +55,7 @@ it('moves a link from Grid to Canvas and back without orphaning hosts or changin
 		);
 	expect(hosts()).toEqual([refOf(link.node.id)]);
 	const back = cardOf(ed)!;
-	expect(destinations(ed, back).map((o) => o.section)).toContain(grid);
+	expect(accepts(ed.find(grid)!.node, back)).toBe(true);
 	expect(transfer(ed, back, { page, section: grid }, 'move')).toBe(link.node.id);
 	expect(hosts()).toEqual([]);
 	expect(ed.find(link.node.id)?.node).toEqual(link.node);
@@ -112,7 +112,7 @@ it('moves a player into a List at the chosen index and restores its Grid placeme
 	ed.addFromUrls(['https://example.org/one', 'https://example.org/two']);
 	const before = ed.page.value;
 	const current = cardOf(ed, player.node.id)!;
-	expect(destinations(ed, current).map((option) => option.section)).toContain(section);
+	expect(accepts(ed.find(section)!.node, current)).toBe(true);
 	expect(transfer(ed, current, { page: ed.open, section, index: 1 }, 'move')).toBe(player.node.id);
 	const row = ed.find(section)!.node.children![1];
 	expect(row).toEqual({ ...player.node, placement: undefined });
@@ -589,9 +589,9 @@ it('keeps grid neighbors and both arrangements intact and rejects incompatible t
 	ed.setSeveral(true);
 	const section = ed.addSection('links', 'gallery');
 	const current = cardOf(ed, id)!;
-	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
+	expect(accepts(ed.find(section)!.node, current)).toBe(true);
 	ed.setBlock(ed.section!, { layout: 'Masonry' });
-	expect(destinations(ed, current).some((o) => o.section === section)).toBe(true);
+	expect(accepts(ed.find(section)!.node, current)).toBe(true);
 	expect(transfer(ed, current, { page: ed.open, section }, 'move')).toBe(id);
 	expect(ed.find(id)!.parent!.id).toBe(section);
 });

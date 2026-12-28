@@ -4,9 +4,6 @@
 	import {
 		ArrowLeftRight,
 		ArrowUpDown,
-		ArrowUp,
-		ArrowDown,
-		Copy,
 		Ellipsis,
 		Eye,
 		PenLine,
@@ -62,7 +59,7 @@
 	const label = $derived(
 		feed ? feedTitle(feed) : (labels[kind] ?? sections[kind].name.toLowerCase())
 	);
-	const index = $derived(ed.content.indexOf(section));
+	const pages = $derived(ed.pages.filter((page) => page.rkey !== ed.open));
 	let menuOpen = $state(false);
 	let editButton = $state<HTMLButtonElement>();
 	let moved = false;
@@ -277,19 +274,7 @@
 					: 'Swap sides'}
 			</MenuItem>
 		{/if}
-		<MenuItem
-			icon={Copy}
-			onselect={() => {
-				ed.transferSection(section);
-			}}
-		>
-			Duplicate section
-		</MenuItem>
-		{#if index > 0}<MenuItem icon={ArrowUp} onselect={() => reorder(-1)}>Move up</MenuItem>{/if}
-		{#if index < ed.content.length - 1}<MenuItem icon={ArrowDown} onselect={() => reorder(1)}>
-				Move down
-			</MenuItem>{/if}
-		{#each ed.pages.filter((page) => page.rkey !== ed.open) as page (page.rkey)}
+		{#each pages as page (page.rkey)}
 			<MenuItem
 				icon={Move}
 				onselect={() => {
@@ -299,7 +284,7 @@
 				Move to {ed.pageTitle(page)}
 			</MenuItem>
 		{/each}
-		<MenuSeparator />
+		{#if hidden || kind === 'split' || pages.length}<MenuSeparator />{/if}
 		<MenuItem icon={Trash2} destructive onselect={() => ed.remove(section.id)}>
 			Delete section
 		</MenuItem>

@@ -275,6 +275,102 @@ it.each(['/note', '/someone-else'])(
 	}
 );
 
+it.each(['failed', 'partial'])(
+	'keeps verified publication links and RSS on a %s document read',
+	async (mode) => {
+		const owner = `did:plc:${(mode === 'failed' ? 'b' : 'c').repeat(24)}`;
+		const uri = `at://${owner}/site.standard.publication/news`;
+		const cid = 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy';
+		upstream.mockImplementation(async (input) => {
+			const url = String(input);
+			if (url.includes('/api/article-discovery'))
+				return Response.json({
+					kind: 'site',
+					url: origin,
+					publication: uri,
+					feed: origin + '/feed',
+					title: 'News'
+				});
+			if (url.includes('resolveHandle')) return Response.json({ did: owner });
+			if (url.includes('plc.directory'))
+				return Response.json({
+					id: owner,
+					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }]
+				});
+			const pub = {
+				uri,
+				cid,
+				value: { $type: 'site.standard.publication', name: 'News', url: origin }
+			};
+			if (url.includes('getRecord')) return Response.json(pub);
+			if (url.includes('collection=site.standard.publication'))
+				return Response.json({ records: [pub] });
+			if (mode === 'failed') return new Response(null, { status: 503 });
+			return Response.json({
+				cursor: 'older',
+				records: Array.from({ length: 100 }, (_, i) => ({
+					uri: `at://${owner}/site.standard.document/story${i}`,
+					cid,
+					value: { $type: 'site.standard.document', site: origin, title: 'Other article' }
+				}))
+			});
+		});
+		const direct = await lookupArticles(uri, signal);
+		expect(direct.link).toEqual({ href: origin, title: 'News' });
+		expect(direct.message).toBe('Publications unavailable');
+		expect(direct.publications).toBeUndefined();
+		const website = await lookupArticles(origin, signal);
+		expect(website.feed).toBe(origin + '/feed');
+		expect(website.link?.title).toBe('News');
+		expect(website.publications).toBeUndefined();
+		await expect(lookupArticles('garden.example', signal)).resolves.toEqual(website);
+		upstream.mockClear();
+		await expect(lookupArticles('@garden.example', signal)).rejects.toThrow();
+		expect(
+			upstream.mock.calls.some(([url]) => String(url).includes('/api/article-discovery'))
+		).toBe(false);
+	}
+);
+
+it('does not fall through to website discovery when a bare-domain lookup is cancelled', async () => {
+	const owner = `did:plc:${'d'.repeat(24)}`;
+	const request = new AbortController();
+	upstream.mockImplementation(async (input) => {
+		const url = String(input);
+		if (url.includes('resolveHandle')) return Response.json({ did: owner });
+		if (url.includes('plc.directory'))
+			return Response.json({
+				id: owner,
+				service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }]
+			});
+		if (url.includes('listRecords')) request.abort();
+		return new Response(null, { status: 503 });
+	});
+	await expect(lookupArticles('garden.example', request.signal)).rejects.toMatchObject({
+		name: 'AbortError'
+	});
+	expect(upstream.mock.calls.some(([url]) => String(url).includes('/api/article-discovery'))).toBe(
+		false
+	);
+});
+
+function articles() {
+	return Response.json({
+		records: [
+			{
+				uri: `at://${did}/site.standard.document/story`,
+				cid: 'bafyreif73ynrbkkvjgpcvxnjb3o7cqyxlhhgkdadawprno7oifqt5msvyy',
+				value: {
+					$type: 'site.standard.document',
+					site: publication,
+					title: 'Garden story',
+					publishedAt: '2026-03-01T10:00:00Z'
+				}
+			}
+		]
+	});
+}
+
 it('looks up an exact handle without needing a social profile', async () => {
 	upstream
 		.mockResolvedValueOnce(Response.json({ did }))
@@ -295,6 +391,7 @@ it('looks up an exact handle without needing a social profile', async () => {
 				]
 			})
 		);
+	upstream.mockResolvedValueOnce(articles());
 	expect(await lookupArticles('@garden.example', signal)).toEqual({
 		publications: [{ name: 'Garden', uri: publication, url: origin }]
 	});
@@ -322,6 +419,15 @@ it('matches a discovered publication to its declared URL and falls back to RSS o
 					value: { $type: 'site.standard.publication', url, name: 'Garden' }
 				})
 			);
+		// The shared document read may already be cached by a previous lookup.
+		upstream.mockImplementation(async (input) =>
+			String(input).includes('listRecords')
+				? articles()
+				: Response.json({
+						id: did,
+						service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }]
+					})
+		);
 		const found = await lookupArticles(origin, signal);
 		if (url === origin)
 			expect(found.publications).toEqual([{ name: 'Garden', uri: publication, url }]);

@@ -14,6 +14,7 @@
 	import BlueskyChoices from './BlueskyChoices.svelte';
 	import EventChoices from './EventChoices.svelte';
 	import ArticleChoices from './ArticleChoices.svelte';
+	import CollectionChoices from './CollectionChoices.svelte';
 	import ActionRow from './ActionRow.svelte';
 	import FeedItems from './FeedItems.svelte';
 	let {
@@ -69,6 +70,7 @@
 		/>
 	{:else if app === 'bluesky'}<BlueskyChoices {owner} {target} {initial} {photosOnly} {onchoose} />
 	{:else if app === 'events'}<EventChoices {owner} {target} {initial} {onchoose} />
+	{:else if app === 'collections'}<CollectionChoices {owner} {initial} {onchoose} />
 	{:else if app === 'articles'}<ArticleChoices
 			{ed}
 			{owner}

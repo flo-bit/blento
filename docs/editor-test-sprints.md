@@ -163,7 +163,7 @@ Guest · Photography template. Use a batch of at least nine images or repeated f
 Guest · Advanced with Grid, Gallery, List and Carousel. Add a second page.
 
 - [ ] Drag a pending photo between compatible sections. Cancel once and finish once. The destination doesn’t jump. Undo restores the original slot without a duplicate.
-- [ ] Right-click a card or press Shift+F10. Move one item to the second page and copy another. Edit only the copy. Reload; check both pages, captions and framing. An incompatible target must not eat the item.
+- [ ] Copy a card with Cmd/Ctrl+C and paste it on the second page. Edit only the copy. Reload; check both pages, captions and framing. An incompatible target must not eat the item.
 - [ ] Paste a safe URL and an image from the clipboard. Pasting inside text editing should behave like normal text editing, not unexpectedly add a card.
 - [ ] Put a heading, formatted text, a link and a photo in Carousel. Edit on the actual cards, then swipe or scroll in Preview. Links and photos are usable.
 - [ ] Add Marquee text and a linked image. Check pause, keyboard access and reduced motion. You can still reach every item without animation.

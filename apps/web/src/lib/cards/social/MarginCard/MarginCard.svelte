@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Item } from '#lib/types.ts';
+	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import { onMount } from 'svelte';
 	import {
 		getAdditionalUserData,
@@ -15,20 +16,27 @@
 	let { item }: { item: Item } = $props();
 
 	const data = getAdditionalUserData();
-	// svelte-ignore state_referenced_locally
-	let entries = $state(data[item.cardType] as MarginEntry[] | undefined);
+	// Older renders and the legacy loader supply one all-kinds array. The server now
+	// resolves the enabled kinds separately for each card, including a known empty list.
+	function stored() {
+		const value = data[item.cardType] as MarginEntry[] | Record<string, MarginEntry[]> | undefined;
+		return Array.isArray(value) ? value : value?.[item.id];
+	}
+	let entries = $state(stored());
 
+	let unavailable = $state(false);
 	let did = getDidContext();
 	let handle = getHandleContext();
 
 	onMount(async () => {
 		if (!entries) {
-			entries = (await CardDefinitionsByType[item.cardType]?.loadData?.([], {
-				did,
-				handle
-			})) as MarginEntry[];
-
-			data[item.cardType] = entries;
+			entries = (await CardDefinitionsByType[item.cardType]
+				?.loadData?.([], {
+					did,
+					handle
+				})
+				.catch(() => undefined)) as MarginEntry[] | undefined;
+			if (!entries) unavailable = true;
 		}
 	});
 
@@ -86,7 +94,7 @@
 				{@const source =
 					entry.type === 'bookmark' ? entry.value.source : entry.value.target?.source}
 				<a
-					href={getMarginUrl(entry)}
+					href={safeHttpUrl(getMarginUrl(entry))}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="bg-base-100 dark:bg-base-800 accent:bg-black/10 hover:bg-base-200 dark:hover:bg-base-700 accent:hover:bg-black/15 flex flex-col gap-1.5 rounded-xl px-5 py-3 transition-colors"
@@ -196,7 +204,7 @@
 		<div
 			class="text-base-500 dark:text-base-400 accent:text-black/60 flex h-full w-full items-center justify-center text-center text-sm"
 		>
-			Loading...
+			{unavailable ? 'Highlights unavailable' : 'Loading...'}
 		</div>
 	{/if}
 </div>

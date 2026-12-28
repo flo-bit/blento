@@ -137,8 +137,15 @@ export async function resolveFeed(
 			try {
 				// 'upcoming' cuts soonest first and an RSS feed need not be chronological.
 				// Read their bounded windows, then apply the requested counts after sorting.
+				const originals = source.kind === 'posts' && source.originalsOnly === true;
 				const limit =
-					source.kind === 'events' ? 100 : source.kind === 'rss' ? 50 : photos ? 20 : source.count;
+					source.kind === 'events'
+						? 100
+						: source.kind === 'rss'
+							? 50
+							: photos || originals
+								? 20
+								: source.count;
 				const primary =
 					i === 0 &&
 					source.kind === 'blog' &&
@@ -158,6 +165,20 @@ export async function resolveFeed(
 								? channelEntry(rendered)
 								: rendered;
 						if (!entry) return;
+						if (originals) {
+							if (entry.kind !== 'post' || (item.kind === 'item' && obj(item.value).reason)) return;
+							const did = source.authorDid ?? ctx.ownerDid;
+							const post = entry.post;
+							const fit = toFitPost(post);
+							if (
+								!fit ||
+								fit.sensitive ||
+								post.author.did !== did ||
+								!post.uri.startsWith(`at://${did}/app.bsky.feed.post/`) ||
+								obj(post.record).reply
+							)
+								return;
+						}
 						if (
 							photos &&
 							(entry.kind !== 'post' ||

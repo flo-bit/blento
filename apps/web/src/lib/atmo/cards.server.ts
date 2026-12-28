@@ -220,7 +220,7 @@ const ADAPTERS: Record<string, Adapter> = {
 		return value && { value };
 	},
 
-	async margin(node, _item, { ctx }) {
+	async margin(node, item, { ctx }) {
 		// Three lists, one per kind, merged newest first as the card did.
 		const entries = await Promise.all(
 			(node.children ?? []).map(async (child) => {
@@ -228,7 +228,8 @@ const ADAPTERS: Record<string, Adapter> = {
 					JSON.stringify(child.inputs ?? [])
 				)?.[1];
 				const { generated } = await resolveNode(child as never, ctx);
-				return records(generated?.items).map((record) => ({
+				if (!generated || generated.status === 'unavailable') return undefined;
+				return records(generated.items).map((record) => ({
 					type: kind,
 					uri: record.uri,
 					value: record.value,
@@ -236,9 +237,10 @@ const ADAPTERS: Record<string, Adapter> = {
 				}));
 			})
 		);
-		return {
-			value: entries.flat().sort((a, b) => time(b.createdAt) - time(a.createdAt))
-		};
+		const available = entries.flatMap((list) => list ?? []);
+		if (!available.length && entries.includes(undefined)) return;
+		// Each card's children only include the source kinds enabled for that card.
+		return { key: item.id, value: available.sort((a, b) => time(b.createdAt) - time(a.createdAt)) };
 	}
 };
 

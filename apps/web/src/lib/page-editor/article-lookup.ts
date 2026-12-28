@@ -11,7 +11,7 @@ import {
 } from './article-input.ts';
 import type { Publication } from './publication-labels.ts';
 import { cover } from '../page/resolve-feed.ts';
-import { publications } from './live.ts';
+import { publications, withArticles } from './live.ts';
 
 export type ArticleLink = {
 	href: string;
@@ -65,7 +65,17 @@ async function publication(uri: string, signal: AbortSignal, site?: string) {
 		};
 		if (address(site) !== address(url)) return;
 	}
-	return { uri, name, url };
+	return { uri, name, url, record: record.data };
+}
+
+// Native article links still need the URL even if their publication isn't suggested.
+async function suggested(
+	item: NonNullable<Awaited<ReturnType<typeof publication>>>,
+	signal: AbortSignal
+) {
+	const did = parseCanonicalResourceUri(item.uri).repo;
+	// Evidence is optional enrichment. Its failure must not discard a verified URL or RSS feed.
+	return withArticles(did, [item.record], false, signal).catch(() => undefined);
 }
 
 /** HTML may advertise anyone's document. Require a reciprocal address, not just a valid URI. */
@@ -124,24 +134,34 @@ export async function lookupArticles(value: string, request: AbortSignal): Promi
 	}
 	if (input.publication) {
 		const item = await publication(input.publication, signal);
-		return item
-			? { publications: [item], link: { href: item.url, title: item.name } }
-			: { message: 'Publication not found.' };
+		if (!item) return { message: 'Publication not found.' };
+		const list = await suggested(item, signal);
+		request.throwIfAborted();
+		return {
+			...(!list && { message: 'Publications unavailable' }),
+			...(list?.length && { publications: list }),
+			link: { href: item.url, title: item.name }
+		};
 	}
 	if (input.actor) {
 		const did = await account(input.actor, signal);
 		signal.throwIfAborted();
+		// Only a bare domain is also a website candidate. A failed publication read
+		// must not prevent independent RSS discovery or trigger it for explicit handles.
+		const website =
+			input.href === `https://${input.actor}/` && !input.actor.endsWith('.bsky.social');
 		if (did) {
-			const list = (await publications(did, signal)).filter((p) => publicationUri(p.uri));
+			const items = await publications(did, signal).catch((error) => {
+				if (!website) throw error;
+				return [];
+			});
 			signal.throwIfAborted();
+			const list = items.filter((p) => publicationUri(p.uri));
 			if (list.length) return { publications: list };
 		}
-		// Bare domains can be either a blog or a handle. Only try the website for a
-		// domain, not for explicit @handles, account identifiers or profile links.
 		if (!input.href || input.actor.endsWith('.bsky.social'))
 			return { message: 'No publications found.' };
-		if (input.href !== `https://${input.actor}/`)
-			return { message: 'No publications found.', link: { href: input.href } };
+		if (!website) return { message: 'No publications found.', link: { href: input.href } };
 	}
 	const href = input.href;
 	if (!href) return { message: 'Enter a public link.' };
@@ -169,7 +189,12 @@ export async function lookupArticles(value: string, request: AbortSignal): Promi
 		const result: ArticleResult = { link: preview, ...(data.kind === 'site' && { site: true }) };
 		if (data.kind === 'site' && data.publication) {
 			const item = await publication(data.publication, signal, data.url);
-			if (item) return { ...result, publications: [item] };
+			if (item) {
+				const list = await suggested(item, signal);
+				request.throwIfAborted();
+				if (list?.length) return { ...result, publications: list };
+				if (!list && !data.feed) result.message = 'Publications unavailable';
+			}
 		}
 		if ((data.kind === 'feed' || data.kind === 'site') && data.feed)
 			result.feed = publicFeedUrl(data.feed);

@@ -61,7 +61,12 @@
 	import { liveCanvas, liveSource } from './live-canvas.svelte.ts';
 	import FeedRow from './canvas/FeedRow.svelte';
 	import FeedSettings from './ui/FeedSettings.svelte';
-	import type { PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { blankDocument, type PageDocument } from '@atmo-dev/kit/page-editor/core';
+	import { templateAccount } from '#lib/home/iterations/personal.svelte.ts';
+	import type { takeStarter } from '#lib/home/iterations/intent.ts';
+	import { examples, sampleRows } from '#lib/home/iterations/examples.ts';
+	import { release, revive } from '#lib/home/iterations/revive.ts';
+	import type { Copy } from '#lib/home/iterations/edit-draft.ts';
 	import type { WebsiteData } from '#lib/types.ts';
 	import type { Leaf as LeafView, ThemeView, ViewNode } from '#lib/page/types.ts';
 	import { editorCoverLinks } from './cover-links.ts';
@@ -89,8 +94,6 @@
 	import { kindOf, openEditor, unlabelCalls, type Cell } from './document.ts';
 	import { EditorState, type AddKind } from './editor.svelte.ts';
 	import { canvasClipboard } from './compose-clipboard.ts';
-	import { cardOf } from './compose.ts';
-	import CardTransfer from './ui/CardTransfer.svelte';
 	import { mediaTransfer } from './compose-drag.ts';
 	import { blentoHost, resolveHandleTask } from './host.ts';
 	import type { PageView } from './load.server.ts';
@@ -111,7 +114,12 @@
 	import NewDrawing from './ui/NewDrawing.svelte';
 	import NewFriends from './ui/NewFriends.svelte';
 	import Guide from './ui/Guide.svelte';
-	import { clearStartingPoint, startingPoint, type BlentoReview } from './drafts.ts';
+	import {
+		clearStartingPoint,
+		startingPoint,
+		templateStartAllowed,
+		type BlentoReview
+	} from './drafts.ts';
 	import { guestProjects } from './projects.ts';
 	import { count } from '#lib/product.ts';
 	import { watchFirstEdit } from './first-edit.ts';
@@ -200,6 +208,7 @@
 			review?: BlentoReview;
 			transfer?: 'ask' | 'skip' | { revision?: string };
 			choseBlank?: boolean;
+			starterIntent?: ReturnType<typeof takeStarter>;
 			offerBlento?: boolean;
 			base: string;
 		};
@@ -247,6 +256,19 @@
 	const owner = $derived(
 		!guest && data.authDid === initial.did && host.viewer?.did === initial.did
 	);
+	let intent = $state.raw(untrack(() => v3.starterIntent));
+	const accountTemplates = templateAccount(() => {
+		if (!owner || initial.did !== v3.doc.did || user.did !== initial.did) return;
+		const p = data.profile?.did === initial.did ? data.profile : undefined;
+		return {
+			did: initial.did,
+			handle: data.handle,
+			name: p?.displayName,
+			description: p?.description,
+			avatar: p?.avatar,
+			website: p?.website
+		};
+	});
 	let acknowledged = $state(false);
 	const loss = $derived(
 		owner && !acknowledged && initial.origin === 'legacy' && typeof v3.review === 'object'
@@ -296,22 +318,7 @@
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);
 	if (!guest && host.viewer?.did === initial.did)
-		ed.publications = async () => {
-			const records = await host.repo.listRecords(initial.did, 'site.standard.publication', {
-				limit: 100
-			});
-			return records.flatMap(({ uri, value }) => {
-				if (!uri.startsWith(`at://${initial.did}/site.standard.publication/`)) return [];
-				const { name, url } = (value ?? {}) as { name?: unknown; url?: unknown };
-				return [
-					{
-						uri,
-						name: typeof name === 'string' && name.trim() ? name : 'Untitled publication',
-						...(typeof url === 'string' ? { url } : {})
-					}
-				];
-			});
-		};
+		ed.publications = async () => (await import('./live.ts')).publications(initial.did);
 
 	// Draft canonical URLs can be unconnected, or resurrected by Undo after a release.
 	// Use the server's verified address until a registration actually changes.
@@ -398,6 +405,8 @@
 					Array.isArray(node.children) &&
 					!node.generatedChildren &&
 					!isSocialGroup(node) &&
+					// Margin's three source lists form one card, not a nested section.
+					ed.typeOf(node)?.cardType !== 'margin' &&
 					kindOf(node) !== 'other'
 				) {
 					walk(node.children as PageNode[]);
@@ -584,12 +593,29 @@
 	});
 	const closeSheets = editorSheets();
 	let templatesButton = $state<HTMLButtonElement | null>(null);
+	let preparing = $state(false);
+	const ownerBrowse = $derived(
+		!!accountTemplates.current &&
+			!preparing &&
+			ed.doc.origin === 'blank' &&
+			ed.unpublished &&
+			ed.doc.pages.length === 1 &&
+			!ed.partialPublish &&
+			!ed.pages[0].cid &&
+			!ed.doc.deleted.length &&
+			!ed.stale.length &&
+			!draftConflict &&
+			!ed.discarding &&
+			!ed.snap.saving &&
+			ed.publish !== 'saving'
+	);
 	const canBrowse = $derived(
-		guest && !ed.projects && !guest.setupNavigation && !user.pending && !user.isLoggedIn
+		ownerBrowse ||
+			(guest && !ed.projects && !guest.setupNavigation && !user.pending && !user.isLoggedIn)
 	);
 	// A reload can leave an earlier picker's history entry underneath this one.
 	// Never reopen one belonging to a previous editor.
-	const pickerKey = guest && crypto.randomUUID();
+	const pickerKey = crypto.randomUUID();
 	const browsing = $derived(
 		canBrowse && !ed.blank && !ed.preview && route.state.guestTemplates === pickerKey
 	);
@@ -971,20 +997,53 @@
 		}, 100);
 	}
 	let importing = false;
+	let templateGeneration = 0;
 	$effect(() => {
 		if (restored && !ed.projects) return untrack(() => watchFirstEdit(ed, () => importing));
 	});
-	function startCopy(copy: Trial, links: string[] = []) {
+	const ownerDraft = {
+		switchProblem: () => (!ownerBrowse ? 'Your draft changed. Go back to your draft.' : undefined),
+		async replace(copy: Copy, current: () => boolean) {
+			const allowed = () => ownerBrowse && current();
+			if (
+				!allowed() ||
+				(ed.checkDraftGeneration && !(await ed.checkDraftGeneration())) ||
+				!allowed()
+			)
+				throw Error('Draft changed');
+			const doc = revive(copy.doc, copy.images);
+			let adopted = false;
+			try {
+				adopted = startCopy({ doc }, true);
+				if (!adopted) throw Error('Draft changed');
+				history.back();
+			} finally {
+				if (!adopted) release(doc);
+			}
+		}
+	};
+	async function startTemplate(copy: Trial) {
+		if (guest) return startCopy(copy);
+		if (!accountTemplates.current || !pristine(false)) return false;
+		const before = ed.doc;
+		if (!(await templateStartAllowed(initial, !!v3.choseBlank))) {
+			storageConflict = true;
+			return false;
+		}
+		return !!accountTemplates.current && pristine(false) && ed.doc === before && startCopy(copy);
+	}
+	function startCopy(copy: Trial, confirmedReplacement = false) {
 		importing = true;
 		try {
-			return applyCopy(copy, links);
+			return applyCopy(copy, confirmedReplacement);
 		} finally {
 			importing = false;
 		}
 	}
-	function applyCopy({ doc, siteFiles }: Trial, links: string[]) {
-		if (!ed.blank) return false;
-		const draft = importTrial(doc, ed.doc);
+	function applyCopy({ doc, siteFiles }: Trial, confirmedReplacement: boolean) {
+		if (confirmedReplacement ? !ownerBrowse : !ed.blank) return false;
+		const target = confirmedReplacement ? blankDocument(initial.did, ed.pages[0].rkey) : ed.doc;
+		const draft = importTrial(doc, target);
 		icons.restore(siteFiles);
 		if (
 			!ed.edit((current) => {
@@ -994,18 +1053,18 @@
 			})
 		)
 			return false;
+		templateGeneration++;
 		ed.openPage(ed.home?.rkey ?? ed.pages[0].rkey);
 		trial = false;
-		if (links.length) ed.addFromUrls(links);
 		return true;
 	}
 	let active = true;
 	onDestroy(() => (active = false));
-	function pristine() {
+	function pristine(requireWrite = true) {
 		return (
 			active &&
 			owner &&
-			v3.write &&
+			(!requireWrite || v3.write) &&
 			v3.doc.did === initial.did &&
 			ed.doc.origin === 'blank' &&
 			ed.unpublished &&
@@ -1295,7 +1354,10 @@
 		if (event.key === 'Enter' || event.key === ' ') {
 			const grid = sections[kindOf(ed.find(node.id)?.parent ?? node)].view === 'grid';
 			const feed = ed.cardFeed(node);
-			ed.select(node.id, !feed && controlsFor(ed.typeOf(node), grid, touch).settings);
+			ed.select(
+				node.id,
+				!feed && controlsFor(ed.typeOf(node), grid, touch && !ed.contentOnly).settings
+			);
 			if (feed) ed.openFeed(feed, node);
 		} else if (ed.contentOnly) return true;
 		else if (event.key === 'Backspace' || event.key === 'Delete') ed.remove(node.id);
@@ -1305,31 +1367,6 @@
 	}
 	const typing = (target: EventTarget | null) =>
 		!!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
-	let contextCard = $state<string>();
-	$effect(() => {
-		if (!ed.settingsOpen || ed.selected !== contextCard) contextCard = undefined;
-	});
-	function cardMenu(event: MouseEvent | KeyboardEvent) {
-		if (
-			ed.preview ||
-			ed.contentOnly ||
-			event.defaultPrevented ||
-			typing(event.target) ||
-			!(event.target instanceof Element)
-		)
-			return;
-		const id = event.target.closest<HTMLElement>('main [data-node]')?.dataset.node;
-		if (
-			!id ||
-			!cardOf(ed, id) ||
-			event.target.closest('a, [role=slider]') ||
-			window.getSelection()?.toString()
-		)
-			return;
-		event.preventDefault();
-		ed.select(id, true);
-		contextCard = id;
-	}
 	function keydown(event: KeyboardEvent) {
 		if (
 			browsing ||
@@ -1374,7 +1411,6 @@
 				togglePreview();
 			return;
 		}
-		if ((key === 'f10' && event.shiftKey) || key === 'contextmenu') return cardMenu(event);
 		if (mod && key === 'd') clipboard.duplicate(event);
 		else if (mod && key === 's') {
 			// Saving a draft and making a site public are different actions.
@@ -1478,7 +1514,6 @@
 		if (owner && ed.doc.site.cid) void clearStartingPoint(initial.did, initial).catch(() => {});
 	});
 	let pictureInput = $state<HTMLInputElement>();
-	let preparing = $state(false);
 	// Inline labels commit on blur. Their visible text isn't in the local draft yet.
 	let buffered = $state(false);
 	async function discard(reviewed: PageDocument) {
@@ -1516,6 +1551,7 @@
 	async function changePhoto(file?: File) {
 		if (!file || preparing) return;
 		const target = pictureTarget;
+		const generation = templateGeneration;
 		function error(message: string) {
 			if (siteOpen || firstPublish) pictureError = message;
 			else ed.say(message);
@@ -1535,6 +1571,8 @@
 				target === 'favicon' ? 'image/png' : undefined
 			);
 			const image = await icons.add(blob);
+			if (!active || generation !== templateGeneration || (!guest && !accountTemplates.current))
+				return;
 			if (target === 'icon') ed.setSitePicture(image);
 			else ed.setSharingImage(target, image);
 		} catch {
@@ -1573,7 +1611,6 @@
 
 <svelte:window
 	onkeydown={keydown}
-	oncontextmenu={cardMenu}
 	oncopy={clipboard.copy}
 	onscroll={clearOffscreen}
 	onpaste={clipboard.paste}
@@ -1718,7 +1755,6 @@
 				{website}
 				href={publicAddress}
 				defaultHref={fallbackAddress}
-				replacesBlento={!!v3.offerBlento}
 				handle={data.handle}
 				name={String(ed.doc.site.value.name || profile.fallbackName)}
 				bio={String(ed.doc.site.value.description ?? profile.fallbackDescription)}
@@ -1843,7 +1879,6 @@
 					size="sm"
 					class="max-sm:px-2 max-sm:text-[.6875rem] sm:min-w-22 max-[370px]:[&_svg]:hidden"
 					loading={ed.publish === 'saving'}
-					aria-describedby={loss ? 'blento-review' : undefined}
 					disabled={ed.draftDiscarded ||
 						!!loss ||
 						preparing ||
@@ -1895,24 +1930,16 @@
 		</Modal>
 
 		{#if loss}
-			<div
-				class="border-base-300 dark:border-base-800 dark:bg-base-900 sticky top-(--atmo-nav-top) z-40 flex items-center justify-center gap-3 border-b bg-white px-4 py-2 text-sm"
+			{@const partial = 'Some cards could only be copied in part.'}
+			<Modal
+				bind:open={() => true, (open) => (acknowledged = !open)}
+				title={loss.omitted
+					? `${loss.omitted === 1 ? '1 card' : `${loss.omitted} cards`} couldn’t be copied`
+					: partial}
+				description={loss.omitted && loss.partial ? partial : undefined}
 			>
-				<p id="blento-review" role="status">
-					{#if loss.omitted}{loss.omitted === 1 ? '1 card' : `${loss.omitted} cards`} couldn’t be copied.{/if}
-					{#if loss.partial}Some cards could only be copied in part.{/if}
-					Your original Blento is unchanged.
-				</p>
-				<Button
-					size="sm"
-					variant="secondary"
-					class="shrink-0"
-					aria-describedby="blento-review"
-					onclick={() => (acknowledged = true)}
-				>
-					Got it
-				</Button>
-			</div>
+				<Button data-autofocus class="w-full" onclick={() => (acknowledged = true)}>Got it</Button>
+			</Modal>
 		{/if}
 		{#if draftConflict}
 			<p role="alert" class="border-b px-4 py-2 text-center text-sm">
@@ -2122,6 +2149,7 @@
 										</SectionFrame>
 									{/if}
 								{:else}
+									{@const remaining = owner && examples(section, ed.doc)}
 									<SectionFrame {look} {photo} editing side={!!side}>
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<section
@@ -2159,6 +2187,12 @@
 												ed.currentId = section.id;
 											}}
 										>
+											{#if remaining}<p
+													data-template-examples
+													class="bg-base-100 text-base-700 dark:bg-base-800 dark:text-base-200 relative mx-auto my-2 w-fit max-w-[90%] rounded-lg px-2 py-1 text-center text-xs wrap-anywhere"
+												>
+													Review examples: {remaining}
+												</p>{/if}
 											{#if photo}
 												{@const image = ed.find(photo.leaf.id)?.node}
 												<PhotoPaper {photo}>
@@ -2229,7 +2263,28 @@
 													: views[ed.open]?.atmo.sections.find((node) => node.id === section.id)}
 												{@const message =
 													feed && shown?.type === 'leaf' ? feedMessage(shown) : undefined}
-												{#if shown && shown.type !== 'profile' && !message}
+												{@const sample = owner && !ed.page.cid && message && sampleRows(section)}
+												{#if sample && shown?.type === 'leaf' && feed}
+													<div class="mb-2 flex items-center justify-center gap-2 text-xs">
+														<span data-template-sample>
+															{sample[0]?.kind === 'post' ? 'Example posts' : 'Example articles'} · Not
+															published
+														</span>
+														<Button
+															size="sm"
+															variant="secondary"
+															onclick={() => ed.openFeed(feed, section)}
+														>
+															Edit feed
+														</Button>
+													</div>
+													<div inert>
+														<Section
+															node={{ ...shown, body: { kind: 'list', entries: sample } }}
+															isMobile={device === 'phone'}
+														/>
+													</div>
+												{:else if shown && shown.type !== 'profile' && !message}
 													<div inert><Section node={shown} isMobile={device === 'phone'} /></div>
 												{:else if feed}
 													<FeedRow
@@ -2339,24 +2394,22 @@
 			<Sheet
 				bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
 				onCloseAutoFocus={closeFocus}
-				title={imageTools && !contextCard ? 'Edit image' : ed.nameOf(selected)}
+				title={imageTools ? 'Edit image' : ed.nameOf(selected)}
 				{anchor}
 				toggleAnchor={!!selectedCard}
 				side={selectedCard ? cardSide(anchor) : 'bottom'}
 				align="start"
 			>
 				{#key selected.id}
-					{#if contextCard === selected.id}<CardTransfer {ed} id={selected.id} />
-					{:else}
-						{#if imageTools}<div class="mb-4">{@render imageTools()}</div>{/if}
-						<Settings
-							{ed}
-							node={selected}
-							{touch}
-							{split}
-							onCanvas
-							structure={!selectedCard && !ed.contentOnly}
-						/>{/if}
+					{#if imageTools}<div class="mb-4">{@render imageTools()}</div>{/if}
+					<Settings
+						{ed}
+						node={selected}
+						{touch}
+						{split}
+						onCanvas
+						structure={!selectedCard && !ed.contentOnly}
+					/>
 				{/key}
 			</Sheet>
 		{/if}
@@ -2528,17 +2581,19 @@
 			onimport={() => useTrial()}
 			onredo={ed.snap.canRedo ? () => ed.redo() : undefined}
 			gift={!!guest && !guest.failed && !ed.projects}
-			name={site.profile?.displayName}
+			takeIntent={() => {
+				const pending = intent;
+				intent = undefined;
+				return pristine() ? pending : undefined;
+			}}
 			handle={guest ? undefined : site.handle}
-			{avatar}
-			description={site.profile?.description}
-			onpick={startCopy}
+			onpick={startTemplate}
 		/>
 	{:else}<p role="status" class="p-12 text-center text-sm">Opening your page…</p>{/if}
 	{#if guest && restored && !guest.failed && !ed.projects}<LayoutGift {ed} />{/if}
 </div>
-{#if browsing && guestDraft}
-	<GuestTemplates {ed} draft={guestDraft} />
+{#if browsing && (guestDraft || ownerBrowse)}
+	<GuestTemplates {ed} draft={guestDraft ?? ownerDraft} />
 {:else if original && audition}
 	<DesignPicker
 		current={original}

@@ -123,7 +123,9 @@ function toView(node: AnyNode, ctx: LayoutContext, top: boolean): ViewNode | nul
 			.map((child) =>
 				Array.isArray(child.children) &&
 				!child.generatedChildren &&
-				!isSocialGroup(child as unknown as PageNode)
+				!isSocialGroup(child as unknown as PageNode) &&
+				// Like social icons, Margin's nested lists render together as a single card.
+				ctx.cards.match(child as unknown as PageNode).type?.type !== 'margin'
 					? toView(child, ctx, true)
 					: toLeaf(child, ctx)
 			)

@@ -6,6 +6,7 @@
 	import { applyLayout } from './apply-layout.ts';
 	import { SITE } from './preview-content.ts';
 	import { starterView } from './starter.ts';
+	import { personalize, type Personal } from './personal.ts';
 	import { page } from '$app/state';
 	import type { LayoutId } from './SwitcherLayouts.ts';
 
@@ -19,33 +20,35 @@
 	}: {
 		layout: LayoutId;
 		choice: Choice;
-		profile?: { name: string; description?: string; avatar?: string };
+		profile?: Personal;
 		/** The homepage's own title, description, address and sharing image, not the starter's. */
 		meta: Pick<AtmoView, 'title' | 'description' | 'canonical' | 'openGraphImage'>;
 	} = $props();
 
 	// The stored links point at atmo.page; on a local server the files come from here.
-	const doc = $derived.by(() => {
+	const shown = $derived.by(() => {
 		const made = layoutDocument(layout, choice, SITE);
 		applyLayout(made, layout);
 		if (layout === 'blank') made.site.value.name = 'Your name';
-		if (profile) {
-			made.site.value.name = profile.name;
-			made.site.value.description = profile.description ?? '';
-		}
-		return made;
-	});
-	const picture = $derived(layoutAvatar(layout));
-	const shown = $derived(
-		starterView(doc, {
+		const entries = profile && personalize(made, layout, profile);
+		if (profile) made.did = profile.did as typeof made.did;
+		const picture = layoutAvatar(layout);
+		return starterView(made, {
 			media: (url) => url.replace(SITE, page.url.origin),
+			entries,
 			icon: profile ? profile.avatar : picture && page.url.origin + picture
-		})
-	);
+		});
+	});
 </script>
 
 {#if shown}
 	<div class="starter" data-layout={layout}>
+		{#if shown.sample}<p
+				data-template-sample
+				class="atmo-theme zinc light bg-base-100 text-base-700 mx-auto my-2 w-fit rounded-lg px-2 py-1 text-xs"
+			>
+				{shown.sample} · Not published
+			</p>{/if}
 		<Site view={{ ...shown.view, ...meta, icon: undefined }} data={shown.data} />
 	</div>
 {/if}

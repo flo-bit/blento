@@ -19,6 +19,8 @@ export type FeedSource = {
 	publication?: string;
 	authorDid?: string;
 	mediaOnly?: boolean;
+	/** Opt-in for personalized starters. Older feeds intentionally include reposts. */
+	originalsOnly?: boolean;
 	/** New photo choices count individual images. Older media lists count posts. */
 	photosOnly?: boolean;
 	url?: string;

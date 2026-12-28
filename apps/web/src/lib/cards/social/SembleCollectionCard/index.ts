@@ -1,6 +1,6 @@
 import type { CardDefinition } from '../../types';
 import { getClient, getRecord, resolveHandle } from '#lib/atproto/index.ts';
-import type { Did } from '@atcute/lexicons';
+import { isDid, type Did } from '@atcute/lexicons/syntax';
 import SembleCollectionCard from './SembleCollectionCard.svelte';
 import CreateSembleCollectionCardModal from './CreateSembleCollectionCardModal.svelte';
 import SourceSettings from '../../_settings/SourceSettings.svelte';
@@ -108,7 +108,9 @@ async function loadCollectionData(
 	collectionRkey: string,
 	lists: Map<string, Promise<Listed[]>> = new Map()
 ): Promise<SembleCollectionData | undefined> {
-	const did = await resolveHandle({ handle: handle as `${string}.${string}` });
+	const did = isDid(handle)
+		? handle
+		: await resolveHandle({ handle: handle as `${string}.${string}` });
 	if (!did) return undefined;
 
 	const collectionUri = `at://${did}/network.cosmik.collection/${collectionRkey}`;
@@ -117,7 +119,7 @@ async function loadCollectionData(
 		const key = `${did}/${collection}`;
 		let found = lists.get(key);
 		if (!found) {
-			found = listAll(did, collection).catch(() => []);
+			found = listAll(did, collection);
 			lists.set(key, found);
 		}
 		return found;

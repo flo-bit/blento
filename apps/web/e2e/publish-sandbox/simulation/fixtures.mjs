@@ -39,6 +39,32 @@ export async function fixture(index, options = {}) {
 			path: '/about'
 		});
 		add('site.standard.publication', 'news', { name: 'River news', url: 'https://news.example' });
+		add('site.standard.publication', 'blento.self', {
+			name: 'Old site',
+			url: 'https://old.example'
+		});
+		add('site.standard.publication', 'unused', {
+			name: 'Empty blog',
+			url: 'https://empty.example'
+		});
+		const createdAt = '2026-03-01T10:00:00Z';
+		add('social.popfeed.feed.review', 'film', { title: 'The River Movie', rating: 8, createdAt });
+		add('at.margin.bookmark', 'book', {
+			title: 'River bookmark',
+			source: 'https://book.example',
+			createdAt
+		});
+		add('at.margin.highlight', 'quote', {
+			target: { source: 'https://book.example', selector: { exact: 'River quote' } },
+			createdAt
+		});
+		add('network.cosmik.collection', 'books', { name: 'River books' });
+		add('network.cosmik.collection', 'notes', { name: 'River notes' });
+		add('network.cosmik.card', 'note', { type: 'NOTE', content: { text: 'Reading by the water' } });
+		add('network.cosmik.collectionLink', 'join', {
+			collection: { uri: `at://${did}/network.cosmik.collection/books` },
+			card: { uri: `at://${did}/network.cosmik.card/note` }
+		});
 		add('site.standard.document', 'essay', {
 			site: `at://${did}/site.standard.publication/news`,
 			path: '/essay',

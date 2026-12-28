@@ -1,5 +1,5 @@
 import type { CardDefinition } from '../../types';
-import { listRecords } from '#lib/atproto/index.ts';
+import { resolveSource } from '@blento/sources';
 import MarginCard from './MarginCard.svelte';
 import MarginCardSettings from './MarginCardSettings.svelte';
 
@@ -21,10 +21,19 @@ export const MarginCardDefinition = {
 		card.mobileH = 6;
 	},
 	loadData: async (_items, { did }) => {
+		let failed = false;
+		const list = async (collection: string) => {
+			const result = await resolveSource(
+				{ $type: 'page.atmo.source#repoRecords', collection, limit: 100 },
+				{ ownerDid: did }
+			);
+			if (result.status !== 'ok') failed = true;
+			return result.status === 'unavailable' ? [] : result.data.records;
+		};
 		const [bookmarks, annotations, highlights] = await Promise.all([
-			listRecords({ did, collection: 'at.margin.bookmark' }).catch(() => []),
-			listRecords({ did, collection: 'at.margin.annotation' }).catch(() => []),
-			listRecords({ did, collection: 'at.margin.highlight' }).catch(() => [])
+			list('at.margin.bookmark'),
+			list('at.margin.annotation'),
+			list('at.margin.highlight')
 		]);
 
 		const entries: MarginEntry[] = [
@@ -50,7 +59,7 @@ export const MarginCardDefinition = {
 
 		entries.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-		return entries;
+		return failed && !entries.length ? undefined : entries;
 	},
 	minH: 2,
 	canHaveLabel: true,

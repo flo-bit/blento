@@ -108,14 +108,13 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 		await expect(page).toHaveURL(`${origin}/edit/try?owner=${owner}`);
 	};
 	const ready = page.getByRole('dialog', { name: 'Ready to publish?' });
-	const disclosure =
-		'atmo.page will show this site instead of your Blento. Your original Blento won’t change.';
 	// An actual owner draft wins even when there is a matching guest intent.
 	await handoff('carol');
 	await expect(name).toHaveValue('carol.example');
 	await expect(ready).toHaveCount(0);
 	await publish.click();
-	await expect(ready).toContainText(disclosure);
+	await expect(ready).toBeVisible();
+	await expect(ready).not.toContainText('Blento');
 	await page.keyboard.press('Escape');
 	await page.goto('/edit/try?owner=bob&broken');
 	const keep = page.getByRole('button', { name: 'Continue my draft' });
@@ -134,7 +133,8 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 	await expect(hello).toHaveCount(0);
 	await expect(ready).toHaveCount(0);
 	await handoff('bob');
-	await expect(ready).toContainText(disclosure);
+	await expect(ready).toBeVisible();
+	await expect(ready).not.toContainText('Blento');
 	await page.keyboard.press('Escape');
 	await expect(page.getByText('Guest words', { exact: true })).toBeVisible();
 	// Without a prior choice the same fresh intent must stop at all three options.
@@ -142,7 +142,8 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 	await expect(reuse).toBeVisible();
 	await expect(ready).toHaveCount(0);
 	await keep.click();
-	await expect(ready).toContainText(disclosure);
+	await expect(ready).toBeVisible();
+	await expect(ready).not.toContainText('Blento');
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('button', { name: 'Use this draft' })).toHaveCount(0);
 	await expect(page.getByText('Guest words', { exact: true })).toBeVisible();
@@ -159,16 +160,16 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 	// The loss warning is part of the frozen local base, not a transient editor toast.
 	await page.goto('/edit/try?owner=dan&omit=tetris&omit=secretImage');
 	await reuse.click();
-	const notice = page.getByRole('status').filter({ hasText: 'original Blento' });
-	await expect(notice).toHaveText('2 cards couldn’t be copied. Your original Blento is unchanged.');
-	await expect(publish).toBeDisabled();
-	const text = page.locator('[data-node="hello"]');
-	await text.getByText('Hello did:example:dan').click();
-	await text.locator('[contenteditable=true]').fill('Edited in the copy');
-	await acknowledge.focus();
+	const notice = page.getByRole('dialog', { name: /couldn’t be copied/ });
+	await expect(notice).toHaveAccessibleName('2 cards couldn’t be copied');
+	await expect(notice).not.toContainText('Blento');
+	await expect(acknowledge).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(notice).toHaveCount(0);
 	await expect(publish).toBeEnabled();
+	const text = page.locator('[data-node="hello"]');
+	await text.getByText('Hello did:example:dan').click();
+	await text.locator('[contenteditable=true]').fill('Edited in the copy');
 	await expect
 		.poll(() =>
 			page.evaluate(async (path) => {
@@ -179,15 +180,19 @@ test('reuse is local, one-time and account-scoped; fresh resumes without importi
 		.toBe(true);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/edit/try?owner=dan&removed');
-	await expect(notice).toHaveText('2 cards couldn’t be copied. Your original Blento is unchanged.');
+	await expect(notice).toHaveAccessibleName('2 cards couldn’t be copied');
 	await expect(acknowledge).toBeInViewport();
-	await expect(publish).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(notice).toHaveCount(0);
+	await expect(publish).toBeEnabled();
 	await expect(text).toContainText('Edited in the copy');
 	expect(await page.evaluate(() => sessionStorage.getItem('imports'))).toBe('3');
 	await page.goto('/edit/try?owner=eve&omit=image');
 	await reuse.click();
-	await expect(notice).toHaveText('1 card couldn’t be copied. Your original Blento is unchanged.');
-	await expect(publish).toBeDisabled();
+	await expect(notice).toHaveAccessibleName('1 card couldn’t be copied');
+	await notice.getByRole('button', { name: 'Close dialog' }).click();
+	await expect(notice).toHaveCount(0);
+	await expect(publish).toBeEnabled();
 	await page.goto('/edit/try?owner=alice');
 	await expect(hello).toBeVisible();
 	await expect(notice).toHaveCount(0);

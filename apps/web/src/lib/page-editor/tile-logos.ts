@@ -38,6 +38,7 @@ export const TILE_LOGOS: Record<string, TileLogo> = {
 	'app-events': { kind: 'kit', logo: atmoRsvp },
 	plyr: { kind: 'kit', logo: plyr, scale: 1.15 },
 	latestLivestream: { kind: 'kit', logo: streamplace },
+	'app-collections': { kind: 'kit', logo: semble },
 	sembleCollection: { kind: 'kit', logo: semble },
 	margin: { kind: 'kit', logo: margin },
 	recentPopfeedReviews: { kind: 'kit', logo: popfeed },

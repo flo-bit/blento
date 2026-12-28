@@ -28,12 +28,14 @@
 	import { layouts as allLayouts, type LayoutId } from './SwitcherLayouts.ts';
 	import { homeDesigns } from './wobbly.ts';
 
+	// Blank still resolves for old links, but is not a template choice.
+	const layouts = allLayouts.filter(({ id }) => id !== 'blank');
+
 	// One of the dock's fans, all on the editor's wheel. A template or theme applies when it is
 	// clicked or settled on, and stands above the others. The raised theme offers its own colors and
 	// a few alternatives as small swatches, each applied only when pressed.
 	let {
 		fan,
-		layouts = allLayouts,
 		embedded = false,
 		showcase = false,
 		focusOnOpen = true,
@@ -49,7 +51,6 @@
 		customize
 	}: {
 		fan: Fan;
-		layouts?: typeof allLayouts;
 		embedded?: boolean;
 		showcase?: boolean;
 		focusOnOpen?: boolean;
@@ -90,7 +91,10 @@
 	let raised = $state(
 		untrack(() =>
 			fan === 'layout'
-				? layouts.findIndex(({ id }) => id === layout)
+				? Math.max(
+						0,
+						layouts.findIndex(({ id }) => id === layout)
+					)
 				: styles.indexOf(choice.design)
 		)
 	);

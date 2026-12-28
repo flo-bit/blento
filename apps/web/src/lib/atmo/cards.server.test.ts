@@ -115,6 +115,41 @@ it('loads only the public display fields of a native Atmochi pet reference', asy
 	expect(calls.some((url) => url.includes('collection=dev.arigonzalez.atmochi.pet'))).toBe(true);
 });
 
+it.each([false, true])(
+	'keeps independently filtered Margin cards in both orders (reverse: %s)',
+	async (reverse) => {
+		const { fetch } = network({
+			'com.atproto.repo.listRecords': (url: URL) => {
+				const collection = url.searchParams.get('collection');
+				return {
+					records: [
+						{
+							uri: `at://${DID}/${collection}/story`,
+							cid: CID,
+							value: { $type: collection, createdAt: '2026-03-01T10:00:00Z' }
+						}
+					]
+				};
+			}
+		});
+		const ctx = { ...sourceContext({ did: DID }), fetch };
+		const cards = ['bookmark', 'highlight'].map((kind) => {
+			const item = { id: kind, cardType: 'margin', cardData: {} } as Item;
+			const node = nodeOf(card('margin')) as { id: string; children: { id: string }[] };
+			node.children = node.children.filter((child) =>
+				JSON.stringify(child).includes(`at.margin.${kind}`)
+			);
+			expect(node.children).toHaveLength(1);
+			return { item, node };
+		});
+		const data = await loadCardData(reverse ? cards.reverse() : cards, { ctx, did: DID });
+		expect(data.margin).toMatchObject({
+			bookmark: [{ type: 'bookmark' }],
+			highlight: [{ type: 'highlight' }]
+		});
+	}
+);
+
 describe('sourceContext', () => {
 	it('allows the AppView, tools.atmo, atmo.rsvp and stream.place, with a 60 s floor', () => {
 		expect(allowedOrigins()).toEqual([

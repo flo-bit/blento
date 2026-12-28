@@ -609,7 +609,8 @@
 							<Icon img={X} size={16} />
 						</button>
 					{:else if selectedHere && !selectedPhoto && !(kind === 'gallery' && item?.src && !group)}
-						{#if controls.settings}
+						<!-- A tile is deleted from its settings, even when it has no others. -->
+						{#if controls.settings || (tileCard && !ed.contentOnly)}
 							<button
 								class="tool settings"
 								type="button"

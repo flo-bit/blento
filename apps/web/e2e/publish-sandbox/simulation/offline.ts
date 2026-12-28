@@ -9,11 +9,20 @@ export async function previewPage(): Promise<never> {
 
 export const pds = 'https://snapshot.example';
 const bsky = 'https://public.api.bsky.app';
+declare const __TEMPLATE_PHOTOS__: Record<string, string>;
+const photos: Record<string, string> = __TEMPLATE_PHOTOS__;
+function fallback(url: URL) {
+	return url.origin === location.origin && Object.hasOwn(photos, url.pathname)
+		? photos[url.pathname]
+		: undefined;
+}
 const records = data!.records;
 const feed = data!.feed;
 const collections = data!.collections;
 export const profile = { ...data!.profile };
 function media(url: string) {
+	const local = URL.canParse(url, location.href) && fallback(new URL(url, location.href));
+	if (local) return local;
 	const marker = `/plain/${did}/`;
 	if (url.includes(marker)) return imageUrl(url.split(marker)[1].split('@')[0]);
 	if (url.startsWith(pds + '/xrpc/com.atproto.sync.getBlob?'))
@@ -43,8 +52,26 @@ function respond(url: URL) {
 		const collection = params.get('collection') ?? '';
 		if (Object.hasOwn(records, collection) || !collections.includes(collection)) {
 			const rows = Object.hasOwn(records, collection) ? records[collection] : [];
-			if (method === 'com.atproto.repo.listRecords')
-				return Response.json({ records: rows.slice(0, Number(params.get('limit') ?? 100)) });
+			if (method === 'com.atproto.repo.listRecords') {
+				if (params.has('cursor')) throw Error('Snapshot limit reached');
+				const limited = data!.warnings.some((w) => w.startsWith(`${collection} limited to `));
+				const page = rows.slice(0, Number(params.get('limit') ?? 100));
+				// External artwork is blocked. Let the shelf show its title placeholder rather
+				// than leaving a blank poster after the media guard strips the URL.
+				if (collection === 'social.popfeed.feed.review') {
+					return Response.json({
+						records: page.map((row) => ({
+							...row,
+							value: {
+								...row.value,
+								posterUrl: undefined,
+								backdropUrl: undefined
+							}
+						}))
+					});
+				}
+				return Response.json({ records: page, ...(limited && { cursor: 'limited' }) });
+			}
 			if (method === 'com.atproto.repo.getRecord') {
 				const record = rows.find(
 					(r) => r.uri === `at://${did}/${collection}/${params.get('rkey')}`
@@ -74,6 +101,8 @@ export async function setup() {
 		if ((init?.method ?? (input instanceof Request ? input.method : 'GET')) !== 'GET')
 			throw Error('Local only');
 		if (url.protocol === 'blob:' || url.protocol === 'data:') return read(input, init);
+		const asset = fallback(url);
+		if (asset) return read(asset);
 		return respond(url);
 	};
 	window.open = () => null;

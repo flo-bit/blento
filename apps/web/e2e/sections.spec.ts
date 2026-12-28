@@ -273,10 +273,9 @@ test('section tools stay at the edge and empty grids still offer direct insertio
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await button(page, 'More actions for Grid').press('Enter');
-	await page.getByRole('menuitem', { name: 'Duplicate section' }).click();
-	await expect(page.locator('[data-section]')).toHaveCount(3);
-	await page.locator('header').getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect(page.locator('[data-section]')).toHaveCount(2);
+	await expect(page.getByRole('menuitem')).toHaveText(['Delete section']);
+	await expect(page.getByRole('menu').getByRole('separator')).toHaveCount(0);
+	await page.keyboard.press('Escape');
 });
 
 test('insert between sections, style, resize, delete, reorder and undo', async ({ page }) => {
@@ -307,7 +306,7 @@ test('insert between sections, style, resize, delete, reorder and undo', async (
 	await b('Resize Quote section from right').press('ArrowRight');
 	const more = b('More actions for Quote');
 	await more.press('Enter');
-	await expect(page.getByRole('menuitem', { name: 'Duplicate section' })).toBeVisible();
+	await expect(page.getByRole('menuitem')).toHaveText(['Delete section']);
 	await page.keyboard.press('Escape');
 	await expect(more).toBeFocused();
 	await more.press('Enter');
@@ -460,8 +459,8 @@ test('a layout link is optional, opens with consent and never replaces an existi
 			}
 		})
 	);
-	if ((await b('Templates: Blank').getAttribute('aria-expanded')) !== 'true')
-		await b('Templates: Blank').click();
+	if ((await b('Templates: Bento').getAttribute('aria-expanded')) !== 'true')
+		await b('Templates: Bento').click();
 	await b('Links').click();
 	await b('Start editing: Links').click();
 	const original = await page.locator('[data-section]').first().getAttribute('data-section');

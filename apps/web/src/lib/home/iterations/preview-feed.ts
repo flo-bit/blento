@@ -112,19 +112,16 @@ atmo.social`
 ];
 
 /** Check both the editor composition and the actual Kit query: either can change independently. */
-function updates(node: PageNode, section: ViewNode): ViewNode | undefined {
-	if (
-		node.id !== stream ||
-		section.id !== stream ||
-		section.type !== 'leaf' ||
-		section.body.kind !== 'list' ||
-		node.inputs?.length !== 1
-	)
-		return;
+export function samplePosts(node: PageNode): ListEntry[] | undefined {
+	if (node.id !== stream || node.inputs?.length !== 1) return;
 	const config = readFeed(node);
 	if (!config || config.sources.length !== 1) return;
 	const [source] = config.sources;
-	if (source.kind !== 'posts' || Object.keys(source).length !== 2) return;
+	if (
+		source.kind !== 'posts' ||
+		Object.keys(source).length !== (source.originalsOnly === true ? 3 : 2)
+	)
+		return;
 	const count = Math.min(config.count, source.count);
 	const native = feedList({ kind: 'posts', count });
 	if (
@@ -133,13 +130,17 @@ function updates(node: PageNode, section: ViewNode): ViewNode | undefined {
 		JSON.stringify(node.generatedChildren) !== JSON.stringify(native.generatedChildren)
 	)
 		return;
-	const entries: ListEntry[] = posts
-		.slice(0, count)
-		.map((post) => ({ kind: 'post', post, showLogo: true }));
-	return { ...section, body: { ...section.body, entries } };
+	return posts.slice(0, count).map((post) => ({ kind: 'post', post, showLogo: true }));
 }
 
 export function withUpdates(sections: ViewNode[], stored: PageNode[]): ViewNode[] {
 	const node = stored.find(({ id }) => id === stream);
-	return node ? sections.map((section) => updates(node, section) ?? section) : sections;
+	const entries = node && samplePosts(node);
+	return entries
+		? sections.map((section) =>
+				section.id === stream && section.type === 'leaf' && section.body.kind === 'list'
+					? { ...section, body: { ...section.body, entries } }
+					: section
+			)
+		: sections;
 }

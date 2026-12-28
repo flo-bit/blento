@@ -15,5 +15,3 @@ function offline(): never {
 	throw Error('Offline');
 }
 export { offline as getClient, offline as getPDS, offline as loadView, offline as strictReader };
-export const withPosts = <T>(sections: T) => sections;
-export const withUpdates = withPosts;

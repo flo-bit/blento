@@ -6,6 +6,7 @@ import {
 	type ResolveContext
 } from '@blento/sources';
 import { isRecordKey } from '@atcute/lexicons/syntax';
+import { blogs, collectionChoices } from './reading.ts';
 import { toFitPosts } from '../page/cards/fit/adapt.ts';
 import { listEntry, resolveFeed } from '../page/resolve-feed.ts';
 import { validateFeed, type Feed } from '../page/feed.ts';
@@ -48,24 +49,37 @@ export async function posts(
 	return toFitPosts(result.entries);
 }
 
-export async function publications(did: string, signal?: AbortSignal) {
+async function readingList(did: string, collection: string, signal?: AbortSignal) {
 	const result = await resolveSource(
-		{ $type: 'page.atmo.source#repoRecords', collection: 'site.standard.publication', limit: 100 },
+		{ $type: 'page.atmo.source#repoRecords', collection, limit: 100 },
 		context(did, signal)
 	);
-	if (result.status === 'unavailable') throw new Error('Publications unavailable');
-	return result.data.records.flatMap(({ uri, value }) => {
-		const { name, url } = (value ?? {}) as { name?: unknown; url?: unknown };
-		return uri.startsWith(`at://${did}/site.standard.publication/`)
-			? [
-					{
-						uri,
-						name: typeof name === 'string' && name.trim() ? name : 'Untitled publication',
-						...(typeof url === 'string' ? { url } : {})
-					}
-				]
-			: [];
-	});
+	if (result.status === 'unavailable') throw new Error('Records unavailable');
+	return { rows: result.data.records, partial: result.status === 'partial' || !!result.cursor };
+}
+
+export async function publications(did: string, signal?: AbortSignal) {
+	const pubs = await readingList(did, 'site.standard.publication', signal);
+	if (!pubs.rows.length && !pubs.partial) return [];
+	return withArticles(did, pubs.rows, pubs.partial, signal);
+}
+
+export async function withArticles(
+	did: string,
+	rows: { uri: string; value: unknown }[],
+	partial: boolean,
+	signal?: AbortSignal
+) {
+	const docs = await readingList(did, 'site.standard.document', signal);
+	return blogs(did, rows, docs.rows, partial || docs.partial);
+}
+
+export async function collections(did: string, signal: AbortSignal) {
+	const result = await readingList(did, 'network.cosmik.collection', signal);
+	const choices = collectionChoices(did, result.rows);
+	if (!choices.length && (result.partial || result.rows.length))
+		throw Error('Collections unavailable');
+	return choices;
 }
 
 export async function events(did: string, signal?: AbortSignal) {

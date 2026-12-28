@@ -52,6 +52,7 @@
 	import { SectionHistory } from '../canvas-history.ts';
 	import type { Cell } from '../document.ts';
 	import type { EditorState } from '../editor.svelte.ts';
+	import { controlsFor } from './controls.ts';
 	import Leaf from './Leaf.svelte';
 
 	let {
@@ -379,7 +380,7 @@
 							<Icon img={Ellipsis} size={17} />
 						</Button>
 					{/snippet}
-					{#if selectedCard}
+					{#if selectedCard && (ed.cardFeed(selectedCard) || controlsFor(ed.typeOf(selectedCard), true, touch).settings)}
 						<MenuItem
 							icon={Settings2}
 							onselect={() => selectedCard && ed.select(selectedCard.id, true)}

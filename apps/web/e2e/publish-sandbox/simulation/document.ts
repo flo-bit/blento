@@ -9,10 +9,18 @@ export async function prepare(data: Snapshot, mode: Identity['mode']) {
 	const list = async (name: string) => data.records[name] ?? [];
 	const read = {
 		list,
-		get: async (name: string, key: string) =>
-			mode === 'Blento' && name === 'page.atmo.site'
-				? null
-				: ((await list(name)).find((r) => r.uri.endsWith('/' + key)) ?? null)
+		get: async (name: string, key: string) => {
+			if (mode === 'Blento') {
+				if (name === 'page.atmo.site') return null;
+				if (
+					name === 'site.standard.publication' &&
+					key === 'blento.self' &&
+					data.importPublication !== undefined
+				)
+					return data.importPublication;
+			}
+			return (await list(name)).find((r) => r.uri.endsWith('/' + key)) ?? null;
+		}
 	};
 	if (mode === 'Website') {
 		const doc = await storedDocument(did, read, true);

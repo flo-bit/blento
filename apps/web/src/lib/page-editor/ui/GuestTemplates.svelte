@@ -7,8 +7,16 @@
 	import type { Choice } from '../design/catalog.ts';
 	import type { EditorState } from '../editor.svelte.ts';
 	import type GuestDraft from './GuestDraft.svelte';
+	import { useTemplates } from '#lib/home/iterations/personal.svelte.ts';
+	const account = useTemplates();
 
-	let { ed, draft }: { ed: EditorState; draft: GuestDraft } = $props();
+	let {
+		ed,
+		draft
+	}: {
+		ed: EditorState;
+		draft: { switchProblem: () => string | undefined; replace: GuestDraft['replace'] };
+	} = $props();
 	let selection = $state.raw<{ layout: LayoutId; choice: Choice; doc: EditorState['doc'] }>();
 	let switching = $state(false);
 	let failed = $state(false);
@@ -30,11 +38,22 @@
 		switching = true;
 		failed = false;
 		try {
-			const copy = await starter(confirmed.layout, confirmed.choice, location.origin);
+			const personal = await account?.prepare(confirmed.layout);
+			const copy = await starter(
+				confirmed.layout,
+				confirmed.choice,
+				location.origin,
+				undefined,
+				personal
+			);
 			if (active)
 				await draft.replace(
 					copy,
-					() => active && confirmed === selection && !blocked,
+					() =>
+						active &&
+						personal?.did === account?.current?.did &&
+						confirmed === selection &&
+						!blocked,
 					confirmed.layout === 'blank'
 				);
 		} catch {

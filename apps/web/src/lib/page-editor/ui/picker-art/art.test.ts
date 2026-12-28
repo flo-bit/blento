@@ -9,7 +9,7 @@ const content = [
 	...['photos', 'video', 'music', 'app-bluesky', 'app-articles', 'app-events'],
 	...['friends', 'guestbook', 'status', 'vcard', 'mapLocation', 'clock', 'countdown', 'webtile'],
 	...['draw', 'sticker', 'gif', 'fluid-text', 'atmochiPet', 'rpgActor'],
-	...['sembleCollection', 'margin', 'recentPopfeedReviews', 'npmxLikes', 'atprotocollections']
+	...['app-collections', 'margin', 'recentPopfeedReviews', 'npmxLikes', 'atprotocollections']
 ];
 const all = [
 	...pickerArtKeys.tiles.map((key) => pickerArt(key)!),

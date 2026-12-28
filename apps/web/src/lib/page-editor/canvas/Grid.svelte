@@ -426,7 +426,7 @@
 	{/if}
 	{#each cards as node (node.id)}
 		{@const selected = ed.selected === node.id}
-		{@const controls = controlsFor(ed.typeOf(node), true, touch)}
+		{@const controls = controlsFor(ed.typeOf(node), true, touch && !ed.contentOnly)}
 		{@const leaf = leaves.get(node.id) ?? null}
 		{@const position = positions.get(node.id)}
 		<div
