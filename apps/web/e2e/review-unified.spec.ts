@@ -56,7 +56,7 @@ for (const first of ['url', 'picker'])
 				await field.press('Enter');
 			}
 		}
-		await page.goto('/edit/try');
+		await page.goto('/edit/try?layout=blank');
 		await button('Start editing: Blank').click({ timeout: 45000 });
 		await link(first, 'a');
 		await expect(sections).toHaveAttribute('data-section', 'links');
@@ -87,7 +87,7 @@ for (const width of [1280, 390])
 		const sections = page.locator('[data-section]');
 		const add = () => page.locator('[data-plus]').click();
 		const tile = (name: string) => button(name).and(page.locator('[data-tile]')).click();
-		await page.goto('/edit/try');
+		await page.goto('/edit/try?layout=blank');
 		await button('Start editing: Blank').click({ timeout: 45000 });
 		await expect(sections).toHaveCount(0);
 		await add();
@@ -126,7 +126,8 @@ for (const width of [1280, 390])
 		await page.getByLabel('Page title').fill('Work');
 		await expect(button('Projects')).toHaveCount(1);
 		await expect(button('Blog')).toHaveCount(1);
-		await button('Blank').press('ArrowRight');
+		await expect(button('Blank')).toHaveCount(0);
+		await button('Bento').press('ArrowRight');
 		await button('Music').press('ArrowRight');
 		await expect(page.locator('[data-page-sample]')).toContainText('App directory');
 		await button('Add page').click();

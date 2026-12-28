@@ -26,7 +26,9 @@ import Colors from './SwitcherColors.svelte';
 import Fan from './SwitcherFan.svelte';
 import { printInks } from './SwitcherFace.svelte';
 import { homeDesigns } from './wobbly.ts';
-import { layouts } from './SwitcherLayouts.ts';
+import { layouts as allLayouts } from './SwitcherLayouts.ts';
+
+const layouts = allLayouts.filter(({ id }) => id !== 'blank');
 
 // A wheel stops its animation when it goes away, on the server too.
 vi.stubGlobal('cancelAnimationFrame', () => {});

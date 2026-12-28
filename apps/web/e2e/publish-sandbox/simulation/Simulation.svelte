@@ -1,7 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Button, Input } from '@atmo-dev/kit';
-	import { recent, load, replace, channel, type Identity, type Snapshot } from './storage.ts';
+	import {
+		recent,
+		load,
+		replace,
+		updateReading,
+		channel,
+		type Identity,
+		type Snapshot
+	} from './storage.ts';
 	import { prepare } from './document.ts';
 	let accounts = $state.raw<Identity[]>([]);
 	let opened = $state.raw<Identity[]>([]);
@@ -13,6 +21,7 @@
 	let pending = $state(false);
 	let saving = $state(false);
 	let problem = $state('');
+	let updated = $state(false);
 	let controller: AbortController | undefined;
 	// Keep editor frames mounted across switches, including Undo stacks and pending media.
 	const key = 'atmo-simulation:last';
@@ -24,6 +33,7 @@
 		controller = undefined;
 		pending = false;
 		candidate = undefined;
+		updated = false;
 		problem = '';
 	}
 	function select(entry: Identity) {
@@ -86,6 +96,18 @@
 			if (controller === request) problem = String(error).replace(/^Error: /, '');
 		} finally {
 			if (controller === request) pending = false;
+		}
+	}
+	async function refreshReading() {
+		if (!current || !candidate) return;
+		saving = true;
+		try {
+			await updateReading(current, candidate);
+			updated = true;
+		} catch {
+			problem = 'Could not update reading data. Reopen Simulation.';
+		} finally {
+			saving = false;
 		}
 	}
 	async function save(previous?: Identity, mode?: Identity['mode'], data?: Snapshot) {
@@ -218,7 +240,14 @@
 						<div class="actions">
 							{#if current}<Button disabled={saving} onclick={() => select(current)}>
 									Resume local
-								</Button>{/if}
+								</Button>
+								<Button variant="secondary" disabled={saving || updated} onclick={refreshReading}>
+									Update reading data
+								</Button>
+								{#if updated}<p role="status">
+										Draft kept. Reload this tab to see updated reading data.
+									</p>{/if}
+							{/if}
 							{#each ['Website', 'Blento', 'Blank'] as mode (mode)}
 								{#if mode === 'Blank' || (mode === 'Website' ? candidate.website : candidate.legacy) === 'present'}
 									<Button

@@ -18,12 +18,11 @@ const content = {
 	Social: ['friends', 'guestbook', 'status', 'vcard'],
 	Widgets: ['mapLocation', 'clock', 'countdown', 'webtile'],
 	Creative: ['draw', 'sticker', 'gif', 'fluid-text', 'atmochiPet', 'rpgActor'],
-	Reading: ['sembleCollection', 'margin', 'recentPopfeedReviews'],
+	Reading: ['app-collections', 'margin', 'recentPopfeedReviews'],
 	Developer: ['github', 'npmxLikes', 'atprotocollections']
 };
 export const contentNames: Record<string, string> = {
 	'app-bluesky': 'Posts',
-	sembleCollection: 'Collections',
 	margin: 'Highlights',
 	recentPopfeedReviews: 'Reviews',
 	npmxLikes: 'Package likes'

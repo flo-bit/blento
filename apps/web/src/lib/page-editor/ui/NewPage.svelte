@@ -22,7 +22,7 @@
 	let { ed, ondone, oncancel }: { ed: EditorState; ondone: () => void; oncancel?: () => void } =
 		$props();
 	let title = $state('');
-	let selected = $state<LayoutId>('blank');
+	let selected = $state<LayoutId>('grid');
 	let busy = $state(false);
 	let failed = $state(false);
 	let active = true;

@@ -37,6 +37,7 @@
 	// Undefined means loading or failed. Only a successful empty read permits the owner's
 	// unfiltered documents, which need not belong to a publication.
 	let mine = $state.raw<Publication[]>();
+	let unavailable = $state(false);
 	let result = $state.raw<ArticleResult>();
 	let selected = $state('');
 	let loading = $state(false);
@@ -57,6 +58,7 @@
 	$effect(() => {
 		const did = owner;
 		mine = undefined;
+		unavailable = false;
 		if (!did || did !== ed.did || !ed.publications) return;
 		let active = true;
 		void ed
@@ -68,7 +70,9 @@
 				);
 				if (!items.length || valid.length) mine = valid;
 			})
-			.catch(() => {});
+			.catch(() => {
+				if (active && owner === did && ed.did === did) unavailable = true;
+			});
 		return () => {
 			active = false;
 		};
@@ -167,7 +171,9 @@
 {:else if result?.message}
 	<p role="status" class="px-2 text-sm">{result.message}</p>
 {/if}
-{#if !input.trim() && list.length > 1}
+{#if !input.trim() && unavailable}
+	<p role="status" class="px-2 text-sm">Publications unavailable</p>
+{:else if !input.trim() && list.length > 1}
 	<div class="grid min-w-0 gap-0.5">
 		<p class="text-base-500 px-2 text-xs">Your publications</p>
 		{#each publicationLabels(list) as item (item.uri)}

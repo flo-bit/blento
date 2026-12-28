@@ -257,7 +257,9 @@ test('a short template keeps the dock reachable after closing the fan', async ({
 		)
 		.toBeCloseTo(0);
 	await page.goto('/edit/try', { waitUntil: 'networkidle' });
-	await expect(page.getByRole('button', { name: 'Start editing: Blank' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start editing: Bento' })).toBeVisible();
+	await expect(page.locator('#switcher-layout [aria-label="Bento"]')).toBeVisible();
+	await expect(page.locator('#switcher-layout [aria-label="Blank"]')).toHaveCount(0);
 });
 
 test('Projects opens as one editable page, including from old project URLs', async ({ page }) => {
@@ -323,7 +325,7 @@ test('Sign in and Replace take the first click with the templates open, and Repl
 	page,
 	context
 }) => {
-	await page.goto('/edit/try');
+	await page.goto('/edit/try?layout=blank');
 	await page.getByRole('button', { name: 'Start editing: Blank' }).click({ timeout: 60000 });
 	await page.getByRole('textbox', { name: 'Site name' }).fill('Mine');
 	await expect(page.locator('[data-guest-draft="saved"]')).toBeAttached({ timeout: 30_000 });
@@ -469,7 +471,7 @@ for (const mobile of [false, true]) {
 			await activate('Templates');
 			await expect(button('Back to draft')).toBeVisible();
 			await page.keyboard.press('ControlOrMeta+z');
-			await activate('Start editing: Blank');
+			await activate('Start editing: Bento');
 			await expect(ask).toBeVisible();
 			await page.keyboard.press('Escape');
 			await expect(ask).toHaveCount(0);

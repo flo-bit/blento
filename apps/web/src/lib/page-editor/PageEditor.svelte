@@ -318,22 +318,7 @@
 	if (!guest && host.viewer?.did === initial.did)
 		ed.grainGalleries = () => myGalleries(initial.did);
 	if (!guest && host.viewer?.did === initial.did)
-		ed.publications = async () => {
-			const records = await host.repo.listRecords(initial.did, 'site.standard.publication', {
-				limit: 100
-			});
-			return records.flatMap(({ uri, value }) => {
-				if (!uri.startsWith(`at://${initial.did}/site.standard.publication/`)) return [];
-				const { name, url } = (value ?? {}) as { name?: unknown; url?: unknown };
-				return [
-					{
-						uri,
-						name: typeof name === 'string' && name.trim() ? name : 'Untitled publication',
-						...(typeof url === 'string' ? { url } : {})
-					}
-				];
-			});
-		};
+		ed.publications = async () => (await import('./live.ts')).publications(initial.did);
 
 	// Draft canonical URLs can be unconnected, or resurrected by Undo after a release.
 	// Use the server's verified address until a registration actually changes.
@@ -420,6 +405,8 @@
 					Array.isArray(node.children) &&
 					!node.generatedChildren &&
 					!isSocialGroup(node) &&
+					// Margin's three source lists form one card, not a nested section.
+					ed.typeOf(node)?.cardType !== 'margin' &&
 					kindOf(node) !== 'other'
 				) {
 					walk(node.children as PageNode[]);

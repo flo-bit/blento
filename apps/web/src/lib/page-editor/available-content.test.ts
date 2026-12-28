@@ -100,7 +100,7 @@ it('uses one anonymous read of the owner to identify exact, selectable tiles wit
 		'recentTealFMPlays',
 		'recentRockskyPlays',
 		'latestLivestream',
-		'sembleCollection',
+		'app-collections',
 		'margin',
 		'recentPopfeedReviews',
 		'npmxLikes',
@@ -144,7 +144,7 @@ it('keeps standalone documents and an active Bufo distinct from a Statusphere ma
 	expect(new URL(String(request.mock.calls[1][0])).searchParams.get('collection')).toBe(bufo);
 });
 
-it('checks only the announced self records, publications without articles and expiring statuses', async () => {
+it('checks self records and expiring statuses but does not suggest empty publications', async () => {
 	const request = offline().mockResolvedValueOnce(describe([PET_COLLECTION, sprite, blog, bufo]));
 	request.mockImplementation(async (input) => {
 		const url = new URL(String(input));
@@ -177,10 +177,9 @@ it('checks only the announced self records, publications without articles and ex
 		'atprotocollections',
 		'atmochiPet',
 		'rpgActor',
-		'app-articles',
 		'bufoStatus'
 	]);
-	expect(request).toHaveBeenCalledTimes(5);
+	expect(request).toHaveBeenCalledTimes(4);
 	for (const [input, init] of request.mock.calls.slice(1)) {
 		const url = new URL(String(input));
 		expect(url.origin).toBe(pds);

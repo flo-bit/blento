@@ -16,7 +16,7 @@ const tiles: [string, ...string[]][] = [
 	['recentTealFMPlays', 'fm.teal.alpha.feed.play'],
 	['recentRockskyPlays', 'app.rocksky.scrobble'],
 	['latestLivestream', 'place.stream.livestream'],
-	['sembleCollection', 'network.cosmik.collection'],
+	['app-collections', 'network.cosmik.collection'],
 	['margin', 'at.margin.bookmark', 'at.margin.annotation', 'at.margin.highlight'],
 	['recentPopfeedReviews', 'social.popfeed.feed.review'],
 	['npmxLikes', 'dev.npmx.feed.like'],
@@ -116,21 +116,14 @@ export async function availableContent(
 				: [];
 		});
 	}
-	const [pet, sprite, blogs, statuses] = await Promise.all([
+	const [pet, sprite, statuses] = await Promise.all([
 		self(PET_COLLECTION),
 		self('actor.rpg.sprite'),
-		found.has('app-articles') ? [] : list('site.standard.publication', 2),
 		found.has('status') ? [] : list('io.zzstoatzz.status.record', 10)
 	]);
 	if (!current()) return [];
 	if (readPet(pet, did, pds)) found.add('atmochiPet');
 	if (hasSprite(sprite)) found.add('rpgActor');
-	// The legacy home page was stored as a publication. By itself it isn't a blog.
-	const publication = blogs.some(
-		({ rkey, data: { url } }) =>
-			rkey !== 'blento.self' && typeof url === 'string' && /^https?:\/\//.test(url)
-	);
-	if (publication) found.add('app-articles');
 	const active = statuses.some(({ rkey, data: { emoji, expires } }) => {
 		if (typeof emoji !== 'string' || !emoji.trim()) return false;
 		if (expires !== undefined && typeof expires !== 'string') return false;

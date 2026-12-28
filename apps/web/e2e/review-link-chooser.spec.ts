@@ -96,7 +96,7 @@ async function open(
 	failed = false
 ) {
 	const calls = await intercept(page, baseURL, collections, failed);
-	await page.goto(collections ? '/edit/try?picker' : '/edit/try');
+	await page.goto(collections ? '/edit/try?picker' : '/edit/try?layout=blank');
 	if (!collections) await start(page, 'Grid');
 	await page.locator('[data-section=grid] [data-free]').first().click();
 	return calls;
@@ -261,8 +261,8 @@ test('Music accepts links without a lookup and preserves keyboard navigation and
 		'https://plyr.fm/'
 	);
 	await expect(page.getByRole('dialog').locator('iframe,audio,video')).toHaveCount(0);
-	await button(page, 'Try album').click();
-	await expect(field).toHaveValue(album);
+	await expect(button(page, 'Try album')).toHaveCount(0);
+	await field.fill(album);
 	await expect(options).toHaveText([/Add as Album/, /Add as plyr.fm player/, 'Add as Link']);
 	await field.fill('https://plyr.fm/album/');
 	const suffix = album.split('/').at(-1)!;

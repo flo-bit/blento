@@ -65,7 +65,10 @@ export function linkChoices(ed: EditorState, href: string, musicOnly = false) {
 	if (found && (type === 'event' || type === 'blueskyPost')) {
 		if (isResourceUri(found.settings.uri))
 			direct = type === 'blueskyPost' ? found : { ...found, settings: { ...found.settings, href } };
-	} else if (found && (!isSourceElement(found.element) || type === 'grain-gallery')) {
+	} else if (
+		found &&
+		(!isSourceElement(found.element) || type === 'grain-gallery' || type === 'sembleCollection')
+	) {
 		direct = found;
 	}
 	// A social post is not a blog post, even when both URLs contain /post/.

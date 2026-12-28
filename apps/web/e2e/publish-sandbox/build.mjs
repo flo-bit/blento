@@ -58,6 +58,13 @@ await build({
 						() => `=${JSON.stringify(Object.fromEntries(files))}`
 					);
 				}
+				if (simulation && id === `${lib}/page/cards/popfeed/PopfeedView.svelte`)
+					// Inline the editor's three empty-state examples before the media guard runs.
+					return code.replace(
+						/\/home\/(?:up|spirited-away|toy-story)\.webp/g,
+						(file) =>
+							`data:image/webp;base64,${readFileSync(resolve(here, '../../static' + file)).toString('base64')}`
+					);
 				if (simulation && id === resolve(here, 'kit.ts'))
 					return code
 						.replace("PUBLIC_SUBDOMAINS = 'true'", "PUBLIC_SUBDOMAINS = 'false'")
@@ -84,6 +91,11 @@ await build({
 					const sim = (name) => resolve(here, 'simulation', name);
 					if (file === resolve(here, 'session') || file === resolve(here, 'paths.mjs'))
 						return sim('session.ts');
+					if (
+						importer.endsWith('/SembleCollectionCard/index.ts') &&
+						file === `${lib}/atproto/index`
+					)
+						return sim('semble.ts');
 					if (file === `${lib}/page-editor/ui/Account.svelte`) return sim('Account.svelte');
 					if (file === `${lib}/components/qr/ShareLink.svelte`) return sim('View.svelte');
 					if (

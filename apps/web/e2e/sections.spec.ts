@@ -459,8 +459,8 @@ test('a layout link is optional, opens with consent and never replaces an existi
 			}
 		})
 	);
-	if ((await b('Templates: Blank').getAttribute('aria-expanded')) !== 'true')
-		await b('Templates: Blank').click();
+	if ((await b('Templates: Bento').getAttribute('aria-expanded')) !== 'true')
+		await b('Templates: Bento').click();
 	await b('Links').click();
 	await b('Start editing: Links').click();
 	const original = await page.locator('[data-section]').first().getAttribute('data-section');

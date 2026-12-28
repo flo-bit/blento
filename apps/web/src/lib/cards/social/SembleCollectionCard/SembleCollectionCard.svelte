@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { safeHttpUrl } from '@atmo-dev/kit/urls';
 	import type { Item } from '#lib/types.ts';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import {
 		getAdditionalUserData,
 		getDidContext,
@@ -19,28 +19,29 @@
 
 	let key = $derived(`${item.cardData.handle}/${item.cardData.collectionRkey}`);
 
-	// svelte-ignore state_referenced_locally
-	let collectionData = $state(
-		additionalData[item.cardType] != null
-			? (additionalData[item.cardType] as Record<string, SembleCollectionData>)[key]
-			: undefined
-	);
-
-	onMount(async () => {
-		if (!collectionData) {
-			const result = (await CardDefinitionsByType[item.cardType]?.loadData?.([item], {
-				did,
-				handle
-			})) as Record<string, SembleCollectionData>;
-
-			if (result) {
-				additionalData[item.cardType] = {
-					...((additionalData[item.cardType] as Record<string, SembleCollectionData>) ?? {}),
-					...result
-				};
-				collectionData = result[key];
+	const cached = () =>
+		additionalData[item.cardType] as Record<string, SembleCollectionData> | undefined;
+	let collectionData = $derived(cached()?.[key]);
+	let failed = $state(false);
+	$effect(() => {
+		const requested = key;
+		failed = false;
+		if (untrack(cached)?.[requested]) return;
+		let active = true;
+		void untrack(async () => {
+			const result = (await CardDefinitionsByType[item.cardType]
+				?.loadData?.([item], { did, handle })
+				.catch(() => undefined)) as Record<string, SembleCollectionData> | undefined;
+			if (!active || requested !== key) return;
+			if (!result?.[requested]) failed = true;
+			else {
+				additionalData[item.cardType] = { ...cached(), ...result };
+				collectionData = result[requested];
 			}
-		}
+		});
+		return () => {
+			active = false;
+		};
 	});
 
 	function getDisplayUrl(url: string) {
@@ -133,7 +134,7 @@
 		<div
 			class="text-base-500 dark:text-base-400 accent:text-black/60 flex h-full w-full items-center justify-center text-center text-sm"
 		>
-			Loading...
+			{failed ? 'Collection unavailable' : 'Loading...'}
 		</div>
 	{/if}
 </div>

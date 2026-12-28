@@ -292,6 +292,15 @@ describe('Link-first choices', () => {
 		ed.beginAdd('local', ed.section!);
 		expect(choice(`https://plyr.fm/${album}`)?.settings.look).toBe('album');
 	});
+	it('keeps native Semble insertion available when pasting in general Add', () => {
+		const ed = guest();
+		ed.beginAdd('global');
+		const href = 'https://semble.so/profile/river.example/collections/reading';
+		expect(linkChoices(ed, href).direct).toMatchObject({
+			element: { type: { cardType: 'sembleCollection' } },
+			settings: { handle: 'river.example', collectionRkey: 'reading', href }
+		});
+	});
 	it('keeps plain sites first, suggests Articles for feeds and respects restricted destinations', () => {
 		const ed = guest();
 		ed.beginAdd('global');

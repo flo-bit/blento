@@ -341,7 +341,7 @@ const tiles: Record<string, Drawing> = {
 			path('M24 4L40 9V22Q40 33 24 41Z', s) +
 			burst(24, 21.5, plate, 1.15)
 	),
-	sembleCollection: draw(
+	'app-collections': draw(
 		'cyan',
 		({ m, s }) =>
 			rot(-9, rect(5, 6, 26, 30, s, 4)) +

@@ -28,13 +28,7 @@
 	const origin = (PUBLIC_DOMAIN || 'https://atmo.page').replace(/\/$/, '');
 	// The address is where the page starts; the picker's own changes go into it without a load.
 	// Raw: choices are replaced whole, and handed on as plain objects (structuredClone, indexOf).
-	let home = $state.raw(
-		untrack(() => {
-			const initial = readHome(page.url.searchParams);
-			if (onpick && !initial.chosen) initial.layout = 'blank';
-			return initial;
-		})
-	);
+	let home = $state.raw(untrack(() => readHome(page.url.searchParams)));
 	const first = untrack(() => !home.chosen);
 	const landing = $derived(!onpick && first);
 	let introHeight = $state(0);

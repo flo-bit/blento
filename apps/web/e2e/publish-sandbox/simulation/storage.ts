@@ -1,3 +1,5 @@
+import { reading } from './reading.mjs';
+
 export type Snapshot = {
 	did: string;
 	handle: string;
@@ -11,6 +13,8 @@ export type Snapshot = {
 	};
 	collections: string[];
 	records: Record<string, { uri: string; cid: string; value: Record<string, unknown> }[]>;
+	// Freeze the import base on first refresh, including the absence of a legacy home.
+	importPublication?: Snapshot['records'][string][number] | null;
 	website: 'present' | 'missing' | 'unknown';
 	legacy: 'present' | 'missing' | 'unknown';
 	warnings: string[];
@@ -50,6 +54,35 @@ export const recent = () =>
 	transaction<Identity[]>(false, (tx) => tx.objectStore('accounts').getAll());
 export const load = (generation: string) =>
 	transaction<Snapshot | undefined>(false, (tx) => tx.objectStore('snapshots').get(generation));
+// Keep the generation, draft databases, local repo, site and import source intact. Open frames
+// keep their in-memory state until the user reloads, so this cannot interrupt an active edit.
+export async function updateReading(entry: Identity, fresh: Snapshot) {
+	if (entry.did !== fresh.did) throw Error('Account changed');
+	await transaction(true, (tx) => {
+		const snapshots = tx.objectStore('snapshots');
+		const check = snapshots.get(entry.generation);
+		check.onsuccess = () => {
+			const saved: Snapshot = check.result;
+			if (saved?.did !== entry.did) return tx.abort();
+			for (const name of Object.keys(reading)) {
+				const present = fresh.collections.includes(name);
+				if (present && !fresh.records[name]) continue;
+				if (name === 'site.standard.publication' && saved.importPublication === undefined)
+					saved.importPublication =
+						saved.records[name]?.find((r) => r.uri === `at://${entry.did}/${name}/blento.self`) ??
+						null;
+				saved.collections = saved.collections.filter((c) => c !== name);
+				if (present) saved.collections.push(name);
+				delete saved.records[name];
+				if (present) saved.records[name] = fresh.records[name];
+				saved.warnings = saved.warnings.filter((w) => !w.startsWith(name + ' '));
+				saved.warnings.push(...fresh.warnings.filter((w) => w.startsWith(name + ' ')));
+			}
+			snapshots.put(saved, entry.generation);
+		};
+		return check;
+	});
+}
 export async function replace(previous?: Identity, next?: Identity, data?: Snapshot) {
 	const did = (previous ?? next)!.did;
 	await transaction(true, (tx) => {

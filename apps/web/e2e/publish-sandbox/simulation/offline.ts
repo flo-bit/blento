@@ -52,8 +52,26 @@ function respond(url: URL) {
 		const collection = params.get('collection') ?? '';
 		if (Object.hasOwn(records, collection) || !collections.includes(collection)) {
 			const rows = Object.hasOwn(records, collection) ? records[collection] : [];
-			if (method === 'com.atproto.repo.listRecords')
-				return Response.json({ records: rows.slice(0, Number(params.get('limit') ?? 100)) });
+			if (method === 'com.atproto.repo.listRecords') {
+				if (params.has('cursor')) throw Error('Snapshot limit reached');
+				const limited = data!.warnings.some((w) => w.startsWith(`${collection} limited to `));
+				const page = rows.slice(0, Number(params.get('limit') ?? 100));
+				// External artwork is blocked. Let the shelf show its title placeholder rather
+				// than leaving a blank poster after the media guard strips the URL.
+				if (collection === 'social.popfeed.feed.review') {
+					return Response.json({
+						records: page.map((row) => ({
+							...row,
+							value: {
+								...row.value,
+								posterUrl: undefined,
+								backdropUrl: undefined
+							}
+						}))
+					});
+				}
+				return Response.json({ records: page, ...(limited && { cursor: 'limited' }) });
+			}
 			if (method === 'com.atproto.repo.getRecord') {
 				const record = rows.find(
 					(r) => r.uri === `at://${did}/${collection}/${params.get('rkey')}`

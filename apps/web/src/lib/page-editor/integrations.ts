@@ -1,5 +1,6 @@
 import type { PageNode } from '@atmo-dev/kit/page';
 import {
+	Bookmark,
 	CalendarDays,
 	Images,
 	MessageCircle,
@@ -36,6 +37,13 @@ const apps = [
 		keywords:
 			'blog posts articles article writing publication standard.site leaflet pckt offprint substack medium atmosphere latest recent rss atom news feed newsletter',
 		icon: Newspaper
+	},
+	{
+		id: 'collections',
+		name: 'Collections',
+		group: 'Writing & reading',
+		keywords: 'semble collection cosmik links bookmarks reading',
+		icon: Bookmark
 	},
 	{
 		id: 'events',
@@ -78,7 +86,8 @@ const SOURCE_APPS: Record<string, App['id']> = {
 	upcomingRsvps: 'events',
 	'grain-gallery': 'grain',
 	rssFeed: 'articles',
-	publicationList: 'articles'
+	publicationList: 'articles',
+	sembleCollection: 'collections'
 };
 export const appOf = (element: Element) => SOURCE_APPS[element.type.cardType];
 export function isSourceElement(element: Element) {
@@ -93,6 +102,7 @@ export function isSourceElement(element: Element) {
 		'grain-gallery',
 		'rssFeed',
 		'publicationList',
+		'sembleCollection',
 		// Offered inside Events.
 		'upcomingRsvps'
 	].includes(element.type.cardType);
@@ -114,6 +124,8 @@ export function integrationEntries(target: IntegrationTarget, initial?: string):
 					(!initial && allowedCard(target, 'latestPost')) ||
 					allowedCard(target, 'image')
 				);
+			case 'collections':
+				return !empty && !!allowedCard(target, 'sembleCollection');
 			case 'grain':
 				return empty || allowedCard(target, 'grain-gallery');
 			// A single article or feed item is an ordinary Link.
